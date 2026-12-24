@@ -336,22 +336,160 @@ func TestTauriOriginSchemeIsolationAndCORS(t *testing.T) {
 		t.Fatalf("Access-Control-Allow-Origin=%q, want %q (never *)", gotOrigin, "tauri://localhost")
 	}
 
-	// Response queue accepts only strict OS Tauri origins.
-	if !b.responses.canUseResponseScheme("tauri://localhost") {
+	// Response queue accepts only the window's strict OS Tauri origin.
+	if !b.responses.canUseResponseScheme("tauri://localhost", false) {
 		t.Fatal("expected tauri://localhost accepted on darwin")
 	}
 	for _, bad := range []string{"gouri://localhost", "http://tauri.localhost", "TAURI://localhost", "tauri://localhost.", "tauri://user@localhost", "tauri://localhost:1234", "about:blank"} {
-		if b.responses.canUseResponseScheme(bad) {
-			t.Errorf("canUseResponseScheme(%q) unexpectedly returned true", bad)
+		if b.responses.canUseResponseScheme(bad, false) {
+			t.Errorf("canUseResponseScheme(%q, false) unexpectedly returned true", bad)
 		}
 	}
 	b.responses.goos = "windows"
-	if !b.responses.canUseResponseScheme("http://tauri.localhost") || !b.responses.canUseResponseScheme("https://tauri.localhost") {
-		t.Fatal("expected http(s)://tauri.localhost accepted on windows")
+	if !b.responses.canUseResponseScheme("http://tauri.localhost", false) {
+		t.Fatal("expected http://tauri.localhost accepted on windows http window")
 	}
-	if b.responses.canUseResponseScheme("tauri://localhost") || b.responses.canUseResponseScheme("gouri://localhost") {
+	if b.responses.canUseResponseScheme("https://tauri.localhost", false) {
+		t.Fatal("expected https://tauri.localhost refused on windows http window")
+	}
+	if !b.responses.canUseResponseScheme("https://tauri.localhost", true) {
+		t.Fatal("expected https://tauri.localhost accepted on windows https window")
+	}
+	if b.responses.canUseResponseScheme("http://tauri.localhost", true) {
+		t.Fatal("expected http://tauri.localhost refused on windows https window")
+	}
+	if b.responses.canUseResponseScheme("tauri://localhost", false) || b.responses.canUseResponseScheme("tauri://localhost", true) || b.responses.canUseResponseScheme("gouri://localhost", false) {
 		t.Fatal("expected tauri://localhost and gouri://localhost refused on windows")
+	}
+
+	// Windows and Android must never intercept tauri://localhost or the other HTTP/HTTPS scheme.
+	for _, tc := range []struct {
+		name     string
+		goos     string
+		https    bool
+		accept   string
+		reject   []string
+	}{
+		{
+			name:   "windows_http",
+			goos:   "windows",
+			https:  false,
+			accept: "http://tauri.localhost/__ipc__/echo",
+			reject: []string{
+				"tauri://localhost/__ipc__/echo",
+				"tauri://localhost/__ipc_res__/tok",
+				"https://tauri.localhost/__ipc__/echo",
+				"https://tauri.localhost/__ipc_res__/tok",
+				"gouri://localhost/__ipc__/echo",
+				"http://gouri.localhost/__ipc__/echo",
+			},
+		},
+		{
+			name:   "windows_https",
+			goos:   "windows",
+			https:  true,
+			accept: "https://tauri.localhost/__ipc__/echo",
+			reject: []string{
+				"tauri://localhost/__ipc__/echo",
+				"tauri://localhost/__ipc_res__/tok",
+				"http://tauri.localhost/__ipc__/echo",
+				"http://tauri.localhost/__ipc_res__/tok",
+			},
+		},
+		{
+			name:   "android_https",
+			goos:   "android",
+			https:  true,
+			accept: "https://tauri.localhost/__ipc__/echo",
+			reject: []string{
+				"tauri://localhost/__ipc__/echo",
+				"http://tauri.localhost/__ipc__/echo",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wv := &httpsPolicyView{boundView: &boundView{policyView: &policyView{label: "main", window: "main"}}, https: tc.https}
+			wb := NewBindings(BindingOptions{})
+			wb.useTauriOrigin = true
+			wb.goos = tc.goos
+			wp := port.Protocol{Policy: c.DocumentPolicy, Authority: a, InvokeKey: "k", Lookup: func(string) port.ProtocolView { return wv }}
+			wnext := 0
+			wh := wb.Scheme(wp, func(_ string, _ http.Request[[]byte], reply func(http.Response[[]byte])) {
+				wnext++
+				reply(failure(404))
+			})
+			for _, uri := range tc.reject {
+				wreq, err := http.BuildRequest(http.NewRequestBuilder().Method("OPTIONS").URI(uri), []byte(nil))
+				if err != nil {
+					t.Fatal(err)
+				}
+				before := wnext
+				var st uint16
+				wh("main", wreq, func(res http.Response[[]byte]) { st = res.Status.Uint16() })
+				if wnext != before+1 || st != 404 {
+					t.Errorf("%s: %q was intercepted instead of passing through (next=%d status=%d)", tc.name, uri, wnext-before, st)
+				}
+			}
+			wreq, err := http.BuildRequest(http.NewRequestBuilder().Method("OPTIONS").URI(tc.accept), []byte(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var st uint16
+			var acao string
+			wh("main", wreq, func(res http.Response[[]byte]) {
+				st = res.Status.Uint16()
+				if val, ok := res.Headers.GetStr("Access-Control-Allow-Origin"); ok {
+					acao = string(val.Bytes())
+				}
+			})
+			wantOrigin := TauriOrigin(tc.goos, tc.https)
+			if st != 204 && st != 200 || acao != wantOrigin {
+				t.Errorf("%s: OPTIONS %q -> status=%d ACAO=%q, want 200/204 and %q", tc.name, tc.accept, st, acao, wantOrigin)
+			}
+		})
+	}
+
+	// Live WindowHTTPS callback takes precedence over stale static snapshot on reused labels.
+	t.Run("live_window_https_overrides_stale_snapshot", func(t *testing.T) {
+		c2 := &tauri.Context{Authority: a}
+		app2 := Application{
+			UseTauriOrigin: true,
+			GOOS:           "windows",
+			WindowHTTPS:    map[string]bool{"reused": true},
+		}
+		live := false
+		if _, err := ConnectIPC(IPCOptions{
+			Policy:      allowPolicy("echo"),
+			WindowHTTPS: func(string) bool { return live },
+		})(nil, c2, app2); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := c2.DocumentPolicy.Authorize("reused", "reused", "http://tauri.localhost/index.html", "echo"); err != nil {
+			t.Fatalf("expected live=false to allow http://tauri.localhost, got %v", err)
+		}
+		if _, _, err := c2.DocumentPolicy.Authorize("reused", "reused", "https://tauri.localhost/index.html", "echo"); err == nil {
+			t.Fatal("expected live=false to refuse https://tauri.localhost even with stale snapshot true")
+		}
+		live = true
+		if _, _, err := c2.DocumentPolicy.Authorize("reused", "reused", "https://tauri.localhost/index.html", "echo"); err != nil {
+			t.Fatalf("expected live=true to allow https://tauri.localhost, got %v", err)
+		}
+		if _, _, err := c2.DocumentPolicy.Authorize("reused", "reused", "http://tauri.localhost/index.html", "echo"); err == nil {
+			t.Fatal("expected live=true to refuse http://tauri.localhost")
+		}
+	})
+
+	// Uppercase IPv6 hex is rejected by parseStrictOrigin.
+	if _, err := parseStrictOrigin("http://[2001:DB8::1]:5173"); err == nil {
+		t.Fatal("expected parseStrictOrigin to reject uppercase IPv6 host")
 	}
 	_ = context.Background()
 	_ = rt.CommittedSender{}
 }
+
+type httpsPolicyView struct {
+	*boundView
+	https bool
+}
+
+func (v *httpsPolicyView) UseHTTPSScheme() bool { return v.https }

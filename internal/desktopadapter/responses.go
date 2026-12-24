@@ -85,21 +85,18 @@ func (q *responseQueue) discardDead() {
 		}
 	}
 }
-func (q *responseQueue) canUseResponseScheme(origin string) bool {
+func (q *responseQueue) canUseResponseScheme(origin string, https bool) bool {
 	if !q.useTauriOrigin {
 		return ipc.CanUseIPCResponseScheme(origin, "")
 	}
-	if _, err := port.ParseStrictOrigin(origin); err != nil {
+	if _, err := parseStrictOrigin(origin); err != nil {
 		return false
 	}
-	if isWindowsOrAndroid(q.goos) {
-		return origin == "http://tauri.localhost" || origin == "https://tauri.localhost"
-	}
-	return origin == "tauri://localhost"
+	return origin == TauriOrigin(q.goos, https)
 }
 
 func (q *responseQueue) put(d document, e ipc.ResponseEntry) (string, bool) {
-	if d.current == nil || !d.live() || !q.canUseResponseScheme(d.origin) || (!e.IsBinary && len(e.Data) <= q.store.Threshold()) {
+	if d.current == nil || !d.live() || !q.canUseResponseScheme(d.origin, viewHTTPS(d.view)) || (!e.IsBinary && len(e.Data) <= q.store.Threshold()) {
 		return "", false
 	}
 	q.discardDead()
@@ -255,7 +252,7 @@ func endpoint(uri string) (direct, stored bool) {
 func parseTauriDirectOrResponse(uri, goos string, https bool) (direct, stored bool, token string, ok bool) {
 	var pathPart string
 	switch {
-	case strings.HasPrefix(uri, "tauri://localhost/"):
+	case !isWindowsOrAndroid(goos) && strings.HasPrefix(uri, "tauri://localhost/"):
 		pathPart = strings.TrimPrefix(uri, "tauri://localhost")
 	case isWindowsOrAndroid(goos):
 		expected := TauriOrigin(goos, https)

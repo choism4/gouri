@@ -65,10 +65,10 @@ type documentPolicy struct {
 }
 
 func (d *documentPolicy) usesHTTPS(window string) bool {
-	if d.windowHTTPS[window] {
-		return true
+	if d.WindowHTTPS != nil {
+		return d.WindowHTTPS(window)
 	}
-	return d.WindowHTTPS != nil && d.WindowHTTPS(window)
+	return d.windowHTTPS[window]
 }
 
 func (d *documentPolicy) tauriLocalOrigins(window string) []string {
@@ -183,7 +183,7 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 		// Validate the raw scheme and authority of document before URL
 		// normalization so uppercase scheme/host, userinfo, trailing dots,
 		// default ports (:80/:443), and opaque origins are always refused.
-		if _, err := port.ParseStrictOrigin(rawOriginOfURL(document)); err != nil {
+		if _, err := parseStrictOrigin(rawOriginOfURL(document)); err != nil {
 			return deny(fmt.Errorf("ipc permission denied: invalid origin %q", document))
 		}
 	}
