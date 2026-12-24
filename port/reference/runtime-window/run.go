@@ -365,7 +365,6 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	ok("exit", handle.RequestExit(7))
 }
 
-<<<<<<< HEAD
 // The scenario "macos", which run_macos.go has.
 var (
 	macosFirstWindow func(rt.WindowBuilder) rt.WindowBuilder
