@@ -276,7 +276,8 @@ func (a *App) build() error {
 		a.opts.Logger.Warn("production_build_ignores_dev_settings", "ignored", ignored)
 	}
 	context := &tauri.Context{
-		Dev: buildmode.DevMode(a.opts.Settings.DevMode),
+		Dev:         buildmode.DevMode(a.opts.Settings.DevMode),
+		DefaultMenu: tauri.DefaultMenu,
 		MainThread: func() bool {
 			id, _ := a.opts.Thread()
 			return id == a.owner
