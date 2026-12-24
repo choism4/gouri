@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -362,8 +363,14 @@ func TestAdapterSchemeContextAndEvents(t *testing.T) {
 // Mirrors pkg/protocol/asset_test.go: TestAssetUsesResolvedFile and
 // internal/scopedfile/parent_test.go: TestOpenRequiresResolvedName.
 func TestAdapterAssetFilesUseScopedFile(t *testing.T) {
-	allowedDir := t.TempDir()
-	outsideDir := t.TempDir()
+	allowedDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	outsideDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	secretPath := outsideDir + "/secret.txt"
 	okPath := allowedDir + "/ok.txt"
 	linkOut := allowedDir + "/escape.txt"

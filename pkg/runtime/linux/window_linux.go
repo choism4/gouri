@@ -278,6 +278,7 @@ func ensureLoadFailedTrampoline() uintptr {
 			if win == nil || win.app == nil {
 				return 0
 			}
+			win.loadDiverted = true
 			onLoad := win.app.getOnPageLoad()
 			if onLoad == nil {
 				return 0

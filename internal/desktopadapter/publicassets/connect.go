@@ -97,7 +97,7 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 	}
 	opts = append(opts, protocol.WithRangeConfig(o.Range))
 	var configured core.AssetProvider
-	if app.Assets != nil && !(name == "gouri" && o.Handler != nil) {
+	if app.Assets != nil && (app.UseTauriOrigin || !(name == "gouri" && o.Handler != nil)) {
 		configured = configuredFiles{protocol.NewFSAssetProvider(app.Assets, protocol.WithSPAFallback(true))}
 		for k := range o.Extra {
 			if strings.EqualFold(strings.TrimSpace(k), "gouri") {
