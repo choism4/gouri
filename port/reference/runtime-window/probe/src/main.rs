@@ -170,7 +170,7 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
   };
   let ok = |name: &str, r: Result<()>| rec.fact(name, r.map(|()| "ok"));
 
-  if cfg!(target_os = "linux") { rec.settle(None); } else { rec.settle(Some(loaded("first", "main", "first.html"))); }
+  if cfg!(target_os = "linux") && !with_webkitgtk() { rec.settle(None); } else { rec.settle(Some(loaded("first", "main", "first.html"))); }
   window_facts(&rec, &main);
   if let Some(page) = page { webview_facts(&rec, "main page", page); }
   rec.cut("setters");
@@ -305,10 +305,10 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
 
   let builder = WindowBuilderWrapper::new().title("Late").inner_size(300.0, 200.0).visible(false);
   let mut pending = PendingWindow::new(builder, "late").unwrap();
-  if !cfg!(target_os = "linux") { pending.set_webview(pending_webview(&rec, "late", "late.html")); }
+  if !cfg!(target_os = "linux") || with_webkitgtk() { pending.set_webview(pending_webview(&rec, "late", "late.html")); }
   let late = handle.create_window(pending, None::<NoHook>).unwrap();
   listen(&rec, &late);
-  if cfg!(target_os = "linux") { rec.settle(None); } else { rec.settle(Some(loaded("late", "late", "late.html"))); }
+  if cfg!(target_os = "linux") && !with_webkitgtk() { rec.settle(None); } else { rec.settle(Some(loaded("late", "late", "late.html"))); }
   rec.fact("late.visible", late.dispatcher.is_visible());
   ok("destroy", late.dispatcher.destroy());
   rec.settle(Some(("ExitRequested", Value::Null)));
@@ -319,12 +319,22 @@ fn script(rec: Recorder, handle: WryHandle<String>, main: Window) {
   ok("exit", handle.request_exit(7));
 }
 
+fn with_webkitgtk() -> bool {
+  cfg!(target_os = "linux") && std::env::var("GOURI_PROBE_WEBKITGTK").as_deref() == Ok("1")
+}
+
 fn main() {
   if std::env::var("GOURI_GUI_TESTS").as_deref() != Ok("1") {
     eprintln!("this opens windows: set GOURI_GUI_TESTS=1 on a machine that is made for it");
     std::process::exit(2);
   }
-  let rec = Recorder::new(if macos_scenario() { "runtime-window-macos" } else { "runtime-window" });
+  let rec = Recorder::new(if macos_scenario() {
+    "runtime-window-macos"
+  } else if with_webkitgtk() {
+    "runtime-window-webkitgtk"
+  } else {
+    "runtime-window"
+  });
   let r = rec.clone();
   std::thread::spawn(move || {
     sleep(WHOLE_RUN);
@@ -341,7 +351,7 @@ fn main() {
   #[cfg(target_os = "macos")]
   let builder = if macos_scenario() { macos::first_window(builder) } else { builder };
   let mut pending = PendingWindow::new(builder, "main").unwrap();
-  if !cfg!(target_os = "linux") { pending.set_webview(pending_webview(&rec, "main", "first.html")); }
+  if !cfg!(target_os = "linux") || with_webkitgtk() { pending.set_webview(pending_webview(&rec, "main", "first.html")); }
   let r = rec.clone();
   let window = runtime
     .create_window(pending, Some(move |_raw: RawWindow| {

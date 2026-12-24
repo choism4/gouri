@@ -18,160 +18,87 @@ import (
 
 type gtkSenderFake struct {
 	*fakeSystem
-	stale      bool
-	generation atomic.Uint64
+	generation atomic.Uint64 // 0 before the first commit and after the end
 	swaps      bool
 	url        string
 }
 
-func (s *gtkSenderFake) committedGTK(*http.Extensions) (string, uint64, func() bool) {
-	gen := s.generation.Load()
-	return s.url, gen, func() bool { return !s.stale && gen == s.generation.Load() && gen != 0 }
+// gtkTestPage stands for webkitgtk.CommittedPage, for a test with several webviews.
+type gtkTestPage struct{ generation *atomic.Uint64 }
+
+func (s *gtkSenderFake) committedGTK(ext *http.Extensions) (string, func() bool) {
+	generation := &s.generation
+	if page, ok := http.GetExtension[gtkTestPage](ext); ok {
+		generation = page.generation
+	}
+	gen := generation.Load()
+	return s.url, func() bool { return gen == generation.Load() && gen != 0 }
 }
 
 func TestGTKSender(t *testing.T) {
 	guitest.Headless(t, "Only the fake system supplies windows, messages and committed pages.")
-	s := &gtkSenderFake{fakeSystem: newFakeSystem(OSLinux), url: "https://example.com/"}
-	runtime, err := Type{System: s}.New(tauriruntime.RuntimeInitArgs{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := runtime.(*Wry)
-	defer r.Close()
-	key := tauriruntime.InitializationScript{Script: "window.ipc.postMessage('__GOURI_GTK_READY_PREFIX__'+doc+':'+location.href)", InvokeKeyScript: true, ForMainFrameOnly: true}
-	child := key
+	key := tauriruntime.InitializationScript{Script: "key", InvokeKeyScript: true, ForMainFrameOnly: true}
+	child, other := key, tauriruntime.InitializationScript{Script: "other"}
 	child.ForMainFrameOnly = false
-	for _, scripts := range [][]tauriruntime.InitializationScript{nil, {{Script: "unmarked", ForMainFrameOnly: true, InvokeKeyScript: true}}, {child}, {key, child}, {key, key}} {
-		if newGTKSender(s, "a", scripts) != nil {
-			t.Fatal("bad key script accepted")
+	for i, c := range []struct {
+		scripts []tauriruntime.InitializationScript
+		want    bool
+	}{{nil, false}, {[]tauriruntime.InitializationScript{other}, false}, {[]tauriruntime.InitializationScript{child}, false},
+		{[]tauriruntime.InitializationScript{key, child}, false}, {[]tauriruntime.InitializationScript{key, key}, false}, {[]tauriruntime.InitializationScript{other, key}, true}} {
+		s := &gtkSenderFake{fakeSystem: newFakeSystem(OSLinux), url: "https://example.com/"}
+		runtime, err := Type{System: s}.New(tauriruntime.RuntimeInitArgs{})
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	var received []tauriruntime.CommittedSender
-	capture := func(e *http.Extensions) {
-		sender, _ := http.GetExtension[tauriruntime.CommittedSender](e)
-		received = append(received, sender)
-	}
-	for _, label := range []string{"a", "b"} {
-		p := pendingWindow(t, s.fakeSystem, label, true)
-		p.Webview.WebviewAttributes.InitializationScripts = []tauriruntime.InitializationScript{{Script: "/* all frames */"}, key}
-		p.Webview.IpcHandler = func(_ tauriruntime.DetachedWebview, req http.Request[string]) { capture(req.Extensions) }
-		p.Webview.RegisterUriSchemeProtocol("ipc", func(_ string, req http.Request[[]byte], _ func(http.Response[[]byte])) { capture(req.Extensions) })
+		r := runtime.(*Wry)
+		var got []tauriruntime.CommittedSender
+		p := pendingWindow(t, s.fakeSystem, "main", true)
+		p.Webview.WebviewAttributes.InitializationScripts = c.scripts
+		p.Webview.IpcHandler = func(_ tauriruntime.DetachedWebview, req http.Request[string]) {
+			sender, _ := http.GetExtension[tauriruntime.CommittedSender](req.Extensions)
+			got = append(got, sender)
+		}
+		p.Webview.RegisterUriSchemeProtocol("ipc", func(_ string, req http.Request[[]byte], _ func(http.Response[[]byte])) {
+			if _, ok := http.GetExtension[tauriruntime.CommittedSender](req.Extensions); ok {
+				t.Error("a scheme request claims a sender")
+			}
+		})
 		if _, err := r.CreateWindow(p, nil); err != nil {
 			t.Fatal(err)
 		}
-	}
-	a, b := s.webviews[0].attributes, s.webviews[1].attributes
-	scripts := b.InitializationScripts
-	if len(scripts) != 2 || scripts[0].Script != "/* all frames */" || scripts[0].ForMainFrameOnly || !scripts[1].ForMainFrameOnly {
-		t.Fatal("frame settings changed")
-	}
-	_, tail, ok := strings.Cut(scripts[1].Script, "window.ipc.postMessage('")
-	token, _, end := strings.Cut(tail, "'+doc+':'+location.href)")
-	if !ok || !end || !validDocument(token) || strings.Contains(a.InitializationScripts[1].Script, token) {
-		t.Fatal("missing or shared ready token")
-	}
-	post := func(text string) { b.IPCHandler(http.Request[string]{Extensions: http.NewExtensions(), Body: text}) }
-	scheme := func(label string) {
-		a.CustomProtocols["ipc"](label, http.Request[[]byte]{Extensions: http.NewExtensions()}, wry.NewRequestAsyncResponder(func(http.Response[[]byte]) {}))
-	}
-	const oldDoc = "0123456789abcdef0123456789abcdef"
-	const newDoc = "123456789abcdef0123456789abcdef0"
-	command := func(doc string) string { return `{"__TAURI_DOCUMENT__":"` + doc + `","cmd":"call"}` }
-	ready := func(doc string) string { return token + doc + ":" + s.url }
-	check := func(want bool) {
-		t.Helper()
-		if len(received) != 1 {
-			t.Fatalf("got %d requests", len(received))
-		}
-		v := received[0]
-		received = received[:0]
-		if !want {
-			if v.IsCurrent != nil {
-				t.Fatal("unexpected sender", v)
+		a := s.webviews[0].attributes
+		for n, script := range c.scripts {
+			if a.InitializationScripts[n].Script != script.Script || a.InitializationScripts[n].ForMainFrameOnly != script.ForMainFrameOnly {
+				t.Error("a script changed")
 			}
-			return
 		}
-		if v.Label != "b" || !v.TopFrameOnly || v.MainFrame || !v.FrameUnknown || v.URL != s.url || v.IsCurrent == nil || !v.IsCurrent() {
-			t.Fatal("wrong sender", v)
+		post := func() tauriruntime.CommittedSender {
+			got = nil
+			a.IPCHandler(http.Request[string]{Extensions: http.NewExtensions(), Body: "message"})
+			if len(got) != 1 {
+				t.Fatalf("case %d: %d messages", i, len(got))
+			}
+			return got[0]
 		}
-	}
-	post(ready(oldDoc))
-	s.generation.Store(1)
-	post(oldDoc + ":" + s.url) // no private tag
-	check(false)
-	post(token + oldDoc + ":https://different.example/")
-	post(ready("bad"))
-	post(command(oldDoc))
-	check(false)
-	scheme("b")
-	check(false)
-	post(ready(oldDoc))
-	scheme("a")
-	check(false)
-	post(command(oldDoc))
-	first := received[0]
-	check(true)
-	s.stale = true
-	post(command(oldDoc))
-	check(false)
-	scheme("b")
-	check(false)
-	s.stale = false
-	scheme("b")
-	schemeFirst := received[0]
-	check(true)
-	s.url = "https://different.example/"
-	s.generation.Store(2)
-	if first.IsCurrent() || schemeFirst.IsCurrent() {
-		t.Fatal("reply survived navigation")
-	}
-	post(command(newDoc))
-	check(false)
-	scheme("b")
-	check(false)
-	post(ready(newDoc))
-	// An old message first delivered after the new commit carries the new
-	// transport address, but still has the old document value.
-	for _, body := range []string{command(oldDoc), "", "{}", `{"nested":` + command(newDoc) + `}`, `{"__TAURI_DOCUMENT__":"x","__TAURI_DOCUMENT__":"` + newDoc + `"}`, `["` + newDoc + `"]`, `{"__TAURI_DOCUMENT__":[]}`} {
-		post(body)
-		check(false)
-	}
-	post(ready(oldDoc))
-	post(command(oldDoc))
-	check(false)
-	post(command(newDoc))
-	check(true)
-	scheme("b")
-	check(true)
-	s.generation.Store(3)
-	post(command(newDoc))
-	check(false)
-	// Reload at the same address, then restore the first page from cache.
-	post(ready(newDoc))
-	post(command(newDoc))
-	check(false)
-	post(ready(oldDoc))
-	post(command(oldDoc))
-	check(false)
-	const reload = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	post(ready(reload))
-	post(command(reload))
-	check(true)
-	s.generation.Store(4)
-	s.url = "https://example.com/"
-	post(ready(oldDoc))
-	scheme("b")
-	check(false)
-	const restored = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	post(ready(restored))
-	post(command(restored))
-	last := received[0]
-	check(true)
-	s.generation.Store(0)
-	post(command(restored))
-	check(false)
-	if last.IsCurrent() {
-		t.Fatal("closed view")
+		if v := post(); v.IsCurrent != nil {
+			t.Error("a sender before the first commit")
+		}
+		s.generation.Store(1)
+		v := post()
+		if (v.IsCurrent != nil) != c.want {
+			t.Fatalf("case %d: sender %v", i, v)
+		}
+		if c.want {
+			if v.Label != "main" || v.URL != s.url || !v.FrameUnknown || !v.TopFrameOnly || v.MainFrame || !v.IsCurrent() {
+				t.Error("wrong sender", v)
+			}
+			s.generation.Store(2)
+			if v.IsCurrent() || !post().IsCurrent() {
+				t.Error("the sender does not follow the commit")
+			}
+		}
+		a.CustomProtocols["ipc"]("main", http.Request[[]byte]{Extensions: http.NewExtensions()}, wry.NewRequestAsyncResponder(func(http.Response[[]byte]) {}))
+		r.Close()
 	}
 }
 
@@ -197,70 +124,6 @@ func TestGTKRejectProcessSwap(t *testing.T) {
 	}
 	if checkGTKContext(nil) == nil {
 		t.Fatal("unchecked context")
-	}
-}
-
-func TestGTKReopenDuringDestroyed(t *testing.T) {
-	guitest.Headless(t, "The fake runtime delivers Destroyed without native windows.")
-	for _, reopen := range []bool{false, true} {
-		s := &gtkSenderFake{fakeSystem: newFakeSystem(OSLinux), url: "https://example.com/"}
-		s.generation.Store(1)
-		rt, err := Type{System: s}.New(tauriruntime.RuntimeInitArgs{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		r := rt.(*Wry)
-		var got []bool
-		open := func() {
-			p := pendingWindow(t, s.fakeSystem, "main", true)
-			p.Webview.WebviewAttributes.InitializationScripts = []tauriruntime.InitializationScript{{Script: "postMessage('__GOURI_GTK_READY_PREFIX__'+doc)", InvokeKeyScript: true, ForMainFrameOnly: true}}
-			p.Webview.RegisterUriSchemeProtocol("ipc", func(_ string, req http.Request[[]byte], _ func(http.Response[[]byte])) {
-				_, ok := http.GetExtension[tauriruntime.CommittedSender](req.Extensions)
-				got = append(got, ok)
-			})
-			p.Webview.IpcHandler = func(_ tauriruntime.DetachedWebview, req http.Request[string]) {
-				_, ok := http.GetExtension[tauriruntime.CommittedSender](req.Extensions)
-				got = append(got, ok)
-			}
-			if _, err := r.CreateWindow(p, nil); err != nil {
-				t.Fatal(err)
-			}
-		}
-		open()
-		if reopen {
-			s.windows[0].event(tao.WindowEventCloseRequested{})
-			if err := r.RunIteration(func(e tauriruntime.RunEvent) {
-				if w, ok := e.(tauriruntime.RunEventWindowEvent); ok {
-					if _, ok := w.Event.(tauriruntime.WindowEventDestroyed); ok && len(s.windows) == 1 {
-						open()
-					}
-				}
-			}); err != nil {
-				t.Fatal(err)
-			}
-			_ = r.RunIteration(func(tauriruntime.RunEvent) {})
-		}
-		v := s.webviews[len(s.webviews)-1].attributes
-		_, tail, _ := strings.Cut(v.InitializationScripts[0].Script, "postMessage('")
-		token, _, _ := strings.Cut(tail, "'+")
-		v.IPCHandler(http.Request[string]{Extensions: http.NewExtensions(), Body: token + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:https://example.com/"})
-		v.IPCHandler(http.Request[string]{Extensions: http.NewExtensions(), Body: `{"__TAURI_DOCUMENT__":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`})
-		s.webviews[0].attributes.CustomProtocols["ipc"]("main", http.Request[[]byte]{Extensions: http.NewExtensions()}, wry.NewRequestAsyncResponder(func(http.Response[[]byte]) {}))
-		s.windows[len(s.windows)-1].event(tao.WindowEventCloseRequested{})
-		for range 2 {
-			if err := r.RunIteration(func(tauriruntime.RunEvent) {}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		for _, ctx := range r.context.mainThread.WebContext.contexts {
-			if len(ctx.gtkSenders) != 0 {
-				t.Error("sender retained after final destruction")
-			}
-		}
-		r.Close()
-		if len(got) != 2 || !got[0] || !got[1] || reopen && len(s.windows) != 2 {
-			t.Fatalf("reopen %t: %d windows, senders %v", reopen, len(s.windows), got)
-		}
 	}
 }
 

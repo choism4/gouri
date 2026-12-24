@@ -242,3 +242,33 @@ func TestGTKContextLifetime(t *testing.T) {
 		t.Fatal(impl.closes)
 	}
 }
+
+func TestGTKUnavailableWebKit(t *testing.T) {
+	// A missing WebKit installation does not make the GTK loop unusable.
+	// Every WebViewBackend / WebViewGTKBackend method must return webKitErr
+	// instead of falling through to an unloaded backend.
+	backend := fakeWebviews{newFakeSystem(OSLinux)}
+	wantErr := fmt.Errorf("no library")
+	s := &systemLinux{backend: backend, webKitErr: wantErr}
+	wv := s.Webviews()
+	if _, err := wv.WebViewVersion(); err != wantErr {
+		t.Fatalf("WebViewVersion() err = %v, want %v", err, wantErr)
+	}
+	if _, err := wv.New(nil, nil, nil); err != wantErr {
+		t.Fatalf("New() err = %v, want %v", err, wantErr)
+	}
+	if _, err := wv.NewAsChild(nil, nil, nil); err != wantErr {
+		t.Fatalf("NewAsChild() err = %v, want %v", err, wantErr)
+	}
+	gtkBackend, ok := wv.(wry.WebViewGTKBackend)
+	if !ok {
+		t.Fatal("unavailable webview backend does not implement WebViewGTKBackend")
+	}
+	if _, err := gtkBackend.NewGTK(nil, nil, nil); err != wantErr {
+		t.Fatalf("NewGTK() err = %v, want %v", err, wantErr)
+	}
+	s.webKitErr = nil
+	if v, err := s.Webviews().WebViewVersion(); err != nil || v != "1" {
+		t.Fatal(v, err)
+	}
+}

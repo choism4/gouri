@@ -600,6 +600,15 @@ the pinned source only.
 | Linux: `raw_key_to_location` maps `Meta_L`/`Meta_R` to `Left`/`Right` even though `raw_key_to_key` leaves them unmapped | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `get_modifiers` returns only the modifier bit of the single key event itself, and `hardware_keycode_to_keyval` returns nothing unless an entry has both `group == 0` and `level == 0` | source | `TestLinuxMakeKeyEventQuirksAndModifiers` |
 | Linux: `keycode_from_scancode` maps 12 keys (`Again`, `Props`, `Undo`, `Select`, `Copy`, `Open`, `Paste`, `Find`, `Cut`, `Help`, `WakeUp`, `Eject`) that `keycode_to_scancode` omits | source | `TestLinuxKeycodeRoundtripAndTruncation` |
+| Windows: a `window.ipc` message of a frame does not reach the application | source | `TestNativeMessageSources` |
+| Windows: a page load counts as finished also when the navigation failed or was refused, with the address of the page that stays | source | `TestSimpleEvents`, `TestNativePageEvents` |
+| Windows: a custom protocol is asked for an address that the navigation handler refuses | source | `TestNativePageEvents` |
+| Windows: when a custom protocol request cannot be read, the page gets a 400 whose headers are the text of the error | source | `TestProtocolRequestFailures` |
+| Windows: with the clipboard enabled, every page may read it, but the permission handler is asked too and its answer is the last one | source | `TestPermissions` |
+| Windows: the result of a script that throws is an empty string, and there is no answer at all when the script could not be run | source | `TestEval`, `TestNativeEval` |
+| Windows: loading an address with headers does nothing, without an error, when the request cannot be made | source | `TestLoadURLWithHeaders` |
+| Windows: a refused download is reported as completed without success | source | `TestNativeDownload` |
+| Windows: entering with dragged files does not free their list, dropping them does | source | `TestDrops` |
 | Linux: the callback of a script that waits for the first page is never called | wry | `TestEvalWaitsForThePage`, scenario `eval` |
 | Linux: the download handlers of a web view belong to its web context. They get the downloads of every web view of it, also after their own was closed; the first one decides where a file goes, and all are told that it is done | wry | `TestDownloads`, `TestRecordedDownloads`, scenario `download` |
 | Linux: the number for a download whose name is taken goes before the first dot, so `a.tar.gz` becomes `a (1).tar.gz` | wry | `TestDownloadDestination`, scenario `download` |
@@ -616,15 +625,6 @@ the pinned source only.
 | Linux: when a page asks for microphone and camera, the answer for the camera decides. A microphone that is left to WebKit is allowed together with the camera | source | `TestPermissions` |
 | Linux: what a drag handler returns counts for a drop only, so it cannot refuse a drag. The host of a `file:` address stays in front of the path | source | `TestDragAndDrop` |
 | Linux: a drag that has just left is reported also when the web view was closed in between | source | `TestDragLeaveAfterClose` |
-| Windows: a `window.ipc` message of a frame does not reach the application | source | `TestNativeMessageSources` |
-| Windows: a page load counts as finished also when the navigation failed or was refused, with the address of the page that stays | source | `TestSimpleEvents`, `TestNativePageEvents` |
-| Windows: a custom protocol is asked for an address that the navigation handler refuses | source | `TestNativePageEvents` |
-| Windows: when a custom protocol request cannot be read, the page gets a 400 whose headers are the text of the error | source | `TestProtocolRequestFailures` |
-| Windows: with the clipboard enabled, every page may read it, but the permission handler is asked too and its answer is the last one | source | `TestPermissions` |
-| Windows: the result of a script that throws is an empty string, and there is no answer at all when the script could not be run | source | `TestEval`, `TestNativeEval` |
-| Windows: loading an address with headers does nothing, without an error, when the request cannot be made | source | `TestLoadURLWithHeaders` |
-| Windows: a refused download is reported as completed without success | source | `TestNativeDownload` |
-| Windows: entering with dragged files does not free their list, dropping them does | source | `TestDrops` |
 | Tauri matches a command denial by origin alone, even when the window and webview labels differ | source | `TestDeniedOnOrigin` |
 | Tauri caches a global scope by object type across plugins until a new global scope arrives | source | `TestAddCapabilityAssignsFreshScopeIDs` |
 | The isolation message path turns decrypted bytes into a JSON array. The custom protocol keeps them as bytes | source | `TestMessageHandler`, `TestParseInvokeRequestIsolation` |

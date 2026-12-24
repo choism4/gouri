@@ -9,11 +9,26 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 )
 
 // scenarioNames are the names in the traces.
 var scenarioNames = map[string]string{"common": "runtime-window", "macos": "runtime-window-macos", "document": "runtime-window-document-macos"}
+
+func scenarioName() string {
+	if runtime.GOOS == "linux" && os.Getenv("GOURI_PROBE_WEBKITGTK") == "1" {
+		return "runtime-window-webkitgtk"
+	}
+	return "runtime-window"
+}
+
+func resolvedScenarioName(scenario string) string {
+	if scenario == "common" {
+		return scenarioName()
+	}
+	return scenarioNames[scenario]
+}
 
 func main() {
 	args := os.Args[1:]
@@ -22,7 +37,7 @@ func main() {
 		args, scenario = args[:n], args[n]
 	}
 	if len(args) == 3 && args[0] == "compare" {
-		os.Exit(compareDirs(scenarioNames[scenario], args[1], args[2]))
+		os.Exit(compareDirs(resolvedScenarioName(scenario), args[1], args[2]))
 	}
 	run := 1
 	if len(args) == 2 {

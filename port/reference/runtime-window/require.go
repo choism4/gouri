@@ -43,7 +43,15 @@ func (d departure) of(runtimeName string) any {
 }
 
 // scenarios gives the steps of a scenario on a system, by the name that the traces carry.
-var scenarios = map[string]func(system string) []needed{"runtime-window": commonSteps}
+var scenarios = map[string]func(system string) []needed{
+	"runtime-window": commonSteps,
+	"runtime-window-webkitgtk": func(system string) []needed {
+		if system != "linux" {
+			return nil
+		}
+		return windowSteps(system, false)
+	},
+}
 
 func windowValues(label string) []string {
 	var out []string
@@ -65,8 +73,10 @@ func listener(label, name string) event {
 
 func message(label, body string) event { return event{"ipc", object{"label": label, "body": body}} }
 
-// commonSteps are those of script in run.go, and of graphicsWindows. On Linux the windows have no web view so far.
-func commonSteps(system string) []needed {
+// commonSteps are those of script in run.go, and of graphicsWindows. The default Linux scenario uses bare windows.
+func commonSteps(system string) []needed { return windowSteps(system, system == "linux") }
+
+func windowSteps(system string, bare bool) []needed {
 	setters := []string{"set title", "set size", "set position", "set min size", "set maximizable", "set minimizable", "set always on top"}
 	tasks := []event{{"task 1 begins", nil}, {"task 1 ends", true}, {"task 2", nil}, {"task 3", nil}, {"UserEvent", "hello"}}
 	made := []event{{"create returned", true}}
@@ -74,7 +84,7 @@ func commonSteps(system string) []needed {
 	inside := []event{{"title inside", "Second"}, {"close returned", true}, listener("main", "Destroyed"), {"ExitRequested", nil}}
 	late := []event{listener("late", "Destroyed"), {"ExitRequested", nil}}
 	exit := needed{name: "exit", calls: []string{"exit"}, events: []event{{"ExitRequested", 7}}, exact: object{"exit code": 7}}
-	if system == "linux" {
+	if bare {
 		return []needed{
 			{name: "launch", values: windowValues("main"), exact: object{"main.title": "First", "GTK window": true, "default box": true}},
 			{name: "setters", calls: append(setters, "disable", "enable", "center"), values: append(windowValues("main"), "centered"),
@@ -103,6 +113,13 @@ func commonSteps(system string) []needed {
 		{name: "close inside a callback", calls: []string{"post"}, events: append(inside, message("main", "close me")),
 			errors: []string{"main.title after", "main page.url after"}},
 		{name: "destroy a late window", calls: []string{"destroy"}, events: append(late, message("late", "loaded late")), values: []string{"late.visible"}},
+	}
+	if system == "linux" {
+		steps[0].exact["GTK window"] = true
+		steps[0].exact["default box"] = true
+		steps[1].calls = append(steps[1].calls, "disable", "enable", "center")
+		steps[1].values = append(steps[1].values, "centered")
+		steps[1].exact["enabled after disable"] = false
 	}
 	if system == "windows" {
 		steps = append(steps, needed{
@@ -161,6 +178,9 @@ func (t trace) check(scenario string) error {
 		return fmt.Errorf("it was cut off in the step %q", t.Steps[len(t.Steps)-1].Name)
 	}
 	want := steps(t.OS)
+	if len(want) == 0 {
+		return fmt.Errorf("unsupported platform %q for %q", t.OS, scenario)
+	}
 	for i, w := range want {
 		if i >= len(t.Steps) || t.Steps[i].Name != w.name {
 			return fmt.Errorf("step %d is not %q", i, w.name)

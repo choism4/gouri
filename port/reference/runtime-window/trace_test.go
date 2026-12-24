@@ -103,6 +103,9 @@ func three(t *testing.T, side, scenario, system string, size int, change func(*t
 func forEach(t *testing.T, f func(t *testing.T, scenario, system string)) {
 	for scenario := range scenarios {
 		for _, system := range []string{"windows", "darwin", "linux"} {
+			if scenario == "runtime-window-webkitgtk" && system != "linux" {
+				continue
+			}
 			if strings.HasSuffix(scenario, "-macos") && system != "darwin" {
 				continue
 			}
@@ -252,6 +255,13 @@ func TestStepsOfThePrograms(t *testing.T) {
 		if n := strings.Count(string(data), "rec.cut("); n != 1 || !strings.Contains(string(data), `rec.cut("Windows graphics")`) {
 			t.Errorf("%s has %d steps", file, n)
 		}
+	}
+	var webkit []string
+	for _, step := range scenarios["runtime-window-webkitgtk"]("linux")[1:] {
+		webkit = append(webkit, step.name)
+	}
+	if !slices.Equal(webkit, want) {
+		t.Fatalf("Linux with WebKitGTK has steps %q, want %q", webkit, want)
 	}
 	linux := slices.DeleteFunc(want, func(name string) bool {
 		return slices.Contains([]string{"scripts", "navigation", "child web view", "reparent"}, name)

@@ -23,8 +23,7 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-// WebKitGTK is a separate slice. Both probes exercise bare windows on Linux.
-const bareGTK = runtime.GOOS == "linux"
+var bareGTK = runtime.GOOS == "linux" && scenarioName() == "runtime-window"
 
 var graphicsStep func(*recorder, rt.RuntimeType, rt.RuntimeHandle)
 
@@ -205,7 +204,7 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	ok("set title", d.SetTitle("Second"))
 	ok("set size", d.SetSize(dpi.LogicalSize{Width: 500, Height: 400}))
 	// Let GTK finish the size change before requesting a second configure event.
-	if bareGTK {
+	if runtime.GOOS == "linux" {
 		rec.settle(event{})
 	}
 	ok("set position", d.SetPosition(dpi.LogicalPosition{X: 120, Y: 90}))
@@ -218,7 +217,7 @@ func script(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHandle, 
 	if !bareGTK {
 		webviewFacts(rec, "main page", page)
 	}
-	if bareGTK {
+	if runtime.GOOS == "linux" {
 		ok("disable", d.SetEnabled(false))
 		enabled, err := d.IsEnabled()
 		rec.fact("enabled after disable", enabled, err)
@@ -377,7 +376,7 @@ var recordDocument func(rec *recorder) int32
 // record opens the first window and runs the event loop.
 func record(file string, run int, scenario string) {
 	rec := newRecorder()
-	rec.scenario = scenarioNames[scenario]
+	rec.scenario = resolvedScenarioName(scenario)
 	macos := scenario == "macos" && macosScript != nil
 	time.AfterFunc(wholeRun, func() {
 		rec.cut(tooLong)
@@ -396,7 +395,7 @@ func record(file string, run int, scenario string) {
 
 	runtimeType := tauriruntimewry.Type{System: tauriruntimewry.NativeSystem()}
 	args := rt.RuntimeInitArgs{}
-	if bareGTK {
+	if runtime.GOOS == "linux" {
 		id := "org.example.RuntimeProbe"
 		args.AppID = &id
 	}
@@ -410,7 +409,7 @@ func record(file string, run int, scenario string) {
 		pending.SetWebview(pendingWebview(rec, "main", "first.html"))
 	}
 	window := must(r.CreateWindow(pending, func(raw rt.RawWindow) {
-		if bareGTK {
+		if runtime.GOOS == "linux" {
 			rec.fact("GTK window", raw.GTKWindow != nil && raw.GTKWindow != uintptr(0), nil)
 			rec.fact("default box", raw.DefaultVBox != nil, nil)
 		}

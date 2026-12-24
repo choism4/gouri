@@ -106,18 +106,20 @@ does not show that.
 
 ## GTK windows on Linux
 
-The Linux workflow builds the same probe against the locked crates and runs
-each side three times under Xvfb with an isolated session bus. Use the
-workflow on GitHub Actions. The display tests are opt-in and open windows.
+The Linux workflow runs each side three times under Xvfb with an isolated
+session bus, first with bare windows and then with WebKitGTK. Use GitHub
+Actions for these display tests. Both programs use the same GTK application
+ID and check the default box, sensitivity and centering.
 
-Both sides use the same GTK application ID and start without a webview on Linux. They check the default box, sensitivity and centering. They run the shared launch,
-setters, main-thread tasks, second window, refused and accepted close,
-close from a main-thread callback, late hidden window and exit steps.
-The runtime turns the initial event into Ready. All six recordings must
-reach Exit with code 7 without a timeout. The comparison retains the
-ordering of the host events and uses the nearest of the three upstream
-recordings for each Go run. The artifact includes all six traces and stderr.
+The default eight steps exercise launch, setters, main-thread tasks, another
+window, close requests, close inside a callback, a hidden window and exit.
+Setting `GOURI_PROBE_WEBKITGTK=1` for both programs and the comparison selects
+`runtime-window-webkitgtk`. Its twelve steps include scripts, navigation,
+a child web view and reparenting. A message from the page requests closure.
+The validator requires the web view events and results in addition to the GTK
+facts. The artifact includes all twelve recordings and their stderr logs.
 
-This checks X11 without a window manager. It cannot establish Wayland
-behaviour, desktop shell badge display, physical touch input, mixed DPI
-or WebKitGTK parity. The webview steps await the WebKitGTK backend.
+The probes exercise the runtime directly. They do not load the application
+plugin or the invoke-key script. These runs cannot establish the document
+handshake, page-cache restoration, Wayland behaviour, desktop shell badges,
+physical touch input or mixed DPI.
