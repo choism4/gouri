@@ -37,3 +37,40 @@ jobs:
     name: Windows
     uses: ./.github/workflows/parity-system.yml
     with: { os: windows-latest, goos: windows }
+  summary:
+    name: Combined summary
+    needs: [macos, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: parity-report-darwin
+          path: parity-reports/darwin
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: parity-report-windows
+          path: parity-reports/windows
+      - name: Summarize both systems
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          go run ./e2e/parity/runner summary -out parity-reports/summary.txt \
+            parity-reports/darwin/report.json \
+            parity-reports/windows/report.json
+          cat parity-reports/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          for os in darwin windows; do
+            if [ -f "parity-reports/$os/report.md" ]; then
+              cat "parity-reports/$os/report.md" >> "$GITHUB_STEP_SUMMARY"
+              echo "" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done

@@ -239,3 +239,32 @@ func verdict(rep *oracle.Report, findings []string) (code int, err error) {
 	gaps := rep.Gaps()
 	return code, fmt.Errorf("%d finding(s), %d gap(s) in the evidence:\n  %s", len(findings), len(gaps), strings.Join(append(findings, gaps...), "\n  "))
 }
+
+// writeSummary reads one or more report.json files and prints a single combined
+// count line (optionally writing it to -out).
+func writeSummary(args []string) error {
+	fs := flag.NewFlagSet("summary", flag.ExitOnError)
+	out := fs.String("out", "", "write the summary line here (default: stdout)")
+	_ = fs.Parse(args)
+	var reps []*oracle.Report
+	for _, path := range fs.Args() {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return err
+		}
+		var rep oracle.Report
+		if err := json.Unmarshal(data, &rep); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		reps = append(reps, &rep)
+	}
+	line := oracle.CombinedSummary(reps) + "\n"
+	if *out == "" {
+		fmt.Print(line)
+		return nil
+	}
+	return os.WriteFile(*out, []byte(line), 0o644)
+}

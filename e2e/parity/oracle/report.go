@@ -256,3 +256,25 @@ func (r *Report) Markdown() string {
 	}
 	return b.String()
 }
+
+// CombinedSummary renders one line summing the scenario counts across reports
+// (e.g. both darwin and windows together).
+func CombinedSummary(reports []*Report) string {
+	var same, diff, inc, blk int
+	var names []string
+	for _, r := range reports {
+		if r == nil {
+			continue
+		}
+		names = append(names, r.OS)
+		same += r.Counts[Same]
+		diff += r.Counts[Different]
+		inc += r.Counts[Inconclusive]
+		blk += r.Counts[Blocked]
+	}
+	if len(names) == 0 {
+		return "Total: no report available"
+	}
+	return fmt.Sprintf("Total (%s): %d same, %d different, %d inconclusive, %d blocked",
+		strings.Join(names, " + "), same, diff, inc, blk)
+}
