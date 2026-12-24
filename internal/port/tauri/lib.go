@@ -28,7 +28,17 @@ func (e MissingSliceError) Error() string {
 	return fmt.Sprintf("tauri: %s is not implemented", e.Slice)
 }
 
+// DesktopIPC is an optional host adapter. Message dispatch reaches it
+// only after Protocol.Authorize has bound the request to the view.
+type DesktopIPC interface {
+	DocumentEnd(*Webview)
+	Scheme(ipc.Protocol, rt.UriSchemeProtocolHandler) rt.UriSchemeProtocolHandler
+	Invoke(*Webview, ipc.InvokeRequest, ipc.InvokeResolver) bool
+	KeyScript(string, bool) (string, error)
+}
+
 type Context struct {
+	DesktopIPC DesktopIPC
 	// DocumentPolicy is supplied by desktop adoption before building the app.
 	DocumentPolicy ipc.DocumentPolicy
 	AppIcon        []byte

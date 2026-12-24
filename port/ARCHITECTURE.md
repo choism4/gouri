@@ -326,34 +326,61 @@ Use pointer identity when checking if a webview is still registered after label 
 
 Judge a request by the committed address of the sending webview. A started navigation
 does not change that address. Refuse a direct request missing Origin or the invoke key.
-The runtime supplies CommittedSender in the native request extensions. A known subframe
-cannot invoke commands. WebKitGTK can report an unknown frame only when the invoke-key
-script was installed for the top frame alone. Its scheme handler uses the browser Origin
-for policy. Its message handler requires the transport origin to match the document
-committed at delivery. IsCurrent checks the captured generation at dispatch and reply.
-It returns false from commit until the new top-frame injection is ready.
+The runtime supplies CommittedSender in the native extensions of every script message.
+A known subframe cannot invoke commands. WebKitGTK can report an unknown frame only when
+the invoke-key script was installed for the top frame alone.
 
-The Linux runtime replaces the literal `__GOURI_GTK_READY_PREFIX__` in the marked
-script with a private hexadecimal prefix for this view. The script draws 128 bits
-with crypto.getRandomValues in each document and keeps the value in its closure.
-Its ready message contains the prefix, 32 lowercase hexadecimal digits, a colon
-and location.href. The adapter accepts readiness only for the committed address
-and clears it at the next commit. It rejects a value already accepted for a prior
-commit in the same view, including a reload of the same address. On a trusted,
-persisted pageshow the script generates a fresh value and announces readiness again.
-The script takes the post function of the native handler, and what else handles the
-prefix or the value, once at document start, so a page cannot put its own in place.
-A web view without that handler has only the scheme route. On the message route the
-top-level JSON string `__TAURI_DOCUMENT__` must match that ready value before
-forwarding a command.
-The scheme route continues to use Origin. A custom invoke script on Linux must
-implement the same handshake.
+No system names, with public functions, the frame that asks for something over a custom
+scheme. One rule holds for all systems (internal/port/tauri/ipc/document.go):
 
-Without a document value, a message first delivered after a new commit could
-be attributed to the new address even across origins. WebKitGTK still cannot
-distinguish an earlier document's previously unseen ready signal first delivered after a
-new commit to exactly the same address. Native adapters must also check the
-generation when running work queued for the UI thread.
+- The key script draws 128 bits with crypto.getRandomValues in each document and keeps
+  the value in its closure. Its first message announces the document: a private prefix of
+  this web view, 32 lowercase hexadecimal digits, a colon and location.href. The manager
+  puts the prefix in place of `__GOURI_DOCUMENT_PREFIX__` before a runtime sees the script.
+- An announcement counts only with what the system says about the message: the main frame
+  of this web view, at the origin of the address. On WebKitGTK it is the last committed
+  address, which must be equal, and only the first value of a commit counts.
+- A request over the scheme carries the value in the header `Gouri-Document`. The manager
+  builds the CommittedSender, with the committed address, if the value belongs to the live
+  document of exactly that web view. The Origin must agree. A missing, old or foreign value
+  gives no sender, and an extension on the request does not count. The channel fetch is
+  exempt from the permission list as in Tauri, but not from this.
+- Some systems tell about a commit after the first message of its document. A commit and an
+  announcement belong together if they name the same address, in either order, and each is
+  used once. Every other commit ends the live document, whatever was expected. One gap
+  is left: an announcement without a commit, as after a renewed value or a page from the
+  page cache, still expects one, and a reload of the same address uses it up. Then the old
+  value counts until the new document announces itself, unless the adapter's IsCurrent
+  knows better.
+- The value ends with the next commit, the next announcement and the web view, whichever
+  comes first. A value never counts twice. Channel data that was not fetched goes with it.
+- A document gets its first request and its first message when everything that ends with the
+  last one has ended, also on another thread.
+- A request can overtake the announcement. One with the invoke key and an unknown value
+  waits, up to 10 seconds. A request that is refused, or whose document ends, gets an
+  answer all the same, with the headers for other origins: the script takes only a failed
+  fetch for a broken scheme and then uses the message route until the next document.
+- A request whose document is not known gets the status 412, and nothing has run for it.
+  The script then draws a new value, announces it and sends the request once more. So a
+  document that was ended by mistake, because an older commit was told so late, goes on.
+  Nobody else may answer a request that carries a value with 412.
+- A page that comes back from the page cache draws a new value on a trusted pageshow.
+- The script takes the native post function, fetch and what else handles the prefix or the
+  value once at document start, so a page cannot put its own in place. It adds the header
+  only to addresses of the scheme. The header is removed before a command sees the request,
+  and no value is written to a log or an error.
+- On the message route the value ties a message to its document. On WebKitGTK the message
+  counts only with the value of the live document (`__TAURI_DOCUMENT__`). Elsewhere the
+  system names the frame, and the value only adds the end of the document.
+
+Windows and Android put the key script into subframes too. A document there makes a value of
+its own, but the system names the subframe, or does not deliver its announcement at all, so
+the value never counts. A custom invoke script must announce its documents and send the
+header in the same way.
+
+WebKitGTK still cannot distinguish an earlier document's previously unseen announcement
+first delivered after a new commit to exactly the same address. Native adapters must also
+check the generation when running work queued for the UI thread.
 
 App owns the main-thread Runtime. AppHandle.RuntimeType supplies the associated constructors
 of R and AppHandle.RuntimeHandle supplies the cross-thread operations described above.
@@ -665,8 +692,12 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | A call into the runtime from inside a native call goes through | Mostly a panic, because the windows are borrowed, or a deadlock; see "RefCell in the runtime". Read in the source | `TestCallsFromInsideNativeCalls`, `TestWebviewClosedInsideItsOwnCall`, `TestReparentOffTheMainThread` |
 | When the loop has ended, the runtime closes its windows, and every later call fails | The windows live as long as any handle or dispatcher, and calls on the main thread go on to them. Go has no such count. Read in the source | `TestDropOrderAtTheEnd`, `TestOneWindowFromInitToExit` |
 | `NewWindowResponse::Create` with a window that is gone or has no web view denies the new page | tauri-runtime-wry panics in the callback of the system. Read in the source | `TestWebviewHandlers` |
+| The environment and the configuration of the opener can be cloned only while the handler of the new window runs, and on its thread. Later the clone is empty | The application can keep the opener, which owns its objects, and clone it at any time. Read in the source | `TestOpenerOnlyInsideTheCall`, `TestOpenerForALaterWindow` |
 | A plugin that is added during an event gets the next one | The list of plugins is locked during the event, so the thread waits for itself. Read in the source | `TestPluginAddedDuringAnEvent` |
 | CLI (`internal/mobilecli`): `gouri android open` and `gouri ios open` exist as standalone subcommands with their own option parser (`openArgs`: `--help`, `--ci`, `-c`/`--config`) | Upstream `tauri-cli 2.12.6` has no `open` subcommand (`src/mobile/android/mod.rs:100-107`, `src/mobile/ios/mod.rs:94-101`); opening the IDE is only available via `--open`/`-o` on `dev`, `build`, and `run` | `TestOpenArgsAndSubcommandHelp` |
+| CLI (`internal/port/tauricli/info`): `CheckMismatchedPackages` compares resolved `@tauri-apps/api` against the pinned `tauri` version in `port/upstream.json` (`2.12.7`) and plugins against their documented Go counterpart version (skipping plugins without one). Warns only on a different major or newer npm minor version (older minors are silent), never stops a build, and `--ignore-version-mismatches` silences it | Upstream `tauri-cli 2.12.6 src/info/plugins.rs:145` compares Cargo crates against npm packages on major/minor equality and errors in `build::setup` unless `--ignore-version-mismatches` is set; Go projects have no Cargo crates | `TestCheckMismatchedPackagesDeparture` |
+| CLI (`internal/port/tauricli/builtin_dev_server.go`): `readFileScoped` rejects non-regular files (`!info.Mode().IsRegular()`), refusing Unix FIFOs and Windows device names (`CON`, `NUL`, `COM1`, etc.) | Upstream `src/dev/builtin_dev_server.rs::fs_read_scoped` calls `std::fs::read` directly without checking file type, which can open/block on special files for a LAN-reachable dev server | `TestBuiltinDevServerRejectsFIFO` |
+| CLI (`internal/port/tauricli/builtin_dev_server.go`): **open gap** — `StartBuiltinDevServer` does not start a recursive debounced filesystem watcher on `frontendDist`, and `NotifyReload()` has no caller yet, so edits under `frontendDist` do not trigger automatic browser reloads | Upstream `src/dev/builtin_dev_server.rs:58-60,250-269` starts a 1 s debounced recursive watcher ignoring access events and broadcasting `{"reload": true}`. Left open until the file watcher / `AppInterface` slice lands | `TestBuiltinDevServerReloadWebSocket` (covers endpoint and manual `NotifyReload()` only) |
 | Linux: the web view that WebKit gets for an automation session has a reference of its own | The webkit2gtk crate hands out an address without one, and WebKit gives back a reference that nobody added. Read in the source | `TestAutomation` |
 | Linux: a child web view in an X11 window is at least 1 by 1 | A width or height of 0 is refused by the X server, and GDK ends the process for that. Read in the source | `TestX11` |
 | Linux: an X11 window that does not exist is `ErrNoWindow` | The attributes of the window are read though they were never filled, or a null pointer is used. Read in the source | `TestX11Errors` |

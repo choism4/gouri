@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Not in upstream, where the objc2 crates do this: the real calls behind
-// MacOSLiquidGlassSys, and the class of ns_glass_effect_view_tagged.rs. No decision is made here.
+// Not in upstream, where the objc2 crates do this: the real calls behind MacOSLiquidGlassSys and
+// MacOSVibrancySys, and the classes of ns_glass_effect_view_tagged.rs and
+// ns_visual_effect_view_tagged.rs. No decision is made here.
 
 //go:build darwin && !ios
 
@@ -23,6 +24,9 @@ type appKit struct{}
 
 // NativeLiquidGlass returns the real AppKit. Nothing is loaded before its first use.
 func NativeLiquidGlass() MacOSLiquidGlassSys { return appKit{} }
+
+// NativeVibrancy returns the real AppKit. Nothing is loaded before its first use.
+func NativeVibrancy() MacOSVibrancySys { return appKit{} }
 
 func get[T any](to uintptr, sel string, args ...any) T {
 	return pureobjc.Send[T](pureobjc.ID(to), objc.Sel(sel), args...)
@@ -137,11 +141,60 @@ func (appKit) InitGlassEffectView(bounds NSRect, tag int64) uintptr {
 	glassViews[view] = &GlassEffectViewTagged{Tag: tag}
 	return send(view, "initWithFrame:", native(bounds))
 }
+
+// effectViews are the ivars of the live NSVisualEffectViewTagged. Main thread only.
+var effectViews = map[uintptr]*VisualEffectViewTagged{}
+
+var effectClass = sync.OnceValue(func() pureobjc.Class {
+	super := objc.Class("NSVisualEffectView")
+	if super == 0 {
+		return 0
+	}
+	cls, err := pureobjc.RegisterClass("NSVisualEffectViewTagged", super, nil, nil, []pureobjc.MethodDef{
+		{Cmd: objc.Sel("tag"), Fn: func(self pureobjc.ID, _ pureobjc.SEL) int {
+			if v := effectViews[uintptr(self)]; v != nil {
+				return int(v.GetTag())
+			}
+			return -1 // of NSView
+		}},
+		{Cmd: objc.Sel("dealloc"), Fn: func(self pureobjc.ID, cmd pureobjc.SEL) {
+			delete(effectViews, uintptr(self))
+			objc.SendSuperVoid(self, super, cmd)
+		}},
+	})
+	if err != nil {
+		return 0
+	}
+	return cls
+})
+
+func (appKit) InitVisualEffectView(bounds NSRect, tag int64) uintptr {
+	cls := effectClass()
+	if cls == 0 {
+		return 0
+	}
+	view := send(uintptr(cls), "alloc")
+	if view == 0 {
+		return 0
+	}
+	effectViews[view] = &VisualEffectViewTagged{Tag: tag}
+	return send(view, "initWithFrame:", native(bounds))
+}
+func (appKit) SetMaterial(view uintptr, material NSVisualEffectMaterial) {
+	send(view, "setMaterial:", int(material))
+}
+func (appKit) SetBlendingMode(view uintptr, mode uint64) { send(view, "setBlendingMode:", int(mode)) }
+func (appKit) SetState(view uintptr, state NSVisualEffectState) {
+	send(view, "setState:", int(state))
+}
+
 func (appKit) SetGlassStyle(glass uintptr, style NSGlassEffectViewStyle) {
 	send(glass, "setStyle:", int(style))
 }
-func (appKit) SetCornerRadius(glass uintptr, radius float64) {
-	send(glass, "setCornerRadius:", radius)
+
+// SetCornerRadius is for both views. That of NSVisualEffectView is not in the documentation; upstream uses it too.
+func (appKit) SetCornerRadius(view uintptr, radius float64) {
+	send(view, "setCornerRadius:", radius)
 }
 func (appKit) SetTintColor(glass, color uintptr) { send(glass, "setTintColor:", color) }
 func (appKit) SetEffectIsInteractive(glass uintptr, on bool) bool {

@@ -354,6 +354,15 @@ func newWebview(w *Window, d rt.DetachedWebview, https bool) (*Webview, error) {
 	}
 	return &Webview{identity: new(viewIdentity), managerRef: managerRef{app: w.AppHandle(), table: resources.NewTable(), target: event.TargetOfWebview(d.Label)}, detached: d, window: w, https: https}, nil
 }
+
+// OnDocumentEnd registers f for the end of every document of this view: it navigates, or it closes. f
+// also runs when a document begins, before its first request, and on any goroutine. What an earlier
+// document has stored can be dropped then. Not part of Tauri.
+func (w *Webview) OnDocumentEnd(f func()) {
+	if d := w.identity.known(); d != nil {
+		d.OnEnd(f)
+	}
+}
 func (w *Webview) Label() string                  { return w.detached.Label }
 func (w *Webview) Dispatcher() rt.WebviewDispatch { return w.detached.Dispatcher }
 func (w *Webview) Window() *Window                { w.mu.RLock(); defer w.mu.RUnlock(); return w.window }
@@ -521,7 +530,7 @@ func (w *Webview) OnMessage(req ipc.InvokeRequest, reply ipc.OwnedInvokeResponde
 		if protocol.Policy != nil {
 			deliver := reply
 			reply = func(v ipc.Webview, cmd string, response ipc.InvokeResponse, success, failure ipc.CallbackFn) {
-				if _, _, live := checked.For(w); live {
+				if checked.Current(w) {
 					deliver(v, cmd, response, success, failure)
 				}
 			}
@@ -531,10 +540,10 @@ func (w *Webview) OnMessage(req ipc.InvokeRequest, reply ipc.OwnedInvokeResponde
 }
 
 // Dispatch accepts only a request authorized for this live view.
-func (w *Webview) Dispatch(checked ipc.AuthorizedInvoke, respond func(ipc.ProtocolReply)) {
+func (w *Webview) Dispatch(checked ipc.AuthorizedInvoke, respond func(ipc.ProtocolReply)) bool {
 	req, entries, ok := checked.For(w)
 	if !ok {
-		return
+		return false
 	}
 	w.invoke(req, entries, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
 		b := ipc.ProtocolBody{Data: []byte(r.Ok.JSON)}
@@ -545,6 +554,7 @@ func (w *Webview) Dispatch(checked ipc.AuthorizedInvoke, respond func(ipc.Protoc
 		}
 		respond(ipc.ProtocolReply{IsErr: r.IsErr, Body: b})
 	})
+	return true
 }
 func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, reply ipc.OwnedInvokeResponder) {
 	resolver := ipc.NewInvokeResolver(w, reply, req.Command, ipc.CallbackFn(req.Callback), ipc.CallbackFn(req.Error))
@@ -555,6 +565,9 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			_ = resolver.Reject("Command handler panicked")
 		}
 	}()
+	if host := w.manager().context.DesktopIPC; host != nil && host.Invoke(w, req, resolver) {
+		return
+	}
 	body := ipc.InvokeBody{JSON: req.Body.Data}
 	if req.Body.Raw {
 		body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: req.Body.Data}

@@ -51,8 +51,8 @@ type CommittedSender = rt.CommittedSender
 
 type InvokeRequest struct {
 	Context         context.Context `json:"-"`
-	schemeRequest   bool
 	Sender          CommittedSender `json:"-"`
+	document        string          // from the key script, see Documents
 	Command         string
 	Callback, Error uint32
 	URL             *url.URL
@@ -68,13 +68,13 @@ type ProtocolReply struct {
 // ProtocolView supplies the manager, InvokeResolver, Channel and
 // format_callback. IsLocalURL must compare the parsed URL against trusted
 // application settings. A caller-supplied header cannot designate locality.
-// Dispatch may answer asynchronously. FormatRaw takes validated JSON.
+// Dispatch may answer asynchronously. It is false if the authorization has ended and nothing ran. FormatRaw takes validated JSON.
 type ProtocolView interface {
 	Label() string
 	IsRegistered() bool
 	WindowLabel() string
 	IsLocalURL(*url.URL) bool
-	Dispatch(AuthorizedInvoke, func(ProtocolReply))
+	Dispatch(AuthorizedInvoke, func(ProtocolReply)) bool
 	SendChannel(uint32, ProtocolBody) error
 	FormatRaw(uint32, string) (string, error)
 	Eval(string) error
@@ -97,6 +97,8 @@ type Protocol struct {
 	Debug, Apple bool
 	WebKitGTK    bool
 	Isolation    *[32]byte
+	// Documents has the documents of a view. Without it every request over a custom scheme is refused.
+	Documents func(ProtocolView) *Documents
 }
 
 // MessageHandler returns the postMessage transport for an installed manager.
@@ -128,19 +130,31 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 				fail(http.StatusInternalServerError, err.Error())
 				return
 			}
-			req.schemeRequest = true
-			req.Sender, _ = http.GetExtension[CommittedSender](r.Extensions)
-			p.onMessage(view, req, func(reply ProtocolReply) {
-				status, kind := responseOK, jsonType
-				if reply.IsErr {
-					status = responseError
-				} else if reply.Body.Raw {
-					kind = rawType
+			if !validInvokeKey(p.InvokeKey, req.InvokeKey) {
+				return // like upstream
+			}
+			// Every other request gets an answer. Without one the script would wait, and without the headers
+			// for other origins it would use the message route from then on.
+			gone := func() { fail(http.StatusForbidden, "the document that sent the request is gone") }
+			p.SchemeSender(view, r, func(sender CommittedSender) {
+				req.Headers.RemoveStr(DocumentHeader)
+				if sender.Label == "" {
+					fail(DocumentRefused, "the document that sent the request is not known")
+					return
 				}
-				res := http.NewResponse(slices.Clone(reply.Body.Data))
-				setHeader(res.Headers, responseHeader, status)
-				setHeader(res.Headers, "Content-Type", kind)
-				send(res)
+				req.Sender = sender
+				p.onMessage(view, req, func(reply ProtocolReply) {
+					status, kind := responseOK, jsonType
+					if reply.IsErr {
+						status = responseError
+					} else if reply.Body.Raw {
+						kind = rawType
+					}
+					res := http.NewResponse(slices.Clone(reply.Body.Data))
+					setHeader(res.Headers, responseHeader, status)
+					setHeader(res.Headers, "Content-Type", kind)
+					send(res)
+				}, gone)
 			})
 		case http.MethodOPTIONS:
 			res := http.NewResponse([]byte{})
@@ -163,27 +177,35 @@ func validInvokeKey(expected, received string) bool {
 
 // Adapter for the checks in webview/mod.rs:2005–2109. Locality comes from
 // the manager's configured URLs and protocols, never a flag sent by JavaScript.
-func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(ProtocolReply)) {
+// gone runs instead of respond if the document or the view has ended.
+func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(ProtocolReply), gone func()) {
 	authorized, denial := p.Authorize(view, req)
 	if authorized.view == nil {
 		if denial != "" {
 			respond(ProtocolReply{IsErr: true, Body: ProtocolBody{Data: jsonString(denial)}})
+		} else {
+			gone()
 		}
 		return
 	}
 	var once sync.Once
-	view.Dispatch(authorized, func(reply ProtocolReply) {
+	if !view.Dispatch(authorized, func(reply ProtocolReply) {
 		once.Do(func() {
 			if p.Policy != nil {
-				if _, _, ok := authorized.For(view); !ok {
+				if !authorized.Current(view) {
+					gone()
 					return
 				}
 			}
 			if req.DocumentCurrent() {
 				respond(reply)
+			} else {
+				gone()
 			}
 		})
-	})
+	}) {
+		once.Do(gone)
+	}
 }
 
 // AuthorizedInvoke binds the checked command and ACL to this exact view.
@@ -195,8 +217,15 @@ type AuthorizedInvoke struct {
 	window  string
 }
 
+// Current says whether the answer can still go to the page that asked. Whether the view is in another
+// window by now does not matter: the command has run, and Tauri does not look again either.
+func (a AuthorizedInvoke) Current(view ProtocolView) bool {
+	return a.view != nil && a.view == view && view.IsRegistered() && a.req.DocumentCurrent() && (a.req.Context == nil || a.req.Context.Err() == nil)
+}
+
+// For gives the request to the view that may run it now.
 func (a AuthorizedInvoke) For(view ProtocolView) (InvokeRequest, []acl.ResolvedCommand, bool) {
-	if a.view == nil || a.view != view || !view.IsRegistered() || a.window != view.WindowLabel() || !a.req.DocumentCurrent() || (a.req.Context != nil && a.req.Context.Err() != nil) {
+	if !a.Current(view) || a.window != view.WindowLabel() {
 		return InvokeRequest{}, nil, false
 	}
 	return a.req, a.entries, true
@@ -223,28 +252,14 @@ func (r InvokeRequest) DocumentCurrent() bool {
 	return !r.Sender.FrameUnknown
 }
 
-// On WebKitGTK, script messages identify the committed document, while
-// scheme requests carry a browser Origin. A known subframe never enters
-// this fallback. The native adapter also attests top-frame key injection.
+// Only script messages of WebKitGTK have an unknown frame. Their adapter also
+// attests that the key was injected into the top frame alone. A request over a
+// custom scheme has the sender that Documents found for its value.
 func (p Protocol) senderURL(req InvokeRequest) *url.URL {
 	s := req.Sender
 	if s.FrameUnknown {
 		if !p.WebKitGTK || s.MainFrame || !s.TopFrameOnly || s.IsCurrent == nil {
 			return nil
-		}
-		if req.schemeRequest {
-			// parseInvokeRequest requires Origin. The scheme route asks
-			// policy about that origin, never a path from the view.
-			if !hasSenderOrigin(req.URL) {
-				return nil
-			}
-			if s.URL != "" {
-				u, err := url.Parse(s.URL)
-				if err != nil || !sameSenderOrigin(u, req.URL) {
-					return nil
-				}
-			}
-			return req.URL
 		}
 	} else if !s.MainFrame {
 		return nil
@@ -254,6 +269,27 @@ func (p Protocol) senderURL(req InvokeRequest) *url.URL {
 		return nil
 	}
 	return u
+}
+
+// AuthorizeScheme checks native metadata for a host transport without
+// requiring Tauri's callback numbers. The host parses the command once.
+func (p Protocol) AuthorizeScheme(view ProtocolView, command string, r http.Request[[]byte], sender CommittedSender) (AuthorizedInvoke, string) {
+	if p.Policy == nil || view == nil {
+		return AuthorizedInvoke{}, ""
+	}
+	origin, err := readHeader(r.Headers, "Origin", "Origin")
+	if err != nil {
+		return AuthorizedInvoke{}, ""
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return AuthorizedInvoke{}, ""
+	}
+	key, err := readHeader(r.Headers, invokeKeyHeader, "Tauri invoke key")
+	if err != nil {
+		return AuthorizedInvoke{}, ""
+	}
+	return p.Authorize(view, InvokeRequest{Command: command, Sender: sender, URL: u, InvokeKey: key})
 }
 
 // Authorize is shared by direct invocation, postMessage and the IPC scheme.
@@ -452,7 +488,7 @@ func (p Protocol) parseMessage(data []byte) (req InvokeRequest, blocked bool, er
 	if _, err := protocolJSON(data); err != nil {
 		return req, false, err
 	}
-	f, e := protocolFields(data, "cmd", "callback", "error", "payload", "options", "__TAURI_INVOKE_KEY__")
+	f, e := protocolFields(data, "cmd", "callback", "error", "payload", "options", "__TAURI_INVOKE_KEY__", "__TAURI_DOCUMENT__")
 	if e != nil {
 		return req, false, e
 	}
@@ -471,6 +507,7 @@ func (p Protocol) parseMessage(data []byte) (req InvokeRequest, blocked bool, er
 			return req, false, e
 		}
 	}
+	_ = json.Unmarshal(f["__TAURI_DOCUMENT__"], &req.document) // empty if it is no string
 	req.Headers = http.NewHeaderMap()
 	if options := f["options"]; options != nil && string(options) != "null" {
 		opts, e := protocolFields(options, "headers", "customProtocolIpcBlocked")
@@ -525,8 +562,21 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 	if err != nil {
 		return
 	}
-	callback, failure, cmd := req.Callback, req.Error, req.Command
 	req.Sender, _ = http.GetExtension[CommittedSender](r.Extensions)
+	if p.Documents != nil {
+		if d := p.Documents(view); d != nil {
+			d.Message(req.Sender, req.document, func(sender CommittedSender) {
+				req.Sender = sender
+				p.runMessage(view, req, blocked)
+			})
+			return
+		}
+	}
+	p.runMessage(view, req, blocked)
+}
+
+func (p Protocol) runMessage(view ProtocolView, req InvokeRequest, blocked bool) {
+	callback, failure, cmd := req.Callback, req.Error, req.Command
 	p.onMessage(view, req, func(reply ProtocolReply) {
 		// A delayed response must not reach a replacement with the same label.
 		if !view.IsRegistered() || !req.DocumentCurrent() {
@@ -546,7 +596,7 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 			data = byteArray(data)
 		}
 		p.responderEval(view, callback, failure, data)
-	})
+	}, func() {})
 }
 func (p Protocol) responderEval(view ProtocolView, id, failure uint32, data []byte) {
 	js, err := view.FormatRaw(id, string(data))

@@ -20,7 +20,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -42,16 +41,46 @@ type AndroidStudioScriptOptions struct {
 
 // ParseAndroidStudioScriptArgs parses CLI arguments for `android android-studio-script`.
 func ParseAndroidStudioScriptArgs(args []string) (AndroidStudioScriptOptions, error) {
+	return ParseAndroidStudioScriptArgsWithEnv(args, nil)
+}
+
+// ParseAndroidStudioScriptArgsWithEnv parses CLI arguments for
+// `android android-studio-script`, falling back to GOURI_ANDROID_TARGET,
+// GOURI_ANDROID_ABI, and GOURI_ANDROID_RELEASE when the corresponding CLI flags
+// are not passed. Explicit flags always take precedence.
+//
+// Gradle invocation comparison:
+//   - Upstream tauri-cli 2.12.6 (BuildTask.kt): passes -v/-vv, optional --release,
+//     and --target <target>.
+//   - Go BuildTask.kt (project.go): passes the same CLI flags plus
+//     GOURI_ANDROID_TARGET, GOURI_ANDROID_ABI, and GOURI_ANDROID_RELEASE.
+func ParseAndroidStudioScriptArgsWithEnv(args []string, lookupEnv func(string) (string, bool)) (AndroidStudioScriptOptions, error) {
 	opts := AndroidStudioScriptOptions{
 		Targets: []string{cmandroid.DefaultTargetKey},
 	}
 	possible := cmandroid.NameList()
 	sawTarget := false
+	sawRelease := false
+	parseTarget := func(raw string) (string, error) {
+		if t, ok := cmandroid.ForName(raw); ok {
+			return t.Key, nil
+		}
+		for _, t := range cmandroid.All() {
+			if t.Triple == raw {
+				return t.Key, nil
+			}
+		}
+		return "", fmt.Errorf("invalid target %q; possible targets are %s", raw, strings.Join(possible, ", "))
+	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
+		case arg == "-v" || arg == "-vv" || arg == "-vvv" || arg == "--verbose":
+			// Generated Gradle BuildTask.kt passes verbosity flags after the subcommand.
+			continue
 		case arg == "-r" || arg == "--release":
 			opts.Release = true
+			sawRelease = true
 		case arg == "-t" || arg == "--target":
 			if !sawTarget {
 				opts.Targets = []string{}
@@ -59,23 +88,60 @@ func ParseAndroidStudioScriptArgs(args []string) (AndroidStudioScriptOptions, er
 			}
 			for i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 				i++
-				if !slices.Contains(possible, args[i]) {
-					return AndroidStudioScriptOptions{}, fmt.Errorf("invalid target %q; possible targets are %s", args[i], strings.Join(possible, ", "))
+				key, err := parseTarget(args[i])
+				if err != nil {
+					return AndroidStudioScriptOptions{}, err
 				}
-				opts.Targets = append(opts.Targets, args[i])
+				opts.Targets = append(opts.Targets, key)
 			}
 		case strings.HasPrefix(arg, "--target="):
-			val := strings.TrimPrefix(arg, "--target=")
-			if !slices.Contains(possible, val) {
-				return AndroidStudioScriptOptions{}, fmt.Errorf("invalid target %q; possible targets are %s", val, strings.Join(possible, ", "))
+			key, err := parseTarget(strings.TrimPrefix(arg, "--target="))
+			if err != nil {
+				return AndroidStudioScriptOptions{}, err
 			}
 			if !sawTarget {
 				opts.Targets = []string{}
 				sawTarget = true
 			}
-			opts.Targets = append(opts.Targets, val)
+			opts.Targets = append(opts.Targets, key)
 		default:
 			return AndroidStudioScriptOptions{}, fmt.Errorf("unexpected argument %q", arg)
+		}
+	}
+	if lookupEnv != nil {
+		if !sawTarget {
+			if raw, ok := lookupEnv("GOURI_ANDROID_TARGET"); ok && strings.TrimSpace(raw) != "" {
+				key, err := parseTarget(strings.TrimSpace(raw))
+				if err != nil {
+					return AndroidStudioScriptOptions{}, err
+				}
+				opts.Targets = []string{key}
+			} else if abi, ok := lookupEnv("GOURI_ANDROID_ABI"); ok && strings.TrimSpace(abi) != "" {
+				abi = strings.TrimSpace(abi)
+				var matched string
+				for _, t := range cmandroid.All() {
+					if t.ABI == abi {
+						matched = t.Key
+						break
+					}
+				}
+				if matched == "" {
+					return AndroidStudioScriptOptions{}, fmt.Errorf("invalid GOURI_ANDROID_ABI %q", abi)
+				}
+				opts.Targets = []string{matched}
+			}
+		}
+		if !sawRelease {
+			if raw, ok := lookupEnv("GOURI_ANDROID_RELEASE"); ok && strings.TrimSpace(raw) != "" {
+				switch strings.TrimSpace(raw) {
+				case "true":
+					opts.Release = true
+				case "false":
+					opts.Release = false
+				default:
+					return AndroidStudioScriptOptions{}, fmt.Errorf("invalid GOURI_ANDROID_RELEASE %q: expected true or false", raw)
+				}
+			}
 		}
 	}
 	return opts, nil

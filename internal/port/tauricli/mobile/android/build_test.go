@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -155,8 +156,19 @@ func TestMergeAndroidConfig(t *testing.T) {
 	}
 }
 
+func nativeAbs(unixAbs string) string {
+	if runtime.GOOS == "windows" {
+		return `C:` + strings.ReplaceAll(unixAbs, "/", `\`)
+	}
+	return unixAbs
+}
+
 func TestSetupAndroidBuildChecks(t *testing.T) {
-	dirs := BuildDirs{Tauri: "/app/src-tauri", Frontend: "/app"}
+	appDir := nativeAbs("/app")
+	srcTauriDir := nativeAbs("/app/src-tauri")
+	distDir := nativeAbs("/app/dist")
+	missingDir := nativeAbs("/missing")
+	dirs := BuildDirs{Tauri: srcTauriDir, Frontend: appDir}
 
 	// Default com.tauri.dev identifier refused with exact upstream text.
 	err := SetupAndroidBuild(BuildOptions{}, dirs, BuildConfigMeta{Identifier: "com.tauri.dev"}, BuildDeps{})
@@ -183,13 +195,13 @@ func TestSetupAndroidBuildChecks(t *testing.T) {
 		Identifier:         "com.ex.demo.app",
 		ProductName:        "tauri-app",
 		BeforeBuildCommand: []string{"npm", "run", "build"},
-		FrontendDistDir:    "/app/dist",
+		FrontendDistDir:    distDir,
 	}
 	deps := BuildDeps{
 		Runner: runner, HostGOOS: "linux", Environ: []string{},
 		CheckMismatchedPackages: func(string, string) error { return mismatchErr },
 		Stat: func(p string) (os.FileInfo, error) {
-			if filepath.ToSlash(p) == "/app/dist" {
+			if p == distDir {
 				return fakeFileInfo{isDir: true}, nil
 			}
 			return nil, os.ErrNotExist
@@ -208,25 +220,25 @@ func TestSetupAndroidBuildChecks(t *testing.T) {
 	if len(errs) != 1 || len(warns) != 2 {
 		t.Fatalf("errs=%v warns=%v", errs, warns)
 	}
-	if hookCmd.Program != "sh" || !slices.Equal(hookCmd.Args, []string{"-c", "npm run build"}) || hookCmd.Dir != "/app" || hookCmd.Env["TAURI_ENV_DEBUG"] != "true" || hookCmd.Env["TAURI_ENV_PLATFORM"] != "android" {
-		t.Fatalf("unexpected beforeBuildCommand: %+v", hookCmd)
+	if hookCmd.Program != "sh" || !slices.Equal(hookCmd.Args, []string{"-c", "npm run build"}) || hookCmd.Dir != appDir || hookCmd.Env["TAURI_ENV_DEBUG"] != "true" || hookCmd.Env["TAURI_ENV_PLATFORM"] != "android" {
+		t.Fatalf("unexpected beforeBuildCommand: program=%q args=%v dir=%q env=%+v", hookCmd.Program, hookCmd.Args, hookCmd.Dir, hookCmd.Env)
 	}
 
 	// frontendDist checks: missing dir, src-tauri, contains node_modules.
-	if err := SetupAndroidBuild(BuildOptions{}, dirs, BuildConfigMeta{Identifier: "com.ex.demo", FrontendDistDir: "/missing"}, BuildDeps{
+	if err := SetupAndroidBuild(BuildOptions{}, dirs, BuildConfigMeta{Identifier: "com.ex.demo", FrontendDistDir: missingDir}, BuildDeps{
 		Stat: func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
 	}); err == nil || !strings.Contains(err.Error(), "Unable to find your web assets") {
 		t.Fatalf("missing frontendDist err = %v", err)
 	}
-	if err := SetupAndroidBuild(BuildOptions{}, dirs, BuildConfigMeta{Identifier: "com.ex.demo", FrontendDistDir: "/app/src-tauri"}, BuildDeps{
+	if err := SetupAndroidBuild(BuildOptions{}, dirs, BuildConfigMeta{Identifier: "com.ex.demo", FrontendDistDir: srcTauriDir}, BuildDeps{
 		Stat: func(string) (os.FileInfo, error) { return fakeFileInfo{isDir: true}, nil },
 	}); err == nil || !strings.Contains(err.Error(), "is the `src-tauri` folder") {
 		t.Fatalf("src-tauri frontendDist err = %v", err)
 	}
-	if err := SetupAndroidBuild(BuildOptions{}, dirs, BuildConfigMeta{Identifier: "com.ex.demo", FrontendDistDir: "/app/dist"}, BuildDeps{
+	if err := SetupAndroidBuild(BuildOptions{}, dirs, BuildConfigMeta{Identifier: "com.ex.demo", FrontendDistDir: distDir}, BuildDeps{
 		Stat: func(p string) (os.FileInfo, error) {
-			switch filepath.ToSlash(p) {
-			case "/app/dist", "/app/dist/node_modules":
+			switch p {
+			case distDir, filepath.Join(distDir, "node_modules"):
 				return fakeFileInfo{isDir: true}, nil
 			}
 			return nil, os.ErrNotExist

@@ -45,7 +45,6 @@ was written. Everything here belongs to the main thread, except where the last c
 | **Blocks** (script result, cookies, stores) | WebKit, which copies them, and the function that made them | the function on return; WebKit after the call | main |
 | **Input accessory view** (iOS) | the application, if it keeps one. The builder returns an `Owned`, whose reference is used up | the autorelease pool of UIKit's call | main |
 | **Sender of a request** (`WKFrameInfo`) | WebKit; read once and copied. Its web view is weak | WebKit | main |
-| **Proxy endpoint and configuration** | the constructor; the data store copies the list | the constructor, on return. Upstream leaks both | main |
 | **Requests, URLs, strings, colours, cookies** | the function that made them or asked for them | the same function, on return | main |
 
 `Drop` runs in this order: forget the protocol functions of the id; count the controller down; if this was the

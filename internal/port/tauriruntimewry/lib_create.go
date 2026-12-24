@@ -533,8 +533,10 @@ func (c *Context) newWindowRequested(handler tauriruntime.NewWindowHandler, raw 
 	if err != nil {
 		return wry.NewWindowResponseDeny{}
 	}
+	lending := lend(c.system, c.releaseOnMainThread)
+	defer lending.end()
 	response := handler(u, tauriruntime.NewNewWindowFeatures(
-		(*dpi.LogicalSize)(features.Size), (*dpi.LogicalPosition)(features.Position), features.Opener))
+		(*dpi.LogicalSize)(features.Size), (*dpi.LogicalPosition)(features.Position), c.system.LendOpener(features.Opener, lending)))
 	switch response := response.(type) {
 	case tauriruntime.NewWindowResponseAllow:
 		return wry.NewWindowResponseAllow{}

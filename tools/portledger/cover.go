@@ -70,6 +70,26 @@ func (c coverage) ran(file string, s symbol, token string) bool {
 	return false
 }
 
+// ranFuncLit reports whether a test ran a function literal inside the value of
+// the KeyValueExpr keyed by token (such as a command map entry).
+func (c coverage) ranFuncLit(file string, s symbol, token string) bool {
+	spans := s.tokenFuncs[token]
+	if len(spans) == 0 {
+		return false
+	}
+	for _, b := range c[file] {
+		if !b.ran {
+			continue
+		}
+		for _, sp := range spans {
+			if !b.from.before(sp.from) && !sp.to.before(b.to) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // checkCoverage reports the rows with unit evidence for code that no test in the
 // profile runs. Every function under internal/port that such a row names must run.
 // What it names elsewhere only says who uses the translation: that needs a real system.
@@ -91,6 +111,8 @@ func (l *ledger) checkCoverage(c coverage) []string {
 				case strings.HasSuffix(file, "_test.go"):
 					tested = tested || s.isTest
 				case s.isFunc && c.ran(file, s, token):
+					tested = true
+				case token != "" && c.ranFuncLit(file, s, token):
 					tested = true
 				default:
 					out = append(out, fmt.Sprintf("%s: %s: unit evidence, but no test runs %s", k, r.ID, ref))

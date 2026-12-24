@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -54,6 +55,11 @@ func TestCLIDispatchHelpAndMigrateRegistered(t *testing.T) {
 	errOut.Reset()
 	if err := dispatch([]string{"unknown-cmd"}, &out, &errOut); err == nil {
 		t.Fatal("expected error for unknown subcommand")
+	} else {
+		var ec interface{ ExitCode() int }
+		if !errors.As(err, &ec) || ec.ExitCode() != 2 {
+			t.Fatalf("unknown subcommand err = %v, want ExitCode() = 2", err)
+		}
 	}
 }
 
