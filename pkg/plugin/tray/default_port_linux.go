@@ -73,6 +73,14 @@ func (b *hookOrPort) SetMenu(handle uintptr, m *menu.Menu) error {
 func (b *hookOrPort) SetVisible(handle uintptr, visible bool) error {
 	return b.with(handle, func(to Backend, h uintptr) error { return to.SetVisible(h, visible) })
 }
+func (b *hookOrPort) SetShowMenuOnLeftClick(handle uintptr, enable bool) error {
+	return b.with(handle, func(to Backend, h uintptr) error {
+		if lc, ok := to.(leftClickBackend); ok {
+			return lc.SetShowMenuOnLeftClick(h, enable)
+		}
+		return nil
+	})
+}
 func (b *hookOrPort) Remove(handle uintptr) error {
 	err := b.with(handle, func(to Backend, h uintptr) error { return to.Remove(h) })
 	b.mu.Lock()
