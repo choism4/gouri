@@ -113,10 +113,33 @@ func TestWinIconLoad(t *testing.T) {
 }
 
 type fakeShell struct {
-	calls  []string
-	during func()
+	calls   []string
+	during  func()
+	initErr error
+	tabErr  error
 }
 
+func (s *fakeShell) hrInit() error {
+	s.calls = append(s.calls, "hrInit")
+	if s.during != nil {
+		s.during()
+	}
+	return s.initErr
+}
+func (s *fakeShell) addTab(h HWND) error {
+	s.calls = append(s.calls, fmt.Sprint("addTab=", h))
+	if s.during != nil {
+		s.during()
+	}
+	return s.tabErr
+}
+func (s *fakeShell) deleteTab(h HWND) error {
+	s.calls = append(s.calls, fmt.Sprint("deleteTab=", h))
+	if s.during != nil {
+		s.during()
+	}
+	return s.tabErr
+}
 func (s *fakeShell) state(h HWND, v uint32) {
 	s.calls = append(s.calls, fmt.Sprint("state=", v))
 	if s.during != nil {
@@ -173,6 +196,91 @@ func TestShellLifetime(t *testing.T) {
 	}
 	if err := bar.SetOverlayIcon(w, nil); !errors.Is(err, ErrWindowClosed) || len(s.calls) != 3 {
 		t.Fatal("used stale HWND")
+	}
+}
+
+func TestSkipTaskbarLifetime(t *testing.T) {
+	f := installW1Fake(t)
+	w := f.open()
+	s := &fakeShell{}
+	var openErr error
+	bar := Taskbar{func() (taskbarList, error) {
+		s.calls = append(s.calls, "open")
+		if openErr != nil {
+			return nil, openErr
+		}
+		return s, nil
+	}}
+
+	// skip=true calls open -> hrInit -> deleteTab(hwnd) -> release.
+	if err := bar.SetSkipTaskbar(w, true); err != nil {
+		t.Fatalf("SetSkipTaskbar(true): %v", err)
+	}
+	wantTrue := []string{"open", "hrInit", fmt.Sprint("deleteTab=", w.hwnd), "release"}
+	if !slices.Equal(s.calls, wantTrue) {
+		t.Fatalf("skip=true calls = %v, want %v", s.calls, wantTrue)
+	}
+
+	// skip=false calls open -> hrInit -> addTab(hwnd) -> release.
+	s.calls = nil
+	if err := bar.SetSkipTaskbar(w, false); err != nil {
+		t.Fatalf("SetSkipTaskbar(false): %v", err)
+	}
+	wantFalse := []string{"open", "hrInit", fmt.Sprint("addTab=", w.hwnd), "release"}
+	if !slices.Equal(s.calls, wantFalse) {
+		t.Fatalf("skip=false calls = %v, want %v", s.calls, wantFalse)
+	}
+
+	// Before the taskbar exists: CoCreateInstance error still stores skipTaskbar=true.
+	s.calls = nil
+	openErr = errors.New("no taskbar yet")
+	if err := bar.SetSkipTaskbar(w, true); err == nil || !w.state.skipTaskbar {
+		t.Fatalf("openErr: err=%v skipTaskbar=%v", err, w.state.skipTaskbar)
+	}
+	if !slices.Equal(s.calls, []string{"open"}) {
+		t.Fatalf("openErr calls = %v, want [open]", s.calls)
+	}
+	openErr = nil
+
+	// HrInit error releases COM, returns error, and preserves skipTaskbar=true.
+	s.calls = nil
+	s.initErr = errors.New("hrInit failed")
+	if err := bar.SetSkipTaskbar(w, true); err == nil || !w.state.skipTaskbar {
+		t.Fatalf("initErr: err=%v skipTaskbar=%v", err, w.state.skipTaskbar)
+	}
+	if !slices.Equal(s.calls, []string{"open", "hrInit", "release"}) {
+		t.Fatalf("initErr calls = %v, want [open hrInit release]", s.calls)
+	}
+	s.initErr = nil
+
+	// DeleteTab error releases COM and returns error.
+	s.calls = nil
+	s.tabErr = errors.New("deleteTab failed")
+	if err := bar.SetSkipTaskbar(w, true); err == nil {
+		t.Fatal("expected deleteTab error")
+	}
+	if !slices.Equal(s.calls, wantTrue) {
+		t.Fatalf("tabErr calls = %v, want %v", s.calls, wantTrue)
+	}
+	s.tabErr = nil
+
+	// TaskbarCreated replays DeleteTab(hwnd) when skipTaskbar=true.
+	s.calls = nil
+	if err := bar.applySkipTaskbar(w, true); err != nil || !slices.Equal(s.calls, wantTrue) {
+		t.Fatalf("replay calls=%v err=%v", s.calls, err)
+	}
+
+	// Window closed during hrInit skips DeleteTab and still releases COM.
+	s.calls = nil
+	s.during = func() { w.OnNCDestroy() }
+	if err := bar.SetSkipTaskbar(w, true); !errors.Is(err, ErrWindowClosed) {
+		t.Fatalf("closed during hrInit err=%v, want ErrWindowClosed", err)
+	}
+	if !slices.Equal(s.calls, []string{"open", "hrInit", "release"}) {
+		t.Fatalf("closed during hrInit calls=%v", s.calls)
+	}
+	if err := bar.SetSkipTaskbar(w, false); !errors.Is(err, ErrWindowClosed) || len(s.calls) != 3 {
+		t.Fatalf("closed window touched COM: calls=%v err=%v", s.calls, err)
 	}
 }
 
