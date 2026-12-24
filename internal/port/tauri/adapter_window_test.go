@@ -40,6 +40,8 @@ type glass struct {
 	pages []*page
 
 	pageErr error
+	onPage  func(*page) // while the engine makes it
+	onLoad  func(p *page, url string)
 }
 
 func (g *glass) Windows() tao.PlatformWindowBackend { return g }
@@ -64,6 +66,7 @@ type pane struct {
 	size    dpi.PhysicalSize
 	title   string
 	visible bool
+	log     string
 }
 
 func (w *pane) ScaleFactor() float64        { return w.scale }
@@ -76,6 +79,10 @@ func (w *pane) SetTitle(title string) { w.s.onOwner("SetTitle"); w.title = title
 func (w *pane) Title() string         { return w.title }
 func (w *pane) SetVisible(v bool)     { w.visible = v }
 func (w *pane) IsVisible() bool       { return w.visible }
+func (w *pane) SetMinimized(m bool) {
+	w.log += map[bool]string{true: "minimized", false: "unminimized"}[m]
+}
+func (w *pane) SetFocus() { w.log += " focused" }
 
 // WebviewFrameSize is what the runtime asks on macOS for the size of a window. The only webview
 // fills it.
@@ -118,6 +125,9 @@ func (p *page) LoadURL(url string) error {
 		return nil
 	}
 	p.log = append(p.log, "load "+url)
+	if p.g.onLoad != nil {
+		p.g.onLoad(p, url)
+	}
 	return nil
 }
 func (p *page) SetBounds(wry.Rect) error { return nil }
@@ -133,6 +143,12 @@ func (v glassViews) New(_ wry.HasWindowHandle, a *wry.WebViewAttributes, _ *wry.
 	}
 	p := &page{g: v.g, attrs: a, pane: v.g.panes[len(v.g.panes)-1]}
 	v.g.pages = append(v.g.pages, p)
+	if v.g.onPage != nil {
+		v.g.onPage(p)
+		if v.g.pageErr != nil {
+			return nil, v.g.pageErr
+		}
+	}
 	return p, nil
 }
 func (v glassViews) NewGTK(_ any, a *wry.WebViewAttributes, s *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
@@ -427,7 +443,7 @@ func TestAdapterLabelAgain(t *testing.T) {
 		var asked atomic.Bool // the second window of that label ends with the application
 		onGlass(t, func(d *desk, o *desktopadapter.Options) {
 			asked.Store(false)
-			o.OnWindowDestroyed = func(label string) {
+			d.hooks.OnDestroyed = func(label string) {
 				if label != "a" || asked.Swap(true) {
 					return
 				}
@@ -618,7 +634,7 @@ func TestAdapterCloseInCallbacks(t *testing.T) {
 	// The user closes the window, and the hook of another window closes a third one.
 	var third *desktopadapter.NativeWindow
 	onGlass(t, func(d *desk, o *desktopadapter.Options) {
-		o.OnWindowDestroyed = func(label string) {
+		d.hooks.OnDestroyed = func(label string) {
 			d.note("destroyed %s", label)
 			if label == "a" {
 				third.Close()
@@ -1010,7 +1026,7 @@ func TestAdapterWindowPolicy(t *testing.T) {
 	}
 	reported := func(d *desk, o *desktopadapter.Options) {
 		gate(d, o)
-		o.OnWindowDestroyed = func(label string) { none("while it is reported", label) }
+		d.hooks.OnDestroyed = func(label string) { none("while it is reported", label) }
 	}
 	onGlass(t, reported, func(d *desk, _ *glass) {
 		if err := d.Configure(core.Config{Identifier: "org.example.demo", App: core.AppConfig{Windows: []core.WindowOptions{{Label: "quiet", DisableIPC: true}}}}); err != nil {

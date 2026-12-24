@@ -1,0 +1,58 @@
+// Copyright Gouri contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+package wry
+
+// Extension is what the engines tell and wry drops. Not part of wry. A backend that does not know a
+// thing never calls the function for it, and a nil function is one that nobody wants. All of them are
+// called on the thread of the web view.
+type Extension struct {
+	// Navigating has the details of the navigation that NavigationHandler or NewWindowReqHandler is
+	// asked about next.
+	Navigating func(Navigation)
+	// Unreadable decides about a navigation to something that is no URL for the handler of Tauri, which
+	// is not asked then. Without it the navigation is allowed, as in Tauri.
+	Unreadable func(url string) bool
+	// PageLoadFailed says that a page did not load. A navigation that was cancelled, by a handler or by
+	// the next navigation, is not a failure.
+	PageLoadFailed func(PageLoadFailure)
+	// DownloadFailed has the reason, before DownloadCompletedHandler is called without success.
+	DownloadFailed func(url, message string)
+	// ProcessTerminated says that the web process is gone, where wry does not tell: on Windows and Linux.
+	ProcessTerminated func()
+}
+
+// Navigation describes a navigation.
+type Navigation struct {
+	SubFrame  bool // in a frame of the page
+	NewWindow bool // it asks for a window of its own
+	Type      NavigationType
+}
+
+// NavigationType is what caused a navigation.
+type NavigationType int
+
+const (
+	NavigationOther NavigationType = iota
+	NavigationLinkClicked
+	NavigationFormSubmitted
+	NavigationBackForward
+	NavigationReload
+	NavigationFormResubmitted
+)
+
+// PageLoadFailure is why a page did not load.
+type PageLoadFailure struct {
+	URL     string
+	Message string
+	Code    int // of the engine
+}
+
+// WithExtension sets the Extension.
+func (b *WebViewBuilder) WithExtension(e Extension) *WebViewBuilder {
+	if b.consumed {
+		return b
+	}
+	b.attrs.Extension = e
+	return b
+}

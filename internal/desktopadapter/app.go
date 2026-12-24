@@ -44,11 +44,10 @@ type Options struct {
 	// SmokeTimeout ends a smoke test, after ten seconds if it is not positive.
 	SmokeTimeout time.Duration
 
-	// OnExitRequested can refuse an exit that the user or the page asks for. Quit and the end of
-	// the last window do not ask, as in the current backends. A plugin of the port can prevent both.
-	OnExitRequested func() bool
-	// OnWindowDestroyed gets each window once.
-	OnWindowDestroyed func(label string)
+	// Hooks are the callbacks of the application. OnExitRequested can refuse an exit that the user or
+	// the page asks for; Quit and the end of the last window do not ask, as in the current backends.
+	// A plugin of the port can prevent both. OnDestroyed gets each window once.
+	Hooks *Hooks
 
 	// Restart starts the program again with the Env that the application was built with. Run calls it
 	// when a restart was asked for and everything is let go, and then returns, without an error if that
@@ -274,6 +273,12 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 		}
 	}
 	b, err := a.connectWindows(b)
+	if err == nil {
+		b, err = a.connectEvents(b)
+	}
+	if err == nil {
+		b, err = a.connectBrowser(b)
+	}
 	if err == nil && a.opts.IPC != nil {
 		b, err = a.opts.IPC(b, context, a.IPCAccess)
 	}
@@ -417,12 +422,9 @@ func (a *App) RequestExit() bool {
 	return true
 }
 
-func (a *App) exitAllowed() (allowed bool) {
-	if a.opts.OnExitRequested == nil {
-		return true
-	}
-	defer a.guard("on_exit_requested_panic", func() { allowed = true })
-	return a.opts.OnExitRequested()
+func (a *App) exitAllowed() bool {
+	f := a.opts.Hooks.get().OnExitRequested
+	return f == nil || a.ask("on_exit_requested_panic", f)
 }
 
 // guard keeps a panic of a hook away from the event loop, as the current backends do.
@@ -440,6 +442,10 @@ func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
 		if _, ok := v.Event.(wake); ok {
 			a.runTask()
 		}
+	case tauriruntime.RunEventOpened:
+		a.opened(v)
+	case tauriruntime.RunEventReopen:
+		a.reopen(v)
 	case tauriruntime.RunEventExitRequested:
 		a.mu.Lock()
 		quitting, gone := a.quits > 0, a.gone
