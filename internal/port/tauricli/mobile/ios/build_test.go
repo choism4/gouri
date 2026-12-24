@@ -492,6 +492,113 @@ func TestSigningFromEnvAndKeychainLifecycle(t *testing.T) {
 	}
 }
 
+func TestKeychainJournalPolicyShortPassword(t *testing.T) {
+	// Password "a" (and every character of alnumChars) must not be refused
+	// solely because it appears in our generated random keychain name, fixed
+	// suffix ".keychain-db", or JSON field names ("list", "default").
+	for i := 0; i < len(alnumChars); i++ {
+		pw := string(alnumChars[i])
+		p := &signingPolicy{names: map[string]string{}}
+		p.add("IOS_CERTIFICATE_PASSWORD", pw)
+		ext := "/zzz/yyy"
+		if pw == "z" || pw == "y" {
+			ext = "/1/2"
+		}
+		state := keychainState{List: []string{ext}, Default: ext}
+		if err := checkKeychainJournal(p, state, nil); err != nil {
+			t.Fatalf("password %q falsely refused by journal check: %v", pw, err)
+		}
+	}
+
+	// Fixed JSON field names in the journal format must not trigger refusal.
+	for _, pw := range []string{"list", "default"} {
+		p := &signingPolicy{names: map[string]string{}}
+		p.add("IOS_CERTIFICATE_PASSWORD", pw)
+		state := keychainState{List: []string{"/zzz/yyy"}, Default: "/zzz/yyy"}
+		if err := checkKeychainJournal(p, state, nil); err != nil {
+			t.Fatalf("password %q falsely refused by journal check: %v", pw, err)
+		}
+	}
+
+	// A password of length 1 that actually appears in external journal values must still be refused.
+	for name, tc := range map[string]struct {
+		state   keychainState
+		session *signingSession
+	}{
+		"list":             {keychainState{List: []string{"/tmp/a.kc"}, Default: "/tmp/b.kc"}, nil},
+		"default":          {keychainState{List: []string{"/tmp/b.kc"}, Default: "/tmp/a.kc"}, nil},
+		"session_original": {keychainState{List: []string{"/tmp/b.kc"}, Default: "/tmp/b.kc"}, &signingSession{original: &keychainState{List: []string{"/tmp/a.kc"}, Default: "/tmp/b.kc"}}},
+	} {
+		t.Run("refuse_"+name, func(t *testing.T) {
+			p := &signingPolicy{names: map[string]string{}}
+			p.add("IOS_CERTIFICATE_PASSWORD", "a")
+			err := checkKeychainJournal(p, tc.state, tc.session)
+			if err == nil || !strings.HasPrefix(err.Error(), "refusing private material from IOS_CERTIFICATE_PASSWORD in ") {
+				t.Fatalf("expected refusal for %s leak, got %v", name, err)
+			}
+		})
+	}
+
+	// state.List's backing array must not be mutated.
+	backing := []string{"/tmp/b.kc", "sentinel"}
+	list := backing[:1]
+	p := &signingPolicy{names: map[string]string{}}
+	p.add("IOS_CERTIFICATE_PASSWORD", "z")
+	if err := checkKeychainJournal(p, keychainState{List: list, Default: "/tmp/b.kc"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if backing[1] != "sentinel" {
+		t.Fatalf("state.List backing array mutated: %q", backing[1])
+	}
+
+	// End-to-end: reproduce the exact TestSigningFromEnvAndKeychainLifecycle flake
+	// where certPassword "pw" appears in the random keychain name.
+	home := t.TempDir()
+	certPath := filepath.Join(home, "cert.p12")
+	if err := os.WriteFile(certPath, []byte("cert"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	certPEM := makeTestCertPEM(t, "Apple Distribution: Acme Corp (TEAM999999)", "Acme Corp", "TEAM999999")
+	runner := &fakeIOSRunner{fn: func(c cmutil.Command) (cmutil.CommandOutput, error) {
+		if c.Program != "security" || len(c.Args) == 0 {
+			return cmutil.CommandOutput{}, nil
+		}
+		switch c.Args[0] {
+		case "list-keychain":
+			if len(c.Args) == 3 {
+				return cmutil.CommandOutput{Stdout: []byte("    \"/fake/login.keychain-db\"\n")}, nil
+			}
+		case "default-keychain":
+			if len(c.Args) == 3 {
+				return cmutil.CommandOutput{Stdout: []byte("    \"/fake/login.keychain-db\"\n")}, nil
+			}
+		case "find-certificate":
+			return cmutil.CommandOutput{Stdout: certPEM}, nil
+		}
+		return cmutil.CommandOutput{}, nil
+	}}
+	seq := 0
+	kc, err := NewKeychainWithCertificateFile(certPath, "pw", SigningDeps{
+		Runner:  runner,
+		HomeDir: func() (string, error) { return home, nil },
+		RandomID: func(int) (string, error) {
+			seq++
+			switch seq {
+			case 1:
+				return "pwpwpwpwpwpwpwpw", nil
+			case 2:
+				return "generated_kc_pw_1234", nil
+			default:
+				return "safe0123456789ab", nil
+			}
+		},
+	})
+	if err != nil {
+		t.Fatalf("password \"pw\" in random keychain name falsely refused: %v", err)
+	}
+	_ = kc.Close()
+}
+
 func TestRunBuildFlowsAndCleanup(t *testing.T) {
 	// 1. Archive-only with build number & Xcode 15.4 export method.
 	t.Run("archive_only", func(t *testing.T) {

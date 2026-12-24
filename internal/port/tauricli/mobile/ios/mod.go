@@ -1796,6 +1796,17 @@ func NewKeychainWithCertificateFile(certPath, certPassword string, deps SigningD
 	if d.policy != nil {
 		d.policy.add("generated keychain password", keychainPassword)
 		d.policy.add("IOS_CERTIFICATE_PASSWORD", certPassword)
+		// Avoid false refusals on our own temp keychain filename in security/codesign argv.
+		for range 16 {
+			if !d.policy.contains(randName) {
+				break
+			}
+			next, err := d.RandomID(16)
+			if err != nil || next == randName {
+				break
+			}
+			randName = next
+		}
 	}
 	if filepath.Base(randName) != randName || randName == "" {
 		return nil, errors.New("invalid temporary keychain name")
@@ -1813,7 +1824,7 @@ func NewKeychainWithCertificateFile(certPath, certPassword string, deps SigningD
 		return nil, err
 	}
 	if d.policy != nil {
-		if err = d.policy.check("keychain recovery journal", append(state.List, state.Default, keychainPath)...); err != nil {
+		if err = checkKeychainJournal(d.policy, state, d.session); err != nil {
 			return nil, err
 		}
 	}
