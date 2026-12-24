@@ -15,8 +15,10 @@ permissions:
 jobs:
   # Like ci.yml's runners job: MACOS (Intel while hosted arm64 capacity is short) gates
   # pull requests; pushes to main, the daily schedule and manual runs add MACOS_ARM64,
-  # so the updater interop check and the macOS installers keep arm64 coverage. Those
-  # runs gate no PR, and an arm64 failure turns the run red.
+  # so the updater interop check and the macOS installers keep arm64 coverage, and add
+  # the arm64 Linux (deb, AppImage) and Windows (NSIS, MSI) installer legs on
+  # ubuntu-24.04-arm and windows-11-arm. Those runs gate no PR, and an arm64 failure
+  # turns the run red.
   runners:
     name: Runner labels
     runs-on: ubuntu-latest
@@ -28,14 +30,19 @@ jobs:
         env:
           MACOS: macos-15-intel
           MACOS_ARM64: macos-latest
+          LINUX_ARM64: ubuntu-24.04-arm
+          WINDOWS_ARM64: windows-11-arm
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           interop="\"$MACOS\", \"ubuntu-latest\""
           installers="\"ubuntu-latest\", \"windows-latest\", \"$MACOS\""
-          if [ "$EVENT" != "pull_request" ] && [ "$MACOS_ARM64" != "$MACOS" ]; then
-            interop="$interop, \"$MACOS_ARM64\""
-            installers="$installers, \"$MACOS_ARM64\""
+          if [ "$EVENT" != "pull_request" ]; then
+            if [ "$MACOS_ARM64" != "$MACOS" ]; then
+              interop="$interop, \"$MACOS_ARM64\""
+              installers="$installers, \"$MACOS_ARM64\""
+            fi
+            installers="$installers, \"$LINUX_ARM64\", \"$WINDOWS_ARM64\""
           fi
           {
             echo "interop=[$interop]"
@@ -92,6 +99,18 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           echo "C:\\Program Files (x86)\\NSIS" >> "$GITHUB_PATH"
+      - name: Install WiX Toolset v3.14 (Windows arm64; the image omits WiX, and v3.14 is the first with -arch arm64)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/wix314"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/wix314-binaries.zip" \
+            https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip
+          echo "6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31  $RUNNER_TEMP/wix314-binaries.zip" | sha256sum -c -
+          mkdir -p "$dir"
+          unzip -q "$RUNNER_TEMP/wix314-binaries.zip" -d "$dir"
+          cygpath -w "$dir" >> "$GITHUB_PATH"
       - name: Build, install, probe and remove the installers
         shell: bash
         run: bash scripts/installers_smoke.sh
