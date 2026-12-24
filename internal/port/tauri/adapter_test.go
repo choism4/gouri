@@ -1326,9 +1326,11 @@ func TestAdapterOwnsTheProcess(t *testing.T) {
 	if _, err := desktopadapter.New(complete); !errors.Is(err, desktopowner.ErrOwnerExists) {
 		t.Error("two applications:", err)
 	}
-	// Without a logger and a builder of its own. The builder of the port still lacks parts.
+	// Without a logger and a builder of its own. The builder of the port still lacks the default menu
+	// of macOS. Elsewhere it is complete, and the application ends as soon as its loop turns.
+	app.Quit()
 	var missing tauri.MissingSliceError
-	if err := app.Run(); !errors.As(err, &missing) {
+	if err := app.Run(); runtime.GOOS == "darwin" && !errors.As(err, &missing) || runtime.GOOS != "darwin" && err != nil {
 		t.Error("the builder of the port:", err)
 	}
 	app.DispatchMainAsync(func() { t.Error("late work ran") })
