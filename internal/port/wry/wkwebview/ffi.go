@@ -19,11 +19,14 @@ type (
 	}
 )
 
-// Bits of NSAutoresizingMaskOptions.
+// Bits of NSAutoresizingMaskOptions and UIViewAutoresizing.
 const (
 	nsViewWidthSizable  uint = 1 << 1
 	nsViewMinYMargin    uint = 1 << 3
 	nsViewHeightSizable uint = 1 << 4
+
+	uiViewFlexibleWidth  uint = 1 << 1
+	uiViewFlexibleHeight uint = 1 << 4
 )
 
 // NSWindowButton names a title bar button.
@@ -93,6 +96,9 @@ type windowFeatures struct {
 // AppKitWindowHandle is raw_window_handle::AppKitWindowHandle: what
 // wry.HasWindowHandle.WindowHandle returns on macOS. The view is borrowed.
 type AppKitWindowHandle struct{ NSView ID }
+
+// UIKitWindowHandle is raw_window_handle::UiKitWindowHandle: the same on iOS. The view is borrowed.
+type UIKitWindowHandle struct{ UIView ID }
 
 // Owned is one reference to a native object: a Retained<T> that leaves this package or comes
 // into it. Copies are the same reference, and Release gives it back once. Main thread only.

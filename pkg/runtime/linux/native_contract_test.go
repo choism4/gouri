@@ -72,3 +72,57 @@ func TestLinuxAppLifecycleHookSettersAndNilWindowAccessors(t *testing.T) {
 		t.Fatal("ReloadWindow(missing) should return error")
 	}
 }
+
+func TestLinuxRequestCloseRunsFlowWithoutGtkWindowClose(t *testing.T) {
+	t.Parallel()
+
+	allow := false
+	var events []string
+	var destroyed bool
+	a := &App{
+		onWindowCloseRequested: func(label string) bool {
+			events = append(events, "close-requested:"+label)
+			return allow
+		},
+		onWindowDestroyed: func(label string) {
+			events = append(events, "destroyed:"+label)
+		},
+	}
+	libs := &nativeLibs{
+		gtkWindowClose: func(uintptr) {
+			t.Fatal("RequestClose must not rely on gtk_window_close")
+		},
+		gtkWidgetDestroy: func(uintptr) {
+			destroyed = true
+		},
+	}
+	w := &Window{id: "tray", app: a, libs: libs, gtkWin: 1}
+	a.windows = []*Window{w}
+
+	if err := a.CloseWindow("tray"); err != nil {
+		t.Fatalf("first CloseWindow(tray): %v", err)
+	}
+	if !a.WindowExists("tray") || destroyed {
+		t.Fatal("window closed although OnWindowCloseRequested returned false")
+	}
+
+	w.jsCloseListener.Store(true)
+	allow = true
+	if err := a.CloseWindow("tray"); err != nil {
+		t.Fatalf("second CloseWindow(tray): %v", err)
+	}
+	if !a.WindowExists("tray") || destroyed {
+		t.Fatal("window closed although a JS onCloseRequested listener is active")
+	}
+
+	w.jsCloseListener.Store(false)
+	if err := a.CloseWindow("tray"); err != nil {
+		t.Fatalf("third CloseWindow(tray): %v", err)
+	}
+	if a.WindowExists("tray") || !destroyed {
+		t.Fatal("window did not close once close-requested allowed it")
+	}
+	if len(events) != 4 || events[3] != "destroyed:tray" {
+		t.Fatalf("unexpected events: %v", events)
+	}
+}

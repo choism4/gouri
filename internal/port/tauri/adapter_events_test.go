@@ -516,6 +516,170 @@ func TestAdapterDownloads(t *testing.T) {
 	})
 }
 
+// Cancelled downloads must not poison later or concurrent downloads of the same URL, whether the
+// engine skips their end callback (macOS WKWebView) or reports (url, nil, false) (WebKitGTK, WebView2).
+func TestAdapterDownloadsCancelled(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	const u = "https://example.org/same.zip"
+	run := func(t *testing.T, fn func(d *desk, start func(string, string) (string, bool), end func(string, *string, bool), setAnswer func(core.DownloadDecision))) {
+		t.Helper()
+		var answer core.DownloadDecision
+		onGlass(t, func(d *desk, o *desktopadapter.Options) {
+			switch d.system.os {
+			case wryrt.OSMacOS:
+				o.Settings.GOOS = "darwin"
+			case wryrt.OSWindows:
+				o.Settings.GOOS = "windows"
+			default:
+				o.Settings.GOOS = "linux"
+			}
+			answer = core.DownloadDecision{}
+			d.hooks.OnDownload = func(e core.DownloadEvent) core.DownloadDecision {
+				d.note("%s %s %s to %q ok=%t %q", e.WindowLabel, e.Kind, e.URL, filepath.ToSlash(e.DestinationPath), e.Success, e.Error)
+				return answer
+			}
+		}, func(d *desk, g *glass) {
+			d.create("a")
+			d.create("b")
+			d.inLoop(func() {
+				d.on(func() {
+					p := g.pages[0].attrs
+					start := func(address, path string) (string, bool) {
+						ok := p.DownloadStartedHandler(address, &path)
+						return path, ok
+					}
+					fn(d, start, p.DownloadCompletedHandler, func(a core.DownloadDecision) { answer = a })
+				})
+			})
+		})
+	}
+
+	t.Run("refused_then_allowed_without_cancelled_end", func(t *testing.T) {
+		run(t, func(d *desk, start func(string, string) (string, bool), end func(string, *string, bool), setAnswer func(core.DownloadDecision)) {
+			setAnswer(core.DownloadDecision{Cancel: true})
+			if _, ok := start(u, "/tmp/a.zip"); ok {
+				t.Fatal("refused download allowed")
+			}
+			setAnswer(core.DownloadDecision{})
+			if _, ok := start(u, "/tmp/b.zip"); !ok {
+				t.Fatal("allowed download refused")
+			}
+			okPath := "/tmp/b.zip"
+			end(u, &okPath, true)
+			d.want(
+				`a requested `+u+` to "/tmp/a.zip" ok=false ""`,
+				`a requested `+u+` to "/tmp/b.zip" ok=false ""`,
+				`a finished `+u+` to "/tmp/b.zip" ok=true ""`,
+			)
+		})
+	})
+
+	t.Run("refused_then_allowed_failure_not_swallowed_on_macos", func(t *testing.T) {
+		run(t, func(d *desk, start func(string, string) (string, bool), end func(string, *string, bool), setAnswer func(core.DownloadDecision)) {
+			if d.system.os != wryrt.OSMacOS {
+				return
+			}
+			setAnswer(core.DownloadDecision{Cancel: true})
+			if _, ok := start(u, "/tmp/a.zip"); ok {
+				t.Fatal("refused download allowed")
+			}
+			setAnswer(core.DownloadDecision{})
+			if _, ok := start(u, "/tmp/b.zip"); !ok {
+				t.Fatal("allowed download refused")
+			}
+			end(u, nil, false)
+			d.want(
+				`a requested `+u+` to "/tmp/a.zip" ok=false ""`,
+				`a requested `+u+` to "/tmp/b.zip" ok=false ""`,
+				`a finished `+u+` to "/tmp/b.zip" ok=false "download failed"`,
+			)
+		})
+	})
+
+	t.Run("two_at_once", func(t *testing.T) {
+		run(t, func(d *desk, start func(string, string) (string, bool), end func(string, *string, bool), setAnswer func(core.DownloadDecision)) {
+			dir := t.TempDir()
+			first := filepath.Join(dir, "one.zip")
+			second := filepath.Join(dir, "two.zip")
+			setAnswer(core.DownloadDecision{DestinationPath: first})
+			if _, ok := start(u, "/tmp/one.zip"); !ok {
+				t.Fatal("first download refused")
+			}
+			setAnswer(core.DownloadDecision{DestinationPath: second})
+			if _, ok := start(u, "/tmp/two.zip"); !ok {
+				t.Fatal("second download refused")
+			}
+			if d.system.os != wryrt.OSMacOS {
+				// Concurrent cancelled download whose end arrives before either allowed one finishes.
+				setAnswer(core.DownloadDecision{Cancel: true})
+				if _, ok := start(u, "/tmp/cancel.zip"); ok {
+					t.Fatal("cancelled download allowed")
+				}
+				end(u, nil, false)
+			}
+			end(u, &first, true)
+			end(u, &second, true)
+			want := []string{
+				`a requested ` + u + ` to "/tmp/one.zip" ok=false ""`,
+				`a requested ` + u + ` to "/tmp/two.zip" ok=false ""`,
+			}
+			if d.system.os != wryrt.OSMacOS {
+				want = append(want, `a requested `+u+` to "/tmp/cancel.zip" ok=false ""`)
+			}
+			want = append(want,
+				`a finished `+u+` to "`+filepath.ToSlash(first)+`" ok=true ""`,
+				`a finished `+u+` to "`+filepath.ToSlash(second)+`" ok=true ""`,
+			)
+			d.want(want...)
+		})
+	})
+
+	t.Run("refused_where_engine_reports_end_anyway", func(t *testing.T) {
+		run(t, func(d *desk, start func(string, string) (string, bool), end func(string, *string, bool), setAnswer func(core.DownloadDecision)) {
+			setAnswer(core.DownloadDecision{Cancel: true})
+			if _, ok := start(u, "/tmp/cancel.zip"); ok {
+				t.Fatal("refused download allowed")
+			}
+			end(u, nil, false)
+			setAnswer(core.DownloadDecision{})
+			if _, ok := start(u, "/tmp/ok.zip"); !ok {
+				t.Fatal("allowed download refused")
+			}
+			okPath := "/tmp/ok.zip"
+			end(u, &okPath, true)
+			d.want(
+				`a requested `+u+` to "/tmp/cancel.zip" ok=false ""`,
+				`a requested `+u+` to "/tmp/ok.zip" ok=false ""`,
+				`a finished `+u+` to "/tmp/ok.zip" ok=true ""`,
+			)
+		})
+	})
+
+	t.Run("refused_then_allowed_with_cancelled_end_before_allowed_end", func(t *testing.T) {
+		run(t, func(d *desk, start func(string, string) (string, bool), end func(string, *string, bool), setAnswer func(core.DownloadDecision)) {
+			if d.system.os == wryrt.OSMacOS {
+				return
+			}
+			setAnswer(core.DownloadDecision{Cancel: true})
+			if _, ok := start(u, "/tmp/cancel.zip"); ok {
+				t.Fatal("refused download allowed")
+			}
+			setAnswer(core.DownloadDecision{})
+			if _, ok := start(u, "/tmp/ok.zip"); !ok {
+				t.Fatal("allowed download refused")
+			}
+			end(u, nil, false)
+			okPath := "/tmp/ok.zip"
+			end(u, &okPath, true)
+			d.want(
+				`a requested `+u+` to "/tmp/cancel.zip" ok=false ""`,
+				`a requested `+u+` to "/tmp/ok.zip" ok=false ""`,
+				`a finished `+u+` to "/tmp/ok.zip" ok=true ""`,
+			)
+		})
+	})
+}
+
 // The scene that desktopcontract.TestLifecycle plays on the current backends, with their engines. Here
 // the engine is a fake that fetches the addresses and calls the handlers in the order of WebKit.
 func TestAdapterBrowserLikeTheBackends(t *testing.T) {

@@ -439,9 +439,16 @@ func TestDeallocReachesTheSuperclass(t *testing.T) {
 
 func TestDelegateClass(t *testing.T) {
 	onMainThread(t, func(t testing.TB, b *Backend) {
+		// Not every version of macOS knows the protocol at run time. The class is there without it too.
+		must(t, registerClasses(b, "WithoutProtocol", func(string) *pureobjc.Protocol { return nil }))
 		protocol := pureobjc.GetProtocol("NSMenuDelegate")
-		if protocol == nil || !pureobjc.Send[bool](pureobjc.ID(b.kit.class(classMenuDelegate)), objc.Sel("conformsToProtocol:"), protocol) {
-			t.Error("the delegate is no NSMenuDelegate")
+		for suffix, want := range map[string]bool{"": true, "WithoutProtocol": false} {
+			class := b.kit.class(classMenuDelegate + suffix)
+			if class == 0 || b.kit.class(classMenuItem+suffix) == 0 {
+				t.Errorf("no classes %q", suffix)
+			} else if protocol != nil && pureobjc.Send[bool](pureobjc.ID(class), objc.Sel("conformsToProtocol:"), protocol) != want {
+				t.Errorf("%q: the delegate is an NSMenuDelegate: want %t", suffix, want)
+			}
 		}
 		first, err := New()
 		must(t, err)

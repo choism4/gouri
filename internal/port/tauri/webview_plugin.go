@@ -548,18 +548,22 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 				return true
 
 			case "webview_close":
-				// Upstream Webview::close unregisters the webview, its listeners,
-				// and its channel data. Until the webview cleanup slice lands,
-				// reject instead of reporting success while leaving it registered.
 				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
 					label, ie := decodeArgAsync[*string](invoke, plugin, "label")
 					if ie != nil {
 						return nil, ie
 					}
-					if _, err := getTargetWebviewErr(invoke, label); err != nil {
+					target, err := getTargetWebviewErr(invoke, label)
+					if err != nil {
 						return nil, invokeErrPtr(err)
 					}
-					return nil, invokeErrPtr(MissingSliceError{"webview/mod.rs close"})
+					if _, err := webviewDispatcherOrErr(target, "close"); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					if err := target.Close(); err != nil {
+						return nil, invokeErrPtr(err)
+					}
+					return jsonIpcResp(nil)
 				})
 				return true
 

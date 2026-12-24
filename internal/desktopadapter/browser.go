@@ -42,7 +42,8 @@ type browser struct {
 
 	attached  bool            // view has given a webview
 	next      *wry.Navigation // what the engine says about the next question
-	downloads []*download
+	downloads []*download     // allowed downloads awaiting DownloadEventFinished
+	cancelled map[string]int  // cancelled downloads per URL on engines that report their end
 }
 
 type download struct {
@@ -221,6 +222,19 @@ func (v *browser) download(e tauriruntime.DownloadEvent) bool {
 	return true
 }
 
+// reportsCancelled reports whether wry 0.57.4 emits DownloadEventFinished (url, nil, false)
+// when a download is cancelled in DownloadStartedHandler. WebKitGTK calls download.cancel()
+// (failed + finished signals), and WebView2 attaches StateChanged before SetCancel(true)
+// (INTERRUPTED state). WKWebView calls completion_handler(nil), which sends no end delegate call.
+func (v *browser) reportsCancelled() bool {
+	switch v.app.opts.Settings.GOOS {
+	case "darwin", "ios":
+		return false
+	default:
+		return true
+	}
+}
+
 func (v *browser) requested(e tauriruntime.DownloadEventRequested) bool {
 	label, ok := v.window()
 	if !ok {
@@ -245,18 +259,38 @@ func (v *browser) requested(e tauriruntime.DownloadEventRequested) bool {
 			}
 		}
 	}
+	if d.cancelled {
+		if v.reportsCancelled() {
+			if v.cancelled == nil {
+				v.cancelled = make(map[string]int)
+			}
+			v.cancelled[d.url]++
+		}
+		return false
+	}
 	v.downloads = append(v.downloads, d)
-	return !d.cancelled
+	return true
 }
 
-// finished tells about a download that this webview has asked about and that was not cancelled. The
-// engines disagree on whether a cancelled one ends as well, and WebKitGTK tells every webview of a
-// data directory about each download.
+// finished tells about an allowed download that this webview has asked about. Cancelled downloads
+// never enter v.downloads, so engines that skip their end (WKWebView) cannot poison a later
+// download of the same URL. On engines that do report cancelled ends (WebKitGTK, WebView2),
+// v.cancelled absorbs the matching (nil path, success=false) end so it cannot pop a concurrent
+// allowed download of the same URL. WebKitGTK tells every webview of a data directory about each
+// download, so unknown URLs are ignored.
 func (v *browser) finished(e tauriruntime.DownloadEventFinished) {
-	d := v.find(e.URL.String(), true)
+	addr := e.URL.String()
+	if !e.Success && (e.Path == nil || *e.Path == "") && v.cancelled[addr] > 0 {
+		v.cancelled[addr]--
+		if v.cancelled[addr] == 0 {
+			delete(v.cancelled, addr)
+		}
+		return
+	}
+	d := v.find(addr, true)
 	f := v.app.opts.Hooks.get().OnDownload
 	label, ok := v.window()
-	if d == nil || d.cancelled || f == nil || !ok {
+	if d == nil || f == nil || !ok {
 		return
 	}
 	if e.Path != nil && *e.Path != "" {

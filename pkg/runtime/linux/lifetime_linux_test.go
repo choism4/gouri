@@ -663,10 +663,14 @@ func RunCloseRequestedChild() int {
 
 	var hookCalls atomic.Int32
 	var allow atomic.Bool
+	var allowHidden atomic.Bool
 	app, err := NewApp(
 		WithSmokeTest(20*time.Second),
 		WithOnWindowCloseRequested(func(label string) bool {
 			hookCalls.Add(1)
+			if label == "hidden" {
+				return allowHidden.Load()
+			}
 			return allow.Load() || label != "hooked"
 		}),
 	)
@@ -679,6 +683,11 @@ func RunCloseRequestedChild() int {
 			fmt.Fprintln(os.Stderr, "create window:", err)
 			return 2
 		}
+	}
+	hidden := false
+	if _, err := app.CreateWindow(core.WindowOptions{Label: "hidden", Width: 200, Height: 120, Visible: &hidden}); err != nil {
+		fmt.Fprintln(os.Stderr, "create hidden window:", err)
+		return 2
 	}
 
 	failures := 0
@@ -740,6 +749,25 @@ func RunCloseRequestedChild() int {
 		}
 		if hookCalls.Load() != before {
 			fail("destroy() emitted close-requested")
+		}
+
+		// A never-shown (unrealized) window still runs close-requested and closes
+		// when allowed, even though GTK 3 drops gtk_window_close on it.
+		before = hookCalls.Load()
+		if err := app.CloseWindow("hidden"); err != nil {
+			fail("CloseWindow(hidden): %v", err)
+		}
+		waitCalls(before + 1)
+		if hookCalls.Load() != before+1 {
+			fail("close() on hidden window did not emit close-requested (calls=%d)", hookCalls.Load()-before)
+		}
+		if !app.WindowExists("hidden") {
+			fail("close() closed hidden window although the close-requested hook refused")
+		}
+		allowHidden.Store(true)
+		_ = app.CloseWindow("hidden")
+		if !waitGone("hidden") {
+			fail("close() did not close hidden window once the hook allowed it")
 		}
 	}()
 

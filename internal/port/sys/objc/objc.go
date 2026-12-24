@@ -1,4 +1,4 @@
-//go:build darwin && !ios
+//go:build darwin
 
 // Package objc provides reusable Zero-Cgo Objective-C, Foundation, AppKit, WebKit,
 // and GCD helpers built on top of github.com/ebitengine/purego/objc.
@@ -88,7 +88,7 @@ var (
 	selCache sync.Map // map[string]pureobjc.SEL
 )
 
-// LoadFrameworks idempotently loads libobjc, libSystem, Foundation, Cocoa, and WebKit
+// LoadFrameworks idempotently loads libobjc, libSystem, Foundation, Cocoa (UIKit on iOS), and WebKit
 // and binds core runtime symbols.
 func LoadFrameworks() error {
 	loadOnce.Do(func() {
@@ -104,9 +104,13 @@ func LoadFrameworks() error {
 			return
 		}
 
+		ui := "/System/Library/Frameworks/Cocoa.framework/Cocoa"
+		if runtime.GOOS == "ios" {
+			ui = "/System/Library/Frameworks/UIKit.framework/UIKit"
+		}
 		frameworks := []string{
 			"/System/Library/Frameworks/Foundation.framework/Foundation",
-			"/System/Library/Frameworks/Cocoa.framework/Cocoa",
+			ui,
 			"/System/Library/Frameworks/WebKit.framework/WebKit",
 		}
 		for _, fw := range frameworks {

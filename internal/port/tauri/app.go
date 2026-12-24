@@ -400,6 +400,9 @@ func (h *AppHandle) Plugin(p *Plugin) error {
 
 func (h *AppHandle) Exit(code int32) error {
 	if e := h.handle.RequestExit(code); e != nil {
+		if h.core.context.ExitReturns {
+			return e
+		}
 		slog.Error("failed to exit", "error", e)
 		h.CleanupBeforeExit()
 		os.Exit(int(code))
@@ -418,7 +421,7 @@ func (h *AppHandle) restartNow() error {
 func (h *AppHandle) RequestRestart() error {
 	h.core.restart.Store(true)
 	if e := h.handle.RequestExit(RestartExitCode); e != nil {
-		if h.core.context.RestartReturns {
+		if h.core.context.ExitReturns {
 			return e
 		}
 		return h.restartNow()
@@ -427,7 +430,7 @@ func (h *AppHandle) RequestRestart() error {
 }
 
 func (h *AppHandle) Restart() error {
-	if h.core.context.RestartReturns {
+	if h.core.context.ExitReturns {
 		return h.RequestRestart()
 	}
 	if h.core.context.MainThread == nil {

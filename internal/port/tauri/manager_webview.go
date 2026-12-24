@@ -98,7 +98,11 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string) 
 	for _, s := range m.context.GlobalScripts {
 		out = append(out, mainScript(s))
 	}
-	a.InitializationScripts = append(out, a.InitializationScripts...)
+	if policy := m.context.DocumentPolicy; policy != nil {
+		a.InitializationScripts = policy.Scripts(window, p.Label, out, a.InitializationScripts)
+	} else {
+		a.InitializationScripts = append(out, a.InitializationScripts...)
+	}
 	return nil
 }
 
@@ -346,7 +350,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 	}
 	https := p.WebviewAttributes.UseHTTPSScheme
 	origin := windowOrigin(u, https)
-	transport := ipc.Protocol{WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Lookup: func(label string) ipc.ProtocolView {
+	transport := ipc.Protocol{Policy: m.context.DocumentPolicy, WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Lookup: func(label string) ipc.ProtocolView {
 		w := lookup()
 		if label != labelForView || w == nil {
 			return nil

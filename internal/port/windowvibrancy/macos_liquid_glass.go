@@ -6,11 +6,14 @@
 //
 // Ownership contract (critical):
 //   - `nsView` (container) and `opts.ContentView` are borrowed; never released.
-//   - When opts.Opaque is true, CreateBackgroundBox returns an owned NSBox (+1).
+//   - When opts.Opaque is true, createBackgroundBox returns an owned NSBox (+1).
 //     We add it to `nsView`, associate it with OBJC_ASSOCIATION_RETAIN (0x301),
 //     and always Release our local ref via defer (also on any early return).
-//     ClearLiquidGlassMacOS removes it from superview and clears the associated
-//     object (nil), releasing the association's retain.
+//     So the superview and the association own it. ClearLiquidGlassMacOS takes both
+//     away, and so does the runtime when `nsView` is deallocated with its window.
+//   - Upstream quirk: a second apply without a clear replaces the association, but the
+//     first box and glass stay subviews. A clear removes the last pair only. tauri
+//     always clears first.
 //   - InitGlassEffectView returns an owned NSGlassEffectViewTagged (+1). We
 //     always Release our local ref via defer after adding it as a subview.
 //   - Moved content view is stored with OBJC_ASSOCIATION_ASSIGN (0x0) (borrowed).
@@ -30,6 +33,9 @@ const (
 
 	ObjCAssociationAssign uintptr = 0x0
 	ObjCAssociationRetain uintptr = 0x301
+
+	// NSBoxCustom is NSBoxType::Custom.
+	NSBoxCustom uint64 = 4
 )
 
 // LiquidGlassOptions mirrors window_vibrancy::LiquidGlassOptions.
@@ -54,8 +60,14 @@ type MacOSLiquidGlassSys interface {
 	Bounds(nsView uintptr) NSRect
 	// ColorRGBA returns an autoreleased (borrowed) NSColor handle; callers must NOT release it.
 	ColorRGBA(r, g, b, a float64) uintptr
-	// CreateBackgroundBox creates an owned NSBox configured as opaque custom box (+1 retain).
-	CreateBackgroundBox(bounds NSRect) uintptr
+	// InitBox creates an owned NSBox (+1 retain).
+	InitBox(bounds NSRect) uintptr
+	SetBoxType(box uintptr, boxType uint64)
+	SetTransparent(box uintptr, transparent bool)
+	SetBorderWidth(box uintptr, width float64)
+	// WindowBackgroundColor returns an autoreleased (borrowed) NSColor handle.
+	WindowBackgroundColor() uintptr
+	SetFillColor(box, nsColor uintptr)
 	// InitGlassEffectView creates an owned NSGlassEffectViewTagged (+1 retain).
 	InitGlassEffectView(bounds NSRect, tag int64) uintptr
 	SetGlassStyle(glass uintptr, style NSGlassEffectViewStyle)
@@ -79,7 +91,8 @@ type MacOSLiquidGlassSys interface {
 	// must keep opts.ContentView retained locally across reentrant hierarchy
 	// changes and until ClearLiquidGlassMacOS returns.
 	SetAssociatedObject(obj uintptr, key string, value uintptr, policy uintptr)
-	GetAssociatedObject(obj uintptr, key string) uintptr
+	GetAssociatedObject(obj uintptr, key string) uintptr // borrowed
+	Retain(obj uintptr)
 	Release(obj uintptr)
 }
 
@@ -128,7 +141,7 @@ func ApplyLiquidGlassMacOS(sys MacOSLiquidGlassSys, nsView uintptr, opts LiquidG
 
 	var bg uintptr
 	if useOpaque {
-		bg = sys.CreateBackgroundBox(bounds)
+		bg = createBackgroundBox(sys, bounds)
 		if bg == 0 {
 			return &Error{
 				Kind:    ErrNoWindowHandle,
@@ -166,24 +179,34 @@ func ApplyLiquidGlassMacOS(sys MacOSLiquidGlassSys, nsView uintptr, opts LiquidG
 
 	if bg != 0 {
 		sys.AddSubviewPositionedRelativeTo(nsView, glass, NSWindowOrderingAbove, bg)
-		sys.SetAssociatedObject(nsView, BackgroundViewKey, bg, ObjCAssociationRetain)
+		associateBackgroundView(sys, nsView, bg)
 	} else {
 		sys.AddSubviewPositionedRelativeTo(nsView, glass, NSWindowOrderingBelow, 0)
 	}
 	return nil
 }
 
-// ClearLiquidGlassMacOS mirrors macos::liquid_glass::clear_liquid_glass.
+// ClearLiquidGlassMacOS mirrors macos::liquid_glass::clear_liquid_glass. Upstream has no
+// check for the main thread, as its caller has to be on it.
 func ClearLiquidGlassMacOS(sys MacOSLiquidGlassSys, nsView uintptr) (bool, error) {
+	if !sys.IsMainThread() {
+		return false, &Error{
+			Kind:    ErrNotMainThread,
+			Message: "clear_liquid_glass() can only be used on the main thread.",
+		}
+	}
 	glass := sys.ViewWithTag(nsView, NSViewTagGlassView)
 	if glass == 0 {
 		return false, nil
 	}
+	sys.Retain(glass)
+	defer sys.Release(glass)
 	restorePrimaryContentView(sys, nsView)
 	sys.RemoveFromSuperview(glass)
-	if bg := sys.GetAssociatedObject(nsView, BackgroundViewKey); bg != 0 {
+	if bg := getAssociatedBackgroundView(sys, nsView); bg != 0 {
+		defer sys.Release(bg)
 		sys.RemoveFromSuperview(bg)
-		sys.SetAssociatedObject(nsView, BackgroundViewKey, 0, ObjCAssociationRetain)
+		clearAssociatedBackground(sys, nsView)
 	}
 	return true, nil
 }
@@ -196,6 +219,9 @@ func movePrimaryContentView(sys MacOSLiquidGlassSys, container, content, glass u
 	if target == 0 {
 		target = glass
 	}
+	// Moving content can run code of the application that gives the glass another content view.
+	sys.Retain(target)
+	defer sys.Release(target)
 	if radius > 0.0 {
 		applyCornerRadiusLayer(sys, target, radius)
 	}
@@ -216,4 +242,40 @@ func restorePrimaryContentView(sys MacOSLiquidGlassSys, container uintptr) {
 	sys.SetFrame(moved, sys.Bounds(container))
 	sys.SetAutoresizingMask(moved, NSViewWidthSizable|NSViewHeightSizable)
 	sys.SetAssociatedObject(container, MovedContentKey, 0, ObjCAssociationAssign)
+}
+
+// createBackgroundBox mirrors create_background_box. The caller owns the box; 0 if there is none.
+func createBackgroundBox(sys MacOSLiquidGlassSys, bounds NSRect) uintptr {
+	box := sys.InitBox(bounds)
+	if box == 0 {
+		return 0
+	}
+	sys.SetBoxType(box, NSBoxCustom)
+	sys.SetTransparent(box, false)
+	sys.SetBorderWidth(box, 0.0)
+	sys.SetFillColor(box, sys.WindowBackgroundColor())
+	sys.SetWantsLayer(box, true)
+	sys.SetAutoresizingMask(box, NSViewWidthSizable|NSViewHeightSizable)
+	return box
+}
+
+// associateBackgroundView mirrors associate_background_view. The container retains
+// background, and releases the one it had.
+func associateBackgroundView(sys MacOSLiquidGlassSys, container, background uintptr) {
+	sys.SetAssociatedObject(container, BackgroundViewKey, background, ObjCAssociationRetain)
+}
+
+// getAssociatedBackgroundView mirrors get_associated_background_view. The caller owns the
+// result, as removing it from its superview can run code of the application.
+func getAssociatedBackgroundView(sys MacOSLiquidGlassSys, container uintptr) uintptr {
+	background := sys.GetAssociatedObject(container, BackgroundViewKey)
+	if background != 0 {
+		sys.Retain(background)
+	}
+	return background
+}
+
+// clearAssociatedBackground mirrors clear_associated_background.
+func clearAssociatedBackground(sys MacOSLiquidGlassSys, container uintptr) {
+	sys.SetAssociatedObject(container, BackgroundViewKey, 0, ObjCAssociationRetain)
 }
