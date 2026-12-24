@@ -33,7 +33,9 @@ grant() {
 }
 
 for client in "$BIN" /bin/bash; do
-  for service in kTCCServiceAccessibility kTCCServicePostEvent; do
+  # GATE4_EXTRA_TCC adds services, for example kTCCServiceScreenCapture for the
+  # parity runner's screenshots.
+  for service in kTCCServiceAccessibility kTCCServicePostEvent ${GATE4_EXTRA_TCC:-}; do
     if grant system "$service" "$client"; then
       echo "granted $service to $client (system TCC.db)"
     else
