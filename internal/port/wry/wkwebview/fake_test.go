@@ -134,6 +134,9 @@ type object struct {
 	visible        bool
 	// action, response, download, block, dragging info, event
 	noDownloads, download, showable bool
+	navigationType                  int
+	subFrame, noTarget              bool
+	domain, message                 string
 	delegate                        ID
 	called                          []any
 	paths, filenames                []string

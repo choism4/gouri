@@ -31,6 +31,7 @@ const (
 	slotWebViewContentLoading         = 9
 	slotWebViewNavigationCompleted    = 15
 	slotWebViewPermissionRequested    = 23
+	slotWebViewProcessFailed          = 25
 	slotWebViewAddScript              = 27
 	slotWebViewExecuteScript          = 29
 	slotWebViewReload                 = 31
@@ -60,6 +61,11 @@ const (
 	slotNavigationStartingUri       = 3
 	slotNavigationStartingSetCancel = 8
 
+	slotNavigationCompletedIsSuccess      = 3
+	slotNavigationCompletedWebErrorStatus = 4
+
+	slotProcessFailedKind = 3
+
 	slotNewWindowUri            = 3
 	slotNewWindowSetNewWindow   = 4
 	slotNewWindowSetHandled     = 6
@@ -84,10 +90,11 @@ const (
 	slotDownloadStartingSetResultFilePath = 7
 	slotDownloadStartingSetHandled        = 9
 
-	slotDownloadStateChanged   = 7
-	slotDownloadUri            = 9
-	slotDownloadResultFilePath = 15
-	slotDownloadState          = 16
+	slotDownloadStateChanged    = 7
+	slotDownloadUri             = 9
+	slotDownloadResultFilePath  = 15
+	slotDownloadState           = 16
+	slotDownloadInterruptReason = 17
 
 	slotMessageSource   = 3
 	slotMessageAsString = 5
@@ -318,8 +325,17 @@ func (w webView2) AddContentLoading(handler func(WebView2) error) error {
 	return w.senderEvent(slotWebViewContentLoading, iidContentLoadingHandler, handler)
 }
 
-func (w webView2) AddNavigationCompleted(handler func(WebView2) error) error {
-	return w.senderEvent(slotWebViewNavigationCompleted, webview2sys.IIDCoreWebView2NavigationCompletedEventHandler, handler)
+func (w webView2) AddNavigationCompleted(handler func(WebView2, NavigationCompletedEventArgs) error) error {
+	return w.addEvent(slotWebViewNavigationCompleted, webview2sys.IIDCoreWebView2NavigationCompletedEventHandler, func(sender, args unsafe.Pointer) error {
+		return handler(borrowed(sender, wrapWebView),
+			borrowed(args, func(o comObject) NavigationCompletedEventArgs { return navigationCompletedEventArgs{o} }))
+	}, nil)
+}
+
+func (w webView2) AddProcessFailed(handler func(ProcessFailedEventArgs) error) error {
+	return w.addEvent(slotWebViewProcessFailed, webview2sys.IIDCoreWebView2ProcessFailedEventHandler, func(_, args unsafe.Pointer) error {
+		return handler(borrowed(args, func(o comObject) ProcessFailedEventArgs { return processFailedEventArgs{o} }))
+	}, nil)
 }
 
 func (w webView2) AddNavigationStarting(handler func(NavigationStartingEventArgs) error) error {
@@ -454,6 +470,21 @@ func (a navigationStartingEventArgs) SetCancel(cancel bool) error {
 	return a.setBool(slotNavigationStartingSetCancel, cancel)
 }
 
+type navigationCompletedEventArgs struct{ comObject }
+
+func (a navigationCompletedEventArgs) IsSuccess() (bool, error) {
+	return a.bool(slotNavigationCompletedIsSuccess)
+}
+func (a navigationCompletedEventArgs) WebErrorStatus() (int32, error) {
+	return a.int32(slotNavigationCompletedWebErrorStatus)
+}
+
+type processFailedEventArgs struct{ comObject }
+
+func (a processFailedEventArgs) ProcessFailedKind() (int32, error) {
+	return a.int32(slotProcessFailedKind)
+}
+
 type newWindowRequestedEventArgs struct{ comObject }
 
 func (a newWindowRequestedEventArgs) Uri() (string, error) { return a.string(slotNewWindowUri) }
@@ -525,6 +556,9 @@ func (d downloadOperation) ResultFilePath() (string, error) {
 	return d.string(slotDownloadResultFilePath)
 }
 func (d downloadOperation) State() (int32, error) { return d.int32(slotDownloadState) }
+func (d downloadOperation) InterruptReason() (int32, error) {
+	return d.int32(slotDownloadInterruptReason)
+}
 
 type webMessageReceivedEventArgs struct{ comObject }
 

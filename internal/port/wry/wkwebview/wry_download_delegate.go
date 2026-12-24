@@ -11,6 +11,7 @@ type wryDownloadDelegateIvars struct {
 	// One of them can be nil. path is where the file goes, and can be changed.
 	started   func(url string, path *string) bool
 	completed func(url string, path *string, success bool)
+	failed    func(url, message string) // of wry.Extension, can be nil
 }
 
 // downloadDecideDestination is

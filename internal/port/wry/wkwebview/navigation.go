@@ -53,6 +53,7 @@ func navigationPolicy(this *wryNavigationDelegateIvars, action ID) int {
 		}
 		return wkNavigationActionPolicyCancel
 	}
+	tellNavigation(this.extension.Navigating, action, false)
 	if this.navigationPolicyFunction(url) {
 		return wkNavigationActionPolicyAllow
 	}

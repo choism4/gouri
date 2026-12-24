@@ -376,6 +376,7 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 		if w.downloadDelegate == 0 {
 			return nil, fmt.Errorf("%w: WryDownloadDelegate", ErrNativeObject)
 		}
+		downloadDelegates[w.downloadDelegate].failed = attributes.Extension.DownloadFailed
 	}
 
 	w.navigationPolicyDelegate = newWryNavigationDelegate(
@@ -390,12 +391,14 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 	if w.navigationPolicyDelegate == 0 {
 		return nil, fmt.Errorf("%w: WryNavigationDelegate", ErrNativeObject)
 	}
+	navigationDelegates[w.navigationPolicyDelegate].extension = attributes.Extension
 	sys.WebViewSetNavigationDelegate(webview, w.navigationPolicyDelegate)
 
 	w.uiDelegate = newWryWebViewUIDelegate(attributes.NewWindowReqHandler, attributes.PermissionHandler)
 	if w.uiDelegate == 0 {
 		return nil, fmt.Errorf("%w: WryWebViewUIDelegate", ErrNativeObject)
 	}
+	uiDelegates[w.uiDelegate].navigating = attributes.Extension.Navigating
 	sys.WebViewSetUIDelegate(webview, w.uiDelegate)
 
 	if err := half.prepareWindow(c); err != nil {

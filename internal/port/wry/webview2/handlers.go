@@ -80,7 +80,17 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 		if err := webview.AddContentLoading(report(wry.PageLoadStarted)); err != nil {
 			return err
 		}
-		if err := webview.AddNavigationCompleted(report(wry.PageLoadFinished)); err != nil {
+		finished := report(wry.PageLoadFinished)
+		if err := webview.AddNavigationCompleted(func(webview WebView2, args NavigationCompletedEventArgs) error {
+			tellFailure(attributes.Extension.PageLoadFailed, webview, args)
+			return finished(webview)
+		}); err != nil {
+			return err
+		}
+	}
+
+	if tell := attributes.Extension.ProcessTerminated; tell != nil {
+		if err := webview.AddProcessFailed(func(args ProcessFailedEventArgs) error { return processFailed(args, tell) }); err != nil {
 			return err
 		}
 	}
@@ -113,7 +123,7 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 
 	// Download handler
 	if attributes.DownloadStartedHandler != nil || attributes.DownloadCompletedHandler != nil {
-		started, completed := attributes.DownloadStartedHandler, attributes.DownloadCompletedHandler
+		started, completed := attributes.DownloadStartedHandler, withReason(attributes.DownloadCompletedHandler, attributes.Extension.DownloadFailed)
 		attributes.DownloadStartedHandler, attributes.DownloadCompletedHandler = nil, nil
 
 		webview4, err := webview.AsWebView4()
@@ -236,7 +246,7 @@ func (r *newWindowRequest) run(handler func(string, wry.NewWindowFeatures) wry.N
 
 // --- Downloads (905-989) ---
 
-func downloadStarting(args DownloadStartingEventArgs, started func(string, *string) bool, completed func(string, *string, bool)) error {
+func downloadStarting(args DownloadStartingEventArgs, started func(string, *string) bool, completed downloadCompleted) error {
 	operation, err := args.DownloadOperation()
 	if err != nil {
 		return err
@@ -280,7 +290,7 @@ func downloadStarting(args DownloadStartingEventArgs, started func(string, *stri
 	return nil
 }
 
-func downloadStateChanged(operation DownloadOperation, completed func(string, *string, bool)) error {
+func downloadStateChanged(operation DownloadOperation, completed downloadCompleted) error {
 	state, err := operation.State()
 	if err != nil || state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
 		return err
@@ -298,7 +308,7 @@ func downloadStateChanged(operation DownloadOperation, completed func(string, *s
 		}
 		path = &result
 	}
-	completed(uri, path, success)
+	completed(operation, uri, path, success)
 	return nil
 }
 

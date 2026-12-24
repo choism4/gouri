@@ -1,0 +1,47 @@
+// Copyright Gouri contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+package webview2
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/choism4/gouri/internal/port/wry"
+)
+
+func TestExtension(t *testing.T) {
+	s := realScene(true)
+	var got []string
+	note := func(args ...any) { got = append(got, fmt.Sprint(args...)) }
+	s.attributes.OnPageLoadHandler = func(e wry.PageLoadEvent, url string) { note("page ", e == wry.PageLoadFinished, " ", url) }
+	s.attributes.DownloadCompletedHandler = func(url string, _ *string, success bool) { note("completed ", url, " ", success) }
+	s.attributes.Extension = wry.Extension{
+		PageLoadFailed:    func(f wry.PageLoadFailure) { note("failed ", f) },
+		DownloadFailed:    func(url, message string) { note("download ", url, " ", message) },
+		ProcessTerminated: func() { note("terminated") },
+	}
+	w := s.mustOpen(t)
+	webview := s.webview()
+	webview.url = "https://page"
+	for _, status := range []int32{-1, 13, webErrorConnectionAborted, webErrorOperationCanceled} { // -1 is success
+		equal(t, "error", webview.event(&fakeArgs{kind: status}, func(args *fakeArgs) error { return webview.completed[0](webview, args) }), nil)
+	}
+	for _, kind := range []int32{processBrowserExited, processRenderExited, 2, 6} {
+		equal(t, "error", fire(t, webview, webview.failed, &fakeArgs{kind: kind}), nil)
+	}
+	equal(t, "null", webview.failed[0](nil), nil)
+
+	operation := &fakeOperation{fakeObject: newObject(s.sys, "DownloadOperation"), uri: "https://file", state: 1, reason: 12}
+	equal(t, "error", fire(t, webview, webview.download, &fakeArgs{operation: operation}), nil)
+	equal(t, "error", operation.changed[0](operation), nil)
+	operation.state = COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED
+	equal(t, "error", operation.changed[0](operation), nil)
+	operation.Release()
+	equal(t, "events", got, []string{
+		"page true https://page", "failed {https://page webview2 error status 13 13}", "page true https://page",
+		"page true https://page", "page true https://page", "terminated", "terminated",
+		"download https://file download interrupted (reason=12)", "completed https://file false", "completed https://file true",
+	})
+	s.closed(t, w)
+}

@@ -176,7 +176,7 @@ func TestSimpleEvents(t *testing.T) {
 	webview.titleText, webview.url = "T", "https://page"
 	equal(t, "title", webview.title[0](webview), nil)
 	equal(t, "loading", webview.loading[0](webview), nil)
-	equal(t, "completed", webview.completed[0](webview), nil)
+	equal(t, "completed", webview.completed[0](webview, nil), nil)
 	for uri, want := range map[string]string{"https://yes": "SetCancel(false)", "https://no": "SetCancel(true)"} {
 		got = got[:3]
 		args := &fakeArgs{uri: uri}
@@ -187,7 +187,7 @@ func TestSimpleEvents(t *testing.T) {
 
 	// Null arguments, and calls that fail: the handler is not asked and WebView2 gets the error.
 	got = nil
-	for _, err := range []error{webview.title[0](nil), webview.loading[0](nil), webview.completed[0](nil), webview.navigation[0](nil), webview.newWindow[0](webview, nil)} {
+	for _, err := range []error{webview.title[0](nil), webview.loading[0](nil), webview.completed[0](nil, nil), webview.navigation[0](nil), webview.newWindow[0](webview, nil)} {
 		equal(t, "null", err, nil)
 	}
 	failure := WindowsError{Code: -5}
@@ -343,7 +343,7 @@ func TestCloseInsideEvents(t *testing.T) {
 						_ = webview.event(args, func(a *fakeArgs) error {
 							a.operation.AddRef()
 							defer a.operation.Release()
-							return downloadStateChanged(a.operation, func(string, *string, bool) { end() })
+							return downloadStateChanged(a.operation, func(DownloadOperation, string, *string, bool) { end() })
 						})
 					case "resource":
 						_ = fire(t, webview, webview.resource, args)

@@ -17,6 +17,7 @@ type wryNavigationDelegateIvars struct {
 	webview                             ID // retained if there is a page load handler, else 0
 	onPageLoadHandler                   func(wry.PageLoadEvent)
 	onWebContentProcessTerminateHandler func()
+	extension                           wry.Extension
 }
 
 // answered runs a callback that WebKit waits for. WebKit raises an exception, which ends the program, if
@@ -51,6 +52,14 @@ func navigationDidFinish(self ID) {
 func navigationDidCommit(self, webview ID) {
 	enterObject(navigationDelegates, self, "didCommitNavigation", func(d *wryNavigationDelegateIvars) {
 		didCommitNavigation(d, webview)
+	})
+}
+
+// navigationDidFail is webView:didFailProvisionalNavigation:withError: and webView:didFailNavigation:withError:. Not in
+// upstream.
+func navigationDidFail(self, webview, err ID) {
+	enterObject(navigationDelegates, self, "didFailNavigation", func(d *wryNavigationDelegateIvars) {
+		didFailNavigation(d, webview, err)
 	})
 }
 

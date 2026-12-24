@@ -237,7 +237,8 @@ type fakeEvents struct {
 	close      []func() error
 	title      []func(WebView2) error
 	loading    []func(WebView2) error
-	completed  []func(WebView2) error
+	completed  []func(WebView2, NavigationCompletedEventArgs) error
+	failed     []func(ProcessFailedEventArgs) error
 	navigation []func(NavigationStartingEventArgs) error
 	newWindow  []func(WebView2, NewWindowRequestedEventArgs) error
 	permission []func(PermissionRequestedEventArgs) error
@@ -304,8 +305,11 @@ func (w *fakeWebView) AddDocumentTitleChanged(h func(WebView2) error) error {
 func (w *fakeWebView) AddContentLoading(h func(WebView2) error) error {
 	return add(w, "AddContentLoading", &w.loading, h, nil)
 }
-func (w *fakeWebView) AddNavigationCompleted(h func(WebView2) error) error {
+func (w *fakeWebView) AddNavigationCompleted(h func(WebView2, NavigationCompletedEventArgs) error) error {
 	return add(w, "AddNavigationCompleted", &w.completed, h, nil)
+}
+func (w *fakeWebView) AddProcessFailed(h func(ProcessFailedEventArgs) error) error {
+	return add(w, "AddProcessFailed", &w.failed, h, nil)
 }
 func (w *fakeWebView) AddNavigationStarting(h func(NavigationStartingEventArgs) error) error {
 	return add(w, "AddNavigationStarting", &w.navigation, h, nil)
@@ -532,6 +536,9 @@ func (a *fakeArgs) set(format string, v ...any) error {
 }
 
 func (a *fakeArgs) Uri() (string, error)                { return a.uri, a.method("Args.Uri") }
+func (a *fakeArgs) IsSuccess() (bool, error)            { return a.kind < 0, a.method("IsSuccess") }
+func (a *fakeArgs) WebErrorStatus() (int32, error)      { return a.kind, a.method("WebErrorStatus") }
+func (a *fakeArgs) ProcessFailedKind() (int32, error)   { return a.kind, a.method("ProcessFailedKind") }
 func (a *fakeArgs) SetCancel(cancel bool) error         { return a.set("SetCancel(%v)", cancel) }
 func (a *fakeArgs) SetHandled(handled bool) error       { return a.set("SetHandled(%v)", handled) }
 func (a *fakeArgs) PermissionKind() (int32, error)      { return a.kind, a.method("PermissionKind") }
@@ -614,6 +621,7 @@ type fakeOperation struct {
 	*fakeObject
 	uri, path string
 	state     int32
+	reason    int32
 	changed   []func(DownloadOperation) error
 }
 
@@ -627,6 +635,9 @@ func (o *fakeOperation) AddStateChanged(handler func(DownloadOperation) error) e
 func (o *fakeOperation) Uri() (string, error)            { return o.uri, o.method("Operation.Uri") }
 func (o *fakeOperation) ResultFilePath() (string, error) { return o.path, o.method("Operation.Path") }
 func (o *fakeOperation) State() (int32, error)           { return o.state, o.method("State") }
+func (o *fakeOperation) InterruptReason() (int32, error) {
+	return o.reason, o.method("InterruptReason")
+}
 
 // --- Cookies ---
 

@@ -46,6 +46,15 @@ func (f *fake) newRequest(url string) ID {
 func (f *fake) ActionRequest(a ID) ID {
 	return f.getter("ActionRequest", a, func(o *object) ID { return o.request })
 }
+func (f *fake) ActionNavigationType(a ID) int { return f.live(a, "navigationType").navigationType }
+func (f *fake) ActionTarget(a ID) (mainFrame, ok bool) {
+	o := f.live(a, "targetFrame")
+	return !o.subFrame && !o.noTarget, !o.noTarget
+}
+func (f *fake) ErrorDetails(e ID) (domain string, code int, message, url string) {
+	o := f.live(e, "error")
+	return o.domain, o.navigationType, o.message, o.url
+}
 func (f *fake) ActionRespondsToShouldPerformDownload(a ID) bool {
 	return !f.live(a, "responds").noDownloads
 }

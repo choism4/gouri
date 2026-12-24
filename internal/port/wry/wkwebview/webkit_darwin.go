@@ -184,6 +184,12 @@ var classes = sync.OnceValue(func() (c struct {
 		}),
 		method("webView:didFinishNavigation:", func(self objcID, _ selector, _, _ objcID) { navigationDidFinish(ID(self)) }),
 		method("webView:didCommitNavigation:", func(self objcID, _ selector, webview, _ objcID) { navigationDidCommit(ID(self), ID(webview)) }),
+		method("webView:didFailProvisionalNavigation:withError:", func(self objcID, _ selector, webview, _, err objcID) {
+			navigationDidFail(ID(self), ID(webview), ID(err))
+		}),
+		method("webView:didFailNavigation:withError:", func(self objcID, _ selector, webview, _, err objcID) {
+			navigationDidFail(ID(self), ID(webview), ID(err))
+		}),
 		method("webView:navigationAction:didBecomeDownload:", func(self objcID, _ selector, _, _, download objcID) {
 			navigationActionDidBecomeDownload(ID(self), ID(download))
 		}),
@@ -545,7 +551,22 @@ func callBlock(block ID, argument uintptr) {
 func (cocoa) CallBlockInt(block ID, value int) { callBlock(block, uintptr(value)) }
 func (cocoa) CallBlockID(block, value ID)      { callBlock(block, uintptr(value)) }
 
-func (cocoa) ActionRequest(action ID) ID { return retained(send(action, "request")) }
+func (cocoa) ActionRequest(action ID) ID         { return retained(send(action, "request")) }
+func (cocoa) ActionNavigationType(action ID) int { return get[int](action, "navigationType") }
+func (cocoa) ActionTarget(action ID) (mainFrame, ok bool) {
+	frame := ID(send(action, "targetFrame"))
+	return frame != 0 && get[bool](frame, "isMainFrame"), frame != 0
+}
+func (cocoa) ErrorDetails(err ID) (domain string, code int, message, url string) {
+	if err == 0 {
+		return "", 0, "", ""
+	}
+	info := ID(send(err, "userInfo"))
+	if failing := ID(send(info, "objectForKey:", objc.NSString("NSErrorFailingURLKey"))); failing != 0 {
+		url = text(send(failing, "absoluteString"))
+	}
+	return text(send(err, "domain")), get[int](err, "code"), text(send(err, "localizedDescription")), url
+}
 func (cocoa) ActionRespondsToShouldPerformDownload(action ID) bool {
 	return responds(action, "shouldPerformDownload")
 }
