@@ -116,6 +116,9 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 		}
 	} else {
 		base := append(opts, protocol.WithAssetProvider(p))
+		if _, ok := p.(configuredFiles); ok {
+			base = append(base, protocol.WithBinaryAssetFallback())
+		}
 		r = protocol.NewRouter(append(base, o.RouterOptions...)...)
 	}
 	if o.Handler != nil {
@@ -128,7 +131,7 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 		}
 	}
 	if name != "gouri" && configured != nil {
-		s.Handlers["gouri"] = routerHandler(protocol.NewRouter(append(opts, protocol.WithAssetProvider(configured))...))
+		s.Handlers["gouri"] = routerHandler(protocol.NewRouter(append(opts, protocol.WithAssetProvider(configured), protocol.WithBinaryAssetFallback())...))
 	}
 	if provider, ok := r.Assets().(core.FSAssetProvider); ok {
 		s.Static = provider

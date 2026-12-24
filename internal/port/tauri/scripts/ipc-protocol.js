@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-;(function () {
+;(function (readyPrefix) {
+  'use strict'
   /**
    * A runtime generated key to ensure an IPC call comes from an initialized frame.
    *
@@ -15,6 +16,49 @@
   const osName = __TEMPLATE_os_name__
   const fetchChannelDataCommand = __TEMPLATE_fetch_channel_data_command__
   let customProtocolIpcFailed = false
+
+  // WebKitGTK does not identify the document that posted a message.
+  // Bind this installation and all its messages to one private value.
+  // Everything that sees the value is taken here, before the page can replace
+  // it: the function of the native handler itself, not `window.ipc`, which
+  // looks the native one up at every call. A web view without the handler has
+  // no message route.
+  let gtkPost, announceDocument, documentHex, slice
+  const handlers = window.webkit && window.webkit.messageHandlers
+  const handler = osName === 'linux' && handlers && handlers.ipc
+  if (handler) {
+    gtkPost = handler.postMessage.bind(handler)
+    const call = Function.prototype.call
+    slice = call.bind(String.prototype.slice)
+    const persisted = call.bind(
+      Object.getOwnPropertyDescriptor(
+        PageTransitionEvent.prototype,
+        'persisted'
+      ).get
+    )
+    const fill = crypto.getRandomValues.bind(crypto)
+    const bytes = new Uint8Array(16)
+    const hex = '0123456789abcdef'
+    const address = window.location
+    announceDocument = function () {
+      fill(bytes)
+      let value = ''
+      for (let i = 0; i < 16; i++) {
+        value += hex[bytes[i] >> 4] + hex[bytes[i] & 15]
+      }
+      documentHex = value
+      gtkPost(readyPrefix + value + ':' + address.href)
+    }
+    // A page can dispatch a pageshow of its own, which is not trusted.
+    // Neither isTrusted nor the address can be redefined by a page.
+    window.addEventListener(
+      'pageshow',
+      function (event) {
+        if (event.isTrusted && persisted(event)) announceDocument()
+      },
+      true
+    )
+  }
 
   // on Android we never use it because Android does not have support to reading the request body
   const canUseCustomProtocol = osName !== 'android'
@@ -81,11 +125,17 @@
         __TAURI_INVOKE_KEY__
       })
       // `window.ipc.postMessage` came from `tauri-runtime-wry` > `wry` [`with_ipc_handler`](https://github.com/tauri-apps/wry/blob/a0403b9e2f1ff9d73be7dce1184f058afcaa1d82/src/lib.rs#L1130)
-      window.ipc.postMessage(data)
+      if (gtkPost) {
+        // Keep the private value out of page-provided JSON serializers.
+        gtkPost('{"__TAURI_DOCUMENT__":"' + documentHex + '",' + slice(data, 1))
+      } else {
+        window.ipc.postMessage(data)
+      }
     }
   }
 
   Object.defineProperty(window.__TAURI_INTERNALS__, 'postMessage', {
     value: sendIpcMessage
   })
-})()
+  if (announceDocument) announceDocument()
+})('__GOURI_GTK_READY_PREFIX__')

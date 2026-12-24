@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-20	macos,windows,linux	method	MenuItemBuilder::new	c71a487c6c80	unreviewed				
-33	macos,windows,linux	method	MenuItemBuilder::with_id	54b3ac52b9c6	unreviewed				
-43	macos,windows,linux	method	MenuItemBuilder::id	2e25b3179165	unreviewed				
-49	macos,windows,linux	method	MenuItemBuilder::enabled	07201188edec	unreviewed				
-55	macos,windows,linux	method	MenuItemBuilder::accelerator	4c6c4380eec3	unreviewed				
-61	macos,windows,linux	method	MenuItemBuilder::build	61d93aded4cb	unreviewed				
+20	macos,windows,linux	method	MenuItemBuilder::new	c71a487c6c80	translated	unit		internal/port/tauri/menu_builders_normal.go#NewMenuItemBuilder	Internal only. Pending independent review and runtime integration.
+33	macos,windows,linux	method	MenuItemBuilder::with_id	54b3ac52b9c6	translated	unit		internal/port/tauri/menu_builders_normal.go#NewMenuItemBuilderWithID	Internal only. Pending independent review and runtime integration.
+43	macos,windows,linux	method	MenuItemBuilder::id	2e25b3179165	translated	unit		internal/port/tauri/menu_builders_normal.go#MenuItemBuilder.ID	Internal only. Pending independent review and runtime integration.
+49	macos,windows,linux	method	MenuItemBuilder::enabled	07201188edec	translated	unit		internal/port/tauri/menu_builders_normal.go#MenuItemBuilder.Enabled	Internal only. Pending independent review and runtime integration.
+55	macos,windows,linux	method	MenuItemBuilder::accelerator	4c6c4380eec3	translated	unit		internal/port/tauri/menu_builders_normal.go#MenuItemBuilder.Accelerator	Internal only. Pending independent review and runtime integration.
+61	macos,windows,linux	method	MenuItemBuilder::build	61d93aded4cb	translated	unit		internal/port/tauri/menu_builders_normal.go#MenuItemBuilder.Build	Internal only. Pending independent review and runtime integration.

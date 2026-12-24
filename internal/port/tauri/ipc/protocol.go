@@ -9,13 +9,13 @@ package ipc
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/http"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
 )
@@ -36,7 +37,7 @@ const (
 	responseOK          = "ok"
 	jsonType            = "application/json"
 	rawType             = "application/octet-stream"
-	fetchChannelCommand = "plugin:__TAURI_CHANNEL__|fetch"
+	FetchChannelCommand = "plugin:__TAURI_CHANNEL__|fetch"
 )
 
 // ProtocolBody is either JSON text or uninterpreted bytes, including empty raw data.
@@ -44,7 +45,14 @@ type ProtocolBody struct {
 	Raw  bool
 	Data []byte
 }
+
+// CommittedSender comes only from a native request extension.
+type CommittedSender = rt.CommittedSender
+
 type InvokeRequest struct {
+	Context         context.Context `json:"-"`
+	schemeRequest   bool
+	Sender          CommittedSender `json:"-"`
 	Command         string
 	Callback, Error uint32
 	URL             *url.URL
@@ -66,19 +74,28 @@ type ProtocolView interface {
 	IsRegistered() bool
 	WindowLabel() string
 	IsLocalURL(*url.URL) bool
-	Dispatch(InvokeRequest, []acl.ResolvedCommand, func(ProtocolReply))
+	Dispatch(AuthorizedInvoke, func(ProtocolReply))
 	SendChannel(uint32, ProtocolBody) error
 	FormatRaw(uint32, string) (string, error)
 	Eval(string) error
 }
 
+// DocumentPolicy adds a host policy after sender validation. Authorize
+// returns the request context and the canonical spelling to check as well.
+type DocumentPolicy interface {
+	Scripts(window, view string, generated, user []rt.InitializationScript) []rt.InitializationScript
+	Authorize(window, view, document, command string) (context.Context, string, error)
+}
+
 // Protocol is installed for one manager. Lookup must acquire a live view or
 // return nil. The host owns the isolation key and must keep it immutable.
 type Protocol struct {
+	Policy       DocumentPolicy
 	Lookup       func(label string) ProtocolView
 	Authority    *RuntimeAuthority
 	InvokeKey    string
 	Debug, Apple bool
+	WebKitGTK    bool
 	Isolation    *[32]byte
 }
 
@@ -111,7 +128,9 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 				fail(http.StatusInternalServerError, err.Error())
 				return
 			}
-			p.onMessage(view, label, req, func(reply ProtocolReply) {
+			req.schemeRequest = true
+			req.Sender, _ = http.GetExtension[CommittedSender](r.Extensions)
+			p.onMessage(view, req, func(reply ProtocolReply) {
 				status, kind := responseOK, jsonType
 				if reply.IsErr {
 					status = responseError
@@ -144,30 +163,141 @@ func validInvokeKey(expected, received string) bool {
 
 // Adapter for the checks in webview/mod.rs:2005–2109. Locality comes from
 // the manager's configured URLs and protocols, never a flag sent by JavaScript.
-func (p Protocol) onMessage(view ProtocolView, label string, req InvokeRequest, respond func(ProtocolReply)) {
-	local := view.IsLocalURL(req.URL)
-	// Security: do not print either key in diagnostics.
-	if !validInvokeKey(p.InvokeKey, req.InvokeKey) {
-		slog.Warn("IPC request refused because the invoke key is missing or incorrect")
+func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(ProtocolReply)) {
+	authorized, denial := p.Authorize(view, req)
+	if authorized.view == nil {
+		if denial != "" {
+			respond(ProtocolReply{IsErr: true, Body: ProtocolBody{Data: jsonString(denial)}})
+		}
 		return
 	}
-	o := RemoteOrigin(req.URL.String())
-	if local && req.URL.HasHost() && !req.URL.CannotBeABase() {
+	var once sync.Once
+	view.Dispatch(authorized, func(reply ProtocolReply) {
+		once.Do(func() {
+			if p.Policy != nil {
+				if _, _, ok := authorized.For(view); !ok {
+					return
+				}
+			}
+			if req.DocumentCurrent() {
+				respond(reply)
+			}
+		})
+	})
+}
+
+// AuthorizedInvoke binds the checked command and ACL to this exact view.
+// There is no public constructor for an unchecked dispatch.
+type AuthorizedInvoke struct {
+	view    ProtocolView
+	req     InvokeRequest
+	entries []acl.ResolvedCommand
+	window  string
+}
+
+func (a AuthorizedInvoke) For(view ProtocolView) (InvokeRequest, []acl.ResolvedCommand, bool) {
+	if a.view == nil || a.view != view || !view.IsRegistered() || a.window != view.WindowLabel() || !a.req.DocumentCurrent() || (a.req.Context != nil && a.req.Context.Err() != nil) {
+		return InvokeRequest{}, nil, false
+	}
+	return a.req, a.entries, true
+}
+
+func hasSenderOrigin(u *url.URL) bool {
+	return u != nil && u.HasHost() && !u.CannotBeABase()
+}
+func sameSenderOrigin(a, b *url.URL) bool {
+	if !hasSenderOrigin(a) || !hasSenderOrigin(b) {
+		return false
+	}
+	ap, explicitA := a.Port()
+	bp, explicitB := b.Port()
+	return a.Scheme() == b.Scheme() && a.HostStr() == b.HostStr() && ap == bp && explicitA == explicitB
+}
+
+// DocumentCurrent checks the captured generation, including the interval
+// between a new commit and the installation of the invoke-key script.
+func (r InvokeRequest) DocumentCurrent() bool {
+	if current := r.Sender.IsCurrent; current != nil {
+		return current()
+	}
+	return !r.Sender.FrameUnknown
+}
+
+// On WebKitGTK, script messages identify the committed document, while
+// scheme requests carry a browser Origin. A known subframe never enters
+// this fallback. The native adapter also attests top-frame key injection.
+func (p Protocol) senderURL(req InvokeRequest) *url.URL {
+	s := req.Sender
+	if s.FrameUnknown {
+		if !p.WebKitGTK || s.MainFrame || !s.TopFrameOnly || s.IsCurrent == nil {
+			return nil
+		}
+		if req.schemeRequest {
+			// parseInvokeRequest requires Origin. The scheme route asks
+			// policy about that origin, never a path from the view.
+			if !hasSenderOrigin(req.URL) {
+				return nil
+			}
+			if s.URL != "" {
+				u, err := url.Parse(s.URL)
+				if err != nil || !sameSenderOrigin(u, req.URL) {
+					return nil
+				}
+			}
+			return req.URL
+		}
+	} else if !s.MainFrame {
+		return nil
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil || !sameSenderOrigin(u, req.URL) {
+		return nil
+	}
+	return u
+}
+
+// Authorize is shared by direct invocation, postMessage and the IPC scheme.
+// Empty denial means drop without responding. A transport Origin only
+// corroborates the native sender. Use the committed document for ACL lookup.
+func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInvoke, string) {
+	if !validInvokeKey(p.InvokeKey, req.InvokeKey) || !view.IsRegistered() {
+		return AuthorizedInvoke{}, ""
+	}
+	label := view.Label()
+	denied := "Command " + req.Command + " not allowed by ACL"
+	if !req.DocumentCurrent() {
+		return AuthorizedInvoke{}, ""
+	}
+	u := p.senderURL(req)
+	if req.Sender.Label != label || u == nil {
+		return AuthorizedInvoke{}, denied
+	}
+	req.URL = u
+	req.Context = nil
+	o := RemoteOrigin(u.String())
+	if view.IsLocalURL(u) {
 		o = LocalOrigin()
 	}
 	if p.Authority == nil || o == (Origin{}) {
-		if p.Authority == nil {
-			slog.Warn("IPC request refused because no authority is installed")
-		} else {
-			slog.Warn("IPC request refused because its origin is unknown or opaque")
-		}
-		respond(ProtocolReply{IsErr: true, Body: ProtocolBody{Data: jsonString("Command " + req.Command + " not allowed by ACL")}})
-		return
+		return AuthorizedInvoke{}, denied
 	}
 	window := view.WindowLabel()
+	if p.Policy != nil {
+		ctx, canonical, err := p.Policy.Authorize(window, label, u.String(), req.Command)
+		if err != nil {
+			return AuthorizedInvoke{}, err.Error()
+		}
+		if ctx == nil || ctx.Err() != nil {
+			return AuthorizedInvoke{}, ""
+		}
+		if canonical != req.Command && p.Authority.ResolveAccess(canonical, window, label, o) == nil {
+			return AuthorizedInvoke{}, denied
+		}
+		req.Context = ctx
+	}
 	entries := p.Authority.ResolveAccess(req.Command, window, label, o)
 	plugin := strings.HasPrefix(req.Command, "plugin:")
-	if (plugin || p.Authority.HasAppManifest() || !o.local) && req.Command != fetchChannelCommand && entries == nil {
+	if (plugin || p.Authority.HasAppManifest() || !o.local) && req.Command != FetchChannelCommand && entries == nil {
 		msg := "Command " + req.Command + " not allowed by ACL"
 		if p.Debug {
 			key, name := acl.AppACLKey, req.Command
@@ -181,11 +311,9 @@ func (p Protocol) onMessage(view ProtocolView, label string, req InvokeRequest, 
 			}
 			msg = p.Authority.ResolveAccessMessage(key, name, window, label, o)
 		}
-		respond(ProtocolReply{IsErr: true, Body: ProtocolBody{Data: jsonString(msg)}})
-		return
+		return AuthorizedInvoke{}, msg
 	}
-	var once sync.Once
-	view.Dispatch(req, entries, func(reply ProtocolReply) { once.Do(func() { respond(reply) }) })
+	return AuthorizedInvoke{view, req, entries, window}, ""
 }
 func jsonString(s string) []byte {
 	var b bytes.Buffer
@@ -398,9 +526,10 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 		return
 	}
 	callback, failure, cmd := req.Callback, req.Error, req.Command
-	p.onMessage(view, label, req, func(reply ProtocolReply) {
+	req.Sender, _ = http.GetExtension[CommittedSender](r.Extensions)
+	p.onMessage(view, req, func(reply ProtocolReply) {
 		// A delayed response must not reach a replacement with the same label.
-		if !view.IsRegistered() {
+		if !view.IsRegistered() || !req.DocumentCurrent() {
 			return
 		}
 		data := reply.Body.Data
@@ -409,7 +538,7 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 			return
 		}
 		compound := len(data) > 0 && (data[0] == '{' || data[0] == '[')
-		if !p.Apple && cmd != fetchChannelCommand && !blocked && (reply.Body.Raw || compound) {
+		if !p.Apple && cmd != FetchChannelCommand && !blocked && (reply.Body.Raw || compound) {
 			_ = view.SendChannel(callback, reply.Body)
 			return
 		}

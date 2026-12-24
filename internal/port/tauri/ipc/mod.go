@@ -32,6 +32,7 @@ package ipc
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -317,6 +318,8 @@ func (r Response) Body() (InvokeResponseBody, error) {
 
 // Invoke mirrors crate::ipc::Invoke<R>.
 type Invoke struct {
+	// Context carries native request identity and scopes for a desktop adapter.
+	Context  context.Context
 	Message  InvokeMessage
 	Resolver InvokeResolver
 	ACL      []acl.ResolvedCommand

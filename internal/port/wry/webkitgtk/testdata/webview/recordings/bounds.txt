@@ -1,0 +1,17 @@
+# bounds
+bounds: made LogicalPosition { x: 0.0, y: 0.0 } LogicalSize { width: 120.0, height: 81.0 } at 10,20 visible=true
+bounds: set LogicalPosition { x: 0.0, y: 0.0 } LogicalSize { width: 150.0, height: 90.0 } at 30,40 visible=true
+bounds: hidden LogicalPosition { x: 0.0, y: 0.0 } LogicalSize { width: 150.0, height: 90.0 } at 30,40 visible=false
+bounds: shown LogicalPosition { x: 0.0, y: 0.0 } LogicalSize { width: 120.0, height: 81.0 } at 10,20 visible=true
+eval: [120,81,"reference/1"]
+focus: false
+load: main started app://localhost/one
+load: main finished app://localhost/one
+parent: GtkBox
+parent: GtkFixed
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+title: main "one"
+# devtools
+devtools: true
+devtools: true
+devtools: true

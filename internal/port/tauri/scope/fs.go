@@ -559,7 +559,9 @@ func ensureWindowsVerbatim(p string) string {
 }
 
 func stripVerbatimDisk(p string) (string, bool) {
-	if len(p) >= 6 && strings.HasPrefix(p, `\\?\`) && isASCIIAlpha(p[4]) && p[5] == ':' {
+	// Only an exact drive prefix (\\?\C: or \\?\C:\...) is Prefix::VerbatimDisk;
+	// \\?\C:foo is Prefix::Verbatim("C:foo") per rustc windows_prefix.rs:94.
+	if len(p) >= 6 && strings.HasPrefix(p, `\\?\`) && isASCIIAlpha(p[4]) && p[5] == ':' && (len(p) == 6 || p[6] == '\\') {
 		return p[4:], true
 	}
 	return p, false
@@ -758,8 +760,8 @@ func splitWindowsPrefixVerbatim(s string) (prefix string, isVerbatim bool, hasRo
 }
 
 func splitWindowsPrefix(s string) (prefix string, hasRoot bool, rest string) {
-	// Verbatim UNC: \\?\UNC\server\share
-	if strings.HasPrefix(s, `\\?\UNC\`) || strings.HasPrefix(s, `\\?\unc\`) {
+	// Verbatim UNC: \\?\UNC\server\share (case-sensitive "UNC\" per rustc windows_prefix.rs:82)
+	if strings.HasPrefix(s, `\\?\UNC\`) {
 		after := s[8:]
 		idx1 := strings.IndexByte(after, '\\')
 		if idx1 < 0 {

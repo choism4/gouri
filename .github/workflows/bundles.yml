@@ -47,6 +47,9 @@ jobs:
   # pull requests; pushes to main, the daily schedule and manual runs add MACOS_ARM64,
   # so the updater interop check and the macOS installers keep arm64 coverage. Those
   # runs gate no PR, and an arm64 failure turns the run red.
+  # A request into another branch runs the macOS legs only when it changes the bundler or
+  # the updater. The request of port-ledger into main runs them by hand once a day and
+  # before the merge (gh workflow run bundles.yml --ref choism4/port-ledger).
   runners:
     name: Runner labels
     if: github.event.action != 'closed'
@@ -107,6 +110,23 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/ci_scope.sh
 
+      # If this step fails, the pick step keeps the macOS legs.
+      - name: Decide macOS scope
+        id: mac
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          why="$(git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- \
+            cmd/gouri pkg/migrate pkg/minisign pkg/plugin/updater tools/updater-reference \
+            scripts/updater_interop.sh scripts/installers_smoke.sh \
+            ':!*_test.go' ':!*_windows.go' ':!*_linux.go' ':!*.md')"
+          if [ -n "$why" ]; then mac=true; else mac=false why="neither the bundler nor the updater changed"; fi
+          { echo "mac=$mac"; echo "why=${why%%$'\n'*}"; } | tee -a "$GITHUB_OUTPUT"
+
       - id: pick
         env:
           MACOS: macos-15-intel
@@ -116,6 +136,10 @@ jobs:
           SCOPE_OUTCOME: ${{ steps.scope.outcome }}
           SCOPE_RUN_FULL: ${{ steps.scope.outputs.run_full }}
           SCOPE_REASON: ${{ steps.scope.outputs.reason }}
+          MAC_OUTCOME: ${{ steps.mac.outcome }}
+          MAC: ${{ steps.mac.outputs.mac }}
+          MAC_WHY: ${{ steps.mac.outputs.why }}
+          HEAD_LABEL: ${{ github.event.pull_request.head.label }}
         run: |
           set -euo pipefail
           if [ "$EVENT" != "pull_request" ]; then
@@ -132,8 +156,24 @@ jobs:
             reason="$SCOPE_REASON"
           fi
 
-          interop="\"$MACOS\", \"ubuntu-latest\""
-          installers="\"ubuntu-latest\", \"windows-latest\", \"$MACOS\""
+          mac=true
+          mac_why="every macOS leg"
+          if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" = "main" ]; then
+            if [ "$HEAD_LABEL" = "choism4:choism4/port-ledger" ]; then
+              mac=false
+              mac_why="port-ledger runs macOS by hand once a day"
+            fi
+          elif [ "$EVENT" = "pull_request" ] && [ "$MAC_OUTCOME" = "success" ] && [ -n "$MAC" ]; then
+            mac="$MAC"
+            mac_why="$MAC_WHY"
+          fi
+
+          interop='"ubuntu-latest"'
+          installers='"ubuntu-latest", "windows-latest"'
+          if [ "$mac" = "true" ]; then
+            interop="\"$MACOS\", $interop"
+            installers="$installers, \"$MACOS\""
+          fi
           if [ "$EVENT" != "pull_request" ] && [ "$MACOS_ARM64" != "$MACOS" ]; then
             interop="$interop, \"$MACOS_ARM64\""
             installers="$installers, \"$MACOS_ARM64\""
@@ -143,6 +183,7 @@ jobs:
           {
             echo "### Bundles scope"
             echo "- \`run_full=${run_full}\`: ${reason}"
+            echo "- macOS legs \`${mac}\`: ${mac_why}"
             if [ "$run_full" != "true" ]; then
               echo "- Skipped jobs: \`updater-interop\`, \`installers\` (${reason})"
             fi

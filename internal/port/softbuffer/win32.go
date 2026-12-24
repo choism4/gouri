@@ -49,6 +49,14 @@ func (b *buffer) drop(a *api) {
 var errAllocation = errors.New("softbuffer: GDI allocation failed")
 var ErrClosed = errors.New("softbuffer: window or surface closed")
 var ErrBusy = errors.New("softbuffer: paint already in progress")
+var ErrUnimplemented = errors.New("softbuffer: unimplemented")
+
+func (b *buffer) pixelsSlice() []uint32 {
+	if b == nil {
+		return nil
+	}
+	return b.pixels
+}
 
 func newBuffer(a *api, windowDC uintptr, w, h int32) (*buffer, error) {
 	var dc uintptr
@@ -78,6 +86,19 @@ type owner struct {
 	window, dc   uintptr
 	b            *buffer
 	closed, busy bool
+}
+
+func (s *Surface) Window() uintptr {
+	if s == nil || s.owner == nil || s.closed {
+		return 0
+	}
+	return s.window
+}
+
+// Fetch mirrors <Win32Impl as SurfaceInterface<D, W>>::fetch (softbuffer 0.4.6
+// src/backends/win32.rs:277), which always returns SoftBufferError::Unimplemented.
+func (s *Surface) Fetch() ([]uint32, error) {
+	return nil, ErrUnimplemented
 }
 
 func (s *Surface) Close() {
@@ -196,6 +217,29 @@ func (f *Frame) BufferMut() ([]uint32, error) {
 	f.borrowed = true
 	return b.pixels, nil
 }
+// Pixels mirrors <BufferImpl as BufferInterface>::pixels (softbuffer 0.4.6
+// src/backends/win32.rs:286). Returns an error instead of panicking when the
+// frame is invalid or no buffer has been allocated yet.
+func (f *Frame) Pixels() ([]uint32, error) {
+	if !f.valid() {
+		return nil, ErrClosed
+	}
+	if f.s.b == nil {
+		return nil, errors.New("softbuffer: resize before reading pixels")
+	}
+	return f.s.b.pixelsSlice(), nil
+}
+
+// Age mirrors <BufferImpl as BufferInterface>::age (softbuffer 0.4.6
+// src/backends/win32.rs:295): returns 1 if the current buffer has been
+// presented, otherwise 0.
+func (f *Frame) Age() uint8 {
+	if f.valid() && f.s.b != nil && f.s.b.presented {
+		return 1
+	}
+	return 0
+}
+
 func (f *Frame) Present() error {
 	if !f.valid() {
 		return ErrClosed

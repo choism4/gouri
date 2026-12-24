@@ -454,7 +454,11 @@ type appManifestACL struct {
 }
 
 func appManifestPermissions(outDir, writeRoot, cwd string, manifest AppManifest, inlinedPlugins map[string]InlinedPlugin, deps Deps, res *BuildResult) (appManifestACL, error) {
-	appOutDir, err := safeJoinUnder(writeRoot, rustJoin(outDir, "app-manifest"))
+	// Keep rawAppOutDir for cargo:PERMISSION_FILES_PATH so Windows 8.3 short
+	// names (e.g. RUNNER~1) match tauri-utils 2.10.4 src/acl/build.rs:105-119
+	// instead of expanding via EvalSymlinks inside safeJoinUnder.
+	rawAppOutDir := rustJoin(outDir, "app-manifest")
+	appOutDir, err := safeJoinUnder(writeRoot, rawAppOutDir)
 	if err != nil {
 		return appManifestACL{}, err
 	}
@@ -485,7 +489,7 @@ func appManifestPermissions(outDir, writeRoot, cwd string, manifest AppManifest,
 		if err != nil {
 			return appManifestACL{}, err
 		}
-		addPermissionFilesPathDirective(res, appOutDir, pkgName)
+		addPermissionFilesPathDirective(res, rawAppOutDir, pkgName)
 		permissionFiles = append(permissionFiles, pfs...)
 	}
 
@@ -497,7 +501,7 @@ func appManifestPermissions(outDir, writeRoot, cwd string, manifest AppManifest,
 		if err != nil {
 			return appManifestACL{}, err
 		}
-		addPermissionFilesPathDirective(res, appOutDir, pkgName)
+		addPermissionFilesPathDirective(res, rawAppOutDir, pkgName)
 		permissionFiles = append(permissionFiles, pfs...)
 	} else {
 		defaultPermsPath := "permissions"
@@ -526,7 +530,7 @@ func appManifestPermissions(outDir, writeRoot, cwd string, manifest AppManifest,
 		if err != nil {
 			return appManifestACL{}, err
 		}
-		addPermissionFilesPathDirective(res, appOutDir, pkgName)
+		addPermissionFilesPathDirective(res, rawAppOutDir, pkgName)
 		permissionFiles = append(permissionFiles, pfs...)
 	}
 
