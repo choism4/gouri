@@ -23,8 +23,10 @@ static uintptr_t resource(JNIEnv *e,uintptr_t mime,uintptr_t encoding,jint code,
 import "C"
 import (
 	a "github.com/choism4/gouri/internal/port/tao/platform_impl/android"
+	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/wry"
 	w "github.com/choism4/gouri/internal/port/wry/android"
+	"runtime"
 	"unsafe"
 )
 
@@ -134,4 +136,43 @@ func WebBinding(raw *C.JNIEnv, method *C.char, keyRef, x, y, z C.uintptr_t, numb
 		return 0
 	}
 	return out
+}
+
+// PluginManager calls back on a JVM-owned thread. The VM owns its outer
+// local frame and attachment. Copy UTF-16 before returning to the VM.
+//
+//export Java_app_tauri_plugin_PluginManager_handlePluginResponse
+func Java_app_tauri_plugin_PluginManager_handlePluginResponse(raw *C.JNIEnv, receiver C.jobject, id C.jint, success, failure C.jstring) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	protectFor("tauri", func() error {
+		e := env{raw}
+		var pair [2]*string
+		for i, r := range []C.jstring{success, failure} {
+			if r == 0 {
+				continue
+			}
+			text, err := e.readString(a.Ref(r))
+			if err != nil {
+				tauri.AndroidPluginFailure(int32(id), err)
+				return err
+			}
+			pair[i] = &text
+		}
+		tauri.HandleAndroidPluginResponse(int32(id), pair[0], pair[1])
+		return nil
+	})
+}
+
+//export Java_app_tauri_plugin_PluginManager_sendChannelData
+func Java_app_tauri_plugin_PluginManager_sendChannelData(raw *C.JNIEnv, receiver C.jobject, id C.jlong, data C.jstring) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	protectFor("tauri", func() error {
+		text, err := (env{raw}).readString(a.Ref(data))
+		if err != nil {
+			return err
+		}
+		return tauri.SendChannelData(uint64(id), text)
+	})
 }

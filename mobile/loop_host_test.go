@@ -39,7 +39,9 @@ func (testHost) WithEnv(func(a.WindowEnv) error) error { panic("unexpected JNI c
 func checkClosed(t *testing.T, pair [2]*os.File) {
 	t.Helper()
 	for _, f := range pair {
-		if _, err := f.Stat(); !errors.Is(err, os.ErrClosed) {
+		// Windows Stat reports an invalid handle. A second Close checks
+		// the Go file state on every platform and cleans up a leaked endpoint.
+		if err := f.Close(); !errors.Is(err, os.ErrClosed) {
 			t.Fatalf("pipe endpoint open: %v", err)
 		}
 	}

@@ -1,9 +1,9 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-70	ios	macro	ios_plugin_binding!	4d0d80e89d82	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-141	android	macro	android_binding!	7d0d5d8fe3cd	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-170	android	fn	android_binding!::handlePluginResponse	e98c6d6bb044	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-182	android	fn	android_binding!::sendChannelData	428e31ba80ec	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
-253	ios	fn	log_stdout	d313a9653f90	missing	read			Requires a native host or runtime adapter outside the headless application implementation.
+70	ios	macro	ios_plugin_binding!	4d0d80e89d82	translated	read		internal/port/tauri/lib.go#IOSPluginBinding	Internal bridge. Native scheduling still needs device verification.
+141	android	macro	android_binding!	7d0d5d8fe3cd	translated	read		internal/port/tauri/plugin_mobile.go#HandleAndroidPluginResponse	The Android host exports the PluginManager JNI methods alongside the existing Wry and Tao bindings. No JVM references escape.
+170	android	fn	android_binding!::handlePluginResponse	e98c6d6bb044	translated	read		internal/port/tauri/plugin_mobile.go#HandleAndroidPluginResponse	The Android host exports the PluginManager JNI methods alongside the existing Wry and Tao bindings. No JVM references escape.
+182	android	fn	android_binding!::sendChannelData	428e31ba80ec	translated	read		internal/port/tauri/plugin_mobile.go#SendChannelData	The Android host exports the PluginManager JNI methods alongside the existing Wry and Tao bindings. No JVM references escape.
+253	ios	fn	log_stdout	d313a9653f90	translated	read		internal/port/tauri/lib.go#LogStdout	Internal bridge. Native scheduling still needs device verification.
 277	macos,windows,linux,ios,android	impl	<W as Runtime>	14e27458a9c5	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 278	macos,windows,linux,ios,android	impl	<R as RuntimeHandle>	4cfe4cc4193b	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 308	macos,windows,linux,ios,android	macro	tauri_build_context!	dfb3c828d17f	not-applicable	read			Rust compile-time or feature-specific wrapper. Runtime selection in Go is explicit.

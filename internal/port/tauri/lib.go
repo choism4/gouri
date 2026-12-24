@@ -41,6 +41,7 @@ type Context struct {
 	DesktopIPC DesktopIPC
 	// DocumentPolicy is supplied by desktop adoption before building the app.
 	DocumentPolicy ipc.DocumentPolicy
+	IOS            IOSBridge
 	AppIcon        []byte
 	SetAppIcon     func([]byte) error
 	AssetProtocol  *protocol.AssetOptions
@@ -299,6 +300,7 @@ func (r managerRef) Path() *path.PathResolver {
 			resolver.Override = &path.AppDirectoriesOverride{Root: &o.Root}
 		}
 	}
+	resolver.Android = PluginHandle{"path", r.app}
 	return resolver
 }
 
@@ -366,4 +368,15 @@ func managerSceneIdentifier(m Manager) (string, bool, error) {
 		return name, true, err
 	}
 	return "", false, nil
+}
+
+// IOSPluginBinding is the generated Swift initializer. The returned object
+// follows the initializer's ownership convention, as in ios_plugin_binding!.
+type IOSPluginBinding func() uintptr
+
+func LogStdout() error {
+	if defaultIOSBridge() == nil {
+		return MissingSliceError{"iOS log_stdout"}
+	}
+	return defaultIOSBridge().LogStdout()
 }

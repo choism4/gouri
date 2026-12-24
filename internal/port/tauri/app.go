@@ -862,21 +862,54 @@ func AppHandleFromCommand(c ipc.CommandItem) (*AppHandle, error) {
 	return nil, MissingSliceError{"webview app handle"}
 }
 
+func (a *App) SupportsMultipleWindows() bool {
+	if runtime.GOOS == "ios" {
+		return a.app.supportsScenes()
+	}
+	return a.managerRef.SupportsMultipleWindows()
+}
+func (h *AppHandle) supportsScenes() bool {
+	if check := h.core.context.SupportsMultipleScenes; check != nil {
+		return check()
+	}
+	if b, ok := h.iosBridge().(interface{ SupportsMultipleScenes() bool }); ok {
+		return b.SupportsMultipleScenes()
+	}
+	panic(MissingSliceError{"iOS scene support"})
+}
 func (r managerRef) SupportsMultipleWindows() bool {
 	switch runtime.GOOS {
 	case "ios":
-		if check := r.manager().context.SupportsMultipleScenes; check != nil {
-			return check()
+		done := make(chan bool, 1)
+		if err := r.app.RunOnMainThread(func() { done <- r.app.supportsScenes() }); err != nil {
+			panic(err)
 		}
-		panic(MissingSliceError{"iOS scene support"})
+		return <-done
 	case "android":
-		if sdk := r.manager().context.AndroidSDK; sdk != nil {
-			return sdk() >= 32
-		}
-		panic(MissingSliceError{"Android SDK version"})
+		return r.app.androidMultipleWindows()
 	default:
 		return true
 	}
+}
+func (h *AppHandle) androidMultipleWindows() bool {
+	if h.handle == nil {
+		panic(MissingSliceError{"Android runtime handle"})
+	}
+	done := make(chan bool, 1)
+	h.handle.RunOnAndroidContext(func(env, _, _ any) {
+		if sdk := h.core.context.AndroidSDK; sdk != nil {
+			done <- sdk() >= 32
+			return
+		}
+		e, ok := env.(interface{ SDK() int })
+		done <- ok && e.SDK() >= 32
+	}, func() {
+		close(done)
+	})
+	if ok, received := <-done; received {
+		return ok
+	}
+	panic(errors.New("failed to receive Android SDK version"))
 }
 
 type URISchemeContext struct {

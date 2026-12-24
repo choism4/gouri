@@ -1,24 +1,24 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-12	android	impl	<PathResolver as Clone>	79b26f7ddbb9	unreviewed				
-13	android	method	<PathResolver as Clone>::clone	868076b38566	unreviewed				
-44	android	method	PathResolver::file_name	eca854bc0a38	unreviewed				
-64	android	method	PathResolver::app_handle	a9591344a5eb	unreviewed				
-68	android	method	PathResolver::call_resolve	1a247bcaafc5	unreviewed				
-77	android	method	PathResolver::audio_dir	d5ded23b8241	unreviewed				
-82	android	method	PathResolver::cache_dir	c9ae04b94419	unreviewed				
-87	android	method	PathResolver::config_dir	530fcca82eee	unreviewed				
-92	android	method	PathResolver::data_dir	a42bc15c916e	unreviewed				
-97	android	method	PathResolver::local_data_dir	bc6ca1602193	unreviewed				
-102	android	method	PathResolver::document_dir	4be0ad98795f	unreviewed				
-107	android	method	PathResolver::download_dir	82b67428b627	unreviewed				
-112	android	method	PathResolver::picture_dir	519dead9d247	unreviewed				
-117	android	method	PathResolver::public_dir	1c936a24277b	unreviewed				
-131	android	method	PathResolver::video_dir	60a4be37cc64	unreviewed				
-136	android	method	PathResolver::resource_dir	fab163fda762	unreviewed				
-144	android	method	PathResolver::app_config_dir	f3d8b0d6c60a	unreviewed				
-152	android	method	PathResolver::app_data_dir	ead552989379	unreviewed				
-160	android	method	PathResolver::app_local_data_dir	67bbf764153c	unreviewed				
-169	android	method	PathResolver::app_cache_dir	612ce87dec44	unreviewed				
-178	android	method	PathResolver::app_log_dir	724b5d808377	unreviewed				
-187	android	method	PathResolver::temp_dir	cdf4882b8575	unreviewed				
-199	android	method	PathResolver::home_dir	b512118b7234	unreviewed				
+12	android	impl	<PathResolver as Clone>	79b26f7ddbb9	translated	unit		internal/port/tauri/path/android.go#PathResolver.Clone	Internal bridge. Native scheduling still needs device verification.
+13	android	method	<PathResolver as Clone>::clone	868076b38566	translated	unit		internal/port/tauri/path/android.go#PathResolver.Clone	Internal bridge. Native scheduling still needs device verification.
+44	android	method	PathResolver::file_name	eca854bc0a38	translated	unit		internal/port/tauri/path/android.go#PathResolver.androidFileName	Internal bridge. Native scheduling still needs device verification.
+64	android	method	PathResolver::app_handle	a9591344a5eb	translated	read		internal/port/tauri/lib.go#managerRef.Path	The resolver holds the plugin handle. To avoid a package cycle the application reads the handle and supplies the directory overrides through managerRef.Path.
+68	android	method	PathResolver::call_resolve	1a247bcaafc5	translated	unit		internal/port/tauri/path/android.go#PathResolver.callResolve	Internal bridge. Native scheduling still needs device verification.
+77	android	method	PathResolver::audio_dir	d5ded23b8241	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.AudioDir	Internal bridge. Native scheduling still needs device verification.
+82	android	method	PathResolver::cache_dir	c9ae04b94419	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.CacheDir	Internal bridge. Native scheduling still needs device verification.
+87	android	method	PathResolver::config_dir	530fcca82eee	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.ConfigDir	Internal bridge. Native scheduling still needs device verification.
+92	android	method	PathResolver::data_dir	a42bc15c916e	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.DataDir	Internal bridge. Native scheduling still needs device verification.
+97	android	method	PathResolver::local_data_dir	bc6ca1602193	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.LocalDataDir	Internal bridge. Native scheduling still needs device verification.
+102	android	method	PathResolver::document_dir	4be0ad98795f	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.DocumentDir	Internal bridge. Native scheduling still needs device verification.
+107	android	method	PathResolver::download_dir	82b67428b627	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.DownloadDir	Internal bridge. Native scheduling still needs device verification.
+112	android	method	PathResolver::picture_dir	519dead9d247	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.PictureDir	Internal bridge. Native scheduling still needs device verification.
+117	android	method	PathResolver::public_dir	1c936a24277b	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.PublicDir	Internal bridge. Native scheduling still needs device verification.
+131	android	method	PathResolver::video_dir	60a4be37cc64	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.VideoDir	Internal bridge. Native scheduling still needs device verification.
+136	android	method	PathResolver::resource_dir	fab163fda762	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.ResourceDir	Internal bridge. Native scheduling still needs device verification.
+144	android	method	PathResolver::app_config_dir	f3d8b0d6c60a	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.AppConfigDir	Internal bridge. Native scheduling still needs device verification.
+152	android	method	PathResolver::app_data_dir	ead552989379	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.AppDataDir	Internal bridge. Native scheduling still needs device verification.
+160	android	method	PathResolver::app_local_data_dir	67bbf764153c	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.AppLocalDataDir	Internal bridge. Native scheduling still needs device verification.
+169	android	method	PathResolver::app_cache_dir	612ce87dec44	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.AppCacheDir	Internal bridge. Native scheduling still needs device verification.
+178	android	method	PathResolver::app_log_dir	724b5d808377	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.AppLogDir	Internal bridge. Native scheduling still needs device verification.
+187	android	method	PathResolver::temp_dir	cdf4882b8575	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.TempDir	Internal bridge. Native scheduling still needs device verification.
+199	android	method	PathResolver::home_dir	b512118b7234	translated	unit		internal/port/tauri/path/desktop.go#PathResolver.HomeDir	Internal bridge. Native scheduling still needs device verification.

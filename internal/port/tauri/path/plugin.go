@@ -227,7 +227,7 @@ func DirnameForOS(p, goos string) (string, error) {
 // Extname mirrors `plugin:path|extname`.
 func Extname(r *PathResolver, p string) (string, error) {
 	sys := rustSystem(r.effectiveGOOS())
-	fn, ok := sys.FileName(p)
+	fn, ok := r.FileName(p)
 	if !ok {
 		return "", ErrNoExtension
 	}
