@@ -62,7 +62,7 @@ func (u *AttachmentURL) UnmarshalJSON(data []byte) error {
 	}
 	parsed, err := url.Parse(s)
 	if err != nil {
-		return fmt.Errorf("invalid value: string %s, expected %s", ipc.DebugString(s), err)
+		return fmt.Errorf("%w: %s", err, ipc.DebugString(s))
 	}
 	u.URL = parsed
 	return nil
@@ -323,7 +323,7 @@ func (n *ActiveNotification) UnmarshalJSON(data []byte) error {
 // ActionType mirrors crate::ActionType.
 type ActionType struct {
 	ID                            string   `json:"id"`
-	Actions                       []Action `json:"actions"`
+	Actions                       []Action `json:"actions" serde:"default"`
 	HiddenPreviewsBodyPlaceholder *string  `json:"hiddenPreviewsBodyPlaceholder"`
 	CustomDismissAction           bool     `json:"customDismissAction" serde:"default"`
 	AllowInCarPlay                bool     `json:"allowInCarPlay" serde:"default"`
@@ -332,7 +332,7 @@ type ActionType struct {
 }
 
 func (a *ActionType) UnmarshalJSON(data []byte) error {
-	var out ActionType
+	out := ActionType{Actions: []Action{}}
 	if err := decodeStruct(data, "ActionType", &out); err != nil {
 		return err
 	}
