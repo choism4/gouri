@@ -2,7 +2,7 @@
 
 All notable changes to Gouri are documented in this file.
 
-## [v0.5.0] - unreleased
+## [v0.5.0] - 2026-12-24
 
 Applications have to change something for this version. Read *Security* and *Changed* before you update.
 
