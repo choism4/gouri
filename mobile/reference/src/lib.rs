@@ -52,7 +52,15 @@ fn record_plugin(value: &str) {
 
 fn read_scenario(app: &tauri::AppHandle) -> Option<String> {
     #[cfg(target_os = "android")]
-    let path = app.path().app_data_dir().ok()?.join("scenario.txt");
+    let path = match app.path().app_data_dir() {
+        // On Android, Tauri's PathPlugin.getDataDir returns activity.dataDir.absolutePath
+        // without /files; mobile/android/run.sh writes <dataDir>/files/scenario.txt.
+        Ok(dir) => dir.join("files").join("scenario.txt"),
+        Err(err) => {
+            record_plugin(&format!("SCENARIO app_data_dir_error={err}"));
+            return None;
+        }
+    };
     #[cfg(target_os = "ios")]
     let path = std::path::PathBuf::from(std::env::var_os("HOME")?).join("Documents/scenario.txt");
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -60,7 +68,14 @@ fn read_scenario(app: &tauri::AppHandle) -> Option<String> {
         let _ = app;
         return None;
     };
-    let raw = std::fs::read_to_string(path).ok()?;
+    let raw = match std::fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(err) => {
+            record_plugin(&format!("SCENARIO read_error={err}"));
+            return None;
+        }
+    };
     let mode = raw.trim().to_string();
     if mode.is_empty() {
         None
@@ -109,12 +124,23 @@ pub fn run() {
             if payload.url().path() == "/plugin.html" {
                 return;
             }
-            if let Some(mode) = read_scenario(webview.app_handle()) {
-                if !REDIRECTED.swap(true, Ordering::SeqCst) {
-                    let target = format!("/plugin.html?scenario={mode}");
-                    let _ = webview.eval(&format!("location.replace({target:?})"));
-                }
+            if REDIRECTED.load(Ordering::SeqCst) {
+                return;
             }
+            // Android's app.path().app_data_dir() calls getDataDir through the
+            // mobile plugin bridge, which blocks waiting for the UI thread.
+            // on_page_load runs on the UI thread, so read off-thread and eval back.
+            let webview = webview.clone();
+            std::thread::spawn(move || {
+                if let Some(mode) = read_scenario(webview.app_handle()) {
+                    if !REDIRECTED.swap(true, Ordering::SeqCst) {
+                        let target = format!("/plugin.html?scenario={mode}");
+                        if let Err(err) = webview.eval(&format!("location.replace({target:?})")) {
+                            record_plugin(&format!("SCENARIO eval_error={err}"));
+                        }
+                    }
+                }
+            });
         })
         .on_window_event(|_, event| match event {
             WindowEvent::Suspended => record("pause"),
