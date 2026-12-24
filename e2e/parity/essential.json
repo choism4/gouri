@@ -210,8 +210,8 @@
    {"step": "press-again", "inputs": ["chord f"], "windows": {"facts": {"page.main.dom.hasFocus": true}}, "darwin": {"events": ["dom:main.keydown"]}}
   ],
   "storage": [
-   {"step": "write", "facts": {"storage.write.localStorage": "<storage token>", "storage.write.indexedDB": "<storage token>"}},
-   {"step": "read", "facts": {"storage.read.localStorage": "<storage token>", "storage.read.indexedDB": "<storage token>"}, "darwin": {"facts": {"storage.read.origin": "tauri://localhost"}}, "windows": {"facts": {"storage.read.origin": "http://tauri.localhost"}}}
+   {"step": "write", "facts": {"storage.write.localStorage": "<storage token>", "storage.write.indexedDB": "<storage token>"}, "darwin": {"facts": {"storage.write.cookie": null}}},
+   {"step": "read", "facts": {"storage.read.localStorage": "<storage token>", "storage.read.indexedDB": "<storage token>"}, "darwin": {"facts": {"storage.read.origin": "tauri://localhost", "storage.read.cookie": null}}, "windows": {"facts": {"storage.read.origin": "http://tauri.localhost"}}}
   ]
  }
 }

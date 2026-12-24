@@ -367,6 +367,9 @@ func observed(required *Required, p Planned, effect Effect, s *Step) (out []stri
 			lack("the launch of "+w, len(required.Launch), lacks)
 		}
 	}
+	for k, want := range effect.Facts {
+		may[k] = Spec{Any: []any{want}}
+	}
 	out = append(out, effect.missing(s)...)
 	extra := map[string]bool{}
 	for _, k := range slices.Sorted(maps.Keys(s.Facts)) {

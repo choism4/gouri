@@ -46,9 +46,9 @@ func pageEvent(e tauri.WindowEvent) (name string, payload any) {
 		return "move", e.Position
 	case tauriruntime.WindowEventFocused:
 		if e.Focused {
-			return "focus", true
+			return "focus", nil
 		}
-		return "blur", false
+		return "blur", nil
 	case tauriruntime.WindowEventScaleFactorChanged:
 		return "scale-change", map[string]any{"scaleFactor": e.ScaleFactor, "size": e.NewInnerSize}
 	case tauriruntime.WindowEventThemeChanged:

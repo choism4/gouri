@@ -91,6 +91,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("protocol router: %w", err)
 	}
+	var rawRunObserver bool
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
 		gourirt.WithIPCPolicy(policy),
@@ -103,15 +104,23 @@ func run(logger *slog.Logger) error {
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
 		// Observers only: both let the runtime's default behaviour happen.
+		// When attachHostObserver connects directly to tauri.RunEvent below,
+		// skip these so events are not emitted twice or synthesized on exit.
 		gourirt.WithOnWindowCloseRequested(func(label string) bool {
-			host("close-requested", map[string]any{"label": label})
+			if !rawRunObserver {
+				host("close-requested", map[string]any{"label": label})
+			}
 			return true
 		}),
 		gourirt.WithOnWindowDestroyed(func(label string) {
-			host("destroyed", map[string]any{"label": label})
+			if !rawRunObserver {
+				host("destroyed", map[string]any{"label": label})
+			}
 		}),
 		gourirt.WithOnExitRequested(func() bool {
-			host("exit-requested", map[string]any{"code": nil})
+			if !rawRunObserver {
+				host("exit-requested", map[string]any{"code": nil})
+			}
 			return true
 		}),
 	}
@@ -123,6 +132,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("new app: %w", err)
 	}
+	rawRunObserver = attachHostObserver(app)
 	if err := app.Configure(cfg); err != nil {
 		return fmt.Errorf("configure: %w", err)
 	}
@@ -139,7 +149,9 @@ func run(logger *slog.Logger) error {
 	if err := app.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
 	}
-	host("exit", map[string]any{})
+	if !rawRunObserver {
+		host("exit", map[string]any{})
+	}
 	return nil
 }
 

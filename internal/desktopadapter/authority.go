@@ -302,7 +302,8 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		bootstrapPol = d.effectivePolicy(window)
 	}
 	var out []rt.InitializationScript
-	bridge, internals, global := ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript()
+	bridge, internals, legacyGlobal := ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript()
+	upstreamGlobal := tauri.GlobalTauriScript()
 	addBridge := func(s rt.InitializationScript) {
 		s.ForMainFrameOnly = true
 		s.Script = ipc.DocumentStartScripts(bootstrapPol, window, false, []string{s.Script}, nil)[0]
@@ -314,20 +315,21 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		for _, s := range generated {
 			addBridge(s)
 		}
-		// BridgeScript normally appends Gouri's emulation of the Tauri
-		// internals. Here the port has installed the real internals already.
-		// Install just the SDK on its invoke function, with no second transport.
-		addBridge(rt.InitializationScript{Script: `window.__GOURI_INTERNALS__ = {invoke: window.__GOURI_INVOKE__ || window.__TAURI_INTERNALS__.invoke};` + "\n" + strings.TrimSuffix(bridge, internals)})
+		// Inject Tauri 2.12.7's unchanged scripts/bundle.global.js where Tauri
+		// injects global API scripts (after core/plugins/isolation, before user
+		// scripts). Gouri's own internals and SDK live beside it without
+		// modifying any upstream function.
 		if d.global {
-			addBridge(rt.InitializationScript{Script: global})
+			addBridge(rt.InitializationScript{Script: upstreamGlobal})
 		}
+		addBridge(rt.InitializationScript{Script: `window.__GOURI_INTERNALS__ = {invoke: window.__GOURI_INVOKE__ || window.__TAURI_INTERNALS__.invoke};` + "\n" + strings.TrimSuffix(bridge, internals)})
 	}
 	addUser := func(s rt.InitializationScript) {
 		if s.InvokeKeyScript || strings.TrimSpace(s.Script) == "" {
 			return
 		}
 		switch s.Script {
-		case bridge, internals, global: // framework scripts are installed above
+		case bridge, internals, legacyGlobal, upstreamGlobal: // framework scripts are installed above
 		default:
 			out = append(out, s)
 		}

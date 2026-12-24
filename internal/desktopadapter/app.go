@@ -83,6 +83,10 @@ type Options struct {
 	MenuKeysFromPage bool
 	// Native is what the port has no function for.
 	Native Native
+	// OnRunEvent observes raw tauri.RunEvent values in Tauri's order before
+	// desktopadapter translates or synthesizes lifecycle callbacks (for example,
+	// before forgetAll runs on RunEventExit).
+	OnRunEvent func(tauri.RunEvent)
 	// Builder is tauri.NewBuilder if it is nil.
 	Builder func(tauriruntime.RuntimeType) *tauri.Builder
 }
@@ -534,8 +538,23 @@ func (a *App) guard(message string, after func()) {
 	}
 }
 
+// SetRunEventObserver installs an observer that receives raw tauri.RunEvent
+// values in Tauri's order before desktopadapter translates or synthesizes
+// lifecycle callbacks.
+func (a *App) SetRunEventObserver(fn func(tauri.RunEvent)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.opts.OnRunEvent = fn
+}
+
 // event gets the events of the loop, after the plugins did.
 func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
+	a.mu.Lock()
+	observe := a.opts.OnRunEvent
+	a.mu.Unlock()
+	if observe != nil {
+		observe(e)
+	}
 	switch v := e.Runtime.(type) {
 	case tauriruntime.RunEventUserEvent:
 		if _, ok := v.Event.(wake); ok {
