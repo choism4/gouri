@@ -238,31 +238,30 @@ func focused() (hwnd uintptr, lang uint16) {
 }
 
 // hangulOn takes the input method out of its Latin mode, in which every new
-// window starts. It presses the key for that only if needed, as a second press
-// would switch back.
+// window starts.
 func hangulOn(in *hands) error {
-	for try := 0; try < 3; try++ {
-		hwnd, lang := focused()
-		if hwnd == 0 {
-			return errors.New("no window has the keyboard focus")
-		}
-		if lang != langKorean {
-			return fmt.Errorf("the focused window has the keyboard language 0x%04X, want 0x%04X", lang, langKorean)
-		}
-		const control, getMode, native = 0x0283, 1, 1 // WM_IME_CONTROL, IMC_GETCONVERSIONMODE, IME_CMODE_NATIVE
-		mode, ok := sendTimeout(call(pGetDefaultIMEWnd, hwnd), control, getMode, 0)
-		if !ok {
-			return errors.New("the input method does not tell its mode")
-		}
-		if mode&native != 0 {
-			return nil
-		}
-		if err := pressVK(in, "Hangul", vkHangul); err != nil {
-			return err
-		}
+	return leaveLatin(hangulMode, func() error {
+		err := pressVK(in, "Hangul", vkHangul)
 		time.Sleep(500 * time.Millisecond)
+		return err
+	})
+}
+
+// hangulMode says whether the input method of the focused window composes.
+func hangulMode() (bool, error) {
+	hwnd, lang := focused()
+	if hwnd == 0 {
+		return false, errors.New("no window has the keyboard focus")
 	}
-	return errors.New("the input method stays in its Latin mode")
+	if lang != langKorean {
+		return false, fmt.Errorf("the focused window has the keyboard language 0x%04X, want 0x%04X", lang, langKorean)
+	}
+	const control, getMode, native = 0x0283, 1, 1 // WM_IME_CONTROL, IMC_GETCONVERSIONMODE, IME_CMODE_NATIVE
+	mode, ok := sendTimeout(call(pGetDefaultIMEWnd, hwnd), control, getMode, 0)
+	if !ok {
+		return false, errors.New("the input method does not tell its mode")
+	}
+	return mode&native != 0, nil
 }
 
 // candidateKey asks for the Hanja of the syllable.

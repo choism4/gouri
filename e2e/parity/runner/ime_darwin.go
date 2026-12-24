@@ -30,7 +30,7 @@ const (
 func koreanIME(_ *hands, u *undo) error {
 	list, err := sources("list")
 	if err != nil {
-		return err
+		return constraint{"macOS does not list its input sources: " + err.Error()}
 	}
 	enabled := map[string]bool{}
 	for _, line := range strings.Split(list, "\n") {
@@ -42,7 +42,7 @@ func koreanIME(_ *hands, u *undo) error {
 	}
 	before, err := sources("current")
 	if err != nil {
-		return err
+		return constraint{"macOS does not name its current input source: " + err.Error()}
 	}
 	for _, id := range []string{koreanMethod, koreanTwoSet} {
 		if enabled[id] {
@@ -78,7 +78,10 @@ func hangulOn(*hands) error { return nil }
 // candidateKey asks for the Hanja of the syllable.
 func candidateKey(in *hands) error { return in.Press(osinput.KeyReturn, osinput.Alt) }
 
-func sources(args ...string) (string, error) {
+// sources is replaced by the unit tests, which must not change the machine.
+var sources = askSources
+
+func askSources(args ...string) (string, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", err

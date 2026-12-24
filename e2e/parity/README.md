@@ -156,8 +156,14 @@ the input method before the app starts and puts the old one back afterwards:
   machine does. The runner presses the Hangul key if the method starts in its
   Latin mode.
 
-Then it types g, k, s into the Tauri app. If that does not give 한, or anything
-before it did not work, the scenario is **blocked**, never "same".
+Then it types g, k, s into the Tauri app. If that does not give 한, or the input
+method could not be chosen, the scenario is **blocked**, never "same". Once Tauri
+has composed, a Gouri window that the input method does not work in is a
+difference.
+
+What `essential.json` says of these scenarios was written before a runner had
+recorded them. If Tauri does something else there, the report says so and is
+inconclusive; correct the entry to what Tauri shows.
 
 `ime-candidate` finds the candidate window on the screen, by what changed inside
 the app window apart from the row of the field, and records its box relative to

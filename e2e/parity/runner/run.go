@@ -58,6 +58,7 @@ var (
 	settlePoll  = 200 * time.Millisecond
 	settleLimit = 15 * time.Second
 	gapLimit    = 2 * time.Second // for page messages that were overtaken
+	exitLimit   = 2 * time.Second // for a process that is ending
 )
 
 // plan lists the steps of a scenario on the OS that mac and win select. The
@@ -288,12 +289,24 @@ func num(v any) float64 { f, _ := v.(float64); return f }
 
 // ---- gestures ----------------------------------------------------------------
 
-func (r *run) window(label string) (*nativeWindow, error) {
+// state reads the native state for a gesture. A dying app takes the macOS probe
+// with it a moment before its process has ended, so a failure waits for that.
+func (r *run) state() (*nativeState, error) {
 	st, err := r.app.state()
+	if err == nil {
+		return st, nil
+	}
+	select {
+	case <-r.app.exited:
+		return nil, findingf("the app has exited")
+	case <-time.After(exitLimit):
+		return nil, err
+	}
+}
+
+func (r *run) window(label string) (*nativeWindow, error) {
+	st, err := r.state()
 	if err != nil {
-		if !r.app.alive() {
-			return nil, findingf("the app has exited")
-		}
 		return nil, err
 	}
 	r.windows = st.Windows

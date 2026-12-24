@@ -213,9 +213,9 @@ them red, so `darwin/arm64` known failures are still checked:
   `KEYEVENTF_UNICODE` on Windows, keysym remapping on X11). They do not drive a
   real input-method composition session (`compositionstart`/`update`/`end`):
   that needs an IME enabled and selected on the runner (TIS input source on
-  macOS, IBus/Fcitx on Linux, an IME on Windows), which hosted runners do not
-  provide. The page already reports composition events, so a scenario can be
-  added where an IME is available.
+  macOS, IBus/Fcitx on Linux, an IME on Windows), which Gate 4 does not do. The
+  `ime-` scenarios of the parity suite do it for Korean on macOS and Windows, see
+  "Typing Korean" in `../parity/README.md`.
 * **macOS script dialogs**: WKWebView shows no `alert`/`confirm`/`prompt` without
   WKUIDelegate panel methods, which wry/Tauri do not implement either; the
   scenario asserts that parity.

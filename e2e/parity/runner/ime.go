@@ -81,6 +81,26 @@ func (r *run) startTyping() {
 	}
 }
 
+// leaveLatin presses the key that changes the mode, only if needed, as a second
+// press would switch back. What is wrong with the input method is a finding: the
+// app under test gives it the focused window, and noKoreanIME has seen it work
+// with Tauri.
+func leaveLatin(hangul func() (bool, error), press func() error) error {
+	for try := 0; try < 3; try++ {
+		on, err := hangul()
+		if err != nil {
+			return findingf("%v", err)
+		}
+		if on {
+			return nil
+		}
+		if err := press(); err != nil {
+			return err
+		}
+	}
+	return findingf("the input method stays in its Latin mode")
+}
+
 func (r *run) types(keys string) func() error {
 	return func() error { return r.in.Type(keys) }
 }
@@ -156,7 +176,7 @@ func (r *run) look() (image.Image, error) {
 // taken. Its size and place come from the input method, which asks the app where
 // the caret is.
 func (r *run) findCandidates(before image.Image, opening bool) error {
-	state, err := r.app.state()
+	state, err := r.state()
 	if err != nil {
 		return err
 	}
