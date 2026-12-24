@@ -5218,7 +5218,7 @@
           "key": "events.host.exit",
           "values": [
             [
-              "(fired) {}",
+              "(fired) {\"$\":{}}",
               "(absent)"
             ]
           ]
@@ -5566,7 +5566,7 @@
           "key": "native.\"menu>Parity App>Services:items\"",
           "values": [
             [
-              "\"Add to Music as a Spoken Track | Convert Text to Full Width | Convert Text to Half Width | Convert Text to Simplified Chinese | Convert Text to Traditional Chinese | Make New Sticky Note | Open | Show in Finder | Show Info in Finder | Open man Page in Terminal | Search man Page Index in Terminal | Show Map | Set Desktop Picture | Encode Selected Audio Files | Encode Selected Video Files | Folder Actions Setup… | New Terminal at Folder | New Terminal Tab at Folder | Look Up in Dictionary | Search With Google | New Email To Address | New Email With Selection | Add to Reading List | Open URL | Activity Monitor | Allocations & Leaks | File Activity | System Trace | Time Profile Active Application | Time Profile App Under Mouse | Time Profile Entire System | Toggle Instruments Recording | No Services Apply | Services Settings…\"",
+              "\"Add to Music as a Spoken Track | Convert Text to Full Width | Convert Text to Half Width | Convert Text to Simplified Chinese | Convert Text to Traditional Chinese | Make New Sticky Note | Open | Show in Finder | Show Info in Finder | Open man Page in Terminal | Search man Page Index in Terminal | Show Map | Set Desktop Picture | Encode Selected Audio Files | Encode Selected Video Files | Folder Actions Setup\u2026 | New Terminal at Folder | New Terminal Tab at Folder | Look Up in Dictionary | Search With Google | New Email To Address | New Email With Selection | Add to Reading List | Open URL | Activity Monitor | Allocations & Leaks | File Activity | System Trace | Time Profile Active Application | Time Profile App Under Mouse | Time Profile Entire System | Toggle Instruments Recording | No Services Apply | Services Settings\u2026\"",
               "(absent)"
             ]
           ]
@@ -5854,7 +5854,7 @@
           "at": [
             "@darwin-9-accel-edit-caret-right"
           ],
-          "key": "native.menu>Parity App>Services>Folder Actions Setup…",
+          "key": "native.menu>Parity App>Services>Folder Actions Setup\u2026",
           "values": [
             [
               "\"custom  enabled\"",
@@ -6010,7 +6010,7 @@
           "at": [
             "@darwin-9-accel-edit-caret-right"
           ],
-          "key": "native.menu>Parity App>Services>Services Settings…",
+          "key": "native.menu>Parity App>Services>Services Settings\u2026",
           "values": [
             [
               "\"custom  enabled\"",
@@ -6993,8 +6993,8 @@
           "key": "native.\"menu>Edit:items\"",
           "values": [
             [
-              "\"Undo | Redo | --- | Cut | Copy | Paste | Select All | --- | AutoFill | Start Dictation… | Start Dictation… | Emoji & Symbols | Emoji & Symbols | Emoji & Symbols\"",
-              "\"Undo Paste | Redo | --- | Cut | Copy | Paste | Select All | --- | AutoFill | Start Dictation… | Start Dictation… | Emoji & Symbols | Emoji & Symbols | Emoji & Symbols\""
+              "\"Undo | Redo | --- | Cut | Copy | Paste | Select All | --- | AutoFill | Start Dictation\u2026 | Start Dictation\u2026 | Emoji & Symbols | Emoji & Symbols | Emoji & Symbols\"",
+              "\"Undo Paste | Redo | --- | Cut | Copy | Paste | Select All | --- | AutoFill | Start Dictation\u2026 | Start Dictation\u2026 | Emoji & Symbols | Emoji & Symbols | Emoji & Symbols\""
             ]
           ]
         },
@@ -8091,19 +8091,14 @@
     {
       "id": "M24",
       "os": "darwin",
-      "title": "The tray item is 4 points wider and is not removed before the process exits",
+      "title": "The tray item is 4 points wider (38 vs 34 pt, shifting its window and popup menu 4 pt left and click x 2 pt left) and is not removed before the process exits",
       "match": [
         {
           "at": [
             "tray/create"
           ],
           "key": "events.native.NSWindowDidMove@NSStatusBarWindow:frame[0]",
-          "values": [
-            [
-              "1663",
-              "1659"
-            ]
-          ]
+          "delta": -4
         },
         {
           "at": [
@@ -8123,12 +8118,7 @@
             "tray/right-click"
           ],
           "key": "events.native.NSWindowDidResize@NSPopupMenuWindow:frame[0]",
-          "values": [
-            [
-              "1659",
-              "1655"
-            ]
-          ]
+          "delta": -4
         },
         {
           "at": [
@@ -8174,12 +8164,7 @@
             "tray/right-click"
           ],
           "key": "page.main.api.cursor.x",
-          "values": [
-            [
-              "1680",
-              "1678"
-            ]
-          ]
+          "delta": -2
         }
       ],
       "scenarios": [

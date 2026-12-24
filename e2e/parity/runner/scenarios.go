@@ -301,6 +301,7 @@ func scenarios() []scenario {
 	return append(list,
 		scenario{name: "key-reload", title: "Browser reload key (Cmd/Ctrl+R)", do: accelerator('r', osinput.Primary(), false)},
 		scenario{name: "key-find", title: "Browser find key (Cmd/Ctrl+F)", do: accelerator('f', osinput.Primary(), false)},
+		scenario{name: "storage", title: "Storage handoff from Tauri to Gouri", do: storageScenario},
 	)
 }
 
