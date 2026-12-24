@@ -17,7 +17,7 @@ import (
 
 // Cache success and failure at package initialization, before main can
 // change directory or an updater can replace the executable.
-var startupBinary = newStartingBinary(runtime.GOOS, os.Executable)
+var startupBinary = newStartingBinary(runtime.GOOS, currentExe)
 
 type startingBinary struct {
 	path string
