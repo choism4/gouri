@@ -198,11 +198,11 @@ func TestCompareRefusesEqualFaults(t *testing.T) {
 		for i, s := range all.Steps {
 			for name, value := range s.Facts {
 				delete(s.Facts, name)
-				if s.check(want[i]) == nil {
+				if s.check(want[i], all.Runtime) == nil {
 					t.Errorf("step %q is accepted without the fact %q", s.Name, name)
 				}
 				s.Facts[name] = "(error)"
-				if s.check(want[i]) == nil && value != "(error)" {
+				if s.check(want[i], all.Runtime) == nil && value != "(error)" {
 					t.Errorf("step %q is accepted with an error as %q", s.Name, name)
 				}
 				s.Facts[name] = value
