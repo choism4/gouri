@@ -50,11 +50,12 @@ func pipe() (r, w *os.File, err error) {
 	return os.NewFile(uintptr(rh), "|0"), os.NewFile(uintptr(wh), "|1"), nil
 }
 
-// killProcess mirrors std::process::Child::kill: TerminateProcess returns
-// ERROR_ACCESS_DENIED if the process has already ended, which is no error.
+// killProcess mirrors std::process::Child::kill: a child that has ended is no error.
+// Before the wait TerminateProcess returns ERROR_ACCESS_DENIED for it. Process.Wait
+// closes the handle, which Child keeps, and Process.Kill returns EINVAL from then on.
 func killProcess(p *os.Process) error {
 	err := p.Kill()
-	if err == nil || errors.Is(err, os.ErrProcessDone) || errors.Is(err, syscall.ERROR_ACCESS_DENIED) {
+	if errors.Is(err, syscall.ERROR_ACCESS_DENIED) || errors.Is(err, syscall.EINVAL) {
 		return nil
 	}
 	return err
