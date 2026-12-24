@@ -247,6 +247,7 @@ func runE2ERuntimePrimitivesChild() int {
 	var err error
 	app, err = darwin.NewApp(
 		darwin.WithLogger(logger),
+		darwin.WithIPCPolicy(ipc.AllowAll()),
 		darwin.WithInitScript(ipc.BridgeScript()),
 		darwin.WithActivationPolicy(darwin.ActivationPolicyAccessory),
 		darwin.WithOnWindowCloseRequested(func(label string) bool {

@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/runtime/darwin/objc"
@@ -92,6 +93,8 @@ type App struct {
 	onWebContentProcessTerminate func(label string)
 	highRefreshRate              bool
 	ipcPolicy                    *ipc.IPCPolicy
+	localOrigins                 []string // set by WithLocalOrigins
+	optionErr                    error
 	ipcResponses                 *ipc.ResponseStore
 	directInflight               *ipc.DirectInflightTracker
 
@@ -134,6 +137,12 @@ func NewApp(opts ...Option) (*App, error) {
 			opt(a)
 		}
 	}
+	if a.optionErr != nil {
+		return nil, fmt.Errorf("darwin: %w", a.optionErr)
+	}
+	if ignored := buildmode.Ignored(a.devMode); len(ignored) > 0 {
+		a.logger.Warn("development_settings_ignored", "reason", "this program was built with gouri build for production", "ignored", ignored)
+	}
 	return a, nil
 }
 
@@ -147,6 +156,9 @@ func (a *App) Logger() *slog.Logger {
 
 // Configure applies application configuration, including optional embedded fs.FS assets.
 func (a *App) Configure(cfg core.Config) error {
+	if err := a.checkSecurityConfig(cfg); err != nil {
+		return err
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.cfg = cfg
@@ -252,7 +264,9 @@ func (a *App) Emit(event string, payload any) error {
 }
 
 // EmitTo dispatches a DOM CustomEvent named "gouri://<event>" to the window matching label.
-// If label is empty or "*", the event is broadcast to all open windows.
+// If label is empty or "*", the event is broadcast to all open windows. A window
+// that shows a page of another site gets it only if a capability allows that page
+// to listen (core:event:allow-listen).
 func (a *App) EmitTo(label string, event string, payload any) error {
 	js, err := buildEmitJS(event, payload)
 	if err != nil {
@@ -265,7 +279,7 @@ func (a *App) EmitTo(label string, event string, payload any) error {
 		if !ok {
 			return fmt.Errorf("window %q not found", target)
 		}
-		return w.Eval(js)
+		return w.evalEvent(js)
 	}
 
 	a.mu.RLock()
@@ -274,7 +288,7 @@ func (a *App) EmitTo(label string, event string, payload any) error {
 
 	var firstErr error
 	for _, w := range wins {
-		if err := w.Eval(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
+		if err := w.evalEvent(js); err != nil && !errors.Is(err, ErrWindowClosed) && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -380,10 +394,6 @@ func (a *App) resolveInitialURL(opts core.WindowOptions) string {
 }
 
 func (a *App) resolveBaseURL() (string, bool) {
-	if envDevURL := strings.TrimSpace(os.Getenv("GOURI_DEV_URL")); envDevURL != "" {
-		return envDevURL, true
-	}
-
 	a.mu.RLock()
 	cfg := a.cfg
 	hasCfg := a.hasCfg
@@ -394,10 +404,8 @@ func (a *App) resolveBaseURL() (string, bool) {
 	hasGouriScheme := hasGo || hasObjC
 	a.mu.RUnlock()
 
-	if !smokeTest && (devMode || isTruthy(os.Getenv("GOURI_DEV"))) && hasCfg {
-		if devURL := strings.TrimSpace(cfg.Build.DevURL); devURL != "" {
-			return devURL, true
-		}
+	if devURL := buildmode.DevURL(devMode, smokeTest, cfg.Build.DevURL); devURL != "" {
+		return devURL, true
 	}
 	if hasGouriScheme || hasCfg {
 		return defaultGouriBaseURL, true
@@ -960,6 +968,35 @@ func (a *App) getIPCPolicy() *ipc.IPCPolicy {
 	pol := a.ipcPolicy
 	a.mu.RUnlock()
 	return pol
+}
+
+// checkSecurityConfig refuses a capability list in the configuration that the
+// installed policy was not built from.
+func (a *App) checkSecurityConfig(cfg core.Config) error {
+	a.mu.RLock()
+	policy, logger := a.ipcPolicy, a.logger
+	a.mu.RUnlock()
+	err := ipc.CheckSecurityConfig(policy, cfg.App.Security)
+	if err != nil && policy == nil {
+		// The policy may be on the router, or follow with SetIPCPolicy.
+		logger.Warn("security_config_not_applied", "error", err.Error())
+		return nil
+	}
+	return err
+}
+
+// ipcGuard returns the current settings that decide about calls from pages.
+func (a *App) ipcGuard() ipc.RuntimeGuard {
+	if a == nil {
+		return ipc.RuntimeGuard{}
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	origins := append([]string(nil), a.localOrigins...)
+	if dev := buildmode.DevURL(a.devMode, a.smokeTest, a.cfg.Build.DevURL); dev != "" {
+		origins = append(origins, dev)
+	}
+	return ipc.RuntimeGuard{Policy: a.ipcPolicy, Origins: origins, Direct: a.directIPC, Raw: a.router}
 }
 
 func (a *App) getOnWindowCloseRequested() func(label string) bool {

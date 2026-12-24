@@ -41,11 +41,17 @@ type darwinSchemeTask struct {
 	body        []byte
 	windowLabel string
 	win         *Window
-	pageURL     string
 
 	mu      sync.Mutex
 	stopped bool
 	done    bool
+}
+
+func (t *darwinSchemeTask) windowContext(ctx context.Context) context.Context {
+	if t.win == nil {
+		return ctx
+	}
+	return ipc.WithSchemeWindow(t.win.app.ipcGuard().SchemeContext(ctx), t.win.shown.Load(), t.win.disableIPC)
 }
 
 func (t *darwinSchemeTask) URL() string         { return t.rawURL }
@@ -232,21 +238,14 @@ func ensureSchemeHandlerClass() (pureobjc.Class, error) {
 							}
 
 							var win *Window
-							var winLabel, pageURL string
+							var winLabel string
 							if w := lookupDragWindow(webView); w != nil {
 								win = w
 								winLabel = w.id
-								if nsURL := webView.Send(objc.Sel("URL")); nsURL != 0 {
-									pageURL = objc.GoString(nsURL.Send(objc.Sel("absoluteString")))
-								}
-								if pageURL == "" {
-									pageURL = w.getLastNavURL()
-								}
 							}
 
 							task := newDarwinSchemeTask(urlSchemeTask, winLabel)
 							task.win = win
-							task.pageURL = pageURL
 							registerSchemeTask(task)
 
 							handler.StartURLSchemeTask(task)
@@ -382,7 +381,7 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 	rawURL := task.URL()
 
 	if h.store != nil {
-		if status, headers, body, handled := h.store.ServeHTTPResponse(method, rawURL); handled {
+		if status, headers, body, handled := h.store.ServeHTTPResponse(method, rawURL, task.Headers()); handled {
 			if dt, ok := task.(*darwinSchemeTask); ok {
 				_ = dt.respondOwned(status, headers, body)
 			} else {
@@ -394,39 +393,39 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 
 	if h.app != nil && ipc.IsDirectIPCURL(rawURL) {
 		if strings.EqualFold(method, http.MethodOptions) {
-			status, headers, body := ipc.FormatDirectIPCOptions()
+			status, headers, body := ipc.FormatDirectIPCOptions(ipc.RequestHeader(task.Headers(), "Origin"))
 			_ = task.Respond(status, headers, body)
 			return
 		}
 
 		headers := task.Headers()
-		var body []byte
-		if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead) {
-			body = task.Body()
-		}
+		body := task.Body()
 		var win *Window
-		var pageURL string
 		var dt *darwinSchemeTask
 		if concrete, ok := task.(*darwinSchemeTask); ok {
 			dt = concrete
 			win = concrete.win
-			pageURL = concrete.pageURL
 		}
 		winLabel := task.WindowLabel()
 		if win == nil && winLabel != "" {
 			if w, found := h.app.WindowByLabel(winLabel); found {
 				win = w
-				if pageURL == "" {
-					pageURL = w.getLastNavURL()
-				}
 			}
+		}
+
+		from, refusal := ipc.CheckDirectIPCCaller(method, rawURL, headers, body)
+		if refusal != nil {
+			h.app.Logger().Warn("ipc_request_refused", "window", winLabel, "origin", ipc.RequestHeader(headers, "Origin"), "url", rawURL, "error", refusal.Error())
+			status, respHeaders, respBody := refusal.Response(method)
+			_ = task.Respond(status, respHeaders, respBody)
+			return
 		}
 
 		ctx, cancel := context.WithCancel(context.Background())
 		var inflightCall *ipc.DirectInflightCall
 		if h.app.directInflight != nil && win != nil {
 			if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
-				inflightCall = h.app.directInflight.Begin(win.id, reqIDMeta, cmdMeta, cancel)
+				inflightCall = h.app.directInflight.Begin(win.id, reqIDMeta, cmdMeta, from.Origin, cancel)
 			}
 		}
 		rawID := task.Raw()
@@ -452,12 +451,11 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 				}
 			}()
 
-			origin, effPageURL := ipc.ResolveSchemeCallerOrigin(headers, pageURL)
 			var entry ipc.ResponseEntry
 			if win != nil {
-				entry = win.handleDirectIPCEntry(ctx, method, rawURL, headers, body, origin, effPageURL)
+				entry = win.handleDirectIPCEntry(ctx, rawURL, headers, body, from)
 			} else {
-				entry = h.app.handleDirectIPCEntry(ctx, winLabel, method, rawURL, headers, body, origin, effPageURL)
+				entry = h.app.handleDirectIPCEntry(ctx, winLabel, rawURL, headers, body, from)
 			}
 			if inflightCall != nil {
 				if !h.app.directInflight.Complete(inflightCall, entry) {
@@ -468,7 +466,7 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 			if ctx.Err() != nil {
 				return
 			}
-			status, respHeaders, respBody := ipc.FormatDirectIPCResponse(method, entry)
+			status, respHeaders, respBody := ipc.FormatDirectIPCResponse(method, from.Origin, entry)
 			if dt != nil {
 				_ = dt.respondOwned(status, respHeaders, respBody)
 			} else {
@@ -483,10 +481,9 @@ func (h *ipcResponseSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 		return
 	}
 	_ = task.Respond(404, map[string]string{
-		"Content-Type":                "text/plain; charset=utf-8",
-		"Content-Length":              "9",
-		"Cache-Control":               "no-store",
-		"Access-Control-Allow-Origin": "*",
+		"Content-Type":   "text/plain; charset=utf-8",
+		"Content-Length": "9",
+		"Cache-Control":  "no-store",
 	}, []byte("not found"))
 }
 
@@ -509,6 +506,25 @@ func (h *ipcResponseSchemeHandler) StopURLSchemeTask(task SchemeTask) {
 	if h.next != nil {
 		h.next.StopURLSchemeTask(task)
 	}
+}
+
+// SchemeTaskContext returns the context for the handler of a custom protocol
+// request: the window that sent it with the page it shows, the installed IPC
+// policy and the application's own origins.
+func SchemeTaskContext(task SchemeTask) context.Context {
+	ctx := context.Background()
+	if task == nil {
+		return ctx
+	}
+	if label := task.WindowLabel(); label != "" {
+		ctx = ipc.WithWindowLabel(ctx, label)
+	}
+	if t, ok := task.(interface {
+		windowContext(context.Context) context.Context
+	}); ok {
+		ctx = t.windowContext(ctx)
+	}
+	return ctx
 }
 
 type assetProviderSchemeHandler struct {
@@ -646,7 +662,18 @@ func parseSchemeNonNegDigits(s string) (int64, bool) {
 	return v, true
 }
 
+// readableTask answers so that only the application's own pages can read it.
+type readableTask struct {
+	SchemeTask
+	ctx context.Context
+}
+
+func (t readableTask) Respond(statusCode int, headers map[string]string, body []byte) error {
+	return t.SchemeTask.Respond(statusCode, ipc.AllowAppReader(t.ctx, t.Headers(), headers), body)
+}
+
 func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
+	task = readableTask{SchemeTask: task, ctx: SchemeTaskContext(task)}
 	isHead := strings.EqualFold(task.Method(), "HEAD")
 	u, err := url.Parse(task.URL())
 	if err != nil {
@@ -655,9 +682,8 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 			body = []byte("bad request")
 		}
 		_ = task.Respond(400, map[string]string{
-			"Content-Type":                "text/plain; charset=utf-8",
-			"Content-Length":              "11",
-			"Access-Control-Allow-Origin": "*",
+			"Content-Type":   "text/plain; charset=utf-8",
+			"Content-Length": "11",
 		}, body)
 		return
 	}
@@ -673,9 +699,8 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 				body = []byte("not found")
 			}
 			_ = task.Respond(404, map[string]string{
-				"Content-Type":                "text/plain; charset=utf-8",
-				"Content-Length":              "9",
-				"Access-Control-Allow-Origin": "*",
+				"Content-Type":   "text/plain; charset=utf-8",
+				"Content-Length": "9",
 			}, body)
 			return
 		}
@@ -685,9 +710,8 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 			body = errBody
 		}
 		_ = task.Respond(500, map[string]string{
-			"Content-Type":                "text/plain; charset=utf-8",
-			"Content-Length":              strconv.Itoa(len(errBody)),
-			"Access-Control-Allow-Origin": "*",
+			"Content-Type":   "text/plain; charset=utf-8",
+			"Content-Length": strconv.Itoa(len(errBody)),
 		}, body)
 		return
 	}
@@ -698,12 +722,11 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 		start, end, ok := parseSchemeByteRange(rangeHeader, total)
 		if !ok {
 			_ = task.Respond(416, map[string]string{
-				"Content-Type":                "text/plain; charset=utf-8",
-				"Accept-Ranges":               "bytes",
-				"Content-Range":               fmt.Sprintf("bytes */%d", total),
-				"Content-Length":              "0",
-				"Access-Control-Allow-Origin": "*",
-				"Cache-Control":               "no-store",
+				"Content-Type":   "text/plain; charset=utf-8",
+				"Accept-Ranges":  "bytes",
+				"Content-Range":  fmt.Sprintf("bytes */%d", total),
+				"Content-Length": "0",
+				"Cache-Control":  "no-store",
 			}, nil)
 			return
 		}
@@ -713,12 +736,11 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 			chunk = data[start : end+1]
 		}
 		_ = task.Respond(206, map[string]string{
-			"Content-Type":                mimeType,
-			"Accept-Ranges":               "bytes",
-			"Content-Range":               fmt.Sprintf("bytes %d-%d/%d", start, end, total),
-			"Content-Length":              strconv.FormatInt(chunkLen, 10),
-			"Access-Control-Allow-Origin": "*",
-			"Cache-Control":               "no-cache",
+			"Content-Type":   mimeType,
+			"Accept-Ranges":  "bytes",
+			"Content-Range":  fmt.Sprintf("bytes %d-%d/%d", start, end, total),
+			"Content-Length": strconv.FormatInt(chunkLen, 10),
+			"Cache-Control":  "no-cache",
 		}, chunk)
 		return
 	}
@@ -728,11 +750,10 @@ func (h *assetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
 		respBody = data
 	}
 	headers := map[string]string{
-		"Content-Type":                mimeType,
-		"Content-Length":              strconv.FormatInt(total, 10),
-		"Accept-Ranges":               "bytes",
-		"Access-Control-Allow-Origin": "*",
-		"Cache-Control":               "no-cache",
+		"Content-Type":   mimeType,
+		"Content-Length": strconv.FormatInt(total, 10),
+		"Accept-Ranges":  "bytes",
+		"Cache-Control":  "no-cache",
 	}
 	if h.csp != "" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "text/html") {
 		headers["Content-Security-Policy"] = h.csp

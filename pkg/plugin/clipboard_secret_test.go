@@ -33,6 +33,7 @@ func (m *secretClipboardBackend) Clear(context.Context) error {
 func clipboardRouter(t *testing.T, backend plugin.ClipboardBackend, capability string) *ipc.Router {
 	t.Helper()
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if capability != "" {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "default.json"), []byte(capability), 0o644); err != nil {

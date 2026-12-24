@@ -6,7 +6,8 @@
 > conformance surface list (`js/@gouri-apps/tauri-compat/conformance/`),
 > including an explicit unsupported-exports list; do not read
 > "Implemented" as "bug-for-bug identical".
-> Last reviewed against gouri `v0.4.1` (2026-12-16).
+> Last complete review: gouri `v0.4.1` (2026-12-16). Capabilities and page
+> origins are updated for `v0.5.0`.
 
 Gouri ships a Tauri v2 compatibility layer (`@gouri-apps/tauri-compat`) so an
 existing Tauri v2 frontend can keep its `@tauri-apps/*` imports — via build
@@ -80,10 +81,17 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 - Capabilities/permissions: Tauri capability files are scanned during
   migration, synced into the migrated app, and enforced through
   gouri's per-window/per-origin `IPCPolicy` with command scopes
-  (allow/deny scope entries attached to granted commands). If no
-  capabilities directory exists, migration warns that only the
-  remote-origin gate is enforced until capabilities are added. A
+  (allow/deny scope entries attached to granted commands). Subfolders,
+  TOML files, `app.security.capabilities`, capabilities written in
+  `tauri.conf.json` and `AppManifest::commands` are carried over, and
+  `.json5` files when the project enables Tauri's `config-json5` feature.
+  Without any capability, core and plugin commands are refused as in
+  Tauri. Differences: `webviews` entries are compared with the window
+  label, character classes in window patterns are not supported, and
+  invalid platform or permission names do not stop the build. A
   permission-by-permission mapping table has not been published yet.
+- Custom protocols registered by the application are not part of its own
+  content automatically; name them with `runtime.WithLocalOrigins`.
 - `beforeDevCommand` / `beforeBuildCommand` and `devUrl` waiting are
   honored by `gouri dev` / `gouri build`; `--config` merge patches are
   supported.

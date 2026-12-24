@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const cliVersion = "v0.4.1"
+const cliVersion = "v0.5.0"
 
 // defaultGouriRepo can be injected at link time via:
 // -ldflags "-X main.defaultGouriRepo=/abs/path/to/gouri"

@@ -5,6 +5,7 @@ import (
 	"debug/pe"
 	"encoding/binary"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -199,7 +200,7 @@ func TestWindowsBuildRespectsMainBinaryNameAndDevEmbedsResources(t *testing.T) {
 		t.Fatal(err)
 	}
 	proj := devProject{dir: projectDir, requireDist: true}
-	if err := proj.build(devExe); err != nil {
+	if err := proj.build(devExe, io.Discard); err != nil {
 		t.Fatalf("GOOS=windows devProject.build() failed: %v", err)
 	}
 	assertPEIdentity(t, devExe)

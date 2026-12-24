@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/choism4/gouri/internal/json5"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -91,7 +92,7 @@ func tauriConfigBytesToJSON(name string, data []byte) ([]byte, error) {
 		}
 		return out, nil
 	case strings.HasSuffix(name, ".json5"):
-		out, err := json5ToJSON(data)
+		out, err := json5.ToJSON(data)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", name, err)
 		}
@@ -102,7 +103,7 @@ func tauriConfigBytesToJSON(name string, data []byte) ([]byte, error) {
 		if json.Valid(data) {
 			return data, nil
 		}
-		if out, err := json5ToJSON(data); err == nil {
+		if out, err := json5.ToJSON(data); err == nil {
 			return out, nil
 		}
 		return data, nil
@@ -182,7 +183,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"withGlobalTauri": leafKey,
 		"macOSPrivateApi": leafKey,
 		"windows":         {Elem: tauriWindowSpec},
-		"security":        {Children: keys("csp")},
+		"security":        {Children: keys("csp", "capabilities")},
 	}},
 	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
 		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription"), map[string]*tauriKeySpec{
@@ -240,7 +241,6 @@ var tauriDefaults = map[string]any{
 // tauriKeyHints explains the consequence of dropping specific Tauri keys.
 var tauriKeyHints = map[string]string{
 	"app.security.pattern":         "the isolation pattern is not implemented, so IPC messages are not routed through the isolation iframe",
-	"app.security.capabilities":    "inline capabilities are not migrated; move them into src-tauri/capabilities/*.json and map them to Gouri IPCPolicy",
 	"app.security.assetProtocol":   "the asset: protocol is not implemented; serve files through gouri:// or plugin:fs",
 	"app.security.freezePrototype": "Object.prototype is not frozen",
 	"app.security.devCsp":          "the development CSP is not applied; app.security.csp is used in dev and production",

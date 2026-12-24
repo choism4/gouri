@@ -8,7 +8,9 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 
+	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -25,12 +27,15 @@ type FSFileInfo struct {
 	Mode        uint32 `json:"mode"`
 }
 
-func fileInfoFromOS(info os.FileInfo) FSFileInfo {
-	mode := info.Mode()
+func fileInfoFromOS(path string, info os.FileInfo) (FSFileInfo, error) {
+	mode, err := entryMode(path, info.Mode())
+	if err != nil {
+		return FSFileInfo{}, err
+	}
 	mtime := info.ModTime().UnixMilli()
 	return FSFileInfo{
 		IsFile:      mode.IsRegular(),
-		IsDirectory: info.IsDir(),
+		IsDirectory: mode.IsDir(),
 		IsSymlink:   mode&os.ModeSymlink != 0,
 		Size:        info.Size(),
 		Mtime:       &mtime,
@@ -38,7 +43,7 @@ func fileInfoFromOS(info os.FileInfo) FSFileInfo {
 		Birthtime:   &mtime,
 		Readonly:    mode.Perm()&0o200 == 0,
 		Mode:        uint32(mode.Perm()),
-	}
+	}, nil
 }
 
 func (p *FSPlugin) handleReadFile(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -50,7 +55,7 @@ func (p *FSPlugin) handleReadFile(ctx context.Context, payload json.RawMessage) 
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(resolved)
+	data, err := scopedfile.ReadFile(resolved)
 	if err != nil {
 		return nil, mapFSError("readFile", args.Path, err)
 	}
@@ -131,7 +136,7 @@ func (p *FSPlugin) handleWriteFile(ctx context.Context, payload json.RawMessage)
 		default:
 			flags |= os.O_TRUNC
 		}
-		f, err := os.OpenFile(resolved, flags, perm)
+		f, err := scopedfile.Open(resolved, flags, perm)
 		if err != nil {
 			return nil, mapFSError("writeFile", args.Path, err)
 		}
@@ -170,15 +175,34 @@ func (p *FSPlugin) handleRename(ctx context.Context, payload json.RawMessage) (a
 	if args.OldPath == "" || args.NewPath == "" {
 		return nil, codedErr(ErrCodeInvalidArgs, "fs rename requires non-empty oldPath and newPath")
 	}
-	oldResolved, err := p.resolveAndValidatePath(ctx, args.OldPath, args.OldPathBaseDir)
+	oldResolved, err := p.resolveScopedPath(ctx, args.OldPath, args.OldPathBaseDir, false)
 	if err != nil {
 		return nil, err
 	}
-	newResolved, err := p.resolveAndValidatePath(ctx, args.NewPath, args.NewPathBaseDir)
+	// Authorize both the entry and its target, but move only the entry.
+	if _, err := p.resolveAndValidatePath(ctx, args.OldPath, args.OldPathBaseDir); err != nil {
+		return nil, err
+	}
+	newResolved, err := p.resolveScopedPath(ctx, args.NewPath, args.NewPathBaseDir, false)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.Rename(oldResolved, newResolved); err != nil {
+	// Keep the requested final spelling for case-only and normalization-only
+	// changes. Both the existing entry and the requested name must be in scope.
+	leaf := filepath.Base(args.NewPath)
+	if leaf == "." || leaf == ".." || leaf == string(filepath.Separator) {
+		return nil, codedErr(ErrCodeInvalidArgs, "rename requires a destination name")
+	}
+	requested := filepath.Join(filepath.Dir(newResolved), leaf)
+	if requested != newResolved {
+		if _, err := p.resolveScopedPath(ctx, requested, nil, false); err != nil {
+			return nil, err
+		}
+		if err := p.enforceACLScope(ctx, args.NewPath, requested, requested); err != nil {
+			return nil, err
+		}
+	}
+	if err := scopedfile.Rename(oldResolved, requested); err != nil {
 		return nil, mapFSError("rename", args.OldPath, err)
 	}
 	return nil, nil
@@ -193,11 +217,11 @@ func (p *FSPlugin) handleStat(ctx context.Context, payload json.RawMessage) (any
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(resolved)
+	info, err := scopedfile.Lstat(resolved)
 	if err != nil {
 		return nil, mapFSError("stat", args.Path, err)
 	}
-	return fileInfoFromOS(info), nil
+	return fileInfoFromOS(resolved, info)
 }
 
 func (p *FSPlugin) handleLstat(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -205,15 +229,15 @@ func (p *FSPlugin) handleLstat(ctx context.Context, payload json.RawMessage) (an
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := p.resolveAndValidatePath(ctx, args.Path, args.BaseDir)
+	resolved, err := p.resolveScopedPath(ctx, args.Path, args.BaseDir, false)
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Lstat(resolved)
+	info, err := scopedfile.Lstat(resolved)
 	if err != nil {
 		return nil, mapFSError("lstat", args.Path, err)
 	}
-	return fileInfoFromOS(info), nil
+	return fileInfoFromOS(resolved, info)
 }
 
 type openFileArgs struct {
@@ -270,7 +294,7 @@ func (p *FSPlugin) handleOpen(ctx context.Context, payload json.RawMessage) (any
 		perm = os.FileMode(*args.Mode) & os.ModePerm
 	}
 
-	f, err := os.OpenFile(resolved, flags, perm)
+	f, err := scopedfile.Open(resolved, flags, perm)
 	if err != nil {
 		return nil, mapFSError("open", args.Path, err)
 	}
@@ -405,7 +429,7 @@ func (p *FSPlugin) handleFstatHandle(_ context.Context, payload json.RawMessage)
 	if err != nil {
 		return nil, codedErrf(ErrCodeInternal, "fs fstat handle %d: %v", args.RID, err)
 	}
-	return fileInfoFromOS(info), nil
+	return fileInfoFromOS(f.Name(), info)
 }
 
 func (p *FSPlugin) handleCloseHandle(_ context.Context, payload json.RawMessage) (any, error) {

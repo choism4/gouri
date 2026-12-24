@@ -61,6 +61,7 @@ func (s *sink) progress(t *testing.T) (msgs []ProgressPayload, ended bool) {
 func newRouter(t *testing.T, p *Plugin, capability string) *ipc.Router {
 	t.Helper()
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if capability != "" {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "default.json"), []byte(capability), 0o644); err != nil {

@@ -1,13 +1,9 @@
 package migrate
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"unicode"
 
-	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -31,17 +27,7 @@ func BindMigratedStruct(r *ipc.Router, receiver any, commands []RustCommand) err
 		if cmd.Name == camel || r.Has(cmd.Name) || !r.Has(camel) {
 			continue
 		}
-		targetCmd := camel
-		r.Bind(cmd.Name, func(ctx context.Context, payload json.RawMessage) (any, error) {
-			resp := r.Handle(ctx, core.InvokeRequest{
-				Cmd:  targetCmd,
-				Args: payload,
-			})
-			if !resp.OK {
-				return nil, errors.New(resp.Error)
-			}
-			return resp.Data, nil
-		})
+		r.Alias(cmd.Name, camel)
 	}
 	return nil
 }

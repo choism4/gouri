@@ -49,7 +49,7 @@ func (e openerScopeEntry) appMatches(with string) bool {
 
 func (e openerScopeEntry) urlMatches(rawURL, with string) bool {
 	// glob::Pattern with default MatchOptions: "*" also matches "/".
-	return e.URL != nil && matchGlobComponent(*e.URL, rawURL, false) && e.appMatches(with)
+	return e.URL != nil && (scopeGlob{}).matchGlobComponent(*e.URL, rawURL, false) && e.appMatches(with)
 }
 
 // normalizeScopeURL returns the URL with a lowercase scheme and host and
@@ -99,7 +99,7 @@ func enforceOpenerURLScope(ctx context.Context, rawURL, with string) error {
 }
 
 // enforceOpenerPathScope applies the capability scope of plugin:opener|open_path.
-func enforceOpenerPathScope(ctx context.Context, resolver BaseDirResolver, path, with string) error {
+func enforceOpenerPathScope(ctx context.Context, resolver BaseDirResolver, path, resolved, with string) error {
 	scope, ok := ipc.CommandScopeFromContext(ctx)
 	if !ok {
 		return nil
@@ -110,10 +110,6 @@ func enforceOpenerPathScope(ctx context.Context, resolver BaseDirResolver, path,
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return codedErrf(ErrCodeInvalidArgs, "invalid path %q: %v", path, err)
-	}
-	resolved, err := resolvePathWithSymlinks(abs)
-	if err != nil {
-		return codedErrf(ErrCodeInvalidArgs, "resolve path %q: %v", path, err)
 	}
 	// Deny entries block the path whatever the application (like upstream).
 	leadingDot := runtime.GOOS != "windows"
@@ -137,7 +133,7 @@ func enforceOpenerPathScope(ctx context.Context, resolver BaseDirResolver, path,
 			continue
 		}
 		for _, pat := range scopePathPatterns(resolver, []json.RawMessage{raw}) {
-			if fsGlobMatch(pat, filepath.ToSlash(resolved), leadingDot) {
+			if (scopeGlob{allow: true}).match(pat, filepath.ToSlash(resolved), leadingDot) {
 				allowedPath, programOK = true, true
 			}
 		}

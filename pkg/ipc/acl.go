@@ -44,6 +44,32 @@ func (s *CommandScope) clone() *CommandScope {
 	}
 }
 
+// intersect returns the limits of two policies together. Every deny entry
+// counts. An allow entry counts if both have it; the plugins alone know how to
+// compare two different entries, so a policy pair that shares none allows
+// nothing.
+func (s *CommandScope) intersect(o *CommandScope) *CommandScope {
+	entry := func(raw json.RawMessage) string {
+		var v any
+		if json.Unmarshal(raw, &v) != nil {
+			return string(raw)
+		}
+		b, _ := json.Marshal(v)
+		return string(b)
+	}
+	both := make(map[string]bool, len(o.Allow))
+	for _, raw := range o.Allow {
+		both[entry(raw)] = true
+	}
+	out := &CommandScope{Deny: append(append([]json.RawMessage(nil), s.Deny...), o.Deny...)}
+	for _, raw := range s.Allow {
+		if both[entry(raw)] {
+			out.Allow = append(out.Allow, raw)
+		}
+	}
+	return out
+}
+
 func (s *CommandScope) merge(o *CommandScope) {
 	if s == nil || o == nil {
 		return
@@ -194,6 +220,7 @@ type resolvedPermission struct {
 	scopes       []ScopedCommands
 	globalScopes map[string]*CommandScope
 	appACL       bool
+	notes        []string // for the log
 }
 
 // capabilityPermission is one entry of a capability's "permissions" array.
@@ -278,6 +305,8 @@ func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, err
 			out.allow = []string{strings.ReplaceAll(strings.TrimPrefix(id, "allow-"), "-", "_")}
 		case strings.HasPrefix(id, "deny-"):
 			out.deny = []string{strings.ReplaceAll(strings.TrimPrefix(id, "deny-"), "-", "_")}
+		case strings.Contains(id, "-deny-"):
+			return out, fmt.Errorf("permission %q denies nothing: write <plugin>:deny-<command>", id)
 		default:
 			out.allow = []string{id}
 		}
@@ -361,10 +390,20 @@ func resolveUnknownPermission(pid string, out *resolvedPermission) error {
 	}
 	switch {
 	case strings.HasPrefix(action, "allow-"):
-		out.allow = append(out.allow, "plugin:"+plugin+"|"+strings.ReplaceAll(strings.TrimPrefix(action, "allow-"), "-", "_"))
+		cmd := "plugin:" + plugin + "|" + strings.ReplaceAll(strings.TrimPrefix(action, "allow-"), "-", "_")
+		if why := unknownCommand(cmd); why != "" {
+			out.notes = append(out.notes, fmt.Sprintf("permission %q: %s; it only has an effect if the application binds %s itself", pid, why, cmd))
+		}
+		out.allow = append(out.allow, cmd)
 		return nil
 	case strings.HasPrefix(action, "deny-"):
-		out.deny = append(out.deny, "plugin:"+plugin+"|"+strings.ReplaceAll(strings.TrimPrefix(action, "deny-"), "-", "_"))
+		cmd := "plugin:" + plugin + "|" + strings.ReplaceAll(strings.TrimPrefix(action, "deny-"), "-", "_")
+		if why := unknownCommand(cmd); why != "" {
+			// It would deny nothing, and nobody would notice.
+			return fmt.Errorf("permission %q denies nothing: %s; for a command of your own plugin leave the entry out, "+
+				"it is refused as long as no permission allows it", pid, why)
+		}
+		out.deny = append(out.deny, cmd)
 		return nil
 	}
 	return fmt.Errorf("unknown permission %q: only <plugin>:allow-<command> and <plugin>:deny-<command> can be resolved for plugins without a bundled manifest", pid)

@@ -126,10 +126,15 @@ type linuxSchemeTask struct {
 	body        []byte
 	windowLabel string
 	win         *Window
-	pageURL     string
 
 	mu   sync.Mutex
 	done bool
+}
+
+// passesRequestHeaders reports whether WebKitGTK hands over the method and the
+// headers of requests (2.36). The response store needs them to know the caller.
+func (l *nativeLibs) passesRequestHeaders() bool {
+	return l != nil && l.webkitURISchemeRequestGetHTTPMethod != nil && l.webkitURISchemeRequestGetHTTPHeaders != nil && l.soupMessageHeadersForeach != nil
 }
 
 func newLinuxSchemeTask(rawReq uintptr) *linuxSchemeTask {
@@ -145,7 +150,7 @@ func newLinuxSchemeTask(rawReq uintptr) *linuxSchemeTask {
 	}
 
 	var win *Window
-	var windowLabel, pageURL string
+	var windowLabel string
 	if l.webkitURISchemeRequestGetWebView != nil {
 		if wv := l.webkitURISchemeRequestGetWebView(rawReq); wv != 0 {
 			windowRegistryMu.RLock()
@@ -153,9 +158,6 @@ func newLinuxSchemeTask(rawReq uintptr) *linuxSchemeTask {
 			windowRegistryMu.RUnlock()
 			if win != nil {
 				windowLabel = win.id
-			}
-			if l.webkitWebViewGetURI != nil {
-				pageURL = l.webkitWebViewGetURI(wv)
 			}
 		}
 	}
@@ -185,7 +187,6 @@ func newLinuxSchemeTask(rawReq uintptr) *linuxSchemeTask {
 		body:        body,
 		windowLabel: windowLabel,
 		win:         win,
-		pageURL:     pageURL,
 	}
 }
 
@@ -227,6 +228,13 @@ func readGInputStream(l *nativeLibs, stream uintptr, maxBytes int) []byte {
 		out = append(out, buf[:n]...)
 	}
 	return out
+}
+
+func (t *linuxSchemeTask) windowContext(ctx context.Context) context.Context {
+	if t.win == nil {
+		return ctx
+	}
+	return ipc.WithSchemeWindow(t.win.app.ipcGuard().SchemeContext(ctx), t.win.shown.Load(), t.win.disableIPC)
 }
 
 func (t *linuxSchemeTask) URL() string         { return t.rawURL }
@@ -314,23 +322,18 @@ func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
 			}
 			method := task.Method()
 			if strings.EqualFold(method, http.MethodOptions) {
-				status, hdrs, body := ipc.FormatDirectIPCOptions()
+				status, hdrs, body := ipc.FormatDirectIPCOptions(ipc.RequestHeader(task.Headers(), "Origin"))
 				_ = task.Respond(status, hdrs, body)
 				return true
 			}
 
 			headers := task.Headers()
-			var body []byte
-			if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead) {
-				body = task.Body()
-			}
+			body := task.Body()
 			var win *Window
-			var pageURL string
 			var lt *linuxSchemeTask
 			if concrete, ok := task.(*linuxSchemeTask); ok {
 				lt = concrete
 				win = concrete.win
-				pageURL = concrete.pageURL
 			}
 			winLabel := task.WindowLabel()
 			if win == nil && winLabel != "" {
@@ -339,11 +342,19 @@ func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
 				}
 			}
 
+			from, refusal := ipc.CheckDirectIPCCaller(method, rawURL, headers, body)
+			if refusal != nil {
+				a.Logger().Warn("ipc_request_refused", "window", winLabel, "origin", ipc.RequestHeader(headers, "Origin"), "url", rawURL, "error", refusal.Error())
+				status, hdrs, respBody := refusal.Response(method)
+				_ = task.Respond(status, hdrs, respBody)
+				return true
+			}
+
 			ctx, cancel := context.WithCancel(context.Background())
 			var inflightCall *ipc.DirectInflightCall
 			if a.directInflight != nil && win != nil {
 				if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
-					inflightCall = a.directInflight.Begin(win.id, reqIDMeta, cmdMeta, cancel)
+					inflightCall = a.directInflight.Begin(win.id, reqIDMeta, cmdMeta, from.Origin, cancel)
 				}
 			}
 			rawID := task.Raw()
@@ -366,12 +377,11 @@ func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
 					}
 				}()
 
-				origin, effPageURL := ipc.ResolveSchemeCallerOrigin(headers, pageURL)
 				var entry ipc.ResponseEntry
 				if win != nil {
-					entry = win.handleDirectIPCEntry(ctx, method, rawURL, headers, body, origin, effPageURL)
+					entry = win.handleDirectIPCEntry(ctx, rawURL, headers, body, from)
 				} else {
-					entry = a.handleDirectIPCEntry(ctx, winLabel, method, rawURL, headers, body, origin, effPageURL)
+					entry = a.handleDirectIPCEntry(ctx, winLabel, rawURL, headers, body, from)
 				}
 				if inflightCall != nil {
 					if !a.directInflight.Complete(inflightCall, entry) {
@@ -382,7 +392,7 @@ func newAppIPCSchemeHandler(a *App, next SchemeHandler) SchemeHandler {
 				if ctx.Err() != nil {
 					return
 				}
-				status, respHdrs, respBody := ipc.FormatDirectIPCResponse(method, entry)
+				status, respHdrs, respBody := ipc.FormatDirectIPCResponse(method, from.Origin, entry)
 				if lt != nil {
 					_ = lt.respondOwned(status, respHdrs, respBody)
 				} else {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -21,7 +22,7 @@ func buildWindowInitScripts(label string, initScripts []string) []string {
 	scripts := make([]string, 0, 3+len(initScripts))
 	scripts = append(scripts,
 		fmt.Sprintf("window.__GOURI_WINDOW_LABEL__ = %s;", sanitizeJSONForEval(labelJSON)),
-		defaultInternalsScript,
+		invokekey.Script(defaultInternalsScript),
 		ipc.TauriInternalsScript(),
 	)
 	return append(scripts, initScripts...)

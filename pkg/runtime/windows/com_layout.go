@@ -68,9 +68,11 @@ var (
 	IIDCoreWebView2Settings2                                     = MustParseGUID("{EE9A0F68-F46C-4E32-AC23-EF8CAC224D2A}")
 	IIDCoreWebView2CreateCoreWebView2EnvironmentCompletedHandler = MustParseGUID("{4E8A3389-C9D8-4BD2-B6B5-124FEE6CC14D}")
 	IIDCoreWebView2CreateCoreWebView2ControllerCompletedHandler  = MustParseGUID("{6C4819F3-C9B7-4260-8127-C9F5BDE7F68C}")
+	IIDCoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler     = MustParseGUID("{B99369F3-9B11-47B5-BC6F-8E7895FCEA17}")
 	IIDCoreWebView2WebMessageReceivedEventHandler                = MustParseGUID("{57213F19-00E6-49FA-8E07-898EA01ECBD2}")
 	IIDCoreWebView2WebResourceRequestedEventHandler              = MustParseGUID("{AB00B74C-15F1-4646-80E8-E76341D25D71}")
 	IIDCoreWebView2NavigationStartingEventHandler                = MustParseGUID("{9ADBE429-F36D-432B-9DDC-F8881FBD76E3}")
+	IIDCoreWebView2ContentLoadingEventHandler = MustParseGUID("{364471E7-F2BE-4910-BDBA-D72077D51C4B}")
 	IIDCoreWebView2NavigationCompletedEventHandler               = MustParseGUID("{D33A35BF-1C49-4F98-93AB-006E0533FE1C}")
 	IIDCoreWebView2WindowCloseRequestedEventHandler              = MustParseGUID("{5C19E9E0-092F-486B-AFFA-CA8231913039}")
 	IIDCoreWebView2ContainsFullScreenElementChangedEventHandler  = MustParseGUID("{E45D98B1-AFEF-45BE-8BAF-6C7728867F73}")
@@ -869,6 +871,13 @@ type ICoreWebView2NavigationStartingEventArgsVtbl struct {
 	GetNavigationId    uintptr // 9
 }
 
+// ICoreWebView2ContentLoadingEventArgsVtbl matches ICoreWebView2ContentLoadingEventArgs in WebView2.h (5 slots).
+type ICoreWebView2ContentLoadingEventArgsVtbl struct {
+	IUnknownVtbl
+	GetIsErrorPage  uintptr // 3
+	GetNavigationId uintptr // 4
+}
+
 // ICoreWebView2NavigationCompletedEventArgsVtbl matches ICoreWebView2NavigationCompletedEventArgs in WebView2.h (6 slots).
 type ICoreWebView2NavigationCompletedEventArgsVtbl struct {
 	IUnknownVtbl
@@ -966,6 +975,9 @@ type (
 	}
 	ICoreWebView2NavigationStartingEventArgs struct {
 		Vtbl *ICoreWebView2NavigationStartingEventArgsVtbl
+	}
+	ICoreWebView2ContentLoadingEventArgs struct {
+		Vtbl *ICoreWebView2ContentLoadingEventArgsVtbl
 	}
 	ICoreWebView2NavigationCompletedEventArgs struct {
 		Vtbl *ICoreWebView2NavigationCompletedEventArgsVtbl

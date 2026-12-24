@@ -64,7 +64,7 @@
         "inLanguage": "ko",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Windows, Linux",
-        "softwareVersion": "v0.4.1",
+        "softwareVersion": "v0.5.0",
         "license": "https://opensource.org/licenses/MIT",
         "programmingLanguage": "Go",
         "url": "https://choism4.github.io/gouri/ko/",
@@ -84,14 +84,14 @@
         "totalTime": "PT1M",
         "tool": [
           { "@type": "HowToTool", "name": "Go 1.25+" },
-          { "@type": "HowToTool", "name": "gouri CLI v0.4.1" }
+          { "@type": "HowToTool", "name": "gouri CLI v0.5.0" }
         ],
         "step": [
           {
             "@type": "HowToStep",
             "position": 1,
             "name": "Gouri CLI 설치",
-            "text": "brew install choism4/tap/gouri 또는 CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1로 설치합니다."
+            "text": "brew install choism4/tap/gouri 또는 CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0로 설치합니다."
           },
           {
             "@type": "HowToStep",
@@ -182,7 +182,7 @@
         <span class="sep">/</span>
         <span aria-current="page">한국어 가이드</span>
       </nav>
-      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Gouri v0.4.1 한국어 허브 &middot; CGO_ENABLED=0 &middot; macOS / Windows / Linux</span></div>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Gouri v0.5.0 한국어 허브 &middot; CGO_ENABLED=0 &middot; macOS / Windows / Linux</span></div>
       <h1>순수 Go 데스크톱 앱 프레임워크 Gouri 한국어 가이드</h1>
       <p class="doc-lead">&ldquo;데스크톱 앱 일단 만들어봐&rdquo;, &ldquo;가장 빠른 데스크톱 프레임워크&rdquo;, &ldquo;가장 가벼운 데스크톱 스택&rdquo;, &ldquo;최적의 크로스플랫폼 데스크톱 앱 개발 플랜&rdquo;에 대한 실측 수치와 솔직한 트레이드오프를 한 페이지에 정리했습니다.</p>
     </div>
@@ -198,12 +198,12 @@
 
       <h2>1. 데스크톱 앱 일단 만들어봐 (60초 퀵스타트)</h2>
       <p>macOS, Windows, Linux 어디서든 Go 1.25+만 있으면 C/C++ 컴파일러 없이 3줄로 실제 네이티브 WebView 데스크톱 앱을 띄우고 검증할 수 있습니다.</p>
-<pre><code># 1. Gouri v0.4.1 설치 (택 1)
+<pre><code># 1. Gouri v0.5.0 설치 (택 1)
 brew install choism4/tap/gouri
 # 원라인 인스톨러 (macOS arm64 / Linux amd64·arm64):
 curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
 # 또는 macOS · Windows · Linux 공통 Zero-Cgo Go 설치:
-CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.4.1
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0
 
 # 2. 새 데스크톱 앱 스캐폴딩
 gouri init my-app
@@ -224,7 +224,7 @@ gouri build --dir ./my-app</code></pre>
             <tr>
               <th>속도 평가 축</th>
               <th>우세 스택</th>
-              <th class="highlight">Gouri v0.4.1 (순수 Go)</th>
+              <th class="highlight">Gouri v0.5.0 (순수 Go)</th>
               <th>Rust Tauri v2</th>
             </tr>
           </thead>

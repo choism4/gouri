@@ -3,8 +3,7 @@
 This document describes what Gouri protects, how, and — just as
 importantly — what it does not protect. If you find a gap between this
 document and the implementation, that gap is a bug: please report it
-through the process in [../SECURITY.md](../SECURITY.md) (GitHub
-Security Advisories preferred; see that file for the email fallback).
+through the process in [../SECURITY.md](../SECURITY.md).
 
 ## Architecture in brief
 
@@ -43,20 +42,79 @@ in the OS WebView engines themselves.
 
 ## IPC capabilities: `IPCPolicy` and `DisableIPC`
 
-IPC access is controlled per window and per origin:
+IPC access is controlled per window and per origin.
 
+**Which page is the application's own.** Only pages of the `gouri://`
+protocol are, and documents the application itself loads with `LoadHTML`.
+During development the configured `devUrl` is added, with exactly its scheme,
+host and port. Every other page is a page of another site, including pages of
+other servers on `localhost`. An application that delivers its interface from
+an HTTP server of its own names that server:
+
+```go
+gourirt.WithLocalOrigins("http://127.0.0.1:8080")
+```
+
+A program counts as being developed while `GOURI_DEV` or `GOURI_DEV_URL` is
+set, or when it uses `WithDevMode`. Programs made by `gouri build` are marked
+as production builds: they ignore the two variables, and `WithDevMode` only
+keeps the developer tools on. A program made with plain `go build` carries no
+mark, so build releases with `gouri build`.
+
+**What a page may call.** The application's own pages may call the commands
+the application registered. Core and plugin commands (names that start with
+`plugin:`) need a permission in a capability file, as in Tauri:
+
+```json
+{
+  "identifier": "default",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
+```
+
+Save it as `capabilities/default.json` and load it in Go:
+
+```go
+//go:embed all:capabilities
+var capabilities embed.FS
+
+policy, err := ipc.LoadCapabilities(capabilities, "capabilities", cfg.App.Security)
+// handle err
+router.SetPolicy(policy)
+app, err := gourirt.NewApp(gourirt.WithIPCPolicy(policy) /* ... */)
+```
+
+`gouri init` and `gouri migrate` write this code.
+
+- **No capability means refused.** Core and plugin commands are then denied,
+  and the error names the file to add. An application that wants no checks
+  says so with `ipc.AllowAll()`; pages of other sites stay refused.
+- **Files.** `.json`, `.json5` and `.toml` files in the folder and its
+  subfolders are read. A file that cannot be read stops the start.
+  `app.security.capabilities` in `gouri.conf.json` selects capabilities by
+  name or contains them, as in `tauri.conf.json`.
+- **Denied commands** in a capability file are denied in every window,
+  whichever windows the capability lists.
+- **Own commands** need a permission (`allow-<command>`) only when
+  `app.security.declaredCommands` lists them. `gouri migrate` fills the list
+  from `AppManifest::commands` in the Tauri build script.
 - **`DisableIPC`** removes IPC from a window entirely. Use it for any
   window that displays content the app does not fully control.
-- **`IPCPolicy`** allows finer-grained rules: which windows and which
-  origins may invoke which commands, with deny rules taking precedence
-    and a fail-closed default available (`DefaultDeny`). Rules are
-  `CapabilityRule` values (`windows`, `allowedOrigins`,
-  `allowedCommands`, `deniedCommands`, plus command scopes); when rules
-  are non-empty or `DefaultDeny` is set, a window/origin must match a
-  rule permitting the command.
-- Enforcement happens both where the bridge is injected into the
-  WebView and where commands are dispatched in Go, so removing or
-    tampering with the injected bridge does not grant access.
+- **`IPCPolicy`** can also be written in Go: `CapabilityRule` values
+  (`windows`, `allowedOrigins`, `allowedCommands`, `deniedCommands`, plus
+  command scopes), with deny rules taking precedence. When rules are
+  non-empty or `DefaultDeny` is set, a window/origin must match a rule
+  permitting the command.
+- **Runtime and router.** A policy can be installed with `WithIPCPolicy`,
+  with `router.SetPolicy`, or both. One policy decides for all calls; two
+  must both allow, every deny counts, and of the allowed paths and addresses
+  only those written in both remain. `$HOME/**` in one and `$HOME/a` in the
+  other allow nothing, not `$HOME/a`; write the same entry in both. An application that dispatches calls with its own function
+  instead of an `ipc.Router` has to use `WithIPCPolicy`.
+- Enforcement happens both where the bridge is injected into the WebView and
+  where commands are dispatched in Go, so removing or tampering with the
+  injected bridge does not grant access.
 
 **Guidance:** treat every IPC command as a public API exposed to the
 web content in that window. Validate arguments in Go, scope commands
@@ -87,6 +145,20 @@ including binary payloads and range requests, without exposing the
   traversal or outside-root paths are rejected; asset serving is
   confined to the bundled asset root (and, for `asset://`, to the
   configured scope).
+
+Binary handlers (`/binary/<name>`) and files served with `WithLocalFileRoot`
+answer only the application's own pages, and only those can read the answer.
+One limit remains: the request of a picture, script, style sheet or media
+element does not say which page it comes from. **Any page shown in a frame of
+your application can start a binary handler, but not read the answer. A binary
+handler must only read.** Use a command for everything that changes something.
+
+A site that fills a whole window also receives the injected script and with it
+the key that marks its calls. The key alone grants nothing: the address of the
+page still decides. On Linux, however, messages of a frame carry the address of
+the main page, because WebKitGTK does not name the frame. Do not show a site in
+a frame of your own pages if the same run of the application has shown it as a
+main page before.
 
 **Guidance:** anything placed in your bundled assets is readable by
 the frontend. Do not bundle secrets, tokens, or private keys in
@@ -136,8 +208,7 @@ Honesty about limits matters more than a long feature list:
 ## Reporting
 
 Report vulnerabilities privately via
-[../SECURITY.md](../SECURITY.md) — GitHub Security Advisories
-preferred, email fallback listed there. Please include reproduction
+[../SECURITY.md](../SECURITY.md). Please include reproduction
 steps and the affected platform and version. We aim to acknowledge
 reports within 48 hours and coordinate a fix before public
 disclosure.

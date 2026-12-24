@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -42,14 +43,13 @@ func (h *AssetHandler) WithRangeConfig(cfg RangeConfig) *AssetHandler {
 }
 
 // Handle serves one asset protocol request (GET/HEAD with Range support).
-func (h *AssetHandler) Handle(_ context.Context, method, rawURL string, reqHeaders map[string]string, _ []byte) *SchemeResponse {
-	resp := h.handle(method, rawURL, reqHeaders)
-	if resp.Headers == nil {
-		resp.Headers = map[string]string{}
+func (h *AssetHandler) Handle(ctx context.Context, method, rawURL string, reqHeaders map[string]string, _ []byte) *SchemeResponse {
+	if err := ipc.CheckAppResource(ctx, reqHeaders); err != nil {
+		return refusedResponse(method, err)
 	}
-	delete(resp.Headers, "Access-Control-Allow-Origin")
-	if origin := localCORSOrigin(reqHeaders); origin != "" {
-		resp.Headers["Access-Control-Allow-Origin"] = origin
+	resp := h.handle(method, rawURL, reqHeaders)
+	resp.Headers = ipc.AllowAppReader(ctx, reqHeaders, resp.Headers)
+	if resp.Headers["Access-Control-Allow-Origin"] != "" {
 		// The page origin differs from asset://, so range metadata must be
 		// exposed explicitly for range-aware loaders to read it.
 		resp.Headers["Access-Control-Expose-Headers"] = "Accept-Ranges, Content-Range, Content-Length"
@@ -71,7 +71,18 @@ func (h *AssetHandler) handle(method, rawURL string, reqHeaders map[string]strin
 	if path == "" || hasDotDotComponent(path) {
 		return textResponse(http.StatusForbidden, "")
 	}
-	if h == nil || h.scope == nil || !h.scope.IsAllowed(path) {
+	if h == nil || h.scope == nil {
+		return textResponse(http.StatusForbidden, "")
+	}
+	openFile := os.Open
+	if resolver, ok := h.scope.(interface{ ResolveAllowedPath(string) (string, bool) }); ok {
+		openFile = func(name string) (*os.File, error) { return scopedfile.Open(name, os.O_RDONLY, 0) }
+		var allowed bool
+		path, allowed = resolver.ResolveAllowedPath(path)
+		if !allowed {
+			return textResponse(http.StatusForbidden, "")
+		}
+	} else if !h.scope.IsAllowed(path) {
 		return textResponse(http.StatusForbidden, "")
 	}
 	info, statErr := os.Stat(path)
@@ -87,7 +98,23 @@ func (h *AssetHandler) handle(method, rawURL string, reqHeaders map[string]strin
 	if !info.Mode().IsRegular() {
 		return textResponse(http.StatusNotFound, "")
 	}
-	return ServeLocalFileRange(path, info.Size(), method, reqHeaders, h.rangeCfg)
+	f, err := openFile(path)
+	if err != nil {
+		return errorResponse(err)
+	}
+	defer f.Close()
+	return h.serveCheckedFile(f, info, method, reqHeaders)
+}
+
+func (h *AssetHandler) serveCheckedFile(f *os.File, info os.FileInfo, method string, reqHeaders map[string]string) *SchemeResponse {
+	opened, err := f.Stat()
+	if err != nil {
+		return errorResponse(err)
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return textResponse(http.StatusForbidden, "")
+	}
+	return serveOpenFileRange(f, opened.Size(), method, reqHeaders, h.rangeCfg)
 }
 
 // assetPathFromURL extracts the file path of an asset protocol URL. Both the
@@ -114,24 +141,4 @@ func hasDotDotComponent(p string) bool {
 		}
 	}
 	return false
-}
-
-// localCORSOrigin returns the request Origin when it is one of the
-// application's own origins, so app pages (including a dev server) can fetch
-// local files while remote origins get no CORS grant.
-func localCORSOrigin(reqHeaders map[string]string) string {
-	for k, v := range reqHeaders {
-		if strings.EqualFold(k, "Origin") {
-			origin := strings.TrimSpace(v)
-			if origin == "" || origin == "null" {
-				return ""
-			}
-			var pol *ipc.IPCPolicy
-			if pol.IsLocalOrigin(origin, "") {
-				return origin
-			}
-			return ""
-		}
-	}
-	return ""
 }

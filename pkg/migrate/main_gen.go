@@ -123,7 +123,7 @@ const smokeProbeScript = ` + "`" + `(function () {
         if (!window.__GOURI__ || typeof window.__GOURI__.invoke !== "function") {
           throw new Error("window.__GOURI__.invoke is not available");
         }
-        return window.__GOURI__.invoke("plugin:app|version");
+        return window.__GOURI__.invoke("__gouri_smoke_version");
       })
       .then(function (version) {
         return window.__GOURI__.invoke("__gouri_smoke_done", {
@@ -194,16 +194,23 @@ func main() {
 	// Enforce the Tauri capabilities (ACL + scopes) exactly like the Tauri
 	// runtime would. Invalid capability files abort startup instead of
 	// silently granting or dropping permissions.
-	ipcPolicy, err := ipc.ParseTauriCapabilitiesFS(embeddedCapabilities, "capabilities")
+	ipcPolicy, err := ipc.LoadCapabilities(embeddedCapabilities, "capabilities", cfg.App.Security)
 	if err != nil {
 		logger.Error("capabilities_invalid", "error", err.Error())
 		os.Exit(1)
 	}
-	if ipcPolicy != nil {
-		router.SetPolicy(ipcPolicy)
-	} else {
-		logger.Warn("capabilities_missing", "detail", "no capability files embedded; only app-origin IPC is allowed")
+	if ipcPolicy == nil {
+		logger.Warn("capabilities_missing", "detail", "core and plugin commands are refused until there is a capability file in capabilities/")
+	} else if smokeMode {
+		// The two commands of the smoke test work whatever the capabilities say.
+		ipcPolicy.Rules = append(ipcPolicy.Rules, ipc.CapabilityRule{
+			ID:              "smoke-test",
+			Windows:         []string{"*"},
+			Local:           true,
+			AllowedCommands: []string{"__gouri_smoke_version", "__gouri_smoke_done"},
+		})
 	}
+	router.SetPolicy(ipcPolicy)
 	if err := RegisterMigratedCommands(router, &MigratedBackend{}); err != nil {
 		logger.Error("register_migrated_commands_failed", "error", err.Error())
 		os.Exit(1)
@@ -267,6 +274,9 @@ func main() {
 
 	var smokePassed atomic.Bool
 	if smokeMode {
+		router.Bind("__gouri_smoke_version", func(context.Context, json.RawMessage) (any, error) {
+			return cfg.Version, nil
+		})
 		router.Bind("__gouri_smoke_done", func(_ context.Context, raw json.RawMessage) (any, error) {
 			var res struct {
 				OK         bool   ` + "`json:\"ok\"`" + `

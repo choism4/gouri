@@ -227,7 +227,6 @@ func (p *FSAssetProvider) buildHeaders(mimeType string, length int) map[string]s
 	headers["Content-Type"] = mimeType
 	headers["Content-Length"] = strconv.Itoa(length)
 	headers["Accept-Ranges"] = "bytes"
-	headers["Access-Control-Allow-Origin"] = "*"
 	if p.cacheControl != "" {
 		headers["Cache-Control"] = p.cacheControl
 	}

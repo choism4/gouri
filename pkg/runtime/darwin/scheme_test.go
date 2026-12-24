@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	pureobjc "github.com/ebitengine/purego/objc"
@@ -84,7 +85,7 @@ func TestAssetProviderSchemeHandlerRangeHeadAndMIME(t *testing.T) {
 	if t200.respHeaders["Accept-Ranges"] != "bytes" ||
 		t200.respHeaders["Content-Length"] != "32" ||
 		t200.respHeaders["Content-Type"] != "video/mp4" ||
-		t200.respHeaders["Access-Control-Allow-Origin"] != "*" {
+		t200.respHeaders["Access-Control-Allow-Origin"] != "" {
 		t.Fatalf("unexpected 200 headers: %+v", t200.respHeaders)
 	}
 
@@ -109,7 +110,7 @@ func TestAssetProviderSchemeHandlerRangeHeadAndMIME(t *testing.T) {
 		if task.statusCode != http.StatusPartialContent ||
 			task.respHeaders["Content-Range"] != tc.wantRange ||
 			task.respHeaders["Accept-Ranges"] != "bytes" ||
-			task.respHeaders["Access-Control-Allow-Origin"] != "*" ||
+			task.respHeaders["Access-Control-Allow-Origin"] != "" ||
 			!bytes.Equal(task.respBody, tc.wantBody) {
 			t.Fatalf("%s 206 mismatch: status=%d headers=%v body=%q", tc.name, task.statusCode, task.respHeaders, string(task.respBody))
 		}
@@ -125,7 +126,7 @@ func TestAssetProviderSchemeHandlerRangeHeadAndMIME(t *testing.T) {
 	if t416.statusCode != http.StatusRequestedRangeNotSatisfiable ||
 		t416.respHeaders["Content-Range"] != "bytes */32" ||
 		t416.respHeaders["Accept-Ranges"] != "bytes" ||
-		t416.respHeaders["Access-Control-Allow-Origin"] != "*" {
+		t416.respHeaders["Access-Control-Allow-Origin"] != "" {
 		t.Fatalf("416 mismatch: %+v", t416)
 	}
 
@@ -243,9 +244,10 @@ func TestIPCResponseSchemeHandlerDirectAsyncCancelAndPolicy(t *testing.T) {
 
 	// 1. Direct JSON via WithRouter capture (zero ResponseStore usage, zero evalJS).
 	t1 := &mockSchemeTask{
-		url:         "gouri://localhost/__ipc__/fast_json?id=g1&w=spoofed&a=%7B%22n%22%3A9%7D",
-		method:      http.MethodGet,
-		headers:     map[string]string{"Origin": "gouri://localhost"},
+		url:         "gouri://localhost/__ipc__/fast_json?id=g1&w=spoofed",
+		body:        []byte(`{"n":9}`),
+		method:      http.MethodPost,
+		headers:     map[string]string{"Origin": "gouri://localhost", ipc.HeaderIPCInvokeKey: invokekey.Value()},
 		windowLabel: "main",
 		rawID:       101,
 		doneCh:      make(chan struct{}),
@@ -266,8 +268,8 @@ func TestIPCResponseSchemeHandlerDirectAsyncCancelAndPolicy(t *testing.T) {
 	// 2. Direct RawBinary from dev server origin http://localhost:5173.
 	t2 := &mockSchemeTask{
 		url:         "gouri://__ipc__/fast_bin?id=g2&w=main",
-		method:      http.MethodGet,
-		headers:     map[string]string{"Origin": "http://localhost:5173"},
+		method:      http.MethodPost,
+		headers:     map[string]string{"Origin": "http://localhost:5173", ipc.HeaderIPCInvokeKey: invokekey.Value()},
 		windowLabel: "main",
 		rawID:       102,
 		doneCh:      make(chan struct{}),
@@ -285,8 +287,8 @@ func TestIPCResponseSchemeHandlerDirectAsyncCancelAndPolicy(t *testing.T) {
 	// 3. Policy denial and remote origin rejection.
 	tDenied := &mockSchemeTask{
 		url:         "gouri://localhost/__ipc__/denied_cmd",
-		method:      http.MethodGet,
-		headers:     map[string]string{"Origin": "gouri://localhost"},
+		method:      http.MethodPost,
+		headers:     map[string]string{"Origin": "gouri://localhost", ipc.HeaderIPCInvokeKey: invokekey.Value()},
 		windowLabel: "main",
 		rawID:       103,
 		doneCh:      make(chan struct{}),
@@ -298,9 +300,9 @@ func TestIPCResponseSchemeHandlerDirectAsyncCancelAndPolicy(t *testing.T) {
 	}
 
 	tRemote := &mockSchemeTask{
-		url:         "gouri://__ipc__/fast_json?a=%7B%7D",
-		method:      http.MethodGet,
-		headers:     map[string]string{"Origin": "https://untrusted.example"},
+		url:         "gouri://__ipc__/fast_json",
+		method:      http.MethodPost,
+		headers:     map[string]string{"Origin": "https://untrusted.example", ipc.HeaderIPCInvokeKey: invokekey.Value()},
 		windowLabel: "main",
 		rawID:       104,
 		doneCh:      make(chan struct{}),
@@ -314,8 +316,8 @@ func TestIPCResponseSchemeHandlerDirectAsyncCancelAndPolicy(t *testing.T) {
 	// 4. Non-blocking async dispatch + StopURLSchemeTask cancellation.
 	tSlow := &mockSchemeTask{
 		url:         "gouri://localhost/__ipc__/slow_cmd",
-		method:      http.MethodGet,
-		headers:     map[string]string{"Origin": "gouri://localhost"},
+		method:      http.MethodPost,
+		headers:     map[string]string{"Origin": "gouri://localhost", ipc.HeaderIPCInvokeKey: invokekey.Value()},
 		windowLabel: "main",
 		rawID:       105,
 		doneCh:      make(chan struct{}),

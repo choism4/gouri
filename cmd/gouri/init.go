@@ -116,9 +116,10 @@ func RunInit(args []string, stdout, stderr io.Writer) error {
 }
 
 func scaffoldProject(dir, appName, identifier, gouriReplace string) ([]string, error) {
-	distDir := filepath.Join(dir, "dist")
-	if err := os.MkdirAll(distDir, 0o755); err != nil {
-		return nil, fmt.Errorf("create project directories: %w", err)
+	for _, sub := range []string{"dist", "capabilities"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			return nil, fmt.Errorf("create project directories: %w", err)
+		}
 	}
 
 	modName := sanitizeModuleName(appName)
@@ -134,6 +135,7 @@ func scaffoldProject(dir, appName, identifier, gouriReplace string) ([]string, e
 	}{
 		{"go.mod", goMod},
 		{"gouri.conf.json", confJSON},
+		{filepath.Join("capabilities", "default.json"), initCapability},
 		{"main.go", renderInitMainGo()},
 		{filepath.Join("dist", "index.html"), renderInitIndexHTML(appName)},
 		{filepath.Join("dist", "app.js"), renderInitAppJS()},
@@ -250,6 +252,18 @@ func renderInitConfig(appName, identifier string) (string, error) {
 	return string(data) + "\n", nil
 }
 
+// initCapability is the capability of a new project: the window may use the
+// core commands. Plugins are added here by the developer.
+const initCapability = `{
+  "identifier": "default",
+  "description": "What the page in the main window may call",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}
+`
+
 func renderInitMainGo() string {
 	return `package main
 
@@ -280,6 +294,12 @@ var embeddedDist embed.FS
 // gouri.conf.json plus optional gouri.<platform>.conf.json overlays (RFC 7396 merge patches).
 //go:embed gouri*.conf.json
 var configFS embed.FS
+
+// Capability files say which core and plugin commands a window may call.
+// Without one they are all refused.
+//
+//go:embed all:capabilities
+var embeddedCapabilities embed.FS
 
 type PingArgs struct {
 	Msg string ` + "`json:\"msg\"`" + `
@@ -334,10 +354,12 @@ func main() {
 		logger.Error("parse_config_failed", "error", err.Error())
 		os.Exit(1)
 	}
-	if devURL := strings.TrimSpace(os.Getenv("GOURI_DEV_URL")); devURL != "" {
+	// gouri dev sets GOURI_DEV and GOURI_DEV_URL. A program made by gouri build
+	// ignores both.
+	if devURL := strings.TrimSpace(os.Getenv("GOURI_DEV_URL")); devURL != "" && gourirt.IsDevelopment() {
 		cfg.Build.DevURL = devURL
 	}
-	devMode := !smokeMode && (isEnvTruthy(os.Getenv("GOURI_DEV")) || strings.TrimSpace(os.Getenv("GOURI_DEV_URL")) != "") && strings.TrimSpace(cfg.Build.DevURL) != ""
+	devMode := !smokeMode && gourirt.IsDevelopment() && strings.TrimSpace(cfg.Build.DevURL) != ""
 
 	distFS, err := fs.Sub(embeddedDist, "dist")
 	if err != nil {
@@ -349,19 +371,14 @@ func main() {
 	router := ipc.NewRouter()
 	binaries := ipc.NewBinaryRegistry()
 
-	var protoOpts []protocol.RouterOption
-	var localRoots []string
-	if homeDir, homeErr := os.UserHomeDir(); homeErr == nil && strings.TrimSpace(homeDir) != "" {
-		localRoots = append(localRoots, homeDir)
+	ipcPolicy, err := ipc.LoadCapabilities(embeddedCapabilities, "capabilities", cfg.App.Security)
+	if err != nil {
+		logger.Error("capabilities_invalid", "error", err.Error())
+		os.Exit(1)
 	}
-	if tmpDir := strings.TrimSpace(os.TempDir()); tmpDir != "" {
-		localRoots = append(localRoots, tmpDir)
-	}
-	if len(localRoots) > 0 {
-		protoOpts = append(protoOpts, protocol.WithLocalFileRoot(localRoots...))
-	}
+	router.SetPolicy(ipcPolicy)
 
-	protoRouter, err := protocol.NewFromConfig(cfg, devMode, binaries, protoOpts...)
+	protoRouter, err := protocol.NewFromConfig(cfg, devMode, binaries)
 	if err != nil {
 		logger.Error("protocol_router_failed", "error", err.Error())
 		os.Exit(1)
@@ -369,6 +386,7 @@ func main() {
 
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
+		gourirt.WithIPCPolicy(ipcPolicy),
 		gourirt.WithInitScript(ipc.BridgeScript()),
 		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
 			resp := router.HandleRaw(ctx, raw)

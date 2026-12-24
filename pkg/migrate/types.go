@@ -53,6 +53,9 @@ type Report struct {
 	Menus            []MigratedMenu      `json:"menus,omitempty"`
 	NativeSignals    []string            `json:"nativeSignals,omitempty"`
 	FilesWritten        []string            `json:"filesWritten"`
+	// FilesKept lists go.mod and main.go when they existed before and were left
+	// unchanged.
+	FilesKept           []string            `json:"filesKept,omitempty"`
 	Warnings            []string            `json:"warnings,omitempty"`
 	SkillInstalled      bool                `json:"skillInstalled"`
 	SkillInstalledPaths []string            `json:"skillInstalledPaths,omitempty"`

@@ -3,10 +3,7 @@
 package runtime
 
 import (
-	"context"
-
 	"github.com/choism4/gouri/pkg/core"
-	"github.com/choism4/gouri/pkg/ipc"
 	winrt "github.com/choism4/gouri/pkg/runtime/windows"
 )
 
@@ -34,10 +31,7 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 				return
 			}
 			run := func() {
-				ctx := context.Background()
-				if label := task.WindowLabel(); label != "" {
-					ctx = ipc.WithWindowLabel(ctx, label)
-				}
+				ctx := winrt.SchemeTaskContext(task)
 				status, headers, body := handlerFn(ctx, task.Method(), task.URL(), task.Headers(), task.Body())
 				_ = task.Respond(status, headers, body)
 			}
@@ -110,6 +104,9 @@ func newPlatformApp(opts AppOptions) (core.App, error) {
 	}
 	if opts.DirectComposition {
 		wOpts = append(wOpts, winrt.WithDirectComposition(true))
+	}
+	if len(opts.LocalOrigins) > 0 {
+		wOpts = append(wOpts, winrt.WithLocalOrigins(opts.LocalOrigins...))
 	}
 	if opts.IPCPolicy != nil {
 		wOpts = append(wOpts, winrt.WithIPCPolicy(opts.IPCPolicy))

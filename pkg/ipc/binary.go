@@ -22,6 +22,12 @@ var _ core.AssetProvider = (*BinaryRegistry)(nil)
 // and Linux, including Linux media fetched through the loopback), the handler
 // is called synchronously on the UI thread, so it must return quickly; do slow
 // work ahead of time or in another goroutine and return the result.
+//
+// Only the application's own pages may call a handler, in windows that may use
+// IPC, and only they can read the answer. An image or a media element names no
+// caller, so a frame of another site inside an own page can make a handler run
+// without reading the result. A handler must therefore only read; put everything
+// that changes something into a command.
 type BinaryHandler func(ctx context.Context, query map[string]string) (data []byte, mimeType string, err error)
 
 // BinaryRegistry manages named binary endpoints and implements core.AssetProvider

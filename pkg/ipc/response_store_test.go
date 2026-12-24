@@ -174,35 +174,35 @@ func TestResponseStoreServeHTTPResponse(t *testing.T) {
 	})
 
 	// Non-IPC URL is not handled.
-	if _, _, _, handled := store.ServeHTTPResponse(http.MethodGet, "gouri://localhost/app.js"); handled {
+	if _, _, _, handled := store.ServeHTTPResponse(http.MethodPost, "gouri://localhost/app.js", nil); handled {
 		t.Fatal("expected normal asset URL not to be handled")
 	}
 
 	// OPTIONS preflight returns 204 + CORS + no-store.
-	status, hdrs, body, handled := store.ServeHTTPResponse(http.MethodOptions, "gouri://__ipc_res__/"+tok)
+	status, hdrs, body, handled := store.ServeHTTPResponse(http.MethodOptions, "gouri://__ipc_res__/"+tok, fromPage("gouri://localhost"))
 	if !handled || status != http.StatusNoContent || len(body) != 0 {
 		t.Fatalf("OPTIONS = (%d, %v, len=%d, handled=%v)", status, hdrs, len(body), handled)
 	}
-	if hdrs["Access-Control-Allow-Origin"] != "*" || hdrs["Cache-Control"] != "no-store" {
+	if hdrs["Access-Control-Allow-Origin"] != "gouri://localhost" || hdrs["Cache-Control"] != "no-store" {
 		t.Fatalf("unexpected OPTIONS headers: %+v", hdrs)
 	}
 
-	// GET serves payload once with required headers.
-	status, hdrs, body, handled = store.ServeHTTPResponse(http.MethodGet, "http://gouri.localhost/__ipc_res__/"+tok)
+	// POST serves payload once with required headers.
+	status, hdrs, body, handled = store.ServeHTTPResponse(http.MethodPost, "http://gouri.localhost/__ipc_res__/"+tok, fromPage("gouri://localhost"))
 	if !handled || status != http.StatusOK || string(body) != `{"ok":true}` {
-		t.Fatalf("GET = (%d, %q, handled=%v)", status, string(body), handled)
+		t.Fatalf("POST = (%d, %q, handled=%v)", status, string(body), handled)
 	}
-	if hdrs["Cache-Control"] != "no-store" || hdrs["Access-Control-Allow-Origin"] != "*" || hdrs[ipc.HeaderIPCStatus] != "ok" {
-		t.Fatalf("unexpected GET headers: %+v", hdrs)
+	if hdrs["Cache-Control"] != "no-store" || hdrs["Access-Control-Allow-Origin"] != "gouri://localhost" || hdrs[ipc.HeaderIPCStatus] != "ok" {
+		t.Fatalf("unexpected POST headers: %+v", hdrs)
 	}
 	if !strings.Contains(hdrs["Access-Control-Expose-Headers"], ipc.HeaderIPCStatus) {
 		t.Fatalf("missing expose header: %+v", hdrs)
 	}
 
-	// Second GET returns 404 (one-shot deleted on read).
-	status, _, _, handled = store.ServeHTTPResponse(http.MethodGet, "gouri://__ipc_res__/"+tok)
+	// Second POST returns 404 (one-shot deleted on read).
+	status, _, _, handled = store.ServeHTTPResponse(http.MethodPost, "gouri://__ipc_res__/"+tok, fromPage("gouri://localhost"))
 	if !handled || status != http.StatusNotFound {
-		t.Fatalf("second GET = (%d, handled=%v), want (404, true)", status, handled)
+		t.Fatalf("second POST = (%d, handled=%v), want (404, true)", status, handled)
 	}
 }
 
@@ -339,7 +339,7 @@ func TestLargeIPCResponseEndToEndNode(t *testing.T) {
 	entries := map[string]mockResp{}
 	for _, trig := range []string{largeTrigger, binTrigger, errTrigger, envTrigger} {
 		tok := extractTokenFromTrigger(t, trig)
-		status, hdrs, body, handled := store.ServeHTTPResponse(http.MethodGet, "gouri://__ipc_res__/"+tok)
+		status, hdrs, body, handled := store.ServeHTTPResponse(http.MethodPost, "gouri://__ipc_res__/"+tok, fromPage("gouri://localhost"))
 		if !handled || status != http.StatusOK {
 			t.Fatalf("ServeHTTPResponse(%s) failed: status=%d handled=%v", tok, status, handled)
 		}

@@ -8,8 +8,8 @@
 //     Parses tauri.conf.json / tauri.conf.json5 and platform overlays into
 //     gouri.conf.json while reporting any unmapped keys.
 //   - Capability sync ([ScanCapabilities], [SyncCapabilities]):
-//     Preserves src-tauri/capabilities JSON and TOML rules for IPCPolicy
-//     enforcement in Go.
+//     Copies the capability files Tauri reads, subfolders included, and carries
+//     over app.security.capabilities and the declared application commands.
 //   - Rust command & menu scanning ([ScanRustDir], [ScanRustMenus],
 //     [ParseRustSource]): Extracts #[tauri::command] signatures, Rust structs,
 //     and native menu definitions.

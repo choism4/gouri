@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/htmldoc"
+	"github.com/choism4/gouri/internal/invokekey"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -85,10 +87,12 @@ type Window struct {
 	dcompRootVisual   *IDCompositionVisual
 	dcompWebVisual    *IDCompositionVisual
 	webView           *ICoreWebView2
+	starting          *windowCOMResources // the webview until its start scripts are registered
 	msgToken          EventRegistrationToken
 	resToken          EventRegistrationToken
 	navToken          EventRegistrationToken
 	navStartToken     EventRegistrationToken
+	contentToken      EventRegistrationToken
 	newWinToken       EventRegistrationToken
 	dlStartToken       EventRegistrationToken
 	procFailedToken      EventRegistrationToken
@@ -99,6 +103,8 @@ type Window struct {
 	resHandlerPtr        uintptr
 	navHandlerPtr        uintptr
 	navStartHandlerPtr   uintptr
+	contentHandlerPtr    uintptr
+	htmlDoc              htmldoc.Tracker // used on the UI thread only
 	newWinHandlerPtr     uintptr
 	dlStartHandlerPtr    uintptr
 	procFailedHandlerPtr uintptr
@@ -107,6 +113,10 @@ type Window struct {
 	cursorHandlerPtr     uintptr
 	trackingMouse        bool
 	lastNavURL        string
+	// shown is the page of the last commit, nil before the first one. It is
+	// written on the UI thread.
+	shown      atomic.Pointer[ipc.PageCall]
+	warnedPage atomic.Pointer[ipc.PageCall]
 	coreMenu          *coreMenuBar
 	pendingURL        string
 	pendingHTML       string
@@ -1163,7 +1173,7 @@ func (w *Window) emitEvent(event string, payload any) {
 	if err != nil {
 		return
 	}
-	_ = w.Eval(js)
+	_ = w.evalEvent(js)
 }
 
 func (w *Window) handleFocusChanged(focused bool) {
@@ -1214,6 +1224,53 @@ func (w *Window) notifyControllerMoved() {
 	if ctrl != nil {
 		ctrl.NotifyParentWindowPositionChanged()
 	}
+}
+
+// evalEvent sends an event to the page. A page of another site gets it only if
+// a capability allows it to listen. The page is looked at when the script is
+// passed on, on the UI thread, because the window can have gone elsewhere since.
+func (w *Window) evalEvent(js string) error {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return ErrWindowClosed
+	}
+	wv := w.webView
+	w.mu.Unlock()
+	if wv == nil {
+		return nil // no page yet, nobody listens
+	}
+
+	w.app.dispatchMainAsync(func() {
+		w.mu.Lock()
+		live := !w.closed && w.webView == wv
+		w.mu.Unlock()
+		if !live || !w.mayReceiveEvents() {
+			return
+		}
+		if err := wv.ExecuteScript(js); err != nil {
+			w.app.logger.Error("eval_script_failed", "window", w.id, "error", err.Error())
+		}
+	})
+	return nil
+}
+
+// mayReceiveEvents says in the log once per page that it gets no events.
+func (w *Window) mayReceiveEvents() bool {
+	page := w.shown.Load()
+	if w.app.ipcGuard().MayReceiveEvents(page) {
+		return true
+	}
+	if page != nil && w.warnedPage.Swap(page) != page {
+		w.app.Logger().Warn("events_not_sent", "window", w.id, "origin", page.Origin,
+			"error", "the page is not the application's own; a capability with \"remote\" and core:event:allow-listen lets it receive events")
+	}
+	return false
+}
+
+// pageCommitted records the page a navigation has just put into the window.
+func (w *Window) pageCommitted(url string) {
+	w.shown.Store(&ipc.PageCall{Window: w.id, Origin: ipc.OriginFromURL(url), PageURL: url, AppDocument: w.htmlDoc.Current()})
 }
 
 // Eval evaluates JavaScript inside the window's WebView2 instance on the main thread.
@@ -1277,6 +1334,7 @@ func (w *Window) LoadURL(rawURL string) error {
 			return
 		}
 		w.mu.Unlock()
+		w.htmlDoc.Cancel()
 		if err := wv.Navigate(rawURL); err != nil {
 			w.app.logger.Error("load_url_failed", "window", w.id, "url", rawURL, "error", err.Error())
 		}
@@ -1308,7 +1366,9 @@ func (w *Window) LoadHTML(html, _ string) error {
 			return
 		}
 		w.mu.Unlock()
+		w.htmlDoc.Expect()
 		if err := wv.NavigateToString(html); err != nil {
+			w.htmlDoc.Failed()
 			w.app.logger.Error("load_html_failed", "window", w.id, "error", err.Error())
 		}
 	})
@@ -1329,6 +1389,7 @@ type windowCOMResources struct {
 	resTok           EventRegistrationToken
 	navTok           EventRegistrationToken
 	navStartTok      EventRegistrationToken
+	contentTok       EventRegistrationToken
 	newWinTok        EventRegistrationToken
 	dlStartTok       EventRegistrationToken
 	procFailedTok    EventRegistrationToken
@@ -1339,6 +1400,7 @@ type windowCOMResources struct {
 	resH             uintptr
 	navH             uintptr
 	navStartH        uintptr
+	contentH         uintptr
 	newWinH          uintptr
 	dlStartH         uintptr
 	procFailedH      uintptr
@@ -1434,6 +1496,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 		resTok:      w.resToken,
 		navTok:      w.navToken,
 		navStartTok: w.navStartToken,
+		contentTok:  w.contentToken,
 		newWinTok:   w.newWinToken,
 		dlStartTok:    w.dlStartToken,
 		procFailedTok: w.procFailedToken,
@@ -1444,12 +1507,23 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 		resH:          w.resHandlerPtr,
 		navH:          w.navHandlerPtr,
 		navStartH:     w.navStartHandlerPtr,
+		contentH:      w.contentHandlerPtr,
 		newWinH:       w.newWinHandlerPtr,
 		dlStartH:      w.dlStartHandlerPtr,
 		procFailedH:   w.procFailedHandlerPtr,
 		closeReqH:     w.closeReqHandlerPtr,
 		fullScreenH:   w.fullScreenHandlerPtr,
 		cursorH:       w.cursorHandlerPtr,
+	}
+	if s := w.starting; s != nil {
+		// Closed while the start scripts are being registered. The fields above
+		// have only what the window itself holds by then.
+		s.hwnd, s.customIcon = res.hwnd, res.customIcon
+		s.compCtrl, s.cursorTok, s.cursorH = res.compCtrl, res.cursorTok, res.cursorH
+		s.dcompDevice, s.dcompTarget = res.dcompDevice, res.dcompTarget
+		s.dcompRootVisual, s.dcompWebVisual = res.dcompRootVisual, res.dcompWebVisual
+		res = *s
+		w.starting = nil
 	}
 	w.hwnd = 0
 	w.customIcon = 0
@@ -1465,6 +1539,7 @@ func (w *Window) detachResources() (res windowCOMResources, shouldCleanup bool) 
 	w.resHandlerPtr = 0
 	w.navHandlerPtr = 0
 	w.navStartHandlerPtr = 0
+	w.contentHandlerPtr = 0
 	w.newWinHandlerPtr = 0
 	w.dlStartHandlerPtr = 0
 	w.procFailedHandlerPtr = 0
@@ -1498,6 +1573,9 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 		if res.navStartTok.Value != 0 {
 			res.wv.RemoveNavigationStarting(res.navStartTok)
 		}
+		if res.contentTok.Value != 0 {
+			res.wv.RemoveContentLoading(res.contentTok)
+		}
 		if res.newWinTok.Value != 0 {
 			res.wv.RemoveNewWindowRequested(res.newWinTok)
 		}
@@ -1529,6 +1607,9 @@ func cleanupWin32AndCOM(res windowCOMResources, destroyHWND bool) {
 	}
 	if res.navStartH != 0 {
 		comRelease(ptrFromUintptr(res.navStartH))
+	}
+	if res.contentH != 0 {
+		comRelease(ptrFromUintptr(res.contentH))
 	}
 	if res.newWinH != 0 {
 		comRelease(ptrFromUintptr(res.newWinH))
@@ -2143,7 +2224,6 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		ctrl.Release()
 		return
 	}
-	wantVis := w.wantVis
 	w.mu.Unlock()
 
 	wv, err := ctrl.GetCoreWebView2()
@@ -2236,6 +2316,19 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		}
 		return HRESULT_S_OK
 	})
+	// ContentLoading is raised when a navigation replaced the document, before
+	// any script of the new document runs.
+	contentHandlerPtr := newCOMHandler(IIDCoreWebView2ContentLoadingEventHandler, func(_ uintptr, argsPtr uintptr) uintptr {
+		if argsPtr != 0 {
+			w.htmlDoc.Committed((*ICoreWebView2ContentLoadingEventArgs)(ptrFromUintptr(argsPtr)).GetNavigationId())
+			w.pageCommitted(wv.GetSource())
+		}
+		return HRESULT_S_OK
+	})
+	contentTok, clErr := wv.AddContentLoading(contentHandlerPtr)
+	if clErr != nil {
+		w.app.logger.Error("webview2_add_content_loading_handler_failed", "window", w.id, "error", clErr.Error())
+	}
 	navStartTok, nsErr := wv.AddNavigationStarting(navStartHandlerPtr)
 	if nsErr != nil {
 		w.app.logger.Error("webview2_add_nav_starting_handler_failed", "window", w.id, "error", nsErr.Error())
@@ -2370,60 +2463,106 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	// Inject window label, window.ipc.postMessage, __GOURI_INTERNALS__, __TAURI_INTERNALS__,
 	// and any caller-configured init scripts (such as ipc.BridgeScript()) at document creation.
 	// User init scripts are installed even without IPC; only the bridge depends on it.
-	initScripts := ipc.DocumentStartScripts(policy, w.id, ipcDisabled, BuildInitScripts(w.id, extraScripts), extraScripts)
-	for _, script := range initScripts {
-		if sErr := wv.AddScriptToExecuteOnDocumentCreated(script); sErr != nil {
-			w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", sErr.Error())
-		}
+	initScripts := ipc.DocumentStartScripts(w.app.ipcGuard().BootstrapPolicy(), w.id, ipcDisabled, BuildInitScripts(w.id, extraScripts), extraScripts)
+	res := windowCOMResources{
+		ctrl:          ctrl,
+		wv:            wv,
+		msgTok:        msgTok,
+		resTok:        resTok,
+		navTok:        navTok,
+		navStartTok:   navStartTok,
+		contentTok:    contentTok,
+		newWinTok:     newWinTok,
+		dlStartTok:    dlStartTok,
+		procFailedTok: procFailedTok,
+		closeReqTok:   closeReqTok,
+		fullScreenTok: fullScreenTok,
+		msgH:          msgHandlerPtr,
+		resH:          resHandlerPtr,
+		navH:          navHandlerPtr,
+		navStartH:     navStartHandlerPtr,
+		contentH:      contentHandlerPtr,
+		newWinH:       newWinHandlerPtr,
+		dlStartH:      dlStartHandlerPtr,
+		procFailedH:   procFailedHandlerPtr,
+		closeReqH:     closeReqHandlerPtr,
+		fullScreenH:   fullScreenHandlerPtr,
 	}
-
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
-		cleanupWin32AndCOM(windowCOMResources{
-			ctrl:        ctrl,
-			wv:          wv,
-			msgTok:      msgTok,
-			resTok:      resTok,
-			navTok:      navTok,
-			navStartTok: navStartTok,
-			newWinTok:   newWinTok,
-			dlStartTok:    dlStartTok,
-			procFailedTok: procFailedTok,
-			closeReqTok:   closeReqTok,
-			fullScreenTok: fullScreenTok,
-			msgH:          msgHandlerPtr,
-			resH:          resHandlerPtr,
-			navH:          navHandlerPtr,
-			navStartH:     navStartHandlerPtr,
-			newWinH:       newWinHandlerPtr,
-			dlStartH:      dlStartHandlerPtr,
-			procFailedH:   procFailedHandlerPtr,
-			closeReqH:     closeReqHandlerPtr,
-			fullScreenH:   fullScreenHandlerPtr,
-		}, false)
+		cleanupWin32AndCOM(res, false)
 		return
 	}
+	w.starting = &res
+	w.mu.Unlock()
+
+	// The window shows its first page when all scripts are registered: a page that
+	// starts to load earlier may run without them, and so without the bridge.
+	// Until then the calls of the application wait in the pending fields.
+	left := len(initScripts)
+	if left == 0 {
+		w.showFirstPageOnMain(schemes, 0)
+		return
+	}
+	closed := func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.closed
+	}
+	registered := func(err error) {
+		if err != nil && !closed() {
+			w.app.logger.Error("webview2_add_init_script_failed", "window", w.id, "error", err.Error())
+		}
+		if left--; left == 0 {
+			w.showFirstPageOnMain(schemes, len(initScripts))
+		}
+	}
+	wv.AddRef() // closing the window releases the webview, also during the loop
+	defer wv.Release()
+	for _, script := range initScripts {
+		if closed() {
+			return
+		}
+		if err := wv.AddScriptToExecuteOnDocumentCreated(script, registered); err != nil {
+			registered(err)
+		}
+	}
+}
+
+// showFirstPageOnMain gives the finished webview to the window and loads what the
+// application asked for in the meantime. It does nothing for a closed window.
+func (w *Window) showFirstPageOnMain(schemes []string, scripts int) {
+	w.mu.Lock()
+	if w.closed || w.starting == nil {
+		w.mu.Unlock()
+		return
+	}
+	res := *w.starting
+	w.starting = nil
+	ctrl, wv := res.ctrl, res.wv
 	w.controller = ctrl
 	w.webView = wv
-	w.msgToken = msgTok
-	w.resToken = resTok
-	w.navToken = navTok
-	w.navStartToken = navStartTok
-	w.newWinToken = newWinTok
-	w.dlStartToken = dlStartTok
-	w.procFailedToken = procFailedTok
-	w.closeReqToken = closeReqTok
-	w.fullScreenToken = fullScreenTok
-	w.msgHandlerPtr = msgHandlerPtr
-	w.resHandlerPtr = resHandlerPtr
-	w.navHandlerPtr = navHandlerPtr
-	w.navStartHandlerPtr = navStartHandlerPtr
-	w.newWinHandlerPtr = newWinHandlerPtr
-	w.dlStartHandlerPtr = dlStartHandlerPtr
-	w.procFailedHandlerPtr = procFailedHandlerPtr
-	w.closeReqHandlerPtr = closeReqHandlerPtr
-	w.fullScreenHandlerPtr = fullScreenHandlerPtr
+	w.msgToken = res.msgTok
+	w.resToken = res.resTok
+	w.navToken = res.navTok
+	w.navStartToken = res.navStartTok
+	w.contentToken = res.contentTok
+	w.newWinToken = res.newWinTok
+	w.dlStartToken = res.dlStartTok
+	w.procFailedToken = res.procFailedTok
+	w.closeReqToken = res.closeReqTok
+	w.fullScreenToken = res.fullScreenTok
+	w.msgHandlerPtr = res.msgH
+	w.resHandlerPtr = res.resH
+	w.navHandlerPtr = res.navH
+	w.navStartHandlerPtr = res.navStartH
+	w.contentHandlerPtr = res.contentH
+	w.newWinHandlerPtr = res.newWinH
+	w.dlStartHandlerPtr = res.dlStartH
+	w.procFailedHandlerPtr = res.procFailedH
+	w.closeReqHandlerPtr = res.closeReqH
+	w.fullScreenHandlerPtr = res.fullScreenH
 	pendingURL := w.pendingURL
 	pendingHTML := w.pendingHTML
 	hasPendingHTML := w.hasPendingHTML
@@ -2432,6 +2571,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 	w.pendingHTML = ""
 	w.hasPendingHTML = false
 	w.pendingEvals = nil
+	wantVis := w.wantVis
 	hwnd := w.hwnd
 	w.mu.Unlock()
 
@@ -2467,7 +2607,7 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 			"window", w.id,
 			"pendingURL", pendingURL,
 			"hasPendingHTML", hasPendingHTML,
-			"initScripts", len(initScripts),
+			"initScripts", scripts,
 			"schemes", schemes,
 		)
 	}
@@ -2476,7 +2616,9 @@ func (w *Window) attachControllerOnMain(env *ICoreWebView2Environment, ctrl *ICo
 		if w.app.traceLifecycle() {
 			w.app.logger.Info("webview2_navigating", "window", w.id, "mode", "html", "bytes", len(pendingHTML))
 		}
+		w.htmlDoc.Expect()
 		if err := wv.NavigateToString(pendingHTML); err != nil {
+			w.htmlDoc.Failed()
 			w.app.logger.Error("webview2_navigate_html_failed", "window", w.id, "error", err.Error())
 		}
 	} else if pendingURL != "" {
@@ -2548,21 +2690,14 @@ func (w *Window) onWebMessageReceived(args *ICoreWebView2WebMessageReceivedEvent
 		w.app.logger.Info("webview2_message_received", "window", w.id, "cmd", envelope.Cmd, "id", envelope.ID, "bytes", len(raw))
 	}
 
+	// The address of the document that sent the message.
 	pageURL := args.GetSource()
-	if pageURL == "" {
-		w.mu.Lock()
-		wv := w.webView
-		w.mu.Unlock()
-		if wv != nil {
-			pageURL = wv.GetSource()
-		}
-	}
-	origin := ipc.OriginFromURL(pageURL)
+	call := ipc.PageCall{Window: w.id, Origin: ipc.OriginFromURL(pageURL), PageURL: pageURL, AppDocument: w.htmlDoc.Current()}
 
-	if w.tryHandleMainThreadWindowIPC(raw, origin, pageURL) {
+	if w.tryHandleMainThreadWindowIPC(raw, call) {
 		return
 	}
-	go w.handleNativeIPCMessage(raw, origin, pageURL)
+	go w.handleNativeIPCMessage(raw, call)
 }
 
 func (w *Window) onNavigationStarting(args *ICoreWebView2NavigationStartingEventArgs) {
@@ -2570,6 +2705,8 @@ func (w *Window) onNavigationStarting(args *ICoreWebView2NavigationStartingEvent
 		return
 	}
 	navURL := args.GetUri()
+	// Before the hook: a load it refuses has started too, and never commits.
+	w.htmlDoc.Started(args.GetNavigationId(), isHTMLStringURL(navURL))
 	if onNav := w.app.getOnNavigation(); onNav != nil {
 		req := core.NavigationRequest{
 			WindowLabel:    w.id,
@@ -2750,25 +2887,28 @@ func callDownloadCallbackSafe(logger interface{ Error(string, ...any) }, event s
 	return fn()
 }
 
-func (w *Window) authorizeNativeIPC(raw []byte, origin, pageURL string) (core.InvokeRequest, error) {
+// authorizeNativeIPC decides whether a message is a call the page may make.
+func (w *Window) authorizeNativeIPC(raw []byte, call ipc.PageCall) (core.InvokeRequest, error) {
 	var req core.InvokeRequest
 	_ = json.Unmarshal(raw, &req)
-	if w.disableIPC {
-		return req, fmt.Errorf("%s: ipc permission denied: ipc disabled for window %q", ipc.ErrCodePermissionDenied, w.id)
-	}
-	var pol *ipc.IPCPolicy
-	if w.app != nil {
-		pol = w.app.getIPCPolicy()
-	}
-	// AuthorizeNative rejects remote (non-app) origins unless a capability
-	// trusts them explicitly, then applies the capability policy.
-	if err := pol.AuthorizeNative(w.id, origin, pageURL, req.Cmd); err != nil {
+	if err := invokekey.CheckMessage(raw); err != nil {
 		return req, fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
 	}
-	return req, nil
+	return req, w.authorizeIPC(call, req.Cmd)
 }
 
-func (w *Window) tryHandleMainThreadWindowIPC(raw []byte, origin, pageURL string) bool {
+// authorizeIPC decides whether the page may call cmd in this window.
+func (w *Window) authorizeIPC(call ipc.PageCall, cmd string) error {
+	if w.disableIPC {
+		return fmt.Errorf("%s: ipc permission denied: ipc disabled for window %q", ipc.ErrCodePermissionDenied, w.id)
+	}
+	if err := w.app.ipcGuard().Authorize(call, cmd); err != nil {
+		return fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
+	}
+	return nil
+}
+
+func (w *Window) tryHandleMainThreadWindowIPC(raw []byte, call ipc.PageCall) bool {
 	var req core.InvokeRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return false
@@ -2779,8 +2919,8 @@ func (w *Window) tryHandleMainThreadWindowIPC(raw []byte, origin, pageURL string
 	default:
 		return false
 	}
-	if _, authErr := w.authorizeNativeIPC(raw, origin, pageURL); authErr != nil {
-		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", req.Cmd, "error", authErr.Error())
+	if _, authErr := w.authorizeNativeIPC(raw, call); authErr != nil {
+		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", call.Origin, "cmd", req.Cmd, "error", authErr.Error())
 		w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
 		return true
 	}
@@ -2789,43 +2929,28 @@ func (w *Window) tryHandleMainThreadWindowIPC(raw []byte, origin, pageURL string
 	return true
 }
 
-func (w *Window) handleIPCMessage(raw []byte) {
-	ctx := ipc.WithWindowLabel(context.Background(), ExtractIPCWindowLabel(raw, w.id))
-	if w.disableIPC || (w.app != nil && w.app.getIPCPolicy().IsActive()) {
-		if req, authErr := w.authorizeNativeIPC(raw, "", ""); authErr != nil {
-			if req.ID != "" {
-				w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
-			}
-			return
-		}
-		ctx = ipc.WithNativeWindowLabel(ctx, w.id)
-	}
-	w.dispatchIPCMessage(ctx, raw)
-}
-
-func (w *Window) handleNativeIPCMessage(raw []byte, origin, pageURL string) {
+func (w *Window) handleNativeIPCMessage(raw []byte, call ipc.PageCall) {
 	defer func() {
 		if r := recover(); r != nil {
 			w.app.logger.Error("ipc_panic", "window", w.id, "panic", fmt.Sprintf("%v", r))
 		}
 	}()
 
-	if req, authErr := w.authorizeNativeIPC(raw, origin, pageURL); authErr != nil {
-		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", req.Cmd, "error", authErr.Error())
+	if evalJS, handled := w.app.ipcResponses.ServeMessage(raw); handled {
+		if err := w.Eval(evalJS); err != nil && !errors.Is(err, ErrWindowClosed) {
+			w.app.logger.Error("ipc_eval_error", "window", w.id, "error", err.Error())
+		}
+		return
+	}
+	if req, authErr := w.authorizeNativeIPC(raw, call); authErr != nil {
+		w.app.logger.Warn("ipc_permission_denied", "window", w.id, "origin", call.Origin, "cmd", req.Cmd, "error", authErr.Error())
 		if req.ID != "" {
 			w.resolveIPC(core.NewInvokeErrorResponse(req.ID, authErr))
 		}
 		return
 	}
 
-	ctx := ipc.WithNativeWindowLabel(context.Background(), w.id)
-	if origin != "" {
-		ctx = ipc.WithOrigin(ctx, origin)
-	}
-	if pageURL != "" {
-		ctx = ipc.WithPageURL(ctx, pageURL)
-	}
-	w.dispatchIPCMessage(ctx, raw)
+	w.dispatchIPCMessage(w.app.ipcGuard().Context(context.Background(), call), raw)
 }
 
 func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
@@ -2848,7 +2973,7 @@ func (w *Window) dispatchIPCMessage(ctx context.Context, raw []byte) {
 			Cmd string `json:"cmd"`
 		}
 		if json.Unmarshal(raw, &meta) == nil && meta.ID != "" && meta.Cmd != "" {
-			if inflight, claimed := w.app.directInflight.Claim(w.id, meta.ID, meta.Cmd); claimed {
+			if inflight, claimed := w.app.directInflight.Claim(w.id, meta.ID, meta.Cmd, ipc.OriginFromContext(ctx)); claimed {
 				if entry, ok := inflight.Wait(ctx); ok {
 					evalJS := ipc.FormatResolveEntryJSWithStore(meta.ID, entry, respStore)
 					if evalErr := w.Eval(evalJS); evalErr != nil && !errors.Is(evalErr, ErrWindowClosed) {
@@ -2943,20 +3068,6 @@ func encodeWindowsDirectEntry(resp core.InvokeResponse) (ipc.ResponseEntry, erro
 	return ipc.ResponseEntry{}, err
 }
 
-func (w *Window) authorizeDirectIPC(cmd, origin, pageURL string) error {
-	if w.disableIPC {
-		return fmt.Errorf("%s: ipc permission denied: ipc disabled for window %q", ipc.ErrCodePermissionDenied, w.id)
-	}
-	var pol *ipc.IPCPolicy
-	if w.app != nil {
-		pol = w.app.getIPCPolicy()
-	}
-	if err := pol.AuthorizeNative(w.id, origin, pageURL, cmd); err != nil {
-		return fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
-	}
-	return nil
-}
-
 func directErrorEntry(errMsg string) ipc.ResponseEntry {
 	if errMsg == "" {
 		errMsg = "ERR_UNKNOWN: IPC call failed"
@@ -2968,7 +3079,7 @@ func directErrorEntry(errMsg string) ipc.ResponseEntry {
 	}
 }
 
-func (w *Window) handleDirectIPCEntry(ctx context.Context, method, rawURL string, reqHeaders map[string]string, reqBody []byte, origin, pageURL string) (entry ipc.ResponseEntry) {
+func (w *Window) handleDirectIPCEntry(ctx context.Context, rawURL string, reqHeaders map[string]string, reqBody []byte, from ipc.DirectIPCCaller) (entry ipc.ResponseEntry) {
 	defer func() {
 		if r := recover(); r != nil {
 			if w.app != nil {
@@ -2978,18 +3089,15 @@ func (w *Window) handleDirectIPCEntry(ctx context.Context, method, rawURL string
 		}
 	}()
 
-	if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodPost) && !strings.EqualFold(method, http.MethodHead) {
-		return directErrorEntry(fmt.Sprintf("%s: method %s not allowed", ipc.ErrCodeInvalidArgs, method))
-	}
-
-	parsed, _, parseErr := ipc.ParseDirectIPCRequest(method, rawURL, reqHeaders, reqBody)
+	parsed, _, parseErr := ipc.ParseDirectIPCRequest(rawURL, reqHeaders, reqBody)
 	if parseErr != nil {
 		return directErrorEntry(parseErr.Error())
 	}
 
-	if authErr := w.authorizeDirectIPC(parsed.Cmd, origin, pageURL); authErr != nil {
+	call := ipc.PageCall{Window: w.id, Origin: from.Origin, PageURL: from.PageURL}
+	if authErr := w.authorizeIPC(call, parsed.Cmd); authErr != nil {
 		if w.app != nil {
-			w.app.Logger().Warn("ipc_permission_denied", "window", w.id, "origin", origin, "cmd", parsed.Cmd, "error", authErr.Error())
+			w.app.Logger().Warn("ipc_permission_denied", "window", w.id, "origin", from.Origin, "cmd", parsed.Cmd, "error", authErr.Error())
 		}
 		return directErrorEntry(authErr.Error())
 	}
@@ -2997,14 +3105,7 @@ func (w *Window) handleDirectIPCEntry(ctx context.Context, method, rawURL string
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	ctx = ipc.WithNativeWindowLabel(ctx, w.id)
-	if origin != "" {
-		ctx = ipc.WithOrigin(ctx, origin)
-	}
-	if pageURL != "" {
-		ctx = ipc.WithPageURL(ctx, pageURL)
-	}
-	return w.app.dispatchDirectIPCEntry(ctx, w, parsed)
+	return w.app.dispatchDirectIPCEntry(w.app.ipcGuard().Context(ctx, call), w, parsed)
 }
 
 func (a *App) dispatchDirectIPCEntry(ctx context.Context, w *Window, parsed ipc.DirectIPCRequest) ipc.ResponseEntry {
@@ -3111,6 +3212,7 @@ func invokeWithRecover(ctx context.Context, handler core.InvokeHandler, args jso
 // --- WebView2 WebResourceRequested -> Custom Scheme & Range Streaming ---
 
 type webView2SchemeTask struct {
+	win         *Window
 	app         *App
 	env         *ICoreWebView2Environment
 	args        *ICoreWebView2WebResourceRequestedEventArgs
@@ -3124,6 +3226,13 @@ type webView2SchemeTask struct {
 
 	mu   sync.Mutex
 	done bool
+}
+
+func (t *webView2SchemeTask) windowContext(ctx context.Context) context.Context {
+	if t.win == nil {
+		return ctx
+	}
+	return ipc.WithSchemeWindow(t.win.app.ipcGuard().SchemeContext(ctx), t.win.shown.Load(), t.win.disableIPC)
 }
 
 func (t *webView2SchemeTask) URL() string         { return t.rawURL }
@@ -3219,8 +3328,51 @@ func (t *webView2SchemeTask) Fail(err error) {
 	}
 	_ = t.Respond(500, map[string]string{
 		"Content-Type":                "text/plain; charset=utf-8",
-		"Access-Control-Allow-Origin": "*",
 	}, []byte(msg))
+}
+
+// serveDirectIPC answers a request for /__ipc__/<cmd>. The command runs on its
+// own goroutine; exactly one of respond and fail is called.
+func (w *Window) serveDirectIPC(method, rawURL string, headers map[string]string, body []byte, bodyErr error, respond func(int, map[string]string, []byte), fail func(error)) {
+	if strings.EqualFold(method, http.MethodOptions) {
+		respond(ipc.FormatDirectIPCOptions(ipc.RequestHeader(headers, "Origin")))
+		return
+	}
+	if bodyErr != nil {
+		respond(ipc.FormatDirectIPCError(method, ipc.RequestHeader(headers, "Origin"), ipc.ErrCodeInvalidArgs+": "+bodyErr.Error()))
+		return
+	}
+	from, refusal := ipc.CheckDirectIPCCaller(method, rawURL, headers, body)
+	if refusal != nil {
+		w.app.logger.Warn("ipc_request_refused", "window", w.id, "origin", ipc.RequestHeader(headers, "Origin"), "url", rawURL, "error", refusal.Error())
+		respond(refusal.Response(method))
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var inflightCall *ipc.DirectInflightCall
+	if w.app.directInflight != nil {
+		if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
+			inflightCall = w.app.directInflight.Begin(w.id, reqIDMeta, cmdMeta, from.Origin, cancel)
+		}
+	}
+	go func() {
+		defer cancel()
+		entry := w.handleDirectIPCEntry(ctx, rawURL, headers, body, from)
+		if inflightCall != nil && !w.app.directInflight.Complete(inflightCall, entry) {
+			fail(context.Canceled)
+			return
+		}
+		respond(ipc.FormatDirectIPCResponse(method, from.Origin, entry))
+	}()
+}
+
+func requestHeaders(req *ICoreWebView2WebResourceRequest) map[string]string {
+	hdrs := req.GetHeaders()
+	if hdrs == nil {
+		return nil
+	}
+	defer hdrs.Release()
+	return hdrs.ToMap()
 }
 
 func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICoreWebView2WebResourceRequestedEventArgs) {
@@ -3236,7 +3388,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	rawURL := req.GetUri()
 	if w.app != nil && w.app.ipcResponses != nil && ipc.IsIPCResponseURL(rawURL) {
 		method := req.GetMethod()
-		status, hdrs, respBody, handled := w.app.ipcResponses.ServeHTTPResponse(method, rawURL)
+		status, hdrs, respBody, handled := w.app.ipcResponses.ServeHTTPResponse(method, rawURL, requestHeaders(req))
 		if handled {
 			deferral, defErr := args.GetDeferral()
 			if defErr != nil {
@@ -3245,6 +3397,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 			}
 			args.AddRef()
 			task := &webView2SchemeTask{
+			win: w,
 				app:         w.app,
 				env:         env,
 				args:        args,
@@ -3259,11 +3412,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	}
 	if w.app != nil && ipc.IsDirectIPCURL(rawURL) {
 		method := req.GetMethod()
-		var headers map[string]string
-		if hdrs := req.GetHeaders(); hdrs != nil {
-			headers = hdrs.ToMap()
-			hdrs.Release()
-		}
+		headers := requestHeaders(req)
 		var body []byte
 		var bodyErr error
 		if !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead) && !strings.EqualFold(method, http.MethodOptions) {
@@ -3272,14 +3421,6 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 				content.Release()
 			}
 		}
-		var pageURL string
-		w.mu.Lock()
-		wv := w.webView
-		w.mu.Unlock()
-		if wv != nil {
-			pageURL = wv.GetSource()
-		}
-
 		deferral, defErr := args.GetDeferral()
 		if defErr != nil {
 			w.app.logger.Error("webview2_get_deferral_failed", "url", rawURL, "error", defErr.Error())
@@ -3287,6 +3428,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 		}
 		args.AddRef()
 		task := &webView2SchemeTask{
+			win: w,
 			app:         w.app,
 			env:         env,
 			args:        args,
@@ -3297,34 +3439,8 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 			headers:     headers,
 			body:        body,
 		}
-		if strings.EqualFold(method, http.MethodOptions) {
-			status, respHdrs, respBody := ipc.FormatDirectIPCOptions()
-			_ = task.respondOwned(status, respHdrs, respBody)
-			return
-		}
-		if bodyErr != nil {
-			status, respHdrs, respBody := ipc.FormatDirectIPCError(method, ipc.ErrCodeInvalidArgs+": "+bodyErr.Error())
-			_ = task.respondOwned(status, respHdrs, respBody)
-			return
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		var inflightCall *ipc.DirectInflightCall
-		if w.app.directInflight != nil {
-			if cmdMeta, reqIDMeta := ipc.ExtractDirectIPCMeta(rawURL, headers); cmdMeta != "" && reqIDMeta != "" {
-				inflightCall = w.app.directInflight.Begin(w.id, reqIDMeta, cmdMeta, cancel)
-			}
-		}
-		go func() {
-			defer cancel()
-			origin, effPageURL := ipc.ResolveSchemeCallerOrigin(headers, pageURL)
-			entry := w.handleDirectIPCEntry(ctx, method, rawURL, headers, body, origin, effPageURL)
-			if inflightCall != nil && !w.app.directInflight.Complete(inflightCall, entry) {
-				task.Fail(context.Canceled)
-				return
-			}
-			status, respHdrs, respBody := ipc.FormatDirectIPCResponse(method, entry)
-			_ = task.respondOwned(status, respHdrs, respBody)
-		}()
+		respond := func(status int, headers map[string]string, body []byte) { _ = task.respondOwned(status, headers, body) }
+		w.serveDirectIPC(method, rawURL, headers, body, bodyErr, respond, task.Fail)
 		return
 	}
 	scheme, ok := ResolveCustomScheme(rawURL, func(s string) bool {
@@ -3343,11 +3459,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	if w.app.traceLifecycle() {
 		w.app.logger.Info("webview2_resource_requested", "window", w.id, "method", method, "url", rawURL)
 	}
-	var headers map[string]string
-	if hdrs := req.GetHeaders(); hdrs != nil {
-		headers = hdrs.ToMap()
-		hdrs.Release()
-	}
+	headers := requestHeaders(req)
 	var body []byte
 	var bodyErr error
 	if content := req.GetContent(); content != nil {
@@ -3363,6 +3475,7 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 	args.AddRef()
 
 	task := &webView2SchemeTask{
+			win: w,
 		app:         w.app,
 		env:         env,
 		args:        args,
@@ -3382,7 +3495,6 @@ func (w *Window) onWebResourceRequested(env *ICoreWebView2Environment, args *ICo
 		w.app.logger.Error("webview2_request_body_failed", "window", w.id, "url", rawURL, "status", status, "error", bodyErr.Error())
 		_ = task.Respond(status, map[string]string{
 			"Content-Type":                "text/plain; charset=utf-8",
-			"Access-Control-Allow-Origin": "*",
 		}, []byte(bodyErr.Error()))
 		return
 	}

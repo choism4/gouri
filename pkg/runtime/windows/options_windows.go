@@ -4,6 +4,7 @@ package windows
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"strings"
@@ -274,6 +275,22 @@ func WithDirectComposition(enabled bool) Option {
 func WithOnWebContentProcessTerminate(fn func(label string)) Option {
 	return func(a *App) {
 		a.onWebContentProcessTerminate = fn
+	}
+}
+
+// WithLocalOrigins names servers whose pages belong to the application besides
+// its gouri:// protocol, for example a local HTTP server that delivers the user
+// interface. Each origin is exact, such as "http://127.0.0.1:8080".
+func WithLocalOrigins(origins ...string) Option {
+	return func(a *App) {
+		for _, raw := range origins {
+			origin, err := ipc.ExactOrigin(raw)
+			if err != nil {
+				a.optionErr = errors.Join(a.optionErr, err)
+				continue
+			}
+			a.localOrigins = append(a.localOrigins, origin)
+		}
 	}
 }
 
