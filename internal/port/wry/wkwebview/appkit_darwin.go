@@ -9,12 +9,69 @@
 package wkwebview
 
 import (
+	"log/slog"
+	"sync"
+
 	pureobjc "github.com/ebitengine/purego/objc"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
 )
 
 func nativeAppKit() appkit { return cocoa{} }
+func nativeUIKit() uikit   { return nil }
+
+const parentSuperclass = "NSView"
+
+// webviewMethods, parentMethods and uiMethods are the methods that the classes have on macOS only.
+func webviewMethods() []pureobjc.MethodDef {
+	return []pureobjc.MethodDef{
+		method("acceptsFirstMouse:", func(self objcID, _ selector, _ objcID) bool { return webviewAcceptsFirstMouse(ID(self)) }),
+		method("draggingEntered:", func(self objcID, _ selector, info objcID) uint { return webviewDraggingEntered(ID(self), ID(info)) }),
+		method("draggingUpdated:", func(self objcID, _ selector, info objcID) uint { return webviewDraggingUpdated(ID(self), ID(info)) }),
+		method("performDragOperation:", func(self objcID, _ selector, info objcID) bool {
+			return webviewPerformDragOperation(ID(self), ID(info))
+		}),
+		method("draggingExited:", func(self objcID, _ selector, info objcID) { webviewDraggingExited(ID(self), ID(info)) }),
+		method("otherMouseDown:", func(self objcID, _ selector, event objcID) { webviewOtherMouseDown(ID(self), ID(event)) }),
+		method("otherMouseUp:", func(self objcID, _ selector, event objcID) { webviewOtherMouseUp(ID(self), ID(event)) }),
+	}
+}
+
+func parentMethods() []pureobjc.MethodDef {
+	return []pureobjc.MethodDef{
+		method("keyDown:", func(self objcID, _ selector, event objcID) { parentKeyDown(ID(self), ID(event)) }),
+		method("drawRect:", func(self objcID, _ selector, _ objc.NSRect) { parentDrawRect(ID(self)) }),
+	}
+}
+
+func uiMethods() []pureobjc.MethodDef {
+	return []pureobjc.MethodDef{
+		method("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
+			func(self objcID, _ selector, _, params, _, handler objcID) {
+				uiRunOpenPanel(ID(self), ID(params), ID(handler))
+			}),
+		method("webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:",
+			func(self objcID, _ selector, webview, config, action, features objcID) objcID {
+				return obj(uiCreateWebView(ID(self), ID(webview), ID(config), ID(action), ID(features)))
+			}),
+	}
+}
+
+// windowDelegateClass is registered with the first window.
+var windowDelegateClass = sync.OnceValue(func() pureobjc.Class {
+	if objc.LoadFrameworks() != nil {
+		return 0
+	}
+	cls, err := registerClass("WryNSWindowDelegate", "NSObject", []string{"NSWindowDelegate"},
+		method("windowWillClose:", func(self objcID, _ selector, notification objcID) {
+			popupWillClose(ID(self), ID(send(ID(notification), "object")))
+		}),
+	)
+	if err != nil {
+		slog.Error("wry: WryNSWindowDelegate cannot be registered", "err", err)
+	}
+	return cls
+})
 
 func (cocoa) WindowBackingScaleFactor(window ID) float64 {
 	return get[float64](window, "backingScaleFactor")
@@ -46,9 +103,6 @@ func (cocoa) WebViewSetAllowsBackForwardNavigationGestures(webview ID, on bool) 
 func (cocoa) WebViewSetUnderPageBackgroundColor(webview ID, r, g, b, a float64) {
 	send(webview, "setUnderPageBackgroundColor:", objc.NSColorSRGB(r, g, b, a))
 }
-func (cocoa) WebViewSuperPerformKeyEquivalent(webview, event ID) bool {
-	return objc.SendSuperBoolWithID(obj(webview), objc.Class("WKWebView"), objc.Sel("performKeyEquivalent:"), obj(event))
-}
 func (cocoa) WebViewRespondsToPrintOperation(webview ID) bool {
 	return responds(webview, "printOperationWithPrintInfo:")
 }
@@ -74,7 +128,7 @@ func (cocoa) InspectorClose(inspector ID)          { send(inspector, "close") }
 func (cocoa) InspectorIsVisible(inspector ID) bool { return get[bool](inspector, "isVisible") }
 
 func (cocoa) AllocWryNSWindowDelegate() ID {
-	return alloc(func() pureobjc.Class { return classes().window })
+	return ID(send(ID(windowDelegateClass()), "alloc")) // 0 without the class
 }
 func (cocoa) NewWindow(frame NSRect, styleMask uint) ID {
 	const NSBackingStoreBuffered = uint(2)

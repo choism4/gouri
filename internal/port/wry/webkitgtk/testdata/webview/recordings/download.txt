@@ -1,0 +1,39 @@
+# page
+load: a started appa://localhost/one
+load: a finished appa://localhost/one
+scheme: id=a GET appa://localhost/one origin=- x-test=- type=- body=""
+title: a "one"
+# one web view
+download: a started data:text/plain,hello DOWNLOADS/note.txt
+download: a completed data:text/plain,hello Some("DOWNLOADS/note.txt") true
+download: a started data:text/plain,hello DOWNLOADS/note (1).txt
+download: a completed data:text/plain,hello Some("DOWNLOADS/note (1).txt") true
+download: a started data:text/plain,hello DOWNLOADS/a.tar.gz
+download: a completed data:text/plain,hello Some("DOWNLOADS/a.tar.gz") true
+download: a started data:text/plain,hello DOWNLOADS/a (1).tar.gz
+download: a completed data:text/plain,hello Some("DOWNLOADS/a (1).tar.gz") true
+download: a started data:text/plain,hello DOWNLOADS/noext
+download: a completed data:text/plain,hello Some("DOWNLOADS/noext") true
+download: a started data:attachment/text,sometext DOWNLOADS/Unknown
+download: a completed data:attachment/text,sometext Some("DOWNLOADS/Unknown") true
+download: a completed appa://localhost/file None false
+# second web view
+load: b started appb://localhost/one
+load: b finished appb://localhost/one
+scheme: id=b GET appb://localhost/one origin=- x-test=- type=- body=""
+title: b "one"
+# two web views
+download: a started data:text/plain,two DOWNLOADS/second.txt
+download: a completed data:text/plain,two Some("DOWNLOADS/second.txt") true
+download: b completed data:text/plain,two Some("DOWNLOADS/second.txt") true
+# the first has gone
+download: a started data:text/plain,two DOWNLOADS/third.txt
+download: a completed data:text/plain,two Some("DOWNLOADS/third.txt") true
+download: b completed data:text/plain,two Some("DOWNLOADS/third.txt") true
+# refused
+download: c started data:text/plain,no DOWNLOADS/no.txt
+download: c completed data:text/plain,no None false
+load: c started appc://localhost/one
+load: c finished appc://localhost/one
+scheme: id=c GET appc://localhost/one origin=- x-test=- type=- body=""
+title: c "one"

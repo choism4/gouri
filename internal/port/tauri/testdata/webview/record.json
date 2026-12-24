@@ -1,0 +1,1 @@
+{"auto":true,"focus":false,"label":"main","order":["window","webview"],"permission":false,"scripts":[["one",true],["two",false],["three",true]],"src":"asset://localhost/a%20b%2Fc"}

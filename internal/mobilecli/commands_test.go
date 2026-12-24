@@ -88,7 +88,7 @@ func TestOpenIDEAcrossHostOSes(t *testing.T) {
 	if err := openIDE(r, "Android Studio", "/proj/gen/android", env, openDeps{
 		goos:      "linux",
 		home:      "/home/dev",
-		envLookup: func(string) (string, bool) { return "", false },
+		envLookup: func(k string) (string, bool) { return "/tmp", k == "HOME" || k == "PATH" },
 	}); err != nil {
 		t.Fatalf("linux openIDE: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestAndroidCommandDispatch(t *testing.T) {
 		gotBeforeCmd, gotBeforeCWD, gotScriptRoot                   string
 	)
 	hooks := androidHooks{
-		envLookup: func(string) (string, bool) { return "", false },
+		envLookup: func(k string) (string, bool) { return "/tmp", k == "HOME" || k == "PATH" },
 		validateEnv: func(bool, *cm.Env, android.EnvOpts) (*cmandroid.Env, map[string]string, error) {
 			base, _ := cm.NewEnvForOS(func(k string) (string, bool) { return "/tmp", k == "HOME" || k == "PATH" }, "darwin")
 			return &cmandroid.Env{Base: base}, nil, nil
@@ -164,6 +164,8 @@ func TestAndroidCommandDispatch(t *testing.T) {
 			}
 			return nil
 		},
+		watch:    func(context.Context, android.DevWatchRequest, func(android.DevWatchBatch) error) error { return nil },
+		watchRun: func(context.Context, []string, func(*android.TauriConfig) error) error { return nil },
 	}
 	if err := runAndroid(context.Background(), "build", []string{"-d"}, root, cm.NoiseLevelLoudAndProud, &out, &diag, hooks); err != nil {
 		t.Fatalf("android build: %v", err)
@@ -206,7 +208,7 @@ func TestIOSCommandDispatch(t *testing.T) {
 		goos:      "darwin",
 		goarch:    "arm64",
 		runner:    &fakeRunner{},
-		envLookup: func(string) (string, bool) { return "", false },
+		envLookup: func(k string) (string, bool) { return "/tmp", k == "HOME" || k == "PATH" },
 		loadEnv:   func() (*cm.Env, error) { return baseEnv, nil },
 		runBuild: func(_ context.Context, opts ios.BuildOptions, noise cm.NoiseLevel, dirs ios.BuildDirs, deps ios.BuildDeps) (*ios.BuiltApplication, error) {
 			buildCalled = true

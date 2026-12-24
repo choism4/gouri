@@ -1593,3 +1593,26 @@ func TestFakeEnforcesTheRules(t *testing.T) {
 		t.Error("other thread: no panic")
 	}
 }
+
+func TestDefaultWindowProcSetFocus(t *testing.T) {
+	t.Run("focuses_first_child", func(t *testing.T) {
+		s := newFakeSys()
+		container := s.addParent(100, 100)
+		child := s.addParent(100, 100)
+		s.windows[child].parent = container
+		s.calls = nil
+		got := defaultWindowProcFunc(s, container, WM_SETFOCUS, 0, 0)
+		equal(t, "return", got, uintptr(7))
+		equal(t, "focus", s.focus, child)
+		equal(t, "calls", s.calls, []string{"GetWindow", "SetFocus"})
+	})
+	t.Run("no_child", func(t *testing.T) {
+		s := newFakeSys()
+		container := s.addParent(100, 100)
+		s.calls = nil
+		got := defaultWindowProcFunc(s, container, WM_SETFOCUS, 0, 0)
+		equal(t, "return", got, uintptr(7))
+		equal(t, "focus", s.focus, HWND(0))
+		equal(t, "calls", s.calls, []string{"GetWindow"})
+	})
+}
