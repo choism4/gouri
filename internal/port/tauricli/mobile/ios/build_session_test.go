@@ -277,6 +277,50 @@ func TestSessionPreflight(t *testing.T) {
 	}
 }
 
+func TestBuildHookRelativeCwdJoinsFrontendDir(t *testing.T) {
+	var gotDir string
+	h := BuildHook{Script: "echo ok", Cwd: "web", FrontendDir: "/proj", PlatformVersion: "15.0"}
+	err := h.run(u.NewRunnerFunc(func(c u.Command) (u.CommandOutput, error) {
+		gotDir = c.Dir
+		return u.CommandOutput{}, nil
+	}), "aarch64-apple-ios", true)
+	if err != nil {
+		t.Fatalf("BuildHook.run: %v", err)
+	}
+	want := filepath.Join("/proj", "web")
+	if gotDir != want {
+		t.Fatalf("BuildHook.run Dir = %q, want %q", gotDir, want)
+	}
+}
+
+func TestSetupRunsBeforeBuildSkipsDuplicateHook(t *testing.T) {
+	dirs, d := testSession(t)
+	d.BeforeBuild = BuildHook{Script: "echo once", FrontendDir: dirs.Tauri, Cwd: dirs.Tauri, PlatformVersion: "15.0"}
+	d.SetupRunsBeforeBuild = true
+	d.OpenXcode = func(string, *cm.Env) error { return nil }
+	var setupCalls, hookCalls int
+	d.SetupBuild = func(*RootBuildOptions, TauriConfig, BuildDirs) error {
+		setupCalls++
+		return nil
+	}
+	d.Runner = u.NewRunnerFunc(func(c u.Command) (u.CommandOutput, error) {
+		if c.Program == "sh" || c.Program == "cmd" {
+			hookCalls++
+		}
+		return u.CommandOutput{}, nil
+	})
+	built, err := RunBuild(context.Background(), BuildOptions{Open: true}, cm.NoiseLevelPolite, dirs, d)
+	if err != nil {
+		t.Fatalf("RunBuild: %v", err)
+	}
+	if built != nil {
+		_ = built.Close()
+	}
+	if setupCalls != 1 || hookCalls != 0 {
+		t.Fatalf("expected SetupBuild=1 and duplicate BeforeBuild.run=0, got setup=%d hook=%d", setupCalls, hookCalls)
+	}
+}
+
 func TestSessionHook(t *testing.T) {
 	dirs, d := testSession(t)
 	d.BeforeBuild = BuildHook{Script: "build && test", FrontendDir: "unused", Cwd: dirs.Tauri, PlatformVersion: "15.0"}

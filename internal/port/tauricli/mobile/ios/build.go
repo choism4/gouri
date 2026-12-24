@@ -416,6 +416,10 @@ type BuildDeps struct {
 	GetConfig             func(*app.App, TauriConfig, []string, mobile.CliOptions, string) (*cmapplecfg.Config, cmapplecfg.Metadata, error)
 	EnsureInit            func(TauriConfig, *app.App, string, bool) error
 	SetupBuild            func(*RootBuildOptions, TauriConfig, BuildDirs) error
+	// SetupRunsBeforeBuild tells RunBuild that SetupBuild already executed
+	// beforeBuildCommand so it is never run twice (while BeforeBuild remains
+	// populated for signing-policy inspection).
+	SetupRunsBeforeBuild  bool
 	EnsureRuntime         func() error
 	XcodeVersion          func() (string, error)
 	SigningDeps           SigningDeps
@@ -784,8 +788,10 @@ func runBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 		}
 	}
 
-	if err = deps.BeforeBuild.run(deps.Runner, triple, opts.Debug); err != nil {
-		return nil, err
+	if !deps.SetupRunsBeforeBuild {
+		if err = deps.BeforeBuild.run(deps.Runner, triple, opts.Debug); err != nil {
+			return nil, err
+		}
 	}
 	if err = ctx.Err(); err != nil {
 		return nil, err

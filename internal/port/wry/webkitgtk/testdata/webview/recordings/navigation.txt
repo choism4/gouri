@@ -1,0 +1,38 @@
+# first
+load: main started app://localhost/one
+load: main finished app://localhost/one
+navigation: app://localhost/one
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+title: main "one"
+# refused
+navigation: app://localhost/refused
+url: app://localhost/one
+# by the page
+history: true false
+load: main started app://localhost/two
+load: main finished app://localhost/two
+navigation: app://localhost/two
+navigation: app://localhost/two#x
+scheme: id=main GET app://localhost/two origin=- x-test=- type=- body=""
+title: main ""
+title: main "two"
+# history
+history: false true
+load: main started app://localhost/one
+load: main finished app://localhost/one
+load: main started app://localhost/one
+load: main finished app://localhost/one
+load: main started app://localhost/two
+load: main finished app://localhost/two
+navigation: app://localhost/one
+navigation: app://localhost/one
+navigation: app://localhost/two
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+title: main ""
+title: main "one"
+title: main ""
+title: main "one"
+title: main ""
+title: main "two"
+url: app://localhost/one
+url: app://localhost/two

@@ -93,6 +93,12 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string, 
 	)
 	keyScript := mainScript(strings.Replace(m.hooks.script, documentMarker, documents.Prefix(), 1))
 	keyScript.InvokeKeyScript = true
+	if host := m.context.DesktopIPC; host != nil {
+		keyScript.Script, e = host.KeyScript(keyScript.Script, a.UseHTTPSScheme)
+		if e != nil {
+			return e
+		}
+	}
 	out := []rt.InitializationScript{mainScript(marker), keyScript, mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
 	out = append(out, m.plugins.scripts()...)
 	if origin != "" {
@@ -101,7 +107,11 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string, 
 	for _, s := range m.context.GlobalScripts {
 		out = append(out, mainScript(s))
 	}
-	a.InitializationScripts = append(out, a.InitializationScripts...)
+	if policy := m.context.DocumentPolicy; policy != nil {
+		a.InitializationScripts = policy.Scripts(window, p.Label, out, a.InitializationScripts)
+	} else {
+		a.InitializationScripts = append(out, a.InitializationScripts...)
+	}
 	return nil
 }
 
@@ -378,7 +388,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 	}
 	https := p.WebviewAttributes.UseHTTPSScheme
 	origin := windowOrigin(u, https)
-	transport := ipc.Protocol{WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Documents: viewDocuments, Lookup: func(label string) ipc.ProtocolView {
+	transport := ipc.Protocol{Policy: m.context.DocumentPolicy, WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Documents: viewDocuments, Lookup: func(label string) ipc.ProtocolView {
 		w := lookup()
 		if label != labelForView || w == nil {
 			return nil
@@ -390,6 +400,18 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		}
 		return v
 	}}
+	// On Linux the webviews of a context share the handlers of the first one, so this one finds the
+	// view when it is asked. The value of the document proves that it is that very view.
+	shared := transport
+	shared.Lookup = func(label string) ipc.ProtocolView {
+		if w := m.GetWebview(label); w != nil {
+			return w
+		}
+		return nil
+	}
+	if host := m.context.DesktopIPC; host != nil {
+		p.RegisterUriSchemeProtocol("gouri", host.Scheme(shared, custom["gouri"]))
+	}
 	if _, ok := custom["tauri"]; !ok {
 		handler := p.WebResourceRequestHandler
 		p.WebResourceRequestHandler = nil
@@ -429,15 +451,6 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		})
 	}
 	if _, ok := custom["ipc"]; !ok {
-		// On Linux the webviews of a context share the handlers of the first one, so this one finds the
-		// view when it is asked. The value of the document proves that it is that very view.
-		shared := transport
-		shared.Lookup = func(label string) ipc.ProtocolView {
-			if w := m.GetWebview(label); w != nil {
-				return w
-			}
-			return nil
-		}
 		p.RegisterUriSchemeProtocol("ipc", shared.Get())
 	}
 	receive := transport.MessageHandler()
@@ -495,6 +508,9 @@ func (m *AppManager) publishWebview(w *Webview) error {
 	if id := m.preparing[w.Label()]; id != nil {
 		w.identity = id
 		delete(m.preparing, w.Label())
+	}
+	if host := m.context.DesktopIPC; host != nil {
+		w.OnDocumentEnd(func() { host.DocumentEnd(w) })
 	}
 	m.webviews[w.Label()] = w
 	m.mu.Unlock()

@@ -516,18 +516,18 @@ func TestSchemeDocument(t *testing.T) {
 		"no value": {"", "tauri://localhost", 412}, "strange value": {"x", "tauri://localhost", 412},
 		"another origin": {value(1), "https://example.org", 200}, "opaque origin": {value(1), "data:text/plain,x", 200},
 	} {
-		for _, cmd := range []string{"read", fetchChannelCommand} {
+		for _, cmd := range []string{"read", FetchChannelCommand} {
 			res := send(cmd, tc.value, tc.origin)
 			if v.calls != 1 || res.Status.Uint16() != tc.status || strings.Contains(string(res.Body), "not allowed by ACL") != (tc.status == 200) {
 				t.Errorf("%s, %s: %v %q", name, cmd, res.Status, res.Body)
 			}
 		}
 	}
-	if send(fetchChannelCommand, value(1), "tauri://localhost"); v.calls != 2 {
+	if send(FetchChannelCommand, value(1), "tauri://localhost"); v.calls != 2 {
 		t.Error("the channel fetch is refused")
 	}
 	d.commit(t, page)
-	if send(fetchChannelCommand, value(1), "tauri://localhost"); v.calls != 2 {
+	if send(FetchChannelCommand, value(1), "tauri://localhost"); v.calls != 2 {
 		t.Error("an old document fetches")
 	}
 

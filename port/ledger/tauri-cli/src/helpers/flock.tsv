@@ -1,0 +1,35 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+32	macos,windows,linux	method	FileLock::file	447ca23eceef	translated	unit		internal/port/tauricli/helpers/flock.go#FileLock.File	Returns *os.File or nil after Close
+40	macos,windows,linux	method	FileLock::path	e620bd8d27f6	translated	unit		internal/port/tauricli/helpers/flock.go#FileLock.Path	Panics if unlocked
+46	macos,windows,linux	method	FileLock::parent	4fa8a0ec9f1b	translated	unit		internal/port/tauricli/helpers/flock.go#FileLock.Parent	Returns parent dir of locked path
+52	macos,windows,linux	impl	<FileLock as Read>	411e398fe765	translated	unit		internal/port/tauricli/helpers/flock.go#FileLock.Read	Delegates to locked *os.File
+53	macos,windows,linux	method	<FileLock as Read>::read	06877167e89e	translated	unit		internal/port/tauricli/helpers/flock.go#FileLock.Read	Delegates to locked *os.File
+58	macos,windows,linux	impl	<FileLock as Seek>	e4577be54622	translated	unit		internal/port/tauricli/helpers/flock.go#FileLock.Seek	Delegates to locked *os.File
+59	macos,windows,linux	method	<FileLock as Seek>::seek	27a684d01f0e	translated	unit		internal/port/tauricli/helpers/flock.go#FileLock.Seek	Delegates to locked *os.File
+64	macos,windows,linux	impl	<FileLock as Write>	5c30729542e1	translated	unit		internal/port/tauricli/helpers/flock.go#FileLock.Write	Delegates to locked *os.File
+65	macos,windows,linux	method	<FileLock as Write>::write	96332c5c7b15	translated	unit		internal/port/tauricli/helpers/flock.go#FileLock.Write	Delegates to locked *os.File
+69	macos,windows,linux	method	<FileLock as Write>::flush	d32b0fe81358	not-applicable	read			Go *os.File writes are unbuffered
+74	macos,windows,linux	impl	<FileLock as Drop>	a8f3cd8bbe75	divergent	unit		internal/port/tauricli/helpers/flock.go#FileLock.Close	Explicit idempotent Close() called via defer on every exit path (Go has no deterministic Drop)
+75	macos,windows,linux	method	<FileLock as Drop>::drop	6f2522fbef07	divergent	unit		internal/port/tauricli/helpers/flock.go#FileLock.Close	Unlocks and closes underlying *os.File
+94	macos,windows,linux	fn	open_rw	98d60252da5d	translated	unit		internal/port/tauricli/helpers/flock.go#OpenRW,internal/port/tauricli/helpers/flock.go#OpenRWWithLog	Wired into Android build/dev/run via internal/mobilecli.acquireAndroidLock
+115	macos,windows,linux	fn	open_ro	b7ebc814a3d4	translated	unit		internal/port/tauricli/helpers/flock.go#OpenRO,internal/port/tauricli/helpers/flock.go#OpenROWithLog	Opens read-only without creating parent dirs
+127	macos,windows,linux	fn	open	64d5e516e4ea	translated	unit		internal/port/tauricli/helpers/flock.go#openLock	Creates parent dirs for exclusive lock on ErrNotExist
+183	macos,windows,linux	fn	acquire	4400fb8412b9	translated	unit		internal/port/tauricli/helpers/flock.go#acquireLock	Tries non-blocking lock, skips NFS, ignores unsupported FS errors, logs waiting message on contention
+228	linux	fn	acquire::is_on_nfs_mount	e5c2351e1bf4	translated	read		internal/port/tauricli/helpers/flock_linux.go#isOnNFSMount	Uses syscall.Statfs checking NFS_SUPER_MAGIC (0x6969), zero Cgo
+247	macos,windows,linux	fn	acquire::is_on_nfs_mount#2	fe0871a60d1e	translated	read		internal/port/tauricli/helpers/flock_notlinux.go#isOnNFSMount	Returns false on non-Linux hosts
+258	macos,linux	fn	sys::lock_shared	29bfc2ec7dd6	translated	unit		internal/port/tauricli/helpers/flock_unix.go#lockShared	Uses syscall.Flock LOCK_SH
+262	macos,linux	fn	sys::lock_exclusive	802f32a1ca9f	translated	unit		internal/port/tauricli/helpers/flock_unix.go#lockExclusive	Uses syscall.Flock LOCK_EX
+266	macos,linux	fn	sys::try_lock_shared	4a3a553dfe13	translated	unit		internal/port/tauricli/helpers/flock_unix.go#tryLockShared	Uses syscall.Flock LOCK_SH|LOCK_NB
+270	macos,linux	fn	sys::try_lock_exclusive	b3547f7247e5	translated	unit		internal/port/tauricli/helpers/flock_unix.go#tryLockExclusive	Uses syscall.Flock LOCK_EX|LOCK_NB
+274	macos,linux	fn	sys::unlock	22ce414e57c2	translated	unit		internal/port/tauricli/helpers/flock_unix.go#unlockFile	Uses syscall.Flock LOCK_UN
+278	macos,linux	fn	sys::error_contended	46e763169efd	translated	unit		internal/port/tauricli/helpers/flock_unix.go#errorContended	Matches EWOULDBLOCK and EAGAIN
+282	macos,linux	fn	sys::error_unsupported	35f83ebb8d33	translated	unit		internal/port/tauricli/helpers/flock_unix.go#errorUnsupported	Matches ENOTSUP, EOPNOTSUPP, ENOSYS
+294	macos,linux	fn	sys::flock	2640dfcc50b1	translated	unit		internal/port/tauricli/helpers/flock_flock.go#flockOp	Retries syscall.Flock on EINTR; solaris no-op in flock_solaris.go
+322	windows	fn	sys::lock_shared#2	61b99211d91c	translated	read		internal/port/tauricli/helpers/flock_windows.go#lockShared	Uses kernel32 LockFileEx via LazyDLL (zero Cgo)
+326	windows	fn	sys::lock_exclusive#2	d20b6050c64c	translated	read		internal/port/tauricli/helpers/flock_windows.go#lockExclusive	Uses kernel32 LockFileEx via LazyDLL (zero Cgo)
+330	windows	fn	sys::try_lock_shared#2	9d7023322bd4	translated	read		internal/port/tauricli/helpers/flock_windows.go#tryLockShared	Uses kernel32 LockFileEx with LOCKFILE_FAIL_IMMEDIATELY
+334	windows	fn	sys::try_lock_exclusive#2	76dd55119f08	translated	read		internal/port/tauricli/helpers/flock_windows.go#tryLockExclusive	Uses kernel32 LockFileEx with LOCKFILE_EXCLUSIVE_LOCK|LOCKFILE_FAIL_IMMEDIATELY
+338	windows	fn	sys::error_contended#2	5a0996d83cb6	translated	read		internal/port/tauricli/helpers/flock_windows.go#errorContended	Matches ERROR_LOCK_VIOLATION (33)
+342	windows	fn	sys::error_unsupported#2	bd8d89a90ba0	translated	read		internal/port/tauricli/helpers/flock_windows.go#errorUnsupported	Matches ERROR_INVALID_FUNCTION (1)
+346	windows	fn	sys::unlock#2	9a9e2d698b68	translated	read		internal/port/tauricli/helpers/flock_windows.go#unlockFile	Uses kernel32 UnlockFile via LazyDLL (zero Cgo)
+355	windows	fn	sys::lock_file	e5822c2bc5fb	translated	read		internal/port/tauricli/helpers/flock_windows.go#lockFileWindows	Calls LockFileEx with zeroed Overlapped and full 64-bit byte range (0xFFFFFFFF, 0xFFFFFFFF)

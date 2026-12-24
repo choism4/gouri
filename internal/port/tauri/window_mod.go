@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/serdejson"
@@ -233,6 +234,42 @@ func (w *Window) OnWindowEvent(f func(WindowEvent)) rt.WindowEventID {
 			f(ev)
 		}
 	})
+}
+
+// AddChild adds a webview as a child of this window (src/window/mod.rs:1226-1243).
+// It runs WebviewBuilder.Build on the main thread and waits for the result.
+// Using AppManager.jobs guarantees webviewBuilder is closed and the caller
+// unblocks if posting fails, the closure panics, or the event loop ends first.
+func (w *Window) AddChild(webviewBuilder *WebviewBuilder, position dpi.Position, size dpi.Size) (*Webview, error) {
+	if w == nil || w.detached.Dispatcher == nil {
+		webviewBuilder.Close()
+		return nil, wrapRuntimeErr(rt.InvalidArgumentError{What: "window dispatcher is nil"})
+	}
+	type result struct {
+		webview *Webview
+		err     error
+	}
+	ch := make(chan result, 1)
+	var sent atomic.Bool
+	postErr := w.manager().jobs.run(
+		w.detached.Dispatcher.RunOnMainThread,
+		func() {
+			v, err := webviewBuilder.Build(w, position, size)
+			sent.Store(true)
+			ch <- result{webview: v, err: err}
+		},
+		func() {
+			webviewBuilder.Close()
+			if !sent.Load() {
+				ch <- result{err: wrapRuntimeErr(rt.FailedToSendMessageError{})}
+			}
+		},
+	)
+	if postErr != nil {
+		return nil, wrapRuntimeErr(postErr)
+	}
+	res := <-ch
+	return res.webview, res.err
 }
 
 // WindowWebviews returns all webviews associated with this window (src/window/mod.rs:1221-1229).

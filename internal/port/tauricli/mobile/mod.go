@@ -548,19 +548,45 @@ type AppSettings interface {
 // ErrEmptyIdentifier is returned when identifier is empty (upstream calls exit(1)).
 var ErrEmptyIdentifier = errors.New("Bundle identifier set in `tauri.conf.json > identifier` cannot be empty")
 
+// NormalizeIdentifier mirrors crate::mobile::get_app identifier normalization
+// (src/mobile/mod.rs:602-606): replaces '-' with '_' on Android and '_' with '-' on iOS.
+func NormalizeIdentifier(target Target, identifier string) string {
+	switch target {
+	case TargetAndroid:
+		return strings.ReplaceAll(identifier, "-", "_")
+	case TargetIos:
+		return strings.ReplaceAll(identifier, "_", "-")
+	default:
+		return identifier
+	}
+}
+
+// AppFromProductName constructs an App consistently across mobile init and
+// build, deriving the kebab-case package name from productName while keeping
+// the original productName as StylizedName.
+func AppFromProductName(root, productName, identifier string) (*app.App, error) {
+	stylized := productName
+	return app.FromRaw(root, app.Raw{
+		Name:         heck.ToKebabCase(productName),
+		StylizedName: &stylized,
+		Identifier:   identifier,
+	})
+}
+
+// AppFromProductNameForTarget is AppFromProductName with target-specific
+// identifier normalization matching get_app (src/mobile/mod.rs:602-606).
+func AppFromProductNameForTarget(target Target, root, productName, identifier string) (*app.App, error) {
+	return AppFromProductName(root, productName, NormalizeIdentifier(target, identifier))
+}
+
 // GetApp mirrors crate::mobile::get_app.
 // Diverges from upstream only per port rule: returns an error instead of calling
 // exit(1) on empty identifier or panicking on App::from_raw / out_dir failures.
 func GetApp(target Target, config TauriConfig, settings AppSettings, tauriDir string) (*app.App, error) {
-	var identifier string
-	switch target {
-	case TargetAndroid:
-		identifier = strings.ReplaceAll(config.Identifier, "-", "_")
-	case TargetIos:
-		identifier = strings.ReplaceAll(config.Identifier, "_", "-")
-	default:
+	if target != TargetAndroid && target != TargetIos {
 		return nil, fmt.Errorf("unsupported mobile target %d", target)
 	}
+	identifier := NormalizeIdentifier(target, config.Identifier)
 
 	if identifier == "" {
 		slog.Error("tauri-cli: Bundle identifier set in `tauri.conf.json > identifier` cannot be empty")
