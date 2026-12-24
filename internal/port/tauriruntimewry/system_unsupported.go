@@ -21,6 +21,9 @@ func (UnsupportedSystem) Reparent(*wry.WebView, *tao.Window) error {
 func (UnsupportedSystem) NewWindowWebview(*wry.WebView) (any, error) {
 	return nil, tauriruntime.UnsupportedError{}
 }
+func (UnsupportedSystem) LendOpener(opener wry.NewWindowOpener, _ *Lending) tauriruntime.NewWindowOpener {
+	return opener
+}
 func (UnsupportedSystem) SetBadgeCount(*tao.Window, *int64, *string) {}
 func (UnsupportedSystem) SetSkipTaskbar(*tao.Window, bool) error {
 	return tauriruntime.UnsupportedError{}

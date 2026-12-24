@@ -1,5 +1,5 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-30	macos	selector	NSVisualEffectViewTagged::[tag]	a43881fb377b	translated	unit		internal/port/windowvibrancy/macos_ns_visual_effect_view_tagged.go#VisualEffectViewTagged.GetTag	Not wired into the runtime or checked by another reviewer yet.
+30	macos	selector	NSVisualEffectViewTagged::[tag]	a43881fb377b	translated	unit		internal/port/windowvibrancy/macos_ns_visual_effect_view_tagged.go#VisualEffectViewTagged.GetTag	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
 41	macos	method	NSVisualEffectViewTagged::initWithFrame	5b728eb91eaf	not-applicable	read			Abstracted by MacOSVibrancySys.InitVisualEffectView.
 57	macos	method	NSVisualEffectViewTagged::setMaterial	9a0949359831	not-applicable	read			Abstracted by MacOSVibrancySys.SetMaterial.
 66	macos	method	NSVisualEffectViewTagged::setBlendingMode	86bca943dd02	not-applicable	read			Abstracted by MacOSVibrancySys.SetBlendingMode.

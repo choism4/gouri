@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
 // The unmodified crates window-vibrancy and wry, for the comparison with their Go translation.
-// `glass` writes the views down that liquid glass adds and removes. `proxy` writes down what a web view
+// `glass` and `vibrancy` write the views down that the effects add and remove. `proxy` writes down what a web view
 // sends to its proxy. The Go side is in windowvibrancy/macos_appkit_darwin_test.go and
 // wry/wkwebview/proxy_darwin_test.go. Both open native objects: run this on a CI runner only.
 
@@ -21,7 +21,10 @@ use objc2::{
 use objc2_app_kit::{NSApplication, NSBackingStoreType, NSBox, NSColor, NSView, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
 use raw_window_handle::{AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
-use window_vibrancy::{apply_liquid_glass, clear_liquid_glass, LiquidGlassOptions, NSGlassEffectViewStyle};
+use window_vibrancy::{
+  apply_liquid_glass, apply_vibrancy, clear_liquid_glass, clear_vibrancy, LiquidGlassOptions, NSGlassEffectViewStyle,
+  NSVisualEffectMaterial, NSVisualEffectState,
+};
 use wry::{ProxyConfig, ProxyEndpoint, WebViewBuilder};
 
 struct Handle(Retained<NSView>);
@@ -41,8 +44,9 @@ fn main() {
   let mtm = MainThreadMarker::new().unwrap();
   match std::env::args().nth(1).as_deref() {
     Some("glass") => glass(mtm),
+    Some("vibrancy") => vibrancy(mtm),
     Some("proxy") => proxy(mtm),
-    _ => panic!("glass or proxy"),
+    _ => panic!("glass, vibrancy or proxy"),
   }
 }
 
@@ -64,6 +68,11 @@ fn tree(step: &str, container: &NSView) {
       let style: isize = unsafe { msg_send![&view, style] };
       let radius: f64 = unsafe { msg_send![&view, cornerRadius] };
       println!("  glass {size} style {style} radius {radius} tag {}", view.tag());
+    } else if unsafe { msg_send![&view, isKindOfClass: AnyClass::get(c"NSVisualEffectView").unwrap()] } {
+      let material: isize = unsafe { msg_send![&view, material] };
+      let blending: isize = unsafe { msg_send![&view, blendingMode] };
+      let state: isize = unsafe { msg_send![&view, state] };
+      println!("  effect {size} material {material} blending {blending} state {state} tag {}", view.tag());
     } else {
       println!("  view {size} tag {}", view.tag());
     }
@@ -108,6 +117,29 @@ fn glass(mtm: MainThreadMarker) {
   println!("boxes alive {}", alive(&left));
   drop(container);
   println!("container gone, boxes alive {}", alive(&left));
+}
+
+#[allow(deprecated)]
+fn vibrancy(mtm: MainThreadMarker) {
+  let container = Handle(NSView::initWithFrame(NSView::alloc(mtm), frame(100., 80.)));
+  let page = NSView::initWithFrame(NSView::alloc(mtm), frame(100., 80.));
+  container.0.addSubview(&page);
+  let tree = |step: &str| autoreleasepool(|_| tree(step, &container.0));
+  let apply = |material, state, radius| autoreleasepool(|_| apply_vibrancy(&container, material, state, radius)).unwrap();
+  let clear = || println!("clear {}", autoreleasepool(|_| clear_vibrancy(&container)).unwrap());
+  tree("start");
+  apply(NSVisualEffectMaterial::HudWindow, Some(NSVisualEffectState::Active), Some(12.));
+  tree("hud window");
+  clear();
+  tree("cleared");
+  clear();
+  apply(NSVisualEffectMaterial::Sidebar, None, None);
+  apply(NSVisualEffectMaterial::UltraDark, Some(NSVisualEffectState::Inactive), None);
+  tree("two");
+  clear();
+  tree("one is left");
+  clear();
+  tree("cleared");
 }
 
 // proxy accepts one connection for each kind of proxy and writes its first request down. Nothing is

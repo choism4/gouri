@@ -1,18 +1,18 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-16	windows	fn	apply_blur	395f9c20d1c3	translated	unit		internal/port/windowvibrancy/windows.go#ApplyBlurWindows	Not wired into the runtime or checked by another reviewer yet.
-39	windows	fn	clear_blur	230b64fd570c	translated	unit		internal/port/windowvibrancy/windows.go#ClearBlurWindows	Not wired into the runtime or checked by another reviewer yet.
-62	windows	fn	apply_acrylic	9cf3e970248e	translated	unit		internal/port/windowvibrancy/windows.go#ApplyAcrylicWindows	Not wired into the runtime or checked by another reviewer yet.
-87	windows	fn	clear_acrylic	0ed718811910	translated	unit		internal/port/windowvibrancy/windows.go#ClearAcrylicWindows	Not wired into the runtime or checked by another reviewer yet.
-104	windows	fn	apply_mica	7a8932ad5394	translated	unit		internal/port/windowvibrancy/windows.go#ApplyMicaWindows	Not wired into the runtime or checked by another reviewer yet.
-127	windows	fn	clear_mica	a0a7f8aae727	translated	unit		internal/port/windowvibrancy/windows.go#ClearMicaWindows	Not wired into the runtime or checked by another reviewer yet.
-144	windows	fn	apply_tabbed	d07752776a0f	translated	unit		internal/port/windowvibrancy/windows.go#ApplyTabbedWindows	Not wired into the runtime or checked by another reviewer yet.
-163	windows	fn	clear_tabbed	04328737f819	translated	unit		internal/port/windowvibrancy/windows.go#ClearTabbedWindows	Not wired into the runtime or checked by another reviewer yet.
+16	windows	fn	apply_blur	395f9c20d1c3	translated	unit		internal/port/windowvibrancy/windows.go#ApplyBlurWindows	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+39	windows	fn	clear_blur	230b64fd570c	translated	unit		internal/port/windowvibrancy/windows.go#ClearBlurWindows	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+62	windows	fn	apply_acrylic	9cf3e970248e	translated	unit		internal/port/windowvibrancy/windows.go#ApplyAcrylicWindows	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+87	windows	fn	clear_acrylic	0ed718811910	translated	unit		internal/port/windowvibrancy/windows.go#ClearAcrylicWindows	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+104	windows	fn	apply_mica	7a8932ad5394	translated	unit		internal/port/windowvibrancy/windows.go#ApplyMicaWindows	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+127	windows	fn	clear_mica	a0a7f8aae727	translated	unit		internal/port/windowvibrancy/windows.go#ClearMicaWindows	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+144	windows	fn	apply_tabbed	d07752776a0f	translated	unit		internal/port/windowvibrancy/windows.go#ApplyTabbedWindows	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+163	windows	fn	clear_tabbed	04328737f819	translated	unit		internal/port/windowvibrancy/windows.go#ClearTabbedWindows	Not checked by another reviewer yet. Tauri does not call it either.
 176	windows	fn	get_function_impl	3f811fdafc13	not-applicable	read			Replaced by WindowsVibrancySys interface.
 187	windows	macro	get_function!	3afb1d52bc64	not-applicable	read			Macro replaced by WindowsVibrancySys interface.
-219	windows	fn	SetWindowCompositionAttribute	ad83ad9e0503	not-applicable	read			Abstracted by WindowsVibrancySys.SetWindowCompositionAttribute.
-258	windows	fn	dwm_set_window_attribute	405e41aa24a9	translated	unit		internal/port/windowvibrancy/windows.go#dwmSetAttr	Not wired into the runtime or checked by another reviewer yet.
-271	windows	fn	is_win7	5b5be456b3e4	translated	unit		internal/port/windowvibrancy/windows.go#isWin7	Not wired into the runtime or checked by another reviewer yet.
-276	windows	fn	is_at_least_build	01c63e1ec4a1	translated	unit		internal/port/windowvibrancy/windows.go#isAtLeastBuild	Not wired into the runtime or checked by another reviewer yet.
-281	windows	fn	is_swca_supported	97c93def3395	translated	unit		internal/port/windowvibrancy/windows.go#isSWCASupported	Not wired into the runtime or checked by another reviewer yet.
-285	windows	fn	is_undocumented_mica_supported	5059bb105d6f	translated	unit		internal/port/windowvibrancy/windows.go#isUndocumentedMicaSupported	Not wired into the runtime or checked by another reviewer yet.
-289	windows	fn	is_backdroptype_supported	d4df147526b5	translated	unit		internal/port/windowvibrancy/windows.go#isBackdropTypeSupported	Not wired into the runtime or checked by another reviewer yet.
+219	windows	fn	SetWindowCompositionAttribute	ad83ad9e0503	not-applicable	read			The policy is built in windows.go#buildAccentPolicy, the call is in windows_native_windows.go.
+258	windows	fn	dwm_set_window_attribute	405e41aa24a9	translated	unit		internal/port/windowvibrancy/windows.go#dwmSetAttr	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+271	windows	fn	is_win7	5b5be456b3e4	translated	unit		internal/port/windowvibrancy/windows.go#isWin7	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+276	windows	fn	is_at_least_build	01c63e1ec4a1	translated	unit		internal/port/windowvibrancy/windows.go#isAtLeastBuild	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+281	windows	fn	is_swca_supported	97c93def3395	translated	unit		internal/port/windowvibrancy/windows.go#isSWCASupported	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+285	windows	fn	is_undocumented_mica_supported	5059bb105d6f	translated	unit		internal/port/windowvibrancy/windows.go#isUndocumentedMicaSupported	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.
+289	windows	fn	is_backdroptype_supported	d4df147526b5	translated	unit		internal/port/windowvibrancy/windows.go#isBackdropTypeSupported	Not checked by another reviewer yet. Called by Window.SetEffects of internal/port/tauri, which no public API uses yet.

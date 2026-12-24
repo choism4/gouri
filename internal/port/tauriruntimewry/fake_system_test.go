@@ -149,6 +149,14 @@ func (s *fakeSystem) Webview(w *tao.Window, v *wry.WebView) (any, func()) {
 	return s.webview(v), func() { s.add("release with_webview") }
 }
 func (s *fakeSystem) NewWindowWebview(v *wry.WebView) (any, error) { return s.webview(v), nil }
+func (s *fakeSystem) LendOpener(opener wry.NewWindowOpener, lending *Lending) tauriruntime.NewWindowOpener {
+	for _, object := range []*any{&opener.Environment, &opener.TargetConfiguration} {
+		if native, ok := (*object).(*countedObject); ok {
+			*object = lentObject{native, lending}
+		}
+	}
+	return opener
+}
 func (s *fakeSystem) Reparent(v *wry.WebView, w *tao.Window) error {
 	s.add("webview %s reparent to %d", v.ID(), s.window(w).id)
 	return s.reparentErr

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from wry 0.57.4, src/wkwebview/mod.rs, without what is in mod_create.go,
-// mod_appkit.go, mod_uikit.go and mod_cookie.go. PrintMargin and PrintOptions are in package wry.
+// mod_appkit.go, mod_uikit.go, mod_cookie.go and proxy.go. PrintMargin and PrintOptions are in package wry.
 
 package wkwebview
 
