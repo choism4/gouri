@@ -12,8 +12,8 @@
 //
 // Departures:
 //   - WindowID says whether it knows the window, where upstream panics.
-//   - Except on macOS, the windows are closed when a run is over. Upstream they stay until the process ends;
-//     see end.
+//   - The windows are closed at the end of a runtime, except on macOS after an exit. Upstream they stay until
+//     the process ends in every case, also after a panic and if the runtime never ran; see end.
 
 package tauriruntimewry
 
@@ -318,6 +318,10 @@ func (w *Wry) Close() {
 // the windows. But the IPC handler of each webview has a Context (create_ipc_handler), which has another one,
 // so nothing closes them. On macOS an application would see the difference, as AppKit tells it that the
 // window closes and is not key and main any more.
+//
+// The same reference keeps the windows upstream after a panic and when a runtime that never ran is dropped.
+// The port closes them then on macOS too: the process may go on without an application, and nobody else could
+// close them.
 func (w *Wry) end(exited bool) {
 	w.context.close()
 	if exited && w.context.system.OS() == OSMacOS {

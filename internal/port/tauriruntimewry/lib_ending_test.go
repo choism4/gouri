@@ -77,8 +77,8 @@ func TestExitLeavesAWindowThatIsLent(t *testing.T) {
 	release()
 }
 
-// Everything is closed if the loop does not get to an exit: a panic, which is also how a setup fails, unwinds
-// through the runtime upstream, and a runtime that never ran is dropped.
+// Everything is closed if the loop does not get to an exit: after a panic, which is also how a setup fails, and
+// when a runtime that never ran is dropped. Here the port departs from upstream on every system, see end.
 func TestOtherEndsCloseTheWindows(t *testing.T) {
 	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
