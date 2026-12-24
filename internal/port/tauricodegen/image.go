@@ -59,6 +59,10 @@ type CachedIcon struct {
 // NewCachedIcon validates the icon extension (.png or .ico, case-sensitive)
 // and caches decoded RGBA bytes, matching CachedIcon::new.
 func NewCachedIcon(outDir, iconPath string) (CachedIcon, error) {
+	return newCachedIconWithRoot(outDir, "", iconPath)
+}
+
+func newCachedIconWithRoot(outDir, writeRoot, iconPath string) (CachedIcon, error) {
 	ext, ok := rustExtension(iconPath)
 	if !ok {
 		return CachedIcon{}, &EmbeddedAssetsError{
@@ -69,9 +73,9 @@ func NewCachedIcon(outDir, iconPath string) (CachedIcon, error) {
 	}
 	switch ext {
 	case "png":
-		return NewPNGCachedIcon(outDir, iconPath)
+		return newPNGCachedIconWithRoot(outDir, writeRoot, iconPath)
 	case "ico":
-		return NewICOCachedIcon(outDir, iconPath)
+		return newICOCachedIconWithRoot(outDir, writeRoot, iconPath)
 	default:
 		return CachedIcon{}, &EmbeddedAssetsError{
 			Kind:      ErrInvalidImageExtension,
@@ -83,11 +87,15 @@ func NewCachedIcon(outDir, iconPath string) (CachedIcon, error) {
 
 // NewRawCachedIcon caches the icon file without manipulation, matching CachedIcon::new_raw.
 func NewRawCachedIcon(outDir, iconPath string) (CachedIcon, error) {
+	return newRawCachedIconWithRoot(outDir, "", iconPath)
+}
+
+func newRawCachedIconWithRoot(outDir, writeRoot, iconPath string) (CachedIcon, error) {
 	buf, err := openIcon(iconPath)
 	if err != nil {
 		return CachedIcon{}, err
 	}
-	cache, err := NewCached(outDir, buf)
+	cache, err := newCachedWithRoot(outDir, writeRoot, buf)
 	if err != nil {
 		return CachedIcon{}, err
 	}
@@ -101,6 +109,10 @@ func NewRawCachedIcon(outDir, iconPath string) (CachedIcon, error) {
 // NewICOCachedIcon parses an ICO file, picks the largest (and deepest for ties)
 // entry, decodes it to RGBA bytes, and caches them, matching CachedIcon::new_ico.
 func NewICOCachedIcon(outDir, iconPath string) (CachedIcon, error) {
+	return newICOCachedIconWithRoot(outDir, "", iconPath)
+}
+
+func newICOCachedIconWithRoot(outDir, writeRoot, iconPath string) (CachedIcon, error) {
 	buf, err := openIcon(iconPath)
 	if err != nil {
 		return CachedIcon{}, err
@@ -131,7 +143,7 @@ func NewICOCachedIcon(outDir, iconPath string) (CachedIcon, error) {
 			Err:     err,
 		}
 	}
-	cache, err := NewCached(outDir, rgba)
+	cache, err := newCachedWithRoot(outDir, writeRoot, rgba)
 	if err != nil {
 		return CachedIcon{}, err
 	}
@@ -147,6 +159,10 @@ func NewICOCachedIcon(outDir, iconPath string) (CachedIcon, error) {
 // NewPNGCachedIcon decodes a PNG icon as native RGBA bytes, rejecting any
 // non-RGBA PNG, matching CachedIcon::new_png.
 func NewPNGCachedIcon(outDir, iconPath string) (CachedIcon, error) {
+	return newPNGCachedIconWithRoot(outDir, "", iconPath)
+}
+
+func newPNGCachedIconWithRoot(outDir, writeRoot, iconPath string) (CachedIcon, error) {
 	buf, err := openIcon(iconPath)
 	if err != nil {
 		return CachedIcon{}, err
@@ -155,7 +171,7 @@ func NewPNGCachedIcon(outDir, iconPath string) (CachedIcon, error) {
 	if err != nil {
 		return CachedIcon{}, err
 	}
-	cache, err := NewCached(outDir, rgba)
+	cache, err := newCachedWithRoot(outDir, writeRoot, rgba)
 	if err != nil {
 		return CachedIcon{}, err
 	}

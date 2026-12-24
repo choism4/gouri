@@ -9,5 +9,5 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 116	windows	method	WinIcon::set_for_window	cd180cd15b42	translated	unit		internal/port/tao/platform_impl/windows/window_lifetime.go#Window.install	WM_SETICON keeps both handles until synchronous callbacks finish.
 127	windows	method	WinIcon::from_handle	562701dc8d6a	translated	unit		internal/port/tao/platform_impl/windows/icon.go#IconBackend.fromHandle	Headless tests replace the native calls.
 134	windows	impl	<WinIcon as fmt::Debug>	831f451eb4b9	not-applicable	read			Rust formatting trait. String is mapped below.
-135	windows	method	<WinIcon as fmt::Debug>::fmt	fdfd129274f9	translated	read		internal/port/tao/platform_impl/windows/icon.go#WinIcon.String	Headless tests replace the native calls.
+135	windows	method	<WinIcon as fmt::Debug>::fmt	fdfd129274f9	translated	unit		internal/port/tao/platform_impl/windows/icon.go#WinIcon.String	Headless tests replace the native calls.
 140	windows	fn	unset_for_window	5ffae4b56568	translated	unit		internal/port/tao/platform_impl/windows/window_lifetime.go#Window.install	The same installation path sends a null handle.

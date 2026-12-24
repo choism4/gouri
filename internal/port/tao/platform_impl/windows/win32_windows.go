@@ -25,6 +25,7 @@ var (
 	procClientToScreen           = user32DLL.NewProc("ClientToScreen")
 	procClipCursor               = user32DLL.NewProc("ClipCursor")
 	procEnableMenuItem           = user32DLL.NewProc("EnableMenuItem")
+	procEnableWindow             = user32DLL.NewProc("EnableWindow")
 	procGetActiveWindow          = user32DLL.NewProc("GetActiveWindow")
 	procGetClientRect            = user32DLL.NewProc("GetClientRect")
 	procGetClipCursor            = user32DLL.NewProc("GetClipCursor")
@@ -127,6 +128,11 @@ func (user32) ClipCursor(rect *RECT) bool {
 
 func (user32) EnableMenuItem(menu uintptr, item, flags uint32) {
 	_, _, _ = procEnableMenuItem.Call(menu, uintptr(item), uintptr(flags))
+}
+
+func (user32) EnableWindow(hwnd HWND, enabled bool) bool {
+	r, _, _ := procEnableWindow.Call(hwnd, boolArg(enabled))
+	return isTrue(r)
 }
 
 func (user32) GetActiveWindow() HWND {

@@ -993,6 +993,16 @@ func (w *Window) SetContentProtection(enabled bool) {
 	sys.SetWindowDisplayAffinity(w.hwnd, affinity)
 }
 
+// SetEnable is WindowExtWindows::set_enable: enables or disables mouse and
+// keyboard input to the window.
+func (w *Window) SetEnable(enabled bool) {
+	if !w.begin() {
+		return
+	}
+	defer w.end()
+	sys.EnableWindow(w.hwnd, enabled)
+}
+
 // SetSkipTaskbar stores skip_taskbar and calls Hooks.SetSkipTaskbar when set.
 func (w *Window) SetSkipTaskbar(skip bool) error {
 	if !w.begin() {

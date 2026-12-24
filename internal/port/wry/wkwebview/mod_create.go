@@ -4,7 +4,7 @@
 //
 // Translated from wry 0.57.4, src/wkwebview/mod.rs: InnerWebView::new, new_as_child and
 // new_ns_view, with the reference count of the content controllers. The parts behind
-// cfg(target_os = "macos") are in mod_appkit.go.
+// cfg(target_os = "macos") are in mod_appkit.go, those for iOS in mod_uikit.go.
 
 package wkwebview
 
@@ -119,8 +119,8 @@ func nsViewOf(window wry.HasWindowHandle) (ID, error) {
 	if err != nil {
 		return 0, wry.WindowHandleError{Err: err}
 	}
-	if handle, ok := handle.(AppKitWindowHandle); ok && handle.NSView != 0 {
-		return handle.NSView, nil
+	if view := half.viewOf(handle); view != 0 {
+		return view, nil
 	}
 	return 0, wry.UnsupportedWindowHandleError{}
 }
@@ -249,6 +249,8 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 		isChild:          c.isChild,
 		dragDropHandler:  attributes.DragDropHandler,
 		acceptFirstMouse: attributes.AcceptFirstMouse,
+
+		inputAccessoryViewBuilder: platform.InputAccessoryViewBuilder,
 	}
 	if ivars.dragDropHandler == nil {
 		ivars.dragDropHandler = func(wry.DragDropEvent) bool { return false }
@@ -284,10 +286,7 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 	if attributes.JavaScriptDisabled {
 		sys.ConfigurationDisallowContentJavaScript(config)
 	}
-	// allowsInlineMediaPlayback, which is iOS only and left for slice I4, belongs here.
-	if h, ok := half.(interface{ afterJavaScript(*creation) }); ok {
-		h.afterJavaScript(c)
-	}
+	half.afterJavaScript(c)
 	if attributes.Autoplay {
 		const WKAudiovisualMediaTypeNone = 0
 		sys.ConfigurationSetMediaTypesRequiringUserActionForPlayback(config, WKAudiovisualMediaTypeNone)
@@ -351,7 +350,7 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 
 	// Message handler
 	if !sharesController && attributes.IPCHandler != nil {
-		if w.ipcHandlerDelegate = newWryWebViewDelegate(w.manager, attributes.IPCHandler); w.ipcHandlerDelegate == 0 {
+		if w.ipcHandlerDelegate = newWryWebViewDelegate(w.manager, webview, attributes.IPCHandler); w.ipcHandlerDelegate == 0 {
 			return nil, fmt.Errorf("%w: WryWebViewDelegate", ErrNativeObject)
 		}
 	}

@@ -1,0 +1,15 @@
+Gdk-CRITICAL: _gdk_frame_clock_freeze: assertion 'GDK_IS_FRAME_CLOCK (clock)' failed
+Gdk-CRITICAL: _gdk_frame_clock_thaw: assertion 'GDK_IS_FRAME_CLOCK (clock)' failed
+# child
+bounds: made LogicalPosition { x: 10.0, y: 20.0 } LogicalSize { width: 200.0, height: 200.0 }
+bounds: set LogicalPosition { x: 30.0, y: 40.0 } LogicalSize { width: 150.0, height: 90.0 }
+bounds: shown again LogicalPosition { x: 30.0, y: 40.0 } LogicalSize { width: 150.0, height: 90.0 }
+eval: [200,200]
+eval: "one"
+load: main started app://localhost/one
+load: main finished app://localhost/one
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+title: main "one"
+# closed
+error: the window handle kind is not supported
+window: true
