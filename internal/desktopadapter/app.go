@@ -12,6 +12,7 @@ import (
 	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
+	tauriipc "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
@@ -222,6 +223,7 @@ func (a *App) build() error {
 		Dev: a.opts.Settings.DevMode,
 		DefaultMenu: tauri.DefaultMenu,
 		AllowDrop:   func(string, bool, bool) {},
+		Authority:   &tauriipc.RuntimeAuthority{},
 		MainThread: func() bool {
 			id, _ := a.opts.Thread()
 			return id == a.owner
