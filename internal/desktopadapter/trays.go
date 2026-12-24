@@ -206,7 +206,7 @@ func (t *Trays) SetMenu(handle uintptr, p *menu.Menu) error {
 			err = n.port.SetMenu(next.port)
 		} else {
 			err = n.port.SetMenu(nil)
-			if err == nil && n.menu != nil && t.menus.app.opts.Settings.GOOS == "linux" {
+			if err == nil && n.menu != nil && t.menus.app.effectiveGOOS() == "linux" {
 				// The indicator keeps the menu that it has.
 				err = t.menus.fill(n.menu, n.menu.port, &n.menu.nodes, nil)
 			}
