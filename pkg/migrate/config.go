@@ -133,6 +133,7 @@ type tauriWindowRaw struct {
 	DisableIPC           *bool          `json:"disableIpc"`
 	URL                  string         `json:"url"`
 	DragDropEnabled      *bool          `json:"dragDropEnabled"`
+	UseHTTPSScheme       *bool          `json:"useHttpsScheme"`
 	BackgroundColor      string         `json:"backgroundColor"`
 	Fullscreen           *bool          `json:"fullscreen"`
 	AcceptFirstMouse     *bool          `json:"acceptFirstMouse"`
@@ -478,6 +479,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			DisableIPC:           w.DisableIPC != nil && *w.DisableIPC,
 			URL:                  strings.TrimSpace(w.URL),
 			DragDropEnabled:      w.DragDropEnabled,
+			UseHTTPSScheme:       w.UseHTTPSScheme != nil && *w.UseHTTPSScheme,
 			BackgroundColor:      strings.TrimSpace(w.BackgroundColor),
 			Fullscreen:           w.Fullscreen != nil && *w.Fullscreen,
 			AcceptFirstMouse:     w.AcceptFirstMouse != nil && *w.AcceptFirstMouse,
@@ -499,7 +501,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		assetProtocol = raw.Tauri.Security.AssetProtocol
 	}
 
-	csp, cspWarnings := normalizeCSP(rawCSP)
+	// Migrated Tauri apps opt into Tauri's origin so stored page data,
+	// CSP, CORS, and relative links keep their Tauri origin semantics.
+	useTauriOrigin := true
+	csp, cspWarnings := normalizeCSP(rawCSP, useTauriOrigin)
 	warnings = append(warnings, cspWarnings...)
 	// app.withGlobalTauri (build.withGlobalTauri in v1) carries over: Gouri
 	// injects window.__TAURI__ the same way.
@@ -657,6 +662,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Windows:         windows,
 			WithGlobalTauri: withGlobalTauri,
 			MacOSPrivateApi: macOSPrivateApi,
+			UseTauriOrigin:  useTauriOrigin,
 			Security: core.SecurityConfig{
 				CSP:           csp,
 				AssetProtocol: assetProtocol,
@@ -696,6 +702,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	if err != nil {
 		return core.Config{}, nil, warnings, fmt.Errorf("marshal gouri.conf.json: %w", err)
 	}
+	if validated.App.UseTauriOrigin && hasGouriOriginReference(confBytes) {
+		warnings = append(warnings, "migrated configuration or CSP references gouri:// or gouri.localhost while app.useTauriOrigin is true; update those references to Tauri origins or set app.useTauriOrigin to false")
+	}
 	return validated, confBytes, warnings, nil
 }
 
@@ -725,6 +734,7 @@ type windowConfigOut struct {
 	DisableIPC           *bool          `json:"disableIpc,omitempty"`
 	URL                  string         `json:"url,omitempty"`
 	DragDropEnabled      *bool          `json:"dragDropEnabled,omitempty"`
+	UseHTTPSScheme       bool           `json:"useHttpsScheme,omitempty"`
 	BackgroundColor      string         `json:"backgroundColor,omitempty"`
 	Fullscreen           *bool          `json:"fullscreen,omitempty"`
 	AcceptFirstMouse     *bool          `json:"acceptFirstMouse,omitempty"`
@@ -742,6 +752,7 @@ type configJSONOut struct {
 		Security        core.SecurityConfig `json:"security"`
 		WithGlobalTauri bool                `json:"withGlobalTauri,omitempty"`
 		MacOSPrivateApi bool                `json:"macOSPrivateApi,omitempty"`
+		UseTauriOrigin  bool                `json:"useTauriOrigin,omitempty"`
 	} `json:"app"`
 	Bundle  *core.BundleConfig  `json:"bundle,omitempty"`
 	Plugins *core.PluginsConfig `json:"plugins,omitempty"`
@@ -757,6 +768,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.Security = cfg.App.Security
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
+	out.App.UseTauriOrigin = cfg.App.UseTauriOrigin
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
 		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
@@ -788,6 +800,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 			UserAgent:            w.UserAgent,
 			URL:                  w.URL,
 			DragDropEnabled:      w.DragDropEnabled,
+			UseHTTPSScheme:       w.UseHTTPSScheme,
 			BackgroundColor:      w.BackgroundColor,
 			BackgroundThrottling: w.BackgroundThrottling,
 		}
@@ -844,7 +857,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	return append(confBytes, '\n'), nil
 }
 
-func normalizeCSP(raw json.RawMessage) (string, []string) {
+func normalizeCSP(raw json.RawMessage, useTauriOrigin bool) (string, []string) {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "null" {
 		return "", nil
@@ -883,8 +896,16 @@ func normalizeCSP(raw json.RawMessage) (string, []string) {
 	if csp == "" {
 		return "", warnings
 	}
+	if useTauriOrigin {
+		return csp, warnings
+	}
 
 	return ensureGouriSchemeInCSP(csp), warnings
+}
+
+func hasGouriOriginReference(confJSON []byte) bool {
+	lower := strings.ToLower(string(confJSON))
+	return strings.Contains(lower, "gouri://") || strings.Contains(lower, "gouri.localhost")
 }
 
 func formatCSPDirectiveValue(v any) string {

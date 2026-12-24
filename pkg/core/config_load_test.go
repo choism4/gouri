@@ -28,6 +28,63 @@ func TestParseConfigAcceptsWithGlobalTauri(t *testing.T) {
 	}
 }
 
+func TestParseConfigUseTauriOriginAndHTTPSScheme(t *testing.T) {
+	// Defaults remain false and omitted in JSON.
+	defCfg, err := ParseConfig(cfgJSON(``))
+	if err != nil {
+		t.Fatalf("default config failed: %v", err)
+	}
+	if defCfg.App.UseTauriOrigin {
+		t.Fatal("app.useTauriOrigin must default to false")
+	}
+	if defCfg.App.Windows[0].UseHTTPSScheme {
+		t.Fatal("window.useHttpsScheme must default to false")
+	}
+	if err := defCfg.ValidateLegacyOriginConfig(); err != nil {
+		t.Fatalf("default config must pass legacy origin validation: %v", err)
+	}
+	defJSON, err := json.Marshal(defCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(defJSON), "useTauriOrigin") || strings.Contains(string(defJSON), "useHttpsScheme") {
+		t.Fatalf("false origin flags should be omitted from JSON: %s", defJSON)
+	}
+
+	// Explicit true values decode and round-trip.
+	cfg, err := ParseConfig(cfgJSON(`"app":{"useTauriOrigin":true,"windows":[{"label":"main","useHttpsScheme":true}]}`))
+	if err != nil {
+		t.Fatalf("expected useTauriOrigin and useHttpsScheme to be accepted: %v", err)
+	}
+	if !cfg.App.UseTauriOrigin {
+		t.Fatal("app.useTauriOrigin did not decode")
+	}
+	if !cfg.App.Windows[0].UseHTTPSScheme {
+		t.Fatal("window.useHttpsScheme did not decode")
+	}
+	encoded, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reparsed, err := ParseConfig(encoded)
+	if err != nil {
+		t.Fatalf("round-tripped config failed: %v", err)
+	}
+	if !reparsed.App.UseTauriOrigin || !reparsed.App.Windows[0].UseHTTPSScheme {
+		t.Fatalf("round-trip lost origin flags: app=%v win=%v", reparsed.App.UseTauriOrigin, reparsed.App.Windows[0].UseHTTPSScheme)
+	}
+
+	// Legacy validation rejects both independently.
+	if err := cfg.ValidateLegacyOriginConfig(); err == nil || !strings.Contains(err.Error(), "useTauriOrigin") {
+		t.Fatalf("expected clear useTauriOrigin legacy error, got %v", err)
+	}
+	winOnly := defCfg
+	winOnly.App.Windows = []WindowOptions{{Label: "prefs", UseHTTPSScheme: true}}
+	if err := winOnly.ValidateLegacyOriginConfig(); err == nil || !strings.Contains(err.Error(), "useHttpsScheme") || !strings.Contains(err.Error(), "prefs") {
+		t.Fatalf("expected clear useHttpsScheme legacy error naming window, got %v", err)
+	}
+}
+
 func TestParseConfigRejectsUnknownKeysWithPath(t *testing.T) {
 	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","tabbingIdentifier":"g"}],"enableGTKAppId":true},"bundle":{"fileAssociations":[{"ext":["x"]}]}`))
 	if err == nil {
