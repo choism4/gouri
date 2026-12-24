@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"container/list"
 	"context"
+	"log/slog"
 	stdhttp "net/http"
 	"net/url"
 	"slices"
@@ -334,6 +335,9 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			direct, stored = endpoint(uri)
 		}
 		if !direct && !stored {
+			if strings.Contains(uri, "__ipc__") || strings.Contains(uri, "__ipc_res__") {
+				slog.Warn("trial_ipc_unmatched", "uri", uri, "method", method, "goos", b.effectiveGOOS(), "https", https, "useTauriOrigin", b.useTauriOrigin)
+			}
 			if next == nil {
 				reply(failure(404))
 			} else {
@@ -351,11 +355,12 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			}
 			return ipcFailure(status)
 		}
-		if method == "OPTIONS" {
+			if method == "OPTIONS" {
 			reqOrigin := ""
 			if headers, ok := publicHeaders(r.Headers); ok {
 				reqOrigin = ipc.RequestHeader(headers, "Origin")
 			}
+			slog.Warn("trial_ipc_options", "uri", uri, "reqOrigin", reqOrigin, "allowOrigin", allowOrigin)
 			status, h, data := ipc.FormatDirectIPCOptions(reqOrigin)
 			h = withAllowOrigin(h, b.useTauriOrigin, allowOrigin)
 			h["Access-Control-Allow-Headers"] = "Tauri-Invoke-Key, X-Gouri-Response-Method, X-Gouri-Args, X-Gouri-Document, " + h["Access-Control-Allow-Headers"]
@@ -376,11 +381,13 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			return
 		}
 		if !hasView || v.Label() != label {
+			slog.Warn("trial_ipc_refused", "stage", "no_view", "uri", uri, "label", label, "hasView", hasView)
 			reply(fail(403))
 			return
 		}
 		p.SchemeSender(v, r, func(sender port.CommittedSender) {
 			if sender.Label == "" { // nothing has run, so the key script sends it once more
+				slog.Warn("trial_ipc_refused", "stage", "empty_sender", "uri", uri, "label", label, "origin", origin, "docHeader", ipc.RequestHeader(headers, "gouri-document"))
 				reply(fail(int(port.DocumentRefused.Uint16())))
 				return
 			}
@@ -427,6 +434,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				}
 				parsed, ok, err = ipc.ParseDirectIPCRequest(parseURI, headers, r.Body)
 				if err != nil {
+					slog.Warn("trial_ipc_refused", "stage", "parse_request", "uri", uri, "origin", origin, "err", err.Error())
 					status, h, data := ipc.FormatDirectIPCError(method, origin, err.Error())
 					reply(schemeResponse(status, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data))
 					return
@@ -438,6 +446,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				cmd = parsed.Cmd
 			}
 			if checkedOrigin, refuseStatus, refuseMsg := checkDirectOrigin(b.useTauriOrigin, uri, headers, r.Body, !stored); refuseStatus != 0 {
+				slog.Warn("trial_ipc_refused", "stage", "check_origin", "uri", uri, "origin", origin, "referer", ipc.RequestHeader(headers, "Referer"), "status", refuseStatus, "msg", refuseMsg, "sender", sender.Label, "senderURL", sender.URL)
 				_, h, data := ipc.FormatDirectIPCError(method, origin, refuseMsg)
 				res := schemeResponse(refuseStatus, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data)
 				res.Status, _ = http.StatusCodeFromUint16(uint16(refuseStatus))
@@ -449,6 +458,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			authorized, denial := p.AuthorizeScheme(v, cmd, r, sender)
 			req, _, ok := authorized.For(v)
 			if !ok {
+				slog.Warn("trial_ipc_refused", "stage", "authorize_scheme", "uri", uri, "cmd", cmd, "origin", origin, "denial", denial, "sender", sender.Label, "senderURL", sender.URL)
 				if !stored && denial != "" {
 					status, h, data := ipc.FormatDirectIPCError(method, origin, denial)
 					reply(schemeResponse(status, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data))
@@ -475,7 +485,11 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			}
 			b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
 				defer cancel()
+				if !entry.OK {
+					slog.Warn("trial_ipc_dispatch_err", "cmd", cmd, "origin", origin, "err", string(entry.Data))
+				}
 				if inflightCall != nil && !b.inflight.Complete(inflightCall, entry) {
+					slog.Warn("trial_ipc_refused", "stage", "inflight_complete", "cmd", cmd, "origin", origin)
 					reply(fail(403))
 					return
 				}
@@ -483,6 +497,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 				reply(schemeResponse(status, withAllowOrigin(h, b.useTauriOrigin, allowOrigin), data))
 			}, func() {
 				defer cancel()
+				slog.Warn("trial_ipc_refused", "stage", "dispatch_stale", "cmd", cmd, "origin", origin)
 				if inflightCall != nil {
 					b.inflight.Complete(inflightCall, entryError("the page that sent the request is gone, or it moved before the command ran"))
 				}

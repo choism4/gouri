@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -216,6 +217,7 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 
 func (d *documentPolicy) authorizeWithDoc(window, view, document, command string, appDoc bool) (context.Context, string, error) {
 	deny := func(err error) (context.Context, string, error) {
+		slog.Warn("trial_auth_denied", "window", window, "view", view, "document", document, "command", command, "err", err.Error())
 		return nil, "", fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
 	}
 	origin := ipc.OriginFromURL(document)

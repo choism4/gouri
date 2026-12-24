@@ -265,8 +265,18 @@ func record(o options, in *hands, s scenario, name string, n int) (t *oracle.Tra
 	r.step(oracle.EndStep, nil)
 	if t.Stopped != "" {
 		fmt.Printf("  %s/%s run %d stopped: %s\n", s.name, name, n, t.Stopped)
+		r.app.mu.Lock()
+		nMsgs := len(r.app.messages)
+		var interesting []string
+		for _, m := range r.app.messages {
+			if m.Event == "dom:error" || m.Event == "dom:unhandledrejection" || m.Event == "subscribe-failed" || nMsgs <= 10 {
+				interesting = append(interesting, fmt.Sprintf("%s/%s: %s", m.Kind, m.Event, string(m.Data)))
+			}
+		}
+		r.app.mu.Unlock()
+		fmt.Printf("  messages=%d interesting=%v\n", nMsgs, interesting)
 		if text := strings.TrimSpace(r.app.stderr.String()); text != "" {
-			fmt.Printf("  stderr: %s\n", text[max(0, len(text)-1500):])
+			fmt.Printf("  stderr: %s\n", text[max(0, len(text)-3000):])
 		}
 	}
 	return t, nil
