@@ -21,8 +21,6 @@ var absent = map[string]string{
 	"App.Bind":                      "step 8",
 	"App.BindStruct":                "step 8",
 
-	"App.Emit":                            "step 9",
-	"App.EmitTo":                          "step 9",
 	"App.SetCloseRequestedListener":       "step 9",
 	"App.SetWindowLifecycleHooks":         "step 9",
 	"App.SetOnDownload":                   "step 9",
@@ -114,7 +112,7 @@ func TestSurface(t *testing.T) {
 					t.Errorf("%s: %s: there is no %s", goos, name, target)
 				}
 			case ok:
-				got := shapeOf(m.Type)
+				got := methodShape(m.Type)
 				if recv == "Window" { // the questions, where the facade drops the error
 					got = strings.TrimSuffix(got, " error)")
 					shape = strings.TrimSuffix(strings.TrimSuffix(shape, " error)"), ")")
@@ -177,7 +175,7 @@ func publicMethods(t *testing.T, dir string) map[string]string {
 	return methods
 }
 
-// fields and shapeOf write a signature with the kinds of its types alone: the adapter has its own
+// fields and methodShape write a signature with the kinds of its types alone: the adapter has its own
 // window type and plain numbers for named ones.
 func fields(l *ast.FieldList) string {
 	var kinds []string
@@ -208,7 +206,7 @@ func kindOf(e ast.Expr) string {
 	return "named"
 }
 
-func shapeOf(f reflect.Type) string {
+func methodShape(f reflect.Type) string {
 	var in, out []string
 	for i := 1; i < f.NumIn(); i++ { // without the receiver
 		in = append(in, kind(f.In(i)))
@@ -229,6 +227,8 @@ func kind(t reflect.Type) string {
 		return "func"
 	case t == reflect.TypeFor[uint8]():
 		return "byte"
+	case t == reflect.TypeFor[any]():
+		return "named"
 	case t.PkgPath() == "" && t.Kind() != reflect.Struct:
 		return t.String()
 	}

@@ -43,6 +43,7 @@ var lateSettings = []struct {
 	{"app.withGlobalTauri", lateTaken, nil},
 	{"app.macOSPrivateApi", lateTaken, nil},
 	{"app.security", lateRefused, func(a Application) any { return a.Config.App.Security }},
+	{"app.useTauriOrigin", lateRefused, func(a Application) any { return a.UseTauriOrigin }},
 	{"bundle", lateUnread, nil},
 	{"plugins", lateRefused, func(a Application) any { return a.Config.Plugins }},
 	{"assets", lateTaken, nil}, // see lateAssets

@@ -449,3 +449,14 @@ func (a *App) reportDestroyed(label string) {
 	defer a.guard("on_window_destroyed_panic", func() {})
 	a.opts.OnWindowDestroyed(label)
 }
+
+// byLabel returns the port window with this label now. Used by menu and window plugins.
+func (a *App) byLabel(label string) (*tauri.Window, error) {
+	a.adoptAll()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if w := a.window(label); w != nil && !w.closed && w.window != nil {
+		return w.window, nil
+	}
+	return nil, fmt.Errorf("window %q not found", label)
+}

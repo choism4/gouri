@@ -6,10 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 )
 
 func TestLegacyOriginRejected(t *testing.T) {
+	guitest.Require(t)
 	a := &App{}
 	cfgTauri := core.Config{
 		ProductName: "App",

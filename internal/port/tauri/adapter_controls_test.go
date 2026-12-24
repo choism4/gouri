@@ -369,6 +369,8 @@ type controlsApp struct {
 	portApp
 }
 
+func (a controlsApp) Emit(name string, payload any) error { return a.portApp.Emit(name, payload) }
+
 // portApp puts the methods of the port one level below those of contractApp.
 type portApp struct{ *desktopadapter.App }
 type childApp struct {
