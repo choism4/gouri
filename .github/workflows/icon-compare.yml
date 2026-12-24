@@ -42,6 +42,8 @@ jobs:
         run: cargo install tauri-cli --version 2.12.6 --locked
       - name: Build gouri (gouri_port)
         run: go build -tags gouri_port -o "$RUNNER_TEMP/gouri" ./cmd/gouri
+      - name: Compare Go sinf against Linux glibc sinf on all resize arguments (edges 16..1024)
+        run: CGO_ENABLED=1 go test -v -tags sinf_glibc_check -run '^TestSinfMatchesGlibcOnAllResizeArgs$' ./internal/port/tauricli/icon
       - name: Generate fixtures and compare outputs
         run: |
           set -euo pipefail

@@ -22,12 +22,36 @@ func noFMA(x float32) float32 {
 	return x
 }
 
-// sinf matches the single-precision sinf(3) polynomial (Cephes / libm) used by
-// Rust's f32::sin in image 0.25.10::imageops::sample::sinc, which differs by
-// 1 ULP from float32(math.Sin(float64(x))) on inputs such as -0.29389316 and
-// flips half-way Lanczos3 pixels during rounding. Called only with |x| < 3*pi.
+// noFMA64 forces an IEEE-754 float64 rounding boundary so the Go compiler
+// cannot fuse multiply-add across separate operations on arm64 vs amd64.
+//
+//go:noinline
+func noFMA64(x float64) float64 {
+	return x
+}
+
+// sinf targets the Linux (glibc) single-precision sinf(3) result on every OS
+// so the same source image produces identical icons everywhere. Upstream Rust's
+// f32::sin delegates to each platform's own C library sinf, so on macOS and
+// Windows the last bit can differ from upstream (documented as a departure in
+// port/ARCHITECTURE.md; against macOS libSystem sinf on [0, 3*pi), 16,882
+// values differ by 1 ULP, max 1.86e-9).
+//
+// The polynomial coefficients and pi/4 quadrant reduction are adapted from
+// Stephen L. Moshier's Cephes single-precision sinf; see LICENSE-CEPHES in
+// this directory. Special values: +0 -> +0, -0 -> -0, NaN/Inf -> NaN, and
+// |x| > 1e6 delegates to float32(math.Sin(float64(x))) to avoid int64 overflow.
 func sinf(x float32) float32 {
+	if x == 0 {
+		return x // preserve sign of -0 and +0
+	}
 	xf := float64(x)
+	if math.IsNaN(xf) || math.IsInf(xf, 0) {
+		return float32(math.NaN())
+	}
+	if math.Abs(xf) > 1e6 {
+		return float32(math.Sin(xf))
+	}
 	sign := 1.0
 	if xf < 0 {
 		sign = -1.0
@@ -45,13 +69,17 @@ func sinf(x float32) float32 {
 		j -= 4
 	}
 	const pio4 = 0.785398163397448309615660845819875721
-	z := xf - y*pio4
-	z2 := z * z
+	z := noFMA64(xf - noFMA64(y*pio4))
+	z2 := noFMA64(z * z)
 	var r float64
 	if j == 1 || j == 2 {
-		r = ((2.443315711809948e-5*z2-1.388731625493765e-3)*z2+4.166664568298827e-2)*z2*z2 - 0.5*z2 + 1.0
+		p := noFMA64(noFMA64(2.443315711809948e-5*z2) - 1.388731625493765e-3)
+		p = noFMA64(noFMA64(p*z2) + 4.166664568298827e-2)
+		r = noFMA64(noFMA64(noFMA64(noFMA64(p*z2)*z2)-noFMA64(0.5*z2)) + 1.0)
 	} else {
-		r = ((-1.9515295891e-4*z2+8.3321608736e-3)*z2-1.6666654611e-1)*z2*z + z
+		p := noFMA64(noFMA64(-1.9515295891e-4*z2) + 8.3321608736e-3)
+		p = noFMA64(noFMA64(p*z2) - 1.6666654611e-1)
+		r = noFMA64(noFMA64(noFMA64(p*z2)*z) + z)
 	}
 	return float32(sign * r)
 }

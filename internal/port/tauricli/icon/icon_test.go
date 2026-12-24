@@ -582,20 +582,31 @@ func TestStrictPackBitsRejectsTrailingBytes(t *testing.T) {
 
 func TestSinfMatchesLibmOnLanczosInputs(t *testing.T) {
 	// Pinned inputs where Cephes/libm sinf differs by 1 ULP from float32(math.Sin(float64(x)))
-	// and flips half-way Lanczos3 rounding (square/Square310x310Logo.png (77, 246)).
+	// and flips half-way Lanczos3 rounding (square/Square310x310Logo.png (77, 246)),
+	// plus signed zero and huge finite arguments.
 	cases := []struct {
 		inBits   uint32
 		wantBits uint32
 	}{
 		{0xbe96792a, 0xbe945106}, // -0.29389316 -> -0.28968066 (math.Sin gives 0xbe945105)
 		{0x3db089a0, 0x3db051ae}, // +0.08620000 -> +0.08609329 (math.Sin gives 0x3db051ad)
-		{0x00000000, 0x00000000},
+		{0x00000000, 0x00000000}, // +0 -> +0
+		{0x80000000, 0x80000000}, // -0 -> -0
+		{0x4116cbe4, 0xb2ccde2e}, // 3*pi32
+		{math.Float32bits(1e20), math.Float32bits(float32(math.Sin(float64(float32(1e20)))))},
+		{math.Float32bits(math.MaxFloat32), math.Float32bits(float32(math.Sin(float64(float32(math.MaxFloat32)))))},
+		{math.Float32bits(-math.MaxFloat32), math.Float32bits(float32(math.Sin(float64(float32(-math.MaxFloat32)))))},
 	}
 	for _, tc := range cases {
 		in := math.Float32frombits(tc.inBits)
 		got := math.Float32bits(sinf(in))
 		if got != tc.wantBits {
 			t.Errorf("sinf(%g [0x%08x]) = 0x%08x, want 0x%08x", in, tc.inBits, got, tc.wantBits)
+		}
+	}
+	for _, special := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		if !math.IsNaN(float64(sinf(special))) {
+			t.Errorf("sinf(%g) = %g, want NaN", special, sinf(special))
 		}
 	}
 	if got := sinc(0); got != 1 {

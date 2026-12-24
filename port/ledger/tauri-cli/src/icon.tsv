@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 132	macos,windows,linux	method	Source::resize_exact	3d4b6479c76c	translated	unit		internal/port/tauricli/icon/icon.go#RasterSource.resizeExact	SVGSource returns ErrSVGUnsupported (needs a port of resvg/usvg); not reviewed by a second checker yet
-145	macos,windows,linux	fn	resize_image	e6e6197a6dd5	translated	unit		internal/port/tauricli/icon/resize.go#resizeImage	Not reviewed by a second checker yet
+145	macos,windows,linux	fn	resize_image	e6e6197a6dd5	translated	unit		internal/port/tauricli/icon/resize.go#resizeImage	Targets Linux (glibc) sinf(3) on all OSes (Cephes polynomial, LICENSE-CEPHES); macOS/Windows can differ by 1 ULP from upstream platform sinf (departure in port/ARCHITECTURE.md); not reviewed by a second checker yet
 170	macos,windows,linux	fn	read_source	798a9a31d7f9	translated	unit		internal/port/tauricli/icon/icon.go#readSource	SVG branch returns ErrSVGUnsupported (needs a port of resvg/usvg); not reviewed by a second checker yet
 212	macos,windows,linux	fn	parse_bg_color	c8c747e66f0f	translated	unit		internal/port/tauricli/icon/color.go#parseBGColor	Not reviewed by a second checker yet
 237	macos,windows,linux	fn	rasterize_svg	35033fae19cd	missing	read			needs a port of resvg/usvg
