@@ -306,6 +306,15 @@ func (a *App) build() error {
 			a.end(err)
 		}
 	}()
+	if context.Authority == nil {
+		if context.Authority, err = BuildRuntimeAuthority(a.opts.Policy, a.effectiveGOOS()); err != nil {
+			err = fmt.Errorf("runtime: build runtime authority: %w", err)
+			return err
+		}
+	}
+	if context.DefaultIcon == nil {
+		context.DefaultIcon = loadDefaultWindowIcon(a.effectiveGOOS())
+	}
 	native, err := a.connect(context, converted)
 	if err != nil {
 		err = fmt.Errorf("runtime: build the application: %w", err)
