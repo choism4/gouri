@@ -19,6 +19,19 @@ on:
   schedule:
     - cron: '17 3 * * 1' # runner images change without a commit here
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Regex of scenarios to run (empty = all shards)'
+        type: string
+        default: ''
+      runs:
+        description: 'Runs per scenario'
+        type: string
+        default: '3'
+      gouri_goflags:
+        description: 'GOFLAGS for the Gouri app build (e.g. -tags=gouri_port)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -32,11 +45,21 @@ jobs:
   macos:
     name: macOS
     uses: ./.github/workflows/parity-system.yml
-    with: { os: macos-15-intel, goos: darwin }
+    with:
+      os: macos-15-intel
+      goos: darwin
+      only: ${{ inputs.only || '' }}
+      runs: ${{ inputs.runs || '3' }}
+      gouri_goflags: ${{ inputs.gouri_goflags || '' }}
   windows:
     name: Windows
     uses: ./.github/workflows/parity-system.yml
-    with: { os: windows-latest, goos: windows }
+    with:
+      os: windows-latest
+      goos: windows
+      only: ${{ inputs.only || '' }}
+      runs: ${{ inputs.runs || '3' }}
+      gouri_goflags: ${{ inputs.gouri_goflags || '' }}
   summary:
     name: Combined summary
     needs: [macos, windows]
