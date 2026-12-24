@@ -2,6 +2,7 @@ package desktopadapter
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/http"
@@ -266,6 +267,78 @@ func TestTauriOriginTransportFixes(t *testing.T) {
 			port.DocumentHeader: docVal,
 		}, []byte(`{}`)); st != 403 {
 			t.Errorf("default mode foreign Referer: status=%d, want 403", st)
+		}
+	})
+
+	t.Run("raw router policy accepts app tauri origin via runtime guard", func(t *testing.T) {
+		for _, tc := range []struct {
+			goos   string
+			https  bool
+			apple  bool
+			reqURI string
+			origin string
+			absent bool
+		}{
+			{"windows", false, false, "tauri://localhost/__ipc__/trace_obs?id=1", "http://tauri.localhost", false},
+			{"darwin", false, true, "tauri://localhost/__ipc__/trace_obs?id=1", "tauri://localhost", true},
+		} {
+			target := acl.TargetMacOS
+			if tc.goos == "windows" {
+				target = acl.TargetWindows
+			}
+			a, err := port.NewRuntimeAuthority(nil, &acl.Resolved{HasAppACL: true}, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.AllowCommand("trace_obs", acl.LocalContext())
+			rawPol := &ipc.IPCPolicy{
+				Rules: []ipc.CapabilityRule{{
+					ID:              "default",
+					Windows:         []string{"*"},
+					Local:           true,
+					AllowedCommands: []string{"plugin:event|listen"},
+				}},
+				AllowLocalAppCommands: true,
+			}
+			router := ipc.NewRouter()
+			router.SetPolicy(rawPol)
+			called := false
+			router.Bind("trace_obs", func(context.Context, json.RawMessage) (any, error) {
+				called = true
+				return "ok", nil
+			})
+			c := &tauri.Context{Authority: a}
+			app := Application{UseTauriOrigin: true, GOOS: tc.goos, WindowHTTPS: map[string]bool{"main": tc.https}}
+			if _, err := ConnectIPC(IPCOptions{Policy: rawPol})(nil, c, app); err != nil {
+				t.Fatal(err)
+			}
+			b := NewBindings(BindingOptions{
+				Router: func(ctx context.Context, raw []byte) (string, error) {
+					return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, raw))
+				},
+			})
+			if _, err := b.Connect(nil, c, app); err != nil {
+				t.Fatal(err)
+			}
+			docs := port.NewDocuments("main")
+			senderURL := TauriOrigin(tc.goos, tc.https) + "/index.html"
+			docVal := announceForTest(t, docs, rt.CommittedSender{URL: senderURL, Label: "main", MainFrame: true, IsCurrent: func() bool { return true }})
+			v := &httpsPolicyView{boundView: &boundView{policyView: &policyView{label: "main", window: "main"}}, https: tc.https}
+			p := port.Protocol{Policy: c.DocumentPolicy, Authority: a, InvokeKey: key, Apple: tc.apple, Documents: func(port.ProtocolView) *port.Documents { return docs }, Lookup: func(string) port.ProtocolView { return v }}
+			handler := b.Scheme(p, func(_ string, _ http.Request[[]byte], reply func(http.Response[[]byte])) { reply(failure(499)) })
+			hdrs := map[string]string{"Tauri-Invoke-Key": key, port.DocumentHeader: docVal}
+			if !tc.absent {
+				hdrs["Origin"] = tc.origin
+			}
+			if st := call(t, handler, "POST", tc.reqURI, hdrs, []byte(`{}`)); st != 200 || !called {
+				t.Errorf("%s: status=%d called=%v, want 200 true", tc.goos, st, called)
+			}
+			// Foreign origin must still be rejected by both runtime guard and router policy.
+			called = false
+			hdrs["Origin"] = "https://evil.example"
+			if st := call(t, handler, "POST", tc.reqURI, hdrs, []byte(`{}`)); st != 403 || called {
+				t.Errorf("%s foreign origin: status=%d called=%v, want 403 false", tc.goos, st, called)
+			}
 		}
 	})
 }

@@ -120,12 +120,19 @@ func (d *documentPolicy) effectivePolicy(window string) *ipc.IPCPolicy {
 
 func (d *documentPolicy) guard(window string) ipc.RuntimeGuard {
 	pol := d.Policy
+	origins := d.extraOrigins()
 	if d.useTauriOrigin {
 		pol = d.effectivePolicy(window)
+		// Mark the app's own Tauri origin as own when the policy does not
+		// restrict LocalOrigins explicitly, so a router carrying the raw policy
+		// (defaulting to gouri://localhost) does not reject it as remote.
+		if d.Policy == nil || len(d.Policy.LocalOrigins) == 0 {
+			origins = d.tauriLocalOrigins(window)
+		}
 	}
 	return ipc.RuntimeGuard{
 		Policy:  pol,
-		Origins: d.extraOrigins(),
+		Origins: origins,
 	}
 }
 
