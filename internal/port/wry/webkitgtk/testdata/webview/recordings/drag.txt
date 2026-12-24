@@ -1,0 +1,13 @@
+# page
+load: main started app://localhost/one
+load: main finished app://localhost/one
+scheme: id=main GET app://localhost/one origin=- x-test=- type=- body=""
+title: main "one"
+# in and out
+drag: enter ["/tmp/a b.txt", "/tmp/�é", "https://example.com/x"] (50, 60)
+drag: over inside=true
+drag: leave
+# drop
+drag: enter ["/tmp/a b.txt", "/tmp/�é", "https://example.com/x"] (50, 60)
+drag: over inside=true
+drag: drop ["/tmp/a b.txt", "/tmp/�é", "https://example.com/x"] (100, 90)

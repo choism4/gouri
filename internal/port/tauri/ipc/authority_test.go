@@ -155,7 +155,7 @@ func TestAuthorityOrigins(t *testing.T) {
 	if !a.HasAppManifest() || a.ResolveAccess("x", "", "", Origin{}) != nil {
 		t.Fatal("implicit local")
 	}
-	for _, s := range []string{"", "null", "data:text/plain,x", "file:///tmp", "custom://example.org", "https://", "blob:https://example.org/id"} {
+	for _, s := range []string{"", "null", "data:text/plain,x", "file:///tmp", "custom://example.org", "custom://example.org/a", "tauri://localhost", "https://", "blob:https://example.org/id"} {
 		if RemoteOrigin(s) != (Origin{}) {
 			t.Fatal(s)
 		}

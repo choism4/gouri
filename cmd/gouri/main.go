@@ -1,11 +1,21 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 )
+
+type exitCodeError struct {
+	code int
+	err  error
+}
+
+func (e exitCodeError) Error() string { return e.err.Error() }
+func (e exitCodeError) Unwrap() error { return e.err }
+func (e exitCodeError) ExitCode() int { return e.code }
 
 const cliVersion = "v0.4.1"
 
@@ -28,6 +38,10 @@ var subcommands = map[string]subcommandHandler{
 func main() {
 	if err := dispatch(os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintf(os.Stderr, "gouri: %v\n", err)
+		var ec interface{ ExitCode() int }
+		if errors.As(err, &ec) {
+			os.Exit(ec.ExitCode())
+		}
 		os.Exit(1)
 	}
 }
@@ -47,7 +61,7 @@ func dispatch(args []string, stdout, stderr io.Writer) error {
 	handler, ok := subcommands[cmd]
 	if !ok {
 		printUsage(stderr)
-		return fmt.Errorf("unknown subcommand %q", cmd)
+		return exitCodeError{code: 2, err: fmt.Errorf("unknown subcommand %q", cmd)}
 	}
 	return handler(args[1:], stdout, stderr)
 }

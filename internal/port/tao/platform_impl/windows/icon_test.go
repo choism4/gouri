@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"syscall"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -83,6 +84,31 @@ func TestWinIconLoad(t *testing.T) {
 	r.Close()
 	if _, e := b.IconFromResource(0, nil); e == nil {
 		t.Fatal("missing resource")
+	}
+
+	bErr := IconBackend{iconAPI{load: func(*string, uint16, int32, int32) (HICON, error) {
+		return 0, syscall.Errno(0)
+	}, destroy: func(HICON) {}}}
+	if _, e := bErr.IconFromResource(99, nil); !errors.Is(e, ErrInvalidIcon) {
+		t.Fatalf("null handle with Errno(0): got %T %v, want ErrInvalidIcon", e, e)
+	}
+	bOSErr := IconBackend{iconAPI{load: func(*string, uint16, int32, int32) (HICON, error) {
+		return 0, syscall.Errno(2)
+	}, destroy: func(HICON) {}}}
+	var bad tao.BadIconOsError
+	if _, e := bOSErr.IconFromPath("missing.ico", nil); !errors.As(e, &bad) || !errors.Is(e, syscall.Errno(2)) {
+		t.Fatalf("null handle with Errno(2): got %T %v", e, e)
+	}
+	if s := (WinIcon{}).String(); s != "HICON(0x0)" {
+		t.Fatalf("zero WinIcon.String() = %q, want HICON(0x0)", s)
+	}
+	live, _ := b.IconFromResource(42, nil)
+	if s := live.Inner().(WinIcon).String(); s != "HICON(0x8)" {
+		t.Fatalf("live WinIcon.String() = %q, want HICON(0x8)", s)
+	}
+	live.Close()
+	if s := live.Inner().(WinIcon).String(); s != "HICON(0x0)" {
+		t.Fatalf("closed WinIcon.String() = %q, want HICON(0x0)", s)
 	}
 }
 
