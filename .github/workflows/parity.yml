@@ -1,0 +1,39 @@
+name: Parity
+
+# The same app under the same real OS input, on Tauri and on Gouri. The job
+# summary has a table per scenario; see e2e/parity/README.md.
+on:
+  pull_request:
+    paths:
+      - pkg/**
+      - internal/**
+      - go.mod
+      - go.sum
+      - e2e/parity/**
+      - e2e/gate4/osinput/**
+      - e2e/gate4/dragsource/**
+      - e2e/gate4/ci/macos-grant-input.sh
+      - scripts/parity.sh
+      - .github/workflows/parity.yml
+      - .github/workflows/parity-system.yml
+  schedule:
+    - cron: '17 3 * * 1' # runner images change without a commit here
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # One system does not wait for the runners of the other.
+  macos:
+    name: macOS
+    uses: ./.github/workflows/parity-system.yml
+    with: { os: macos-15-intel, goos: darwin }
+  windows:
+    name: Windows
+    uses: ./.github/workflows/parity-system.yml
+    with: { os: windows-latest, goos: windows }

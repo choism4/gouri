@@ -1,0 +1,272 @@
+// The parity page. It runs unchanged on Tauri and on Gouri and touches only
+// window.__TAURI__ and the DOM, so a difference between two traces is a
+// difference between the runtimes.
+//
+// Everything it observes goes to the driver through trace_obs with a page-local
+// sequence number: invokes may overtake each other, the sequence is the order
+// in which the page saw things. A reload starts a new document with its own
+// sequence.
+(function () {
+  "use strict";
+  var T = window.__TAURI__;
+  var W = T.window;
+  var self = W.getCurrentWindow();
+  var label = self.label;
+  var seq = 0;
+
+  function $(sel) { return document.querySelector(sel); }
+
+  var doc = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+
+  // plain turns a value into JSON without losing what JSON cannot say: a member
+  // with a leading "$" names the kind of value, and real members of that form
+  // get another "$".
+  function Mark(json) { this.json = json; }
+  function plain(v) {
+    try { return encode(v, 0); } catch (e) { return { $unencodable: message(e) }; }
+  }
+  function encode(v, depth) {
+    if (v instanceof Mark) return v.json;
+    if (depth > 40) throw new Error("nested too deeply");
+    if (v === null || typeof v === "string" || typeof v === "boolean") return v;
+    if (typeof v === "number") return isFinite(v) ? v : { $number: String(v) };
+    if (typeof v !== "object") return { $kind: typeof v, text: v === undefined ? "" : String(v) };
+    if (typeof v.toJSON === "function") return encode(v.toJSON(), depth + 1);
+    if (Array.isArray(v)) return v.map(function (e) { return encode(e, depth + 1); });
+    var out = {};
+    Object.keys(v).forEach(function (k) { out[k.charAt(0) === "$" ? "$" + k : k] = encode(v[k], depth + 1); });
+    return out;
+  }
+  function message(e) { return String(e && e.message ? e.message : e); }
+  function rejected(e) { return new Mark({ $rejected: message(e) }); }
+
+  function obs(event, data) {
+    seq += 1;
+    T.core.invoke("trace_obs", { doc: doc, seq: seq, event: event, data: plain(data || {}) }).catch(function () {});
+  }
+
+  window.addEventListener("error", function (e) { obs("dom:error", { message: String(e.message) }); });
+  window.addEventListener("unhandledrejection", function (e) { obs("dom:unhandledrejection", { message: String(e.reason) }); });
+
+  // ---- runtime events -------------------------------------------------------
+  // `for` names the window an event is about, as subscribed by this page.
+  var vetoClose = false;
+  var ownEvents = [
+    "tauri://resize", "tauri://move", "tauri://focus", "tauri://blur",
+    "tauri://scale-change", "tauri://theme-changed", "tauri://drag-enter",
+    "tauri://drag-over", "tauri://drag-drop", "tauri://drag-leave"
+  ];
+  var createdEvents = ["tauri://window-created", "tauri://webview-created"];
+
+  function subscribe() {
+    var own = { target: { kind: "WebviewWindow", label: label } };
+    var subs = ownEvents.map(function (name) {
+      return T.event.listen(name, function (e) { obs(name, { payload: e.payload }); }, own);
+    });
+    createdEvents.forEach(function (name) {
+      subs.push(T.event.listen(name, function (e) { obs(name, { payload: e.payload }); }));
+    });
+    return Promise.all(subs);
+  }
+
+  // ---- DOM events -----------------------------------------------------------
+  function dom(target, name, pick) {
+    target.addEventListener(name, function (e) {
+      var data = pick ? pick(e) : {};
+      data.trusted = e.isTrusted;
+      obs("dom:" + name, data);
+    }, true);
+  }
+  function where(e) { return { on: e.target && e.target.id ? e.target.id : String(e.target && e.target.nodeName) }; }
+  function keys(e) {
+    return { key: e.key, code: e.code, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey };
+  }
+  function mouse(e) { var d = where(e); d.button = e.button; d.detail = e.detail; return d; }
+  function files(e) {
+    var d = where(e);
+    d.types = e.dataTransfer ? Array.prototype.slice.call(e.dataTransfer.types) : [];
+    d.files = e.dataTransfer ? e.dataTransfer.files.length : 0;
+    return d;
+  }
+
+  window.addEventListener("resize", function (e) {
+    obs("dom:resize", { w: window.innerWidth, h: window.innerHeight, trusted: e.isTrusted });
+  });
+  window.addEventListener("focus", function (e) { obs("dom:window-focus", { trusted: e.isTrusted }); });
+  window.addEventListener("blur", function (e) { obs("dom:window-blur", { trusted: e.isTrusted }); });
+  window.addEventListener("pagehide", function (e) { obs("dom:pagehide", { persisted: e.persisted }); });
+  document.addEventListener("visibilitychange", function () { obs("dom:visibilitychange", { state: document.visibilityState }); });
+  ["fullscreenchange", "webkitfullscreenchange", "fullscreenerror"].forEach(function (name) {
+    document.addEventListener(name, function () { obs("dom:" + name, { element: fullscreenId() }); });
+  });
+  ["mousedown", "mouseup", "click", "dblclick", "contextmenu"].forEach(function (n) { dom(document, n, mouse); });
+  ["keydown", "keyup"].forEach(function (n) { dom(document, n, keys); });
+  ["copy", "cut", "paste"].forEach(function (n) { dom(document, n, where); });
+  dom(document, "input", function (e) { var d = where(e); d.inputType = e.inputType; d.value = e.target.value; return d; });
+  ["dragenter", "dragleave", "drop"].forEach(function (n) { dom(document, n, files); });
+  // An unhandled drop navigates to the file; the page opts out like a real app.
+  ["dragover", "drop"].forEach(function (n) {
+    document.addEventListener(n, function (e) { e.preventDefault(); });
+  });
+
+  // ---- buttons a real click presses -----------------------------------------
+  function call(name, fn) {
+    return Promise.resolve().then(fn).then(
+      function (v) { obs("api:" + name, { ok: true, value: v }); },
+      function (e) { obs("api:" + name, { ok: false, error: message(e) }); });
+  }
+  function openWindow(opts) {
+    var o = Object.assign({ url: "index.html", title: "Parity " + opts.label, width: 640, height: 480 }, opts);
+    var name = o.label;
+    delete o.label;
+    return new Promise(function (resolve, reject) {
+      var w = new T.webviewWindow.WebviewWindow(name, o);
+      w.once("tauri://created", function () { resolve(name); });
+      w.once("tauri://error", function (e) { reject(e.payload); });
+    });
+  }
+  function onClick(id, fn) { $("#" + id).addEventListener("click", fn); }
+  onClick("btn-maximize", function () { call("toggleMaximize", function () { return self.toggleMaximize(); }); });
+  onClick("btn-minimize", function () { call("minimize", function () { return self.minimize(); }); });
+  onClick("btn-os-fullscreen", function () {
+    call("setFullscreen", function () { return self.isFullscreen().then(function (on) { return self.setFullscreen(!on); }); });
+  });
+  onClick("btn-html-fullscreen", function () {
+    call("requestFullscreen", function () {
+      var el = $("#fs-target");
+      if (el.requestFullscreen) return el.requestFullscreen();
+      if (el.webkitRequestFullscreen) return el.webkitRequestFullscreen();
+      throw new Error("no element fullscreen API");
+    });
+  });
+  onClick("btn-second", function () { call("openSecond", function () { return openWindow({ label: "second", center: true }); }); });
+  onClick("btn-hide", function () { call("hide", function () { return self.hide(); }); });
+  onClick("btn-close", function () { call("close", function () { return self.close(); }); });
+
+  // ---- state ----------------------------------------------------------------
+  function fullscreenId() {
+    var el = document.fullscreenElement || document.webkitFullscreenElement;
+    return el ? el.id : null;
+  }
+  // Each getter is recorded on its own: one that rejects is an observation.
+  function getters(win) {
+    var names = ["innerSize", "outerSize", "innerPosition", "outerPosition", "scaleFactor", "title", "theme",
+      "isFullscreen", "isMinimized", "isMaximized", "isFocused", "isDecorated", "isResizable", "isMaximizable",
+      "isMinimizable", "isClosable", "isVisible", "isEnabled", "isAlwaysOnTop"];
+    var out = {};
+    return names.reduce(function (p, n) {
+      return p.then(function () {
+        if (typeof win[n] !== "function") { out[n] = new Mark({ $kind: "no such method", text: "" }); return; }
+        return win[n]().then(function (v) { out[n] = v; }, function (e) { out[n] = rejected(e); });
+      });
+    }, Promise.resolve()).then(function () { return out; });
+  }
+  function attempt(fn) { return Promise.resolve().then(fn).then(null, rejected); }
+  function monitor(m) { return m && { size: m.size, position: m.position, scaleFactor: m.scaleFactor, workArea: m.workArea }; }
+
+  var ops = {
+    rect: function (a) {
+      var r = $(a.selector).getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height, innerW: window.innerWidth, innerH: window.innerHeight, dpr: window.devicePixelRatio };
+    },
+    // Only what the DOM knows, so it is safe while a native loop is running.
+    dom: function () {
+      var a = document.activeElement;
+      return {
+        innerW: window.innerWidth, innerH: window.innerHeight, outerW: window.outerWidth, outerH: window.outerHeight,
+        dpr: window.devicePixelRatio, screenW: screen.width, screenH: screen.height,
+        hasFocus: document.hasFocus(), visibility: document.visibilityState, fullscreen: fullscreenId(),
+        active: a ? (a.id || a.nodeName) : null, title: document.title, path: location.pathname,
+        origin: location.origin, secure: window.isSecureContext, language: navigator.language,
+        dark: matchMedia("(prefers-color-scheme: dark)").matches,
+        scrollbarW: window.innerWidth - document.documentElement.clientWidth,
+        text: $("#text").value, userAgent: navigator.userAgent
+      };
+    },
+    api: function () {
+      var out = {};
+      return getters(self)
+        .then(function (g) { out.window = g; return attempt(function () { return W.getAllWindows(); }); })
+        .then(function (all) {
+          out.windows = Array.isArray(all) ? all.map(function (w) { return w.label; }).sort() : all;
+          return attempt(function () { return W.currentMonitor().then(monitor); });
+        })
+        .then(function (m) { out.currentMonitor = m; return attempt(function () { return W.availableMonitors(); }); })
+        .then(function (m) { out.monitorCount = Array.isArray(m) ? m.length : m; return attempt(function () { return W.cursorPosition(); }); })
+        // The driver waits for this many observations and does not compare them.
+        .then(function (c) { out.cursor = c; out.observed = { doc: doc, seq: seq }; return out; });
+    },
+    focus: function (a) { $(a.selector).focus(); return true; },
+    select: function (a) { $(a.selector).select(); return true; },
+    clear: function (a) { $(a.selector).value = ""; return true; },
+    fullscreenEnabled: function () { return { standard: document.fullscreenEnabled, webkit: document.webkitFullscreenEnabled }; },
+    open: function (a) { return openWindow(a); },
+    // Calls a window method, on this window or on args.window.
+    win: function (a) {
+      var target = a.window && a.window !== label
+        ? W.Window.getByLabel(a.window)
+        : Promise.resolve(self);
+      return target.then(function (w) {
+        if (!w) throw new Error("no window " + a.window);
+        var args = (a.args || []).map(function (v) {
+          if (v && v.logicalSize) return new T.dpi.LogicalSize(v.logicalSize[0], v.logicalSize[1]);
+          if (v && v.logicalPosition) return new T.dpi.LogicalPosition(v.logicalPosition[0], v.logicalPosition[1]);
+          return v;
+        });
+        return w[a.method].apply(w, args);
+      });
+    },
+    getters: function (a) {
+      return W.Window.getByLabel(a.window).then(function (w) { return w ? getters(w) : null; });
+    },
+    // Tauri's own veto: onCloseRequested with preventDefault.
+    guardClose: function (a) {
+      vetoClose = a.veto;
+      if (ops.guarded) return true;
+      ops.guarded = true;
+      return self.onCloseRequested(function (e) {
+        obs("tauri://close-requested", { veto: vetoClose });
+        if (vetoClose) e.preventDefault();
+      }).then(function () { return true; });
+    },
+    watchClose: function (a) {
+      return T.event.listen("tauri://destroyed", function (e) { obs("tauri://destroyed", { for: a.window, payload: e.payload }); },
+        { target: { kind: "WebviewWindow", label: a.window } }).then(function () { return true; });
+    },
+    tray: function (a) {
+      return fetch("tray.png").then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+        return T.menu.Menu.new({
+          items: [
+            { id: "first", text: "First item", action: function (id) { obs("menu", { id: id }); } },
+            { id: "second", text: "Second item", action: function (id) { obs("menu", { id: id }); } }
+          ]
+        }).then(function (menu) {
+          return T.tray.TrayIcon.new({
+            id: "parity-tray", icon: new Uint8Array(buf), tooltip: "Parity tray", menu: menu,
+            showMenuOnLeftClick: a.menuOnLeft,
+            action: function (e) {
+              obs("tray:" + e.type, { button: e.button, state: e.buttonState, hasRect: Boolean(e.rect), hasPosition: Boolean(e.position) });
+            }
+          });
+        });
+      }).then(function (t) { return { id: t.id }; });
+    }
+  };
+
+  subscribe().then(function () {
+    return T.event.listen("parity:cmd", function (e) {
+      var c = e.payload;
+      Promise.resolve().then(function () {
+        if (!ops[c.op]) throw new Error("unknown op " + c.op);
+        return ops[c.op](c.args || {});
+      }).then(
+        function (v) { return { ok: true, data: plain(v) }; },
+        function (err) { return { ok: false, data: message(err) }; }
+      ).then(function (r) { return T.core.invoke("trace_reply", { id: c.id, ok: r.ok, data: r.data }); });
+    }, { target: { kind: "WebviewWindow", label: label } });
+  }).then(function () {
+    obs("ready", { label: label });
+  }, function (err) {
+    obs("subscribe-failed", { error: message(err) });
+  });
+})();
