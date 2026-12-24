@@ -317,7 +317,7 @@ func (p Protocol) AuthorizeScheme(view ProtocolView, command string, r http.Requ
 		// WebKit omits Origin on same-origin fetches to a custom scheme. Allow
 		// an absent Origin only for a live main-frame document whose attested
 		// address has the same custom-scheme origin as the request URI.
-		if !p.Apple || sender.Label != view.Label() || !sender.MainFrame || sender.FrameUnknown {
+		if !p.Apple && !p.WebKitGTK || sender.Label != view.Label() || !sender.MainFrame || sender.FrameUnknown {
 			return AuthorizedInvoke{}, ""
 		}
 		su, serr := url.Parse(sender.URL)

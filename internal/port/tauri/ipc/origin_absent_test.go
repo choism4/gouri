@@ -18,7 +18,7 @@ func (allowAllPolicy) Authorize(_, _, _, cmd string) (context.Context, string, e
 	return context.Background(), cmd, nil
 }
 
-func TestAuthorizeSchemeAbsentOriginOnApple(t *testing.T) {
+func TestAuthorizeSchemeAbsentOriginOnWebKit(t *testing.T) {
 	a, err := NewRuntimeAuthority(nil, &acl.Resolved{HasAppACL: true}, acl.TargetMacOS)
 	if err != nil {
 		t.Fatal(err)
@@ -71,13 +71,19 @@ func TestAuthorizeSchemeAbsentOriginOnApple(t *testing.T) {
 			return r
 		}(), false},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p := Protocol{Policy: tc.policy, Authority: a, InvokeKey: key, Apple: tc.apple}
-			auth, _ := p.AuthorizeScheme(v, "echo", tc.req, tc.sender)
-			_, _, ok := auth.For(v)
-			if ok != tc.wantOK {
-				t.Errorf("ok=%v, want %v", ok, tc.wantOK)
-			}
-		})
+		// WebKitGTK is the same engine and leaves the header out too.
+		for engine, p := range map[string]Protocol{
+			"WKWebView": {Apple: tc.apple},
+			"WebKitGTK": {WebKitGTK: tc.apple},
+		} {
+			t.Run(tc.name+"/"+engine, func(t *testing.T) {
+				p.Policy, p.Authority, p.InvokeKey = tc.policy, a, key
+				auth, _ := p.AuthorizeScheme(v, "echo", tc.req, tc.sender)
+				_, _, ok := auth.For(v)
+				if ok != tc.wantOK {
+					t.Errorf("ok=%v, want %v", ok, tc.wantOK)
+				}
+			})
+		}
 	}
 }
