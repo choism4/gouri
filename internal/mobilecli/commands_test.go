@@ -14,6 +14,7 @@ import (
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
 	"github.com/choism4/gouri/internal/port/cargomobile2/util"
+	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/android"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/ios"
 )
@@ -158,6 +159,14 @@ func TestAndroidCommandDispatch(t *testing.T) {
 			if deps.EnsureInit == nil {
 				t.Fatal("android-studio-script must wire EnsureInit")
 			}
+			// Calling EnsureInit on a missing projectDir must fail (not regenerate the project).
+			missingDir := filepath.Join(t.TempDir(), "does-not-exist")
+			if err := deps.EnsureInit(deps.Identifier, deps.App, missingDir); err == nil {
+				t.Fatal("expected EnsureInit to fail when projectDir does not exist")
+			}
+			if _, statErr := os.Stat(missingDir); !os.IsNotExist(statErr) {
+				t.Fatalf("EnsureInit must not create/regenerate missing projectDir %s", missingDir)
+			}
 			if deps.TargetLibPath == nil {
 				t.Fatal("android-studio-script must wire TargetLibPath")
 			}
@@ -226,6 +235,16 @@ func TestIOSCommandDispatch(t *testing.T) {
 			if noise != cm.NoiseLevelFranklyQuitePedantic || !opts.Debug || dirs.Tauri != root || deps.BeforeBuild.Script != "echo ios-build" {
 				t.Fatalf("ios build mismatch: opts=%+v noise=%v dirs=%+v before=%+v", opts, noise, dirs, deps.BeforeBuild)
 			}
+			if deps.EnsureInit == nil {
+				t.Fatal("ios build must wire EnsureInit")
+			}
+			missingDir := filepath.Join(t.TempDir(), "does-not-exist")
+			if err := deps.EnsureInit(deps.TauriConfig, deps.App, missingDir, true); err == nil {
+				t.Fatal("expected ios build EnsureInit to fail when projectDir does not exist")
+			}
+			if _, statErr := os.Stat(missingDir); !os.IsNotExist(statErr) {
+				t.Fatalf("ios build EnsureInit must not create missing projectDir %s", missingDir)
+			}
 			return &ios.BuiltApplication{}, nil
 		},
 		runDev: func(_ context.Context, _ ios.DevOptions, _ cm.NoiseLevel, deps ios.DevDeps) error {
@@ -233,6 +252,16 @@ func TestIOSCommandDispatch(t *testing.T) {
 			cfg, err := deps.LoadTauriConfig(nil, root)
 			if err != nil || cfg.DevURL == nil || cfg.DevURL.String() != "http://127.0.0.1:1420" {
 				t.Fatalf("ios dev config: (%+v, %v)", cfg, err)
+			}
+			if deps.EnsureInit == nil {
+				t.Fatal("ios dev must wire EnsureInit")
+			}
+			missingDir := filepath.Join(t.TempDir(), "does-not-exist")
+			if err := deps.EnsureInit(cfg.TauriConfig, "", missingDir, mobile.TargetIos, false); err == nil {
+				t.Fatal("expected ios dev EnsureInit to fail when projectDir does not exist")
+			}
+			if _, statErr := os.Stat(missingDir); !os.IsNotExist(statErr) {
+				t.Fatalf("ios dev EnsureInit must not create missing projectDir %s", missingDir)
 			}
 			return nil
 		},
@@ -246,6 +275,19 @@ func TestIOSCommandDispatch(t *testing.T) {
 		runScript: func(_ ios.XcodeScriptOptions, deps ios.XcodeScriptDeps) error {
 			scriptCalled = true
 			gotScriptRoot = deps.TauriDir
+			if deps.EnsureInit == nil {
+				t.Fatal("ios xcode-script must wire EnsureInit")
+			}
+			appleCfg, _, err := deps.GetConfig(mobile.CliOptions{})
+			if err != nil {
+				t.Fatalf("ios xcode-script GetConfig: %v", err)
+			}
+			if err := deps.EnsureInit(appleCfg); err == nil {
+				t.Fatal("expected ios xcode-script EnsureInit to fail when projectDir does not exist")
+			}
+			if _, statErr := os.Stat(appleCfg.ProjectDir()); !os.IsNotExist(statErr) {
+				t.Fatalf("ios xcode-script EnsureInit must not create missing projectDir %s", appleCfg.ProjectDir())
+			}
 			return nil
 		},
 		openXcode: func(dir string, _ *cm.Env) error {

@@ -470,6 +470,37 @@ func (p *project) androidConfig() android.TauriConfig {
 	return android.TauriConfig{Version: p.Version, Bundle: android.BundleConfig{Android: p.Bundle.Android, Resources: p.resources.toAndroid()}}
 }
 
+// currentGouriBinary returns the absolute path of the running gouri executable
+// (falling back to os.Args[0], then "gouri"), stripping Windows executable
+// extensions to match tauri-cli 2.12.6 src/mobile/init.rs:125-134 (BuildTask.kt
+// probes .exe/.cmd/.bat on Windows).
+func currentGouriBinary() string {
+	exe, err := os.Executable()
+	if err != nil || exe == "" {
+		if len(os.Args) > 0 && os.Args[0] != "" {
+			if abs, absErr := filepath.Abs(os.Args[0]); absErr == nil {
+				exe = abs
+			} else {
+				exe = os.Args[0]
+			}
+		} else {
+			exe = "gouri"
+		}
+	} else if abs, absErr := filepath.Abs(exe); absErr == nil {
+		exe = abs
+	}
+	return trimWindowsExecExt(exe)
+}
+
+func trimWindowsExecExt(binary string) string {
+	for _, ext := range []string{".exe", ".cmd", ".bat"} {
+		if strings.HasSuffix(binary, ext) {
+			return binary[:len(binary)-len(ext)]
+		}
+	}
+	return binary
+}
+
 func (p *project) initAndroid(out, diagnostics io.Writer) error {
 	cfg := p.androidConfig()
 	r, err := android.GetConfig(p.app, &cfg, p.Build.Features, &mobile.CliOptions{}, android.EnvOpts{})
@@ -477,7 +508,7 @@ func (p *project) initAndroid(out, diagnostics io.Writer) error {
 		return err
 	}
 	h, data := mobile.NewHandlebars(p.app)
-	data.Insert("tauri-binary", "gouri")
+	data.Insert("tauri-binary", currentGouriBinary())
 	data.Insert("tauri-binary-args", []string{"android", "android-studio-script"})
 	data.Insert("tauri-binary-args-str", "android android-studio-script")
 	data.Insert("android", r.Config)

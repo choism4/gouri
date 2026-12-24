@@ -257,13 +257,35 @@ func TestDefaultHookWiring(t *testing.T) {
 		t.Fatalf("unexpected ios dev default error: %v", err)
 	}
 
-	// 2. ios run: LookupTarget, TargetOps, and SetupBuild are all wired;
-	// reaches PrepareGoBuild (which fails only because writeMinimalProject has no go.mod).
+	// 2. ios run: LookupTarget, TargetOps, SetupBuild, and EnsureInit are all wired.
+	// Seed the initialized Xcode project dir so EnsureInit succeeds without regenerating;
+	// reaches the iOS runtime check (runner returns empty output for simctl list runtimes).
+	initProj, err := load(root, "ios", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	genApple := filepath.Join(root, "gen", "apple")
+	schemeDir := filepath.Join(genApple, initProj.app.Name()+"_iOS")
+	if err := os.MkdirAll(filepath.Join(genApple, initProj.app.Name()+".xcodeproj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(schemeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(genApple, initProj.app.Name()+".xcodeproj", "project.pbxproj"), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(genApple, "project.yml"), []byte("        name: Build Go Code\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(schemeDir, "Info.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict></dict></plist>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	err = runIOS(context.Background(), "run", []string{"--no-watch"}, root, cm.NoiseLevelPolite, &out, &diag, iosHooks{
 		goos: "darwin", goarch: "arm64", runner: runner, envLookup: envLookup,
 		loadEnv: func() (*cm.Env, error) { return baseEnv, nil },
 	})
-	if err == nil || strings.Contains(err.Error(), "SetupBuild") || strings.Contains(err.Error(), "LookupTarget") || strings.Contains(err.Error(), "TargetOps") || !strings.Contains(err.Error(), "go list") {
+	if err == nil || strings.Contains(err.Error(), "SetupBuild") || strings.Contains(err.Error(), "LookupTarget") || strings.Contains(err.Error(), "TargetOps") || !strings.Contains(err.Error(), "iOS platform not installed") {
 		t.Fatalf("unexpected ios run default error: %v", err)
 	}
 

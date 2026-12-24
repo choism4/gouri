@@ -233,23 +233,8 @@ func (p *project) iosBuildDeps(out, diagnostics io.Writer, env *cm.Env, hooks io
 				EnvLookup: hooks.envLookup,
 			})
 		},
-		EnsureInit: func(cfg ios.TauriConfig, a *app.App, tauriDir string, ci bool) error {
-			return hooks.runInit(ios.InitCommandOptions{
-				App:                a,
-				TauriConfig:        cfg,
-				Features:           p.Build.Features,
-				TauriDir:           tauriDir,
-				Runner:             hooks.runner,
-				Wrapper:            util.DefaultTextWrapper(),
-				EnvLookup:          hooks.envLookup,
-				Out:                out,
-				ErrOut:             diagnostics,
-				GOOS:               hooks.goos,
-				GOARCH:             hooks.goarch,
-				CI:                 ci,
-				SkipTargetsInstall: true,
-				BuildPhaseMode:     ios.BuildPhaseGoCArchive,
-			})
+		EnsureInit: func(_ ios.TauriConfig, a *app.App, projectDir string, ci bool) error {
+			return mobile.EnsureInit(p.Identifier, a, projectDir, mobile.TargetIos, ci, nil)
 		},
 		OpenXcode: hooks.openXcode,
 		LogFinished: func(outputs []string, kind string) {
@@ -354,23 +339,8 @@ func runIOSDev(ctx context.Context, args []string, root string, noise cm.NoiseLe
 		Resources: func(cfg ios.DevTauriConfig) ([]ios.ResourceEntry, error) {
 			return resolveIOSResources(current.root, cfg.Bundle.Resources)
 		},
-		EnsureInit: func(cfg ios.TauriConfig, _ string, tauriDir string, _ mobile.Target, ci bool) error {
-			return hooks.runInit(ios.InitCommandOptions{
-				App:                current.app,
-				TauriConfig:        cfg,
-				Features:           current.Build.Features,
-				TauriDir:           tauriDir,
-				Runner:             hooks.runner,
-				Wrapper:            util.DefaultTextWrapper(),
-				EnvLookup:          hooks.envLookup,
-				Out:                out,
-				ErrOut:             diagnostics,
-				GOOS:               hooks.goos,
-				GOARCH:             hooks.goarch,
-				CI:                 ci,
-				SkipTargetsInstall: true,
-				BuildPhaseMode:     ios.BuildPhaseGoCArchive,
-			})
+		EnsureInit: func(_ ios.TauriConfig, _ string, projectDir string, target mobile.Target, ci bool) error {
+			return mobile.EnsureInit(current.Identifier, current.app, projectDir, target, ci, nil)
 		},
 		// Upstream calls set_current_dir(dirs.tauri) at tauri-cli 2.12.6 src/mobile/ios/dev.rs:212.
 		SetWorkingDir: os.Chdir,
@@ -477,22 +447,8 @@ func runIOSXcodeScript(ctx context.Context, args []string, root string, out io.W
 			p = reloaded
 			return nil
 		},
-		EnsureInit: func(_ *cmapplecfg.Config) error {
-			return hooks.runInit(ios.InitCommandOptions{
-				App:                p.app,
-				TauriConfig:        p.appleConfig(),
-				Features:           p.Build.Features,
-				TauriDir:           p.root,
-				Runner:             hooks.runner,
-				Wrapper:            util.DefaultTextWrapper(),
-				EnvLookup:          hooks.envLookup,
-				Out:                out,
-				GOOS:               hooks.goos,
-				GOARCH:             hooks.goarch,
-				CI:                 ciVal == "true",
-				SkipTargetsInstall: true,
-				BuildPhaseMode:     ios.BuildPhaseGoCArchive,
-			})
+		EnsureInit: func(cfg *cmapplecfg.Config) error {
+			return mobile.EnsureInit(p.Identifier, p.app, cfg.ProjectDir(), mobile.TargetIos, ciVal == "true", nil)
 		},
 		GetConfig: func(cliOpts mobile.CliOptions) (*cmapplecfg.Config, cmapplecfg.Metadata, error) {
 			return ios.GetConfig(p.app, p.appleConfig(), p.Build.Features, cliOpts, p.root, ios.GetConfigEnv{
