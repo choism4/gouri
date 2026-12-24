@@ -166,9 +166,9 @@ recorded them. If Tauri does something else there, the report says so and is
 inconclusive; correct the entry to what Tauri shows.
 
 `ime-candidate` finds the candidate window on the screen, by what changed inside
-the app window apart from the row of the field, and records its box relative to
-the field. The input method asks the app where the caret is, so a wrong answer
-shows as another place.
+the app window apart from the row of the field, follows it to where it ends
+outside the app window, and records its box relative to the field. The input
+method asks the app where the caret is, so a wrong answer shows as another place.
 
 ## Native views
 

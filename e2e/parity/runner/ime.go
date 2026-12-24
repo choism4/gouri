@@ -225,27 +225,44 @@ func (r *run) findCandidates(before image.Image, opening bool) error {
 	return nil
 }
 
-// covering is the box around what differs between two screens within the window.
-// The row of the field is left out: the text in it changes as well. Something
-// smaller than 40 pixels is no window.
+// covering is the box around what differs between two screens within the window,
+// and as far as it reaches out of it. The row of the field is left out: the text
+// in it changes as well. The smallest candidate window has a single row.
 func covering(before, now image.Image, window, field image.Rectangle) image.Rectangle {
-	const threshold, smallest = 24, 40
-	window = window.Intersect(before.Bounds()).Intersect(now.Bounds())
+	const threshold, narrowest, lowest = 24, 40, 20
+	screen := before.Bounds().Intersect(now.Bounds())
 	field = field.Inset(-4)
-	var box image.Rectangle
-	for y := window.Min.Y; y < window.Max.Y; y++ {
-		for x := window.Min.X; x < window.Max.X; x++ {
-			p := image.Pt(x, y)
-			if p.In(field) || colorDistance(rgb8(before, p), rgb8(now, p)) <= threshold {
-				continue
+	changed := func(area image.Rectangle) (box image.Rectangle) {
+		area = area.Intersect(screen)
+		for y := area.Min.Y; y < area.Max.Y; y++ {
+			for x := area.Min.X; x < area.Max.X; x++ {
+				p := image.Pt(x, y)
+				if !p.In(field) && colorDistance(rgb8(before, p), rgb8(now, p)) > threshold {
+					box = box.Union(image.Rectangle{Min: p, Max: p.Add(image.Pt(1, 1))})
+				}
 			}
-			box = box.Union(image.Rectangle{Min: p, Max: p.Add(image.Pt(1, 1))})
 		}
+		return box
 	}
-	if box.Dx() < smallest || box.Dy() < smallest {
+	box := changed(window)
+	if box.Dx() < narrowest || box.Dy() < lowest {
 		return image.Rectangle{}
 	}
-	return box
+	for {
+		wider := box
+		for _, edge := range []image.Rectangle{
+			image.Rect(box.Min.X-1, box.Min.Y, box.Min.X, box.Max.Y), image.Rect(box.Max.X, box.Min.Y, box.Max.X+1, box.Max.Y),
+			image.Rect(box.Min.X, box.Min.Y-1, box.Max.X, box.Min.Y), image.Rect(box.Min.X, box.Max.Y, box.Max.X, box.Max.Y+1),
+		} {
+			if !changed(edge).Empty() {
+				wider = wider.Union(edge)
+			}
+		}
+		if wider == box {
+			return box
+		}
+		box = wider
+	}
 }
 
 func rgb8(img image.Image, p image.Point) [3]int {

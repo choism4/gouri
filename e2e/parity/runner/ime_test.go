@@ -35,7 +35,10 @@ func TestTheCandidateWindowIsFound(t *testing.T) {
 		"text and a clock":       {screen(text, clock), image.Rectangle{}},
 		"a small mark":           {screen(image.Rect(300, 300, 320, 380)), image.Rectangle{}},
 		"a window":               {screen(text, image.Rect(120, 240, 280, 420)), image.Rect(120, 240, 280, 420)},
-		"reaching out of it":     {screen(image.Rect(600, 240, 780, 420)), image.Rect(600, 240, 700, 420)},
+		"a window of one row":    {screen(text, image.Rect(120, 240, 263, 272)), image.Rect(120, 240, 263, 272)},
+		"reaching out of it":     {screen(image.Rect(600, 240, 780, 420)), image.Rect(600, 240, 780, 420)},
+		"starting left of it":    {screen(text, clock, image.Rect(72, 226, 215, 258)), image.Rect(72, 226, 215, 258)},
+		"beside the app window":  {screen(image.Rect(10, 240, 90, 420)), image.Rectangle{}},
 		"a barely visible shade": {func() image.Image { i := screen(); fill(i, image.Rect(200, 300, 400, 400), 190); return i }(), image.Rectangle{}},
 	} {
 		if got := covering(screen(), c.now, window, field); got != c.want {
