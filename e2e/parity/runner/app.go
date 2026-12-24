@@ -73,6 +73,9 @@ func startApp(opts options, bin, windows, sentinel string) (*app, error) {
 	if sentinel != "" {
 		names = append(names, sentinel, "<clipboard sentinel>")
 	}
+	if opts.storageToken != "" {
+		names = append(names, opts.storageToken, "<storage token>")
+	}
 	if long, err := filepath.EvalSymlinks(opts.scratch); err == nil && !strings.Contains(long, opts.scratch) {
 		names = append(names, long, "<resolved scratch>")
 	}

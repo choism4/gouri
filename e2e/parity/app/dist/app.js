@@ -250,8 +250,100 @@
           });
         });
       }).then(function (t) { return { id: t.id }; });
+    },
+    storageWrite: function (a) {
+      var token = String(a.token || "");
+      var key = "parity_storage";
+      var cookieName = "parity_cookie";
+      localStorage.setItem(key, token);
+      document.cookie = cookieName + "=" + encodeURIComponent(token) + "; max-age=3600; path=/";
+      return idbWrite("parity_db", "kv", "parity_key", token).then(function () {
+        return readStorageState(key, cookieName, "parity_db", "kv", "parity_key");
+      });
+    },
+    storageRead: function () {
+      return readStorageState("parity_storage", "parity_cookie", "parity_db", "kv", "parity_key");
     }
   };
+
+  function readCookie(name) {
+    var parts = String(document.cookie || "").split(";");
+    for (var i = 0; i < parts.length; i += 1) {
+      var item = parts[i].trim();
+      var eq = item.indexOf("=");
+      if (eq > 0 && item.slice(0, eq) === name) {
+        return decodeURIComponent(item.slice(eq + 1));
+      }
+    }
+    return null;
+  }
+
+  function idbWrite(dbName, storeName, key, value) {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { resolve(false); return; }
+      var req = indexedDB.open(dbName, 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(storeName)) {
+          db.createObjectStore(storeName);
+        }
+      };
+      req.onerror = function () { reject(req.error || new Error("indexedDB open failed")); };
+      req.onsuccess = function () {
+        var db = req.result;
+        var tx = db.transaction(storeName, "readwrite");
+        tx.objectStore(storeName).put(value, key);
+        tx.oncomplete = function () { db.close(); resolve(true); };
+        tx.onerror = function () { var err = tx.error; db.close(); reject(err || new Error("indexedDB write failed")); };
+      };
+    });
+  }
+
+  function idbRead(dbName, storeName, key) {
+    return new Promise(function (resolve) {
+      if (!window.indexedDB) { resolve(null); return; }
+      var existed = true;
+      var req = indexedDB.open(dbName, 1);
+      req.onupgradeneeded = function (ev) {
+        existed = false;
+        if (ev.target && ev.target.transaction) {
+          ev.target.transaction.abort();
+        }
+      };
+      req.onerror = function () { resolve(null); };
+      req.onsuccess = function () {
+        var db = req.result;
+        if (!existed || !db.objectStoreNames.contains(storeName)) {
+          db.close();
+          resolve(null);
+          return;
+        }
+        var tx = db.transaction(storeName, "readonly");
+        var getReq = tx.objectStore(storeName).get(key);
+        getReq.onsuccess = function () {
+          var val = getReq.result === undefined ? null : getReq.result;
+          db.close();
+          resolve(val);
+        };
+        getReq.onerror = function () { db.close(); resolve(null); };
+      };
+    });
+  }
+
+  function readStorageState(lsKey, cookieName, dbName, storeName, idbKey) {
+    var ls = null;
+    try { ls = localStorage.getItem(lsKey); } catch (e) { ls = rejected(e); }
+    var ck = null;
+    try { ck = readCookie(cookieName); } catch (e) { ck = rejected(e); }
+    return idbRead(dbName, storeName, idbKey).then(function (idb) {
+      return {
+        origin: location.origin,
+        localStorage: ls,
+        cookie: ck,
+        indexedDB: idb
+      };
+    });
+  }
 
   subscribe().then(function () {
     return T.event.listen("parity:cmd", function (e) {

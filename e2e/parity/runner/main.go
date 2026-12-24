@@ -39,6 +39,7 @@ type options struct {
 	out, scratch string
 	runs         int
 	recording    string
+	storageToken string
 	builds       map[string]string // hash of the binary, by runtime
 	only         *regexp.Regexp
 	shard, of    int
@@ -58,6 +59,8 @@ func main() {
 		code, err = report(os.Args[2:])
 	case "manifest":
 		err = writeManifest(os.Args[2:])
+	case "summary":
+		err = writeSummary(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -231,12 +234,18 @@ func record(o options, in *hands, s scenario, name string, n int) (t *oracle.Tra
 	if name == "gouri" {
 		bin = o.gouri
 	}
-	a, err := startApp(o, bin, s.config(), sentinel)
+	startBin := bin
+	readerBin := bin
+	if s.name == "storage" {
+		o.storageToken = "parity-storage-" + t.RunID
+		startBin = o.tauri
+	}
+	a, err := startApp(o, startBin, s.config(), sentinel)
 	if err != nil {
 		return nil, err
 	}
-	defer a.stop()
-	r := &run{app: a, in: in, trace: t, dir: o.out, undo: &undo{}}
+	r := &run{opts: o, readerBin: readerBin, sentinel: sentinel, storageToken: o.storageToken, app: a, in: in, trace: t, dir: o.out, undo: &undo{}}
+	defer func() { r.app.stop() }()
 	defer r.undo.onInterrupt()()
 	defer restoreAll(in, r.undo, &err)
 	r.step(oracle.LaunchStep, func() error {
@@ -256,7 +265,7 @@ func record(o options, in *hands, s scenario, name string, n int) (t *oracle.Tra
 	r.step(oracle.EndStep, nil)
 	if t.Stopped != "" {
 		fmt.Printf("  %s/%s run %d stopped: %s\n", s.name, name, n, t.Stopped)
-		if text := strings.TrimSpace(a.stderr.String()); text != "" {
+		if text := strings.TrimSpace(r.app.stderr.String()); text != "" {
 			fmt.Printf("  stderr: %s\n", text[max(0, len(text)-1500):])
 		}
 	}
