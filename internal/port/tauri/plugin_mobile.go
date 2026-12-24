@@ -232,22 +232,49 @@ func (p *PluginAPI[C]) mobileConfig() (string, error) {
 // Runtime limitation: tauriruntime.RuntimeHandle.RunOnAndroidContext and
 // tauriruntime.WebviewDispatch.WithWebview do not expose a per-closure drop
 // signal if a single closure is discarded while the event loop is still running.
-func waitMainThreadJob(core *AppManager, post func(func()) error, work func() error, droppedMsg string) error {
+func waitMainThreadJob(core *AppManager, post func(run, dropped func()) error, work func() error, droppedMsg string) error {
 	done := make(chan error, 1)
-	if core == nil {
-		if err := post(func() { done <- work() }); err != nil {
-			return err
+	var mu sync.Mutex
+	var state uint8 // 0 pending, 1 running, 2 dropped
+	drop := func() {
+		mu.Lock()
+		if state == 0 {
+			state = 2
+			close(done)
 		}
-		if err, ok := <-done; ok {
-			return err
-		}
-		return errors.New(droppedMsg)
+		mu.Unlock()
 	}
-	err := core.jobs.run(
-		post,
-		func() { done <- work() },
-		func() { close(done) },
-	)
+	send := func() {
+		mu.Lock()
+		if state != 0 {
+			mu.Unlock()
+			return
+		}
+		state = 1
+		mu.Unlock()
+		var err error
+		completed := false
+		defer func() {
+			mu.Lock()
+			if state == 1 {
+				state = 2
+				if completed {
+					done <- err
+				} else {
+					close(done)
+				}
+			}
+			mu.Unlock()
+		}()
+		err = work()
+		completed = true
+	}
+	var err error
+	if core == nil {
+		err = post(send, drop)
+	} else {
+		err = core.jobs.run(func(run func()) error { return post(run, drop) }, send, drop)
+	}
 	if err != nil {
 		return err
 	}
@@ -270,11 +297,11 @@ func (p *PluginAPI[C]) RegisterAndroidPlugin(identifier, class string) (PluginHa
 	args := new(androidArgs)
 	err = waitMainThreadJob(
 		p.handle.core,
-		func(run func()) error {
+		func(run, dropped func()) error {
 			h.RunOnAndroidContext(func(env, activity, view any) {
 				args.env, args.activity, args.view = env, activity, view
 				run()
-			})
+			}, dropped)
 			return nil
 		},
 		func() error {
@@ -309,11 +336,11 @@ func (p *PluginAPI[C]) RegisterIOSPlugin(init IOSPluginBinding) (PluginHandle, e
 		var refused bool
 		err := waitMainThreadJob(
 			p.handle.core,
-			func(run func()) error {
+			func(run, dropped func()) error {
 				if err := w.WithWebview(func(v PlatformWebview) {
 					view = v.Inner
 					run()
-				}); err != nil {
+				}, dropped); err != nil {
 					refused = true
 					return err
 				}
@@ -357,6 +384,8 @@ func (p PluginHandle) runCommand(os, cmd string, data json.RawMessage, f pluginR
 			if err != nil {
 				AndroidPluginFailure(id, err)
 			}
+		}, func() {
+			AndroidPluginFailure(id, errors.New("Android context dropped"))
 		})
 	case "ios":
 		b := p.handle.iosBridge()

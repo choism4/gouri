@@ -91,7 +91,7 @@ func (h mobileRuntime) FindClass(env, activity any, name string) (any, error) {
 	}
 	return pluginRef(3), h.e.mark("class " + name)
 }
-func (h mobileRuntime) RunOnAndroidContext(f func(any, any, any)) {
+func (h mobileRuntime) RunOnAndroidContext(f func(any, any, any), _ ...func()) {
 	_ = h.e.mark("enter")
 	defer h.e.mark("leave")
 	f(h.e, pluginRef(1), pluginRef(2))
@@ -242,8 +242,13 @@ type mobileView struct {
 	b *fakeSwift
 }
 
-func (v mobileView) WithWebview(f func(any)) error {
+func (v mobileView) WithWebview(f func(any), dropped ...func()) error {
 	if v.b == nil {
+		for _, d := range dropped {
+			if d != nil {
+				d()
+			}
+		}
 		return errors.New("gone")
 	}
 	v.b.trace = append(v.b.trace, "borrow")
@@ -439,7 +444,7 @@ type deferredMobileView struct {
 	queued func(any)
 }
 
-func (v *deferredMobileView) WithWebview(f func(any)) error { v.queued = f; return nil }
+func (v *deferredMobileView) WithWebview(f func(any), _ ...func()) error { v.queued = f; return nil }
 func TestMobileQueuedCreation(t *testing.T) {
 	guitest.Headless(t, "The mobile runtime and native calls are simulated in Go.")
 	d := &deferredMobileView{}
@@ -555,7 +560,7 @@ func (f *frameRuntime) alloc() pluginRef {
 	f.created++
 	return pluginRef(f.locals)
 }
-func (f *frameRuntime) RunOnAndroidContext(fn func(any, any, any)) {
+func (f *frameRuntime) RunOnAndroidContext(fn func(any, any, any), _ ...func()) {
 	done := make(chan struct{})
 	f.queue <- func() {
 		defer close(done)
@@ -882,8 +887,9 @@ func (b *blockingFakeSwift) RegisterPlugin(name string, init IOSPluginBinding, c
 
 type queuedAndroidRuntime struct {
 	rt.RuntimeHandle
-	mu     sync.Mutex
-	queued func(env, activity, view any)
+	mu      sync.Mutex
+	queued  func(env, activity, view any)
+	dropped []func()
 }
 
 func (q *queuedAndroidRuntime) FindClass(env, activity any, name string) (any, error) {
@@ -893,9 +899,10 @@ func (q *queuedAndroidRuntime) FindClass(env, activity any, name string) (any, e
 	return pluginRef(3), nil
 }
 
-func (q *queuedAndroidRuntime) RunOnAndroidContext(f func(env, activity, view any)) {
+func (q *queuedAndroidRuntime) RunOnAndroidContext(f func(env, activity, view any), dropped ...func()) {
 	q.mu.Lock()
 	q.queued = f
+	q.dropped = dropped
 	q.mu.Unlock()
 }
 
@@ -905,19 +912,38 @@ func (q *queuedAndroidRuntime) takeQueued() func(env, activity, view any) {
 	return q.queued
 }
 
-type refuseIOSView struct {
-	rt.WebviewDispatch
-	err    error
-	mu     sync.Mutex
-	queued func(any)
+func (q *queuedAndroidRuntime) dropQueued() {
+	q.mu.Lock()
+	ds := q.dropped
+	q.dropped = nil
+	q.mu.Unlock()
+	for _, d := range ds {
+		if d != nil {
+			d()
+		}
+	}
 }
 
-func (v *refuseIOSView) WithWebview(f func(any)) error {
+type refuseIOSView struct {
+	rt.WebviewDispatch
+	err     error
+	mu      sync.Mutex
+	queued  func(any)
+	dropped []func()
+}
+
+func (v *refuseIOSView) WithWebview(f func(any), dropped ...func()) error {
 	if v.err != nil {
+		for _, d := range dropped {
+			if d != nil {
+				d()
+			}
+		}
 		return v.err
 	}
 	v.mu.Lock()
 	v.queued = f
+	v.dropped = dropped
 	v.mu.Unlock()
 	return nil
 }
@@ -926,6 +952,18 @@ func (v *refuseIOSView) takeQueued() func(any) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.queued
+}
+
+func (v *refuseIOSView) dropQueued() {
+	v.mu.Lock()
+	ds := v.dropped
+	v.dropped = nil
+	v.mu.Unlock()
+	for _, d := range ds {
+		if d != nil {
+			d()
+		}
+	}
 }
 
 func TestRegisterPluginLoopEndAndRefusal(t *testing.T) {
@@ -1059,6 +1097,84 @@ func TestRegisterPluginLoopEndAndRefusal(t *testing.T) {
 		api := &PluginAPI[struct{}]{PluginHandle: PluginHandle{"example", v.AppHandle()}}
 		if _, err := api.RegisterIOSPlugin(func() uintptr { return 1 }); err == nil || err.Error() != "the webview is unreachable" {
 			t.Fatalf("got %v, want the webview is unreachable", err)
+		}
+	})
+
+	t.Run("AndroidDroppedByRuntime", func(t *testing.T) {
+		qr := &queuedAndroidRuntime{}
+		h := &AppHandle{handle: qr, core: &AppManager{context: &Context{}}}
+		h.app = h
+		api := &PluginAPI[struct{}]{PluginHandle: PluginHandle{"example", h}}
+		resCh := make(chan error, 1)
+		go func() {
+			_, err := api.RegisterAndroidPlugin("org.example", "MyPlugin")
+			resCh <- err
+		}()
+		waitFor(t, func() bool { return qr.takeQueued() != nil })
+		qr.dropQueued()
+		if err := <-resCh; err == nil || !strings.Contains(err.Error(), "failed to receive Android plugin registration result") {
+			t.Fatalf("got %v, want dropped-registration error", err)
+		}
+		// Running the discarded closure afterwards must not execute work.
+		qr.takeQueued()(&mobileJNI{}, pluginRef(1), pluginRef(2))
+	})
+
+	t.Run("IOSDroppedByRuntime", func(t *testing.T) {
+		v, _ := testView(t)
+		dv := &refuseIOSView{}
+		v.detached.Dispatcher = dv
+		v.AppHandle().core.context.IOS = &fakeSwift{}
+		api := &PluginAPI[struct{}]{PluginHandle: PluginHandle{"example", v.AppHandle()}}
+		resCh := make(chan error, 1)
+		go func() {
+			_, err := api.RegisterIOSPlugin(func() uintptr { return 1 })
+			resCh <- err
+		}()
+		waitFor(t, func() bool { return dv.takeQueued() != nil })
+		dv.dropQueued()
+		if err := <-resCh; err == nil || !strings.Contains(err.Error(), "failed to receive iOS plugin registration result") {
+			t.Fatalf("got %v, want dropped-registration error", err)
+		}
+		dv.takeQueued()(uintptr(1))
+	})
+
+	t.Run("AndroidRunCommandDropped", func(t *testing.T) {
+		qr := &queuedAndroidRuntime{}
+		h := &AppHandle{handle: qr, core: &AppManager{context: &Context{}}}
+		h.app = h
+		ph := PluginHandle{"example", h}
+		got := make(chan struct {
+			ok   bool
+			data json.RawMessage
+		}, 1)
+		if err := ph.runCommand("android", "ping", json.RawMessage(`{}`), func(ok bool, data json.RawMessage) {
+			got <- struct {
+				ok   bool
+				data json.RawMessage
+			}{ok, data}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		qr.dropQueued()
+		res := <-got
+		if res.ok || !strings.Contains(string(res.data), "Android context dropped") {
+			t.Fatalf("got ok=%v data=%s, want dropped failure", res.ok, res.data)
+		}
+	})
+
+	t.Run("AndroidMultipleWindowsDropped", func(t *testing.T) {
+		qr := &queuedAndroidRuntime{}
+		h := &AppHandle{handle: qr, core: &AppManager{context: &Context{}}}
+		h.app = h
+		panicked := make(chan any, 1)
+		go func() {
+			defer func() { panicked <- recover() }()
+			_ = h.androidMultipleWindows()
+		}()
+		waitFor(t, func() bool { return qr.takeQueued() != nil })
+		qr.dropQueued()
+		if p := <-panicked; p == nil {
+			t.Fatal("expected panic when Android SDK query is dropped")
 		}
 	})
 }

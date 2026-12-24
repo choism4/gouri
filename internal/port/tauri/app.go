@@ -903,8 +903,13 @@ func (h *AppHandle) androidMultipleWindows() bool {
 		}
 		e, ok := env.(interface{ SDK() int })
 		done <- ok && e.SDK() >= 32
+	}, func() {
+		close(done)
 	})
-	return <-done
+	if ok, received := <-done; received {
+		return ok
+	}
+	panic(errors.New("failed to receive Android SDK version"))
 }
 
 type URISchemeContext struct {

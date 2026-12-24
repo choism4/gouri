@@ -418,7 +418,15 @@ func (w *Webview) ConvertFileSrc(file string, scheme *string) (string, error) {
 // PlatformWebview carries borrowed native handles for the duration of WithWebview.
 type PlatformWebview struct{ Inner, Controller, Environment, NSWindow, ViewController, JNIHandle any }
 
-func (w *Webview) WithWebview(f func(PlatformWebview)) error {
+func (w *Webview) WithWebview(f func(PlatformWebview), dropped ...func()) error {
+	if f == nil {
+		for _, d := range dropped {
+			if d != nil {
+				d()
+			}
+		}
+		return rt.InvalidArgumentError{What: "the function is nil"}
+	}
 	return w.Dispatcher().WithWebview(func(raw any) {
 		if v, ok := raw.(PlatformWebview); ok {
 			f(v)
@@ -437,7 +445,7 @@ func (w *Webview) WithWebview(f func(PlatformWebview)) error {
 			return
 		}
 		f(PlatformWebview{Inner: raw})
-	})
+	}, dropped...)
 }
 func (w *Webview) IsLocalURL(u *url.URL) bool {
 	return w.localURL(u, runtime.GOOS == "windows" || runtime.GOOS == "android")
