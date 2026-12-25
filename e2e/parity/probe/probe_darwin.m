@@ -304,8 +304,12 @@ static void serve(int fd) {
       __block NSData *reply = nil;
       dispatch_semaphore_t done = dispatch_semaphore_create(0);
       dispatch_async(dispatch_get_main_queue(), ^{
-        @try { reply = json(snapshot()); }
-        @catch (NSException *e) { reply = json(@{ @"error": e.description ?: @"exception" }); }
+        // AppKit empties the pool of the main thread with the next event only. Until then the list of
+        // windows would keep a window that closes right after this.
+        @autoreleasepool {
+          @try { reply = json(snapshot()); }
+          @catch (NSException *e) { reply = json(@{ @"error": e.description ?: @"exception" }); }
+        }
         dispatch_semaphore_signal(done);
       });
       if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0)
