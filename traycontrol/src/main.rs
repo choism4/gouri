@@ -20,7 +20,12 @@ fn main() {
     let mut last = String::new();
     event_loop.run(move |event: Event<()>, _, flow| {
         let _ = (&window, &event);
-        *flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(100));
+        // IDLE: like an application that has nothing to do, half a second after the icon came.
+        *flow = if start.elapsed() > Duration::from_millis(2000) && std::env::var("IDLE").is_ok() {
+            ControlFlow::Wait
+        } else {
+            ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(100))
+        };
         // As in the harness application: the icon comes when the application has been running for a while.
         if tray.is_none() && start.elapsed() > Duration::from_millis(1500) {
             let menu = Menu::new();
