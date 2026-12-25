@@ -103,3 +103,9 @@ jobs:
             fi
           done
           exit $status
+      # The one check that says it all, also what the repetitions found.
+      - name: Both systems must be green
+        if: always()
+        run: |
+          echo "macOS: ${{ needs.macos.result }}, Windows: ${{ needs.windows.result }}"
+          [ "${{ needs.macos.result }}" = success ] && [ "${{ needs.windows.result }}" = success ]
