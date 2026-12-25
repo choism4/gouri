@@ -3,34 +3,26 @@ on:
   push:
     branches: [choism4/scratch-scenes]
 jobs:
-  scenes:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-26, windows-2022]
+  addresses:
+    runs-on: windows-2022
+    timeout-minutes: 15
     env:
       CGO_ENABLED: "0"
-      GOURI_GUI_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
       - shell: bash
-        run: |
-          dir=darwin; [ "$RUNNER_OS" = Windows ] && dir=windows
-          go test -count=5 -timeout 10m -v -run 'TestScenes/^dialogs$' ./pkg/runtime/$dir
+        run: go test -count=3 -v -run 'TestComCallKeeps|TestAScriptSurvives|TestFSWatchOpensNoFiles' ./internal/windialog ./internal/port/wry/webview2 ./pkg/plugin
       - shell: bash
-        run: |
-          dir=darwin; [ "$RUNNER_OS" = Windows ] && dir=windows
-          go test -count=1 -timeout 15m ./pkg/runtime/$dir ./internal/desktopcontract ./internal/port/rfd ./internal/windialog
-      - name: Without the change it must hang
+        run: go test -count=1 ./internal/windialog ./internal/port/wry/webview2 ./internal/port/sys/... ./internal/port/rfd ./internal/port/tao/platform_impl/windows ./internal/port/tauri/image ./pkg/plugin/deep_link ./internal/scopedfile
+      - name: Without the change both must fail
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
-          sed -i.bak 's/blocking := svc.OnOwnerThread()/blocking := false/' internal/desktopdialog/dialog.go
-          sed -i.bak 's/^const limit = 80/const limit = 30/' internal/desktopapp/scenes/scenes.go
-          dir=darwin; [ "$RUNNER_OS" = Windows ] && dir=windows
-          if go test -count=1 -timeout 5m -run 'TestScenes/^dialogs$' ./pkg/runtime/$dir > without.log 2>&1; then echo "it passes without the change"; exit 1; fi
-          grep -aE 'waited|scene:|FAIL' without.log | head
+          sed -i '/go:uintptrescapes/d' internal/windialog/filedialog_windows.go internal/port/wry/webview2/objects_handlers_windows.go
+          for p in ./internal/windialog ./internal/port/wry/webview2; do
+            if go test -count=1 -timeout 3m -run 'TestComCallKeeps|TestAScriptSurvives' $p > without.log 2>&1; then echo "$p passes without the change"; bad=1; else grep -aE 'wrote|got|fault|panic|FAIL' without.log | head -5; fi
+          done
+          exit ${bad:-0}
