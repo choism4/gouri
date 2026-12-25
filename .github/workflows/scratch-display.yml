@@ -1,0 +1,20 @@
+name: Scratch display
+on:
+  push:
+    branches: [choism4/scratch-display]
+jobs:
+  display:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+      - run: go run ./e2e/parity/display
