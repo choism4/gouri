@@ -49,10 +49,13 @@ func openScopeFromConfig(openCfg ShellAllowlistOpen) *OpenScope {
 
 // Init mirrors tauri_plugin_shell::init.
 func Init() *tauri.Plugin {
-	s := &Shell{
+	return (&Shell{
 		openScope: openScopeFromConfig(ShellAllowlistOpen{Kind: OpenUnset}),
 		children:  map[uint32]*CommandChild{},
-	}
+	}).plugin()
+}
+
+func (s *Shell) plugin() *tauri.Plugin {
 	return &tauri.Plugin{
 		Name:                 "shell",
 		InitializationScript: &rt.InitializationScript{Script: initIIFE, ForMainFrameOnly: true},

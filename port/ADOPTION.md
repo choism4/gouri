@@ -55,7 +55,7 @@ A reused label must never redirect a stale handle or reply.
 | App.BindStruct(receiver) | Keep reflection, signature checks, lower-camel command naming and argument conversion in the public binder. No Rust reflection equivalent. |
 | App.Emit(event, payload) | Deliver once per eligible view through the manager. Preserve the DOM CustomEvent named `gouri://<event>` with JSON detail, including nil as null and nil-slice normalization. Tauri listener IDs and event names are a separate subscription API. |
 | App.CreateWindow(opts) | WebviewWindowBuilder and Build, one label for both halves. Return the wrapper only after successful attachment. Clean up both halves on failure. |
-| App.Run() | Build and use the returning event loop (RunReturn), propagate setup and runtime errors, then clean up. Never exit the host process from the adapter. |
+| App.Run() | Build and use the returning event loop (RunReturn), propagate setup and runtime errors, then clean up. The adapter never exits the process. `Run` of `pkg/runtime` does if the application asked for an exit code other than zero, see "Exit code" below. |
 | App.Quit() | Request app exit through AppHandle. Do not ask OnExitRequested, as today; only RequestExit asks. Distinguish restart and drain teardown once. |
 | Window.ID() | Label, stable even after close. Native identifiers are separate. |
 | Window.SetTitle(title) | Window.SetTitle. Preserve the void signature and report dispatch failures through the logger. |
@@ -224,9 +224,9 @@ any desktop system.
 | fs, log, store | Bind and Emit. The fs channel sender is the Eval of a window. | 1 | 8, 9 |
 | upload | Bind and the Eval of the window that the application resolves. | 1 | 5, 8 |
 | updater | Bind, Emit and a channel sender. On Windows and Linux it ends the process itself after it has started the installer or the new version. | 1 | 8, 9, exit in 12 |
-| process | Bind. Without a backend of the application it calls `os.Exit` and starts the program itself. | 1 | 8, exit in 12 |
+| process | Bind. Without a backend of the application it goes through `desktopowner.ProcessService`. With the current backends, which have none, it calls `os.Exit` and starts the program itself. | 1 | 8, exit in 12 |
 | deep_link | Bind and Emit. The application passes the addresses of `OnOpenURLs` on. | 1 | 8, 9 |
-| single_instance | Emit. It has its own socket or pipe. | 1 | 9 |
+| single_instance | Emit and `desktopowner.OnCleanup`. It has its own socket or pipe. | 1 | 9 |
 | window, event | The optional window interfaces of `pkg/plugin`, Emit and EmitTo. | 1 | 11 |
 | window_state | The same window interfaces. It saves only when it is told to. | 1 | 10, 12 |
 | clipboard | Linux: its own X11 connection or tools. Windows: `OpenClipboard` without a window. macOS: the main thread. | 3 | 12 |
@@ -262,8 +262,12 @@ that does not list it refuses both.
 
 #### Accessors for step 12
 
-This list is a proposal. Nothing of it is built. A plugin can be made before there is an application, so it finds the
-adapter as the menus do, through a value in `internal/desktopowner`.
+All of it is built. A plugin can be made before there is an application, so it
+finds the adapter as the menus do, through a value in `internal/desktopowner`: `ProcessService` has `Exit`, `Restart`
+and `Cleanup`, `DialogService` has `Call` and `Parent`. `desktopadapter.New` sets both, and with the current backends
+they are nil. The process plugin, the updater on Windows and Linux, and the dialogs there use them.
+`OnCleanup` is a function of the package, because an application can take the lock of single_instance before it calls
+`NewApp`. `TestAdapterProcessAndDialogServices`, `TestCleanup`, `TestCleanupReleasesTheLock`.
 
 | Accessor | Needed by | The official plugin uses | Smallest form |
 | --- | --- | --- | --- |
@@ -272,11 +276,11 @@ adapter as the menus do, through a value in `internal/desktopowner`.
 | Exit | process | `app.exit(code)` | `Exit(code int) error` |
 | Restart | process | `app.request_restart()` | `Restart() error` |
 | Clean up before the process ends | updater on Windows and Linux | `cleanup_before_exit()`, then the process ends itself | `Cleanup()`. The updater keeps its own exit. |
-| Something to do at the end | single_instance, so that the new process of a restart does not find the old one | an entry in `resources_table`, dropped by `cleanup_before_exit` | `OnCleanup(func())`, once, on the owner thread, before a restart starts the new process |
+| Something to do at the end | single_instance, so that the new process of a restart does not find the old one | an entry in `resources_table`, dropped by `cleanup_before_exit` | `OnCleanup(io.Closer)`, closed once, on the owner thread, by an entry of the adapter in `resources_table`, so before a restart starts the new process. `Forget` for what is closed earlier. With the current backends nobody closes it. |
 
 clipboard, notification and global_shortcut need none of these. The official versions of store, window_state,
 shell and clipboard also save or clean up at `RunEvent::Exit`. The public ones leave that to the
-application today. `OnCleanup` would allow it later, as a separate decision.
+application today. `OnCleanup` allows it later, as a separate decision.
 
 ## Origin, policy and response lifetime
 
@@ -382,7 +386,9 @@ surface. Record an explicit decision and a regression test before changing any o
 | Close and exit | Native close requests use Tauri prevention and ordered teardown. Keep public Window.Close as unconditional Destroy. A user click and the plugin close command request closure and can be refused. Test reentry, repeated Close, Quit, restart and last-window exit. |
 | Quit, the last window and the tray | As today, neither `Quit` nor the end of the last window asks `OnExitRequested`. Tauri asks at the end of the last window, and an application in the tray keeps running by preventing that exit. An application of Gouri keeps its window instead: `OnWindowCloseRequested` returns false and hides it, and `Quit` ends the application. A plugin of the port decides as in Tauri: at the end of the last window it gets one request without a code, after the window is destroyed, and if it prevents that the application stays. `TestAdapterLastWindow`. The scenes "in the tray" and "the user closes the last window" of `desktopcontract.Lifecycle` play this on the current backends and on the port. |
 | Late `Configure` | Works after the first `CreateWindow` or during `Run`, as today, for the windows that are made later. A setting that the port has used by then gives an error with its name if it changes: `identifier`, `version`, `mainBinaryName`, `app.security`, `plugins`, `build.devUrl` in development, and the first `assets`. The log names a change without effect. `TestAdapterConfigureLate`, `TestLateChanges`. |
-| Restart | Tauri starts the new process inside the last event of the loop and ends the old one. The adapter starts it when everything is let go, and `Run` returns, with an error if it could not be started. As in Tauri it uses the arguments and the AppImage of the time when the application was built. Meanwhile an exit gives an error and does not end the process. `TestAdapterRestart`, `TestAdapterRestartEnvironment`, `TestRestartStartsTheProgram`. |
+| Restart | Decided: as in Tauri, the new process starts inside the last event of the loop (`RunEventExit`), after the callback and `CleanupBeforeExit`, once, while the windows are still there. Tauri ends the old process there. The adapter never does: it goes on with the teardown, and `Run` returns, with an error if the new process could not be started, where Tauri only writes to the log. The application ends its process when `Run` has returned. An earlier version started the new process after the teardown. As in Tauri it uses the arguments and the AppImage of the time when the application was built. An exit that is asked for meanwhile has no effect: `App.Exit` and `App.Restart` say so with an error, and `AppHandle.Exit` returns none, as in Tauri. The cleanup gives back the lock of the public single_instance plugin (`OnCleanup` above), as the entry of the official one in `resources_table` does, so the new process does not find the old one. From the last event of any exit on, another instance can start. On macOS the path of the program comes from `_NSGetExecutablePath`, as in Rust; `os.Executable` has none if a library took a variable out of the environment before `main`. `TestAdapterRestart`, `TestAdapterRestartEnvironment`, `TestRestartStartsTheProgram`, `TestStartingBinaryAfterUnsetenvInAConstructor`. |
+| Exit code | Decided: if the application asks for an exit code other than zero, which `plugin:process\|exit` does, `Run` of `pkg/runtime` ends the process with it, as `run` of tao does (`process::exit(exit_code)`, tao 0.37.3 `platform_impl/*/event_loop.rs`). `RunEventExit`, `OnWindowDestroyed` and the cleanup come before. Functions that the caller of `Run` has deferred do not run, as nothing after `run` does in Tauri; what must happen at an exit belongs in a hook. With the code zero, and after a restart, `Run` returns, a departure from Tauri: applications check a result after `Run`, and `main` then ends with zero by itself. An application that has to go on after an exit of its page, for which Tauri has `run_return`, gives the process plugin a backend of its own (`WithProcessPluginBackend`). The error `desktopadapter.ExitError` stays inside. `TestPortOwner` in `pkg/runtime`. |
+| Windows that are open at an exit | Decided: on macOS they stay open until the process ends, as in Tauri, so `NSWindowWillClose`, `DidResignMain` and `DidResignKey` do not come after the last event. In Tauri nothing drops them, neither in `run` nor in `run_return`: the event handler goes in both, but the IPC handler of each webview has a `Context`, which refers to the windows. The port lets go of its own state, drops the queued messages and closes the event loop, and `OnWindowDestroyed` has reported these windows in the last event, as before. So a window can be seen until the process ends, and an application must not do long work between `Run` and the end of `main`. On Windows and Linux the port still closes them before `Run` returns, a departure from Tauri that the comparison does not see. A runtime that never ran, a setup that fails and any other panic close everything on every system. That is a departure too, on macOS as well, because the same reference keeps the windows in Tauri: here the process may go on, and nobody else could close them. `TestExitLeavesTheWindowsOfMacOS`, `TestOtherEndsCloseTheWindows`. |
 | Smoke test and a plugin that prevents the exit | Open until the native loops are connected. A plugin of the port can prevent `Quit`, as in Tauri. The limit of a smoke test must end the loop in any case and report that a plugin prevented the exit. |
 | Events and arguments | Preserve Gouri DOM names, nil as null, normalized nil slices, lower-camel bindings and error strings. Use Tauri validation and payloads on Tauri calls. Decide how to expose an event name the Tauri parser refuses without silently renaming it. |
 | Native hooks and sizes | Keep published physical setters, logical creation and veto hooks. Tauri wins for unspecified native ordering. A missing load failure, frame type, live resize, child view or process callback blocks the affected platform until implemented or explicitly deprecated. |
@@ -407,7 +413,7 @@ surface. Record an explicit decision and a regression test before changing any o
 | Errors of a window that is closed | The methods with a label return `window "x" not found`. The methods of a window that is closed return `runtime: window is closed`. The current getters of a window have no error and return zero, and the facade keeps that. |
 | Icons | PNG and ICO, as in Tauri. The current backends read what the library of their system reads. |
 | `SetMinSize` | tao enlarges a window that is smaller than its new minimum. The current backends leave that to the next resize. |
-| DirectComposition | The port does not host WebView2 in it. `WindowComposition…` returns 0 and `CommitComposition` the error that a window without it has today. Step 13 needs a decision about `WithDirectComposition`, which must be refused until then. |
+| DirectComposition | The port does not host WebView2 in it. `WindowComposition…` returns 0 and `CommitComposition` the error that a window without it has today. On Windows `NewApp` refuses `WithDirectComposition(true)` with an error that names it and is `ErrPortUnavailable`; elsewhere the option does nothing, as documented. Step 13 needs a decision about it. `TestPortRefusesDirectComposition`, `TestPortConstructors`. |
 | Quit from the system | Open. On macOS the current backend asks `OnExitRequested` for the Quit item of the menu and Cmd+Q. Tauri does not: AppKit ends the process through `terminate:`, `RunEventExitRequested` does not come and nobody can refuse. The port reports the windows that are left and ends. Keeping today's question needs an answer to `applicationShouldTerminate:`, which tao does not give. Inside a callback `terminate:` gives not even `RunEventExit`, so cleanup there is not promised. |
 | `Run` after one turn | `Run` ends after its first turn if the loop was already told to exit in `RunIteration`, because tao keeps the exit code. Tauri does the same. No public method of `core.App` reaches it. |
 | Answer of `OnReopen` | The callback runs, its answer has no effect. The event of Tauri comes when AppKit already has its answer. Without a callback the first window comes back, as today. `TestAdapterOpenAndReopen`. |

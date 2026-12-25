@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -12,6 +13,8 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/tauri"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
 func TestSpawnLineEndings(t *testing.T) {
@@ -331,6 +334,68 @@ func TestTheEndOfAChildDropsIt(t *testing.T) {
 	}
 	if err := child.Write([]byte("x")); !errors.Is(err, os.ErrClosed) {
 		t.Errorf("Write after the end: %v", err)
+	}
+}
+
+// The end of the application kills the children that the pages have left, and only that.
+func TestTheEndOfTheApplicationKillsTheChildren(t *testing.T) {
+	guitest.Headless(t, "the test program starts itself for this test only, which sleeps")
+	rx, child, err := helper(t, "sleep").Spawn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Shell{children: map[uint32]*CommandChild{child.PID(): child}}
+	on := s.plugin().OnEvent
+	on(nil, tauri.RunEvent{Runtime: rt.RunEventMainEventsCleared{}})
+	if len(s.children) != 1 {
+		t.Error("the child is gone before the end")
+	}
+	on(nil, tauri.RunEvent{Runtime: rt.RunEventExit{}})
+	if len(s.children) != 0 {
+		t.Error("the child is still in the list")
+	}
+	select {
+	case ev := <-rx:
+		if ev.Kind != EventTerminated {
+			t.Errorf("got %s", show([]CommandEvent{ev}))
+		}
+	case <-time.After(20 * time.Second):
+		_ = child.Kill()
+		t.Error("the child is still running")
+	}
+}
+
+// Kill returns when the child has ended and not before, here because nobody has waited for it yet.
+func TestKillWaitsForTheChild(t *testing.T) {
+	guitest.Headless(t, "the test program starts itself for this test only, which sleeps")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), childEnv+"=sleep")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	child := &CommandChild{inner: &sharedChild{process: cmd.Process}}
+	waiting, end := make(chan struct{}), make(chan struct{})
+	go child.inner.waitOnce.Do(func() {
+		close(waiting)
+		<-end
+		child.inner.state, child.inner.err = child.inner.process.Wait()
+	})
+	<-waiting
+	killed := make(chan error, 1)
+	go func() { killed <- child.Kill() }()
+	select {
+	case err := <-killed:
+		close(end)
+		t.Fatalf("Kill did not wait: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(end)
+	if err := <-killed; err != nil || child.inner.state == nil {
+		t.Errorf("Kill: %v, state %v", err, child.inner.state)
 	}
 }
 

@@ -204,6 +204,7 @@ func get[T any](v T, err error) any {
 func TestWindowGetters(t *testing.T) {
 	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		s.stay = true
 		r, w := openWindow(t, s)
 		d := w.Dispatcher
 		inner := dpi.PhysicalSize{Width: 800, Height: 600}
@@ -451,6 +452,7 @@ func TestReparent(t *testing.T) {
 func TestReparentOffTheMainThread(t *testing.T) {
 	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	s := newFakeSystem(OSMacOS)
+	s.stay = true
 	r, a := openWindow(t, s)
 	b, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil)
 	if err != nil {

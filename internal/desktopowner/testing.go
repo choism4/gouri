@@ -11,5 +11,9 @@ func ReleaseForTest(t interface {
 	if process.taken.Load() {
 		t.Fatal(ErrOwnerExists)
 	}
-	t.Cleanup(func() { process.taken.Store(false) })
+	t.Cleanup(func() {
+		SetProcess(nil)
+		SetDialog(nil)
+		process.taken.Store(false)
+	})
 }

@@ -4,6 +4,8 @@ package runtime_test
 
 import (
 	"errors"
+	goruntime "runtime"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/guitest"
@@ -14,6 +16,12 @@ func TestPortConstructors(t *testing.T) {
 	guitest.Require(t)
 	if app, err := directConstructor(); app != nil || !errors.Is(err, runtime.ErrPortUnavailable) {
 		t.Fatalf("direct before NewApp: %T %v, want %v", app, err, runtime.ErrPortUnavailable)
+	}
+	if goruntime.GOOS == "windows" { // the option does nothing elsewhere; the process is free again afterwards
+		app, err := runtime.NewApp(runtime.WithDirectComposition(true))
+		if app != nil || !errors.Is(err, runtime.ErrPortUnavailable) || !strings.Contains(err.Error(), "WithDirectComposition") {
+			t.Fatalf("with DirectComposition: %T %v", app, err)
+		}
 	}
 	calls := 0
 	app, err := runtime.NewApp(func(*runtime.AppOptions) {

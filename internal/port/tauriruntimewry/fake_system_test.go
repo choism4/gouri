@@ -35,6 +35,7 @@ type fakeSystem struct {
 	monitorFactory func(int32) tao.PlatformMonitorHandle
 	windows        []*loopWindow
 	webviews       []*fakeWebview
+	stay           bool // a test ends the loop by an exit with every window open, which stay so on macOS
 
 	// What a test can change.
 

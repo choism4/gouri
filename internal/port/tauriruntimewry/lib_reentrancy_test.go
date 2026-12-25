@@ -143,6 +143,7 @@ func TestCallsAfterReparentFromElsewhere(t *testing.T) {
 	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	for range 50 {
 		s := newFakeSystem(OSMacOS)
+		s.stay = true
 		r, a := openWindow(t, s)
 		b, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil)
 		if err != nil {
@@ -200,19 +201,20 @@ func TestPluginAddedDuringAnEvent(t *testing.T) {
 	}
 }
 
-// allClosed fails unless each window and webview is closed once, and the loop too, before anything is cleaned up.
+// allClosed fails unless each window and webview is closed once, or stays, and the loop is closed too, before anything
+// is cleaned up.
 func (s *fakeSystem) allClosed(t *testing.T, windows, webviews int, loop bool) {
 	t.Helper()
 	if len(s.windows) != windows || len(s.webviews) != webviews {
 		t.Errorf("%d windows and %d webviews", len(s.windows), len(s.webviews))
 	}
 	for _, w := range s.windows {
-		if w.closes != 1 {
+		if w.closes != s.closes() {
 			t.Errorf("window %d is closed %d times", w.id, w.closes)
 		}
 	}
 	for _, v := range s.webviews {
-		if v.closes != 1 {
+		if v.closes != s.closes() {
 			t.Errorf("webview %s is closed %d times", v.id, v.closes)
 		}
 	}
@@ -371,10 +373,12 @@ func TestCloseInsideOtherCalls(t *testing.T) {
 	})
 }
 
-// The hook runs the loop, which ends before the window belongs to the runtime. It is closed after the call.
+// The hook runs the loop, which ends before the window belongs to the runtime. It is closed after the call,
+// except on macOS.
 func TestRunWhileAWindowIsCreated(t *testing.T) {
 	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
 	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		s.stay = true
 		r := newRuntime(t, s)
 		_, err := r.Handle().CreateWindow(pendingWindow(t, s, "a", true), func(tauriruntime.RawWindow) {
 			if err := r.Handle().RequestExit(0); err != nil {
