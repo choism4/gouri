@@ -49,7 +49,7 @@ func main() {
 	target := loop.WindowTarget()
 	window := must(tao.NewWindowBuilder().WithInnerSize(dpi.LogicalSize{Width: 900, Height: 640}).Build(macos.Backend{}, &target))
 	if os.Getenv("WEB") != "0" {
-		web := must(wry.NewWebViewBuilder().WithHTML("<input autofocus>").Build(handle{window}))
+		web := must(wry.NewWebViewBuilder().WithHTML("<input autofocus>").BuildWith(wkwebview.Backend{}, handle{window}))
 		defer runtime.KeepAlive(web)
 	}
 	trayicon.SetTrayIconEventHandler(func(e trayicon.TrayIconEvent) {

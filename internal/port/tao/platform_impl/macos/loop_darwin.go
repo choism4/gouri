@@ -9,6 +9,7 @@ package macos
 
 import (
 	"errors"
+	"os"
 	"sync"
 	"unsafe"
 
@@ -238,6 +239,8 @@ func inPool(f func() bool) (answer bool) { objc.AutoreleasePool(func() { answer 
 
 func browsing(kind o.ID) bool { return objc.GoString(kind) == "NSUserActivityTypeBrowsingWeb" }
 
+var plainEvents = os.Getenv("PLAIN_EVENTS") != "" // scratch
+
 func sendApplicationEvent(self o.ID, cmd o.SEL, event o.ID) {
 	if s := currentLoop; s != nil {
 		defer s.stopAppOnPanic()
@@ -245,6 +248,10 @@ func sendApplicationEvent(self o.ID, cmd o.SEL, event o.ID) {
 		defer recoverCallback("sendEvent:")
 	}
 	toSuper := func() { objc.SendSuperUintptrWithID(self, objc.Class("NSApplication"), cmd, event) }
+	if plainEvents {
+		toSuper()
+		return
+	}
 	objc.AutoreleasePool(func() {
 		if s := currentLoop; s != nil {
 			native := ID(event)

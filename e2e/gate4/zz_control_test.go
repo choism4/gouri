@@ -22,7 +22,7 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 	in := requireInput(t)
 	var errs lockedBuffer
 	cmd := exec.Command(controlBin)
-	cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB="+controlWeb)
+	cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB="+controlWeb, controlEnv)
 	cmd.Stderr = &errs
 	if tooltip {
 		cmd.Env = append(cmd.Env, "AFTER=200")
@@ -136,20 +136,22 @@ func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool
 	return first, second, told + "\n" + a.stderr.String()
 }
 
-var controlBin, controlWeb string
+var controlBin, controlWeb, controlEnv string
 
 // TestXXLayers asks which layer loses the first click. The pointer starts in the middle of the screen each time: where a
 // test before left it on the icon, the system told the app of the pointer long before the click, and none was lost.
 func TestXXLayers(t *testing.T) {
-	arms := []struct{ name, bin, web string }{
-		{"tauri", os.Getenv("TRAYCONTROL"), "1"}, {"port", os.Getenv("PORTCONTROL"), "1"}, {"port-noweb", os.Getenv("PORTCONTROL"), "0"},
-		{"gouri", "", ""}, {"gouri-slow", "", ""},
+	type arm struct{ name, bin, web, env string }
+	tauri, port := os.Getenv("TRAYCONTROL"), os.Getenv("PORTCONTROL")
+	arms := []arm{
+		{"tauri", tauri, "1", ""}, {"port", port, "1", ""}, {"port-noweb", port, "0", ""}, {"gouri", "", "", ""},
+		{"port-nopreempt", port, "1", "GODEBUG=asyncpreemptoff=1"}, {"port-plain", port, "1", "PLAIN_EVENTS=1"},
 	}
 	rounds := 20
 	if n, err := strconv.Atoi(os.Getenv("ROUNDS")); err == nil {
 		rounds = n
 	}
-	arms = slices.DeleteFunc(arms, func(a struct{ name, bin, web string }) bool {
+	arms = slices.DeleteFunc(arms, func(a arm) bool {
 		return a.bin == "" && a.web != "" || os.Getenv("ARMS") != "" && !slices.Contains(strings.Fields(os.Getenv("ARMS")), a.name)
 	})
 	lost, again, ran := map[string]int{}, map[string]int{}, map[string]int{}
@@ -170,7 +172,7 @@ func TestXXLayers(t *testing.T) {
 					}
 					first, second, story = gouriOnce(t, 3*time.Second, false)
 				} else {
-					controlBin, controlWeb = arm.bin, arm.web
+					controlBin, controlWeb, controlEnv = arm.bin, arm.web, arm.env
 					first, second, story = tauriOnce(t, 3*time.Second, false)
 				}
 				ran[arm.name]++
