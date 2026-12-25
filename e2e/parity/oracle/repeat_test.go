@@ -182,8 +182,8 @@ func TestAListedDifferenceIsJudgedByRates(t *testing.T) {
 	}{{0, 16, Different, false}, {0, 3, Different, false}, {7, 7, Same, false}, {1, 14, Different, false}, {0, 0, Same, true}, {3, 0, Same, true}, {7, 0, Different, true}} {
 		rep := repetitionWith(t, c.tauri, c.gouri, nil, listed)
 		res := rep.Results[0]
-		if res.Status != c.status || res.New != 0 || (len(rep.Stale) > 0) != c.stale {
-			t.Errorf("%d and %d of 16 runs: %s, %d new, stale %v", c.tauri, c.gouri, res.Status, res.New, rep.Stale)
+		if res.Status != c.status || res.New != 0 || len(res.Diffs) > 1 || (len(rep.Stale) > 0) != c.stale {
+			t.Errorf("%d and %d of 16 runs: %s, %d new, stale %v, %v", c.tauri, c.gouri, res.Status, res.New, rep.Stale, res.Diffs)
 		}
 	}
 }
