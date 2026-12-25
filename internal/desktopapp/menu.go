@@ -159,6 +159,7 @@ func (b *menuMaker) item(spec core.MenuItem) menu.Item {
 			key = r.key
 		}
 	}
+	key = commandKey(key, b.goos)
 	if err := b.app.menus.CheckAccelerator(key); err != nil {
 		b.app.Logger().Warn("menu_accelerator_invalid", "accelerator", key, "error", err)
 		key = ""
@@ -180,6 +181,21 @@ func (b *menuMaker) item(spec core.MenuItem) menu.Item {
 		b.clicks[item.ID()] = func() { b.app.menuClicked(spec.ID) }
 	}
 	return item
+}
+
+// commandKey makes the Cmd of core.DefaultMenu and of core.MenuItem.Accelerator the Ctrl key on Linux, as it always was.
+// In pkg/plugin/menu and in the port it is the Super key there.
+func commandKey(key, goos string) string {
+	if goos != "linux" {
+		return key
+	}
+	parts := strings.Split(key, "+")
+	for i, part := range parts[:len(parts)-1] {
+		if name := strings.TrimSpace(part); strings.EqualFold(name, "Cmd") || strings.EqualFold(name, "Command") {
+			parts[i] = "CmdOrCtrl"
+		}
+	}
+	return strings.Join(parts, "+")
 }
 
 // menuClicked runs beside the main thread, as the click does.

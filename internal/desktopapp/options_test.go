@@ -133,3 +133,19 @@ func TestSchemeTask(t *testing.T) {
 		t.Fatalf("%v\n%s", got, log)
 	}
 }
+
+func TestCommandKey(t *testing.T) {
+	for _, x := range [][3]string{
+		{"Cmd+Z", "linux", "CmdOrCtrl+Z"},
+		{"Shift+command+Z", "linux", "Shift+CmdOrCtrl+Z"},
+		{"Cmd++", "linux", "CmdOrCtrl++"},
+		{"Super+Z", "linux", "Super+Z"},
+		{"", "linux", ""},
+		{"Cmd+Z", "darwin", "Cmd+Z"},
+		{"Cmd+Z", "windows", "Cmd+Z"},
+	} {
+		if got := commandKey(x[0], x[1]); got != x[2] {
+			t.Errorf("commandKey(%q, %q) = %q, want %q", x[0], x[1], got, x[2])
+		}
+	}
+}
