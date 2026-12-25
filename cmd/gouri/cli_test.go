@@ -181,10 +181,10 @@ func TestInitBuildAndRunAppBundleSmokeTest(t *testing.T) {
 	} else {
 		guitest.LockDesktop(t)
 		smokeStart := time.Now()
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 
-		cmd := exec.CommandContext(ctx, buildReport.BinaryPath, "--smoke-test")
+		cmd := smokeCommand(ctx, buildReport.BinaryPath)
 		outBytes, err := cmd.CombinedOutput()
 		smokeDur := time.Since(smokeStart)
 		if err != nil {
@@ -204,6 +204,15 @@ func TestInitBuildAndRunAppBundleSmokeTest(t *testing.T) {
 	}
 }
 
+// smokeCommand runs a built application's smoke test with 30 seconds instead of the 5 an application has by default.
+// The other packages of the module are tested at the same time, and a runner of CI once needed longer than 5 for the
+// first start of an application.
+func smokeCommand(ctx context.Context, app string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, app, "--smoke-test")
+	cmd.Env = append(os.Environ(), "GOURI_SMOKE_TIMEOUT=30s")
+	return cmd
+}
+
 func TestDevSmokeTestExampleSmokeApp(t *testing.T) {
 	guitest.Require(t)
 	if isWindowsSession0() {
@@ -218,7 +227,7 @@ func TestDevSmokeTestExampleSmokeApp(t *testing.T) {
 		"dev",
 		"--dir", smokeAppDir,
 		"--smoke-test",
-		"--timeout", "5s",
+		"--timeout", "30s",
 	}, &stdoutBuf, &stderrBuf)
 	dur := time.Since(start)
 	if err != nil {
@@ -291,7 +300,7 @@ func TestBuildAndDevWithNonGoVendorDirectory(t *testing.T) {
 			"dev",
 			"--dir", projectDir,
 			"--smoke-test",
-			"--timeout", "5s",
+			"--timeout", "30s",
 		}, &devOut, &devErr); err != nil {
 			t.Fatalf("gouri dev --smoke-test with non-Go vendor/ failed: %v\nstdout:\n%s\nstderr:\n%s", err, devOut.String(), devErr.String())
 		}
@@ -637,11 +646,9 @@ func TestBuildAutoSyncsFrontendDistFromParentDir(t *testing.T) {
 		return
 	}
 	guitest.LockDesktop(t)
-	// The app has its own 5s smoke timeout; this only bounds a hung process (WebView2
-	// cold start alone can take ~4s on CI, and exit needs time after smoke.pass).
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	smokeCmd := exec.CommandContext(ctx, buildReport.BinaryPath, "--smoke-test")
+	smokeCmd := smokeCommand(ctx, buildReport.BinaryPath)
 	smokeOut, err := smokeCmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("built .app --smoke-test failed: %v\n%s", err, string(smokeOut))
@@ -973,11 +980,9 @@ func TestBuildSyncsNestedFrontendDistSubdirectories(t *testing.T) {
 		return
 	}
 	guitest.LockDesktop(t)
-	// The app has its own 5s smoke timeout; this only bounds a hung process (WebView2
-	// cold start alone can take ~4s on CI, and exit needs time after smoke.pass).
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	smokeOut, err := exec.CommandContext(ctx, buildReport.BinaryPath, "--smoke-test").CombinedOutput()
+	smokeOut, err := smokeCommand(ctx, buildReport.BinaryPath).CombinedOutput()
 	if err != nil {
 		t.Fatalf("built .app --smoke-test failed: %v\n%s", err, string(smokeOut))
 	}
@@ -1561,7 +1566,7 @@ func TestInitDefaultsGouriRepoReplaceAndBuildsExternally(t *testing.T) {
 	} else {
 		guitest.LockDesktop(t)
 		var devOut, devErr bytes.Buffer
-		if err := dispatch([]string{"dev", "--dir", appDir, "--smoke-test", "--timeout", "5s"}, &devOut, &devErr); err != nil {
+		if err := dispatch([]string{"dev", "--dir", appDir, "--smoke-test", "--timeout", "30s"}, &devOut, &devErr); err != nil {
 			t.Fatalf("dev --smoke-test failed: %v\nstdout:\n%s\nstderr:\n%s", err, devOut.String(), devErr.String())
 		}
 		if !strings.Contains(devErr.String(), `"smoke.pass"`) {
