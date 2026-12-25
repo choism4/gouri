@@ -7,7 +7,7 @@ use tray_icon::menu::{Menu, MenuItem};
 use tray_icon::{TrayIconBuilder, TrayIconEvent};
 
 #[derive(Debug)]
-enum Ask { Make, Rect }
+enum Ask { Focus, Make, Rect }
 
 fn main() {
     let event_loop = EventLoopBuilder::<Ask>::with_user_event().build();
@@ -27,6 +27,9 @@ fn main() {
     std::thread::spawn(move || {
         let ms = std::env::var("AFTER").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
         std::thread::sleep(Duration::from_millis(ms));
+        // As the harness does: the window comes to the front, and then at once the icon.
+        let _ = proxy.send_event(Ask::Focus);
+        std::thread::sleep(Duration::from_millis(200));
         let _ = proxy.send_event(Ask::Make);
         for _ in 0..6 {
             std::thread::sleep(Duration::from_millis(100));
@@ -37,6 +40,7 @@ fn main() {
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
+            Event::UserEvent(Ask::Focus) => window.set_focus(),
             Event::UserEvent(Ask::Make) => {
                 let menu = Menu::new();
                 for t in ["Open", "Check", "Quit"] {

@@ -128,10 +128,10 @@ func TestXXBoth(t *testing.T) {
 		wait time.Duration
 	}
 	lost, again := map[key]int{}, map[key]int{}
-	const rounds = 50
+	const rounds = 70
 	for i := range rounds {
 		for _, w := range waits {
-			for _, app := range []string{"tauri-200", "tauri-600", "gouri", "gouri-late"} {
+			for _, app := range []string{"tauri-200", "tauri-600", "gouri"} {
 				t.Run("", func(t *testing.T) {
 					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-200") }
 					if strings.HasPrefix(app, "gouri") {
@@ -155,7 +155,7 @@ func TestXXBoth(t *testing.T) {
 		}
 	}
 	for _, w := range waits {
-		for _, app := range []string{"tauri-200", "tauri-600", "gouri", "gouri-late"} {
+		for _, app := range []string{"tauri-200", "tauri-600", "gouri"} {
 			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
 		}
 	}
