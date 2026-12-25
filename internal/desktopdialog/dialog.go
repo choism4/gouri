@@ -110,7 +110,7 @@ func onePath(pick func(rfd.AsyncFileDialog) rfd.DialogFutureType[*string]) func(
 }
 
 func rfdFileDialog(parent *rfd.RawWindowHandle, title, defaultPath string, canCreateDirectories *bool, filters []FileFilter) rfd.AsyncFileDialog {
-	d := rfd.NewAsyncFileDialog().SetCanCreateDirectories(canCreateDirectories == nil || *canCreateDirectories)
+	d := rfd.NewAsyncFileDialog(true).SetCanCreateDirectories(canCreateDirectories == nil || *canCreateDirectories)
 	if parent != nil {
 		d = d.SetParent(*parent)
 	}

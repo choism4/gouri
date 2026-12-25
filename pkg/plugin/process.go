@@ -68,7 +68,7 @@ func (p *ProcessPlugin) Name() string {
 	return ProcessPluginName
 }
 
-// Register binds plugin:process|exit and plugin:process|relaunch onto app.
+// Register binds the exit, relaunch and restart commands onto app.
 func (p *ProcessPlugin) Register(app core.App) error {
 	if app == nil {
 		return codedErr(ErrCodeInvalidArgs, "app must not be nil")
@@ -76,7 +76,7 @@ func (p *ProcessPlugin) Register(app core.App) error {
 	return p.registerOn(app)
 }
 
-// RegisterOnRouter binds plugin:process|exit and plugin:process|relaunch onto r.
+// RegisterOnRouter binds the exit, relaunch and restart commands onto r.
 func (p *ProcessPlugin) RegisterOnRouter(r *ipc.Router) error {
 	if r == nil {
 		return codedErr(ErrCodeInvalidArgs, "router must not be nil")
@@ -91,6 +91,7 @@ func (p *ProcessPlugin) registerOn(b CommandBinder) error {
 	}
 	b.Bind(CmdProcessExit, p.handleExit)
 	b.Bind(CmdProcessRelaunch, p.handleRelaunch)
+	b.Bind("plugin:process|restart", p.handleRelaunch)
 	return nil
 }
 

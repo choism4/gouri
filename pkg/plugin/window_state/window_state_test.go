@@ -352,3 +352,33 @@ func TestWindowStateSaveMigratesLegacyEntriesToPhysical(t *testing.T) {
 		t.Fatalf("restored %dx%d at (%d,%d), want 1600x1200 at (200,100)", w.width, w.height, w.x, w.y)
 	}
 }
+
+func TestSavePreservesNormalGeometry(t *testing.T) {
+	c := newFakeWindowController()
+	w := &fakeWin{width: 800, height: 600, x: 120, y: 90, visible: true, decorated: true}
+	c.wins["main"] = w
+	p := New(WithDir(t.TempDir()), WithWindowController(c))
+	if err := p.SaveWindowState(FlagAll); err != nil {
+		t.Fatal(err)
+	}
+	check := func(flags StateFlags) {
+		t.Helper()
+		if err := p.SaveWindowState(flags); err != nil {
+			t.Fatal(err)
+		}
+		states, err := p.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := states["main"]
+		if !s.Maximized || s.Width != 800 || s.Height != 600 || s.X != 120 || s.Y != 90 || s.PrevX != 0 || s.PrevY != 0 {
+			t.Errorf("lost normal geometry or maximized flag: %+v", s)
+		}
+	}
+	w.maximized = true
+	w.width, w.height, w.x, w.y = 1920, 1080, 0, 0
+	check(FlagAll)
+	w.maximized, w.minimized = false, true
+	w.x, w.y = -32000, -32000
+	check(FlagSize | FlagPosition)
+}

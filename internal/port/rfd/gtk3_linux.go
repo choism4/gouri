@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"unicode/utf8"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/sys/gobject"
@@ -253,7 +254,7 @@ func newGtkFileDialog(opt *AsyncFileDialog, title string, action int32, multiple
 		gtk.setMultiple(dialog, 1)
 	}
 	if action != gtkActionSelectFolder {
-		addGtkFilters(dialog, opt.filters)
+		addGtkFilters(dialog, opt.filters, opt.gtkAllFiles)
 	}
 	if opt.startingDirectory != nil {
 		gtk.setCurrentFolder(dialog, *opt.startingDirectory)
@@ -278,24 +279,32 @@ func newGtkFileDialog(opt *AsyncFileDialog, title string, action int32, multiple
 }
 
 // addGtkFilters is add_filters.
-func addGtkFilters(dialog uintptr, filters []Filter) {
+func addGtkFilters(dialog uintptr, filters []Filter, allFiles bool) {
 	for _, f := range filters {
 		filter := gtk.filterNew()
 		gtk.filterSetName(filter, f.Name)
 		for _, ext := range f.Extensions {
-			gtk.filterAddPattern(filter, "*."+ext)
+			pattern := "*." + ext
+			if allFiles && ext == "*" {
+				pattern = "*"
+			}
+			gtk.filterAddPattern(filter, pattern)
 		}
 		gtk.addFilter(dialog, filter)
 	}
 }
 
-func takeString(s *byte) string {
+func takeString(s *byte) *string {
 	defer gtk.free(unsafe.Pointer(s))
 	n := 0
 	for *(*byte)(unsafe.Add(unsafe.Pointer(s), n)) != 0 {
 		n++
 	}
-	return string(unsafe.Slice(s, n))
+	path := string(unsafe.Slice(s, n))
+	if !utf8.ValidString(path) {
+		return nil
+	}
+	return &path
 }
 
 // getResult is get_result. A file that is not on this computer has no path.
@@ -304,8 +313,7 @@ func (d gtkFileDialog) getResult() *string {
 	if name == nil {
 		return nil
 	}
-	path := takeString(name)
-	return &path
+	return takeString(name)
 }
 
 // getResults is get_results.
@@ -315,7 +323,9 @@ func (d gtkFileDialog) getResults() []string {
 	paths := []string{}
 	for item := names; item != nil; item = item.next {
 		if item.data != nil {
-			paths = append(paths, takeString((*byte)(item.data)))
+			if path := takeString((*byte)(item.data)); path != nil {
+				paths = append(paths, *path)
+			}
 		}
 	}
 	return paths

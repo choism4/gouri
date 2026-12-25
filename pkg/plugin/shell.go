@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"regexp"
+	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/tauripluginshell"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -99,6 +102,9 @@ func (p *ShellPlugin) registerOn(b CommandBinder) error {
 	return nil
 }
 
+// Same default as tauri-plugin-shell's open_scope.
+var shellOpenURL = regexp.MustCompile(`^((mailto:\w+)|(tel:\w+)|(https?://\w+)).+`)
+
 func (p *ShellPlugin) handleOpen(ctx context.Context, payload json.RawMessage) (any, error) {
 	opts, err := decodeShellOpenPayload(payload)
 	if err != nil {
@@ -106,6 +112,27 @@ func (p *ShellPlugin) handleOpen(ctx context.Context, payload json.RawMessage) (
 	}
 	if err := validateShellOpenArgs(opts.Path, opts.OpenWith, p.allowFileScheme); err != nil {
 		return nil, err
+	}
+	if _, scoped := ipc.CommandScopeFromContext(ctx); scoped {
+		if !shellOpenURL.MatchString(opts.Path) {
+			u, err := url.Parse(opts.Path)
+			if !p.allowFileScheme || err != nil || u.Scheme != "file" {
+				return nil, codedErr(ErrCodePermissionDenied, "shell open target outside the allowed scope")
+			}
+		}
+		if opts.OpenWith != "" {
+			program, err := tauripluginshell.ParseProgram(opts.OpenWith)
+			if err != nil {
+				return nil, codedErr(ErrCodePermissionDenied, err.Error())
+			}
+			opts.OpenWith = string(program)
+			if program == tauripluginshell.ProgramChrome {
+				opts.OpenWith = "google-chrome"
+				if runtime.GOOS == "darwin" {
+					opts.OpenWith = "Google Chrome"
+				}
+			}
+		}
 	}
 	if err := p.backend.Open(ctx, opts.Path, opts.OpenWith); err != nil {
 		return nil, err
@@ -125,11 +152,17 @@ func decodeShellOpenPayload(payload json.RawMessage) (ShellOpenOptions, error) {
 		}
 		return ShellOpenOptions{Path: pathStr}, nil
 	}
-	var opts ShellOpenOptions
+	var opts struct {
+		ShellOpenOptions
+		With *string `json:"with"`
+	}
 	if err := json.Unmarshal(trimmed, &opts); err != nil {
 		return ShellOpenOptions{}, codedErrf(ErrCodeInvalidArgs, "shell open payload: %v", err)
 	}
-	return opts, nil
+	if opts.With != nil {
+		opts.OpenWith = *opts.With
+	}
+	return opts.ShellOpenOptions, nil
 }
 
 func validateShellOpenArgs(path, openWith string, allowFileScheme ...bool) error {

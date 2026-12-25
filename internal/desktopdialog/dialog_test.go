@@ -105,7 +105,7 @@ func TestRfdFileDialog(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "file"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	base := rfd.NewAsyncFileDialog().SetCanCreateDirectories(true)
+	base := rfd.NewAsyncFileDialog(true).SetCanCreateDirectories(true)
 	no := false
 	images := []FileFilter{{Name: "Images", Extensions: []string{".png", "*.jpg", "gif"}}, {Name: "All", Extensions: []string{"*"}}}
 	filtered := base.AddFilter("Images", []string{"png", "jpg", "gif"})
@@ -119,6 +119,7 @@ func TestRfdFileDialog(t *testing.T) {
 		"a missing file":  {rfdFileDialog(nil, "", filepath.Join(dir, "new"), nil, nil), base.SetDirectory(dir).SetFileName("new")},
 		"a name":          {rfdFileDialog(nil, "", "new.txt", nil, nil), base.SetFileName("new.txt")},
 		"types":           {rfdFileDialog(nil, "", "", nil, images), filtered},
+		"all files":       {rfdFileDialog(nil, "", "", nil, []FileFilter{images[0], {Name: "All", Extensions: []string{"*.*"}}}), filtered},
 		"another window ": {rfdFileDialog(&rfd.RawWindowHandle{HWND: 1}, "", "", nil, nil), base.SetParent(rfd.RawWindowHandle{HWND: 1})},
 	} {
 		if !reflect.DeepEqual(tc.got, tc.want) {

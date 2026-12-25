@@ -15,6 +15,7 @@ There is no switch back to the old window code. If something does not work, stay
 
 ### Security
 - A malformed redirect during an update check or download no longer exposes the redirect URL’s user name and password in the error message.
+- With Tauri capabilities, `shell:default` now restricts `open` to HTTP(S), `tel:` and `mailto:` links and known programs given by `with` or `openWith`, unless the app also enables `file:` URLs.
 - **Headers and passwords stay at their server after a redirect (`pkg/plugin/http`, `pkg/plugin/upload`, `pkg/plugin/updater`).** When a server answered with a redirect to another one, `Authorization`, `Cookie`, `Cookie2`, `Proxy-Authorization` and `WWW-Authenticate` of the caller went there too. They are now sent only to the server they were meant for. Other headers still follow, as in Tauri, also one that carries a secret under a name of its own, such as `X-Api-Key`. Error texts no longer contain the user name and password of an address. *What to do:* update. If you use one of these plugins with such headers against servers that redirect elsewhere, consider the credentials known to the other server.
 
 ### Added
@@ -74,6 +75,12 @@ There is no switch back to the old window code. If something does not work, stay
 - On macOS, replacing the menu with `core.App.SetMenu` releases the previous menu and its items.
 - A tray icon receives each menu click once and stops receiving clicks when the menu is detached or the icon is removed.
 - On macOS, an unsupported shortcut such as `MediaPlayPause` is omitted and the rest of the menu still works.
+- On Linux, Gouri’s All Files filter once again includes extensionless files for both `*` and `*.*`.
+- On Linux, the file picker skips names with invalid UTF-8 so JavaScript never receives a different path in their place.
+- `relaunch()` from `@tauri-apps/plugin-process` now reaches the process plugin through `plugin:process|restart`.
+- The open and save dialogs now read the options sent by `@tauri-apps/plugin-dialog`.
+- Saving a maximized or minimized window preserves its previously saved size and position.
+- Closing or replacing a store waits for an autosave already in progress so that it cannot overwrite the next store.
 - Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
 
 ## [v0.5.0] - 2026-12-24
