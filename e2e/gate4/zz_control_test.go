@@ -50,7 +50,7 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 		return
 	}
 	var r, prev Rect
-	for range 100 {
+	for range 150 {
 		r = read()
 		if r.W > 0 && r.H > 0 && r == prev {
 			break
@@ -123,11 +123,17 @@ func TestXXBoth(t *testing.T) {
 	const rounds = 60
 	for i := range rounds {
 		for _, w := range waits {
-			for _, app := range []string{"tauri-web", "gouri"} {
+			for _, app := range []string{"tauri-web", "gouri", "gouri-away"} {
 				t.Run("", func(t *testing.T) {
 					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-web") }
-					if app == "gouri" {
+					if app != "tauri-web" {
 						once = gouriOnce
+					}
+					if app == "gouri-away" { // nothing rests where the icon will be
+						if err := requireInput(t).Move(400, 500); err != nil {
+							t.Fatal(err)
+						}
+						time.Sleep(200 * time.Millisecond)
 					}
 					first, second, story := once(t, w)
 					if first {
@@ -144,7 +150,7 @@ func TestXXBoth(t *testing.T) {
 		}
 	}
 	for _, w := range waits {
-		for _, app := range []string{"tauri-web", "gouri"} {
+		for _, app := range []string{"tauri-web", "gouri", "gouri-away"} {
 			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
 		}
 	}
