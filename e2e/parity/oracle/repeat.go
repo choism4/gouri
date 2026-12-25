@@ -74,12 +74,15 @@ func fatal(d Diff) bool {
 	return strings.HasSuffix(d.Key, unanswered) && d.Tauri == render(Absent)
 }
 
+// certain says that no repetition is needed to call d a new difference.
+func certain(d Diff) bool { return d.Known == "" && (d.Seen == d.Runs || fatal(d)) }
+
 // again says whether only a repetition can judge the scenario: something differs,
 // but nothing in every Gouri run, and nothing that is fatal.
 func (res *Result) again() bool {
 	some := len(res.Mixed)+len(Unstable(res.Variance)) > 0
 	for _, d := range res.Diffs {
-		if d.Known == "" && (d.Seen == d.Runs || fatal(d)) {
+		if certain(d) {
 			return false
 		}
 		some = some || d.Known == ""
@@ -163,9 +166,9 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 	all := found[[4]string{"", "run", somewhere, ""}]
 	for _, o := range found {
 		o.Tauri, o.Gouri = bits.OnesCount64(o.runs&(1<<len(good)-1)), bits.OnesCount64(o.runs>>len(good))
-		// A sum says nothing more where there is only one other value.
+		// A sum says nothing more where there is only one other value. A listed one is no reason to be silent.
 		if o.Value != anyOther && o != all || !slices.ContainsFunc(values(found), func(p *Often) bool {
-			return p != o && p.runs == o.runs && (o == all || p.Step == o.Step && p.Key == o.Key)
+			return p != o && p.runs == o.runs && p.Known == "" && (o == all || p.Step == o.Step && p.Key == o.Key)
 		}) {
 			rep.Values = append(rep.Values, *o)
 		}

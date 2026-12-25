@@ -156,10 +156,18 @@ func (res *Result) judge(rules *Rules, known knownList, tauri, gouri []*Trace, s
 	res.Rates = rates(rules, tauri, gouri)
 	var often []Diff
 	for _, r := range res.Rates {
-		if why := r.outdated(); why != "" {
-			res.Reasons, res.Again = append(res.Reasons, why), false
-		} else if r.GouriChance < unlikely {
-			often = append(often, r.diff(res.Name, len(gouri)))
+		switch why := r.outdated(); {
+		case why == "":
+			if r.GouriChance < unlikely {
+				often = append(often, r.diff(res.Name, len(gouri), r.gouriMore))
+			}
+		case r.Beside != nil:
+			if *r.Beside < unlikely {
+				often = append(often, r.diff(res.Name, len(gouri), r.moreHere))
+			}
+		default:
+			res.Reasons = append(res.Reasons, why)
+			res.Again = res.Repeat == nil && r.repairable() && !slices.ContainsFunc(res.Diffs, certain)
 		}
 	}
 	known.mark(often)
@@ -401,6 +409,9 @@ func (r *Report) Markdown() string {
 				e.Recorded.Runs, strings.Join(sent, ", "), strings.Join(e.Tauri, " "), e.TauriChance, strings.Join(e.Gouri, " "), e.GouriChance))
 			machines = append(machines, fmt.Sprintf("- %s was recorded on %s, WebView2 %s. This job ran on %s, WebView2 %s.\n",
 				e.Rule, e.Recorded.Image, e.Recorded.WebView, e.Image, e.WebView))
+			if e.outdated() != "" && e.Beside != nil {
+				machines = append(machines, fmt.Sprintf("- Tauri itself does not fit the record of %s on this machine. So the Tauri runs of this job judge Gouri: chance %.4f.\n", e.Rule, *e.Beside))
+			}
 		}
 	}
 	if len(rates) > 0 {
