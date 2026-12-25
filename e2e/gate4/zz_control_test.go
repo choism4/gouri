@@ -65,6 +65,7 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 		prev = r
 		time.Sleep(100 * time.Millisecond)
 	}
+	lastIcon = Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 	time.Sleep(wait)
 	click := func() bool {
 		mu.Lock()
@@ -107,6 +108,7 @@ func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool
 		time.Sleep(2 * time.Second)
 	}
 	p := createTray(t, a, true)
+	lastIcon = p
 	time.Sleep(wait)
 	told := ""
 	click := func() bool {
@@ -138,21 +140,26 @@ func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool
 
 var controlBin, controlWeb, controlEnv string
 
-// TestXXLayers asks which layer loses the first click. The pointer starts in the middle of the screen each time: where a
-// test before left it on the icon, the system told the app of the pointer long before the click, and none was lost.
+// lastIcon is where the icon was the last time.
+var lastIcon = Point{X: 786, Y: 15}
+
+// TestXXLayers asks when the first click is lost: with the pointer already where the icon appears, or coming from
+// elsewhere, and in which layer.
 func TestXXLayers(t *testing.T) {
-	type arm struct{ name, bin, web, env string }
+	type arm struct {
+		name, bin, web, env string
+		there               bool
+	}
 	tauri, port := os.Getenv("TRAYCONTROL"), os.Getenv("PORTCONTROL")
 	arms := []arm{
-		{"tauri", tauri, "1", ""}, {"port", port, "1", ""}, {"port-noweb", port, "0", ""}, {"gouri", "", "", ""},
-		{"port-nopreempt", port, "1", "GODEBUG=asyncpreemptoff=1"}, {"port-plain", port, "1", "PLAIN_EVENTS=1"},
+		{"tauri-there", tauri, "1", "", true}, {"gouri-there", "", "", "", true}, {"port-there", port, "1", "", true}, {"gouri-away", "", "", "", false},
 	}
 	rounds := 20
 	if n, err := strconv.Atoi(os.Getenv("ROUNDS")); err == nil {
 		rounds = n
 	}
 	arms = slices.DeleteFunc(arms, func(a arm) bool {
-		return a.bin == "" && a.web != "" || os.Getenv("ARMS") != "" && !slices.Contains(strings.Fields(os.Getenv("ARMS")), a.name)
+		return os.Getenv("ARMS") != "" && !slices.Contains(strings.Fields(os.Getenv("ARMS")), a.name)
 	})
 	lost, again, ran := map[string]int{}, map[string]int{}, map[string]int{}
 	in := requireInput(t)
@@ -160,9 +167,14 @@ func TestXXLayers(t *testing.T) {
 		for j := range arms {
 			arm := arms[(i+j)%len(arms)] // nobody is always first
 			t.Run("", func(t *testing.T) {
-				if err := in.Move(500, 500); err != nil {
+				start := Point{X: 500, Y: 500}
+				if arm.there {
+					start = lastIcon
+				}
+				if err := in.Move(start.X, start.Y); err != nil {
 					t.Fatal(err)
 				}
+				time.Sleep(300 * time.Millisecond)
 				var first, second bool
 				var story string
 				if arm.bin == "" {
@@ -187,7 +199,7 @@ func TestXXLayers(t *testing.T) {
 				if second {
 					again[arm.name]++
 				}
-				t.Logf("XX round %d %s lost the click, the second arrived: %v\n%s", i, arm.name, second, story)
+				t.Logf("XX round %d %s lost the click at %v, the second arrived: %v\n%s", i, arm.name, lastIcon, second, story)
 			})
 		}
 	}

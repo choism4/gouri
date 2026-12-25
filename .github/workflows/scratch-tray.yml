@@ -29,6 +29,6 @@ jobs:
       - env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
           GATE4_TIMEOUT: 40m
-          ROUNDS: "20"
+          ROUNDS: "60"
           GATE4_RUN: ^TestXX${{ matrix.part }}$
         run: bash scripts/gate4.sh
