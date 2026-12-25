@@ -4,6 +4,8 @@ package desktopapp
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/desktopdialog"
@@ -47,7 +49,23 @@ func WithLocalFileRoot(roots ...string) Option {
 	}
 }
 
-func (a *App) dataDirectory(desktopadapter.Application) (string, error) { return "", nil }
+// dataDirectory is where the pages of an application keep their data. With an identifier that is the directory of Tauri,
+// which is also that of v0.5.0. Without one Tauri takes the directory that all programs share. WebKit, and with it
+// v0.5.0, adds the name of the program.
+func (a *App) dataDirectory(app desktopadapter.Application) (string, error) {
+	if app.Config.Identifier != "" {
+		return "", nil
+	}
+	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(base, filepath.Base(os.Args[0])), nil
+}
 
 func (a *App) factory() (desktopadapter.Factory, error) { return desktopadapter.Factory{}, nil }
 

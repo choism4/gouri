@@ -29,7 +29,7 @@ func main() {
 		panic(err)
 	}
 	var cfg core.Config
-	cfg.ProductName, cfg.Version, cfg.Identifier = "Upgrade", "1.0.0", "dev.gouri.upgrade"
+	cfg.ProductName, cfg.Version, cfg.Identifier = "Upgrade", "1.0.0", os.Getenv("UPGRADE_IDENTIFIER")
 	cfg.App.Windows = []core.WindowOptions{{Label: "main", Width: 400, Height: 300}}
 
 	router := ipc.NewRouter()
