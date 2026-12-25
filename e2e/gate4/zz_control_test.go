@@ -22,13 +22,15 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 	in := requireInput(t)
 	var errs lockedBuffer
 	cmd := exec.Command(controlBin)
-	cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB="+controlWeb, controlEnv)
+	cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB="+controlWeb)
+	late := strings.Contains(controlEnv, "AFTER=")
 	cmd.Stderr = &errs
 	if tooltip {
 		cmd.Env = append(cmd.Env, "AFTER=200")
 	} else {
 		cmd.Env = append(cmd.Env, "AFTER=600")
 	}
+	cmd.Env = append(cmd.Env, strings.Fields(controlEnv)...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +62,9 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 	alone := strings.HasPrefix(controlEnv, "NORECT") // nobody asks where the icon is: it is where the last one was
 	if alone {
 		time.Sleep(1600 * time.Millisecond)
+		if late {
+			time.Sleep(time.Second)
+		}
 		r = Rect{X: lastIcon.X, Y: lastIcon.Y}
 	}
 	for range 150 {
@@ -115,7 +120,13 @@ func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool
 	if awake {
 		time.Sleep(2 * time.Second)
 	}
-	p := createTray(t, a, true)
+	var p Point
+	if noPoll {
+		a.MustCall("main", "tray-create", map[string]any{"showMenuOnLeftClick": true})
+		p = lastIcon
+	} else {
+		p = createTray(t, a, true)
+	}
 	lastIcon = p
 	time.Sleep(wait)
 	told := ""
@@ -148,6 +159,9 @@ func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool
 
 var controlBin, controlWeb, controlEnv string
 
+// noPoll: nobody asks where the icon is.
+var noPoll bool
+
 // lastIcon is where the icon was the last time.
 var lastIcon = Point{X: 786, Y: 15}
 
@@ -160,7 +174,7 @@ func TestXXLayers(t *testing.T) {
 	}
 	tauri, port := os.Getenv("TRAYCONTROL"), os.Getenv("PORTCONTROL")
 	arms := []arm{
-		{"gouri-there", "", "", "", true}, {"tauri-norect", tauri, "1", "NORECT=1", true}, {"port-norect", port, "1", "NORECT=1", true}, {"gouri-bounds", "", "", "", true},
+		{"gouri-there", "", "", "", true}, {"tauri-late", tauri, "1", "NORECT=1 AFTER=1600", true}, {"port-late", port, "1", "NORECT=1 AFTER=1600", true}, {"gouri-nopoll", "", "", "", true},
 	}
 	rounds := 20
 	if n, err := strconv.Atoi(os.Getenv("ROUNDS")); err == nil {
@@ -190,12 +204,8 @@ func TestXXLayers(t *testing.T) {
 					if arm.name == "gouri-slow" {
 						hover = 400 * time.Millisecond
 					}
-					os.Unsetenv("TRAY_BOUNDS")
-					if arm.name == "gouri-bounds" {
-						os.Setenv("TRAY_BOUNDS", "1")
-					}
+					noPoll = arm.name == "gouri-nopoll"
 					first, second, story = gouriOnce(t, 3*time.Second, false)
-					os.Unsetenv("TRAY_BOUNDS")
 				} else {
 					controlBin, controlWeb, controlEnv = arm.bin, arm.web, arm.env
 					first, second, story = tauriOnce(t, 3*time.Second, false)

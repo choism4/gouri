@@ -38,6 +38,19 @@ func dogEvent(event o.ID) {
 			return
 		}
 		name := objc.GoString(w.Send(objc.Sel("className")))
+		app := o.ID(send(class("NSApplication"), "sharedApplication"))
+		at := get[struct{ X, Y float64 }](ID(event), "locationInWindow")
+		hit := w.Send(objc.Sel("contentView")).Send(objc.Sel("superview"))
+		if hit == 0 {
+			hit = w.Send(objc.Sel("contentView"))
+		}
+		hit = o.Send[o.ID](hit, objc.Sel("hitTest:"), at)
+		who := "nobody"
+		if hit != 0 {
+			who = objc.GoString(hit.Send(objc.Sel("className")))
+		}
+		println("HIT", time.Now().UnixMilli(), "kind", kind, "number", get[int](ID(event), "windowNumber"), "of", get[int](ID(w), "windowNumber"), "active", get[bool](ID(app), "isActive"),
+			"at", int(at.X), int(at.Y), "would reach", who, "occluded", get[uint](ID(w), "occlusionState"))
 		println("TREE window", name)
 		if name == "NSStatusBarWindow" {
 			println("TREE", objc.GoString(w.Send(objc.Sel("contentView")).Send(objc.Sel("_subtreeDescription"))))
