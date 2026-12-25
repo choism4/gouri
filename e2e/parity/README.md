@@ -26,8 +26,7 @@ The job summary has one row per scenario:
 * **inconclusive**: the evidence does not allow a verdict, and the job fails.
 * **blocked**: the machine cannot perform the gesture (decided by asking the
   Tauri app, never the Gouri app). It says nothing about Gouri, and the job
-  fails, also where that was to be expected. On the hosted macOS runners this is
-  always so for `dpi` and `native-view-dpi`, because they have one display.
+  fails, also where that was to be expected.
 
 The exit code of `report` adds up: 1 if there are differences that are not
 tracked, tracked ones that are gone, or a broken build that was not caught; 4 if
@@ -119,8 +118,7 @@ them:
 * printing;
 * text input through an input method other than the Korean two-set layout, and
   typing Korean in anything but a text field;
-* a native view that draws frames. The views of the scenarios show one colour;
-* a scale change on macOS: the hosted runners have one display at 1x.
+* a native view that draws frames. The views of the scenarios show one colour.
 
 ## Layout
 

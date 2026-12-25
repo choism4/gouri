@@ -145,7 +145,7 @@
   "dpi": [
    {"step": "place"},
    {"step": "activate"},
-   {"step": "scale-up", "facts": {"page.main.dom.dpr": 1.25}},
+   {"step": "scale-up", "darwin": {"facts": {"page.main.dom.dpr": 2}}, "windows": {"facts": {"page.main.dom.dpr": 1.25}}},
    {"step": "scale-back", "facts": {"page.main.dom.dpr": 1}}
   ],
   "menu-minimize": [
@@ -380,7 +380,7 @@
    {"step": "activate"},
    {"step": "add-through", "facts": {"native.main.nativeViews.corner.order": "above", "native.main.nativeViews.corner.hit": "webview"}},
    {"step": "add-own", "facts": {"native.main.nativeViews.own.order": "above", "native.main.nativeViews.own.hit": "view"}},
-   {"step": "scale-up", "facts": {"page.main.dom.dpr": 1.25, "screen.main.view.own": "above"}},
+   {"step": "scale-up", "facts": {"screen.main.view.own": "above"}, "darwin": {"facts": {"page.main.dom.dpr": 2}}, "windows": {"facts": {"page.main.dom.dpr": 1.25}}},
    {"step": "click-own", "events": ["host.native-view-down"], "inputs": ["click 0"]},
    {"step": "click-through", "events": ["dom:main.click"], "inputs": ["click 0"]},
    {"step": "scale-back", "facts": {"page.main.dom.dpr": 1, "screen.main.view.own": "above"}},
