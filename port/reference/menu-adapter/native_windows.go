@@ -42,14 +42,14 @@ var (
 type native struct{ app application }
 
 func window(class, title string) uintptr {
-	pointer := func(s string) uintptr {
+	pointer := func(s string) *uint16 {
 		if s == "" {
-			return 0
+			return nil
 		}
 		p, _ := syscall.UTF16PtrFromString(s)
-		return uintptr(unsafe.Pointer(p))
+		return p
 	}
-	h, _, _ := findWindow.Call(pointer(class), pointer(title))
+	h, _, _ := findWindow.Call(uintptr(unsafe.Pointer(pointer(class))), uintptr(unsafe.Pointer(pointer(title))))
 	return h
 }
 
