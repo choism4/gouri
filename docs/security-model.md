@@ -123,13 +123,19 @@ app, err := gourirt.NewApp(gourirt.WithIPCPolicy(policy) /* ... */)
   arguments that the router got, and the function sees the result. If no router
   has a handler for the command, each says `ERR_UNKNOWN_COMMAND`, and the
   runtime carries the command out when the function returns that answer
-  unchanged. To forbid a command, answer with an error of your own.
+  unchanged. It does not if one of the routers has refused the command, or if two
+  were asked with different arguments. To forbid a command, answer with an error
+  of your own.
   Such a function does not see the commands for dragging the window, nor
   `plugin:event|listen` and `plugin:event|unlisten` of `@tauri-apps/api`.
+- **Events reach every page that listens for them.** As in Tauri, a page can listen
+  with another window or `Any` as the target and then hears what `EmitTo` sends to
+  that window. Deny `plugin:event|listen` in the policy for windows whose pages you
+  do not trust.
 - **One name, one value.** Go's `encoding/json` reads `Label` as `label`, and
   Tauri does not. A command of Tauri's core whose arguments have a name twice,
-  also in another case, is refused before your function sees it. The runtime
-  refuses an argument whose name differs only in the case.
+  also in another case, is refused, but for the data of an event. So is an
+  argument whose name differs only in the case.
 - **Dragging the window.** `plugin:window|start_dragging`,
   `plugin:window|toggle_maximize` and `plugin:window|internal_toggle_maximize`
   belong to the title bar that a page draws itself. The policy of

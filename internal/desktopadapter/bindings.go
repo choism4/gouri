@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
@@ -24,8 +25,8 @@ import (
 // BindingOptions has the public WithRouter and WithDirectIPCHandler forms.
 // WithRawIPCHandler supplies ipc.NewDirectIPCHandlerFromRaw as Direct.
 // Async says for the canonical name of a command whether it runs on a goroutine of its own. The others run on the main
-// thread. nil says no. The page that calls cannot choose. A command of the port always has a goroutine.
-// OnMainThread says where the caller is.
+// thread. nil says no. The page that calls cannot choose. OnMainThread says
+// where the caller is; without it no command may wait there.
 type BindingOptions struct {
 	Router       func(context.Context, []byte) (string, error)
 	Direct       ipc.DirectIPCHandler
@@ -205,8 +206,11 @@ func (d document) mayRun() bool { return d.live() && d.view.WindowLabel() == d.w
 
 func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.ResponseEntry), cancelled func()) {
 	req.Args = slices.Clone(req.Args)
-	beside := b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(req.Cmd))
-	b.start(d, beside, func() ipc.ResponseEntry { return b.execute(d.ctx, req, d.envelope) }, done, cancelled)
+	b.start(d, b.beside(req.Cmd), func() ipc.ResponseEntry { return b.execute(d.ctx, req, d.envelope) }, done, cancelled)
+}
+
+func (b *Bindings) beside(command string) bool {
+	return b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(command))
 }
 
 // start calls run on a goroutine of its own or on the main thread.
@@ -333,7 +337,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			entry = openEnvelope(entry)
 		}
 		// The words of tauri. The bridge of Gouri gets ERR_UNKNOWN_COMMAND, as pkg/ipc documents.
-		if !own && isPlugin && unknown(entry) {
+		if !own && isPlugin && next == nil && unknown(entry) {
 			_ = resolver.Reject("plugin " + pluginName + " not found")
 			return
 		}
@@ -349,23 +353,33 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			b.dispatch(d, req, finish, gone)
 			return
 		}
-		if name := twice(req.Args); name != "" {
-			finish(entryError(fmt.Sprintf("%s: %q is there twice", ipc.ErrCodeInvalidArgs, name)))
+		if name := twice(r.Command, req.Args); name != "" {
+			finish(entryError(ambiguous(name)))
 			return
 		}
-		native := func(args json.RawMessage) (any, bool, error) {
+		sent := slices.Clone(req.Args) // the application may write into the arguments that it gets
+		var missing atomic.Bool        // the plugin of the port does not have the command
+		native := func(ctx context.Context, args json.RawMessage) (any, bool, error) {
+			same := bytes.Equal(args, sent)
 			switch {
-			case !wrapped && bytes.Equal(args, req.Args):
+			case same && !wrapped:
 				args = nil // the port reads the body as the page sent it, which can be bytes
 			case len(args) == 0:
 				args = json.RawMessage("{}")
+			case !same:
+				if name := twice(r.Command, args); name != "" {
+					return nil, true, errors.New(ambiguous(name))
+				}
 			}
-			return b.native(d, w, r.Command, args, next)
+			data, known, err := b.native(ctx, d, w, r.Command, args, next)
+			if !known {
+				missing.Store(true)
+			}
+			return data, known, err
 		}
 		asked, command := d, (*portcommand.Command)(nil)
 		asked.ctx, command = portcommand.With(d.ctx, r.Command, !own, native)
-		// Always on a goroutine: native waits for the main thread.
-		b.start(d, true, func() ipc.ResponseEntry {
+		b.start(d, b.beside(r.Command), func() ipc.ResponseEntry {
 			entry := b.execute(asked.ctx, req, envelope)
 			e := openEnvelope(entry)
 			if e.OK {
@@ -374,8 +388,11 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			if strings.HasPrefix(string(e.Data), ipc.ErrCodePermissionDenied) {
 				b.policy.Refused(d.window, w.Label(), r.Sender.URL, r.Command, string(e.Data))
 			}
-			data, known, err := command.Finish(string(e.Data))
+			data, known, err := command.Finish(asked.ctx, string(e.Data))
 			switch {
+			case !known && !own && missing.Load() && unknown(e):
+				name := strings.Split(r.Command, "|")[1]
+				return b.encode(core.NewInvokeErrorResponse(id, errors.New("Command "+name+" not found")), envelope) // as Tauri
 			case !known:
 				return entry
 			case err != nil:
@@ -415,8 +432,9 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 
 var errGone = errors.New("the page that sent the request is gone, or it moved before the command ran")
 
-// native has the port carry out a command on the main thread and waits for the answer.
-func (b *Bindings) native(d document, w *tauri.Webview, command string, args []byte, next func([]byte, port.InvokeResolver) bool) (any, bool, error) {
+// native has the port carry out a command on the main thread and waits for the answer, as long as ctx of the caller and the
+// page last. A caller on the main thread gets the result as well: the port then does nothing beside it.
+func (b *Bindings) native(ctx context.Context, d document, w *tauri.Webview, command string, args []byte, next func([]byte, port.InvokeResolver) bool) (any, bool, error) {
 	type answer struct {
 		data  any
 		known bool
@@ -440,6 +458,9 @@ func (b *Bindings) native(d document, w *tauri.Webview, command string, args []b
 		}
 	}, command, 0, 0)
 	main := b.options.OnMainThread != nil && b.options.OnMainThread()
+	if main {
+		resolver = resolver.AtOnce()
+	}
 	if d.view.RunOnMainThread(func() {
 		defer func() {
 			if recover() != nil {
@@ -448,6 +469,8 @@ func (b *Bindings) native(d document, w *tauri.Webview, command string, args []b
 		}()
 		if !d.mayRun() {
 			say(answer{known: true, err: errGone})
+		} else if ctx.Err() != nil {
+			say(answer{known: true, err: ctx.Err()})
 		} else if !next(args, resolver) {
 			say(answer{})
 		}
@@ -455,7 +478,7 @@ func (b *Bindings) native(d document, w *tauri.Webview, command string, args []b
 		return nil, true, errGone
 	}
 	if main {
-		// The command has run by now, but one that is async in Tauri may need this thread again.
+		// No command of the port does that, but the wait would be for ever.
 		say(answer{known: true, err: fmt.Errorf("%s: %s has begun, but its result cannot be waited for on the main thread", ipc.ErrCodeInternal, command)})
 	}
 	select {
@@ -463,6 +486,11 @@ func (b *Bindings) native(d document, w *tauri.Webview, command string, args []b
 		return a.data, a.known, a.err
 	case <-d.ctx.Done():
 		return nil, true, errGone
+	case <-ctx.Done():
+		if d.ctx.Err() != nil {
+			return nil, true, errGone
+		}
+		return nil, true, ctx.Err()
 	}
 }
 
@@ -484,10 +512,17 @@ func plain(text string) any {
 
 // twice returns a name that one object of the arguments has more than once, also in another case. encoding/json takes
 // them for the same and the port does not, so a handler could judge another value than the one that counts.
-func twice(args []byte) string {
+func twice(command string, args []byte) string {
 	tree, err := serdejson.Parse(args)
 	if err != nil {
-		return "" // whoever reads the arguments says so
+		return "" // the port cannot read them either
+	}
+	if o, ok := tree.(*serdejson.Object); ok && strings.HasPrefix(command, "plugin:event|") {
+		for i := range o.Pairs {
+			if o.Pairs[i].Key == "payload" {
+				o.Pairs[i].Val = nil // data of the page, which the port only passes on
+			}
+		}
 	}
 	var look func(v any) string
 	look = func(v any) string {
@@ -514,6 +549,10 @@ func twice(args []byte) string {
 		return ""
 	}
 	return look(tree)
+}
+
+func ambiguous(name string) string {
+	return fmt.Sprintf("%s: %q is there twice", ipc.ErrCodeInvalidArgs, name)
 }
 
 // fold returns the same letter for all that strings.EqualFold and encoding/json take for one.

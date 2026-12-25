@@ -300,7 +300,7 @@ func TestTheCheckerIsAskedOnce(t *testing.T) {
 			case cmd == "plugin:window|nobody" && own:
 				want, times = ipc.ErrCodeUnknownCommand, 0
 			case cmd == "plugin:window|nobody":
-				want, times = "plugin window not found", 0
+				want, times = "Command nobody not found", 0
 			}
 			if asked != 1 || handled != times || !strings.Contains(answer, want) {
 				t.Errorf("%s, own bridge %v: the checker was asked %d times, the handler %d: %s", cmd, own, asked, handled, answer)

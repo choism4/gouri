@@ -3,6 +3,7 @@
 package portcommand
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"sync"
@@ -10,9 +11,10 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 )
 
-// Run carries out the command with these arguments and waits for the result. known is false if the runtime does not
-// have the command. It can be called more than once, from any goroutine, also after the handler has returned.
-type Run func(args json.RawMessage) (data any, known bool, err error)
+// Run carries out the command with these arguments and waits for the result, at most as long as ctx lasts. known is false
+// if the runtime does not have the command. It can be called more than once, from any goroutine, also after the handler
+// has returned.
+type Run func(ctx context.Context, args json.RawMessage) (data any, known bool, err error)
 
 // Command goes with the context of one request.
 type Command struct {
@@ -21,8 +23,9 @@ type Command struct {
 	run   Run
 
 	mu     sync.Mutex
-	answer string
+	answer string // of the routers that have no handler
 	args   json.RawMessage
+	over   bool // a router has carried it out or refused it
 }
 
 type key struct{}
@@ -36,32 +39,45 @@ func With(ctx context.Context, name string, first bool, run Run) (context.Contex
 
 // from returns nil if the command of the context is another one, for example because a handler asks for one of its own.
 func from(ctx context.Context, name string) *Command {
+	if ctx == nil {
+		return nil
+	}
 	if c, _ := ctx.Value(key{}).(*Command); c != nil && c.name == name {
 		return c
 	}
 	return nil
 }
 
-// Unknown is for a router that would let the command run but has no handler for it. The answer says so, as for any
-// command, and the handler of the application may ask the next router.
-func Unknown(ctx context.Context, name, answer string, args json.RawMessage) {
-	if c := from(ctx, name); c != nil {
-		c.mu.Lock()
-		c.answer, c.args = answer, args
-		c.mu.Unlock()
+// Answered is what a router does with every request. unhandled says that it would let the command run and has no handler
+// for it. Its answer says so, as for any command, and the application may ask the next router.
+func Answered(ctx context.Context, name string, args json.RawMessage, answer string, unhandled bool) {
+	c := from(ctx, name)
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case unhandled && c.answer == "":
+		c.answer, c.args = answer, bytes.Clone(args)
+	case unhandled && bytes.Equal(c.args, args):
+	case !unhandled && answer != "" && answer == c.answer: // the answer of a router behind this one
+	default:
+		// Also if two were asked about different arguments: nobody can say which of them count.
+		c.over = true
 	}
 }
 
-// Finish runs the command if the last word of the application is that answer of a router. Any other means that it has
-// refused the command or carried it out.
-func (c *Command) Finish(answer string) (data any, known bool, err error) {
+// Finish runs the command if all routers that were asked had no handler, and the last word of the application is that
+// answer. Any other means that it has refused the command or carried it out.
+func (c *Command) Finish(ctx context.Context, answer string) (data any, known bool, err error) {
 	c.mu.Lock()
-	args, passed := c.args, c.answer != "" && c.answer == answer
+	args, passed := c.args, !c.over && c.answer != "" && c.answer == answer
 	c.mu.Unlock()
 	if !passed {
 		return nil, false, nil
 	}
-	return c.run(args)
+	return c.run(ctx, args)
 }
 
 // Plugin binds the commands of a plugin that the runtime has as well. A handler that the application binds itself is
@@ -76,7 +92,7 @@ type Plugin struct {
 func (p Plugin) Bind(name string, h core.InvokeHandler) {
 	p.To.Bind(name, func(ctx context.Context, args json.RawMessage) (any, error) {
 		if c := from(ctx, name); c != nil && c.first {
-			if data, known, err := c.run(args); known {
+			if data, known, err := c.run(ctx, args); known {
 				return data, err
 			}
 		}
