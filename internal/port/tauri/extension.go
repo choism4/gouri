@@ -10,8 +10,9 @@ import rt "github.com/choism4/gouri/internal/port/tauriruntime"
 
 // extensionHooks are part of appHooks.
 type extensionHooks struct {
-	prepare func(p *rt.PendingWebview, view func() *Webview)
-	closing func(*Window) CloseDecision
+	prepare    func(p *rt.PendingWebview, view func() *Webview)
+	closing    func(*Window) CloseDecision
+	closeEvent func(*Window, any)
 }
 
 // PrepareWebviews sets f to change every webview before it is made, also one that a page makes through a
@@ -38,7 +39,10 @@ const (
 )
 
 // BeforeCloseRequested sets f to decide about a request to close a window before the page hears of it.
-// OnWindowEvent comes only after the page.
-func (b *Builder) BeforeCloseRequested(f func(*Window) CloseDecision) (*Builder, error) {
-	return b.with(func(o *applicationOptions) { o.hooks.closing = f })
+// notify gets the same payload after the listeners of the port.
+func (b *Builder) BeforeCloseRequested(f func(*Window) CloseDecision, notify func(*Window, any)) (*Builder, error) {
+	return b.with(func(o *applicationOptions) {
+		o.hooks.closing = f
+		o.hooks.closeEvent = notify
+	})
 }

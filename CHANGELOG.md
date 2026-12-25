@@ -47,6 +47,12 @@ There is no switch back to the old window code. If something does not work, stay
 - `SetMinSize` enlarges a window that is smaller.
 
 ### Fixed
+- Listing windows during a close no longer calls `OnDestroyed` twice for the same window.
+- A window opened during `Configure` now takes its title and page settings from the same configuration.
+- Closing the last window from Go and the desktop at the same time no longer leaves the application running.
+- Calls on a closed window no longer affect a new window with the same label.
+- After navigation, listeners from the previous page can no longer keep the window open.
+- A JavaScript close listener now receives `{"blocked":true}` when the application refuses to close the window.
 - Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
 
 ## [v0.5.0] - 2026-12-24

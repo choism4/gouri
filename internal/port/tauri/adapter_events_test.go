@@ -1014,3 +1014,77 @@ func TestAdapterCallbacksDoAnything(t *testing.T) {
 		}
 	}
 }
+
+func TestCloseVetoDOM(t *testing.T) {
+	guitest.Headless(t, "in-memory window")
+	var allow bool
+	onGlass(t, func(d *desk, _ *desktopadapter.Options) {
+		allow = false
+		d.hooks.OnCloseRequested = func(string) bool { d.note("asked"); return allow }
+	}, func(d *desk, g *glass) {
+		d.create("a").SetCloseListener(true)
+		p := g.pages[0]
+		showOwn(p)
+		d.inLoop(func() {
+			for _, payload := range []string{`{"blocked":true}`, "null"} {
+				d.on(func() {
+					allow = payload == "null"
+					p.log = nil
+					g.panes[0].event(tao.WindowEventCloseRequested{})
+				})
+				d.running()
+				d.running()
+				d.want("asked")
+				d.on(func() {
+					if got := dom(p); !slices.Equal(got, []string{"tauri://close-requested " + payload}) {
+						d.t.Errorf("DOM close event = %q, want payload %s", got, payload)
+					}
+				})
+			}
+		})
+	})
+}
+
+func TestCloseListenerAfterNavigation(t *testing.T) {
+	guitest.Headless(t, "in-memory window")
+	onGlass(t, nil, func(d *desk, g *glass) {
+		d.create("first")
+		d.create("keep")
+		p := g.pages[0]
+		showOwn(p)
+		v := d.handle.GetWebview("first")
+		if _, err := v.ListenJS(event.EventNameFromStatic("tauri://close-requested"), event.TargetOfWindow("first"), 7); err != nil {
+			d.t.Fatal(err)
+		}
+		p.attrs.OnPageLoadHandler(wry.PageLoadStarted, "gouri://localhost/next")
+		p.attrs.OnPageLoadHandler(wry.PageLoadFinished, "gouri://localhost/next")
+		d.inLoop(func() {
+			g.panes[0].event(tao.WindowEventCloseRequested{})
+			d.running()
+			d.running()
+			d.on(func() {
+				if !g.panes[0].closed {
+					d.t.Error("old document vetoed close")
+				}
+			})
+		})
+	})
+}
+
+func TestNavigationDisarmsClose(t *testing.T) {
+	guitest.Headless(t, "in-memory window")
+	onGlass(t, nil, func(d *desk, g *glass) {
+		w := d.create("main")
+		load := g.pages[0].attrs.OnPageLoadHandler
+		load(wry.PageLoadStarted, "gouri://localhost/a")
+		if err := d.SetCloseRequestedListener("main", true); err != nil {
+			d.t.Fatal(err)
+		}
+		load(wry.PageLoadStarted, "gouri://localhost/b")
+		if w.HasCloseListener() {
+			d.t.Error("previous document still owns the close decision")
+		}
+		d.Quit()
+		d.run(nil)
+	})
+}

@@ -11,7 +11,6 @@ import (
 
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/event"
-	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -79,22 +78,12 @@ func (p pluginApp) connect(b *tauri.Builder, _ *tauri.Context, _ Application) (*
 	if err := plugin.NewEventPlugin(p.options.Event...).Register(p); err != nil {
 		return nil, err
 	}
-	return b.Plugin(&tauri.Plugin{Name: "gouri-window-events", WebviewCreated: func(v *tauri.Webview) {
-		if source, ok := any(v).(documentSource); ok {
-			source.OnDocumentEnd(func() { p.documentEnded(v) })
-		}
-	}, OnPageLoad: func(v *tauri.Webview, load tauri.PageLoadPayload) {
-		// The step-5 base has page starts but no document identity yet.
-		if _, ok := any(v).(documentSource); !ok && load.Event == rt.PageLoadEventStarted {
-			p.documentEnded(v)
-		}
-	}})
+	return b, nil
 }
 
-type documentSource interface{ OnDocumentEnd(func()) }
 type closeListener interface{ SetCloseListener(bool) }
 
-func (p pluginApp) documentEnded(v *tauri.Webview) {
+func (a *App) documentEnded(v *tauri.Webview) {
 	if !v.ClearDocumentListeners() {
 		return
 	}
@@ -102,13 +91,11 @@ func (p pluginApp) documentEnded(v *tauri.Webview) {
 	if window == nil || window.Label() != v.Label() {
 		return
 	}
-	p.mu.Lock()
-	w := p.find(window)
-	p.mu.Unlock()
+	a.mu.Lock()
+	w := a.find(window)
+	a.mu.Unlock()
 	if w != nil {
-		if c, ok := any(w).(closeListener); ok {
-			c.SetCloseListener(false)
-		}
+		w.SetCloseListener(false)
 	}
 }
 

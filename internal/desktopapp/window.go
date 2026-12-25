@@ -23,6 +23,24 @@ func (a *App) window(w *desktopadapter.NativeWindow) *Window {
 	return w.Facade(func() any { return &Window{nativeWindow: w, app: a} }).(*Window)
 }
 
+// withLabel checks the receiver and uses its label in the same turn of the owner thread.
+// A new window cannot take the label between the two.
+func (w *Window) withLabel(f func(string) error) error {
+	label := w.ID()
+	if current, _ := w.app.platform.WindowByLabel(label); current != w.nativeWindow {
+		return ErrWindowClosed
+	}
+	err := ErrWindowClosed
+	if e := w.app.Call(func() {
+		if current, _ := w.app.platform.WindowByLabel(label); current == w.nativeWindow {
+			err = f(label)
+		}
+	}); e != nil {
+		return e
+	}
+	return err
+}
+
 // value drops the error of a closed window.
 func value[T any](v T, err error) T {
 	if err != nil {

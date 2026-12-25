@@ -110,23 +110,35 @@ func (a *App) SaveDialog(ctx context.Context, opts desktopdialog.SaveDialogOptio
 }
 
 // XID returns the X11 window, or 0 with Wayland and for a closed window.
-func (w *Window) XID() uintptr { return w.app.WindowXID(w.ID()) }
+func (w *Window) XID() (id uintptr) {
+	_ = w.withLabel(func(label string) error {
+		id = w.app.WindowXID(label)
+		return nil
+	})
+	return id
+}
 
 // WebViewHandle returns the WebKitWebView, or 0 if the window is closed.
 func (w *Window) WebViewHandle() uintptr { return w.WebviewHandle() }
 
 // WebViewOffset returns where the page begins below the menu bar, in logical pixels, and the scale factor.
 func (w *Window) WebViewOffset() (x, y int, scale float64) {
-	return w.app.WindowWebViewOffset(w.ID())
+	_ = w.withLabel(func(label string) error {
+		x, y, scale = w.app.WindowWebViewOffset(label)
+		return nil
+	})
+	return x, y, scale
 }
 
 // SetIcon sets the icon from rows of red, green, blue and alpha. Nothing at all takes the icon away.
 func (w *Window) SetIcon(rgba []byte, width, height int) error {
-	return w.app.SetWindowIcon(w.ID(), rgba, width, height)
+	return w.withLabel(func(label string) error { return w.app.SetWindowIcon(label, rgba, width, height) })
 }
 
 // SetIconBytes sets the icon from a PNG or an ICO file.
-func (w *Window) SetIconBytes(data []byte) error { return w.app.SetWindowIconBytes(w.ID(), data) }
+func (w *Window) SetIconBytes(data []byte) error {
+	return w.withLabel(func(label string) error { return w.app.SetWindowIconBytes(label, data) })
+}
 
 // WebKitABI returns the ABI of the WebKitGTK that the runtime uses, which is always 4.1.
 func (a *App) WebKitABI() WebKitABI { return WebKitABI41 }

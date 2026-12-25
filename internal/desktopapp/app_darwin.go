@@ -170,20 +170,22 @@ func (w *Window) WKWebView() uintptr { return w.WebviewHandle() }
 
 // AttachChildView adds an NSView to the content of the window, above or below the page.
 func (w *Window) AttachChildView(childNSView uintptr, zOrder core.NativeZOrder) error {
-	return w.app.AttachNativeChildView(w.ID(), childNSView, zOrder)
+	return w.withLabel(func(label string) error { return w.app.AttachNativeChildView(label, childNSView, zOrder) })
 }
 
 // DetachChildView takes the view out again.
 func (w *Window) DetachChildView(childNSView uintptr) error {
-	return w.app.DetachNativeChildView(w.ID(), childNSView)
+	return w.withLabel(func(label string) error { return w.app.DetachNativeChildView(label, childNSView) })
 }
 
 // SetZoom sets the zoom of the page. 1 is its own size.
-func (w *Window) SetZoom(factor float64) error { return w.app.SetWebviewZoom(w.ID(), factor) }
+func (w *Window) SetZoom(factor float64) error {
+	return w.withLabel(func(label string) error { return w.app.SetWebviewZoom(label, factor) })
+}
 
 // SetBackgroundColor sets the color behind the page. The channels go from 0 to 1.
 func (w *Window) SetBackgroundColor(r, g, b, a float64) error {
-	return w.app.SetWindowBackgroundColor(w.ID(), r, g, b, a)
+	return w.withLabel(func(label string) error { return w.app.SetWindowBackgroundColor(label, r, g, b, a) })
 }
 
 // SetTitleBarStyle takes "visible", "transparent" or "overlay".

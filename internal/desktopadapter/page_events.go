@@ -14,18 +14,10 @@ import (
 // tellPage sends an event of a window to its page as a DOM event, with the names and payloads of the
 // current backends. The port has told the listeners of Tauri's own commands by then. The end of a
 // window is not here, see forget.
-func (a *App) tellPage(window *tauri.Window, e tauri.WindowEvent) {
-	name, payload := pageEvent(e)
-	if name == "" {
-		return
-	}
+func (a *App) tellPage(window *tauri.Window, name string, payload any) {
 	w := a.adopt(window)
 	if w == nil || w.live() == nil {
 		return
-	}
-	// Step 9 of port/ADOPTION.md asks the application, once, and keeps the answer for this event.
-	if asked, ok := any(w).(interface{ CloseBlocked() bool }); ok && name == "close-requested" && asked.CloseBlocked() {
-		payload = map[string]any{"blocked": true}
 	}
 	script, err := ipc.FormatEmitJS("tauri://"+name, payload)
 	if err == nil {
@@ -53,8 +45,6 @@ func pageEvent(e tauri.WindowEvent) (name string, payload any) {
 		return "scale-change", map[string]any{"scaleFactor": e.ScaleFactor, "size": e.NewInnerSize}
 	case tauriruntime.WindowEventThemeChanged:
 		return "theme-changed", e.Theme
-	case tauriruntime.WindowEventCloseRequested:
-		return "close-requested", nil
 	case tauriruntime.WindowEventDragDrop:
 		switch e := e.Event.(type) {
 		case tauriruntime.DragDropEventEnter:
