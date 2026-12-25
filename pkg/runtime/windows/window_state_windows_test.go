@@ -137,6 +137,15 @@ func front() error {
 			}
 			return nil
 		}
+		// HandleReopen brings the first window. That is this one, not the hidden window of the scene.
+		if keep, ok := app.GetWindow("keep"); ok {
+			if err := keep.Close(); err != nil {
+				return err
+			}
+		}
+		if err := scenes.Until("main to be the first window", func() bool { return app.Windows()[0].ID() == "main" }); err != nil {
+			return err
+		}
 		var errs []error
 		for _, state := range []struct {
 			name    string
@@ -157,8 +166,10 @@ func front() error {
 				{"reopen", func() error { app.HandleReopen(false); return nil }},
 			} {
 				err := errors.Join(state.prepare(), other.Focus())
-				time.Sleep(200 * time.Millisecond)
-				if err = errors.Join(err, inFront("the other window", other)); err == nil {
+				// WebView2 gives the page the focus some time after the window has it, and that activates the window again.
+				if err = errors.Join(err, inFront("the other window", other), scenes.Until("the focus in the page", func() bool {
+					return scenes.Ask(app, other, "document.hasFocus()") == "true"
+				})); err == nil {
 					err = errors.Join(way.bring(), inFront("the window", main))
 				}
 				if err != nil {

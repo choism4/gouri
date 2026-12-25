@@ -128,13 +128,19 @@ var titles atomic.Value
 
 // DocumentTitle asks the page for its title.
 func DocumentTitle(app *desktopapp.App, w core.Window) string {
+	return Ask(app, w, "document.title")
+}
+
+// Ask gives the value of an expression in the page, as text. It is empty if the page is slow.
+func Ask(app *desktopapp.App, w core.Window, expression string) string {
 	app.Bind("scene_title", func(_ context.Context, args json.RawMessage) (any, error) {
 		var got struct{ Title string }
 		err := json.Unmarshal(args, &got)
 		titles.Store(got.Title)
 		return nil, err
 	})
-	_ = w.Eval(`window.__GOURI_INTERNALS__.invoke("scene_title", { title: document.title })`)
+	titles.Store("")
+	_ = w.Eval(`window.__GOURI_INTERNALS__.invoke("scene_title", { title: String(`+expression+`) })`)
 	time.Sleep(50 * time.Millisecond)
 	s, _ := titles.Load().(string)
 	return s
