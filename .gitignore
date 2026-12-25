@@ -50,3 +50,4 @@ port/SUMMARY.md
 
 # Parity sample app frontend (static, no build step)
 !e2e/parity/app/dist/
+traycontrol/target/

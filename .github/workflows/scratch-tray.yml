@@ -9,7 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [Plain, Rebuild, RebuildWait, PlainWait]
+        part: [Plain, Tauri]
+        n: [1, 2]
     env:
       CGO_ENABLED: "0"
       GOURI_GUI_TESTS: "1"
@@ -19,6 +20,10 @@ jobs:
         with:
           go-version: '1.26'
       - run: bash e2e/gate4/ci/macos-grant-input.sh "$RUNNER_TEMP/gate4/gate4.test"
+      - if: matrix.part == 'Tauri'
+        run: |
+          (cd traycontrol && cargo build --release)
+          echo "TRAYCONTROL=$PWD/traycontrol/target/release/traycontrol" >> "$GITHUB_ENV"
       - env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
           GATE4_RUN: ^TestXX${{ matrix.part }}$

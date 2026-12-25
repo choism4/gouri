@@ -1,0 +1,8 @@
+[package]
+name = "traycontrol"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+tao = "=0.37.3"
+tray-icon = "=0.25.1"
+[workspace]
