@@ -2,6 +2,7 @@ package ipc_test
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -482,4 +483,29 @@ assert.equal(posted[3].cmd, "plugin:window|internal_toggle_maximize");
 			t.Fatalf("Node drag handler test failed: %v\n%s", err, string(out))
 		}
 	})
+}
+
+// The desktop runtime has only invoke, and the bridge adds what window.__GOURI__ and the npm package need.
+func TestBridgeOnATransportWithOnlyInvoke(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available:", err)
+	}
+	cmd := exec.Command(node, "--input-type=module", "-e", `
+import assert from "node:assert/strict";
+import vm from "node:vm";
+const invoke = async () => null;
+globalThis.window = { __GOURI_WINDOW_LABEL__: "a", __GOURI_INTERNALS__: { invoke } };
+vm.runInThisContext(process.env.BRIDGE_SCRIPT);
+const t = window.__GOURI_INTERNALS__;
+assert.equal(t.invoke, invoke);
+for (const name of ["listen", "emit", "emitTo", "fetchBinary", "invokeBinary", "decodeBinary"]) assert.equal(typeof t[name], "function", name);
+assert.equal(window.__GOURI__.currentWindowLabel(), "a");
+window.__GOURI_WINDOW_LABEL__ = "b";
+assert.equal(t.windowLabel, "b");
+`)
+	cmd.Env = append(os.Environ(), "BRIDGE_SCRIPT="+ipc.BridgeScript())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
 }

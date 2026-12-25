@@ -556,10 +556,10 @@
   // provides the transport itself.
   var transport = global.__GOURI_INTERNALS__;
   if (transport && typeof transport.invoke === "function") {
-    var sdkMembers = ["binaryBase", "decodeBinary", "fetchResponse", "listen", "emit", "emitTo", "fetchBinary", "invokeBinary"];
+    var sdkMembers = ["currentWindowLabel", "windowLabel", "binaryBase", "decodeBinary", "fetchResponse", "listen", "emit", "emitTo", "fetchBinary", "invokeBinary"];
     for (var m = 0; m < sdkMembers.length; m++) {
       if (!(sdkMembers[m] in transport)) {
-        transport[sdkMembers[m]] = internals[sdkMembers[m]];
+        Object.defineProperty(transport, sdkMembers[m], Object.getOwnPropertyDescriptor(internals, sdkMembers[m]));
       }
     }
   } else {
