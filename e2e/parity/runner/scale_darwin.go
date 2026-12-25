@@ -168,12 +168,17 @@ func (d *displays) add(b cgRect) (uint32, objc.ID, error) {
 	if display == 0 {
 		return 0, 0, errors.New("the virtual display was not made")
 	}
-	mode := alloc("CGVirtualDisplayMode").Send(sel("initWithWidth:height:refreshRate:"), 2*w, 2*h, float64(60))
-	defer mode.Send(sel("release"))
+	// macOS offers the size of the real display with a scale of 2 only if the list has that size too.
+	modes := objc.ID(objc.GetClass("NSMutableArray")).Send(sel("array"))
+	for _, k := range []uint32{2, 1} {
+		mode := alloc("CGVirtualDisplayMode").Send(sel("initWithWidth:height:refreshRate:"), k*w, k*h, float64(60))
+		modes.Send(sel("addObject:"), mode)
+		mode.Send(sel("release"))
+	}
 	settings := alloc("CGVirtualDisplaySettings").Send(sel("init"))
 	defer settings.Send(sel("release"))
 	settings.Send(sel("setHiDPI:"), uint32(1))
-	settings.Send(sel("setModes:"), objc.ID(objc.GetClass("NSArray")).Send(sel("arrayWithObject:"), mode))
+	settings.Send(sel("setModes:"), modes)
 	if !objc.Send[bool](display, sel("applySettings:"), settings) {
 		display.Send(sel("release"))
 		return 0, 0, errors.New("the virtual display refused its settings")
