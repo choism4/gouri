@@ -99,7 +99,7 @@ func (g RuntimeGuard) MayReceiveEvents(page *PageCall) bool {
 		return false
 	}
 	// A policy on the router must allow it as well.
-	reached, err := g.askRouter(g.Context(context.Background(), *page), listen)
+	reached, err := g.askRouter(*page, listen)
 	return !reached || err == nil
 }
 
@@ -118,7 +118,7 @@ func (g RuntimeGuard) Authorize(call PageCall, cmd string) error {
 		// application bound, called from its own page.
 		return nil
 	}
-	if reached, err := g.askRouter(g.Context(context.Background(), call), cmd); reached {
+	if reached, err := g.askRouter(call, cmd); reached {
 		return err
 	}
 	_, err := g.Policy.authorizeCall(c, cmd)
@@ -131,48 +131,8 @@ func (g RuntimeGuard) AuthorizeScoped(call PageCall, cmd string) (*CommandScope,
 	return g.Policy.authorizeCall(g.caller(call), cmd)
 }
 
-// NativeCommand goes with a request for a command that the runtime can carry out
-// itself. The application's handler gets the request as any other. Its router
-// decides whether the command may run and then leaves it to the runtime.
-type NativeCommand struct {
-	page         context.Context
-	cmd          string
-	runtimeFirst bool
-	args         json.RawMessage
-	run          func() core.InvokeResponse
-}
-
-type nativeCommandKey struct{}
-
-// laterContext is for a command that runs when the application's handler has
-// returned. It has the values that the handler put on the context, but does not
-// end with the handler, which may have given it a limit of time.
-type laterContext struct {
-	context.Context
-	values context.Context
-}
-
-func (c laterContext) Value(key any) any { return c.values.Value(key) }
-
-// WithNativeCommand is for one call of the application's handler. The router
-// leaves cmd to the runtime if it has no handler for it, or in any case if the
-// runtime comes first.
-func WithNativeCommand(ctx context.Context, cmd string, runtimeFirst bool) (context.Context, *NativeCommand) {
-	n := &NativeCommand{page: ctx, cmd: cmd, runtimeFirst: runtimeFirst}
-	return context.WithValue(ctx, nativeCommandKey{}, n), n
-}
-
-// Left says whether the router has left the command to the runtime, and with
-// which arguments. If not, the answer of the handler is that to the command: it
-// has refused it or carried it out.
-func (n *NativeCommand) Left() (json.RawMessage, bool) { return n.args, n.run != nil }
-
-// Run has the router carry out the command after all, because the runtime does
-// not know it. The router does not ask its CapabilityChecker again.
-func (n *NativeCommand) Run() core.InvokeResponse { return n.run() }
-
 // policyProbe travels to the router in place of a command. The router answers
-// it with its decision about cmd and runs no handler.
+// it with its decision about cmd and runs nothing.
 type policyProbe struct {
 	cmd     string
 	reached bool
@@ -193,11 +153,12 @@ func probeCommandName(cmd string) string {
 // askRouter asks the policy of the router behind the installed handler about
 // cmd. reached is false when no ipc.Router answered, for example because the
 // application dispatches commands with its own function.
-func (g RuntimeGuard) askRouter(ctx context.Context, cmd string) (reached bool, err error) {
+func (g RuntimeGuard) askRouter(call PageCall, cmd string) (reached bool, err error) {
 	if g.Direct == nil && g.Raw == nil {
 		return false, nil
 	}
 	probe := &policyProbe{cmd: cmd}
+	ctx := g.Context(context.Background(), call)
 	rc := runtimeCallFrom(ctx)
 	rc.probe = probe
 	ctx = context.WithValue(ctx, runtimeCallKey{}, rc)
@@ -208,7 +169,7 @@ func (g RuntimeGuard) askRouter(ctx context.Context, cmd string) (reached bool, 
 			_ = g.Direct(ctx, req)
 			return
 		}
-		_, _ = g.Raw(ctx, BuildRawRequestEnvelope(req.ID, req.Cmd, req.Args, NativeWindowLabelFromContext(ctx)))
+		_, _ = g.Raw(ctx, BuildRawRequestEnvelope(req.ID, req.Cmd, req.Args, call.Window))
 	}()
 	return probe.reached, probe.err
 }

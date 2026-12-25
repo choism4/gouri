@@ -633,10 +633,11 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 		}
 	}
 	call := ipc.Invoke{Context: req.Context, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
-	var next func([]byte) bool
+	var next func([]byte, ipc.InvokeResolver) bool
 	if isPlugin && w.manager().HasPlugin(plugin) {
-		next = func(args []byte) bool {
+		next = func(args []byte, resolver ipc.InvokeResolver) bool {
 			call := call
+			call.Resolver = resolver
 			if args != nil {
 				call.Message = ipc.NewInvokeMessage(w, cmd, ipc.InvokeBody{JSON: args}, headers)
 			}

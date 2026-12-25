@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -1232,6 +1233,7 @@ func (p *Plugin) emitMenuEvent(ev Event) {
 }
 
 func (p *Plugin) registerOn(b plugin.CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	b.Bind(CmdNew, p.handleNew)
 	b.Bind(CmdAppend, p.handleAppend)
 	b.Bind(CmdPrepend, p.handlePrepend)

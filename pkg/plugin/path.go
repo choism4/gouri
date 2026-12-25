@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -151,6 +152,7 @@ func (p *PathPlugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *PathPlugin) registerOn(b CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	b.Bind(CmdPathHomeDir, p.handleHomeDir)
 	b.Bind(CmdPathTempDir, p.handleTempDir)
 	b.Bind(CmdPathVideoDir, p.handleVideoDir)

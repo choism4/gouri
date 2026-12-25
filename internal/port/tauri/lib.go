@@ -34,8 +34,9 @@ type DesktopIPC interface {
 	DocumentEnd(*Webview)
 	Scheme(ipc.Protocol, rt.UriSchemeProtocolHandler) rt.UriSchemeProtocolHandler
 	// Invoke answers a request, or says false. next gives it to the plugin of the manager that has its name, with other
-	// arguments if they are not nil, and says false if that does not know the command. It is nil if there is no plugin.
-	Invoke(w *Webview, r ipc.InvokeRequest, resolver ipc.InvokeResolver, next func(args []byte) bool) bool
+	// arguments if they are not nil, and says false if that does not know the command. The answer goes to the resolver
+	// of the call. next is nil if there is no plugin.
+	Invoke(w *Webview, r ipc.InvokeRequest, resolver ipc.InvokeResolver, next func(args []byte, resolver ipc.InvokeResolver) bool) bool
 	KeyScript(string, bool) (string, error)
 }
 

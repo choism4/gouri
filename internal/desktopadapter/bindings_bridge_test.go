@@ -17,6 +17,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -28,10 +29,11 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 	}
 	router := ipc.NewRouter()
 	var routerCalls atomic.Int32
-	router.Bind("plugin:translated|ping", func(_ context.Context, _ json.RawMessage) (any, error) {
+	portcommand.Plugin{To: router}.Bind("plugin:translated|ping", func(_ context.Context, _ json.RawMessage) (any, error) {
 		routerCalls.Add(1)
 		return "from-router", nil
 	})
+	router.Bind("plugin:translated|own", func(context.Context, json.RawMessage) (any, error) { return "from-application", nil })
 	router.Bind("plugin:custom|ping", func(_ context.Context, _ json.RawMessage) (any, error) {
 		routerCalls.Add(1)
 		return "custom-ok", nil
@@ -52,6 +54,7 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 			AllowedCommands: []string{
 				"plugin:translated|ping",
 				"plugin:translated|other",
+				"plugin:translated|own",
 				"plugin:custom|ping",
 				"plugin:custom|not_found",
 				"plugin:nobody|ping",
@@ -146,7 +149,7 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 		if !w.Dispatch(checked, func(r port.ProtocolReply) { got <- r }) {
 			t.Fatalf("Dispatch returned false for %s", cmd)
 		}
-		rep := <-got
+		rep := answered(t, a, got)
 		return rep.IsErr, string(rep.Body.Data)
 	}
 
@@ -157,11 +160,16 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 		t.Fatalf("denied: isErr=%v body=%q routerDelta=%d mgrDelta=%d", isErr, body, routerCalls.Load()-beforeR, managerCalls.Load()-beforeM)
 	}
 
-	// 2. Translated plugin registered in manager wins over router command of the same name.
+	// 2. Translated plugin registered in manager wins over the command of a plugin of pkg/plugin, but not over a handler
+	// that the application has bound itself.
 	beforeR, beforeM = routerCalls.Load(), managerCalls.Load()
 	isErr, body = call("plugin:translated|ping")
 	if isErr || body != `"from-manager"` || managerCalls.Load() != beforeM+1 || routerCalls.Load() != beforeR {
 		t.Fatalf("translated|ping: isErr=%v body=%q mgrDelta=%d routerDelta=%d", isErr, body, managerCalls.Load()-beforeM, routerCalls.Load()-beforeR)
+	}
+
+	if isErr, body = call("plugin:translated|own"); isErr || body != `"from-application"` || managerCalls.Load() != beforeM+1 {
+		t.Fatalf("translated|own: isErr=%v body=%q mgrDelta=%d", isErr, body, managerCalls.Load()-beforeM)
 	}
 
 	// 3. Unknown plugin in manager reaches app router and returns its reply.
@@ -189,6 +197,7 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 	for _, plain = range []bool{false, true} {
 		for cmd, want := range map[string]string{
 			"plugin:translated|ping":  `"from-router"`,
+			"plugin:translated|own":   `"from-application"`,
 			"plugin:translated|other": `"from-manager"`,
 			"plugin:custom|ping":      `"custom-ok"`,
 		} {
