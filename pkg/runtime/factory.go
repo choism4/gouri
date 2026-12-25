@@ -142,7 +142,8 @@ func WithDirectIPCHandler(fn ipc.DirectIPCHandler) AppOption {
 
 // WithMainThreadCommands names commands that run on the main thread, one after the other in the order in which the pages
 // call them, as a command of Tauri that is not async. The windows stand still meanwhile. Every other command runs on a
-// goroutine of its own.
+// goroutine of its own, and always those of Tauri's core that make a window or ask for the data stores of WebKit, because
+// they wait for the main thread.
 func WithMainThreadCommands(names ...string) AppOption {
 	return func(o *AppOptions) {
 		o.MainThreadCommands = append(o.MainThreadCommands, names...)

@@ -11,3 +11,8 @@ func (b *Bindings) AnswerFirstWay(window, id, command, origin string, answer ipc
 	call := b.inflight.Begin(window, id, command, origin, func() {})
 	time.AfterFunc(100*time.Millisecond, func() { b.inflight.Complete(call, answer) })
 }
+
+// AnsweredForTest and BesideForTest are parts of the way that a command takes.
+var AnsweredForTest = answered
+
+func (b *Bindings) BesideForTest(command string) bool { return b.beside(command) }

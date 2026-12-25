@@ -539,6 +539,12 @@ func (r InvokeResolver) RespondAsync(task func() (IpcResponse, *InvokeError)) {
 	r.async(func() error { return ReturnTask(r.webview, r.responder, task, r.cmd, r.Callback, r.Error) })
 }
 
+// RespondBeside is RespondAsync for a task that waits for the event loop, so it never runs at once.
+func (r InvokeResolver) RespondBeside(task func() (IpcResponse, *InvokeError)) {
+	r.atOnce = false
+	r.RespondAsync(task)
+}
+
 // RespondAsyncSerialized mirrors InvokeResolver::respond_async_serialized.
 func (r InvokeResolver) RespondAsyncSerialized(task func() (InvokeResponseBody, *InvokeError)) {
 	r.async(func() error {
