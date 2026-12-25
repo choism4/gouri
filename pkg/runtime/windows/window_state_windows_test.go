@@ -3,10 +3,12 @@ package windows_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/desktopapp/scenes"
+	"github.com/choism4/gouri/internal/guitest"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 	"github.com/choism4/gouri/pkg/core"
 	winrt "github.com/choism4/gouri/pkg/runtime/windows"
@@ -46,7 +48,10 @@ func openWindow(app *winrt.App, label, html string, opts core.WindowOptions) (*w
 		return nil, err
 	}
 	w := made.(*winrt.Window)
-	return w, w.LoadHTML(html, "")
+	if err := w.LoadHTML("<!doctype html><title>"+label+"</title>"+html, ""); err != nil {
+		return nil, err
+	}
+	return w, scenes.Until("the page of "+label, func() bool { return scenes.DocumentTitle(app, w) == label })
 }
 
 // fullscreen covers the monitor without a frame, and leaving it brings back exactly what was there.
@@ -107,7 +112,7 @@ func fullscreen() error {
 // window of the application is in front before.
 func front() error {
 	return scenes.Play(nil, func(app *winrt.App) error {
-		w, err := openWindow(app, "main", "<p>main</p>", core.WindowOptions{Resizable: true})
+		main, err := openWindow(app, "main", "<p>main</p>", core.WindowOptions{Resizable: true})
 		if err != nil {
 			return err
 		}
@@ -115,39 +120,52 @@ func front() error {
 		if err != nil {
 			return err
 		}
-		inFront := func(w *winrt.Window) func() bool {
-			return func() bool {
+		// inFront waits for the window. If it does not come, the error says which windows were in front meanwhile.
+		inFront := func(what string, w *winrt.Window) error {
+			var seen []string
+			begin := time.Now()
+			err := scenes.Until(what+" in front", func() bool {
 				fg, _, _ := syswin32.ProcGetForegroundWindow.Call()
+				if last := guitest.ForegroundWindow(); len(seen) == 0 || !strings.HasSuffix(seen[len(seen)-1], last) {
+					seen = append(seen, fmt.Sprintf("%v %s", time.Since(begin).Round(time.Millisecond), last))
+				}
 				return fg == w.HWND() && look(app, w).visible && !w.IsMinimized()
+			})
+			if err != nil {
+				return fmt.Errorf("%w: main %#x, other %#x, minimized %t, %+v; in front: %s", err, main.HWND(), other.HWND(),
+					w.IsMinimized(), look(app, w), strings.Join(seen, ", "))
 			}
+			return nil
 		}
-		for name, prepare := range map[string]func() error{
-			"behind another window": func() error { return nil },
-			"minimized":             w.Minimize,
-			"hidden":                w.Hide,
-			"minimized and hidden":  func() error { return errors.Join(w.Minimize(), w.Hide()) },
+		var errs []error
+		for _, state := range []struct {
+			name    string
+			prepare func() error
+		}{
+			{"behind another window", func() error { return nil }},
+			{"minimized", main.Minimize},
+			{"hidden", main.Hide},
+			{"minimized and hidden", func() error { return errors.Join(main.Minimize(), main.Hide()) }},
 		} {
-			for how, bring := range map[string]func() error{
-				"second instance": func() error {
+			for _, way := range []struct {
+				name  string
+				bring func() error
+			}{
+				{"second instance", func() error {
 					return errors.Join(app.ShowWindow("main"), app.UnminimizeWindow("main"), app.FocusWindow("main"))
-				},
-				"reopen": func() error { app.HandleReopen(false); return nil },
+				}},
+				{"reopen", func() error { app.HandleReopen(false); return nil }},
 			} {
-				if err := errors.Join(prepare(), other.Focus()); err != nil {
-					return fmt.Errorf("%s, %s: %w", name, how, err)
-				}
+				err := errors.Join(state.prepare(), other.Focus())
 				time.Sleep(200 * time.Millisecond)
-				if err := scenes.Until("the other window in front", inFront(other)); err != nil {
-					return fmt.Errorf("%s, %s: %w", name, how, err)
+				if err = errors.Join(err, inFront("the other window", other)); err == nil {
+					err = errors.Join(way.bring(), inFront("the window", main))
 				}
-				if err := bring(); err != nil {
-					return fmt.Errorf("%s, %s: %w", name, how, err)
-				}
-				if err := scenes.Until("the window in front", inFront(w)); err != nil {
-					return fmt.Errorf("%s, %s: %w", name, how, err)
+				if err != nil {
+					errs = append(errs, fmt.Errorf("%s, %s: %w", state.name, way.name, err))
 				}
 			}
 		}
-		return nil
+		return errors.Join(errs...)
 	})
 }

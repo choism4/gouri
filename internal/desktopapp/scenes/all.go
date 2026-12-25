@@ -107,7 +107,7 @@ document.title = "listening";
 		err := Until("title "+want, func() bool {
 			// The title of the document, which the runtime does not give to the window: only macOS and Linux would
 			// tell it to the application. So the page says it with a command that everyone may call.
-			last = documentTitle(app, w)
+			last = DocumentTitle(app, w)
 			return last == want
 		})
 		if err != nil {
@@ -126,7 +126,8 @@ document.title = "listening";
 
 var titles atomic.Value
 
-func documentTitle(app *desktopapp.App, w core.Window) string {
+// DocumentTitle asks the page for its title.
+func DocumentTitle(app *desktopapp.App, w core.Window) string {
 	app.Bind("scene_title", func(_ context.Context, args json.RawMessage) (any, error) {
 		var got struct{ Title string }
 		err := json.Unmarshal(args, &got)
@@ -600,14 +601,22 @@ func liveResize() error {
 		if err != nil {
 			return err
 		}
-		if err := resizeByHand(app, w.(*desktopapp.Window)); err != nil {
+		// A page that is still loading can take the focus, which ends the resize.
+		if err := errors.Join(w.(*desktopapp.Window).LoadHTML("<!doctype html><title>live</title>", ""),
+			Until("the page", func() bool { return DocumentTitle(app, w) == "live" }),
+			resizeByHand(app, w.(*desktopapp.Window))); err != nil {
 			return err
 		}
-		return Until("the begin and the end", func() bool {
+		if err := Until("the begin and the end", func() bool {
 			mu.Lock()
 			defer mu.Unlock()
 			return slices.Equal(got, []string{"live true", "live false"})
-		})
+		}); err != nil {
+			mu.Lock()
+			defer mu.Unlock()
+			return fmt.Errorf("%w, got %q", err, got)
+		}
+		return nil
 	}, desktopapp.WithOnWindowLiveResize(func(label string, resizing bool) {
 		mu.Lock()
 		defer mu.Unlock()
