@@ -19,8 +19,9 @@ import (
 func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bool, story string) {
 	in := requireInput(t)
 	cmd := exec.Command(os.Getenv("TRAYCONTROL"))
+	cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB=1")
 	if tooltip {
-		cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB=1")
+		cmd.Env = append(cmd.Env, "IDLE=1")
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -52,7 +53,7 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 	var r, prev Rect
 	for range 150 {
 		r = read()
-		if r.W > 0 && r.H > 0 && r == prev {
+		if r.W > 0 && r.H > 0 && r.Y < 100 && r == prev {
 			break
 		}
 		prev = r
@@ -90,10 +91,16 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 	return first, second, strings.Join(lines, "\n")
 }
 
-func gouriOnce(t *testing.T, wait time.Duration) (first, second bool, story string) {
+func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool, story string) {
 	a := Launch(t)
 	p := createTray(t, a, true)
-	time.Sleep(wait)
+	if !awake {
+		time.Sleep(wait)
+	} else {
+		for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+			a.MustCall("main", "tray-rect", nil)
+		}
+	}
 	click := func() bool {
 		since := a.Mark()
 		if err := a.In.Click(osinput.Left, p.X, p.Y, 1); err != nil {
@@ -120,20 +127,14 @@ func TestXXBoth(t *testing.T) {
 		wait time.Duration
 	}
 	lost, again := map[key]int{}, map[key]int{}
-	const rounds = 60
+	const rounds = 50
 	for i := range rounds {
 		for _, w := range waits {
-			for _, app := range []string{"tauri-web", "gouri", "gouri-away"} {
+			for _, app := range []string{"tauri", "tauri-idle", "gouri", "gouri-awake"} {
 				t.Run("", func(t *testing.T) {
-					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-web") }
-					if app != "tauri-web" {
-						once = gouriOnce
-					}
-					if app == "gouri-away" { // nothing rests where the icon will be
-						if err := requireInput(t).Move(400, 500); err != nil {
-							t.Fatal(err)
-						}
-						time.Sleep(200 * time.Millisecond)
+					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-idle") }
+					if strings.HasPrefix(app, "gouri") {
+						once = func(t *testing.T, w time.Duration) (bool, bool, string) { return gouriOnce(t, w, app == "gouri-awake") }
 					}
 					first, second, story := once(t, w)
 					if first {
@@ -150,7 +151,7 @@ func TestXXBoth(t *testing.T) {
 		}
 	}
 	for _, w := range waits {
-		for _, app := range []string{"tauri-web", "gouri", "gouri-away"} {
+		for _, app := range []string{"tauri", "tauri-idle", "gouri", "gouri-awake"} {
 			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
 		}
 	}
