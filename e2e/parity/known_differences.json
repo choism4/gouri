@@ -10,6 +10,7 @@
     "dialog"
    ],
    "upstream": "tauri-plugin-dialog 2.8.4 src/lib.rs has open, save and message only, so tauri 2.12.7 src/webview/mod.rs answers \"not allowed by ACL\"",
+   "ledger": "none (these commands are not in Tauri)",
    "adoption": "none (kept for pages of v0.5.0; port/ARCHITECTURE.md, Departures from upstream)",
    "decision": "decision: pkg/ipc compatCommandGates keeps the names that v0.5.0 had, with the permission of the command of Tauri that does the same",
    "match": [
@@ -234,6 +235,429 @@
       "dialog/confirm-cmd"
      ],
      "key": "events.native.foreground@main",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.runtime:main.tauri://blur",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"payload\":null}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.runtime:main.tauri://focus",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"payload\":null}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.runtime:main.dialog:result:error",
+     "values": [
+      [
+       "\"Command plugin:dialog|confirm not allowed by ACL\"",
+       "(absent)"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.runtime:main.dialog:result:ok",
+     "values": [
+      [
+       "false",
+       "true"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.runtime:main.dialog:result:value",
+     "values": [
+      [
+       "(absent)",
+       "false"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "D01-darwin",
+   "os": "darwin",
+   "title": "plugin:dialog|ask and plugin:dialog|confirm are names of Gouri. A page that may call plugin:dialog|message may call them",
+   "compatibility": true,
+   "scenarios": [
+    "dialog"
+   ],
+   "upstream": "tauri-plugin-dialog 2.8.4 src/lib.rs has open, save and message only, so tauri 2.12.7 src/webview/mod.rs answers \"not allowed by ACL\"",
+   "ledger": "none (these commands are not in Tauri)",
+   "adoption": "none (kept for pages of v0.5.0; port/ARCHITECTURE.md, Departures from upstream)",
+   "decision": "decision: pkg/ipc compatCommandGates keeps the names that v0.5.0 had, with the permission of the command of Tauri that does the same",
+   "match": [
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "dialog.error",
+     "values": [
+      [
+       "\"Command plugin:dialog|ask not allowed by ACL\"",
+       "(absent)"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "dialog.ok",
+     "values": [
+      [
+       "false",
+       "true"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "dialog.value",
+     "values": [
+      [
+       "(absent)",
+       "false"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.dom:main.window-blur",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"trusted\":true}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.dom:main.window-focus",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"trusted\":true}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.dom:main.keyup",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"alt\":false,\"code\":\"Escape\",\"ctrl\":false,\"key\":\"Escape\",\"meta\":false,\"shift\":false,\"trusted\":true}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.native.NSWindowDidResize@_NSAlertPanel",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"frame[0]\":290,\"frame[1]\":199,\"frame[2]\":260,\"frame[3]\":204}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.native.NSWindowDidResignKey@main",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.native.NSWindowDidBecomeKey@_NSAlertPanel",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.native.NSWindowDidMove@_NSAlertPanel",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"frame[0]\":380,\"frame[1]\":248,\"frame[2]\":260,\"frame[3]\":204}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.native.NSWindowDidResignKey@_NSAlertPanel",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.native.NSWindowDidBecomeKey@main",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.runtime:main.tauri://blur",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"payload\":null}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.runtime:main.tauri://focus",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"payload\":null}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.runtime:main.dialog:result:error",
+     "values": [
+      [
+       "\"Command plugin:dialog|ask not allowed by ACL\"",
+       "(absent)"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.runtime:main.dialog:result:ok",
+     "values": [
+      [
+       "false",
+       "true"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/ask-cmd"
+     ],
+     "key": "events.runtime:main.dialog:result:value",
+     "values": [
+      [
+       "(absent)",
+       "false"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "dialog.error",
+     "values": [
+      [
+       "\"Command plugin:dialog|confirm not allowed by ACL\"",
+       "(absent)"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "dialog.ok",
+     "values": [
+      [
+       "false",
+       "true"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "dialog.value",
+     "values": [
+      [
+       "(absent)",
+       "false"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.dom:main.window-blur",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"trusted\":true}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.dom:main.window-focus",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"trusted\":true}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.dom:main.keyup",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"alt\":false,\"code\":\"Escape\",\"ctrl\":false,\"key\":\"Escape\",\"meta\":false,\"shift\":false,\"trusted\":true}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.native.NSWindowDidResize@_NSAlertPanel",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"frame[0]\":290,\"frame[1]\":199,\"frame[2]\":260,\"frame[3]\":204}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.native.NSWindowDidResignKey@main",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.native.NSWindowDidBecomeKey@_NSAlertPanel",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.native.NSWindowDidMove@_NSAlertPanel",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {\"frame[0]\":380,\"frame[1]\":248,\"frame[2]\":260,\"frame[3]\":204}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.native.NSWindowDidResignKey@_NSAlertPanel",
+     "values": [
+      [
+       "(absent)",
+       "(fired) {}"
+      ]
+     ]
+    },
+    {
+     "at": [
+      "dialog/confirm-cmd"
+     ],
+     "key": "events.native.NSWindowDidBecomeKey@main",
      "values": [
       [
        "(absent)",
