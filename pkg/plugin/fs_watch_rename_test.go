@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"runtime"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -498,4 +499,46 @@ func TestFSWatchDoesNotFollowExchangedSubdir(t *testing.T) {
 	if entry, ok := snap[inside]; ok && entry.size == int64(len(outsideContent)) {
 		t.Fatalf("snapshot leaked outside metadata for %s: size=%d", inside, entry.size)
 	}
+}
+
+func TestBusyWatchDeliversQuietFile(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		seen := make(chan struct{}, 1)
+		p := NewFSPlugin(WithFSAllowedDirs(dir), WithFSEventEmitter(func(_ string, value any) error {
+			for _, path := range value.(FSWatchEvent).Paths {
+				if filepath.Base(path) == "quiet" {
+					select {
+					case seen <- struct{}{}:
+					default:
+					}
+				}
+			}
+			return nil
+		}))
+		defer p.Close()
+		raw, err := json.Marshal(fsWatchArgs{Path: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.handleWatch(context.Background(), raw); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := os.WriteFile(filepath.Join(dir, "quiet"), []byte("once"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for i := 1; i <= 30; i++ {
+			if err := os.WriteFile(filepath.Join(dir, "busy"), make([]byte, i), 0600); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(100 * time.Millisecond)
+			synctest.Wait()
+		}
+		select {
+		case <-seen:
+		default:
+			t.Fatal("quiet file starved by unrelated writes")
+		}
+	})
 }

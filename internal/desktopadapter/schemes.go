@@ -23,7 +23,7 @@ import (
 type SchemeHandler func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte)
 
 // AsyncSchemeHandler calls respond once, now or later and from any goroutine. Another call does nothing. The context
-// ends with the window. It runs on the owner thread.
+// ends with the window or when WebKit stops the request. It runs on the owner thread.
 type AsyncSchemeHandler func(ctx context.Context, method, uri string, headers map[string]string, body []byte, respond func(int, map[string]string, []byte))
 
 // Later makes a handler that answers when it returns.
@@ -100,14 +100,9 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 			// (EvalSymlinks + scope.IsAllowed + scopedfile.Open).
 			assetOpts := *next.AssetProtocol
 			var err error
-			if s.DevMode {
-				b, err = b.RegisterURISchemeProtocol("asset", adaptPortAsset(assetOpts, app, s.RequestContext, enrich))
-			} else {
-				b, err = b.RegisterAsynchronousURISchemeProtocol("asset", func(owner tauri.URISchemeContext, r http.Request[[]byte], reply tauri.URISchemeResponder) {
-					dispatch := adaptPortAsset(assetOpts, app, s.RequestContext, enrich)
-					dispatch(owner.WebviewLabel(), r, func(res http.Response[[]byte]) { _ = reply.Respond(res) })
-				})
-			}
+			b, err = b.PrepareWebviews(func(p *rt.PendingWebview, _ func() *tauri.Webview) {
+				p.RegisterUriSchemeProtocol("asset", adaptPortAsset(assetOpts, app, p.WebviewAttributes.UseHTTPSScheme, s.RequestContext, enrich))
+			})
 			if err != nil {
 				return nil, err
 			}
@@ -207,6 +202,17 @@ func adaptSchemeWithRequest(
 			headers[name] = string(v.Value.Bytes())
 		}
 		method, uri, data := r.Method.String(), r.URI.String(), slices.Clone(r.Body)
+		if onStop, ok := http.GetExtension[func(context.CancelFunc) func() bool](r.Extensions); ok {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			unregister := onStop(cancel)
+			send := reply
+			reply = func(out http.Response[[]byte]) {
+				unregister()
+				cancel()
+				send(out)
+			}
+		}
 		var answered sync.Once
 		answer := func(out http.Response[[]byte]) { answered.Do(func() { reply(out) }) }
 		respond := func(status int, fields map[string]string, body []byte) {
@@ -249,9 +255,11 @@ func adaptSchemeWithRequest(
 func adaptPortAsset(
 	opts portproto.AssetOptions,
 	app Application,
+	https bool,
 	lookup func(string) (context.Context, error),
 	enrich func(string, http.Request[[]byte], context.Context) (context.Context, error),
 ) rt.UriSchemeProtocolHandler {
+	opts.WindowOrigin = portproto.Origin("tauri", https, app.effectiveGOOS() == "windows")
 	return func(label string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
 		var ctx context.Context
 		if lookup != nil {
@@ -286,8 +294,6 @@ func adaptPortAsset(
 				Value: string(v.Value.Bytes()),
 			})
 		}
-		reqOpts := opts
-		reqOpts.WindowOrigin = portproto.Origin("tauri", app.WindowHTTPS[label], app.effectiveGOOS() == "windows")
 		go func() {
 			out := failure(500)
 			defer func() { _ = recover(); reply(out) }()
@@ -295,7 +301,7 @@ func adaptPortAsset(
 				out = failure(403)
 				return
 			}
-			resp := portproto.GetAssetResponse(q, reqOpts)
+			resp := portproto.GetAssetResponse(q, opts)
 			if ctx != nil && ctx.Err() != nil {
 				out = failure(403)
 				return

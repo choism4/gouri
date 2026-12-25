@@ -53,6 +53,14 @@ There is no switch back to the old window code. If something does not work, stay
 - Calls on a closed window no longer affect a new window with the same label.
 - After navigation, listeners from the previous page can no longer keep the window open.
 - A JavaScript close listener now receives `{"blocked":true}` when the application refuses to close the window.
+- With `useTauriOrigin`, a file provider for another scheme serves that scheme and leaves the application's own pages at `tauri://`.
+- A router passed to `WithAssetProvider` uses the application's content security policy for HTML unless the response already has one.
+- Bundled files under `/asset/` take precedence over files of the same name in a local file root.
+- On Windows, windows created at run time with `UseHTTPSScheme` can read allowed files through the asset protocol over HTTPS.
+- A busy file no longer delays delivery of other changes in a watched folder indefinitely.
+- `protocol.ServeLocalFileRange` accepts relative file paths again.
+- On macOS, a scheme handler now receives `StopURLSchemeTask` when WebKit cancels a pending request while the window is open.
+- On macOS, `CreateWindow` returns an error naming the scheme if WebKit refuses an Objective-C scheme handler.
 - Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
 
 ## [v0.5.0] - 2026-12-24

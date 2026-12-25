@@ -105,20 +105,22 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 		return adapt(protocol.NewAssetHandler(scope).WithRangeConfig(o.Range).Handle)
 	}
 	name := o.primaryScheme()
+	var policy string
 	var opts []protocol.RouterOption
 	if c := app.Config.App.Security.Csp; c != nil && c.IsPolicy {
-		opts = append(opts, protocol.WithCSP(c.Policy))
+		policy = c.Policy
+		opts = append(opts, protocol.WithCSP(policy))
 	}
 	opts = append(opts, protocol.WithRangeConfig(o.Range))
 	var configured core.AssetProvider
 	if app.Assets != nil && (app.UseTauriOrigin || !(name == "gouri" && o.answers())) {
 		configured = configuredFiles{protocol.NewFSAssetProvider(app.Assets, protocol.WithSPAFallback(true))}
 		for k := range o.Extra {
-			if strings.EqualFold(strings.TrimSpace(k), "gouri") {
+			if !app.UseTauriOrigin && strings.EqualFold(strings.TrimSpace(k), "gouri") {
 				configured = nil
 			}
 		}
-		if name != "gouri" && o.Async["gouri"] != nil {
+		if !app.UseTauriOrigin && name != "gouri" && o.Async["gouri"] != nil {
 			configured = nil
 		}
 	}
@@ -138,25 +140,30 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 		}
 		r = protocol.NewRouter(append(base, o.RouterOptions...)...)
 	}
-	if !app.UseTauriOrigin {
+	separate := app.UseTauriOrigin && name != "gouri" && name != "tauri"
+	if !app.UseTauriOrigin || separate {
 		if o.Handler != nil {
 			s.Handlers[name] = o.Handler
 		} else if o.answers() {
 			// below, with the others
 		} else if o.hasPrimary() || (name == "gouri" && configured != nil) {
-			if len(o.RouterOptions) == 0 {
+			if existing {
+				s.Handlers[name] = existingRouterHandler(r, policy)
+			} else if len(o.RouterOptions) == 0 {
 				s.Handlers[name] = routerHandler(r)
 			} else {
 				s.Handlers[name] = adapt(r.Handle)
 			}
 		}
-		if name != "gouri" && configured != nil {
+		if !app.UseTauriOrigin && name != "gouri" && configured != nil {
 			s.Handlers["gouri"] = routerHandler(protocol.NewRouter(append(opts, protocol.WithAssetProvider(configured), protocol.WithBinaryAssetFallback())...))
 		}
-	} else if o.Handler != nil && name != "gouri" && name != "tauri" {
-		s.Handlers[name] = o.Handler
 	}
-	if provider, ok := r.Assets().(core.FSAssetProvider); ok {
+	static := r.Assets()
+	if separate {
+		static = configured
+	}
+	if provider, ok := static.(core.FSAssetProvider); ok {
 		s.Static = provider
 		if f, ok := provider.(configuredFiles); ok {
 			s.Static = exactFS{f.FSAssetProvider}
@@ -183,9 +190,11 @@ func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes
 	}
 	for k, p := range o.Providers {
 		router, ok := p.(*protocol.Router)
-		if !ok {
-			router = protocol.NewRouter(append(slices.Clip(opts), protocol.WithAssetProvider(p))...)
+		if ok {
+			s.Handlers[k] = existingRouterHandler(router, policy)
+			continue
 		}
+		router = protocol.NewRouter(append(slices.Clip(opts), protocol.WithAssetProvider(p))...)
 		s.Handlers[k] = routerHandler(router)
 	}
 	return s, r, nil
@@ -215,6 +224,28 @@ func (f configuredFiles) ServeAsset(name string) ([]byte, string, error) {
 		}
 	}
 	return body, typ, err
+}
+
+// The same router may serve applications with different policies.
+func existingRouterHandler(r *protocol.Router, policy string) desktopadapter.SchemeHandler {
+	if policy == "" {
+		return adapt(r.Handle)
+	}
+	return adapt(func(c context.Context, m, u string, h map[string]string, b []byte) *protocol.SchemeResponse {
+		res := r.Handle(c, m, u, h, b)
+		if res == nil || !strings.HasPrefix(strings.ToLower(strings.TrimSpace(res.MimeType)), "text/html") {
+			return res
+		}
+		for name := range res.Headers {
+			if strings.EqualFold(name, "Content-Security-Policy") {
+				return res
+			}
+		}
+		headers := map[string]string{"Content-Security-Policy": policy}
+		maps.Copy(headers, res.Headers)
+		res.Headers = headers
+		return res
+	})
 }
 
 func routerHandler(r *protocol.Router) desktopadapter.SchemeHandler {

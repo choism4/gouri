@@ -631,11 +631,15 @@ func (r *Router) resolveLocalAssetFile(rawURL string) (string, int64, bool, erro
 }
 
 func (r *Router) hasExactEmbeddedAsset(cleanRel string) bool {
-	fsProvider, ok := r.assets.(*FSAssetProvider)
-	if !ok || fsProvider == nil || fsProvider.FS() == nil {
+	provider, ok := r.assets.(core.FSAssetProvider)
+	if !ok {
 		return false
 	}
-	info, err := fs.Stat(fsProvider.FS(), cleanRel)
+	files := provider.FS()
+	if files == nil {
+		return false
+	}
+	info, err := fs.Stat(files, cleanRel)
 	return err == nil && info.Mode().IsRegular()
 }
 

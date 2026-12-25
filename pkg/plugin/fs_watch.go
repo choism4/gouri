@@ -297,46 +297,20 @@ func (p *FSPlugin) runWatchLoop(
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 
-	var (
-		pending     []FSWatchEvent
-		debounceTmr *time.Timer
-		debounceCh  <-chan time.Time
-	)
-
-	stopDebounce := func() {
-		if debounceTmr != nil {
-			if !debounceTmr.Stop() {
-				select {
-				case <-debounceTmr.C:
-				default:
-				}
-			}
-			debounceTmr = nil
-			debounceCh = nil
-		}
-	}
-	defer stopDebounce()
-
-	flushPending := func() {
-		if len(pending) == 0 {
-			return
-		}
-		coalesced := coalesceWatchEvents(pending)
-		pending = nil
-		for _, ev := range coalesced {
-			ev.ID = h.id
-			p.deliverWatchEvent(ch, ev)
-		}
-	}
+	var pending []FSWatchEvent
+	var seen map[string]int
+	var debounceCh <-chan time.Time
 
 	for {
 		select {
 		case <-h.stopCh:
 			return
 		case <-debounceCh:
-			debounceTmr = nil
-			debounceCh = nil
-			flushPending()
+			for _, ev := range pending {
+				ev.ID = h.id
+				p.deliverWatchEvent(ch, ev)
+			}
+			pending, seen, debounceCh = nil, nil, nil
 		case <-ticker.C:
 			curr := p.takeWatchSnapshot(roots, recursive, prev)
 			events := diffWatchSnapshots(prev, curr)
@@ -351,19 +325,12 @@ func (p *FSPlugin) runWatchLoop(
 				}
 				continue
 			}
-			pending = append(pending, events...)
-			if debounceTmr == nil {
-				debounceTmr = time.NewTimer(debounce)
-				debounceCh = debounceTmr.C
-			} else {
-				if !debounceTmr.Stop() {
-					select {
-					case <-debounceTmr.C:
-					default:
-					}
-				}
-				debounceTmr.Reset(debounce)
+			// A busy file must not put off delivery of the whole batch.
+			if debounceCh == nil {
+				debounceCh = time.After(debounce)
+				seen = make(map[string]int)
 			}
+			pending = coalesceWatchEvents(pending, seen, events)
 		}
 	}
 }
@@ -644,12 +611,7 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 	return events
 }
 
-func coalesceWatchEvents(events []FSWatchEvent) []FSWatchEvent {
-	if len(events) <= 1 {
-		return events
-	}
-	seen := make(map[string]int, len(events))
-	out := make([]FSWatchEvent, 0, len(events))
+func coalesceWatchEvents(out []FSWatchEvent, seen map[string]int, events []FSWatchEvent) []FSWatchEvent {
 	for _, ev := range events {
 		typeBytes, _ := json.Marshal(ev.Type)
 		key := string(typeBytes) + "|" + strings.Join(ev.Paths, "\x00")

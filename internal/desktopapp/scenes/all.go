@@ -62,6 +62,7 @@ var all = map[string]func() error{
 	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Dialogs: dialogs, EarlyDialog: earlyDialog, Hooks: hooks,
 	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Elsewhere: elsewhere, Menu: menu, Before: before, Geometry: geometry,
 	TwoHTML: twoHTML, Commands: commands, Asked: asked, Both: both, LiveResize: liveResize, Stores: stores,
+	"CancelLoad": cancelLoad,
 }
 
 func pages() error {
@@ -1099,5 +1100,36 @@ func geometry() error {
 			return err
 		}
 		return near("SetPosition", w.OuterPosition, 120, 140)
+	})
+}
+
+func cancelLoad() error {
+	k := &keeper{late: make(chan desktopapp.SchemeTask, 1), stopped: make(chan desktopapp.SchemeTask, 1)}
+	return Play(func(a *desktopapp.App) error {
+		a.RegisterSchemeHandler("probe", k)
+		return nil
+	}, func(a *desktopapp.App) error {
+		x, err := a.CreateWindow(core.WindowOptions{Label: "cancel", URL: "probe://localhost/late", Visible: Hidden()})
+		if err != nil {
+			return err
+		}
+		var task desktopapp.SchemeTask
+		select {
+		case task = <-k.late:
+		case <-time.After(10 * time.Second):
+			return errors.New("request did not start")
+		}
+		if err := x.(*desktopapp.Window).LoadHTML("<title>next</title>", ""); err != nil {
+			return err
+		}
+		select {
+		case stopped := <-k.stopped:
+			if stopped != task {
+				return errors.New("wrong task stopped")
+			}
+			return nil
+		case <-time.After(5 * time.Second):
+			return errors.New("navigation did not stop the pending task")
+		}
 	})
 }
