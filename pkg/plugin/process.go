@@ -8,6 +8,7 @@ import (
 	"os/exec"
 
 	"github.com/choism4/gouri/internal/desktopowner"
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -84,6 +85,7 @@ func (p *ProcessPlugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *ProcessPlugin) registerOn(b CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	if p.backend == nil {
 		return codedErr(ErrCodeInternal, "process backend is nil")
 	}
