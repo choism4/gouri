@@ -582,8 +582,19 @@ type Rect struct{ X, Y, W, H float64 }
 // runtime's window-metric getters.
 func (a *App) ContentRect(label string) Rect {
 	a.t.Helper()
+	return a.rect(label, "content-rect")
+}
+
+// ViewRect is ContentRect for the content view, which on macOS reaches under the title bar.
+func (a *App) ViewRect(label string) Rect {
+	a.t.Helper()
+	return a.rect(label, "view-rect")
+}
+
+func (a *App) rect(label, op string) Rect {
+	a.t.Helper()
 	var r Rect
-	if err := json.Unmarshal(a.MustCall(label, "content-rect", nil), &r); err != nil {
+	if err := json.Unmarshal(a.MustCall(label, op, nil), &r); err != nil {
 		a.t.Fatal(err)
 	}
 	return r

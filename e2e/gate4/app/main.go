@@ -142,7 +142,8 @@ func (h *harness) pageCall(id int64, label, op string, args json.RawMessage) (js
 // handleCommand executes one driver command. Ops:
 //
 //	locate        page rect of args.selector in OS input coordinates
-//	content-rect  window content area in OS input coordinates
+//	content-rect  the part of the window that the page fills, in OS input coordinates
+//	view-rect     the content view; on macOS it reaches under the title bar
 //	page        forwards args.op/args.args to the page command handler
 //	geometry    native inner/outer position and size, scale, window state flags
 //	minimize / unminimize / focus / fullscreen(args.on)  native window state control
@@ -173,7 +174,9 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 	case "geometry":
 		return h.geometry(label)
 	case "content-rect":
-		return h.contentRectReply(label)
+		return rectReply(h.contentRect(label))
+	case "view-rect":
+		return rectReply(h.viewRect(label))
 	case "close-button":
 		x, y, err := h.closeButton(label)
 		if err != nil {
@@ -362,8 +365,7 @@ func (h *harness) locate(id int64, label string, args json.RawMessage) (any, err
 	}, nil
 }
 
-func (h *harness) contentRectReply(label string) (any, error) {
-	x, y, w, hgt, err := h.contentRect(label)
+func rectReply(x, y, w, hgt float64, err error) (any, error) {
 	if err != nil {
 		return nil, err
 	}

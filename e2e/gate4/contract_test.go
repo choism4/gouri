@@ -16,7 +16,10 @@ import (
 // physical pixels with a top-left origin on the primary display, and feeding a
 // getter's value back into the matching setter leaves the window where it is.
 //
-// The harness measures the content area itself (AppKit on macOS), so this test
+// On macOS the content view, which the getters measure, reaches under the title bar: tauri-runtime-wry makes a window
+// with TitleBarStyle::Visible that way. In a window of 900x640 the page has 612 points and inner_size says 640.
+//
+// The harness measures the view itself (AppKit on macOS), so this test
 // is independent of the getters it checks. It needs no OS input.
 func TestContractWindowMetrics(t *testing.T) {
 	guitest.Require(t)
@@ -25,8 +28,12 @@ func TestContractWindowMetrics(t *testing.T) {
 	if g.Scale <= 0 {
 		t.Fatalf("scale_factor = %v", g.Scale)
 	}
-	r := a.ContentRect("main")
-	// ContentRect is in input units: Quartz points on macOS, physical px elsewhere.
+	r := a.ViewRect("main")
+	page := a.ContentRect("main")
+	if bar := r.H - page.H; page.Y-r.Y != bar || (bar > 0) != (runtime.GOOS == "darwin") {
+		t.Errorf("the page has %+v of the content view %+v; only on macOS a title bar lies over it", page, r)
+	}
+	// ViewRect is in input units: Quartz points on macOS, physical px elsewhere.
 	unit := 1.0
 	if runtime.GOOS == "darwin" {
 		unit = g.Scale
