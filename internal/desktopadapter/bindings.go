@@ -1,11 +1,13 @@
 package desktopadapter
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -138,6 +140,10 @@ func (b *Bindings) execute(ctx context.Context, r core.InvokeRequest, envelope b
 	default:
 		response = b.commands.Handle(ctx, r)
 	}
+	return b.encode(response, envelope)
+}
+
+func (b *Bindings) encode(response core.InvokeResponse, envelope bool) ipc.ResponseEntry {
 	// Legacy binary maps follow FormatResolveJSWithStore on the envelope
 	// route. Small maps go through normal JSON sizing, while direct replies
 	// and RawBinary use the binary representation at every size.
@@ -194,23 +200,28 @@ func (d document) mayRun() bool { return d.live() && d.view.WindowLabel() == d.w
 
 func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.ResponseEntry), cancelled func()) {
 	req.Args = slices.Clone(req.Args)
-	run := func() {
+	b.start(d, req.Cmd, func() ipc.ResponseEntry { return b.execute(d.ctx, req, d.envelope) }, done, cancelled)
+}
+
+// start calls run on the goroutine or thread that the options have for the command.
+func (b *Bindings) start(d document, command string, run func() ipc.ResponseEntry, done func(ipc.ResponseEntry), cancelled func()) {
+	guarded := func() {
 		if !d.mayRun() {
 			cancelled()
 			return
 		}
-		out := b.execute(d.ctx, req, d.envelope)
+		out := run()
 		if d.live() {
 			done(out)
 		} else {
 			cancelled()
 		}
 	}
-	if b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(req.Cmd)) {
-		go run()
+	if b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(command)) {
+		go guarded()
 		return
 	}
-	if err := d.view.RunOnMainThread(run); err != nil {
+	if err := d.view.RunOnMainThread(guarded); err != nil {
 		if d.live() {
 			done(entryError(err.Error()))
 		} else {
@@ -223,12 +234,6 @@ func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.Re
 // the answer that pkg/plugin documents, which for a few commands are not those of Tauri. @tauri-apps/api does not send it.
 const ownContract = "X-Gouri-Contract"
 
-// First gives such a command to the application's own plugins, before those of the port.
-func (b *Bindings) First(r port.InvokeRequest) bool {
-	headers, ok := publicHeaders(r.Headers)
-	return ok && headers[ownContract] != ""
-}
-
 // movesWindow says whether the command is for the mouse button that is down on a drag region. As in v0.5.0, the policy
 // of the runtime decides about it if there is one, and the router is not asked as well.
 func movesWindow(command string) bool {
@@ -239,22 +244,13 @@ func movesWindow(command string) bool {
 	return false
 }
 
-// MayRun asks the application's router about a command that a plugin of the port carries out, as if it went through it.
-func (b *Bindings) MayRun(r port.InvokeRequest) error {
-	if movesWindow(r.Command) {
-		return nil
+// Invoke gives a request to the application's handler. next is for a command that a plugin of the port has as well. That
+// goes first for window.__TAURI_INTERNALS__, and the application's own plugin for the bridge of Gouri. Both ways the
+// handler sees the request before, as in v0.5.0, so that a function in front of the router can refuse it.
+func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.InvokeResolver, next func(args []byte) bool) bool {
+	if r.Command == port.FetchChannelCommand {
+		return false
 	}
-	if r.Context == nil {
-		return errors.New("the request has no document")
-	}
-	headers, ok := publicHeaders(r.Headers)
-	if !ok {
-		return errors.New(ipc.ErrCodeInvalidArgs + ": ambiguous headers")
-	}
-	return ipc.RuntimeGuard{Direct: b.options.Direct, Raw: b.options.Router}.AuthorizeNative(ipc.WithHeaders(r.Context, headers), r.Command)
-}
-
-func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.InvokeResolver, next func() bool) bool {
 	pluginName, isPlugin := "", false
 	if raw, ok := strings.CutPrefix(r.Command, "plugin:"); ok {
 		isPlugin = true
@@ -322,35 +318,13 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		}
 		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
 	}
-	runNext := func(unknown func()) {
-		if next == nil || d.view.RunOnMainThread(func() {
-			defer func() {
-				if recover() != nil {
-					_ = resolver.Reject("Command handler panicked")
-				}
-			}()
-			if !d.mayRun() || !next() {
-				unknown()
-			}
-		}) != nil {
-			unknown()
-		}
-	}
-	sendReply := func(entry ipc.ResponseEntry) {
+	finish := func(entry ipc.ResponseEntry) {
 		if !envelope {
 			entry = openEnvelope(entry)
 		}
-		// If a plugin: command was unknown to the manager and the app's router also
-		// does not know it, return upstream's exact "plugin <name> not found" reply. The bridge of Gouri gets
-		// ERR_UNKNOWN_COMMAND, as pkg/ipc documents.
-		if inside := openEnvelope(entry); isPlugin && !inside.OK && strings.HasPrefix(string(inside.Data), ipc.ErrCodeUnknownCommand+":") {
-			runNext(func() {
-				if own {
-					reply(entry)
-				} else {
-					_ = resolver.Reject("plugin " + pluginName + " not found")
-				}
-			})
+		// The words of tauri. The bridge of Gouri gets ERR_UNKNOWN_COMMAND, as pkg/ipc documents.
+		if !own && isPlugin && unknown(entry) {
+			_ = resolver.Reject("plugin " + pluginName + " not found")
 			return
 		}
 		reply(entry)
@@ -359,16 +333,78 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		// The next document does not see it, but the system waits for an answer to its request.
 		_ = resolver.Reject("the page that sent the request is gone, or it moved before the command ran")
 	}
-	if envelope && b.secondRoad(d, id, sendReply, gone) {
-		return true
+	// native has the port carry out the command, or calls missing if it does not know it.
+	native := func(args []byte, missing func()) {
+		if d.view.RunOnMainThread(func() {
+			defer func() {
+				if recover() != nil {
+					_ = resolver.Reject("Command handler panicked")
+				}
+			}()
+			if !d.mayRun() {
+				gone()
+			} else if !next(args) {
+				missing()
+			}
+		}) != nil {
+			gone()
+		}
 	}
-	run := func() { b.dispatch(d, core.InvokeRequest{ID: id, Cmd: r.Command, Args: args}, sendReply, gone) }
-	if next != nil && movesWindow(r.Command) {
-		runNext(run)
-	} else {
+	req := core.InvokeRequest{ID: id, Cmd: r.Command, Args: slices.Clone(args)}
+	run := func() {
+		if next == nil {
+			b.dispatch(d, req, finish, gone)
+			return
+		}
+		asked, command := d, (*ipc.NativeCommand)(nil)
+		asked.ctx, command = ipc.WithNativeCommand(d.ctx, r.Command, !own)
+		b.dispatch(asked, req, func(entry ipc.ResponseEntry) {
+			args, left := command.Left()
+			if !left || !openEnvelope(entry).OK {
+				finish(entry)
+				return
+			}
+			if sameJSON(args, req.Args) {
+				args = nil // the port reads the body as the page sent it
+			}
+			native(args, func() {
+				b.start(d, r.Command, func() ipc.ResponseEntry { return b.encode(command.Run(), envelope) }, finish, gone)
+			})
+		}, gone)
+	}
+	switch {
+	case envelope && b.secondRoad(d, id, func(entry ipc.ResponseEntry) {
+		if next != nil && unknown(openEnvelope(entry)) {
+			run() // the first road ends at the router
+		} else {
+			finish(entry)
+		}
+	}, gone):
+	case next != nil && movesWindow(r.Command):
+		native(nil, func() { b.dispatch(d, req, finish, gone) })
+	default:
 		run()
 	}
 	return true
+}
+
+func unknown(e ipc.ResponseEntry) bool {
+	return !e.OK && strings.HasPrefix(string(e.Data), ipc.ErrCodeUnknownCommand+":")
+}
+
+// sameJSON says whether a handler of the application left the arguments as they were. The envelope of WithRouter can
+// write them in another way.
+func sameJSON(a, b []byte) bool {
+	if bytes.Equal(a, b) {
+		return true
+	}
+	var x, y any
+	read := func(data []byte, v *any) bool {
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.UseNumber()
+		return len(data) == 0 || dec.Decode(v) == nil
+	}
+	return read(a, &x) && read(b, &y) && reflect.DeepEqual(x, y)
 }
 
 // secondRoad answers a message that repeats a direct request which still runs, with the result of that. The engine

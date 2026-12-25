@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	d "github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/http"
@@ -76,6 +78,157 @@ func TestTheRouterIsAskedAboutACommandOfThePort(t *testing.T) {
 						t.Errorf("the checker was asked %d times", checked)
 					}
 				})
+			}
+		}
+	}
+}
+
+// TestAFunctionBeforeTheRouterSeesTheCommand: the port must not carry out what the application's own function refuses,
+// in whatever words. v0.5.0 gave it every command as well.
+func TestAFunctionBeforeTheRouterSeesTheCommand(t *testing.T) {
+	const cmd = "plugin:window|destroy"
+	type function = func(ctx context.Context, r core.InvokeRequest, router *ipc.Router) core.InvokeResponse
+	for name, c := range map[string]struct {
+		f      function
+		runs   bool
+		answer string
+	}{
+		"passes it on": {func(ctx context.Context, r core.InvokeRequest, router *ipc.Router) core.InvokeResponse {
+			return router.Handle(ctx, r)
+		}, true, "null"},
+		"passes it on with a limit of time": {func(ctx context.Context, r core.InvokeRequest, router *ipc.Router) core.InvokeResponse {
+			ctx, cancel := context.WithTimeout(ctx, time.Minute)
+			defer cancel()
+			return router.Handle(ctx, r)
+		}, true, "null"},
+		"refuses it": {func(_ context.Context, r core.InvokeRequest, _ *ipc.Router) core.InvokeResponse {
+			return core.InvokeResponse{ID: r.ID, Error: "not in this window"}
+		}, false, "not in this window"},
+		"hides it": {func(_ context.Context, r core.InvokeRequest, _ *ipc.Router) core.InvokeResponse {
+			return core.InvokeResponse{ID: r.ID, Error: "ERR_UNKNOWN_COMMAND: hidden"}
+		}, false, "not found|hidden"},
+		"refuses the answer": {func(ctx context.Context, r core.InvokeRequest, router *ipc.Router) core.InvokeResponse {
+			_ = router.Handle(ctx, r)
+			return core.InvokeResponse{ID: r.ID, Error: "too late"}
+		}, false, "too late"},
+		"panics": {func(context.Context, core.InvokeRequest, *ipc.Router) core.InvokeResponse { panic("x") }, false, "panicked"},
+		"carries it out": {func(_ context.Context, r core.InvokeRequest, _ *ipc.Router) core.InvokeResponse {
+			return core.InvokeResponse{ID: r.ID, OK: true, Data: "mine"}
+		}, false, "mine"},
+		"asks for another one": {func(ctx context.Context, r core.InvokeRequest, router *ipc.Router) core.InvokeResponse {
+			r.Cmd = "plugin:window|close"
+			return router.Handle(ctx, r)
+		}, false, "not found|unknown command"},
+	} {
+		for _, own := range []bool{false, true} {
+			router := ipc.NewRouter()
+			router.SetPolicy(ipc.AllowAll())
+			var seen []string
+			direct := func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+				seen = append(seen, r.Cmd+" "+string(r.Args))
+				return c.f(ctx, r, router)
+			}
+			raw := func(ctx context.Context, raw []byte) (string, error) {
+				var r core.InvokeRequest
+				if err := json.Unmarshal(raw, &r); err != nil {
+					return "", err
+				}
+				return ipc.FormatResolveJS(direct(ctx, r))
+			}
+			for kind, o := range map[string]d.BindingOptions{"WithDirectIPCHandler": {Direct: direct}, "WithRouter": {Router: raw}} {
+				// Without a policy of the runtime the router is first asked for its own, in the name of no command.
+				for _, policy := range []*ipc.IPCPolicy{ipc.AllowAll(), nil} {
+					seen = nil
+					ran, answer := callNative(t, policy, o, cmd, own)
+					said := false
+					for _, words := range strings.Split(c.answer, "|") {
+						said = said || strings.Contains(answer, words)
+					}
+					if ran != c.runs || policy != nil && !said {
+						t.Errorf("a function that %s, %s, own bridge %v: ran = %v, want %v: %s", name, kind, own, ran, c.runs, answer)
+					}
+					if policy != nil && !slices.Equal(seen, []string{cmd + " {}"}) {
+						t.Errorf("a function that %s, %s, own bridge %v, saw %q", name, kind, own, seen)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestAFunctionBeforeTheRouterMayChangeTheArguments: the port gets those that the router got.
+func TestAFunctionBeforeTheRouterMayChangeTheArguments(t *testing.T) {
+	for _, change := range []bool{false, true} {
+		for _, own := range []bool{false, true} {
+			router := ipc.NewRouter()
+			direct := func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+				if change {
+					r.Args = json.RawMessage(`{"label":"changed"}`)
+				}
+				return router.Handle(ctx, r)
+			}
+			want := `{"label":"<main>"}`
+			if change {
+				want = `{"label":"changed"}`
+			}
+			raw := func(ctx context.Context, raw []byte) (string, error) {
+				var r core.InvokeRequest
+				if err := json.Unmarshal(raw, &r); err != nil {
+					return "", err
+				}
+				return ipc.FormatResolveJS(direct(ctx, r))
+			}
+			for kind, o := range map[string]d.BindingOptions{"WithDirectIPCHandler": {Direct: direct}, "WithRouter": {Router: raw}} {
+				got := ""
+				page := nativePage{policy: ipc.AllowAll(), options: o, own: own, body: `{"label":"<main>"}`, port: func(i port.Invoke) bool {
+					got = string(i.Message.Payload().JSON)
+					_ = i.Resolver.ResolveAny(nil)
+					return true
+				}}
+				if answer := page.call(t, "plugin:window|destroy"); got != want {
+					t.Errorf("changed %v, own bridge %v, %s: the port got %s, want %s: %s", change, own, kind, got, want, answer)
+				}
+			}
+		}
+	}
+}
+
+// TestTheCheckerIsAskedOnce, also about a command of which only the router knows that it is there.
+func TestTheCheckerIsAskedOnce(t *testing.T) {
+	for _, cmd := range []string{"plugin:window|destroy", "plugin:window|exists", "plugin:window|nobody", "plugin:mine|do", "greet"} {
+		for _, own := range []bool{false, true} {
+			router, asked, handled := ipc.NewRouter(), 0, 0
+			router.SetCapabilityChecker(func(context.Context, string) error {
+				if asked++; asked > 1 {
+					return errors.New("the token was used already")
+				}
+				return nil
+			})
+			for _, name := range []string{"plugin:window|exists", "plugin:mine|do", "greet"} {
+				router.Bind(name, func(ctx context.Context, _ json.RawMessage) (any, error) { handled++; return "router", ctx.Err() })
+			}
+			page := nativePage{policy: ipc.AllowAll(), own: own, body: "{}", port: func(i port.Invoke) bool {
+				if i.Message.Command() != "destroy" {
+					return false
+				}
+				_ = i.Resolver.ResolveAny("port")
+				return true
+			}, options: d.BindingOptions{Direct: func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+				ctx, cancel := context.WithCancel(ctx)
+				defer cancel()
+				return router.Handle(ctx, r)
+			}}}
+			answer, want, times := page.call(t, cmd), "router", 1
+			switch {
+			case cmd == "plugin:window|destroy":
+				want, times = "port", 0
+			case cmd == "plugin:window|nobody" && own:
+				want, times = ipc.ErrCodeUnknownCommand, 0
+			case cmd == "plugin:window|nobody":
+				want, times = "plugin window not found", 0
+			}
+			if asked != 1 || handled != times || !strings.Contains(answer, want) {
+				t.Errorf("%s, own bridge %v: the checker was asked %d times, the handler %d: %s", cmd, own, asked, handled, answer)
 			}
 		}
 	}
@@ -155,6 +308,25 @@ func TestTheCheckerSeesTheHeaders(t *testing.T) {
 // callNative sends cmd from the application's own page. A stand-in for the plugin "window" of the port says if it ran.
 func callNative(t *testing.T, policy *ipc.IPCPolicy, o d.BindingOptions, cmd string, own bool) (ran bool, answer string) {
 	t.Helper()
+	answer = nativePage{policy: policy, options: o, own: own, body: "{}", port: func(i port.Invoke) bool {
+		ran = true
+		_ = i.Resolver.ResolveAny(nil)
+		return true
+	}}.call(t, cmd)
+	return ran, answer
+}
+
+// nativePage calls a command of the port's plugin "window", which is port here.
+type nativePage struct {
+	policy  *ipc.IPCPolicy
+	options d.BindingOptions
+	own     bool // over window.__GOURI__
+	body    string
+	port    func(port.Invoke) bool
+}
+
+func (p nativePage) call(t *testing.T, cmd string) string {
+	t.Helper()
 	check := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -163,18 +335,14 @@ func callNative(t *testing.T, policy *ipc.IPCPolicy, o d.BindingOptions, cmd str
 	}
 	app, err := d.ConvertConfig(core.Config{App: core.AppConfig{UseTauriOrigin: true}}, d.Settings{})
 	check(err)
-	authority, err := d.BuildRuntimeAuthority(policy, runtime.GOOS)
+	authority, err := d.BuildRuntimeAuthority(p.policy, runtime.GOOS)
 	check(err)
 	c := &tauri.Context{Config: app.Config, PackageInfo: app.Package, Authority: authority}
-	b, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(&tauri.Plugin{Name: "window", ExtendAPI: func(i port.Invoke) bool {
-		ran = true
-		_ = i.Resolver.ResolveAny(nil)
-		return true
-	}})
+	b, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(&tauri.Plugin{Name: "window", ExtendAPI: p.port})
 	check(err)
-	b, err = d.ConnectIPC(d.IPCOptions{Policy: policy, Direct: o.Direct, Router: o.Router})(b, c, app)
+	b, err = d.ConnectIPC(d.IPCOptions{Policy: p.policy, Direct: p.options.Direct, Router: p.options.Router})(b, c, app)
 	check(err)
-	b, err = d.NewBindings(o).Connect(b, c, app)
+	b, err = d.NewBindings(p.options).Connect(b, c, app)
 	check(err)
 	a, err := b.Build(c)
 	check(err)
@@ -194,20 +362,20 @@ func callNative(t *testing.T, policy *ipc.IPCPolicy, o d.BindingOptions, cmd str
 	headers := http.NewHeaderMap()
 	headers.Insert(http.MustParseHeaderName("X-Token"), http.MustHeaderValue("1"))
 	headers.Insert(http.MustParseHeaderName("Tauri-Channel-Id"), http.MustHeaderValue("7"))
-	if own {
+	if p.own {
 		headers.Insert(http.MustParseHeaderName("X-Gouri-Contract"), http.MustHeaderValue("1"))
 	}
 	key := tauri.AdapterManagerForTest(a).InvokeKey()
 	checked, denial := (port.Protocol{Authority: c.Authority, InvokeKey: key, Policy: c.DocumentPolicy}).Authorize(w, port.InvokeRequest{
-		Command: cmd, Callback: 1, Error: 2, URL: page, Headers: headers, Body: port.ProtocolBody{Data: []byte("{}")}, InvokeKey: key, Context: context.Background(),
+		Command: cmd, Callback: 1, Error: 2, URL: page, Headers: headers, Body: port.ProtocolBody{Data: []byte(p.body)}, InvokeKey: key, Context: context.Background(),
 		Sender: rt.CommittedSender{Label: "view", URL: page.String(), MainFrame: true, IsCurrent: func() bool { return true }},
 	})
 	if denial != "" {
-		return ran, denial
+		return denial
 	}
 	got := make(chan port.ProtocolReply, 1)
 	w.Dispatch(checked, func(r port.ProtocolReply) { got <- r })
 	r := <-got
 	data, _ := json.Marshal(string(r.Body.Data))
-	return ran, string(data)
+	return string(data)
 }
