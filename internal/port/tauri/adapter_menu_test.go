@@ -167,7 +167,9 @@ func TestAdapterMenuItems(t *testing.T) {
 			t.Error("keys:", d.bar("main"))
 		}
 		tail := " " + cmd + ", <Separator>, (Gray), <Copy>Copy it"
-		if key := d.bar("main").Rows[0].Rows[3].Key; key != "" {
+		if d.native.Os == muda.TargetOSWindows {
+			tail = " " + cmd + ", <Separator>, (Gray), Copy it"
+		} else if key := d.bar("main").Rows[0].Rows[3].Key; key != "" {
 			tail += " " + key
 		}
 		d.shows("main", "[File["+text+tail+"], Wrap "+alt+"]")
@@ -238,7 +240,11 @@ func TestAdapterMenuChanges(t *testing.T) {
 		copy := menu.Copy("Copy")
 		d.ok(m.Append(copy))
 		rows := func() []*tauri.MemoryMenu { return d.bar("main").Rows }
-		if r := rows()[6]; r.Role != "Copy" || !r.Enabled {
+		role := "Copy"
+		if d.native.Os == muda.TargetOSWindows {
+			role = ""
+		}
+		if r := rows()[6]; r.Role != role || !r.Enabled || r.Label != "Copy" {
 			t.Error("Copy", r)
 		}
 		d.ok(copy.SetEnabled(false))
@@ -246,7 +252,7 @@ func TestAdapterMenuChanges(t *testing.T) {
 			t.Error("disabled Copy", r)
 		}
 		d.ok(copy.SetEnabled(true))
-		if r := rows()[6]; r.Role != "Copy" || !r.Enabled || len(rows()) != 7 {
+		if r := rows()[6]; r.Role != role || !r.Enabled || r.Label != "Copy" || len(rows()) != 7 {
 			t.Error("Copy again", r)
 		}
 		// An error of the system leaves what is shown and what is known the same.
@@ -580,4 +586,95 @@ func TestAdapterMenuWithoutAnApplication(t *testing.T) {
 	if err := errors.Join(m.Destroy(), (&desktopadapter.Menus{}).DestroyMenu(3)); err != nil {
 		t.Error(err)
 	}
+}
+
+func TestPublicWindowsQuitStillDispatches(t *testing.T) {
+	guitest.Headless(t, "menu routing in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		q := menu.Quit("Quit")
+		copy := menu.Copy("Copy")
+		if d.native.Os == muda.TargetOSWindows {
+			d.ok(d.menus.SetAsAppMenu(d.menu("core", menu.Copy("Copy"))))
+			if d.bar("main").Rows[0].Role != "Copy" {
+				d.t.Error("core Copy lost its native action")
+			}
+		}
+		m := d.menu("bar", q, copy)
+		d.ok(m.SetAsAppMenu())
+		d.in(func() {
+			if d.native.Os != muda.TargetOSWindows {
+				return
+			}
+			d.Call(func() { d.bar("main").Click("Quit") })
+			d.events(1)
+			d.want("bar " + q.ID())
+			d.Call(func() {
+				d.shows("main", "[Quit, Copy]")
+				d.bar("main").Click("Copy")
+			})
+			d.events(1)
+			d.want("bar " + copy.ID())
+			full := menu.NewPredefinedMenuItem(menu.PredefinedFullscreen, "Full Screen")
+			d.ok(full.SetEnabled(false), m.Append(full))
+			d.Call(func() { d.shows("main", "[Quit, Copy, (Full Screen)]") })
+		})
+	})
+}
+
+func TestReinstallAfterPageMenu(t *testing.T) {
+	guitest.Headless(t, "menu replacement in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		own := d.menu("own", item("Go"))
+		d.ok(own.SetAsWindowMenu("main"))
+		page, err := tauri.NewMenu(d.handle)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		defer page.Close()
+		var previous *tauri.Menu
+		if d.macOS {
+			previous, err = page.SetAsAppMenu()
+		} else {
+			previous, err = page.SetAsWindowMenu(d.handle.GetWindow("main"))
+		}
+		d.ok(err)
+		if previous != nil {
+			previous.Close()
+		}
+		d.shows("main", "[]")
+		d.ok(own.SetAsWindowMenu("main"))
+		d.shows("main", "[Go]")
+		d.in(func() {})
+	})
+}
+
+func TestCoreMenuReplacementReleasesOldTree(t *testing.T) {
+	guitest.Headless(t, "native menu ownership in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		if d.macOS {
+			install := func() {
+				sub := menu.NewSubmenu(menu.SubmenuOptions{Text: "File", Items: []menu.Item{item("Open")}})
+				d.ok(d.menus.SetAsAppMenu(d.menu("core", sub)))
+			}
+			popup := d.menu("popup", item("Save"))
+			d.ok(popup.SetAsAppMenu())
+			bar := d.bar("main")
+			install()
+			baseline := d.native.Left()
+			for i := 0; i < 20; i++ {
+				install()
+			}
+			if got := d.native.Left(); got != baseline {
+				d.t.Errorf("live native objects grew from %d to %d", baseline, got)
+			}
+			d.ok(popup.SetAsAppMenu())
+			if d.bar("main") != bar {
+				d.t.Error("the public menu lost its native handle")
+			}
+		}
+		d.in(func() {})
+	})
 }

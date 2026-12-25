@@ -68,6 +68,12 @@ There is no switch back to the old window code. If something does not work, stay
 - When a Linux manifest lists both AppImage and Debian updates and no RPM, apps outside an AppImage now select the Debian package by default.
 - Generated MSI installers now relaunch the app with its arguments when the updater requests it.
 - On macOS, migrated apps decide when to restart after an update, so in an existing generated `main.go` change `updater.NewBundleInstaller(bundlePath, true)` to `updater.NewBundleInstaller(bundlePath, false)`.
+- On Windows, predefined items in `pkg/plugin/menu` send clicks to the Go handler again, so the application can ask about unsaved work before quitting.
+- A page can use IDs beginning with `gouri-menu-` without losing clicks or running an unrelated Go command.
+- Reinstalling a Go menu restores it after a page replaces it, and Windows shortcuts follow the current menu.
+- On macOS, replacing the menu with `core.App.SetMenu` releases the previous menu and its items.
+- A tray icon receives each menu click once and stops receiving clicks when the menu is detached or the icon is removed.
+- On macOS, an unsupported shortcut such as `MediaPlayPause` is omitted and the rest of the menu still works.
 - Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
 
 ## [v0.5.0] - 2026-12-24

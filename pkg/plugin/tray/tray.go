@@ -132,6 +132,7 @@ type TrayIcon struct {
 	iconBytes       []byte
 	iconAsTemplate  bool
 	menu            *menu.Menu
+	forwarder       *atomic.Pointer[TrayIcon]
 	menuOnLeftClick bool
 	visible         bool
 	removed         bool
@@ -183,16 +184,13 @@ func New(opts Options) (*TrayIcon, error) {
 		backend:         b,
 	}
 
-	if opts.Menu != nil {
-		t.attachMenuForwarder(opts.Menu)
-	}
-
 	h, err := b.Create(t)
 	if err != nil {
 		return nil, err
 	}
 	t.mu.Lock()
 	t.handle = h
+	t.attachMenuForwarder(opts.Menu)
 	t.mu.Unlock()
 	return t, nil
 }
@@ -334,16 +332,20 @@ func (t *TrayIcon) SetMenu(m *menu.Menu) error {
 		t.mu.Unlock()
 		return fmt.Errorf("%s: tray icon %q has been removed", plugin.ErrCodeNotFound, t.id)
 	}
-	t.menu = m
 	h, b := t.handle, t.backend
 	t.mu.Unlock()
 
-	if m != nil {
+	if b != nil {
+		if err := b.SetMenu(h, m); err != nil {
+			return err
+		}
+	}
+	t.mu.Lock()
+	if !t.removed && t.menu != m {
+		t.menu = m
 		t.attachMenuForwarder(m)
 	}
-	if b != nil {
-		return b.SetMenu(h, m)
-	}
+	t.mu.Unlock()
 	return nil
 }
 
@@ -378,6 +380,7 @@ func (t *TrayIcon) Remove() error {
 		return nil
 	}
 	t.removed = true
+	t.attachMenuForwarder(nil)
 	t.visible = false
 	h, b := t.handle, t.backend
 	t.handle = 0
@@ -494,12 +497,29 @@ func (t *TrayIcon) dispatchEvent(ev Event) {
 	}
 }
 
+// Called with t.mu held. OnEvent keeps the callback for the life of the menu.
+// Let it hold the icon only while this attachment is current.
 func (t *TrayIcon) attachMenuForwarder(m *menu.Menu) {
+	if t.forwarder != nil {
+		t.forwarder.Store(nil)
+		t.forwarder = nil
+	}
 	if m == nil {
 		return
 	}
+	link := new(atomic.Pointer[TrayIcon])
+	link.Store(t)
+	t.forwarder = link
 	m.OnEvent(func(ev menu.Event) {
+		t := link.Load()
+		if t == nil {
+			return
+		}
 		t.mu.RLock()
+		if t.forwarder != link {
+			t.mu.RUnlock()
+			return
+		}
 		handlers := append([]MenuItemClickHandler(nil), t.menuItemHandlers...)
 		t.mu.RUnlock()
 		for _, h := range handlers {

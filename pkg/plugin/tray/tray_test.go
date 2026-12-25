@@ -415,3 +415,37 @@ func TestQueuedEventsKeepTheirOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestMenuForwarderLifetime(t *testing.T) {
+	m := menu.New(menu.MenuOptions{Items: []menu.Item{menu.NewMenuItem(menu.MenuItemOptions{ID: "open"})}})
+	icon, err := New(Options{Backend: newMockTrayBackend(), Menu: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	icon.OnMenuItemClick(func(menu.Event) { calls++ })
+	if err := icon.SetMenu(m); err != nil {
+		t.Fatal(err)
+	}
+	m.DispatchClick("open")
+	if calls != 1 {
+		t.Errorf("one click produced %d calls", calls)
+	}
+	if err := icon.SetMenu(nil); err != nil {
+		t.Fatal(err)
+	}
+	m.DispatchClick("open")
+	if calls != 1 {
+		t.Errorf("detached menu still fires: %d", calls)
+	}
+	if err := icon.SetMenu(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := icon.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	m.DispatchClick("open")
+	if calls != 1 {
+		t.Errorf("removed tray still fires: %d", calls)
+	}
+}

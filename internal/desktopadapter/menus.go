@@ -12,6 +12,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/muda"
+	"github.com/choism4/gouri/internal/port/muda/platform_impl/macos"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
@@ -42,6 +43,7 @@ type Menus struct {
 	barPerWindow bool
 
 	appMenu   *menu.Menu
+	coreMenu  *menu.Menu                    // Windows core roles keep their native actions
 	installed *nativeMenu                   // the bar of the application on macOS
 	shared    map[*menu.Menu]*nativeMenu    // what popups, NativeHandle and macOS use
 	bars      map[*tauri.Window]*nativeMenu // the others
@@ -69,6 +71,7 @@ type nativeMenu struct {
 	menu   *menu.Menu
 	port   *tauri.Menu
 	handle uintptr
+	public bool // SyncMenu has handed out the handle
 	nodes  []*menuNode
 	roles  map[menu.NSAppMenuRole]uint64 // the RID of the submenu
 	// A menu that is shown as a context menu cannot be changed. later has what waits for its end.
@@ -189,7 +192,7 @@ func (m *Menus) end() {
 		}
 		m.close(n)
 	}
-	m.shared, m.bars, m.installed, m.appMenu = nil, nil, nil, nil
+	m.shared, m.bars, m.installed, m.appMenu, m.coreMenu = nil, nil, nil, nil, nil
 }
 
 // clicked gets each click once, in the order of the event loop. As in the current backends the code of
@@ -229,6 +232,7 @@ func (m *Menus) SyncMenu(p *menu.Menu) (handle uintptr, err error) {
 			return err
 		}
 		handle = n.handle
+		n.public = true
 		for _, bar := range m.bars {
 			if bar.menu == p {
 				err = errors.Join(err, m.sync(bar))
@@ -279,7 +283,8 @@ func (m *Menus) make(p *menu.Menu) (*nativeMenu, error) {
 	return n, nil
 }
 
-const ownID = "gouri-menu-"
+// Menu events carry Go strings. A page can supply only Unicode through JSON.
+const ownID = "\xffgouri-menu-"
 
 func (m *Menus) id() string {
 	m.last++
@@ -388,9 +393,16 @@ func shapeOf(item menu.Item) string {
 
 func (m *Menus) makeNode(root *nativeMenu, item menu.Item) (*menuNode, error) {
 	n := &menuNode{root: root, item: item, shape: shapeOf(item), id: m.id(), text: m.label(item), enabled: item.IsEnabled()}
-	key, err := m.key(item)
-	if err != nil {
-		return nil, err
+	// The Windows plugin leaves predefined actions, including Quit, to the menu handler.
+	p, ok := item.(*menu.PredefinedMenuItem)
+	command := ok && p.Predefined() != menu.PredefinedSeparator && m.app.effectiveGOOS() == "windows" && root.menu != m.coreMenu
+	var key *string
+	var err error
+	if !command {
+		key, err = m.key(item)
+		if err != nil {
+			return nil, err
+		}
 	}
 	switch v := item.(type) {
 	case *menu.Submenu:
@@ -405,7 +417,7 @@ func (m *Menus) makeNode(root *nativeMenu, item menu.Item) (*menuNode, error) {
 	case *menu.CheckMenuItem:
 		n.port, err = own(tauri.NewCheckMenuItemWithID(m.handle, n.id, n.text, n.enabled, v.IsChecked(), key))
 	case *menu.PredefinedMenuItem:
-		if n.shape == "" {
+		if n.shape == "" && !command {
 			create := predefined[v.Predefined()]
 			if create == nil {
 				return nil, fmt.Errorf("menu: unknown predefined item %q", v.Predefined())
@@ -413,7 +425,7 @@ func (m *Menus) makeNode(root *nativeMenu, item menu.Item) (*menuNode, error) {
 			n.port, err = own(create(m.handle, &n.text))
 			break
 		}
-		n.port, err = own(tauri.NewMenuItemWithID(m.handle, n.id, n.text, false, key))
+		n.port, err = own(tauri.NewMenuItemWithID(m.handle, n.id, n.text, n.enabled, key))
 	case *menu.MenuItem:
 		n.port, err = own(tauri.NewMenuItemWithID(m.handle, n.id, n.text, n.enabled, key))
 	default:
@@ -495,14 +507,20 @@ func (m *Menus) key(item menu.Item) (*string, error) {
 		mods = strings.TrimRight(raw[:i], "+") + "+"
 	}
 	text := mods + name
-	_, err := muda.ParseAcceleratorFor(text, target)
+	acc, err := muda.ParseAcceleratorFor(text, target)
 	if err == nil && target == muda.TargetOSWindows && parsed.Modifiers&menu.ModSuper != 0 {
 		err = errors.New("the Windows key is not supported in Windows menus")
 	}
-	if err != nil && target == muda.TargetOSMacOS {
-		// Unknown modifiers were left out, too.
-		if text = lenientKey(parsed.Modifiers, name); text != "" {
-			_, err = muda.ParseAcceleratorFor(text, target)
+	if target == muda.TargetOSMacOS {
+		if err != nil {
+			// Unknown modifiers were left out, too.
+			if text = lenientKey(parsed.Modifiers, name); text != "" {
+				acc, err = muda.ParseAcceleratorFor(text, target)
+			}
+		}
+		if err == nil {
+			var item macos.PlatformMenuItem
+			err = item.SetAccelerator("", &muda.MenuAccelerator{Physical: &acc})
 		}
 		if err != nil {
 			m.app.opts.Logger.Warn("menu_accelerator_ignored", "accelerator", raw, "error", err)
@@ -602,6 +620,11 @@ func (m *Menus) SetAsAppMenu(p *menu.Menu) error {
 		if p == nil {
 			return errors.New("menu must not be nil")
 		}
+		// The public plugin calls SyncMenu first. desktopapp installs its bar directly.
+		m.coreMenu = nil
+		if m.shared[p] == nil {
+			m.coreMenu = p
+		}
 		m.appMenu = p
 		windows := m.handle.Windows()
 		var failed []string
@@ -618,8 +641,17 @@ func (m *Menus) SetAsAppMenu(p *menu.Menu) error {
 	})
 }
 
+// current takes the clone returned by Menu. A page can replace a bar without going through Menus.
+func (n *nativeMenu) current(bar *tauri.Menu) bool {
+	if bar == nil {
+		return false
+	}
+	defer bar.Close()
+	return bar.ID() == n.port.ID()
+}
+
 func (m *Menus) install(n *nativeMenu) error {
-	if m.installed != n {
+	if m.installed != n || !n.current(m.handle.Menu()) {
 		old, err := m.handle.SetMenu(n.port)
 		if old != nil {
 			old.Close()
@@ -627,14 +659,23 @@ func (m *Menus) install(n *nativeMenu) error {
 		if err != nil {
 			return err
 		}
+		previous := m.installed
 		m.installed = n
+		if previous != nil && previous != n && !previous.public {
+			// Only the application owned this bar. Public handles live until DestroyMenu.
+			delete(m.shared, previous.menu)
+			_ = m.whenShut(previous, func() error {
+				m.close(previous)
+				return nil
+			})
+		}
 	}
 	return m.applyRoles(n)
 }
 
 func (m *Menus) setBar(w *tauri.Window, p *menu.Menu) error {
 	old := m.bars[w]
-	if old != nil && old.menu == p {
+	if old != nil && old.menu == p && old.current(w.Menu()) {
 		return m.sync(old)
 	}
 	n, err := m.make(p)
