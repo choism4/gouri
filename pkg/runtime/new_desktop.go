@@ -108,7 +108,7 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if opts.IPCPolicy != nil {
 		out = append(out, desktopapp.WithIPCPolicy(opts.IPCPolicy))
 	}
-	return out
+	return append(out, onlyHere(opts)...)
 }
 
 func schemeAdapter(handlerFn ProtocolHandlerFunc, asyncMode bool) desktopapp.SchemeHandlerFunc {
