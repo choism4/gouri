@@ -490,3 +490,20 @@ func TestErrorsHideThePasswordOfAnAddress(t *testing.T) {
 		}
 	}
 }
+
+// An error text goes to the page and into logs, so it has no password of an address.
+func TestNoPasswordInErrors(t *testing.T) {
+	r := router(t, httpplugin.New(), "")
+	for _, address := range []string{"http://user:hidden@/x", "http://user:hidden@a:port/", "http://user:hidden@a b/", "http://user:hidden@[::1/", "http://user:hid%zzden@a/", "http://user:hidden@a/\t", "//user:hidden@a/", "http://user:hidden@a%20b/"} {
+		_, _, err := doFetch(t, r, clientConfig{Method: "GET", URL: address}, nil)
+		if err == nil || strings.Contains(err.Error(), "hid") || strings.Contains(err.Error(), "den@") {
+			t.Errorf("%q: %v", address, err)
+		}
+	}
+	for _, proxy := range []string{"http://user:hid%zzden@proxy:80", "http://user:hidden@"} {
+		_, _, err := doFetch(t, r, clientConfig{Method: "GET", URL: "http://127.0.0.1:1/", Proxy: &httpplugin.Proxy{All: &httpplugin.ProxyEntry{URL: proxy}}}, nil)
+		if err == nil || strings.Contains(err.Error(), "hid") || strings.Contains(err.Error(), "den@") {
+			t.Errorf("proxy %q: %v", proxy, err)
+		}
+	}
+}
