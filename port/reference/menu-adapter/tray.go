@@ -78,6 +78,10 @@ func trayScript(l *log, n native, in osinput.Injector, item func(string, string)
 	})
 	press(osinput.Left)
 	l.expect("removed by its own click", "tray Click Left Down", "tray Click Left Up")
+	l.check("remove", until("the tray icon to leave the screen", func() bool { return !n.trayShown() }))
+	// AppKit keeps the last event and with it the window that got it. That was the click, until another comes.
+	l.check("focus", n.focusPage("gouri menu main", in))
+	l.check("down", in.Press(osinput.KeyDown, 0))
 	if err := until("the end of the tray icon", func() bool { return !there() }); err != nil {
 		l.check("remove", fmt.Errorf("%w: %s", err, n.trayState()))
 	}

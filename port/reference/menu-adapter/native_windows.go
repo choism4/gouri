@@ -176,6 +176,8 @@ func (native) popupOpen() bool {
 	return visible != 0
 }
 
+func (n native) trayShown() bool { _, _, ok := n.trayPlace(); return ok }
+
 func (n native) trayState() string {
 	x, y, ok := n.trayPlace()
 	return fmt.Sprintf("the shell has it at %g,%g, %t", x, y, ok)
