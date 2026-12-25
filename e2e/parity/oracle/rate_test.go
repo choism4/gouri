@@ -201,7 +201,7 @@ func TestTauriMustFitItsRecord(t *testing.T) {
 		why   string
 	}{
 		"Tauri and Gouri stopped sending it": {sending("tauri", scenario, "00 00 00"), "00 00 00", "how often Tauri sent dom:main.resize does not fit the 33 recorded runs of V17 (windows-"},
-		"only Tauri did":                     {sending("tauri", scenario, "00 00 00"), "11 10 01", "Record it anew, see the README"},
+		"only Tauri did":                     {sending("tauri", scenario, "00 00 00"), "11 10 01", "record it anew, see the README"},
 		"Tauri has a third form":             {odd, "11 11 11 11", "1 Tauri run(s) have another sequence of dom:main.resize than the 33 recorded runs of V17"},
 	} {
 		res := Result{Name: scenario}
@@ -517,7 +517,9 @@ func TestTheTauriRunsBesideJudge(t *testing.T) {
 		// Too seldom to notice a Gouri that never sends it.
 		{times(15, "00") + "10", times(16, "00"), Inconclusive, ""},
 		{times(16, "00"), times(16, "00"), Inconclusive, ""},
-		{times(5, "11 10 01"), times(5, "11 10 01"), Same, ""}, // as in the record
+		{times(11, "00") + times(5, "10"), times(16, "00"), Inconclusive, ""},       // 4 %
+		{times(7, "00") + times(5, "10"), times(16, "00"), Different, "less often"}, // four Tauri runs were lost
+		{times(5, "11 10 01"), times(5, "11 10 01"), Same, ""},                      // as in the record
 	} {
 		res := Result{Name: scenario}
 		res.compareRates(committedRules(t), nil, sending("tauri", scenario, c.tauri), sending("gouri", scenario, c.gouri), map[*Trace][]string{}, map[string]bool{})
@@ -530,6 +532,18 @@ func TestTheTauriRunsBesideJudge(t *testing.T) {
 		}
 		if said := strings.Contains((&Report{OS: "windows", Results: []Result{res}}).Markdown(), "So the Tauri runs of this job judge Gouri"); said != (c.status != Inconclusive && !strings.HasPrefix(c.tauri, "11 10")) {
 			t.Errorf("Tauri %s, Gouri %s: the report says so: %v", c.tauri, c.gouri, said)
+		}
+	}
+}
+
+// TestAFirstJobAsksForARepetition, also if it had as many runs as for a new record.
+func TestAFirstJobAsksForARepetition(t *testing.T) {
+	const scenario = "native-view-dpi"
+	for _, gouri := range []string{"11 10 01 11 10 01 11 11", "11 10 01 11 10 01 11 11 10 01"} {
+		res := Result{Name: scenario}
+		res.compare(committedRules(t), nil, sending("tauri", scenario, times(len(strings.Fields(gouri)), "11")), sending("gouri", scenario, gouri), map[string]bool{})
+		if res.Status != Inconclusive || !res.Again || strings.Contains((&Report{OS: "windows", Results: []Result{res}}).Markdown(), "of this job judge Gouri") {
+			t.Errorf("Gouri %s: %s, again %v, %v", gouri, res.Status, res.Again, res.Reasons)
 		}
 	}
 }

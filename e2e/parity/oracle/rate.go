@@ -46,8 +46,8 @@ type Rate struct {
 	// TauriChance and GouriChance are the chances of the runs, see chance.
 	TauriChance float64 `json:"tauriChance"`
 	GouriChance float64 `json:"gouriChance"`
-	// Beside is the chance of the Gouri runs compared with the Tauri runs of the same job. It decides if those do not
-	// fit the record. It is nil if so few of them sent the event that a Gouri which never does would not stand out.
+	// Beside is the chance of the Gouri runs compared with the Tauri runs of the same job. In a repetition it decides
+	// if those do not fit the record. It is nil if so few of them sent the event that a Gouri which never does would not stand out.
 	Beside *float64 `json:"beside,omitempty"`
 
 	tauriOdd  int  // runs with another sequence than the rule describes
@@ -205,7 +205,7 @@ func (r Rate) repairable() bool { return r.tauriOdd == 0 && len(r.Tauri) > 0 }
 
 // outdated says why Gouri cannot be judged by the recorded runs.
 func (r Rate) outdated() string {
-	recorded := fmt.Sprintf("the %d recorded runs of %s (%s, WebView2 %s; this job: %s, WebView2 %s). Record it anew, see the README",
+	recorded := fmt.Sprintf("the %d recorded runs of %s (%s, WebView2 %s; this job: %s, WebView2 %s). If a repetition does not fit either, record it anew, see the README",
 		r.Recorded.Runs, r.Rule, r.Recorded.Image, r.Recorded.WebView, r.Image, r.WebView)
 	switch {
 	case r.tauriOdd > 0:
