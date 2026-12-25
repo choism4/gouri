@@ -108,12 +108,17 @@ func (l *Log) String() string {
 }
 
 // Play makes an application, calls prepare on the main goroutine and plays while its loop runs. A hidden window keeps
-// it alive meanwhile. A panic that the application logs is an error too.
+// it alive meanwhile. A panic that the application logs is an error too. The application runs as in a smoke test, where
+// Window.Focus does nothing.
 func Play(prepare func(*desktopapp.App) error, play func(*desktopapp.App) error, opts ...desktopapp.Option) error {
+	return PlayWithFocus(prepare, play, append([]desktopapp.Option{desktopapp.WithSmokeTest(limit)}, opts...)...)
+}
+
+// PlayWithFocus is Play for a scene that looks at Window.Focus. Only Run ends an application that hangs then.
+func PlayWithFocus(prepare func(*desktopapp.App) error, play func(*desktopapp.App) error, opts ...desktopapp.Option) error {
 	log := &Log{}
 	opts = append([]desktopapp.Option{
 		desktopapp.WithLogger(slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))),
-		desktopapp.WithSmokeTest(limit),
 	}, opts...)
 	app, err := desktopapp.New(publicassets.Serve, opts...)
 	if err != nil {

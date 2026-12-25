@@ -111,7 +111,7 @@ func fullscreen() error {
 // front brings a window to the user as the callback of a second instance does, from every state it can be in. Another
 // window of the application is in front before.
 func front() error {
-	return scenes.Play(nil, func(app *winrt.App) error {
+	return scenes.PlayWithFocus(nil, func(app *winrt.App) error {
 		main, err := openWindow(app, "main", "<p>main</p>", core.WindowOptions{Resizable: true})
 		if err != nil {
 			return err

@@ -140,7 +140,7 @@ func Ask(app *desktopapp.App, w core.Window, expression string) string {
 		return nil, err
 	})
 	titles.Store("")
-	_ = w.Eval(`window.__GOURI_INTERNALS__.invoke("scene_title", { title: String(`+expression+`) })`)
+	_ = w.Eval(`window.__GOURI_INTERNALS__.invoke("scene_title", { title: String(` + expression + `) })`)
 	time.Sleep(50 * time.Millisecond)
 	s, _ := titles.Load().(string)
 	return s
