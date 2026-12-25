@@ -160,7 +160,7 @@ func TestXXLayers(t *testing.T) {
 	}
 	tauri, port := os.Getenv("TRAYCONTROL"), os.Getenv("PORTCONTROL")
 	arms := []arm{
-		{"gouri-there", "", "", "", true}, {"tauri-norect", tauri, "1", "NORECT=1", true}, {"port-norect", port, "1", "NORECT=1", true},
+		{"gouri-there", "", "", "", true}, {"tauri-norect", tauri, "1", "NORECT=1", true}, {"port-norect", port, "1", "NORECT=1", true}, {"gouri-bounds", "", "", "", true},
 	}
 	rounds := 20
 	if n, err := strconv.Atoi(os.Getenv("ROUNDS")); err == nil {
@@ -190,7 +190,12 @@ func TestXXLayers(t *testing.T) {
 					if arm.name == "gouri-slow" {
 						hover = 400 * time.Millisecond
 					}
+					os.Unsetenv("TRAY_BOUNDS")
+					if arm.name == "gouri-bounds" {
+						os.Setenv("TRAY_BOUNDS", "1")
+					}
 					first, second, story = gouriOnce(t, 3*time.Second, false)
+					os.Unsetenv("TRAY_BOUNDS")
 				} else {
 					controlBin, controlWeb, controlEnv = arm.bin, arm.web, arm.env
 					first, second, story = tauriOnce(t, 3*time.Second, false)

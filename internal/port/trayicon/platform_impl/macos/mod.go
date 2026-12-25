@@ -9,7 +9,9 @@ package macos
 
 import (
 	"errors"
+	"fmt"
 	"sync/atomic"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/muda"
 	mudamacos "github.com/choism4/gouri/internal/port/muda/platform_impl/macos"
@@ -155,7 +157,9 @@ func (t *TrayIcon) create() error {
 	t.b.setTitleInner(nsStatusItem, t.attrs.Title)
 
 	button := kit.send(nsStatusItem, "button")
-	frame := kit.sendRect(button, "frame")
+	frame := kit.sendRect(button, trayArea)
+	f, b := kit.sendRect(button, "frame"), kit.sendRect(button, "bounds")
+	println("MADE", time.Now().UnixMilli(), "with", trayArea, fmt.Sprint("frame ", f, " bounds ", b))
 	trayTarget := t.b.newTrayTarget(t.id.Value, menu, nsStatusItem,
 		t.attrs.MenuOnLeftClick, t.attrs.MenuOnRightClick, frame)
 	kit.send(trayTarget, "setWantsLayer:", true)
