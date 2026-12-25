@@ -46,9 +46,13 @@ type Rate struct {
 	// TauriChance and GouriChance are the chances of the runs, see chance.
 	TauriChance float64 `json:"tauriChance"`
 	GouriChance float64 `json:"gouriChance"`
+	// Beside is the chance of the Gouri runs compared with the Tauri runs of the same job. It decides if those do not
+	// fit the record. It is nil if so few of them sent the event that a Gouri which never does would not stand out.
+	Beside *float64 `json:"beside,omitempty"`
 
 	tauriOdd  int  // runs with another sequence than the rule describes
 	gouriMore bool // it came more often than recorded
+	moreHere  bool // it came more often than in the Tauri runs of this job
 }
 
 const (
@@ -130,9 +134,21 @@ func rates(rules *Rules, tauri, gouri []*Trace) []Rate {
 		rate.tauriOdd = len(tauri) - len(rate.Tauri)
 		rate.TauriChance, _ = chance(rule.recorded.words, rate.Tauri)
 		rate.GouriChance, rate.gouriMore = chance(rule.recorded.words, rate.Gouri)
+		rate.beside()
 		out = append(out, rate)
 	}
 	return out
+}
+
+func (r *Rate) beside() {
+	never := slices.Repeat([]string{strings.Repeat("0", len(r.Steps))}, len(r.Gouri))
+	if r.tauriOdd > 0 || len(r.Tauri) == 0 || len(never) == 0 {
+		return
+	}
+	if p, _ := chance(r.Tauri, never); p < unlikely {
+		p, r.moreHere = chance(r.Tauri, r.Gouri)
+		r.Beside = &p
+	}
 }
 
 func (t *Trace) webView() string {
@@ -173,15 +189,19 @@ func (r *Rule) words(runs []*Trace) (out []string) {
 }
 
 // diff is the one difference of a rate that does not fit, whatever steps it shows
-// in. Its values are the same in every job, so it can be tracked.
-func (r Rate) diff(scenario string, runs int) Diff {
+// in and whichever Tauri runs judged it. Its values are the same in every job, so it can be tracked.
+func (r Rate) diff(scenario string, runs int, more bool) Diff {
 	often := "less often"
-	if r.gouriMore {
+	if more {
 		often = "more often"
 	}
 	return Diff{Scenario: scenario, Step: strings.Join(r.Steps, " + "), Key: "events." + r.Event + ":~sent", unit: "rate." + r.Event,
 		Tauri: "as recorded", Gouri: often, Seen: runs, Runs: runs}
 }
+
+// repairable says that only the machine of this job is unlike those of the record. A
+// repetition has enough Tauri runs on its own machine to judge Gouri.
+func (r Rate) repairable() bool { return r.tauriOdd == 0 && len(r.Tauri) > 0 }
 
 // outdated says why Gouri cannot be judged by the recorded runs.
 func (r Rate) outdated() string {

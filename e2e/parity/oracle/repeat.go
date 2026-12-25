@@ -74,12 +74,15 @@ func fatal(d Diff) bool {
 	return strings.HasSuffix(d.Key, unanswered) && d.Tauri == render(Absent)
 }
 
+// certain says that no repetition is needed to call d a new difference.
+func certain(d Diff) bool { return d.Known == "" && (d.Seen == d.Runs || fatal(d)) }
+
 // again says whether only a repetition can judge the scenario: something differs,
 // but nothing in every Gouri run, and nothing that is fatal.
 func (res *Result) again() bool {
 	some := len(res.Mixed)+len(Unstable(res.Variance)) > 0
 	for _, d := range res.Diffs {
-		if d.Known == "" && (d.Seen == d.Runs || fatal(d)) {
+		if certain(d) {
 			return false
 		}
 		some = some || d.Known == ""

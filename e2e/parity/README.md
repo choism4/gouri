@@ -407,9 +407,17 @@ for Tauri, and in none for Gouri. So expect up to 3 % instead of the last row. I
 both apps sent the event in `dpi` less often than recorded, each with a chance of 4 %.
 
 The Tauri runs of the job are compared with the recorded ones in the same way. If
-they do not fit, or have a sequence that the rule does not describe, the scenario is
-inconclusive and Gouri is not judged by the record. The table says as well how
-seldom a few runs notice that. The report therefore also names the runner image and
+they do not fit, Gouri is not judged by the record, because the machine may be unlike
+the recorded ones: in the
+[job of 26 December 2026](https://github.com/choism4/gouri/actions/runs/51838567334)
+Tauri sent the event in 7 of 32 steps, and in 45 of 66 of the record, with the same
+image and the same WebView2. Then the scenario is repeated, and the 16 Tauri runs of
+that job judge Gouri, with the same test and limit. The report says so. If they sent
+the event so seldom that a Gouri which never does would not stand out from them, or
+have a sequence that the rule does not describe, the scenario is inconclusive. In that
+job equal apps would be this far apart with a chance of 23 %; with the event taken out
+of all recorded Gouri runs it is 0.7 %, and Gouri is different. The table says as well
+how seldom a few runs notice that the record does not fit. The report therefore also names the runner image and
 the WebView2 version (what the user agent tells) of the record and of the job.
 
 A record stays as it is until then: the jobs it has judged do not enter it. To record
