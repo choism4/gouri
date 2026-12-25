@@ -22,6 +22,9 @@ type Extension struct {
 	// show, as on the other systems. On Linux wry gives them the downloads of every web view of the
 	// context, and drops what WebKitGTK cannot show.
 	OwnDownloads bool
+	// PageDrags leaves a drag without files to the page and does not report it, as on the other systems. On macOS wry
+	// takes every drag while there is a DragDropHandler that says so, and drag and drop inside the page does not work.
+	PageDrags bool
 	// ProcessTerminated says that the web process is gone, where wry does not tell: on Windows and Linux.
 	ProcessTerminated func()
 }

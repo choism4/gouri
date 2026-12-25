@@ -722,6 +722,33 @@ func TestDragDrop(t *testing.T) {
 	}
 }
 
+// TestDeparturePageDrags is the row in port/ARCHITECTURE.md.
+func TestDeparturePageDrags(t *testing.T) {
+	f := newFake(t)
+	var events []wry.DragDropEvent
+	v, _ := f.webview(func(o *options) {
+		o.DragDropHandler = func(e wry.DragDropEvent) bool { events = append(events, e); return true }
+		o.Extension.PageDrags = true
+	})
+	info := f.object("dragging info")
+	defer f.drop(info)
+	f.superDrag, f.superDrop = nsDragOperationNone, true
+	drag := func() (uint, uint, bool) {
+		events, f.log = nil, nil
+		a, b, c := webviewDraggingEntered(v.webview, info), webviewDraggingUpdated(v.webview, info), webviewPerformDragOperation(v.webview, info)
+		webviewDraggingExited(v.webview, info)
+		return a, b, c
+	}
+	if a, b, c := drag(); a != nsDragOperationNone || b != nsDragOperationNone || !c || events != nil {
+		t.Errorf("without files: %d %d %v %+v", a, b, c, events)
+	}
+	checkOrder(t, f.log, "super draggingEntered:", "super draggingUpdated:", "super performDragOperation:", "super draggingExited:")
+	f.o(info).paths = []string{"/a"}
+	if a, b, c := drag(); a != nsDragOperationCopy || b != nsDragOperationCopy || !c || len(events) != 4 || position(f.log, "super") >= 0 {
+		t.Errorf("with a file: %d %d %v %+v", a, b, c, events)
+	}
+}
+
 // TestQuirkDragPositionOfAChild is the row in port/ARCHITECTURE.md.
 func TestQuirkDragPositionOfAChild(t *testing.T) {
 	f := newFake(t)

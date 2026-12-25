@@ -16,6 +16,8 @@ import (
 type wryWebViewIvars struct {
 	isChild          bool
 	dragDropHandler  func(wry.DragDropEvent) bool // never nil
+	pageDrags        bool                         // see wry.Extension
+	pageDrag         bool                         // the drag over the web view is one of those
 	acceptFirstMouse bool
 
 	inputAccessoryViewBuilder wry.InputAccessoryViewBuilder // iOS; nil without one

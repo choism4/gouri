@@ -166,6 +166,7 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 			}
 		},
 		OwnDownloads:      true,
+		PageDrags:         true,
 		ProcessTerminated: v.terminated,
 	}
 }

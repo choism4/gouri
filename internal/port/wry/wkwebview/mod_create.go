@@ -253,6 +253,7 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 	ivars := &wryWebViewIvars{
 		isChild:          c.isChild,
 		dragDropHandler:  attributes.DragDropHandler,
+		pageDrags:        attributes.Extension.PageDrags,
 		acceptFirstMouse: attributes.AcceptFirstMouse,
 
 		inputAccessoryViewBuilder: platform.InputAccessoryViewBuilder,
