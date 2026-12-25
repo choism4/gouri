@@ -18,8 +18,10 @@ import (
 // tauriOnce starts the original crate, waits for a steady place as createTray does, waits, clicks.
 func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bool, story string) {
 	in := requireInput(t)
+	var errs lockedBuffer
 	cmd := exec.Command(controlBin)
-	cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB=1")
+	cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB="+controlWeb)
+	cmd.Stderr = &errs
 	if tooltip {
 		cmd.Env = append(cmd.Env, "AFTER=200")
 	} else {
@@ -91,7 +93,7 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 	_ = cmd.Wait()
 	mu.Lock()
 	defer mu.Unlock()
-	return first, second, strings.Join(lines, "\n")
+	return first, second, strings.Join(lines, "\n") + "\n" + errs.String()
 }
 
 // sampled only runs f here: the profile is not needed for the question of this experiment.
@@ -108,6 +110,12 @@ func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool
 	click := func() bool {
 		since := a.Mark()
 		told += fmt.Sprintf("click from %d", time.Now().UnixMilli())
+		if hover > 0 {
+			if err := a.In.Move(p.X, p.Y); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(hover)
+		}
 		if err := a.In.Click(osinput.Left, p.X, p.Y, 1); err != nil {
 			t.Fatal(err)
 		}
@@ -126,39 +134,50 @@ func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool
 	return first, second, told + "\n" + a.stderr.String()
 }
 
-var controlBin string
+var controlBin, controlWeb string
 
-// TestXXSDK asks whether the macOS SDK that a program says it was linked with decides about the first click:
-// the same Gouri app and the same original crate, each marked with SDK 12 (what Go 1.26 writes) and with SDK 26.
-func TestXXSDK(t *testing.T) {
-	arms := []struct{ name, bin string }{
-		{"gouri-sdk12", os.Getenv("APP12")}, {"gouri-sdk26", os.Getenv("APP26")},
-		{"tauri-sdk26", os.Getenv("CONTROL26")}, {"tauri-sdk12", os.Getenv("CONTROL12")},
+// TestXXLayers asks which layer loses the first click. The pointer starts in the middle of the screen each time: where a
+// test before left it on the icon, the system told the app of the pointer long before the click, and none was lost.
+func TestXXLayers(t *testing.T) {
+	arms := []struct{ name, bin, web string }{
+		{"tauri", os.Getenv("TRAYCONTROL"), "1"}, {"port", os.Getenv("PORTCONTROL"), "1"}, {"port-noweb", os.Getenv("PORTCONTROL"), "0"},
+		{"gouri", "", ""}, {"gouri-slow", "", ""},
 	}
-	const rounds = 50
+	const rounds = 20
 	lost, again, ran := map[string]int{}, map[string]int{}, map[string]int{}
+	in := requireInput(t)
 	for i := range rounds {
 		for j := range arms {
 			arm := arms[(i+j)%len(arms)] // nobody is always first
 			t.Run("", func(t *testing.T) {
+				if err := in.Move(500, 500); err != nil {
+					t.Fatal(err)
+				}
 				var first, second bool
 				var story string
-				if strings.HasPrefix(arm.name, "gouri") {
-					appBin = arm.bin
+				if arm.bin == "" {
+					hover = 0
+					if arm.name == "gouri-slow" {
+						hover = 400 * time.Millisecond
+					}
 					first, second, story = gouriOnce(t, 3*time.Second, false)
 				} else {
-					controlBin = arm.bin
+					controlBin, controlWeb = arm.bin, arm.web
 					first, second, story = tauriOnce(t, 3*time.Second, false)
 				}
 				ran[arm.name]++
+				if first && i > 2 {
+					return
+				}
 				if first {
+					t.Logf("XX good %s\n%s", arm.name, story)
 					return
 				}
 				lost[arm.name]++
 				if second {
 					again[arm.name]++
 				}
-				t.Logf("XX round %d %s lost the click, the second arrived: %v (%d letters of story)", i, arm.name, second, len(story))
+				t.Logf("XX round %d %s lost the click, the second arrived: %v\n%s", i, arm.name, second, story)
 			})
 		}
 	}
@@ -166,3 +185,6 @@ func TestXXSDK(t *testing.T) {
 		t.Logf("XX total %s: %d of %d lost, %d arrived the second time", arm.name, lost[arm.name], ran[arm.name], again[arm.name])
 	}
 }
+
+// hover is how long the pointer rests on the icon before the click.
+var hover time.Duration

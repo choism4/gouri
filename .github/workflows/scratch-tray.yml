@@ -1,7 +1,7 @@
 name: Scratch tray
 on:
   push:
-    branches: [choism4/scratch-tray-sdk]
+    branches: [choism4/scratch-tray-layers]
 jobs:
   tray:
     runs-on: macos-latest
@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [SDK]
-        n: [1, 2, 3]
+        part: [Layers]
+        n: [1, 2]
     env:
       CGO_ENABLED: "0"
       GOURI_GUI_TESTS: "1"
@@ -23,13 +23,8 @@ jobs:
       - run: |
           sw_vers
           (cd traycontrol && cargo build --release)
-          mark() { vtool -set-build-version macos "$2" "$3" -replace -output "$4" "$1"; codesign -f -s - "$4"; otool -l "$4" | grep -A5 LC_BUILD_VERSION | grep -E 'minos|sdk' | xargs echo "$(basename "$4")"; }
-          d="$RUNNER_TEMP/marked"; mkdir -p "$d"
-          go build -o "$d/app" ./e2e/gate4/app
-          mark "$d/app" 12.0 12.0 "$d/app12"; mark "$d/app" 12.0 26.0 "$d/app26"
-          c="$PWD/traycontrol/target/release/traycontrol"
-          mark "$c" 12.0 12.0 "$d/control12"; mark "$c" 12.0 26.0 "$d/control26"
-          { echo "APP12=$d/app12"; echo "APP26=$d/app26"; echo "CONTROL12=$d/control12"; echo "CONTROL26=$d/control26"; } >> "$GITHUB_ENV"
+          go build -o "$RUNNER_TEMP/portcontrol" ./e2e/gate4/portcontrol
+          { echo "TRAYCONTROL=$PWD/traycontrol/target/release/traycontrol"; echo "PORTCONTROL=$RUNNER_TEMP/portcontrol"; } >> "$GITHUB_ENV"
       - env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
           GATE4_TIMEOUT: 40m
