@@ -174,6 +174,14 @@ func (w *NativeWindow) xid() uintptr {
 
 // setButtons remembers what the window manager was told, as GTK has no way to ask.
 func (w *NativeWindow) setButtons(window *tauri.Window, noMaximize, noMinimize bool) error {
+	closable, err := window.IsClosable()
+	if err != nil {
+		return err
+	}
+	return w.setAllButtons(window, noMaximize, noMinimize, closable)
+}
+
+func (w *NativeWindow) setAllButtons(window *tauri.Window, noMaximize, noMinimize, closable bool) error {
 	set := w.app.opts.Native.SetButtons
 	if set == nil {
 		if noMaximize || noMinimize {
@@ -183,10 +191,6 @@ func (w *NativeWindow) setButtons(window *tauri.Window, noMaximize, noMinimize b
 		return nil
 	}
 	top, err := w.toplevel(window)
-	if err != nil {
-		return err
-	}
-	closable, err := window.IsClosable()
 	if err != nil {
 		return err
 	}

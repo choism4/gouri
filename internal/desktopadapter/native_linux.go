@@ -21,6 +21,7 @@ type gtk struct {
 	translate    func(from, to uintptr, x, y int32, toX, toY *int32) int32
 	setIcon      func(window, pixbuf uintptr)
 	setFunctions func(window uintptr, functions int32)
+	setDeletable func(window uintptr, on int32)
 	display      func(window uintptr) uintptr
 	wayland      func() uintptr
 	x11          func() uintptr
@@ -36,7 +37,8 @@ var loadGTK = sync.OnceValue(func() *gtk {
 	}{
 		{[]string{"libgtk-3.so.0", "libgtk-3.so"}, map[string]any{
 			"gtk_widget_get_window": &g.getWindow, "gtk_widget_realize": &g.realize,
-			"gtk_widget_translate_coordinates": &g.translate, "gtk_window_set_icon": &g.setIcon}},
+			"gtk_widget_translate_coordinates": &g.translate, "gtk_window_set_icon": &g.setIcon,
+			"gtk_window_set_deletable": &g.setDeletable}},
 		{[]string{"libgdk-3.so.0", "libgdk-3.so"}, map[string]any{
 			"gdk_window_set_functions": &g.setFunctions, "gdk_window_get_display": &g.display,
 			"gdk_wayland_display_get_type": &g.wayland, "gdk_x11_window_get_type": &g.x11, "gdk_x11_window_get_xid": &g.xid}},
@@ -82,6 +84,15 @@ const (
 )
 
 func (g *gtk) setButtons(widget uintptr, maximize, minimize, closable bool) error {
+	// This writes the hint too, with the close button alone. tao does it later, and then GTK sees no change and leaves
+	// the hint of the other buttons as it is.
+	if g.setDeletable != nil {
+		on := int32(0)
+		if closable {
+			on = 1
+		}
+		g.setDeletable(widget, on)
+	}
 	if g.setFunctions == nil || g.getWindow == nil {
 		if maximize && minimize {
 			return nil

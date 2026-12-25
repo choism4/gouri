@@ -590,7 +590,6 @@ func TestAdapterFlagsOfLinux(t *testing.T) {
 			if err := errors.Join(set("x11", "maximizable", false), set("x11", "minimizable", false), set("x11", "closable", false), set("x11", "maximizable", true)); err != nil {
 				t.Error(err)
 			}
-			// GTK forgets both others when it writes the hint for the close button.
 			d.want("buttons 102 false true true", "buttons 102 false false true", "buttons 102 false false false", "buttons 102 true false false")
 			if err := errors.Join(set("wayland", "maximizable", true), set("wayland", "closable", false)); err != nil {
 				t.Error(err)
@@ -601,7 +600,7 @@ func TestAdapterFlagsOfLinux(t *testing.T) {
 			if on, err := d.WindowFlag("wayland", "minimizable"); !on || err != nil {
 				t.Error("a refused flag is remembered", on, err)
 			}
-			d.want("buttons 202 true true true", "buttons 202 true false false")
+			d.want("buttons 202 true true true", "buttons 202 true true false", "buttons 202 true false false")
 			if len(g.panes[0].log) != 1 || g.panes[0].log[0] != "closable false" {
 				t.Errorf("%q", g.panes[0].log)
 			}

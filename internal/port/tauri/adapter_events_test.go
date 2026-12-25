@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -184,7 +185,8 @@ func TestAdapterLiveResize(t *testing.T) {
 		o.Native.LiveResize = func(f func(uintptr, bool)) error { tell = f; return nil }
 		d.hooks.OnLiveResize = func(label string, resizing bool) { d.note("live %s %t", label, resizing) }
 	}, func(d *desk, _ *glass) {
-		if d.system.os != wryrt.OSMacOS { // the windows in memory have no handles on the others
+		// The windows in memory have a handle only on macOS, and a build for Linux asks for that of GTK.
+		if d.system.os != wryrt.OSMacOS || goruntime.GOOS == "linux" {
 			return
 		}
 		d.create("a")

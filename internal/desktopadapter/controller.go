@@ -475,15 +475,17 @@ func (w *NativeWindow) SetFlag(flag string, on bool) error {
 			return w.setButtons(window, !on, w.noMinimize)
 		case goos == "linux" && flag == "minimizable":
 			return w.setButtons(window, w.noMaximize, !on)
+		case goos == "linux" && flag == "closable" && w.app.opts.Native.SetButtons != nil:
+			// tao asks GTK for it later, and IsClosable says the old value until then.
+			if err := w.setAllButtons(window, w.noMaximize, w.noMinimize, on); err != nil {
+				return err
+			}
+			return set(window, on)
 		}
 		if err := set(window, on); err != nil || goos != "linux" {
 			return err
 		}
-		switch {
-		case flag == "closable" && (w.noMaximize || w.noMinimize):
-			// GTK writes the hint for the close button alone and forgets the others.
-			return w.setButtons(window, w.noMaximize, w.noMinimize)
-		case flag == "enabled" && on:
+		if flag == "enabled" && on {
 			// GTK takes the focus from the page of a window that is disabled and does not return it.
 			if focused, err := window.IsFocused(); err != nil || !focused {
 				return err
