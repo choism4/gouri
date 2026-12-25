@@ -51,6 +51,7 @@ func TestDialogButtonsOfTheGuest(t *testing.T) {
 
 type fakeOwner struct {
 	parent string
+	here   bool
 	err    error
 }
 
@@ -62,19 +63,25 @@ func (f *fakeOwner) Call(fn func()) error {
 }
 
 func (f *fakeOwner) Parent(label string) uintptr { f.parent = label; return 0 }
+func (f *fakeOwner) OnOwnerThread() bool         { return f.here }
 
 // A dialog belongs to the window that asked, and an application that ended shows none.
 func TestDialogOfTheOwner(t *testing.T) {
-	if _, err := showDialog(t.Context(), func(*rfd.RawWindowHandle) rfd.DialogFutureType[string] { panic("shown") }); !errors.Is(err, ErrNoApplication) {
+	if _, err := showDialog(t.Context(), func(*rfd.RawWindowHandle, bool) rfd.DialogFutureType[string] { panic("shown") }); !errors.Is(err, ErrNoApplication) {
 		t.Errorf("without an application: %v", err)
 	}
 	defer desktopowner.SetDialog(nil)
-	desktopowner.SetDialog(&fakeOwner{})
-	got, err := showDialog(t.Context(), func(*rfd.RawWindowHandle) rfd.DialogFutureType[string] {
-		return func() string { return "answer" }
-	})
-	if got != "answer" || err != nil {
-		t.Errorf("answer %q, %v", got, err)
+	for _, here := range []bool{false, true} {
+		desktopowner.SetDialog(&fakeOwner{here: here})
+		got, err := showDialog(t.Context(), func(_ *rfd.RawWindowHandle, blocking bool) rfd.DialogFutureType[string] {
+			if blocking != here {
+				t.Errorf("the caller is on the owner thread: %v, the dialog turns its loop: %v", here, blocking)
+			}
+			return func() string { return "answer" }
+		})
+		if got != "answer" || err != nil {
+			t.Errorf("answer %q, %v", got, err)
+		}
 	}
 
 	gone := errors.New("the application ended")

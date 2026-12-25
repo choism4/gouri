@@ -2,6 +2,9 @@ package scenes
 
 import (
 	"errors"
+	"os"
+	"syscall"
+	"unsafe"
 
 	"github.com/choism4/gouri/internal/desktopapp"
 	"github.com/choism4/gouri/internal/port/sys/win32"
@@ -20,6 +23,23 @@ func clickFirst(w *desktopapp.Window) error {
 	}
 	call("PostMessageW", w.HWND(), 0x0111 /* WM_COMMAND */, call("GetMenuItemID", sub, 0)&0xffff, 0)
 	return nil
+}
+
+// cancelDialog closes the dialogs of this process.
+func cancelDialog() {
+	class, _ := syscall.UTF16PtrFromString("#32770")
+	find, owner, post := win32.User32DLL.NewProc("FindWindowExW"), win32.User32DLL.NewProc("GetWindowThreadProcessId"), win32.User32DLL.NewProc("PostMessageW")
+	var dialog uintptr
+	for {
+		if dialog, _, _ = find.Call(0, dialog, uintptr(unsafe.Pointer(class)), 0); dialog == 0 {
+			return
+		}
+		var process uint32
+		_, _, _ = owner.Call(dialog, uintptr(unsafe.Pointer(&process)))
+		if int(process) == os.Getpid() {
+			_, _, _ = post.Call(dialog, 0x0010 /* WM_CLOSE */, 0, 0)
+		}
+	}
 }
 
 // resizeByHand chooses Size in the system menu, which starts the loop that the mouse starts, and presses Escape.

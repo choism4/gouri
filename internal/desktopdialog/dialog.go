@@ -22,16 +22,18 @@ var ErrNoApplication = errors.New("dialog: there is no application yet")
 // Available says whether an application has registered itself.
 func Available() bool { return desktopowner.DialogService() != nil }
 
-// showDialog runs show on the owner thread with the window that asked, and waits for the answer outside of it.
-func showDialog[T any](ctx context.Context, show func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[T]) (T, error) {
+// showDialog runs show on the owner thread with the window that asked, and waits for the answer. A caller who is on
+// that thread, as in OnWindowCloseRequested, blocks it: then the dialog has to turn its loop.
+func showDialog[T any](ctx context.Context, show func(parent *rfd.RawWindowHandle, blocking bool) rfd.DialogFutureType[T]) (T, error) {
 	svc := desktopowner.DialogService()
 	if svc == nil {
 		var none T
 		return none, ErrNoApplication
 	}
 	var answer rfd.DialogFutureType[T]
+	blocking := svc.OnOwnerThread()
 	if err := svc.Call(func() {
-		answer = show(rfdParent(svc.Parent(ipc.WindowLabelFromContext(ctx))))
+		answer = show(rfdParent(svc.Parent(ipc.WindowLabelFromContext(ctx))), blocking)
 	}); err != nil {
 		var none T
 		return none, err
@@ -50,16 +52,16 @@ func Open(ctx context.Context, opts OpenDialogOptions) ([]string, bool, error) {
 	case !opts.Multiple:
 		pick = onePath(rfd.AsyncFileDialog.PickFile)
 	}
-	paths, err := showDialog(ctx, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[[]string] {
-		return pick(rfdFileDialog(parent, opts.Title, opts.DefaultPath, opts.CanCreateDirectories, opts.Filters))
+	paths, err := showDialog(ctx, func(parent *rfd.RawWindowHandle, blocking bool) rfd.DialogFutureType[[]string] {
+		return pick(rfdFileDialog(parent, opts.Title, opts.DefaultPath, opts.CanCreateDirectories, opts.Filters).Blocking(blocking))
 	})
 	return paths, len(paths) > 0, err
 }
 
 // Save asks where to save a file. It is false if the user cancels.
 func Save(ctx context.Context, opts SaveDialogOptions) (string, bool, error) {
-	path, err := showDialog(ctx, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[*string] {
-		return rfdFileDialog(parent, opts.Title, opts.DefaultPath, opts.CanCreateDirectories, opts.Filters).SaveFile()
+	path, err := showDialog(ctx, func(parent *rfd.RawWindowHandle, blocking bool) rfd.DialogFutureType[*string] {
+		return rfdFileDialog(parent, opts.Title, opts.DefaultPath, opts.CanCreateDirectories, opts.Filters).Blocking(blocking).SaveFile()
 	})
 	if err != nil || path == nil {
 		return "", false, err
@@ -70,8 +72,8 @@ func Save(ctx context.Context, opts SaveDialogOptions) (string, bool, error) {
 // Ask is true if the user takes the first button.
 func Ask(ctx context.Context, opts AskDialogOptions) (bool, error) {
 	dialog, labels := rfdAskDialog(opts)
-	answer, err := showDialog(ctx, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[rfd.MessageDialogResult] {
-		return withParent(dialog, parent).Show()
+	answer, err := showDialog(ctx, func(parent *rfd.RawWindowHandle, blocking bool) rfd.DialogFutureType[rfd.MessageDialogResult] {
+		return withParent(dialog, parent).Blocking(blocking).Show()
 	})
 	return err == nil && dialogLabel(answer, dialogButtons(labels)) == labels[0], err
 }
@@ -85,8 +87,8 @@ func Message(ctx context.Context, opts MessageDialogOptions) error {
 // MessageWithButtons returns the label of the button.
 func MessageWithButtons(ctx context.Context, opts MessageDialogOptions) (string, error) {
 	buttons := dialogButtons(opts.ResolveButtons())
-	answer, err := showDialog(ctx, func(parent *rfd.RawWindowHandle) rfd.DialogFutureType[rfd.MessageDialogResult] {
-		return withParent(rfdMessageDialog(opts.Title, opts.Message, opts.Kind, buttons), parent).Show()
+	answer, err := showDialog(ctx, func(parent *rfd.RawWindowHandle, blocking bool) rfd.DialogFutureType[rfd.MessageDialogResult] {
+		return withParent(rfdMessageDialog(opts.Title, opts.Message, opts.Kind, buttons), parent).Blocking(blocking).Show()
 	})
 	if err != nil {
 		return "", err

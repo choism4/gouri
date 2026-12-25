@@ -18,6 +18,7 @@ type AsyncFileDialog struct {
 	title                *string
 	parent               *RawWindowHandle
 	canCreateDirectories *bool
+	blocking             bool
 }
 
 func NewAsyncFileDialog() AsyncFileDialog { return AsyncFileDialog{} }
@@ -55,6 +56,12 @@ func (d AsyncFileDialog) SetParent(parent RawWindowHandle) AsyncFileDialog {
 // SetCanCreateDirectories only matters on macOS.
 func (d AsyncFileDialog) SetCanCreateDirectories(can bool) AsyncFileDialog {
 	d.canCreateDirectories = &can
+	return d
+}
+
+// Blocking is that of AsyncMessageDialog.
+func (d AsyncFileDialog) Blocking(blocking bool) AsyncFileDialog {
+	d.blocking = blocking
 	return d
 }
 

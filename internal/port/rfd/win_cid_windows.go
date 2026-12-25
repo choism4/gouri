@@ -52,7 +52,16 @@ func (nativeDialogs) MessageBoxW(parent uintptr, text, caption []uint16, style u
 
 // showAsync is AsyncMessageDialogImpl::show_async.
 func showAsync(opt AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
-	return onThread(func() MessageDialogResult { return newWinMessageDialog(opt).run(nativeDialogs{}) })
+	return future(opt.blocking, func() MessageDialogResult { return newWinMessageDialog(opt).run(nativeDialogs{}) })
+}
+
+// future shows a dialog on a thread of its own, or on that of the caller. Windows turns the loop of the thread that
+// shows the dialog. The owner window needs that loop, so its thread may not just wait for another one.
+func future[T any](blocking bool, fn func() T) DialogFutureType[T] {
+	if blocking {
+		return fn
+	}
+	return onThread(fn)
 }
 
 // ---- file dialogs --------------------------------------------------------------
@@ -308,7 +317,7 @@ func showFileDialog(opt AsyncFileDialog, kind fileDialogKind, get func(iDialog) 
 }
 
 func winPickOne(opt AsyncFileDialog, kind fileDialogKind) DialogFutureType[*string] {
-	return onThread(func() *string {
+	return future(opt.blocking, func() *string {
 		var path string
 		if !showFileDialog(opt, kind, func(d iDialog) (hr hresult) { path, hr = d.getResult(); return hr }) {
 			return nil
@@ -318,7 +327,7 @@ func winPickOne(opt AsyncFileDialog, kind fileDialogKind) DialogFutureType[*stri
 }
 
 func winPickMany(opt AsyncFileDialog, kind fileDialogKind) DialogFutureType[[]string] {
-	return onThread(func() []string {
+	return future(opt.blocking, func() []string {
 		var paths []string
 		if !showFileDialog(opt, kind, func(d iDialog) (hr hresult) { paths, hr = d.getResults(); return hr }) {
 			return nil

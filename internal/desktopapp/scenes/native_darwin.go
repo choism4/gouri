@@ -26,6 +26,15 @@ func clickFirst(*desktopapp.Window) error {
 	return nil
 }
 
+// cancelDialog ends the modal dialog that is open, if there is one. abortModal raises an exception for runModal, which
+// must not cross a function of Go, so the run loop calls it.
+func cancelDialog() {
+	app := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+	if app.Send(objc.Sel("modalWindow")) != 0 {
+		app.Send(objc.Sel("performSelectorOnMainThread:withObject:waitUntilDone:"), objc.Sel("abortModal"), pureobjc.ID(0), false)
+	}
+}
+
 // resizeByHand says what AppKit says when the mouse takes the edge of a window and lets it go.
 func resizeByHand(app *desktopapp.App, w *desktopapp.Window) error {
 	window := pureobjc.ID(w.ToplevelHandle())

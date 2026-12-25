@@ -15,6 +15,7 @@ type Process interface {
 type Dialog interface {
 	Call(fn func()) error
 	Parent(label string) uintptr
+	OnOwnerThread() bool
 }
 
 var (

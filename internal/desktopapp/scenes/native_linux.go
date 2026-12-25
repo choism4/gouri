@@ -9,6 +9,7 @@ import (
 	"github.com/ebitengine/purego"
 
 	"github.com/choism4/gouri/internal/desktopapp"
+	"github.com/choism4/gouri/internal/port/sys/gobject"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -50,6 +51,38 @@ func clickFirst(w *desktopapp.Window) error {
 	}
 	activate(first(sub))
 	return nil
+}
+
+// cancelDialog answers the message dialog that is open, if there is one. Its loop runs what g_idle_add gets, while the
+// tasks of the application wait.
+func cancelDialog() {
+	g, err := gobject.Load()
+	if err != nil {
+		return
+	}
+	gtk, err := purego.Dlopen("libgtk-3.so.0", purego.RTLD_GLOBAL|purego.RTLD_LAZY)
+	if err != nil {
+		return
+	}
+	type list struct {
+		data unsafe.Pointer
+		next *list
+	}
+	var toplevels func() *list
+	var name func(uintptr) string
+	var respond func(uintptr, int32)
+	purego.RegisterLibFunc(&toplevels, gtk, "gtk_window_list_toplevels") // this process may leak it
+	purego.RegisterLibFunc(&name, gtk, "gtk_widget_get_name")
+	purego.RegisterLibFunc(&respond, gtk, "gtk_dialog_response")
+	g.Idle(func() bool {
+		for l := toplevels(); l != nil; l = l.next {
+			if name(uintptr(l.data)) == "GtkMessageDialog" {
+				respond(uintptr(l.data), -6) // GTK_RESPONSE_CANCEL
+				break
+			}
+		}
+		return false
+	})
 }
 
 // The page fetches a part of what WithBinaryRegistry serves.

@@ -5,8 +5,8 @@
 // Package rfd translates rfd 0.17.2, the native dialogs of tauri-plugin-dialog, with the features that plugin
 // asks for: gtk3 on Linux and common-controls-v6 on Windows. It is a leaf: nothing here knows of an application.
 //
-// Only what the plugin calls is translated, which is the asynchronous half. The blocking half exists where
-// upstream builds the other on it, on Windows.
+// Only what the plugin calls is translated, which is the asynchronous half. Blocking makes one of its dialogs behave
+// as the types MessageDialog and FileDialog of upstream.
 package rfd
 
 import "runtime"
@@ -17,8 +17,8 @@ type RawWindowHandle struct {
 	HWND   uintptr // Win32
 }
 
-// DialogFutureType is backend::DialogFutureType. Calling it is to wait for the answer, once, and never on the
-// thread of the event loop. On macOS and Linux the dialog is there as soon as the future is; on Windows, as
+// DialogFutureType is backend::DialogFutureType. Calling it is to wait for the answer, once, and on the thread of the
+// event loop only after Blocking. On macOS and Linux the dialog is there as soon as the future is; on Windows, as
 // upstream, waiting is what shows it.
 type DialogFutureType[T any] func() T
 

@@ -48,6 +48,8 @@ var gtk struct {
 	addButton        func(dialog uintptr, label string, response int32) uintptr
 	showAll          func(widget uintptr)
 	widgetDestroy    func(widget uintptr)
+	initCheck        func(argc, argv uintptr) int32
+	iterate          func(block int32) int32
 
 	fileChooserNew   func(title string, parent uintptr, action int32, accept, cancel uintptr) uintptr
 	nativeShow       func(dialog uintptr)
@@ -90,6 +92,8 @@ var loadGtk = sync.OnceValue(func() error {
 			"gtk_dialog_add_button":                          &gtk.addButton,
 			"gtk_widget_show_all":                            &gtk.showAll,
 			"gtk_widget_destroy":                             &gtk.widgetDestroy,
+			"gtk_init_check":                                 &gtk.initCheck,
+			"gtk_main_iteration_do":                          &gtk.iterate,
 			"gtk_file_chooser_native_new":                    &gtk.fileChooserNew,
 			"gtk_native_dialog_show":                         &gtk.nativeShow,
 			"gtk_native_dialog_destroy":                      &gtk.nativeDestroy,
@@ -146,11 +150,16 @@ type gtkDialog interface {
 
 // newGtkDialogFuture is GtkDialogFuture::new. Upstream has GtkGlobalThread iterate the default main context
 // from a thread of its own, for programs that have no GTK. The application that calls this owns that context
-// and iterates it, so the thread would wait at it for ever: g_idle_add runs build where upstream does.
-func newGtkDialogFuture[D gtkDialog, R any](build func() D, cb func(D, int32) R) DialogFutureType[R] {
+// and iterates it, so the thread would wait at it for ever: g_idle_add runs build where upstream does. With blocking the
+// caller is the one who iterates it, and goes on with that until the answer is there, as gtk_dialog_run does.
+func newGtkDialogFuture[D gtkDialog, R any](blocking bool, build func() D, cb func(D, int32) R) DialogFutureType[R] {
 	answer := make(chan R, 1)
 	if err := loadGtk(); err != nil {
 		panic(err)
+	}
+	if blocking && gtk.initCheck(0, 0) == 0 { // the application may not have begun, and there may be no display
+		var none D
+		return func() R { return cb(none, gtkResponseDeleteEvent) }
 	}
 	gtk.g.Idle(func() bool {
 		dialog := build()
@@ -167,7 +176,12 @@ func newGtkDialogFuture[D gtkDialog, R any](build func() D, cb func(D, int32) R)
 		})
 		return false
 	})
-	return func() R { return <-answer }
+	return func() R {
+		for blocking && len(answer) == 0 {
+			gtk.iterate(1)
+		}
+		return <-answer
+	}
 }
 
 // ---- messages ------------------------------------------------------------------
@@ -208,7 +222,7 @@ func setChildLabelsSelectable(dialog uintptr) {
 
 // showAsync is AsyncMessageDialogImpl::show_async.
 func showAsync(opt AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
-	return newGtkDialogFuture(func() gtkMessageDialog { return newGtkMessageDialog(opt) },
+	return newGtkDialogFuture(opt.blocking, func() gtkMessageDialog { return newGtkMessageDialog(opt) },
 		func(_ gtkMessageDialog, response int32) MessageDialogResult { return gtkResult(response) })
 }
 
@@ -308,7 +322,7 @@ func (d gtkFileDialog) getResults() []string {
 }
 
 func gtkFileFuture[R any](opt AsyncFileDialog, title string, action int32, multiple bool, result func(gtkFileDialog) R) DialogFutureType[R] {
-	return newGtkDialogFuture(func() gtkFileDialog { return newGtkFileDialog(&opt, title, action, multiple) },
+	return newGtkDialogFuture(opt.blocking, func() gtkFileDialog { return newGtkFileDialog(&opt, title, action, multiple) },
 		func(d gtkFileDialog, response int32) (none R) {
 			if response == gtkResponseAccept {
 				return result(d)

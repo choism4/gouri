@@ -31,10 +31,7 @@ func (a *App) Call(fn func()) error {
 	}
 	id, main := a.opts.Thread()
 	a.mu.Lock()
-	here := id == a.owner
-	if a.phase == collecting {
-		here = main
-	}
+	here := a.isOwner(id, main)
 	if a.phase == ended {
 		defer a.mu.Unlock()
 		return a.stopped()
@@ -58,6 +55,22 @@ func (a *App) Call(fn func()) error {
 		panic(t.panicked)
 	}
 	return t.err
+}
+
+// OnOwnerThread says whether Call would run a function at once.
+func (a *App) OnOwnerThread() bool {
+	id, main := a.opts.Thread()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.phase != ended && a.isOwner(id, main)
+}
+
+// isOwner is for a caller with the lock.
+func (a *App) isOwner(id uint64, main bool) bool {
+	if a.phase == collecting {
+		return main
+	}
+	return id == a.owner
 }
 
 // DispatchMainAsync is Post for core.MainThreadDispatcher, which cannot return the error.

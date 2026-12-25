@@ -4,6 +4,7 @@ package windialog
 
 import (
 	"fmt"
+	"github.com/choism4/gouri/internal/desktopowner"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 	"os"
 	"path/filepath"
@@ -18,7 +19,13 @@ const dialogFileBufferLen = 32768 // 64 KiB UTF-16 buffer for single/multi-selec
 // onDialogThread runs show on a thread that ends with it. A dialog ties the input of its thread to that of the
 // owner window, and leaves a message queue and the windows of the input method behind. On a thread that went back
 // to Go nobody empties that queue, and a window that sends to it waits: the next dialog then hangs the owner.
+//
+// The thread of the application's windows shows its dialogs itself: the owner window needs its loop meanwhile.
 func onDialogThread(show func()) {
+	if svc := desktopowner.DialogService(); svc != nil && svc.OnOwnerThread() {
+		show()
+		return
+	}
 	done := make(chan struct{})
 	go func() {
 		runtime.LockOSThread() // and never unlocked, so the thread ends with the goroutine

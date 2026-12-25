@@ -18,6 +18,7 @@ type fakeDialog struct {
 }
 
 func (f *fakeDialog) Call(fn func()) error { f.calls++; fn(); return nil }
+func (f *fakeDialog) OnOwnerThread() bool  { return true }
 func (f *fakeDialog) Parent(label string) uintptr {
 	if label == "main" {
 		return f.parent

@@ -19,6 +19,7 @@ import (
 	"github.com/choism4/gouri/internal/desktopadapter/publicassets"
 	"github.com/choism4/gouri/internal/desktopapp"
 	"github.com/choism4/gouri/internal/desktopcontract"
+	"github.com/choism4/gouri/internal/desktopdialog"
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -32,6 +33,7 @@ const (
 	Timeout     = "timeout"      // a smoke test that nobody ends
 	Scripts     = "scripts"      // initialization scripts without IPC
 	Closing     = "closing"      // the questions before a window closes
+	Dialogs     = "dialogs"      // a dialog that a hook on the main thread waits for
 	Hooks       = "hooks"        // a hook closes the window inside an operation
 	Gone        = "gone"         // calls on a window that is closed
 	Requests    = "requests"     // bodies, late answers and failures of a custom scheme
@@ -47,10 +49,10 @@ const (
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
 // for LiveResize.
-var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry, Commands, TwoHTML}
+var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry, Commands, TwoHTML}
 
 var all = map[string]func() error{
-	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Hooks: hooks,
+	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Dialogs: dialogs, Hooks: hooks,
 	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Menu: menu, Before: before, Geometry: geometry,
 	TwoHTML: twoHTML, Commands: commands, LiveResize: liveResize,
 }
@@ -448,6 +450,48 @@ func closing() error {
 		mu.Lock()
 		defer mu.Unlock()
 		destroyed = append(destroyed, label)
+	}))
+}
+
+// dialogs asks in OnWindowCloseRequested whether to close, as an application with unsaved changes does. The hook runs on
+// the main thread and waits for the answer, so the dialog has to turn the loop there.
+func dialogs() error {
+	answers := make(chan string, 1)
+	return Play(nil, func(app *desktopapp.App) error {
+		const label = "unsaved"
+		if _, err := app.CreateWindow(core.WindowOptions{Label: label, URL: "about:blank", Width: 300, Height: 200}); err != nil {
+			return err
+		}
+		if err := app.CloseWindow(label); err != nil {
+			return err
+		}
+		answered := ""
+		if err := Until("the answer of the dialog", func() bool {
+			select {
+			case answered = <-answers:
+				return true
+			default:
+				time.Sleep(100 * time.Millisecond)
+				cancelDialog()
+				return false
+			}
+		}); err != nil {
+			return err
+		}
+		if answered != "false <nil>" {
+			return errors.New("the cancelled dialog answered " + answered)
+		}
+		// The loop goes on, and the window has stayed.
+		app.DispatchMainSync(func() {})
+		if !app.WindowExists(label) {
+			return errors.New("the window closed against the answer")
+		}
+		return nil
+	}, desktopapp.WithOnWindowCloseRequested(func(label string) bool {
+		yes, err := desktopdialog.Ask(ipc.WithNativeWindowLabel(context.Background(), label),
+			desktopdialog.AskDialogOptions{Title: "Unsaved changes", Message: "Close without saving?"})
+		answers <- fmt.Sprint(yes, err)
+		return yes
 	}))
 }
 
