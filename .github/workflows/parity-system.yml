@@ -131,6 +131,8 @@ jobs:
     needs: record
     if: always() && needs.record.result != 'skipped'
     runs-on: ubuntu-latest
+    outputs:
+      again: ${{ steps.compare.outputs.again }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -146,6 +148,7 @@ jobs:
           name: parity-builds-${{ inputs.goos }}
           path: parity-out
       - name: Compare
+        id: compare
         shell: bash
         env:
           PARITY_OS: ${{ inputs.goos }}
@@ -153,6 +156,7 @@ jobs:
           PARITY_ONLY: ${{ inputs.only }}
           PARITY_RUNS: ${{ inputs.runs }}
           PARITY_GOFLAGS: ${{ inputs.gouri_goflags }}
+          PARITY_AGAIN: parity-out/again.json
         # Also red if a scenario could not be compared: see "Reading a result" in
         # e2e/parity/README.md.
         run: |
@@ -161,6 +165,11 @@ jobs:
           status=$?
           if [ -f parity-out/report.md ]; then cat parity-out/report.md >> "$GITHUB_STEP_SUMMARY"; fi
           echo "Exit code $status (1 new or stale differences, 2 no report, 4 inconclusive, 8 blocked; they add up)" >> "$GITHUB_STEP_SUMMARY"
+          # The code leaves out what is on this list, because the job below judges it.
+          if [ -f parity-out/again.json ]; then
+            echo "To be repeated with many runs: $(cat parity-out/again.json)" >> "$GITHUB_STEP_SUMMARY"
+            echo "again=$(cat parity-out/again.json)" >> "$GITHUB_OUTPUT"
+          fi
           exit $status
       - uses: actions/upload-artifact@v4
         if: always()
@@ -169,4 +178,58 @@ jobs:
           path: |
             parity-out/report.md
             parity-out/traces/report.json
+          retention-days: 30
+
+  # A value that is not always the same cannot be judged in three runs: two
+  # recordings of the same Tauri differ as often. See "Repetitions" in
+  # e2e/parity/README.md.
+  repeat:
+    name: Repeat ${{ matrix.scenario }}
+    needs: report
+    # Also if the comparison is red for something else, for example a blocked scenario.
+    if: ${{ !cancelled() && needs.report.outputs.again != '' && needs.report.outputs.again != '[]' }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        scenario: ${{ fromJSON(needs.report.outputs.again) }}
+    env:
+      PARITY_ONLY: ^${{ matrix.scenario }}$
+      PARITY_RUNS: 16
+      PARITY_RATES: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: parity-apps-${{ inputs.os }}
+      - name: Unpack
+        shell: bash
+        run: mkdir -p parity-out && tar -xf parity-apps.tar -C parity-out
+      - name: Grant macOS Accessibility, PostEvent and screen capture to the runner binary
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          GATE4_EXTRA_TCC: kTCCServiceScreenCapture
+        run: bash e2e/gate4/ci/macos-grant-input.sh "$PWD/parity-out/runner"
+      - name: Record
+        shell: bash
+        run: bash scripts/parity.sh record parity-out
+      - name: Compare
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set +e
+          bash scripts/parity.sh report parity-out
+          status=$?
+          if [ -f parity-out/report.md ]; then cat parity-out/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parity-repeat-${{ inputs.os }}-${{ matrix.scenario }}
+          path: |
+            parity-out/report.md
+            parity-out/traces/**/*.json
           retention-days: 30

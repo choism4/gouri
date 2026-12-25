@@ -19,18 +19,22 @@ the job.
 The job summary has one row per scenario:
 
 * **same**: every Gouri run equals one whole Tauri run, after the allowed
-  differences below.
-* **different**: at least one value of a Gouri run was in no Tauri run. A
+  differences below. After a [repetition](#repetitions): no value came so much more
+  often in one app than in the other that chance hardly explains it.
+* **different**: at least one value of every Gouri run was in no Tauri run. A
   tracked difference still reads "different"; tracking only stops it from
   failing CI a second time.
-* **inconclusive**: the evidence does not allow a verdict, and the job fails.
+* **inconclusive**: the evidence does not allow a verdict, and the job fails. If a
+  repetition can give one, the job "Repeat" decides instead.
 * **blocked**: the machine cannot perform the gesture (decided by asking the
   Tauri app, never the Gouri app). It says nothing about Gouri, and the job
   fails, also where that was to be expected.
 
 The exit code of `report` adds up: 1 if there are differences that are not
 tracked, tracked ones that are gone, or a broken build that was not caught; 4 if
-a scenario is inconclusive or Tauri varied too much; 8 if one is blocked. 2 means
+a scenario is inconclusive; 8 if one is blocked; 16 if one has to be repeated, see
+[Repetitions](#repetitions). With `-again`, as in CI, the names of the last go to a
+file and the 16 is left out. 2 means
 that there is no report, for example because no scenario was selected or the
 builds are of another commit. Only 0 says that everything was compared and
 nothing is new.
@@ -57,15 +61,79 @@ These make a scenario inconclusive:
 * the app did not come to rest in time, a native reading or a screenshot
   failed, the image file is missing or cannot be decoded to its end, or messages
   of the app were lost;
-* Gouri matches Tauri only as a mix of several runs. Values that belong together
-  must come from one run;
-* two or more Tauri runs deviate from the others in the same step. A single run
-  that deviates is listed, but does not fail the job. A run that equals another
-  one does not deviate; the column "Tauri vs Tauri" then counts the variants.
+* it has to be repeated:
+  * one Tauri run of three lacks evidence for one of the reasons above, and nothing is
+    certain without it. That happened in 3 of 449 recordings. More than one, or one of
+    Gouri, fails the job;
+  * a value of some Gouri runs, but not of all, was in no Tauri run;
+  * Gouri matches Tauri only as a mix of several runs. Values that belong together
+    must come from one run;
+  * two or more Tauri runs deviate from the others in the same step. A single run
+    that deviates is listed, but does not fail the job. A run that equals another
+    one does not deviate; the column "Tauri vs Tauri" then counts the variants.
+
+### Repetitions
+
+Three runs of each app cannot judge a value that is not always the same. In the
+jobs of 25 December 2026, all with the same version of Tauri on the same image, the
+three Tauri runs of one job were compared with those of another as if they were
+Gouri. That failed 93 of 884 times on macOS and 82 of 1060 on Windows. The Gouri
+runs failed 90 and 79 times. With some 45 scenarios in a job, the check was red
+whatever Gouri did.
+
+So a scenario that differs in some runs only is recorded again, with 16 runs of each
+app, and judged by how often each value came. The runs are divided at random among
+two apps 9999 times. If the values are as far apart as here in less than 1 % of the
+divisions, Gouri is different and the job "Repeat" fails. If no value alone is, the
+same is asked about every two values that vary: Tauri may have both or neither where
+Gouri has one of them. These are two questions with a limit of 1 % each, so equal
+apps can come out different in up to 2 % of the repetitions.
+
+Two things are not left to a repetition. They fail at once, also in one run of 16:
+
+* a difference that shows in every one of three Gouri runs. By chance that happens to
+  about one scenario in 1500;
+* a Gouri that crashes, ends too early or with another exit code, or does not do what
+  the next step needs. A Gouri run that could not be recorded to the end counts as
+  well, because an app that hangs or dies while it is looked at leaves just that. None
+  of 1595 Gouri runs was like this.
+
+A listed difference (`known_differences.json`) is never new, and it is none in a
+scenario where Tauri shows it about as often as Gouri.
+
+The recordings of those jobs were judged this way in random halves, Tauri against
+Tauri: 2 of 840 comparisons were different, both for an event that a run may leave
+out, whose rate has a rule of its own. This covers the 21 scenarios of which there are
+enough recordings.
+
+This is from how many runs on 16 runs show a difference, if nothing else varies. With
+many other values that vary, it takes one or two more:
+
+| Tauri runs with the value | Gouri runs with the value |
+| --- | --- |
+| 0 of 16 | 7 of 16 |
+| 1 of 16 | 9 of 16 |
+| 2 of 16 | 11 of 16 |
+| 4 of 16 | 13 of 16 |
+| 8 of 16 | 16 of 16 |
+
+A rarer one passes and only shows in the table "How often each value came". The same
+value in the table of several jobs is worth a look.
+
+Two values that belong together are only noticed if each of them comes often. If Tauri
+always has the same number in two places and Gouri never does, 16 runs show it where
+there are four different numbers, but hardly where there are eight. A listed value is
+not looked at together with others.
+
+Up to four Tauri runs may lack usable evidence, for example because a dialog did not
+open in time. With less than twelve left there is no verdict, and the job is red.
+
+### What a verdict covers
 
 What a "same" proves: on that runner image, for that gesture, none of the
-recorded values differed in any of the runs. It does not cover other OS
-versions, architectures, DPI settings, or anything the trace does not record.
+recorded values differed in the three runs, or, where they were repeated, not more
+often than the table above says. It does not cover other OS versions,
+architectures, DPI settings, or anything the trace does not record.
 In particular:
 
 * the screenshots are not compared as images. Each is reduced to 24 mean

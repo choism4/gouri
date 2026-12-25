@@ -8,14 +8,18 @@
 #   scripts/parity.sh record <out>   drive both apps (only with GOURI_GUI_TESTS=1 on a hosted runner)
 #   scripts/parity.sh report <out>   compare the traces below <out>/traces; the exit
 #                                    code adds up: 1 new or stale differences,
-#                                    4 inconclusive, 8 blocked (2: no report)
+#                                    4 inconclusive, 8 blocked, 16 a repetition
+#                                    has to judge (2: no report)
 #
 # Environment: PARITY_RUNS (default 3), PARITY_SHARD (index/count), PARITY_ONLY
 # (scenario name pattern), PARITY_COMMIT (manifest, report: the commit the apps
 # are built from, default HEAD), PARITY_OS (report: OS of the traces),
 # PARITY_SHARDS (report: number of shards that were recorded). For the broken
 # build of e2e/parity/ci/build-mutant.sh: PARITY_SUBJECT=mutant, PARITY_TRACES
-# (trace directory name), PARITY_EXPECT (keys that must be reported as new),
+# (trace directory name), PARITY_RATES=1 (report: judge many runs by how often each
+# value came), PARITY_AGAIN (report: a file for the names of the scenarios that a
+# repetition has to judge; the exit code then leaves them out), PARITY_EXPECT (keys
+# that must be reported as new),
 # PARITY_KNOWN (known-differences file inside e2e/parity; default
 # known_differences.json).
 #
@@ -94,6 +98,7 @@ case "$CMD" in
     [ -x "$RUNNER" ] || { RUNNER="$OUT/report$EXE"; go build -o "$RUNNER" ./e2e/parity/runner; }
     "$RUNNER" report -in "$OUT/${PARITY_TRACES:-traces}" -md "$OUT/report.md" -known "${PARITY_KNOWN:-known_differences.json}" -only "${PARITY_ONLY:-}" -runs "${PARITY_RUNS:-3}" \
       -builds "$OUT/builds.json" -commit "$COMMIT" -subject "${PARITY_SUBJECT:-gouri}" -shards "${PARITY_SHARDS:-1}" \
+      ${PARITY_AGAIN:+-again "$PARITY_AGAIN"} ${PARITY_RATES:+-rates} \
       ${PARITY_OS:+-os "$PARITY_OS"} ${PARITY_EXPECT:+-expect "$PARITY_EXPECT"}
     ;;
   *) echo "unknown command $CMD" >&2; exit 2 ;;

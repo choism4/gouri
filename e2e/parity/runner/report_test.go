@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/e2e/parity/oracle"
 )
@@ -190,6 +192,24 @@ func TestExitCodesOfTheReport(t *testing.T) {
 			}
 			return rec
 		}, only, exitFindings},
+		"a new difference in some runs only": {func(t *testing.T) *recording {
+			rec := launch(t)
+			rec.of("gouri")[1].Steps[0].Facts["abc"] = 1
+			return rec
+		}, only, exitAgain},
+		"a new difference in 3 of 16 runs": {func(t *testing.T) *recording {
+			rec := recorded(t, "windows", "launch", 16)
+			for _, x := range rec.of("gouri")[:3] {
+				x.Steps[0].Facts["abc"] = 1
+			}
+			return rec
+		}, append([]string{"-rates", "-runs", "16"}, only...), 0},
+		"a crash in one run": {func(t *testing.T) *recording {
+			rec := launch(t)
+			s := &rec.of("gouri")[1].Steps[0]
+			s.Facts["process.alive"], s.Facts["process.exitCode"], s.Facts["process.crash"], s.Screenshot = false, 139, "SIGSEGV", ""
+			return rec
+		}, only, exitFindings},
 		"a run is missing": {func(t *testing.T) *recording {
 			rec := launch(t)
 			rec.traces = rec.traces[1:]
@@ -247,6 +267,92 @@ func TestExitCodesOfTheReport(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if got, why := c.make(t).report(c.args...); got != c.want {
 				t.Errorf("exit code %d, want %d: %.300s", got, c.want, why)
+			}
+		})
+	}
+}
+
+// TestTheListOfWhatToRepeat: the exit code leaves out what is on the list, and
+// nothing else.
+func TestTheListOfWhatToRepeat(t *testing.T) {
+	everywhere := func(runs []*oracle.Trace) {
+		for _, x := range runs {
+			x.Steps[0].Facts["abc"] = 1
+		}
+	}
+	for name, c := range map[string]struct {
+		launch, focus func(*recording)
+		list          string
+		code          int
+	}{
+		"nothing":              {nil, nil, `[]`, 0},
+		"one":                  {nil, func(rec *recording) { everywhere(rec.of("gouri")[:1]) }, `["focus"]`, 0},
+		"both":                 {func(rec *recording) { everywhere(rec.of("gouri")[:1]) }, func(rec *recording) { everywhere(rec.of("gouri")[1:]) }, `["launch","focus"]`, 0},
+		"beside a difference":  {func(rec *recording) { everywhere(rec.of("gouri")) }, func(rec *recording) { everywhere(rec.of("gouri")[:1]) }, `["focus"]`, exitFindings},
+		"beside a missing run": {func(rec *recording) { rec.traces = rec.traces[1:] }, func(rec *recording) { everywhere(rec.of("gouri")[:1]) }, `["focus"]`, exitInconclusive},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec, focus := recorded(t, "windows", "launch", 3), recorded(t, "windows", "focus", 3)
+			for _, x := range focus.traces {
+				x.RunID += "focus"
+			}
+			if c.launch != nil {
+				c.launch(rec)
+			}
+			if c.focus != nil {
+				c.focus(focus)
+			}
+			rec.traces = append(rec.traces, focus.traces...)
+			list := filepath.Join(t.TempDir(), "again.json")
+			code, why := rec.report("-only", "^(launch|focus)$", "-again", list)
+			data, err := os.ReadFile(list)
+			if err != nil || strings.TrimSpace(string(data)) != c.list || code != c.code {
+				t.Errorf("exit code %d, want %d; the list is %s, want %s (%v): %.300s", code, c.code, data, c.list, err, why)
+			}
+			want := c.code
+			if c.list != `[]` {
+				want |= exitAgain
+			}
+			if code, why := rec.report("-only", "^(launch|focus)$"); code != want {
+				t.Errorf("exit code %d without a list, want %d: %.300s", code, want, why)
+			}
+		})
+	}
+}
+
+// TestACrashThatTheRecorderNotesIsOne: what a Gouri leaves that dies or hangs while
+// it is looked at.
+func TestACrashThatTheRecorderNotesIsOne(t *testing.T) {
+	crash := func(a *app) {
+		a.cmd = exec.Command("sh", "-c", "exit 139")
+		_ = a.cmd.Run()
+		_, _ = a.stderr.Write([]byte("SIGSEGV: segmentation violation"))
+		close(a.exited)
+	}
+	for name, prepare := range map[string]func(*app){
+		"the main thread hangs": func(a *app) {
+			a.state = func() (*nativeState, error) { return nil, errors.New("probe: main thread did not answer in 5s") }
+		},
+		"a crash":                                  crash,
+		"a crash that cuts the last line off":      func(a *app) { a.receive([]byte(`{"kind":"page","label":"main","doc":"a","se`)); crash(a) },
+		"a crash that loses a message of the page": func(a *app) { a.add(pageEvent("a", 1, "one", `{}`)); a.add(pageEvent("a", 3, "three", `{}`)); crash(a) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			limit, poll, gap := settleLimit, settlePoll, gapLimit
+			settleLimit, settlePoll, gapLimit = 200*time.Millisecond, 5*time.Millisecond, 20*time.Millisecond
+			defer func() { settleLimit, settlePoll, gapLimit = limit, poll, gap }()
+			r := fakeRun(&fakeHands{})
+			prepare(r.app)
+			r.step(oracle.LaunchStep, nil)
+			seen := r.trace.Steps[0]
+
+			rec := recorded(t, "darwin", "launch", 16)
+			x := rec.of("gouri")[4]
+			seen.Screenshot = ""
+			x.Steps, x.Complete, x.Stopped = []oracle.Step{seen}, false, "the page did not answer"
+			x.Steps[0].Facts["action"] = x.Stopped
+			if code, why := rec.report("-only", "^launch$", "-runs", "16", "-rates"); code != exitFindings {
+				t.Errorf("one of 16 runs: exit code %d: %.300s", code, why)
 			}
 		})
 	}
