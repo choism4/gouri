@@ -333,7 +333,7 @@ func TestReparentMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply := NewReply[error]()
-	if err := r.Handle().(WryHandle).SendEvent(MessageWebview{a.ID, 0, WebviewMessageReparent{WindowID: b.ID, Reply: reply}}); err != nil {
+	if err := r.Handle().(WryHandle).SendEvent(MessageWebview{WindowID: a.ID, WebviewID: 0, Message: WebviewMessageReparent{WindowID: b.ID, Reply: reply}}); err != nil {
 		t.Fatal(err)
 	}
 	turn(t, r, s)

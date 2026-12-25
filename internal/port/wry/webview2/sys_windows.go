@@ -11,7 +11,6 @@ package webview2
 import (
 	"errors"
 	"log"
-	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -394,12 +393,8 @@ func (s NativeSys) GetAvailableCoreWebView2BrowserVersionString(browserExecutabl
 		return "", WindowsError{Code: noRuntime, Message: err.Error()}
 	}
 	if loader.IsInternal {
-		// Without WebView2Loader.dll, the runtime itself is loaded, from a directory
-		// that has the version as its name.
-		for dir := loader.DLLPath; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
-			if version := filepath.Base(dir); webview2sys.IsFourPartVersion(version) {
-				return version, nil
-			}
+		if version := loader.TargetCompatibleVersion(); version != "" {
+			return version, nil
 		}
 		return "", s.check(noRuntime)
 	}

@@ -16,6 +16,7 @@ There is no switch back to the old window code. If something does not work, stay
 ### Security
 - A malformed redirect during an update check or download no longer exposes the redirect URL’s user name and password in the error message.
 - With Tauri capabilities, `shell:default` now restricts `open` to HTTP(S), `tel:` and `mailto:` links and known programs given by `with` or `openWith`, unless the app also enables `file:` URLs.
+- On macOS, WebKit asks for permission to use the camera or microphone when the application has supplied no decision.
 - **Headers and passwords stay at their server after a redirect (`pkg/plugin/http`, `pkg/plugin/upload`, `pkg/plugin/updater`).** When a server answered with a redirect to another one, `Authorization`, `Cookie`, `Cookie2`, `Proxy-Authorization` and `WWW-Authenticate` of the caller went there too. They are now sent only to the server they were meant for. Other headers still follow, as in Tauri, also one that carries a secret under a name of its own, such as `X-Api-Key`. Error texts no longer contain the user name and password of an address. *What to do:* update. If you use one of these plugins with such headers against servers that redirect elsewhere, consider the credentials known to the other server.
 
 ### Added
@@ -81,6 +82,17 @@ There is no switch back to the old window code. If something does not work, stay
 - The open and save dialogs now read the options sent by `@tauri-apps/plugin-dialog`.
 - Saving a maximized or minimized window preserves its previously saved size and position.
 - Closing or replacing a store waits for an autosave already in progress so that it cannot overwrite the next store.
+- Windows uses the configured fixed WebView2 runtime even without `WebView2Loader.dll`.
+- On Windows, `Quit` releases the remaining native windows before `Run` returns.
+- On Windows, `OnNavigation` again reports a link that opens a new window as `NavigationLinkClicked`.
+- On Linux, closing a webview releases its download handlers even when other views share its context.
+- On Linux, redraws reach the waiting event loop without waiting for keyboard or pointer input.
+- Linux windows report scale changes to `WithOnWindowDPIChanged` and `tauri://scale-change`.
+- Linux sets the GLib program and application names from the configured identifier and product name before GTK starts.
+- A webview command queued during a move follows the webview to its new window.
+- Closing a webview clears its page and navigation state so a replacement with the same label starts fresh.
+- Gouri page listeners again receive `true` for `tauri://focus` and `false` for `tauri://blur`.
+- `WithDevMode(true)` enables the web inspector even in a production build, which still ignores development URLs.
 - Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
 
 ## [v0.5.0] - 2026-12-24

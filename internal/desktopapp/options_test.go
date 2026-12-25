@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/desktopadapter"
+	wryrt "github.com/choism4/gouri/internal/port/tauriruntimewry"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -146,6 +148,32 @@ func TestCommandKey(t *testing.T) {
 	} {
 		if got := commandKey(x[0], x[1]); got != x[2] {
 			t.Errorf("commandKey(%q, %q) = %q, want %q", x[0], x[1], got, x[2])
+		}
+	}
+}
+
+func TestExplicitDevtools(t *testing.T) {
+	t.Setenv("GOURI_DEV", "1")
+	t.Setenv("GOURI_DEV_URL", "http://localhost:3000")
+	for _, tc := range []struct{ production, explicit, want bool }{
+		{true, true, true},
+		{true, false, false},
+		{false, false, true},
+	} {
+		restore := buildmode.SetProductionForTest(tc.production)
+		a := made(WithDevMode(tc.explicit))
+		a.bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{})
+		o, err := a.options(nil)
+		restore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt := o.Runtime.(wryrt.Type)
+		if rt.Devtools != tc.want || rt.DebugAssertions {
+			t.Errorf("production=%t explicit=%t: devtools=%t debug=%t", tc.production, tc.explicit, rt.Devtools, rt.DebugAssertions)
+		}
+		if tc.production && (o.Settings.EnvDevURL != "" || o.Settings.EnvDev != "") {
+			t.Error("production used the development environment")
 		}
 	}
 }

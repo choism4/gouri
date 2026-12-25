@@ -1419,3 +1419,29 @@ func TestSimplified(t *testing.T) {
 	equal(t, "name of 256", isValidFilename(strings.Repeat("a", 256)), false)
 	equal(t, "empty name", isValidFilename(""), false)
 }
+
+func TestPopupNavigationDetails(t *testing.T) {
+	s := &newWindowScene{scene: realScene(false)}
+	var got wry.Navigation
+	s.attributes.Extension.Navigating = func(n wry.Navigation) { got = n }
+	called := false
+	s.attributes.NewWindowReqHandler = func(string, wry.NewWindowFeatures) wry.NewWindowResponse {
+		called = true
+		if !got.NewWindow || got.Type != wry.NavigationLinkClicked {
+			t.Errorf("popup details %+v", got)
+		}
+		return wry.NewWindowResponseDeny{}
+	}
+	s.w = s.mustOpen(t)
+	defer s.closed(t, s.w)
+	if _, err := s.ask(&fakeFeatures{}); err != nil {
+		t.Fatal(err)
+	}
+	if got.NewWindow {
+		t.Fatal("popup details arrived before dispatch")
+	}
+	s.sys.pump()
+	if !called {
+		t.Fatal("no popup request")
+	}
+}

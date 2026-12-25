@@ -439,8 +439,15 @@ func (w *Window) setupSignals() {
 	w.signal(w.handle(), "notify::scale-factor", func(signalPtr) bool {
 		scale := float64(g.GtkWidgetGetScaleFactor(w.handle()))
 		w.mu.Lock()
+		if w.scale == scale {
+			w.mu.Unlock()
+			return false
+		}
 		w.scale = scale
+		size := physicalSize(w.inner, scale)
 		w.mu.Unlock()
+		// Gouri reports DPI changes even when the logical size stays the same.
+		w.emit(tao.WindowEventScaleFactorChanged{ScaleFactor: scale, NewInnerSize: &size})
 		return false
 	})
 }
@@ -464,9 +471,14 @@ func (w *Window) ScaleFactor() float64     { w.mu.RLock(); defer w.mu.RUnlock();
 func (w *Window) RequestRedraw() {
 	l := w.EventLoop
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	if !w.dead.Load() && !l.closed {
-		l.draws = append(l.draws, w.id)
+	if w.dead.Load() || l.closed {
+		l.mu.Unlock()
+		return
+	}
+	l.draws = append(l.draws, w.id)
+	l.mu.Unlock()
+	if !l.onThread() {
+		l.g.GMainContextWakeup(l.context)
 	}
 }
 

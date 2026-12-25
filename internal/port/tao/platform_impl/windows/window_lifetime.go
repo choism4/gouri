@@ -33,6 +33,7 @@ type lifetime struct {
 
 	closeRequested bool // the Window has been dropped: no new operation starts
 	destroyPosted  bool // DESTROY_MSG_ID is on its way
+	postDone       bool // PostMessage has returned
 	destroyed      bool // userdata_removed: WM_NCDESTROY was handled, the HWND is gone
 	released       bool // WindowData has been dropped
 
@@ -57,6 +58,9 @@ func (l *lifetime) update(change func()) {
 
 	if post {
 		l.postDestroy()
+		l.mu.Lock()
+		l.postDone = true
+		l.mu.Unlock()
 	}
 	if release {
 		l.release()

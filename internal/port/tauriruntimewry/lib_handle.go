@@ -50,6 +50,11 @@ func (c *Context) handleUserMessage(eventLoop tao.EventLoopWindowTarget, message
 			c.handleWindowMessage(w, m.Message)
 		}
 	case MessageWebview:
+		// A worker may have queued this during the native move. A call
+		// inside the move still sees the old window until it succeeds.
+		if m.parent != nil {
+			m.WindowID = m.parent.get()
+		}
 		if reparent, ok := m.Message.(WebviewMessageReparent); ok && c.system.OS().desktop() {
 			c.reparent(m.WindowID, m.WebviewID, reparent)
 			return

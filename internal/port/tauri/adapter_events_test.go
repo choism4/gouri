@@ -26,7 +26,9 @@ import (
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/event"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	wryrt "github.com/choism4/gouri/internal/port/tauriruntimewry"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
 	"github.com/choism4/gouri/pkg/core"
@@ -1065,6 +1067,60 @@ func TestCloseListenerAfterNavigation(t *testing.T) {
 			d.on(func() {
 				if !g.panes[0].closed {
 					d.t.Error("old document vetoed close")
+				}
+			})
+		})
+	})
+}
+
+func TestAdapterMediaPrompt(t *testing.T) {
+	guitest.Headless(t, "permission callbacks of memory webviews")
+	controls(t, nil, func(d *desk, g *glass, goos string) {
+		d.create("main")
+		handler := g.pages[0].attrs.PermissionHandler
+		if goos == "darwin" {
+			for _, kind := range []wry.PermissionKind{wry.PermissionKindCamera, wry.PermissionKindMicrophone} {
+				if handler == nil || handler(kind) != wry.PermissionResponseDefault {
+					d.t.Error("no WebKit prompt for", kind)
+				}
+			}
+			_, err := tauri.NewWebviewWindowBuilder(d.handle, "other", tauriutils.DefaultWebviewUrl()).
+				DataDirectory(d.t.TempDir()).
+				OnPermissionRequest(func(*tauri.Webview, rt.PermissionKind) rt.PermissionResponse {
+					return rt.PermissionResponseDeny
+				}).Build()
+			if err != nil {
+				d.t.Fatal(err)
+			}
+			if deny := g.pages[1].attrs.PermissionHandler; deny == nil || deny(wry.PermissionKindCamera) != wry.PermissionResponseDeny {
+				d.t.Error("lost explicit permission handler")
+			}
+		} else if handler != nil {
+			d.t.Error("unexpected permission handler")
+		}
+		d.inLoop(func() {})
+	})
+}
+
+func TestReplacementViewHasNoCommittedPage(t *testing.T) {
+	guitest.Headless(t, "events of memory windows")
+	onGlass(t, nil, func(d *desk, g *glass) {
+		d.create("keep")
+		old := d.create("child")
+		g.pages[1].attrs.OnPageLoadHandler(wry.PageLoadStarted, "gouri://localhost/old")
+		d.inLoop(func() {
+			if err := old.Close(); err != nil {
+				d.t.Error(err)
+				return
+			}
+			d.create("child")
+			if err := d.EmitTo("child", "probe", nil); err != nil {
+				d.t.Error(err)
+			}
+			d.on(func() {
+				got := strings.Join(g.pages[2].log, "\n")
+				if strings.Contains(got, "gouri://probe") {
+					d.t.Error("replacement inherited the old committed page")
 				}
 			})
 		})

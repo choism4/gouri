@@ -12,9 +12,10 @@ import (
 
 // viewPage is the committed page of one web view. All but current is for the thread of GTK only.
 type viewPage struct {
-	url     string
-	commits uint64
-	current atomic.Uint64 // commits, and 0 when the web view is gone
+	download func(ID)
+	url      string
+	commits  uint64
+	current  atomic.Uint64 // commits, and 0 when the web view is gone
 }
 
 // pages has the web views that are not destroyed.
@@ -26,6 +27,7 @@ func trackPages(webview ID) {
 	v := &viewPage{}
 	pages[webview] = v
 	sys.OnDisposed(webview, func() {
+		v.download = nil
 		v.current.Store(0)
 		delete(pages, webview)
 	})

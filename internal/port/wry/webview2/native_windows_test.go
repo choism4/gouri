@@ -995,3 +995,16 @@ func TestNativeParentOfAnotherThread(t *testing.T) {
 	}
 	s.checkTables()
 }
+
+// Run alone in a fresh process without Evergreen or WebView2Loader.dll.
+func TestFixedOnlyRuntime(t *testing.T) {
+	dir, want := os.Getenv("GOURI_TEST_FIXED_DIR"), os.Getenv("GOURI_TEST_FIXED_VERSION")
+	if dir == "" || want == "" {
+		t.Skip("requires a fixed WebView2 distribution")
+	}
+	t.Setenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", dir)
+	got, err := PlatformWebViewVersion(NativeSys{})
+	if err != nil || got != want {
+		t.Fatalf("got %q, %v, want %q", got, err, want)
+	}
+}

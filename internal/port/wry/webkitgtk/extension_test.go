@@ -117,3 +117,21 @@ func TestNavigationStartedAndCommitted(t *testing.T) {
 	eq(t, "seen", seen, []string{"started 0 about:blank", "ask about:blank", "committed 0", "page false", "page true",
 		"ask https://a", "started 0 https://a", "committed 0", "page false"})
 }
+
+func TestOwnDownloadHandlersStayBounded(t *testing.T) {
+	f := newFake(t)
+	c := f.context()
+	var context ID
+	for i := 0; i < 100; i++ {
+		w := f.view("GtkBox", func(a *wry.WebViewAttributes) {
+			a.Context = c
+			a.Extension.OwnDownloads = true
+			a.DownloadStartedHandler = func(string, *string) bool { return true }
+		})
+		context = f.ViewContext(w.webview)
+		ok(t, w.Close())
+	}
+	if n := len(f.objects[context].on["download-started"]); n > 1 {
+		t.Fatalf("%d handlers remain after closing every view", n)
+	}
+}

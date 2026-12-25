@@ -439,7 +439,7 @@ func attachHandlers(webview ID, webContext *WebContextImpl, attributes *wry.WebV
 
 	// Download handler
 	if attributes.DownloadStartedHandler != nil || attributes.DownloadCompletedHandler != nil {
-		webContext.registerDownloadHandler(attributes.DownloadStartedHandler, attributes.DownloadCompletedHandler, ownDownloads(webview, attributes), attributes.Extension.DownloadFailed)
+		webContext.registerDownloadHandler(attributes.DownloadStartedHandler, attributes.DownloadCompletedHandler, webview, attributes.Extension.OwnDownloads, attributes.Extension.DownloadFailed)
 	}
 
 	attachExtension(webview, attributes)

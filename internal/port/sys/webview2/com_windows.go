@@ -17,13 +17,14 @@ import (
 	"unsafe"
 )
 
-// webView2Loader wraps either WebView2Loader.dll or Evergreen Runtime's EmbeddedBrowserWebView.dll.
+// WebView2Loader wraps WebView2Loader.dll or EmbeddedBrowserWebView.dll from the selected runtime.
 type WebView2Loader struct {
 	handle     syscall.Handle
 	DLLPath    string
 	createEnv  uintptr // CreateCoreWebView2EnvironmentWithOptions
 	createInt  uintptr // CreateWebViewEnvironmentWithOptionsInternal (fallback)
 	IsInternal bool
+	kind       uintptr
 }
 
 var (
@@ -69,8 +70,13 @@ func discoverAndLoadWebView2() (*WebView2Loader, error) {
 		}, nil
 	}
 
-	// Fallback: load EmbeddedBrowserWebView.dll directly from the installed Evergreen WebView2 Runtime.
-	for _, ebDLL := range discoverEmbeddedWebViewDLLs() {
+	// The direct loader has to select the same runtime for the probe and creation.
+	folder := os.Getenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER")
+	kind := WebView2RuntimeTypeInstalled
+	if folder != "" {
+		kind = WebView2RuntimeTypeEmbedded
+	}
+	for _, ebDLL := range discoverEmbeddedWebViewDLLs(folder) {
 		h, err := syswin32.Win32LoadLibrary(ebDLL)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", ebDLL, err))
@@ -86,19 +92,24 @@ func discoverAndLoadWebView2() (*WebView2Loader, error) {
 			DLLPath:    ebDLL,
 			createInt:  proc,
 			IsInternal: true,
+			kind:       kind,
 		}, nil
 	}
 
 	return nil, fmt.Errorf("windows: failed to load WebView2Loader.dll or Microsoft Edge WebView2 Runtime (set GOURI_WEBVIEW2_LOADER or place WebView2Loader.dll next to exe): %s", strings.Join(errs, "; "))
 }
 
-func discoverEmbeddedWebViewDLLs() []string {
+func discoverEmbeddedWebViewDLLs(folder string) []string {
 	archSubdir := "x64"
 	switch runtime.GOARCH {
 	case "386":
 		archSubdir = "x86"
 	case "arm64":
 		archSubdir = "arm64"
+	}
+
+	if folder != "" {
+		return []string{filepath.Join(folder, "EBWebView", archSubdir, "EmbeddedBrowserWebView.dll")}
 	}
 
 	var out []string
@@ -164,7 +175,40 @@ func (l *WebView2Loader) TargetCompatibleVersion() string {
 	if l == nil {
 		return DefaultTargetCompatibleBrowserVersion
 	}
+	if l.kind == WebView2RuntimeTypeEmbedded {
+		return fileVersion(l.DLLPath)
+	}
+	if l.IsInternal {
+		for dir := l.DLLPath; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+			if version := filepath.Base(dir); IsFourPartVersion(version) {
+				return version
+			}
+		}
+		return ""
+	}
 	return ExtractWebView2RuntimeVersion(l.DLLPath)
+}
+
+// A fixed runtime can be unpacked into a folder with any name.
+func fileVersion(path string) string {
+	dll := syscall.NewLazyDLL(filepath.Join(os.Getenv("SystemRoot"), "System32", "version.dll"))
+	name := syswin32.UTF16Ptr(path)
+	size, _, _ := dll.NewProc("GetFileVersionInfoSizeW").Call(uintptr(unsafe.Pointer(name)), 0)
+	if size == 0 {
+		return ""
+	}
+	buf := make([]byte, size)
+	if ok, _, _ := dll.NewProc("GetFileVersionInfoW").Call(uintptr(unsafe.Pointer(name)), 0, size, uintptr(unsafe.Pointer(&buf[0]))); ok == 0 {
+		return ""
+	}
+	var info *struct{ signature, version, ms, ls uint32 } // start of VS_FIXEDFILEINFO
+	var n uint32
+	root := syswin32.UTF16Ptr("\\")
+	ok, _, _ := dll.NewProc("VerQueryValueW").Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(root)), uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(&n)))
+	if ok == 0 || info == nil || uintptr(n) < unsafe.Sizeof(*info) || info.signature != 0xfeef04bd {
+		return ""
+	}
+	return fmt.Sprintf("%d.%d.%d.%d", info.ms>>16, info.ms&0xffff, info.ls>>16, info.ls&0xffff)
 }
 
 // FindProc returns another function of the DLL, which stays loaded.
@@ -190,12 +234,12 @@ func (l *WebView2Loader) CreateEnvironmentWithOptions(
 		return errors.New("windows: WebView2 loader is nil")
 	}
 	if l.IsInternal {
-		// CreateWebViewEnvironmentWithOptionsInternal(checkRunningInstance=1, runtimeType=0, userDataFolder, envOptions, handler)
+		// CreateWebViewEnvironmentWithOptionsInternal(checkRunningInstance=1, runtimeType, userDataFolder, envOptions, handler)
 		userDataPtr := syswin32.UTF16PtrOrNil(userDataFolder)
 		r1, _, _ := syswin32.ComSyscall(
 			l.createInt,
 			WebView2InternalCheckRunningInstance,
-			WebView2RuntimeTypeInstalled,
+			l.kind,
 			uintptr(unsafe.Pointer(userDataPtr)),
 			envOptions,
 			completedHandler,

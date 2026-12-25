@@ -254,6 +254,7 @@ func (a *App) connectWindows(b *tauri.Builder) (*tauri.Builder, error) {
 		WindowCreated: func(window *tauri.Window) { a.adoptWindow(window, true) },
 		WebviewCreated: func(v *tauri.Webview) {
 			v.OnDocumentEnd(func() { a.documentEnded(v) })
+			a.trackPage(v)
 		},
 	})
 }

@@ -156,7 +156,7 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		SmokeTimeout: a.set.smoke.SmokeTimeout,
 		Hooks:        a.hooks,
 		Restart:      desktopadapter.Restart,
-		Runtime:      wryrt.Type{System: sys},
+		Runtime:      wryrt.Type{System: sys, Devtools: s.DevMode || buildmode.Development()},
 		Thread: func() (uint64, bool) {
 			id := sys.CurrentThread()
 			return id, id == processThread // wherever New was called

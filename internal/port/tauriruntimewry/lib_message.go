@@ -145,13 +145,13 @@ func eventLoopWindowGetter[T any](h WryHandle, message func(tx Reply[T]) EventLo
 
 func webviewGetter[T any](d WryWebviewDispatcher, message func(tx Reply[T]) WebviewMessage) (T, error) {
 	return getter(d.context, func(tx Reply[T]) Message {
-		return MessageWebview{d.windowID.get(), d.webviewID, message(tx)}
+		return d.message(message(tx))
 	})
 }
 
 func webviewGetterResult[T any](d WryWebviewDispatcher, message func(tx Reply[result[T]]) WebviewMessage) (T, error) {
 	return getterResult(d.context, func(tx Reply[result[T]]) Message {
-		return MessageWebview{d.windowID.get(), d.webviewID, message(tx)}
+		return d.message(message(tx))
 	})
 }
 
@@ -184,6 +184,7 @@ type (
 		WindowID  tauriruntime.WindowID
 		WebviewID WebviewID
 		Message   WebviewMessage
+		parent    *windowIDCell // dispatcher commands follow the view across a move
 	}
 	// MessageEventLoopWindowTarget is about the event loop.
 	MessageEventLoopWindowTarget struct {
