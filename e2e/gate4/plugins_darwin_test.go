@@ -17,9 +17,13 @@ import (
 
 // createTray creates the harness tray icon and returns the centre of the status
 // item in input coordinates, once the menu bar has laid it out.
+var trayIsThere bool
+
 func createTray(t *testing.T, a *App, showMenuOnLeftClick bool) Point {
 	t.Helper()
-	a.MustCall("main", "tray-create", map[string]any{"showMenuOnLeftClick": showMenuOnLeftClick})
+	if !trayIsThere {
+		a.MustCall("main", "tray-create", map[string]any{"showMenuOnLeftClick": showMenuOnLeftClick})
+	}
 	// The menu bar places a new status item, then may move it as it settles; wait until
 	// two reads 100ms apart agree.
 	var r, prev Rect

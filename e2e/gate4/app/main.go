@@ -601,6 +601,11 @@ func run(workDir string, dragDropDisabled, withGlobalTauri bool, logger *slog.Lo
 		return map[string]any{"bytes": st.Size(), "seconds": SampleSeconds}, nil
 	})
 
+	if os.Getenv("GATE4_TRAY_EARLY") != "" {
+		if err := h.createTray(true); err != nil {
+			return err
+		}
+	}
 	go h.commandLoop()
 	h.native("started", map[string]any{"pid": os.Getpid(), "goos": runtime.GOOS})
 	if err := app.Run(); err != nil {

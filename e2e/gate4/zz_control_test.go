@@ -93,9 +93,11 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 
 func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool, story string) {
 	if awake {
-		t.Setenv("DOG", "1")
+		t.Setenv("GATE4_TRAY_EARLY", "1")
 	}
 	a := Launch(t)
+	trayIsThere = awake
+	defer func() { trayIsThere = false }()
 	p := createTray(t, a, true)
 	time.Sleep(wait)
 	told := ""
@@ -129,15 +131,15 @@ func TestXXBoth(t *testing.T) {
 	const rounds = 50
 	for i := range rounds {
 		for _, w := range waits {
-			for _, app := range []string{"gouri", "gouri-dog"} {
+			for _, app := range []string{"tauri", "gouri", "gouri-early"} {
 				t.Run("", func(t *testing.T) {
 					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-idle") }
 					if strings.HasPrefix(app, "gouri") {
-						once = func(t *testing.T, w time.Duration) (bool, bool, string) { return gouriOnce(t, w, app == "gouri-dog") }
+						once = func(t *testing.T, w time.Duration) (bool, bool, string) { return gouriOnce(t, w, app == "gouri-early") }
 					}
 					first, second, story := once(t, w)
 					if first {
-						if i < 3 {
+						if i < 2 {
 							t.Logf("XX good %s\n%s", app, story)
 						}
 						return
@@ -153,7 +155,7 @@ func TestXXBoth(t *testing.T) {
 		}
 	}
 	for _, w := range waits {
-		for _, app := range []string{"gouri", "gouri-dog"} {
+		for _, app := range []string{"tauri", "gouri", "gouri-early"} {
 			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
 		}
 	}
