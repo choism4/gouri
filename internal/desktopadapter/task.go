@@ -4,6 +4,7 @@ package desktopadapter
 // each entry, because the loop of the port drops what is queued at its end without telling anybody.
 type task struct {
 	run      func()
+	tidy     bool          // nobody misses it if the application ends first
 	done     chan struct{} // nil if nobody waits
 	err      error
 	panicked any
@@ -107,7 +108,9 @@ func (a *App) drop(tasks []*task, err error) {
 	lost := 0
 	for _, t := range tasks {
 		if t.done == nil {
-			lost++
+			if !t.tidy {
+				lost++
+			}
 			continue
 		}
 		t.err = err

@@ -69,6 +69,9 @@ func withMenus(t *testing.T, test func(*menuDesk)) {
 		if n := d.native.Left(); n != 0 {
 			k.t.Errorf("%d native objects are left", n)
 		}
+		if k.logged("main_thread_work_dropped") != 0 {
+			k.t.Error("the menus have lost work, says the log")
+		}
 		for i, icon := range d.native.Trays {
 			if !icon.Closed {
 				k.t.Errorf("tray icon %d is left", i)

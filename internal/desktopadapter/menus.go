@@ -870,6 +870,6 @@ func (m *Menus) closeNodes(nodes []*menuNode) {
 		// A click on the item may still be on its way through the event loop, for example that on a
 		// context menu which is destroyed as soon as it is gone.
 		id := n.id
-		_ = m.app.Post(func() { delete(m.clicks, id) })
+		_ = m.app.push(&task{run: func() { delete(m.clicks, id) }, tidy: true})
 	}
 }
