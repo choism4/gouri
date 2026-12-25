@@ -41,6 +41,11 @@ type Result struct {
 	// values (a wrong style flag shows in every scenario).
 	Repeated int `json:"repeated"`
 	New      int `json:"new"`
+	// Again: the runs differ, but not in a way that always shows. Equal apps do
+	// that too, so only a repetition with many runs can tell, see repeat.go.
+	Again bool `json:"again,omitempty"`
+	// Repeat is the verdict of such a repetition.
+	Repeat *Repeat `json:"repeat,omitempty"`
 	// DecisionOnly is true when Status is Different and every difference is
 	// explained solely by known_differences.json entries carrying a Decision.
 	// Such scenarios are never counted as equal.
@@ -81,7 +86,7 @@ func Build(ex *Expected, order []Info, traces map[string]map[string][]*Trace, ru
 	for _, info := range order {
 		tauri, gouri := traces[info.Name]["tauri"], traces[info.Name]["gouri"]
 		res := Result{Name: info.Name, Title: info.Title, TauriRuns: len(tauri), GouriRuns: len(gouri)}
-		blocked, problems := evidence(ex, info, tauri, gouri)
+		blocked, problems, bad := evidence(ex, info, tauri, gouri)
 		if p := mixed[info.Shard]; p != "" {
 			problems = append(problems, p)
 		}
@@ -97,7 +102,11 @@ func Build(ex *Expected, order []Info, traces map[string]map[string][]*Trace, ru
 			for _, p := range info.Plan {
 				places = append(places, info.Name+"/"+p.Name)
 			}
-			res.compare(rules, known, tauri, gouri, shown)
+			if ex.Rates {
+				res.compareRates(rules, known, tauri, gouri, bad, shown)
+			} else {
+				res.compare(rules, known, tauri, gouri, shown)
+			}
 		}
 		rep.Counts[res.Status]++
 		rep.Results = append(rep.Results, res)
@@ -111,13 +120,19 @@ func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace,
 	res.TauriVariants, res.TauriVaries = variants(rules, tauri)
 	res.Variance = Variance(rules, tauri)
 	res.Diffs, res.Mixed = Compare(rules, known, tauri, gouri)
+	res.Again = res.again()
+	res.judge(rules, known, tauri, gouri, shown)
+}
+
+// judge turns what was found into a status.
+func (res *Result) judge(rules *Rules, known knownList, tauri, gouri []*Trace, shown map[string]bool) {
 	res.Rates = rates(rules, tauri, gouri)
 	var often []Diff
 	for _, r := range res.Rates {
 		if why := r.outdated(); why != "" {
-			res.Reasons = append(res.Reasons, why)
+			res.Reasons, res.Again = append(res.Reasons, why), false
 		} else if r.GouriChance < unlikely {
-			often = append(often, r.diff(res.Name, len(gouri)))
+			often, res.Again = append(often, r.diff(res.Name, len(gouri))), false
 		}
 	}
 	known.mark(often)
@@ -142,6 +157,9 @@ func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace,
 		res.Reasons = append(res.Reasons, fmt.Sprintf("%d value(s) match only a mix of Tauri runs, not one run", n))
 	}
 	switch {
+	case res.Again:
+		res.Status = Inconclusive
+		res.Reasons = append(res.Reasons, "it differs in some runs only, which a repetition with many runs has to judge")
 	case len(res.Diffs) > 0:
 		res.Status = Different
 		res.DecisionOnly = allByDecision(known, res.Diffs)
@@ -191,7 +209,7 @@ func summaryCounts(equal, measured, notMeasured, byDecision int) string {
 func (r *Report) Findings() []string {
 	var out []string
 	for _, res := range r.Results {
-		if res.New > 0 {
+		if res.New > 0 && !res.Again {
 			out = append(out, fmt.Sprintf("%s: %d difference(s) not in known_differences.json", res.Name, res.New))
 		}
 	}
@@ -241,6 +259,9 @@ func (r *Report) Markdown() string {
 			continue
 		}
 		self := fmt.Sprintf("stable over %d runs", res.TauriRuns)
+		if res.Repeat != nil && len(res.Repeat.Values) > 0 {
+			self = fmt.Sprintf("%d value(s) vary in %d and %d runs", len(res.Repeat.Values), res.TauriRuns, res.GouriRuns)
+		}
 		if res.TauriVariants > 1 {
 			self = fmt.Sprintf("%d variants in %d runs, at %s", res.TauriVariants, res.TauriRuns, strings.Join(res.TauriVaries, ", "))
 		}
@@ -317,6 +338,28 @@ func (r *Report) Markdown() string {
 	})
 	section("Values that match only a mix of Tauri runs", subject, func(res Result) []Diff { return res.Mixed })
 	section("Values that vary between Tauri runs", "Other Tauri runs | Deviating Tauri run | Tauri runs that show it", func(res Result) []Diff { return res.Variance })
+	var often []string
+	for _, res := range r.Results {
+		if res.Repeat == nil {
+			continue
+		}
+		for _, why := range res.Repeat.Unusable {
+			often = append(often, fmt.Sprintf("| %s | | unusable | %s | | | |\n", res.Name, cell(why)))
+		}
+		for _, o := range res.Repeat.Values {
+			often = append(often, fmt.Sprintf("| %s | %s | `%s` | `%s` | %d/%d | %d/%d | %.4f |\n", res.Name, cell(o.Step), cell(o.Key), cell(o.Value),
+				o.Tauri, res.TauriRuns, o.Gouri, res.GouriRuns, o.Chance))
+		}
+	}
+	if len(often) > 0 {
+		const limit = 100
+		fmt.Fprintf(&b, "\n### How often each value came\n\nThe chance is that of equal apps to be this far apart in any value of the scenario. "+
+			"Below %g, Gouri is different.\n\n| Scenario | Step | What | Value | Tauri runs | Gouri runs | Chance |\n| --- | --- | --- | --- | --- | --- | ---: |\n%s",
+			unlikely, strings.Join(often[:min(len(often), limit)], ""))
+		if len(often) > limit {
+			fmt.Fprintf(&b, "\n%d more in report.json.\n", len(often)-limit)
+		}
+	}
 	var rates, machines []string
 	for _, res := range r.Results {
 		for _, e := range res.Rates {

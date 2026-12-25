@@ -22,6 +22,7 @@ const (
 	noReport         = 2
 	exitInconclusive = 4
 	exitBlocked      = 8
+	exitAgain        = 16 // only a repetition with many runs can judge a scenario
 )
 
 // manifest says which binaries were built from which commit. The job that builds
@@ -112,11 +113,13 @@ func report(args []string) (int, error) {
 	only := fs.String("only", "", "regular expression of scenario names")
 	runs := fs.Int("runs", 3, "runs per scenario and runtime that record was asked for")
 	shards := fs.Int("shards", 1, "number of parts record was divided into")
+	rates := fs.Bool("rates", false, "judge a repetition with many runs by how often each value came")
+	again := fs.String("again", "", "write the names of the scenarios that need such a repetition here, as JSON")
 	expect := fs.String("expect", "", "comma-separated keys that must be reported as untracked differences; nothing else is a finding")
 	_ = fs.Parse(args)
 	mac, win = *goos == "darwin", *goos == "windows"
 
-	ex := &oracle.Expected{OS: *goos, Runs: *runs, Shards: *shards, Screenshot: func(name string) error {
+	ex := &oracle.Expected{OS: *goos, Runs: *runs, Rates: *rates, Shards: *shards, Screenshot: func(name string) error {
 		f, err := os.Open(filepath.Join(*dir, name))
 		if err != nil {
 			return err
@@ -145,6 +148,21 @@ func report(args []string) (int, error) {
 		fmt.Println(rep.Markdown())
 	} else if err := os.WriteFile(*md, []byte(rep.Markdown()), 0o644); err != nil {
 		return noReport, err
+	}
+	if *again != "" {
+		names := []string{}
+		for _, res := range rep.Results {
+			if res.Again {
+				names = append(names, res.Name)
+			}
+		}
+		list, err := json.Marshal(names)
+		if err != nil {
+			return noReport, err
+		}
+		if err := os.WriteFile(*again, append(list, '\n'), 0o644); err != nil {
+			return noReport, err
+		}
 	}
 	findings := rep.Findings()
 	if *expect != "" {
@@ -234,6 +252,8 @@ func verdict(rep *oracle.Report, findings []string) (code int, err error) {
 	for _, res := range rep.Results {
 		if res.Status == oracle.Blocked {
 			code |= exitBlocked
+		} else if res.Again {
+			code |= exitAgain
 		} else if len(res.Reasons) > 0 {
 			code |= exitInconclusive
 		}

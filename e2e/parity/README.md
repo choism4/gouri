@@ -20,7 +20,7 @@ The job summary has one row per scenario:
 
 * **same**: every Gouri run equals one whole Tauri run, after the allowed
   differences below.
-* **different**: at least one value of a Gouri run was in no Tauri run. A
+* **different**: at least one value of every Gouri run was in no Tauri run. A
   tracked difference still reads "different"; tracking only stops it from
   failing CI a second time.
 * **inconclusive**: the evidence does not allow a verdict, and the job fails.
@@ -31,7 +31,8 @@ The job summary has one row per scenario:
 
 The exit code of `report` adds up: 1 if there are differences that are not
 tracked, tracked ones that are gone, or a broken build that was not caught; 4 if
-a scenario is inconclusive or Tauri varied too much; 8 if one is blocked. 2 means
+a scenario is inconclusive; 8 if one is blocked; 16 if one has to be repeated, see
+[Repetitions](#repetitions). 2 means
 that there is no report, for example because no scenario was selected or the
 builds are of another commit. Only 0 says that everything was compared and
 nothing is new.
@@ -58,11 +59,47 @@ These make a scenario inconclusive:
 * the app did not come to rest in time, a native reading or a screenshot
   failed, the image file is missing or cannot be decoded to its end, or messages
   of the app were lost;
-* Gouri matches Tauri only as a mix of several runs. Values that belong together
-  must come from one run;
-* two or more Tauri runs deviate from the others in the same step. A single run
-  that deviates is listed, but does not fail the job. A run that equals another
-  one does not deviate; the column "Tauri vs Tauri" then counts the variants.
+* it has to be repeated:
+  * a value of some Gouri runs, but not of all, was in no Tauri run;
+  * Gouri matches Tauri only as a mix of several runs. Values that belong together
+    must come from one run;
+  * two or more Tauri runs deviate from the others in the same step. A single run
+    that deviates is listed, but does not fail the job. A run that equals another
+    one does not deviate; the column "Tauri vs Tauri" then counts the variants.
+
+### Repetitions
+
+Three runs of each app cannot judge a value that is not always the same. In the
+jobs of 25 December 2026, all with the same version of Tauri on the same image, the
+three Tauri runs of one job were compared with those of another as if they were
+Gouri. That failed 93 of 884 times on macOS and 82 of 1060 on Windows. The Gouri
+runs failed 90 and 79 times. With some 45 scenarios in a job, the check was red
+whatever Gouri did.
+
+So a scenario that differs in some runs only is recorded again, with 16 runs of each
+app, and judged by how often each value came. The runs are divided at random among
+two apps 9999 times. If the values are as far apart as here in less than 1 % of the
+divisions, Gouri is different and the job "Repeat" fails. A difference that shows in
+every Gouri run is not repeated: it fails at once. On the recordings of those
+jobs this judged 1 of 264 comparisons of Tauri with itself as different.
+
+This is from how many runs on 16 runs show a difference:
+
+| Tauri runs with the value | Gouri runs with the value |
+| --- | --- |
+| 0 of 16 | 7 of 16 |
+| 1 of 16 | 9 of 16 |
+| 2 of 16 | 11 of 16 |
+| 4 of 16 | 13 of 16 |
+| 8 of 16 | 16 of 16 |
+
+A rarer one passes and only shows in the table "How often each value came". To find
+it, put the recordings of several jobs together, up to 32 runs of each app.
+
+Up to four runs of an app may lack usable evidence, for example because a dialog did
+not open in time. More of them in Gouri than in Tauri count as a difference too.
+
+### What a verdict covers
 
 What a "same" proves: on that runner image, for that gesture, none of the
 recorded values differed in any of the runs. It does not cover other OS
