@@ -354,12 +354,15 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		addBridge(rt.InitializationScript{Script: `window.__GOURI_INTERNALS__ = {invoke: window.__GOURI_INVOKE__ || window.__TAURI_INTERNALS__.invoke};` + "\n" + strings.TrimSuffix(bridge, internals)})
 	}
 	addUser := func(s rt.InitializationScript) {
-		if s.InvokeKeyScript || strings.TrimSpace(s.Script) == "" {
+		if s.InvokeKeyScript {
 			return
 		}
-		switch s.Script {
-		case bridge, internals, legacyGlobal, upstreamGlobal: // framework scripts are installed above
-		default:
+		// Framework scripts are installed above. An application may have put its own code behind one, and a second bridge
+		// would take the place of the first.
+		for _, framework := range []string{bridge, internals, legacyGlobal, upstreamGlobal} {
+			s.Script = strings.ReplaceAll(s.Script, framework, "")
+		}
+		if strings.TrimSpace(s.Script) != "" {
 			out = append(out, s)
 		}
 	}
