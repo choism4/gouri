@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/choism4/gouri/internal/httpsecret"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -465,11 +466,11 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 			continue
 		}
 		if strings.TrimSpace(manifest.Version) == "" {
-			lastErr = fmt.Errorf("manifest from %q missing version", endpoint)
+			lastErr = fmt.Errorf("manifest from %q missing version", httpsecret.Address(endpoint))
 			continue
 		}
 		if err := ValidateVersion(manifest.Version); err != nil {
-			lastErr = fmt.Errorf("manifest from %q: %v", endpoint, err)
+			lastErr = fmt.Errorf("manifest from %q: %v", httpsecret.Address(endpoint), err)
 			continue
 		}
 		var rawMap map[string]any
@@ -622,13 +623,13 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, entry.info.DownloadURL, nil)
 	if err != nil {
-		return "", fmt.Errorf("%s: build download request: %w", plugin.ErrCodeInternal, err)
+		return "", fmt.Errorf("%s: build download request: %w", plugin.ErrCodeInternal, httpsecret.Error(err))
 	}
 	p.applyHeaders(req, headers)
 
-	resp, err := p.httpClient.Do(req)
+	resp, err := httpsecret.Client(p.httpClient).Do(req)
 	if err != nil {
-		return "", fmt.Errorf("%s: download request failed: %w", plugin.ErrCodeInternal, err)
+		return "", fmt.Errorf("%s: download request failed: %w", plugin.ErrCodeInternal, httpsecret.Error(err))
 	}
 	defer resp.Body.Close()
 
@@ -886,14 +887,14 @@ var errNoUpdate = errors.New("update endpoint returned 204 No Content")
 func (p *Plugin) fetchManifest(ctx context.Context, endpoint string, extraHeaders map[string]string) ([]byte, Manifest, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, Manifest{}, err
+		return nil, Manifest{}, httpsecret.Error(err)
 	}
 	req.Header.Set("Accept", "application/json")
 	p.applyHeaders(req, extraHeaders)
 
-	resp, err := p.httpClient.Do(req)
+	resp, err := httpsecret.Client(p.httpClient).Do(req)
 	if err != nil {
-		return nil, Manifest{}, err
+		return nil, Manifest{}, httpsecret.Error(err)
 	}
 	defer resp.Body.Close()
 
@@ -901,7 +902,7 @@ func (p *Plugin) fetchManifest(ctx context.Context, endpoint string, extraHeader
 		return nil, Manifest{}, errNoUpdate
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, Manifest{}, fmt.Errorf("endpoint %q returned HTTP %d", endpoint, resp.StatusCode)
+		return nil, Manifest{}, fmt.Errorf("endpoint %q returned HTTP %d", httpsecret.Address(endpoint), resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
 	if err != nil {
@@ -909,7 +910,7 @@ func (p *Plugin) fetchManifest(ctx context.Context, endpoint string, extraHeader
 	}
 	var m Manifest
 	if err := json.Unmarshal(body, &m); err != nil {
-		return nil, Manifest{}, fmt.Errorf("parse manifest from %q: %w", endpoint, err)
+		return nil, Manifest{}, fmt.Errorf("parse manifest from %q: %w", httpsecret.Address(endpoint), err)
 	}
 	return body, m, nil
 }

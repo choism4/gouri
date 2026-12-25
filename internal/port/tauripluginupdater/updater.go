@@ -26,6 +26,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/choism4/gouri/internal/httpsecret"
 	porthttp "github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/minisignverify"
 	"github.com/choism4/gouri/internal/port/serdejson"
@@ -494,15 +495,6 @@ type tooManyRedirects struct{ url string }
 
 func (tooManyRedirects) Error() string { return "too many redirects" }
 
-// origin is what remove_sensitive_headers of reqwest compares: scheme, host, and port or its default.
-func origin(u *neturl.URL) string {
-	port := u.Port()
-	if port == "" {
-		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
-	}
-	return u.Scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port
-}
-
 // send does the request. The caller calls done when it is finished with the body.
 //
 // Without a proxy of its own a request uses that of the environment, which net/http does not do for the own
@@ -535,13 +527,8 @@ func (r request) send(ctx context.Context) (response *http.Response, done func()
 		if len(via) > 10 {
 			return tooManyRedirects{next.URL.String()}
 		}
-		// Go copies the headers of the first request to every hop, so all hops count, not only the last one.
-		// reqwest looks at the last hop only and sends them again on the next one; here they stay away.
-		if slices.ContainsFunc(append(via[1:len(via):len(via)], next), func(hop *http.Request) bool { return origin(hop.URL) != origin(via[0].URL) }) {
-			for _, name := range []string{"Authorization", "Cookie", "Cookie2", "Proxy-Authorization", "Www-Authenticate"} {
-				next.Header.Del(name)
-			}
-		}
+		// reqwest looks at the last hop only and sends the headers again on the next one; here they stay away.
+		httpsecret.Strip(next, via)
 		return nil
 	}}
 	if r.context.configureClient != nil {

@@ -13,7 +13,6 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	neturl "net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -574,26 +573,6 @@ func TestLoginInTheAddress(t *testing.T) {
 	s.Close()
 	if answer := newPage(t, config).invoke("check", `{}`); !strings.Contains(answer, "error sending request") || strings.Contains(answer, "hush") {
 		t.Errorf("the page reads %s", answer)
-	}
-}
-
-func TestOrigin(t *testing.T) {
-	for _, c := range []struct {
-		a, b string
-		same bool
-	}{
-		{"https://a.test/x", "https://A.test:443/y", true},
-		{"http://a.test", "http://a.test:80", true},
-		{"http://a.test", "https://a.test", false},
-		{"http://a.test:8443", "https://a.test:8443", false},
-		{"https://a.test", "https://a.test:8443", false},
-		{"https://a.test", "https://b.a.test", false},
-	} {
-		a, _ := neturl.Parse(c.a)
-		b, _ := neturl.Parse(c.b)
-		if (origin(a) == origin(b)) != c.same {
-			t.Errorf("%s and %s: same %v", c.a, c.b, !c.same)
-		}
 	}
 }
 

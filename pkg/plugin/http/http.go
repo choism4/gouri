@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/httpsecret"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -575,6 +576,7 @@ func (p *Plugin) client(cfg *ClientConfig, sc *scope) (*nethttp.Client, error) {
 			}
 			req.URL = u
 			req.Host = ""
+			httpsecret.Strip(req, via)
 			return nil
 		},
 	}, nil

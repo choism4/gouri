@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/httpsecret"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -289,7 +290,7 @@ func (p *Plugin) handleUpload(ctx context.Context, raw json.RawMessage) (any, er
 	if fi.Size() == 0 {
 		req.Body = nethttp.NoBody
 	}
-	resp, err := p.client.Do(req)
+	resp, err := httpsecret.Client(p.client).Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -347,7 +348,7 @@ func (p *Plugin) handleDownload(ctx context.Context, raw json.RawMessage) (any, 
 		return nil, err
 	}
 	setHeaders(req, a.Headers)
-	resp, err := p.client.Do(req)
+	resp, err := httpsecret.Client(p.client).Do(req)
 	if err != nil {
 		return nil, err
 	}

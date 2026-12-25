@@ -446,3 +446,36 @@ func TestFetchRIDsArePerWebview(t *testing.T) {
 		t.Fatalf("rid survived navigation: %+v", got)
 	}
 }
+
+// Another port of the same host is another origin, which net/http does not see as one.
+func TestFetchRedirectKeepsSecretsAtTheirOrigin(t *testing.T) {
+	var got []nethttp.Header
+	note := func(w nethttp.ResponseWriter, r *nethttp.Request) { got = append(got, r.Header.Clone()) }
+	other := httptest.NewServer(nethttp.HandlerFunc(note))
+	defer other.Close()
+	first := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		switch r.URL.Path {
+		case "/same":
+			nethttp.Redirect(w, r, "/end", nethttp.StatusFound)
+		case "/other":
+			nethttp.Redirect(w, r, other.URL, nethttp.StatusFound)
+		default:
+			note(w, r)
+		}
+	}))
+	defer first.Close()
+	r := router(t, httpplugin.New(), capability(`{"identifier": "http:default", "allow": [{"url": "http://127.0.0.1:*/*"}]}`))
+	for _, path := range []string{"/same", "/other"} {
+		if _, _, err := doFetch(t, r, clientConfig{Method: "GET", URL: first.URL + path, Headers: [][2]string{{"Authorization", "secret"}, {"X-Other", "1"}}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("%d requests", len(got))
+	}
+	for i, want := range []string{"secret", ""} {
+		if h := got[i]; h.Get("Authorization") != want || h.Get("X-Other") != "1" {
+			t.Errorf("redirect %d has %v", i, h)
+		}
+	}
+}
