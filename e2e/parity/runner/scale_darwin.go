@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -14,10 +15,11 @@ import (
 )
 
 // Hosted macOS runners have one display at 1x. CGVirtualDisplay, a private class of CoreGraphics that apps for
-// virtual displays use, adds one with a scale of 2 and the same size in points. While the real display mirrors it,
-// the windows of the app are where they were, on a display with another scale.
+// virtual displays use, adds one with a scale of 2 and the same size in points. It becomes the main display and the
+// real one stands beside it. Mirroring would leave the windows where they are, but macOS then takes a mode that suits
+// both displays, which has a scale of 1. So the app is asked to move its window there, see toMainDisplay.
 //
-// The display and the mirroring live no longer than this process, whatever happens to it.
+// The display lives no longer than this process, whatever happens to it.
 
 type cgSize struct{ W, H float64 }
 type cgRect struct{ X, Y, W, H float64 }
@@ -32,7 +34,7 @@ type displays struct {
 	releaseMode      func(mode uintptr)
 	begin            func(config *uintptr) int32
 	complete         func(config uintptr, option uint32) int32
-	mirror           func(config uintptr, id, master uint32) int32
+	origin           func(config uintptr, id uint32, x, y int32) int32
 	setMode          func(config uintptr, id uint32, mode, options uintptr) int32
 	count            func(array uintptr) int
 	item             func(array uintptr, i int) uintptr
@@ -48,7 +50,7 @@ func loadDisplays() (*displays, error) {
 			"CGMainDisplayID": &d.main, "CGDisplayBounds": &d.bounds, "CGDisplayCopyDisplayMode": &d.mode, "CGDisplayCopyAllDisplayModes": &d.modes,
 			"CGDisplayModeGetWidth": &d.width, "CGDisplayModeGetHeight": &d.height, "CGDisplayModeGetPixelWidth": &d.pixels,
 			"CGDisplayModeRelease": &d.releaseMode, "CGBeginDisplayConfiguration": &d.begin, "CGCompleteDisplayConfiguration": &d.complete,
-			"CGConfigureDisplayMirrorOfDisplay": &d.mirror, "CGConfigureDisplayWithDisplayMode": &d.setMode},
+			"CGConfigureDisplayOrigin": &d.origin, "CGConfigureDisplayWithDisplayMode": &d.setMode},
 		"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation": {
 			"CFArrayGetCount": &d.count, "CFArrayGetValueAtIndex": &d.item, "CFDictionaryCreate": &d.dictionary},
 		"/usr/lib/libSystem.B.dylib": {"dispatch_queue_create": &d.queue},
@@ -96,16 +98,16 @@ func (d *displays) scale() float64 {
 	return float64(d.pixels(m)) / float64(d.width(m))
 }
 
-// settles waits until the main display has the scale, and then for the apps to hear of it.
-func (d *displays) settles(want float64) error {
+// settles waits until the display is the main one with this scale, and then for the apps to hear of it.
+func (d *displays) settles(id uint32, want float64) error {
 	for range 50 {
-		if d.scale() == want {
+		if d.main() == id && d.scale() == want {
 			time.Sleep(1500 * time.Millisecond)
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return fmt.Errorf("the main display is at scale %v, want %v", d.scale(), want)
+	return fmt.Errorf("the main display is %d at scale %v, want %d at %v", d.main(), d.scale(), id, want)
 }
 
 // changeScale raises the scale of the main display from 1 to 2 and returns how to put it back; that function
@@ -127,23 +129,26 @@ func changeScale() (func() error, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Without the display its windows go to the one that is left, as when somebody unplugs a monitor.
 	restore := func() error {
-		err := d.configure("stop mirroring", func(c uintptr) int32 { return d.mirror(c, real, 0) })
 		object.Send(objc.RegisterName("release"))
-		return errors.Join(err, d.settles(was))
+		return d.settles(real, was)
 	}
-	if err := d.configure("mirror the virtual display", func(c uintptr) int32 { return d.mirror(c, real, virtual) }); err != nil {
-		return restore, err
-	}
-	// Mirroring picks a mode that suits both, which has a scale of 1.
 	mode, err := d.double(virtual, size)
 	if err != nil {
 		return restore, err
 	}
-	if err := d.configure("set the scale", func(c uintptr) int32 { return d.setMode(c, virtual, mode, 0) }); err != nil {
+	if err := d.configure("make the virtual display the main one", func(c uintptr) int32 {
+		return cmp.Or(d.setMode(c, virtual, mode, 0), d.origin(c, virtual, 0, 0), d.origin(c, real, int32(size.W), 0))
+	}); err != nil {
 		return restore, err
 	}
-	return restore, d.settles(2)
+	return restore, d.settles(virtual, 2)
+}
+
+// toMainDisplay has the app move its window to the main display, which changeScale has put in the place of the other.
+func (r *run) toMainDisplay() error {
+	return r.windowCall("main", "setPosition", map[string]any{"logicalPosition": []int{60, 30}})()
 }
 
 // add makes a virtual display with the size of b in points and twice the pixels.
