@@ -19,6 +19,7 @@ func (a *App) openURLs(urls []string) {
 	}
 }
 
+// reopen brings the first window to the user if none is visible and the application has no function for it.
 func (a *App) reopen(hasVisibleWindows bool) (handled bool) {
 	if fn := a.hooks.Get().OnReopen; fn != nil {
 		handled = true // also if it panics
@@ -26,8 +27,12 @@ func (a *App) reopen(hasVisibleWindows bool) (handled bool) {
 		return fn(hasVisibleWindows)
 	}
 	if windows := a.Windows(); !hasVisibleWindows && len(windows) > 0 {
-		if err := windows[0].Show(); err != nil {
-			a.Logger().Error("reopen_failed", "window", windows[0].ID(), "error", err)
+		// Show alone does not put a window in front, and Focus alone skips one that is hidden or minimized.
+		first := windows[0]
+		for _, do := range []func() error{first.Show, first.Unminimize, first.Focus} {
+			if err := do(); err != nil {
+				a.Logger().Error("reopen_failed", "window", first.ID(), "error", err)
+			}
 		}
 	}
 	return true
