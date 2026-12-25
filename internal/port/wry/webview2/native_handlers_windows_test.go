@@ -64,7 +64,7 @@ func (s *nativeScene) until(what string, done func() bool) {
 	s.t.Helper()
 	for end := time.Now().Add(30 * time.Second); !done(); s.pump(5 * time.Millisecond) {
 		if time.Now().After(end) {
-			s.t.Fatalf("waited too long for %s", what)
+			s.t.Fatalf("waited too long for %s, in front is %s", what, guitest.ForegroundWindow())
 		}
 	}
 }
@@ -445,7 +445,7 @@ func TestNativeNewWindow(t *testing.T) {
 				paths = append(paths, p)
 			}
 			slices.Sort(paths)
-			t.Fatalf("waited too long for message 1 (requests: %v, address: %q, popup: %v)", paths, address, popup.HWND() != 0)
+			t.Fatalf("waited too long for message 1 (requests: %v, address: %q, popup: %v), in front is %s", paths, address, popup.HWND() != 0, guitest.ForegroundWindow())
 		}
 	}
 	equal(t, "message", s.messages[1].Body, "from the popup: http://app.localhost/popup")

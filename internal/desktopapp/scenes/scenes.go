@@ -158,8 +158,11 @@ func Play(prepare func(*desktopapp.App) error, play func(*desktopapp.App) error,
 func Hidden() *bool { return new(bool) }
 
 // Until waits for cond.
-func Until(what string, cond func() bool) error {
-	for end := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+func Until(what string, cond func() bool) error { return Within(20*time.Second, what, cond) }
+
+// Within is Until with a limit of its own.
+func Within(limit time.Duration, what string, cond func() bool) error {
+	for end := time.Now().Add(limit); ; time.Sleep(10 * time.Millisecond) {
 		if cond() {
 			return nil
 		}

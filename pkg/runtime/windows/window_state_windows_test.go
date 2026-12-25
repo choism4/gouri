@@ -124,7 +124,7 @@ func front() error {
 		inFront := func(what string, w *winrt.Window) error {
 			var seen []string
 			begin := time.Now()
-			err := scenes.Until(what+" in front", func() bool {
+			err := scenes.Within(5*time.Second, what+" in front", func() bool {
 				fg, _, _ := syswin32.ProcGetForegroundWindow.Call()
 				if last := guitest.ForegroundWindow(); len(seen) == 0 || !strings.HasSuffix(seen[len(seen)-1], last) {
 					seen = append(seen, fmt.Sprintf("%v %s", time.Since(begin).Round(time.Millisecond), last))
