@@ -37,7 +37,12 @@ async function gouriRequest(path, body, id, stored, fallback) {
 Object.defineProperty(window, '__GOURI_INVOKE__', {
   value: async function (cmd, args, options) {
     if (typeof cmd !== 'string' || !cmd) throw new Error('ERR_INVALID_ARGS: command must be a non-empty string')
-    if (cmd.startsWith('plugin:')) return window.__TAURI_INTERNALS__.invoke(cmd, args, options)
+    if (cmd.startsWith('plugin:')) {
+      const headers = new Headers(options && options.headers)
+      headers.set('X-Gouri-Contract', '1')
+      return window.__TAURI_INTERNALS__.invoke(cmd, args, { ...options, headers: Object.fromEntries(headers) })
+        .catch(error => { throw error instanceof Error ? error : new Error(String(error)) })
+    }
     const id = 'req_' + (++gouriSequence)
     const binary = args instanceof ArrayBuffer || ArrayBuffer.isView(args)
     const body = binary ? undefined : JSON.stringify(args)

@@ -375,11 +375,11 @@ func TestAdapterBootstrap(t *testing.T) {
 	generated := []rt.InitializationScript{{Script: "marker"}, {Script: "transport", InvokeKeyScript: true}, {Script: "plugin"}}
 	user := []rt.InitializationScript{{Script: "second"}, {Script: "bogus", InvokeKeyScript: true}}
 	out := d.Scripts(v.window, v.label, generated, user)
-	if len(out) != 9 || !strings.Contains(out[4].Script, tauri.GlobalTauriScript()) || !strings.Contains(out[5].Script, "window.__TAURI_INTERNALS__.invoke") || !out[2].InvokeKeyScript || !out[6].ForMainFrameOnly || out[6].Script != "first" || strings.TrimSpace(out[7].Script) != "own()" || out[8].Script != "second" || out[8].ForMainFrameOnly {
+	if len(out) != 10 || !strings.Contains(out[4].Script, tauri.GlobalTauriScript()) || !strings.Contains(out[5].Script, ipc.GlobalTauriScript()) || !strings.Contains(out[6].Script, "window.__TAURI_INTERNALS__.invoke") || !out[2].InvokeKeyScript || !out[7].ForMainFrameOnly || out[7].Script != "first" || strings.TrimSpace(out[8].Script) != "own()" || out[9].Script != "second" || out[9].ForMainFrameOnly {
 		t.Fatal("bootstrap order")
 	}
 	for i, s := range out {
-		if i >= 6 {
+		if i >= 7 {
 			continue
 		}
 		if !s.ForMainFrameOnly || !strings.Contains(s.Script, "example.org") || s.InvokeKeyScript != (i == 2) {

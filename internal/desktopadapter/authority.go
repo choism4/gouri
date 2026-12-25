@@ -350,6 +350,14 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		// modifying any upstream function.
 		if d.global {
 			addBridge(rt.InitializationScript{Script: upstreamGlobal})
+			// In Tauri each plugin adds its part, as fs or dialog. Here one script of pkg/ipc has them all.
+			addBridge(rt.InitializationScript{Script: "(function () {\nconst tauri = window.__TAURI__;\n" + legacyGlobal + `
+const own = window.__TAURI__;
+window.__TAURI__ = tauri;
+for (const name of Object.getOwnPropertyNames(own)) {
+  if (!(name in tauri)) Object.defineProperty(tauri, name, Object.getOwnPropertyDescriptor(own, name));
+}
+})();`})
 		}
 		addBridge(rt.InitializationScript{Script: `window.__GOURI_INTERNALS__ = {invoke: window.__GOURI_INVOKE__ || window.__TAURI_INTERNALS__.invoke};` + "\n" + strings.TrimSuffix(bridge, internals)})
 	}

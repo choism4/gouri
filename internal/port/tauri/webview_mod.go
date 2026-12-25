@@ -621,11 +621,20 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 		cmd, _, _ = strings.Cut(cmd, "|")
 	}
 	call := ipc.Invoke{Context: req.Context, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
-	// A translated plugin registered in the manager always wins over a router command of the same name.
-	if isPlugin && w.manager().HasPlugin(plugin) && w.manager().ExtendAPI(plugin, call) {
-		return
+	// A translated plugin registered in the manager wins over a router command of the same name, unless the host has
+	// a contract of its own for the caller.
+	host := w.manager().context.DesktopIPC
+	var next func() bool
+	if isPlugin && w.manager().HasPlugin(plugin) {
+		next = func() bool { return w.manager().ExtendAPI(plugin, call) }
+		if host == nil || !host.First(req) {
+			if next() {
+				return
+			}
+			next = nil
+		}
 	}
-	if host := w.manager().context.DesktopIPC; host != nil && host.Invoke(w, req, resolver) {
+	if host != nil && host.Invoke(w, req, resolver, next) {
 		return
 	}
 	if isPlugin {

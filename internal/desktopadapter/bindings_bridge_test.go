@@ -51,6 +51,7 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 			Windows: []string{"main"},
 			AllowedCommands: []string{
 				"plugin:translated|ping",
+				"plugin:translated|other",
 				"plugin:custom|ping",
 				"plugin:custom|not_found",
 				"plugin:nobody|ping",
@@ -119,6 +120,7 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 		InvokeKey: key,
 		Policy:    c.DocumentPolicy,
 	}
+	headers := http.NewHeaderMap()
 	call := func(cmd string) (isErr bool, body string) {
 		t.Helper()
 		req := port.InvokeRequest{
@@ -126,7 +128,7 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 			Callback:  1,
 			Error:     2,
 			URL:       u,
-			Headers:   http.NewHeaderMap(),
+			Headers:   headers,
 			Body:      port.ProtocolBody{Data: []byte("{}")},
 			Sender:    rt.CommittedSender{Label: "view", URL: origin + "/page", MainFrame: true, IsCurrent: func() bool { return true }},
 			InvokeKey: key,
@@ -175,5 +177,21 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 	isErr, body = call("plugin:custom|not_found")
 	if !isErr || !strings.Contains(body, ipc.ErrCodeNotFound) || strings.Contains(body, "plugin custom not found") {
 		t.Fatalf("custom|not_found: isErr=%v body=%q", isErr, body)
+	}
+
+	// 6. window.__GOURI__ says that it wants the contract of pkg/plugin, so the router comes first. What the router
+	// does not know goes to the manager.
+	headers.Insert(http.MustParseHeaderName("X-Gouri-Contract"), http.MustHeaderValue("1"))
+	for cmd, want := range map[string]string{
+		"plugin:translated|ping":  `"from-router"`,
+		"plugin:translated|other": `"from-manager"`,
+		"plugin:custom|ping":      `"custom-ok"`,
+	} {
+		if isErr, body = call(cmd); isErr || body != want {
+			t.Errorf("%s over the bridge of Gouri: isErr=%v body=%q", cmd, isErr, body)
+		}
+	}
+	if isErr, body = call("plugin:nobody|ping"); !isErr || body != `"plugin nobody not found"` {
+		t.Errorf("nobody|ping over the bridge of Gouri: isErr=%v body=%q", isErr, body)
 	}
 }

@@ -225,7 +225,17 @@ func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.Re
 	}
 }
 
-func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.InvokeResolver) bool {
+// ownContract marks a plugin command that comes over window.__GOURI__ or the packages of Gouri. It has the arguments and
+// the answer that pkg/plugin documents, which for a few commands are not those of Tauri. @tauri-apps/api does not send it.
+const ownContract = "X-Gouri-Contract"
+
+// First gives such a command to the application's own plugins, before those of the port.
+func (b *Bindings) First(r port.InvokeRequest) bool {
+	headers, ok := publicHeaders(r.Headers)
+	return ok && headers[ownContract] != ""
+}
+
+func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.InvokeResolver, next func() bool) bool {
 	pluginName, isPlugin := "", false
 	if raw, ok := strings.CutPrefix(r.Command, "plugin:"); ok {
 		isPlugin = true
@@ -252,6 +262,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	d.envelope = envelope
 	wrapped := envelope && headers["X-Gouri-Args"] == "json"
 	delete(headers, "X-Gouri-Args")
+	delete(headers, ownContract)
 	d.ctx = ipc.WithHeaders(d.ctx, headers)
 	args := r.Body.Data
 	if wrapped {
@@ -273,6 +284,18 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		// If a plugin: command was unknown to the manager and the app's router also
 		// does not know it, return upstream's exact "plugin <name> not found" reply.
 		if isPlugin && !entry.OK && strings.HasPrefix(string(entry.Data), ipc.ErrCodeUnknownCommand+":") {
+			if next != nil && d.view.RunOnMainThread(func() {
+				defer func() {
+					if recover() != nil {
+						_ = resolver.Reject("Command handler panicked")
+					}
+				}()
+				if !d.mayRun() || !next() {
+					_ = resolver.Reject("plugin " + pluginName + " not found")
+				}
+			}) == nil {
+				return
+			}
 			_ = resolver.Reject("plugin " + pluginName + " not found")
 			return
 		}
