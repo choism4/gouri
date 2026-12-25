@@ -57,6 +57,11 @@ const (
 	slotShellItemArrayGetItemAt = 8
 )
 
+// comCall calls the method in the slot. The memory that the arguments point to stays alive and moves to the heap: the stack can move while
+// a message or a handler runs inside the call.
+//
+//go:uintptrescapes
+//go:noinline
 func comCall(obj uintptr, slot int, args ...uintptr) uintptr {
 	vtbl := *(*uintptr)(syswin32.PtrFromUintptr(obj))
 	fn := *(*uintptr)(syswin32.PtrFromUintptr(vtbl + uintptr(slot)*unsafe.Sizeof(uintptr(0))))

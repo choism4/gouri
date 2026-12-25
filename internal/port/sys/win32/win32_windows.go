@@ -769,18 +769,13 @@ func CreateHICONFromRGBA(rgba []byte, width, height int) (uintptr, error) {
 	dst := unsafe.Slice((*byte)(dibBits), len(colorBits))
 	copy(dst, colorBits)
 
-	var maskPtr uintptr
-	if len(andMask) > 0 {
-		maskPtr = uintptr(unsafe.Pointer(&andMask[0]))
-	}
 	hbmMask, _, maskErr := ProcCreateBitmap.Call(
 		uintptr(width),
 		uintptr(height),
 		1,
 		1,
-		maskPtr,
+		uintptr(unsafe.Pointer(unsafe.SliceData(andMask))),
 	)
-	runtime.KeepAlive(andMask)
 	if hbmMask == 0 {
 		return 0, fmt.Errorf("windows: CreateBitmap(%dx%d): %v", width, height, maskErr)
 	}

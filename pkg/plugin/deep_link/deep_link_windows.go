@@ -81,18 +81,16 @@ func regSetSZ(subKey, valueName, data string) error {
 	}
 	defer procRegCloseKey.Call(hKey)
 
-	var namePtr uintptr
+	var name *uint16
 	if valueName != "" {
-		p, err := syscall.UTF16PtrFromString(valueName)
-		if err != nil {
+		if name, err = syscall.UTF16PtrFromString(valueName); err != nil {
 			return err
 		}
-		namePtr = uintptr(unsafe.Pointer(p))
 	}
 	encoded := append(utf16.Encode([]rune(data)), 0)
 	r1, _, _ = procRegSetValueExW.Call(
 		hKey,
-		namePtr,
+		uintptr(unsafe.Pointer(name)),
 		0,
 		regSZ,
 		uintptr(unsafe.Pointer(&encoded[0])),
@@ -122,19 +120,17 @@ func regReadSZ(subKey, valueName string) (string, bool) {
 	}
 	defer procRegCloseKey.Call(hKey)
 
-	var namePtr uintptr
+	var name *uint16
 	if valueName != "" {
-		p, err := syscall.UTF16PtrFromString(valueName)
-		if err != nil {
+		if name, err = syscall.UTF16PtrFromString(valueName); err != nil {
 			return "", false
 		}
-		namePtr = uintptr(unsafe.Pointer(p))
 	}
 	var typ uint32
 	var cbData uint32
 	r1, _, _ = procRegQueryValueExW.Call(
 		hKey,
-		namePtr,
+		uintptr(unsafe.Pointer(name)),
 		0,
 		uintptr(unsafe.Pointer(&typ)),
 		0,
@@ -146,7 +142,7 @@ func regReadSZ(subKey, valueName string) (string, bool) {
 	buf := make([]uint16, (cbData+1)/2)
 	r1, _, _ = procRegQueryValueExW.Call(
 		hKey,
-		namePtr,
+		uintptr(unsafe.Pointer(name)),
 		0,
 		uintptr(unsafe.Pointer(&typ)),
 		uintptr(unsafe.Pointer(&buf[0])),

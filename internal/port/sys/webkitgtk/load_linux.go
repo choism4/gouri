@@ -254,7 +254,7 @@ type functions struct {
 	viewRun                                                 func(view ID, script string, cancellable, callback, key uintptr)
 	viewRunFinish                                           func(view, result ID, e **gError) ID
 	viewLoadURI                                             func(view ID, uri string)
-	viewLoadHTML                                            func(view ID, html string, base uintptr)
+	viewLoadHTML                                            func(view ID, html string, base *byte)
 	viewLoadRequest                                         func(view, request ID)
 	viewReload, viewBack, viewForward                       func(ID)
 	viewCanBack, viewCanForward                             func(ID) int32
