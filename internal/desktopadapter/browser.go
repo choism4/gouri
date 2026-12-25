@@ -294,7 +294,7 @@ func (v *browser) requested(e tauriruntime.DownloadEventRequested) bool {
 	}
 	cancelled := false
 	if f := v.app.opts.Hooks.get().OnDownload; f != nil {
-		var answer core.DownloadDecision
+		answer := core.DownloadDecision{Cancel: true} // if it panics
 		v.app.tell("on_download_panic", func() {
 			answer = f(core.DownloadEvent{Kind: core.DownloadRequested, WindowLabel: label, URL: d.url, SuggestedFilename: d.suggested, DestinationPath: d.path})
 		})
