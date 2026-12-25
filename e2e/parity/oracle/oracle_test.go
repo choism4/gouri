@@ -213,6 +213,14 @@ func TestKnownDifferencesAreTyped(t *testing.T) {
 	}
 }
 
+func TestFlattenIgnoresTheLastDigits(t *testing.T) {
+	out := facts{}
+	Flatten("", facts{"tauri": 450.2000122070313, "gouri": 450.20001220703125, "less": 450.2000122, "one": 1.0}, out)
+	if out["tauri"] != out["gouri"] || out["less"] == out["gouri"] || out["one"] != 1.0 {
+		t.Fatal(out)
+	}
+}
+
 func TestFlattenKeepsTypes(t *testing.T) {
 	out := facts{}
 	Flatten("a", facts{"b": []any{1.0, facts{"c": "x"}}, "d": facts{}, "e": []any{}, "f.g": nil}, out)

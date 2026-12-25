@@ -123,6 +123,10 @@ func Flatten(prefix string, v any, out map[string]any) {
 		for i, e := range t {
 			Flatten(prefix+"["+strconv.Itoa(i)+"]", e, out)
 		}
+	case float64:
+		// The notes of a page go through serde_json in the Tauri app, which without its feature float_roundtrip reads
+		// a number of 16 or 17 digits as the double next to it. 15 digits are the same on both sides.
+		out[prefix], _ = strconv.ParseFloat(strconv.FormatFloat(t, 'g', 15, 64), 64)
 	default:
 		out[prefix] = v
 	}
