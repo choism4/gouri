@@ -153,7 +153,7 @@ func componentsOf(path string) string {
 // fileDialog is what open and save make of the options they share, with From<FileDialogBuilder> for
 // AsyncFileDialog.
 func fileDialog(parent *rfd.RawWindowHandle, title, defaultPath *string, can *bool, filters []DialogFilter) rfd.AsyncFileDialog {
-	d := rfd.NewAsyncFileDialog().SetCanCreateDirectories(can == nil || *can)
+	d := rfd.NewAsyncFileDialog(false).SetCanCreateDirectories(can == nil || *can)
 	if parent != nil {
 		d = d.SetParent(*parent)
 	}

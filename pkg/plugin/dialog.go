@@ -121,9 +121,23 @@ func (p *DialogPlugin) registerOn(b CommandBinder) error {
 	return nil
 }
 
+// Tauri passes {options: ...}, while Gouri passes the options directly.
+func decodeDialogOptions(payload json.RawMessage, dst any) error {
+	var args struct {
+		Options json.RawMessage `json:"options"`
+	}
+	if err := unmarshalOptionalJSON(payload, &args); err != nil {
+		return err
+	}
+	if args.Options != nil {
+		payload = args.Options
+	}
+	return unmarshalOptionalJSON(payload, dst)
+}
+
 func (p *DialogPlugin) handleOpen(ctx context.Context, payload json.RawMessage) (any, error) {
 	var opts OpenDialogOptions
-	if err := unmarshalOptionalJSON(payload, &opts); err != nil {
+	if err := decodeDialogOptions(payload, &opts); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "dialog open options: %v", err)
 	}
 
@@ -142,7 +156,7 @@ func (p *DialogPlugin) handleOpen(ctx context.Context, payload json.RawMessage) 
 
 func (p *DialogPlugin) handleSave(ctx context.Context, payload json.RawMessage) (any, error) {
 	var opts SaveDialogOptions
-	if err := unmarshalOptionalJSON(payload, &opts); err != nil {
+	if err := decodeDialogOptions(payload, &opts); err != nil {
 		return nil, codedErrf(ErrCodeInvalidArgs, "dialog save options: %v", err)
 	}
 

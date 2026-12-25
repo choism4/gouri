@@ -151,7 +151,7 @@ func TestOpenAndSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	quote := func(v any) string { b, _ := json.Marshal(v); return string(b) }
-	base := rfd.NewAsyncFileDialog().SetCanCreateDirectories(true)
+	base := rfd.NewAsyncFileDialog(false).SetCanCreateDirectories(true)
 	for _, tc := range []struct {
 		cmd, options string
 		picked       []string

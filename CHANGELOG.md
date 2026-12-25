@@ -14,6 +14,7 @@ The window code is new. macOS, Windows and Linux now run on a Go translation of 
 There is no switch back to the old window code. If something does not work, stay at v0.5.0 and open an issue.
 
 ### Security
+- With Tauri capabilities, `shell:default` now restricts `open` to HTTP(S), `tel:` and `mailto:` links and known programs given by `with` or `openWith`, unless the app also enables `file:` URLs.
 - **Headers and passwords stay at their server after a redirect (`pkg/plugin/http`, `pkg/plugin/upload`, `pkg/plugin/updater`).** When a server answered with a redirect to another one, `Authorization`, `Cookie`, `Cookie2`, `Proxy-Authorization` and `WWW-Authenticate` of the caller went there too. They are now sent only to the server they were meant for. Other headers still follow, as in Tauri, also one that carries a secret under a name of its own, such as `X-Api-Key`. Error texts no longer contain the user name and password of an address. *What to do:* update. If you use one of these plugins with such headers against servers that redirect elsewhere, consider the credentials known to the other server.
 
 ### Added
@@ -47,6 +48,12 @@ There is no switch back to the old window code. If something does not work, stay
 - `SetMinSize` enlarges a window that is smaller.
 
 ### Fixed
+- On Linux, Gouri’s All Files filter once again includes extensionless files for both `*` and `*.*`.
+- On Linux, the file picker skips names with invalid UTF-8 so JavaScript never receives a different path in their place.
+- `relaunch()` from `@tauri-apps/plugin-process` now reaches the process plugin through `plugin:process|restart`.
+- The open and save dialogs now read the options sent by `@tauri-apps/plugin-dialog`.
+- Saving a maximized or minimized window preserves its previously saved size and position.
+- Closing or replacing a store waits for an autosave already in progress so that it cannot overwrite the next store.
 - Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
 
 ## [v0.5.0] - 2026-12-24
