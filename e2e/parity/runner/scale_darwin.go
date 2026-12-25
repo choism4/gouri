@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ebitengine/purego"
@@ -129,11 +130,18 @@ func changeScale() (func() error, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Without the display its windows go to the one that is left, as when somebody unplugs a monitor.
-	restore := func() error {
-		object.Send(objc.RegisterName("release"))
+	// Without the display its windows go to the one that is left, as when somebody unplugs a monitor. A process without
+	// a run loop never hears that a display is gone, so the real one becomes the main one again first, where this can see
+	// it. It may be called again if that fails, but the display is released once.
+	restore := sync.OnceValue(func() error {
+		defer object.Send(objc.RegisterName("release"))
+		if err := d.configure("make the real display the main one", func(c uintptr) int32 {
+			return cmp.Or(d.origin(c, real, 0, 0), d.origin(c, virtual, int32(size.W), 0))
+		}); err != nil {
+			return err
+		}
 		return d.settles(real, was)
-	}
+	})
 	mode, err := d.double(virtual, size)
 	if err != nil {
 		return restore, err
