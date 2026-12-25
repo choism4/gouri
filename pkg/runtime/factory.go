@@ -355,9 +355,9 @@ func WithOnWebContentProcessTerminate(fn func(label string)) AppOption {
 	}
 }
 
-// WithDirectComposition enables DirectComposition visual hosting on Windows so
-// callers can layer native swapchain visuals behind or above the WebView2 visual
-// tree. On macOS and Linux this option is a no-op.
+// WithDirectComposition is refused by NewApp on Windows with ErrPortUnavailable:
+// WebView2 is hosted in a window, as in Tauri. On macOS and Linux this option is
+// a no-op.
 func WithDirectComposition(enabled bool) AppOption {
 	return func(o *AppOptions) {
 		o.DirectComposition = enabled

@@ -15,7 +15,7 @@ import (
 type LateConfigureError struct{ Fields []string }
 
 func (e LateConfigureError) Error() string {
-	return fmt.Sprintf("runtime: Configure cannot change %s any more; call it before the first CreateWindow and before Run", strings.Join(e.Fields, ", "))
+	return fmt.Sprintf("runtime: Configure cannot change %s any more; call it right after NewApp", strings.Join(e.Fields, ", "))
 }
 
 // lateUse says what becomes of a setting that changes when the application is built already.

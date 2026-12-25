@@ -337,10 +337,6 @@ func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 		return nil, errors.New("runtime: the window factory returned no window")
 	}
 	made = window
-	if config.Config.WindowEffects != nil {
-		// The port has the effects, but nothing below them that calls AppKit yet.
-		a.opts.Logger.Warn("vibrancy_not_available", "label", label)
-	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if w.closed {

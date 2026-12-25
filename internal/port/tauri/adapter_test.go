@@ -345,7 +345,7 @@ func TestAdapterConfigureLate(t *testing.T) {
 		if err := d.Configure(core.Config{Version: core.DefaultVersion}); err != nil {
 			t.Error(err)
 		}
-		if err := d.Configure(demo); err == nil || err.Error() != "runtime: Configure cannot change identifier any more; call it before the first CreateWindow and before Run" {
+		if err := d.Configure(demo); err == nil || err.Error() != "runtime: Configure cannot change identifier any more; call it right after NewApp" {
 			t.Error(err)
 		}
 		d.Quit()

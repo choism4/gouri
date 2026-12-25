@@ -412,7 +412,7 @@ surface. Record an explicit decision and a regression test before changing any o
 | Answer of `OnReopen` | The callback runs, its answer has no effect. The event of Tauri comes when AppKit already has its answer. Without a callback the first window comes back, as today. `TestAdapterOpenAndReopen`. |
 | Opened addresses | `OnOpenURLs` works on macOS, where Tauri has the event. On Windows and Linux nothing in the system calls it, as in v0.5.0; the application calls `DispatchOpenURLs` with what a second instance hands over. The pages get the same addresses as `gouri://open-urls`. `TestAdapterOpenAndReopen`. |
 | Refusing to close | The application is asked before the page, once for each request, and the page hears `{"blocked": true}` if it refused. This is today's order; Tauri asks the page first. A page with a close listener keeps the window open and destroys it itself. `NativeWindow.Close` asks nobody. `TestAdapterCloseVeto`. |
-| A callback that panics | The panic goes to the log under the name it has today, and the answer is to allow. In Tauri the panic ends the process. `TestAdapterCallbacksDoAnything`. |
+| A callback that panics | The panic goes to the log under the name it has today, and the answer is to allow, so that a broken callback cannot make a window that nobody closes. Only `OnDownload` then refuses, as v0.5.0 did on Windows and Linux. In Tauri the panic ends the process. `TestAdapterCallbacksDoAnything`, `TestADownloadHookThatPanicsRefuses`. |
 | Details of a navigation | wry says only the address. Subframe, new window and the kind of navigation, a failed load, the reason of a failed download and the end of a web process on Windows and Linux come through `wry.Extension`, which the three engines fill. |
 | `OnWindowLiveResize` | macOS and Windows, as in v0.5.0, through `Native.LiveResize` of the adapter. Windows cannot tell a move from a resize before its end, so it tells about both. Linux has nothing that tells it. |
 | Addresses that the port cannot read | Tauri lets such a navigation through without a question. The callback gets the text of the address and may refuse. `TestAdapterNavigation`. |
@@ -457,7 +457,7 @@ that is neither connected nor listed there with its step or its reason.
 | DirectComposition | | missing | |
 | WithObjCSchemeHandler, WithHighRefreshRate | missing | | |
 | WebKitABI | | | missing |
-| Vibrancy | translated, the half below it that calls AppKit is missing, the log says so | not available, as today | not available, as today |
+| Vibrancy | connected | not available, as today | not available, as today |
 | Taskbar progress, badge, overlay icon | translated, no public name | translated, no public name | translated, no public name |
 | Liquid glass, proxy of a webview, handed-over configuration | translated in [PR 260](https://github.com/choism4/gouri/pull/260), no public name | proxy translated, no public name | proxy translated, no public name |
 | SetMenu, dialogs, IPC policy, bindings, schemes, `LoadHTML` | steps 6, 7, 8, 11 and 12 | same | same |
@@ -493,9 +493,9 @@ changes.
 
 **What `gouri migrate` writes**
 
-- Sets `"app": { "useTauriOrigin": true }` so migrated Tauri applications keep their
-  existing origin and stored page data (WebKit/WebView2 `localStorage`, IndexedDB, cookies
-  on `tauri.localhost`, CSP, CORS, and relative links).
+- Leaves `app.useTauriOrigin` out, so a migrated application has the origin of Gouri. One that
+  wants to keep the origin of Tauri, and with it the stored page data (WebKit/WebView2
+  `localStorage`, IndexedDB, cookies on `tauri.localhost`), sets it to `true` by hand.
 - Preserves each window's `useHttpsScheme` boolean rather than dropping it.
 - Keeps Tauri origins (`tauri:`, `http://tauri.localhost`, `https://tauri.localhost`) in
   `app.security.csp` (`pkg/migrate/config.go:1063`) and skips `ensureGouriSchemeInCSP`

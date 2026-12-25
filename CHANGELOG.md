@@ -14,7 +14,7 @@ The window code is new. macOS, Windows and Linux now run on a Go translation of 
 There is no switch back to the old window code. If something does not work, stay at v0.5.0 and open an issue.
 
 ### Security
-- **Headers and passwords stay at their server after a redirect (`pkg/plugin/http`, `pkg/plugin/upload`, `pkg/plugin/updater`).** When a server answered with a redirect to another one, `Authorization`, `Cookie`, `Proxy-Authorization` and similar headers of the caller went there too. They are now sent only to the server they were meant for. Error texts no longer contain the user name and password of an address. *What to do:* update. If you use one of these plugins with such headers against servers that redirect elsewhere, consider the credentials known to the other server.
+- **Headers and passwords stay at their server after a redirect (`pkg/plugin/http`, `pkg/plugin/upload`, `pkg/plugin/updater`).** When a server answered with a redirect to another one, `Authorization`, `Cookie`, `Cookie2`, `Proxy-Authorization` and `WWW-Authenticate` of the caller went there too. They are now sent only to the server they were meant for. Other headers still follow, as in Tauri, also one that carries a secret under a name of its own, such as `X-Api-Key`. Error texts no longer contain the user name and password of an address. *What to do:* update. If you use one of these plugins with such headers against servers that redirect elsewhere, consider the credentials known to the other server.
 
 ### Added
 - `useTauriOrigin` and the transport of `@tauri-apps/api` work on all three systems.
@@ -30,8 +30,13 @@ There is no switch back to the old window code. If something does not work, stay
   - Removed from `pkg/runtime/windows`: `AddMenuCommandHandler`, `AddWindowCreatedHandler`, `AddWindowDestroyedHandler`, `SetWindowMenuBar`, `AttachedMenuBar`, `SetWindowAccelerators`, `WindowAcceleratorCount`, `NormalizeMenuRole`, `CoreMenuLabel` and `EditRoleShortcut` with their types: use `core.App.SetMenu` or `pkg/plugin/menu`. `RunOnWindowThread`: use `DispatchMainSync`. `WindowHWNDs` and `ErrNotGouriWindow`: use `Windows` and `WindowHWND`. `ComputeChromeStyle` and the other functions about window styles, and `WM_COMMAND`: no replacement.
 - **macOS.** `pkg/runtime/darwin/objc` is gone; use `github.com/ebitengine/purego/objc`. A link with `download` goes to `OnDownload` without asking `OnNavigation`. The answer of `OnReopen` has no effect. `gouri://open-urls` reaches the page a moment after the system has called the application.
 - **Linux.** WebKitGTK 4.1 is needed; 4.0 is no longer used.
-- When a page asks for an exit code other than zero (`plugin:process|exit`), `Run` ends the process with it after the cleanup. Deferred functions of `main` do not run then.
-- macOS: the size of a window with a title bar counts the bar, as in Tauri. With a height of 640 the page has 612.
+- When a page asks for an exit code other than zero (`plugin:process|exit`), `Run` ends the process with it after the cleanup. Deferred functions of `main` do not run then. With the code zero `Run` returns, where v0.5.0 ended the process at once: what follows `Run` in `main` now runs.
+- **Labels of windows.** A label has letters, digits and `-`, `/`, `:` and `_`, as in Tauri. `CreateWindow` and `Configure` refuse any other, for example `settings.main` or `my window`.
+- **`Configure` comes first.** Questions about monitors, the pointer, menus and trays make the native application. `Configure` can no longer change the identifier, the version, the security settings or the plugins after one of them, and says so.
+- Windows and Linux: a window is in the middle of the screen only with `Center`. v0.5.0 put every window there.
+- `SchemeTask.Raw` returns 0 on macOS and Linux. The runtime keeps the task of the system to itself.
+- If `OnDownload` panics, the download is refused on macOS too, as on Windows and Linux.
+- macOS: the size of a window with a title bar counts the bar, as in Tauri. With a height of 640 the page has 612. A window whose size `window_state` saved with v0.5.0 therefore comes back shorter by the title bar, once.
 - `core.DefaultMenu` is the default menu of Tauri on macOS, with File, View and Help. An application without a menu of its own gets it, on macOS and nowhere else.
 - The label of a window is free again when the event loop has handled its end. `CreateWindow` waits for that, except on the main thread, where it returns an error.
 - A refused download is also reported as finished, without success, on Windows and Linux.
