@@ -479,3 +479,14 @@ func TestFetchRedirectKeepsSecretsAtTheirOrigin(t *testing.T) {
 		}
 	}
 }
+
+// The page and the log of the application get these texts. A password in an address stays out of them.
+func TestErrorsHideThePasswordOfAnAddress(t *testing.T) {
+	r := router(t, httpplugin.New(), capability(`{"identifier": "http:default", "allow": [{"url": "http://127.0.0.1:*/*"}]}`))
+	for _, address := range []string{"http://user:hunter2@127.0.0.1:1/x", "http://user:hunter2@example.com/x", "http://user:hunter2/@127.0.0.1:1/x", "//user:hunter2@127.0.0.1/x"} {
+		_, _, err := doFetch(t, r, clientConfig{Method: "GET", URL: address}, nil)
+		if err == nil || strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "user") {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+}

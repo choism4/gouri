@@ -342,3 +342,20 @@ func TestRedirectKeepsSecretsAtTheirOrigin(t *testing.T) {
 		}
 	}
 }
+
+// The page and the log of the application get these texts. A password in an address stays out of them.
+func TestErrorsHideThePasswordOfAnAddress(t *testing.T) {
+	r := newRouter(t, New(), "")
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{CmdDownload, CmdUpload} {
+		for _, address := range []string{"http://user:hunter2@127.0.0.1:1/x", "http://user:hunter2/@127.0.0.1:1/x"} {
+			answer := call(r, command, args(address, file, nil))
+			if answer.OK || strings.Contains(answer.Error, "hunter2") || strings.Contains(answer.Error, "user") {
+				t.Errorf("%s of %s: %s", command, address, answer.Error)
+			}
+		}
+	}
+}

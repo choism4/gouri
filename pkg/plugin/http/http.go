@@ -392,7 +392,7 @@ func (p *Plugin) scopeFor(ctx context.Context) (*scope, error) {
 type urlNotAllowedError struct{ u *url.URL }
 
 func (e *urlNotAllowedError) Error() string {
-	return fmt.Sprintf(errURLNotAllowedPattern, e.u.String())
+	return fmt.Sprintf(errURLNotAllowedPattern, httpsecret.Address(e.u.String()))
 }
 
 func (p *Plugin) handleFetch(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -410,7 +410,7 @@ func (p *Plugin) handleFetch(ctx context.Context, raw json.RawMessage) (any, err
 	}
 	parsed, err := url.Parse(cfg.URL)
 	if err != nil || !parsed.IsAbs() {
-		return nil, fmt.Errorf("relative URL without a base: %q", cfg.URL)
+		return nil, fmt.Errorf("relative URL without a base: %q", httpsecret.Address(cfg.URL))
 	}
 	headers := nethttp.Header{}
 	for _, kv := range cfg.Headers {
@@ -606,7 +606,7 @@ func (p *Plugin) handleFetchSend(ctx context.Context, raw json.RawMessage) (any,
 	}
 	if err != nil {
 		p.remove(ctx, rid, r)
-		return nil, err
+		return nil, httpsecret.Error(err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 599 {
 		_ = resp.Body.Close()

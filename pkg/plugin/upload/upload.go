@@ -283,7 +283,7 @@ func (p *Plugin) handleUpload(ctx context.Context, raw json.RawMessage) (any, er
 	stats := newProgress(a.OnProgress, p.now, size)
 	req, err := nethttp.NewRequestWithContext(ctx, method, *a.URL, io.NopCloser(&progressReader{r: f, s: stats}))
 	if err != nil {
-		return nil, err
+		return nil, httpsecret.Error(err)
 	}
 	setHeaders(req, a.Headers)
 	req.ContentLength = fi.Size()
@@ -292,7 +292,7 @@ func (p *Plugin) handleUpload(ctx context.Context, raw json.RawMessage) (any, er
 	}
 	resp, err := httpsecret.Client(p.client).Do(req)
 	if err != nil {
-		return nil, err
+		return nil, httpsecret.Error(err)
 	}
 	defer resp.Body.Close()
 	if !success(resp.StatusCode) {
@@ -345,12 +345,12 @@ func (p *Plugin) handleDownload(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	req, err := nethttp.NewRequestWithContext(ctx, method, *a.URL, body)
 	if err != nil {
-		return nil, err
+		return nil, httpsecret.Error(err)
 	}
 	setHeaders(req, a.Headers)
 	resp, err := httpsecret.Client(p.client).Do(req)
 	if err != nil {
-		return nil, err
+		return nil, httpsecret.Error(err)
 	}
 	defer resp.Body.Close()
 	if !success(resp.StatusCode) {
