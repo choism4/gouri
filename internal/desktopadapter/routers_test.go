@@ -372,6 +372,37 @@ func TestNobodyHasTheCommand(t *testing.T) {
 	})
 }
 
+// TestAPageCannotEndTheApplication with a name that has no command, nor with whatever makes the runtime panic.
+func TestAPageCannotEndTheApplication(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		for _, cmd := range []string{"plugin:window", "plugin:window|", "plugin:window|a|b", "plugin:", "plugin:|x", "plugin", "|", "a|b"} {
+			answer := nativePage{policy: ipc.AllowAll(), own: own, body: "{}", options: d.BindingOptions{Direct: ipc.NewRouter().Handle}, port: func(port.Invoke) bool { return false }}.call(t, cmd)
+			if want := `"\"Command  not found\""`; !own && cmd == "plugin:window" && answer != want {
+				t.Errorf("%q: %s, not %s", cmd, answer, want)
+			}
+			if answer == "" {
+				t.Errorf("%q, own bridge %v: no answer", cmd, own)
+			}
+		}
+	}
+	if answer := d.AnsweredForTest(func() ipc.ResponseEntry { panic("on purpose") }); answer.OK || strings.Contains(string(answer.Data), "purpose") || !strings.Contains(string(answer.Data), ipc.ErrCodeHandlerPanic) {
+		t.Error(answer.OK, string(answer.Data))
+	}
+}
+
+// TestSomeCommandsNeedTheLoop, also if WithMainThreadCommands names them.
+func TestSomeCommandsNeedTheLoop(t *testing.T) {
+	all := d.NewBindings(d.BindingOptions{Async: func(string) bool { return false }})
+	for cmd, beside := range map[string]bool{
+		"plugin:app|fetch_data_store_identifiers": true, "plugin:app|remove_data_store": true, "plugin:window|create": true,
+		"plugin:webview|create_webview": true, "plugin:webview|create_webview_window": true, destroy: false, "mine": false,
+	} {
+		if got := all.BesideForTest(cmd); got != beside {
+			t.Errorf("%s: %v", cmd, got)
+		}
+	}
+}
+
 // TestAHandlerNeedNotWait longer than it wants for a command that does not answer.
 func TestAHandlerNeedNotWait(t *testing.T) {
 	router := ipc.NewRouter()

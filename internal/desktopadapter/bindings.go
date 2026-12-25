@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -209,8 +211,25 @@ func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.Re
 	b.start(d, b.beside(req.Cmd), func() ipc.ResponseEntry { return b.execute(d.ctx, req, d.envelope) }, done, cancelled)
 }
 
+// needLoop has the commands of the port that wait for something which the event loop brings. Tauri has them async.
+var needLoop = []string{
+	"plugin:app|fetch_data_store_identifiers", "plugin:app|remove_data_store",
+	"plugin:webview|create_webview", "plugin:webview|create_webview_window", "plugin:window|create",
+}
+
 func (b *Bindings) beside(command string) bool {
-	return b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(command))
+	return slices.Contains(needLoop, command) || b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(command))
+}
+
+// answered keeps a panic from ending the application: a page could have caused it.
+func answered(run func() ipc.ResponseEntry) (out ipc.ResponseEntry) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			slog.Error("desktopadapter: a command panicked", "panic", rec, "stack", string(debug.Stack()))
+			out = entryError(ipc.ErrCodeHandlerPanic + ": the command panicked")
+		}
+	}()
+	return run()
 }
 
 // start calls run on a goroutine of its own or on the main thread.
@@ -220,7 +239,7 @@ func (b *Bindings) start(d document, beside bool, run func() ipc.ResponseEntry, 
 			cancelled()
 			return
 		}
-		out := run()
+		out := answered(run)
 		if d.live() {
 			done(out)
 		} else {
@@ -391,7 +410,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			data, known, err := command.Finish(asked.ctx, string(e.Data))
 			switch {
 			case !known && !own && missing.Load() && unknown(e):
-				name := strings.Split(r.Command, "|")[1]
+				_, name, _ := strings.Cut(r.Command, "|")
 				return b.encode(core.NewInvokeErrorResponse(id, errors.New("Command "+name+" not found")), envelope) // as Tauri
 			case !known:
 				return entry
@@ -478,7 +497,7 @@ func (b *Bindings) native(ctx context.Context, d document, w *tauri.Webview, com
 		return nil, true, errGone
 	}
 	if main {
-		// No command of the port does that, but the wait would be for ever.
+		// It waits for the event loop, which would be for ever here.
 		say(answer{known: true, err: fmt.Errorf("%s: %s has begun, but its result cannot be waited for on the main thread", ipc.ErrCodeInternal, command)})
 	}
 	select {

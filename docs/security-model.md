@@ -123,8 +123,8 @@ app, err := gourirt.NewApp(gourirt.WithIPCPolicy(policy) /* ... */)
   arguments that the router got, and the function sees the result. If no router
   has a handler for the command, each says `ERR_UNKNOWN_COMMAND`, and the
   runtime carries the command out when the function returns that answer
-  unchanged. It does not if one of the routers has refused the command, or if two
-  were asked with different arguments. To forbid a command, answer with an error
+  unchanged. It does not if one of the routers has refused or answered the command,
+  or if two were asked with different arguments. To forbid a command, answer with an error
   of your own.
   Such a function does not see the commands for dragging the window, nor
   `plugin:event|listen` and `plugin:event|unlisten` of `@tauri-apps/api`.

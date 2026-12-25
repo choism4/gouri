@@ -235,7 +235,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				return true
 
 			case "fetch_data_store_identifiers":
-				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+				invoke.Resolver.RespondBeside(func() (ipc.IpcResponse, *ipc.InvokeError) {
 					app, err := appHandleOrErr(invoke)
 					if err != nil {
 						return nil, invokeErrPtr(err)
@@ -272,7 +272,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				return true
 
 			case "remove_data_store":
-				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+				invoke.Resolver.RespondBeside(func() (ipc.IpcResponse, *ipc.InvokeError) {
 					uuid, ie := decodeArgAsync[wireUUID16](invoke, plugin, "uuid")
 					if ie != nil {
 						return nil, ie
