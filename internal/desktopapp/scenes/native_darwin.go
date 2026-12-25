@@ -26,6 +26,19 @@ func clickFirst(*desktopapp.Window) error {
 	return nil
 }
 
+// ownApplication says whether AppKit has the application object of the loop, which gets every event before its window.
+func ownApplication(app *desktopapp.App) error {
+	var class string
+	app.DispatchMainSync(func() {
+		shared := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+		class = pureobjc.Send[string](shared.Send(objc.Sel("className")), objc.Sel("UTF8String"))
+	})
+	if class != "TaoApp" {
+		return errors.New("the application object is a " + class)
+	}
+	return nil
+}
+
 // cancelDialog ends the modal dialog that is open, if there is one. abortModal raises an exception for runModal, which
 // must not cross a function of Go, so the run loop calls it.
 func cancelDialog() {

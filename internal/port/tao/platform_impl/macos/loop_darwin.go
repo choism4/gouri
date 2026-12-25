@@ -82,6 +82,16 @@ var loadLoop = sync.OnceValues(func() (*runLoopAPI, error) {
 	return a, nil
 })
 
+// MakeApplication makes the application object of this process, which AppKit does once, of the class that is asked
+// first. The loop needs its own class: so this comes before anything else that uses AppKit ahead of the loop.
+func MakeApplication() error {
+	a, err := loadLoop()
+	if err == nil {
+		send(ID(a.appClass), "sharedApplication")
+	}
+	return err
+}
+
 func (n *cocoaLoop) install(_ *loopState) error {
 	a, err := loadLoop()
 	if err != nil {

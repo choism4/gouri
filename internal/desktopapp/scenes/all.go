@@ -34,6 +34,7 @@ const (
 	Scripts     = "scripts"      // initialization scripts without IPC
 	Closing     = "closing"      // the questions before a window closes
 	Dialogs     = "dialogs"      // a dialog that a hook on the main thread waits for
+	EarlyDialog = "early dialog" // dialogs before Run
 	Hooks       = "hooks"        // a hook closes the window inside an operation
 	Gone        = "gone"         // calls on a window that is closed
 	Requests    = "requests"     // bodies, late answers and failures of a custom scheme
@@ -49,10 +50,10 @@ const (
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
 // for LiveResize.
-var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry, Commands, TwoHTML}
+var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry, Commands, TwoHTML}
 
 var all = map[string]func() error{
-	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Dialogs: dialogs, Hooks: hooks,
+	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Dialogs: dialogs, EarlyDialog: earlyDialog, Hooks: hooks,
 	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Menu: menu, Before: before, Geometry: geometry,
 	TwoHTML: twoHTML, Commands: commands, LiveResize: liveResize,
 }
@@ -466,7 +467,7 @@ func dialogs() error {
 			return err
 		}
 		answered := ""
-		if err := Until("the answer of the dialog", func() bool {
+		answer := func() bool {
 			select {
 			case answered = <-answers:
 				return true
@@ -475,7 +476,8 @@ func dialogs() error {
 				cancelDialog()
 				return false
 			}
-		}); err != nil {
+		}
+		if err := Until("the answer of the dialog", answer); err != nil {
 			return err
 		}
 		if answered != "false <nil>" {
@@ -486,6 +488,18 @@ func dialogs() error {
 		if !app.WindowExists(label) {
 			return errors.New("the window closed against the answer")
 		}
+		// The same for a dialog that asks for files.
+		go app.DispatchMainSync(func() {
+			paths, chosen, err := desktopdialog.Open(context.Background(), desktopdialog.OpenDialogOptions{Title: "Open"})
+			answers <- fmt.Sprint(paths, chosen, err)
+		})
+		if err := Until("the answer of the file dialog", answer); err != nil {
+			return err
+		}
+		if answered != "[] false <nil>" {
+			return errors.New("the cancelled file dialog answered " + answered)
+		}
+		app.DispatchMainSync(func() {})
 		return nil
 	}, desktopapp.WithOnWindowCloseRequested(func(label string) bool {
 		yes, err := desktopdialog.Ask(ipc.WithNativeWindowLabel(context.Background(), label),
@@ -493,6 +507,44 @@ func dialogs() error {
 		answers <- fmt.Sprint(yes, err)
 		return yes
 	}))
+}
+
+// earlyDialog asks before Run, as a program does that cannot start: there is no loop yet, and at first no window. The
+// application then runs as if nobody had asked.
+func earlyDialog() error {
+	ask := func(when string) error {
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			for {
+				select {
+				case <-done:
+					return
+				case <-time.After(time.Second): // the dialog is there first, and with it what the system makes for it
+					cancelDialog()
+				}
+			}
+		}()
+		yes, err := desktopdialog.Ask(context.Background(), desktopdialog.AskDialogOptions{Title: "Early", Message: when})
+		if yes || err != nil {
+			return fmt.Errorf("the cancelled dialog %s answered %v, %v", when, yes, err)
+		}
+		return nil
+	}
+	return Play(func(app *desktopapp.App) error {
+		if err := ask("before the first window"); err != nil {
+			return err
+		}
+		if _, err := app.CreateWindow(core.WindowOptions{Label: "early", URL: "about:blank", Width: 300, Height: 200}); err != nil {
+			return err
+		}
+		return ask("before Run")
+	}, func(app *desktopapp.App) error {
+		if !app.WindowExists("early") {
+			return errors.New("the window is gone")
+		}
+		return ownApplication(app)
+	})
 }
 
 // hooks closes a window from the hook that an operation on it calls. The operation then works on a window that is

@@ -13,6 +13,8 @@ import (
 // run on the owner thread. They borrow the handles, which are those of the window at that moment. A
 // nil function says that this system has no such thing.
 type Native struct {
+	// Application makes what the system has only one of, before a function runs ahead of the loop.
+	Application func() error
 	// AttachChild puts a child view into the window, over or below its webview.
 	AttachChild func(window, webview, child uintptr, order core.NativeZOrder) error
 	DetachChild func(child uintptr) error

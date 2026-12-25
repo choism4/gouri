@@ -11,6 +11,7 @@ import (
 	pureobjc "github.com/ebitengine/purego/objc"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
+	"github.com/choism4/gouri/internal/port/tao/platform_impl/macos"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -25,6 +26,7 @@ var setAssociatedObject = sync.OnceValue(func() (set func(object pureobjc.ID, ke
 // SystemNative is the Native of this system.
 func SystemNative() Native {
 	return Native{
+		Application: macos.MakeApplication,
 		AttachChild: func(window, webview, child uintptr, order core.NativeZOrder) error {
 			if window == 0 || webview == 0 {
 				return ErrWindowClosed

@@ -53,7 +53,10 @@ func clickFirst(w *desktopapp.Window) error {
 	return nil
 }
 
-// cancelDialog answers the message dialog that is open, if there is one. Its loop runs what g_idle_add gets, while the
+// ownApplication has no meaning here.
+func ownApplication(*desktopapp.App) error { return nil }
+
+// cancelDialog answers the dialog that is open, if there is one. Its loop runs what g_idle_add gets, while the
 // tasks of the application wait.
 func cancelDialog() {
 	g, err := gobject.Load()
@@ -76,7 +79,7 @@ func cancelDialog() {
 	purego.RegisterLibFunc(&respond, gtk, "gtk_dialog_response")
 	g.Idle(func() bool {
 		for l := toplevels(); l != nil; l = l.next {
-			if name(uintptr(l.data)) == "GtkMessageDialog" {
+			if n := name(uintptr(l.data)); n == "GtkMessageDialog" || n == "GtkFileChooserDialog" {
 				respond(uintptr(l.data), -6) // GTK_RESPONSE_CANCEL
 				break
 			}

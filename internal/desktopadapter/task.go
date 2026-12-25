@@ -38,8 +38,14 @@ func (a *App) Call(fn func()) error {
 	}
 	early := !here && a.phase < running && !a.entered && !a.waiting
 	a.waiting = a.waiting || early
+	ahead := a.phase == collecting
 	a.mu.Unlock()
 	if here {
+		if prepare := a.opts.Native.Application; ahead && prepare != nil {
+			if err := prepare(); err != nil {
+				return err
+			}
+		}
 		fn()
 		return nil
 	}

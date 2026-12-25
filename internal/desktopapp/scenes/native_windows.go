@@ -25,6 +25,9 @@ func clickFirst(w *desktopapp.Window) error {
 	return nil
 }
 
+// ownApplication has no meaning here.
+func ownApplication(*desktopapp.App) error { return nil }
+
 // cancelDialog closes the dialogs of this process.
 func cancelDialog() {
 	class, _ := syscall.UTF16PtrFromString("#32770")
