@@ -5,6 +5,7 @@ package ipc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -424,5 +425,16 @@ func TestRecursivePointerResponse(t *testing.T) {
 	}
 	if err := NewInvokeResponseBodyJSON("1").DeserializeInto(&dst); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+// TestANameInAnotherCaseIsNotMissing: upstream ignores it, but a handler in Go in front of the command reads it.
+func TestANameInAnotherCaseIsNotMissing(t *testing.T) {
+	for body, want := range map[string]string{`{"Label":"a"}`: "`Label`", `{"label":"a","other":1}`: "", `{"other":1}`: ""} {
+		msg := NewInvokeMessage(nil, "close", InvokeBody{JSON: json.RawMessage(body)}, nil)
+		_, _, err := (CommandItem{Name: "close", Key: "label", Message: &msg}).DeserializeOption()
+		if (err != nil) != (want != "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", body, err)
+		}
 	}
 }

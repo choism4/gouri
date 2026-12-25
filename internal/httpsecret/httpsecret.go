@@ -54,7 +54,11 @@ func Client(c *http.Client) *http.Client {
 // Address returns raw for a message: without a user name and a password, which can also be a token.
 func Address(raw string) string {
 	// An address without a host is a mistake, such as "http//user:secret@a/", and no part of it is known to be harmless.
-	if u, err := url.Parse(raw); err == nil && u.Opaque == "" && (u.Host != "" || u.User != nil || !strings.Contains(raw, "@")) {
+	at := strings.LastIndexByte(raw, '@') + 1
+	if i := strings.LastIndex(raw, "%40"); i >= at {
+		at = i + len("%40")
+	}
+	if u, err := url.Parse(raw); err == nil && u.Opaque == "" && (u.Host != "" || u.User != nil || at == 0) {
 		if u.User == nil {
 			return raw
 		}
@@ -62,10 +66,10 @@ func Address(raw string) string {
 		return u.String()
 	}
 	// The part before the last @ can have any character, also a slash.
-	if scheme, rest, ok := strings.Cut(raw, "://"); ok {
-		return scheme + "://" + rest[strings.LastIndexByte(rest, '@')+1:]
+	if scheme, _, ok := strings.Cut(raw, "://"); ok {
+		return scheme + "://" + raw[max(at, len(scheme+"://")):]
 	}
-	return raw[strings.LastIndexByte(raw, '@')+1:]
+	return raw[at:]
 }
 
 // Error returns err of net/http for a message, with Address.

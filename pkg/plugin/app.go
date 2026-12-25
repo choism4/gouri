@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -68,6 +69,7 @@ func (p *AppPlugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *AppPlugin) registerOn(b CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	b.Bind(CmdAppVersion, p.handleVersion)
 	b.Bind(CmdAppName, p.handleName)
 	return nil

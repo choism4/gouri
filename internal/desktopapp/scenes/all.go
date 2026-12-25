@@ -837,7 +837,8 @@ func quitEarly() error {
 	return app.Run()
 }
 
-// elsewhere has the main thread wait in main while a goroutine sets the application up, which holds another thread.
+// elsewhere has a goroutine set the application up, which holds another thread. Its window waits for Run, and that of the
+// main goroutine does not.
 func elsewhere() error {
 	var app *desktopapp.App
 	made := make(chan error)
@@ -846,6 +847,11 @@ func elsewhere() error {
 		var err error
 		app, err = desktopapp.New(publicassets.Serve, desktopapp.WithSmokeTest(limit))
 		made <- err
+		if err == nil {
+			_, err = app.CreateWindow(core.WindowOptions{Label: "first", URL: "about:blank", Visible: Hidden()})
+			made <- err
+			app.Quit()
+		}
 	}()
 	if err := <-made; err != nil {
 		return err
@@ -853,11 +859,14 @@ func elsewhere() error {
 	if _, err := app.CreateWindow(core.WindowOptions{Label: "keep", URL: "about:blank", Visible: Hidden()}); err != nil {
 		return err
 	}
-	go func() {
-		app.DispatchMainSync(func() {}) // from here on the loop turns
-		app.Quit()
-	}()
-	return app.Run()
+	select {
+	case err := <-made:
+		return fmt.Errorf("the window of the goroutine does not wait for Run: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	created := make(chan error, 1)
+	go func() { created <- <-made }()
+	return errors.Join(app.Run(), <-created)
 }
 
 func wrongThread() error {

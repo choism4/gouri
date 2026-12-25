@@ -1,6 +1,7 @@
 package desktopadapter_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,7 +9,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -184,6 +184,9 @@ func TestAFunctionBeforeTheRouterMayChangeTheArguments(t *testing.T) {
 				got := ""
 				page := nativePage{policy: ipc.AllowAll(), options: o, own: own, body: `{"label":"<main>"}`, port: func(i port.Invoke) bool {
 					got = string(i.Message.Payload().JSON)
+					if i.Message.Headers().Get("X-Token") != "1" {
+						t.Errorf("changed %v, own bridge %v, %s: the port got the headers %v", change, own, kind, i.Message.Headers())
+					}
 					_ = i.Resolver.ResolveAny(nil)
 					return true
 				}}
@@ -197,14 +200,20 @@ func TestAFunctionBeforeTheRouterMayChangeTheArguments(t *testing.T) {
 
 // TestThePortGetsTheBytes that the page sent, although the router reads them as JSON.
 func TestThePortGetsTheBytes(t *testing.T) {
-	router, got := ipc.NewRouter(), ""
-	page := nativePage{policy: ipc.AllowAll(), options: d.BindingOptions{Direct: router.Handle}, body: "\x01\x02", raw: true, port: func(i port.Invoke) bool {
-		got = string(i.Message.Payload().Raw)
-		_ = i.Resolver.ResolveAny(nil)
-		return true
-	}}
-	if answer := page.call(t, "plugin:window|destroy"); got != page.body {
-		t.Errorf("the port got %q: %s", got, answer)
+	router := ipc.NewRouter()
+	raw := func(ctx context.Context, raw []byte) (string, error) {
+		return ipc.FormatResolveJS(router.HandleRaw(ctx, raw))
+	}
+	for kind, o := range map[string]d.BindingOptions{"WithDirectIPCHandler": {Direct: router.Handle}, "WithRouter": {Router: raw}} {
+		got := ""
+		page := nativePage{policy: ipc.AllowAll(), options: o, body: "\x01\x02", raw: true, port: func(i port.Invoke) bool {
+			got = string(i.Message.Payload().Raw)
+			_ = i.Resolver.ResolveAny(nil)
+			return true
+		}}
+		if answer := page.call(t, "plugin:window|destroy"); got != page.body {
+			t.Errorf("%s: the port got %q: %s", kind, got, answer)
+		}
 	}
 }
 
@@ -224,24 +233,6 @@ func TestNothingRunsForAPageThatHasGone(t *testing.T) {
 		if answer := page.call(t, "plugin:window|destroy"); ran || !strings.Contains(answer, "gone") {
 			t.Errorf("own bridge %v: ran = %v: %s", own, ran, answer)
 		}
-	}
-}
-
-// TestNothingRunsForAPageThatGoesMeanwhile: the page is still there when the handler has answered, and gone when the main
-// thread gets to the command.
-func TestNothingRunsForAPageThatGoesMeanwhile(t *testing.T) {
-	var answered, seen, ran atomic.Bool
-	router := ipc.NewRouter()
-	page := nativePage{policy: ipc.AllowAll(), body: "{}", port: func(i port.Invoke) bool {
-		ran.Store(true)
-		_ = i.Resolver.ResolveAny(nil)
-		return true
-	}, options: d.BindingOptions{Direct: func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
-		defer answered.Store(true)
-		return router.Handle(ctx, r)
-	}}, current: func() bool { return !answered.Load() || !seen.Swap(true) }}
-	if answer := page.call(t, "plugin:window|destroy"); ran.Load() || !strings.Contains(answer, "gone") {
-		t.Errorf("ran = %v: %s", ran.Load(), answer)
 	}
 }
 
@@ -460,16 +451,19 @@ func callNative(t *testing.T, policy *ipc.IPCPolicy, o d.BindingOptions, cmd str
 
 // nativePage calls a command of the port's plugin "window", which is port here.
 type nativePage struct {
-	policy  *ipc.IPCPolicy
-	options d.BindingOptions
-	own     bool // over window.__GOURI__
-	body    string
-	raw     bool   // the body is bytes
-	gone    *bool  // the page has gone
-	id      string // of a request of the bridge that came the first way as well
-	first   func(*d.Bindings)
-	port    func(port.Invoke) bool
-	current func() bool // whether the page is still there, asked each time
+	policy    *ipc.IPCPolicy
+	options   d.BindingOptions
+	own       bool // over window.__GOURI__
+	body      string
+	raw       bool   // the body is bytes
+	gone      *bool  // the page has gone
+	id        string // of a request of the bridge that came the first way as well
+	first     func(*d.Bindings)
+	port      func(port.Invoke) bool
+	name      string                         // of the plugin of the port, "window" if empty
+	meanwhile func(a *tauri.App, end func()) // after the request, instead of the wait for its answer. end ends the window
+	aside     bool                           // the request comes on another thread, so the port has to wait for its own, and gone comes meanwhile
+	wrapped   bool                           // the body has the arguments as text, as the bridge of Gouri sends them
 }
 
 func (p nativePage) call(t *testing.T, cmd string) string {
@@ -485,7 +479,7 @@ func (p nativePage) call(t *testing.T, cmd string) string {
 	authority, err := d.BuildRuntimeAuthority(p.policy, runtime.GOOS)
 	check(err)
 	c := &tauri.Context{Config: app.Config, PackageInfo: app.Package, Authority: authority}
-	b, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(&tauri.Plugin{Name: "window", ExtendAPI: p.port})
+	b, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(&tauri.Plugin{Name: cmp.Or(p.name, "window"), ExtendAPI: p.port})
 	check(err)
 	b, err = d.ConnectIPC(d.IPCOptions{Policy: p.policy, Direct: p.options.Direct, Router: p.options.Router})(b, c, app)
 	check(err)
@@ -520,25 +514,66 @@ func (p nativePage) call(t *testing.T, cmd string) string {
 	if p.own {
 		headers.Insert(http.MustParseHeaderName("X-Gouri-Contract"), http.MustHeaderValue("1"))
 	}
+	if p.wrapped {
+		headers.Insert(http.MustParseHeaderName("X-Gouri-Args"), http.MustHeaderValue("json"))
+		headers.Insert(http.MustParseHeaderName("X-Gouri-Req-Id"), http.MustHeaderValue("1"))
+	}
+	window, end := context.WithCancel(context.Background())
+	defer end()
 	key := tauri.AdapterManagerForTest(a).InvokeKey()
-	checked, denial := (port.Protocol{Authority: c.Authority, InvokeKey: key, Policy: c.DocumentPolicy}).Authorize(w, port.InvokeRequest{
+	checked, denial := (port.Protocol{Authority: c.Authority, InvokeKey: key, Policy: endingPolicy{c.DocumentPolicy, window}}).Authorize(w, port.InvokeRequest{
 		Command: cmd, Callback: 1, Error: 2, URL: page, Headers: headers, Body: port.ProtocolBody{Data: []byte(p.body), Raw: p.raw}, InvokeKey: key, Context: context.Background(),
-		Sender: rt.CommittedSender{Label: "view", URL: page.String(), MainFrame: true, IsCurrent: func() bool { return (p.gone == nil || !*p.gone) && (p.current == nil || p.current()) }},
+		Sender: rt.CommittedSender{Label: "view", URL: page.String(), MainFrame: true, IsCurrent: func() bool { return p.gone == nil || !*p.gone }},
 	})
 	if denial != "" {
 		return denial
 	}
 	got := make(chan port.ProtocolReply, 1)
-	w.Dispatch(checked, func(r port.ProtocolReply) { got <- r })
+	if p.aside {
+		sent := make(chan bool)
+		go func() { sent <- w.Dispatch(checked, func(r port.ProtocolReply) { got <- r }) }()
+		<-sent
+		if p.gone != nil {
+			*p.gone = true
+		}
+	} else {
+		w.Dispatch(checked, func(r port.ProtocolReply) { got <- r })
+	}
+	if p.meanwhile != nil {
+		p.meanwhile(a, end)
+		return ""
+	}
+	data, _ := json.Marshal(string(answered(t, a, got).Body.Data))
+	return string(data)
+}
+
+// endingPolicy ends the context of a request with that of its window, as a real one does.
+type endingPolicy struct {
+	port.DocumentPolicy
+	window context.Context
+}
+
+func (p endingPolicy) Authorize(window, view, document, command string) (context.Context, string, error) {
+	ctx, name, err := p.DocumentPolicy.Authorize(window, view, document, command)
+	if ctx != nil {
+		var end func()
+		ctx, end = context.WithCancel(ctx)
+		context.AfterFunc(p.window, end)
+	}
+	return ctx, name, err
+}
+
+// answered runs the tasks that other goroutines have for this thread until the answer is there.
+func answered(t *testing.T, a *tauri.App, got <-chan port.ProtocolReply) port.ProtocolReply {
+	t.Helper()
 	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
 		select {
 		case r := <-got:
-			data, _ := json.Marshal(string(r.Body.Data))
-			return string(data)
+			return r
 		default:
-			a.RunIteration(nil) // tasks that other goroutines have for this thread
+			a.RunIteration(nil)
 		}
 	}
-	t.Error("no answer in 10 s")
-	return ""
+	t.Fatal("no answer in 10 s")
+	return port.ProtocolReply{}
 }

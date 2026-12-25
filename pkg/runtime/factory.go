@@ -52,7 +52,8 @@ const (
 )
 
 // NewApp makes the application of this process on macOS, Windows or Linux. Its first CreateWindow or Run starts the
-// native part, on the main goroutine. A second application in the same process is refused with ErrPortOwnerExists.
+// native part, on the main goroutine. What another goroutine calls before Run, such as CreateWindow, waits for Run. A
+// second application in the same process is refused with ErrPortOwnerExists.
 func NewApp(opts ...AppOption) (core.App, error) {
 	return newPlatformApp(func() AppOptions { return collectOptions(opts...) })
 }
@@ -141,7 +142,8 @@ func WithDirectIPCHandler(fn ipc.DirectIPCHandler) AppOption {
 
 // WithMainThreadCommands names commands that run on the main thread, one after the other in the order in which the pages
 // call them, as a command of Tauri that is not async. The windows stand still meanwhile. Every other command runs on a
-// goroutine of its own.
+// goroutine of its own, also one of Tauri's core such as plugin:window|show: the runtime itself brings that to the main
+// thread.
 func WithMainThreadCommands(names ...string) AppOption {
 	return func(o *AppOptions) {
 		o.MainThreadCommands = append(o.MainThreadCommands, names...)

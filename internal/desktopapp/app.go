@@ -89,7 +89,10 @@ func New(serve Serve, opts ...Option) (*App, error) {
 		menus:   &desktopadapter.Menus{},
 		schemes: map[string]scheme{},
 	}
-	a.bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{Async: func(cmd string) bool { return !a.set.mainThread[cmd] }})
+	a.bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{
+		Async:        func(cmd string) bool { return !a.set.mainThread[cmd] },
+		OnMainThread: func() bool { return a.OnOwnerThread() },
+	})
 	a.set.logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	inner, err := desktopadapter.New(func() (desktopadapter.Options, error) {
 		for _, opt := range opts {
@@ -132,7 +135,6 @@ func (a *App) Run() error {
 
 func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	sys := wryrt.NativeSystem()
-	newThread := sys.CurrentThread()
 	a.bindings.SetHandlers(a.set.router, a.set.direct)
 
 	s := a.set.settings
@@ -157,9 +159,7 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		Runtime:      wryrt.Type{System: sys},
 		Thread: func() (uint64, bool) {
 			id := sys.CurrentThread()
-			// New may have been called on another thread than Run. Before Run, a program without an event loop, such as
-			// a test, works on the thread of New.
-			return id, id == processThread || id == newThread
+			return id, id == processThread // wherever New was called
 		},
 		Windows: func(app *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
 			return factory.Build(app, w) // Connect completes it

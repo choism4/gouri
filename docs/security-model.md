@@ -118,10 +118,18 @@ app, err := gourirt.NewApp(gourirt.WithIPCPolicy(policy) /* ... */)
   `WithDirectIPCHandler` or `WithRawIPCHandler` gets every command of a page
   first, also those that the runtime carries out itself, such as
   `plugin:window|close`. If it refuses one, or answers without the router, that
-  is the answer. If it passes the command to the router, the policy and the
-  `CapabilityChecker` decide, and the runtime then carries it out with the
-  arguments that the router got. The function sees no result of such a command.
-  It does not see the commands for dragging the window.
+  is the answer. If it passes the command to a router, the policy and the
+  `CapabilityChecker` of that router decide, the runtime carries it out with the
+  arguments that the router got, and the function sees the result. If no router
+  has a handler for the command, each says `ERR_UNKNOWN_COMMAND`, and the
+  runtime carries the command out when the function returns that answer
+  unchanged. To forbid a command, answer with an error of your own.
+  Such a function does not see the commands for dragging the window, nor
+  `plugin:event|listen` and `plugin:event|unlisten` of `@tauri-apps/api`.
+- **One name, one value.** Go's `encoding/json` reads `Label` as `label`, and
+  Tauri does not. A command of Tauri's core whose arguments have a name twice,
+  also in another case, is refused before your function sees it. The runtime
+  refuses an argument whose name differs only in the case.
 - **Dragging the window.** `plugin:window|start_dragging`,
   `plugin:window|toggle_maximize` and `plugin:window|internal_toggle_maximize`
   belong to the title bar that a page draws itself. The policy of

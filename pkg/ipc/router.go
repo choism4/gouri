@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -167,7 +168,7 @@ func (r *Router) HandleWithOrigin(ctx context.Context, windowLabel, origin strin
 }
 
 // Handle dispatches a parsed InvokeRequest to its registered handler with panic recovery.
-func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) core.InvokeResponse {
+func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.InvokeResponse) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -188,7 +189,7 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) core.Invoke
 	c := callerFromContext(ctx)
 	call := runtimeCallFrom(ctx)
 	if call.probe != nil {
-		// The runtime asks for the decision about a command; no handler runs.
+		// The runtime asks for the decision about a command; nothing runs.
 		_, _, err := authorizeAll(ctx, c, policy, call.probe.cmd)
 		call.probe.reached, call.probe.err = true, err
 		return core.NewInvokeResponse(req.ID, nil)
@@ -215,34 +216,27 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) core.Invoke
 	}
 
 	if !ok || handler == nil {
-		if fallback != nil {
-			handler = func(c context.Context, args json.RawMessage) (any, error) {
-				return fallback(c, req.Cmd, args)
-			}
-		} else {
-			handler = nil
+		if fallback == nil {
+			resp := codedErrorResponse(req.ID, ErrCodeUnknownCommand, fmt.Sprintf("unknown command %q", req.Cmd))
+			portcommand.Unknown(ctx, req.Cmd, resp.Error, req.Args)
+			return resp
+		}
+		handler = func(c context.Context, args json.RawMessage) (any, error) {
+			return fallback(c, req.Cmd, args)
 		}
 	}
-	run := func(ctx context.Context) (resp core.InvokeResponse) {
-		if handler == nil {
-			return codedErrorResponse(req.ID, ErrCodeUnknownCommand, fmt.Sprintf("unknown command %q", req.Cmd))
+
+	defer func() {
+		if rec := recover(); rec != nil {
+			resp = codedErrorResponse(req.ID, ErrCodeHandlerPanic, fmt.Sprintf("command %q panicked: %v", req.Cmd, rec))
 		}
-		defer func() {
-			if rec := recover(); rec != nil {
-				resp = codedErrorResponse(req.ID, ErrCodeHandlerPanic, fmt.Sprintf("command %q panicked: %v", req.Cmd, rec))
-			}
-		}()
-		data, err := handler(ctx, req.Args)
-		if err != nil {
-			return core.NewInvokeErrorResponse(req.ID, err)
-		}
-		return core.NewInvokeResponse(req.ID, NormalizeNilSlices(data))
+	}()
+
+	data, err := handler(ctx, req.Args)
+	if err != nil {
+		return core.NewInvokeErrorResponse(req.ID, err)
 	}
-	if n, _ := ctx.Value(nativeCommandKey{}).(*NativeCommand); n != nil && n.cmd == req.Cmd && (handler == nil || n.runtimeFirst) {
-		n.args, n.run = req.Args, func() core.InvokeResponse { return run(laterContext{n.page, ctx}) }
-		return core.NewInvokeResponse(req.ID, nil)
-	}
-	return run(ctx)
+	return core.NewInvokeResponse(req.ID, NormalizeNilSlices(data))
 }
 
 // HandleRaw parses a raw JSON InvokeRequest payload and dispatches it through Handle.
