@@ -483,6 +483,19 @@ func renderWXS(cfg core.Config, app builtApp, payload []installEntry, version, a
 	}
 	w(`      <ComponentRef Id="ApplicationShortcut"/>`)
 	w(`    </Feature>`)
+
+	// The updater leaves the restart and the original arguments to msiexec.
+	for i, f := range payload {
+		if f.rel == app.binaryName {
+			w(`    <Property Id="AUTOLAUNCHAPP" Secure="yes"/>`)
+			w(`    <Property Id="LAUNCHAPPARGS" Secure="yes"/>`)
+			w(`    <CustomAction Id="LaunchApp" FileKey="fil%d" ExeCommand="[LAUNCHAPPARGS]" Execute="immediate" Impersonate="yes" Return="asyncNoWait"/>`, i)
+			w(`    <InstallExecuteSequence>`)
+			w(`      <Custom Action="LaunchApp" After="InstallFinalize">AUTOLAUNCHAPP = "True" AND NOT REMOVE</Custom>`)
+			w(`    </InstallExecuteSequence>`)
+			break
+		}
+	}
 	w(`  </Product>`)
 	w(`</Wix>`)
 	return b.String(), nil

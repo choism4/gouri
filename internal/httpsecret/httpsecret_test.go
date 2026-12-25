@@ -1,6 +1,7 @@
 package httpsecret
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -81,5 +82,12 @@ func TestAddress(t *testing.T) {
 	}
 	if plain := errors.New("x"); Error(plain) != plain {
 		t.Error("another error has changed")
+	}
+}
+
+func TestErrorKeepsTimeout(t *testing.T) {
+	err := Error(&url.Error{Op: "Get", URL: "https://user:secret@a/", Err: context.DeadlineExceeded})
+	if !errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "secret") {
+		t.Fatal(err)
 	}
 }

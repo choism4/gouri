@@ -81,5 +81,9 @@ func Error(err error) error {
 	if e.Op == "parse" { // the reason can have a part of the password, as in `invalid port ":secret" after host`
 		return &url.Error{Op: e.Op, URL: Address(e.URL), Err: errors.New("invalid URL")}
 	}
+	// net/http quotes the entire Location in a plain error before CheckRedirect runs.
+	if e.Err != nil && strings.HasPrefix(e.Err.Error(), "failed to parse Location header ") {
+		return &url.Error{Op: e.Op, URL: Address(e.URL), Err: errors.New("invalid redirect URL")}
+	}
 	return &url.Error{Op: e.Op, URL: Address(e.URL), Err: e.Err}
 }

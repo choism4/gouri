@@ -450,7 +450,7 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 		return nil, fmt.Errorf("%s: running version is not valid SemVer (set updater.WithCurrentVersion): %v", ErrCodeVersionRejected, err)
 	}
 	var cmp VersionComparator
-	if opts.AllowDowngrades || p.allowDowngrades {
+	if p.comparator == nil && opts.AllowDowngrades {
 		cmp = differentVersion
 	}
 
@@ -603,7 +603,7 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	entry, err := p.getPending(rid)
+	entry, original, err := p.getPending(rid)
 	if err != nil {
 		return "", err
 	}
@@ -722,16 +722,18 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 		}
 	}
 
-	keepArtifact = true
 	p.mu.Lock()
-	if cur, ok := p.pending[rid]; ok {
-		if cur.artifactPath != "" && cur.artifactPath != artifactPath {
-			_ = os.Remove(cur.artifactPath)
-		}
-		cur.artifactPath = artifactPath
-		cur.downloaded = true
-		cur.verified = pubKey != ""
+	if p.pending[rid] != original {
+		p.mu.Unlock()
+		return "", fmt.Errorf("%s: update resource %d closed during download", plugin.ErrCodeNotFound, rid)
 	}
+	if original.artifactPath != "" && original.artifactPath != artifactPath {
+		_ = os.Remove(original.artifactPath)
+	}
+	original.artifactPath = artifactPath
+	original.downloaded = true
+	original.verified = pubKey != ""
+	keepArtifact = true
 	p.mu.Unlock()
 
 	p.emitProgress(onEvent, DownloadEvent{Event: "Finished"})
@@ -865,21 +867,18 @@ func (p *Plugin) ArtifactPath(rid uint64) string {
 	return ""
 }
 
-func (p *Plugin) getPending(rid uint64) (pendingUpdate, error) {
+// Download reads the copy and uses the original only under the lock to publish the file.
+func (p *Plugin) getPending(rid uint64) (pendingUpdate, *pendingUpdate, error) {
 	if rid == 0 {
-		return pendingUpdate{}, fmt.Errorf("%s: rid must be positive", plugin.ErrCodeInvalidArgs)
+		return pendingUpdate{}, nil, fmt.Errorf("%s: rid must be positive", plugin.ErrCodeInvalidArgs)
 	}
 	p.mu.Lock()
-	entry, ok := p.pending[rid]
-	var cp pendingUpdate
-	if ok && entry != nil {
-		cp = *entry
+	defer p.mu.Unlock()
+	entry := p.pending[rid]
+	if entry == nil {
+		return pendingUpdate{}, nil, fmt.Errorf("%s: update resource %d not found", plugin.ErrCodeNotFound, rid)
 	}
-	p.mu.Unlock()
-	if !ok {
-		return pendingUpdate{}, fmt.Errorf("%s: update resource %d not found", plugin.ErrCodeNotFound, rid)
-	}
-	return cp, nil
+	return *entry, entry, nil
 }
 
 // errNoUpdate reports that an endpoint answered 204 No Content, which means the
@@ -1075,7 +1074,17 @@ func resolvePlatformArtifact(m Manifest, overrideTarget string) (url string, sha
 		if overrideTarget != "" {
 			candidates = append(candidates, overrideTarget)
 		} else {
-			candidates = append(candidates, DefaultTarget(), runtime.GOOS+"-"+runtime.GOARCH, runtime.GOOS)
+			key := DefaultTarget()
+			if runtime.GOOS == "linux" {
+				// Gouri lists the AppImage under the plain key too. Outside an
+				// AppImage, prefer the deb only when no rpm competes with it.
+				if os.Getenv("APPIMAGE") != "" {
+					candidates = append(candidates, key+"-appimage")
+				} else if m.Platforms[key+"-appimage"].URL != "" && m.Platforms[key+"-rpm"].URL == "" {
+					candidates = append(candidates, key+"-deb")
+				}
+			}
+			candidates = append(candidates, key, runtime.GOOS+"-"+runtime.GOARCH, runtime.GOOS)
 		}
 		for _, key := range candidates {
 			if art, ok := m.Platforms[key]; ok && strings.TrimSpace(art.URL) != "" {
@@ -1178,18 +1187,19 @@ func comparePreRelease(a, b string) int {
 		if pa[i] == pb[i] {
 			continue
 		}
-		ai, aErr := strconv.Atoi(pa[i])
-		bi, bErr := strconv.Atoi(pb[i])
-		if aErr == nil && bErr == nil {
-			if ai < bi {
-				return -1
-			}
+		// Numeric identifiers come first and can be larger than an int.
+		an, bn := isNumericIdentifier(pa[i]), isNumericIdentifier(pb[i])
+		switch {
+		case an && !bn:
+			return -1
+		case !an && bn:
+			return 1
+		case an && len(pa[i]) < len(pb[i]):
+			return -1
+		case an && len(pa[i]) > len(pb[i]):
 			return 1
 		}
-		if pa[i] < pb[i] {
-			return -1
-		}
-		return 1
+		return strings.Compare(pa[i], pb[i])
 	}
 	if len(pa) < len(pb) {
 		return -1

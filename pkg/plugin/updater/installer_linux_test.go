@@ -295,3 +295,28 @@ func TestBuiltInLinuxInstallerInstallsVerifiedBytes(t *testing.T) {
 		t.Errorf("verified copies left behind: %v", left)
 	}
 }
+
+func TestDebUpdatePrefersDebFromCombinedManifest(t *testing.T) {
+	t.Setenv("APPIMAGE", "")
+	key := DefaultTarget()
+	m := Manifest{Version: "2.0.0", Platforms: map[string]PlatformArtifact{
+		key:               {URL: "https://example.invalid/app.AppImage"},
+		key + "-appimage": {URL: "https://example.invalid/app.AppImage"},
+		key + "-deb":      {URL: "https://example.invalid/app.deb"},
+	}}
+	check := func(target, want string) {
+		t.Helper()
+		got, _, _, err := resolvePlatformArtifact(m, target)
+		if err != nil || got != want {
+			t.Errorf("target %q selected %q, %v, want %q", target, got, err, want)
+		}
+	}
+	check("", m.Platforms[key+"-deb"].URL)
+	check(key, m.Platforms[key].URL)
+	m.Platforms[key+"-rpm"] = PlatformArtifact{URL: "https://example.invalid/app.rpm"}
+	check("", m.Platforms[key].URL)
+	t.Setenv("APPIMAGE", "/tmp/app.AppImage")
+	delete(m.Platforms, key)
+	check("", m.Platforms[key+"-appimage"].URL)
+	check(key+"-deb", m.Platforms[key+"-deb"].URL)
+}

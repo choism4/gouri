@@ -19,6 +19,7 @@ import (
 	"maps"
 	"net/http"
 	neturl "net/url"
+	"os"
 	"runtime"
 	"slices"
 	"strconv"
@@ -57,8 +58,11 @@ func installerName(bundle tauriutils.BundleType) string {
 }
 
 // bundleType is tauri::utils::platform::bundle_type. The bundler of Tauri writes the type into the executable
-// and that of gouri does not, so it is only known on macOS.
+// and that of gouri does not. The AppImage runtime sets APPIMAGE.
 func bundleType() tauriutils.BundleType {
+	if runtime.GOOS == "linux" && os.Getenv("APPIMAGE") != "" {
+		return tauriutils.BundleTypeAppImage
+	}
 	bundle, _ := tauriutils.BundleTypeFromMarker("", runtime.GOOS)
 	return bundle
 }
@@ -373,6 +377,15 @@ func (u *Updater) getURLs(release *RemoteRelease, installer string) (ReleaseMani
 		return ReleaseManifestPlatform{}, ErrUnsupportedOs
 	}
 	target := system + "-" + u.arch
+	// Gouri's combined manifest defaults to the AppImage even for a deb install.
+	if system == "linux" && installer == "" {
+		_, appImage := release.Platforms[target+"-appimage"]
+		_, deb := release.Platforms[target+"-deb"]
+		_, rpm := release.Platforms[target+"-rpm"]
+		if appImage && deb && !rpm {
+			installer = "deb"
+		}
+	}
 	targets := TargetsNotFoundError{target}
 	if installer != "" {
 		targets = TargetsNotFoundError{target + "-" + installer, target}
