@@ -7,7 +7,10 @@ android {
     compileSdk = 35
     defaultConfig { minSdk = 24; targetSdk = 35; versionCode = 1; versionName = "1.0" }
 }
+// The folder of the library is embedded into the port as it is, so nothing is built in it.
+project(":tauri-android") { layout.buildDirectory = rootProject.layout.buildDirectory.dir("tauri-android") }
 dependencies {
+    implementation(project(":tauri-android"))
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
