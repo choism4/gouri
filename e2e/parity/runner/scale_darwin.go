@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -179,16 +180,71 @@ func (d *displays) add(b cgRect) (uint32, objc.ID, error) {
 		return 0, 0, errors.New("the virtual display refused its settings")
 	}
 	id := objc.Send[uint32](display, sel("displayID"))
-	// CoreGraphics keeps the first list of modes that a process asks for. One that comes too early lacks those with a
-	// scale of 2 for good.
-	time.Sleep(2 * time.Second)
-	var err error
-	for range 50 {
-		if _, err = d.double(id, b); err == nil {
-			return id, display, nil
-		}
-		time.Sleep(100 * time.Millisecond)
+	probeDisplay(d, id, b, display, settings)
+	return id, display, nil
+}
+
+var probeList func(max uint32, ids *uint32, n *uint32) int32
+
+func probeDisplay(d *displays, id uint32, b cgRect, display, settings objc.ID) {
+	variant := os.Getenv("VARIANT")
+	lib, _ := purego.Dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", purego.RTLD_NOW|purego.RTLD_GLOBAL)
+	purego.RegisterLibFunc(&probeList, lib, "CGGetActiveDisplayList")
+	list := func() {
+		ids := make([]uint32, 8)
+		var n uint32
+		rc := probeList(8, &ids[0], &n)
+		fmt.Println("   active", rc, ids[:n])
 	}
+	now := func(when string) {
+		m := d.mode(id)
+		if m == 0 {
+			fmt.Println("  ", when, "no mode, bounds", d.bounds(id))
+			return
+		}
+		fmt.Printf("   %s mode %dx%d with %d pixels, bounds %v\n", when, d.width(m), d.height(m), d.pixels(m), d.bounds(id))
+	}
+	offers := func(when string) {
+		_, err := d.double(id, b)
+		fmt.Println("  ", when, "offers:", err)
+	}
+	fmt.Println("== variant", variant, "id", id, "real", b)
+	switch variant {
+	case "list": // as the experiment that worked
+		time.Sleep(2 * time.Second)
+		list()
+		now("after the list")
+	case "mode":
+		time.Sleep(2 * time.Second)
+		now("first")
+	case "shot":
+		time.Sleep(2 * time.Second)
+		out, err := exec.Command("/usr/sbin/screencapture", "-x", os.TempDir()+"/probe.png").CombinedOutput()
+		fmt.Println("   screencapture", err, string(out))
+	case "twice":
+		time.Sleep(time.Second)
+		fmt.Println("   again", objc.Send[bool](display, objc.RegisterName("applySettings:"), settings))
+		time.Sleep(2 * time.Second)
+	case "early":
+	default:
+		time.Sleep(2 * time.Second)
+	}
+	for i := range 4 {
+		offers(fmt.Sprint("round ", i))
+		now("then")
+		list()
+		time.Sleep(700 * time.Millisecond)
+	}
+}
+
+func _() {
+	var d *displays
+	_ = d
+}
+
+func unusedAdd(d *displays, id uint32, b cgRect, display objc.ID) (uint32, objc.ID, error) {
+	sel := objc.RegisterName
+	err := errors.New("")
 	display.Send(sel("release"))
 	return 0, 0, fmt.Errorf("the virtual display did not come up within 7 s: %w", err)
 }

@@ -4,17 +4,18 @@ on:
     branches: [choism4/scratch-display]
 jobs:
   display:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15-intel, macos-latest]
+    runs-on: macos-15-intel
+    timeout-minutes: 15
     env:
       CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.27'
-      - run: go run ./e2e/parity/display
+          go-version: '1.26'
+      - run: |
+          go build -o r ./e2e/parity/runner
+          for v in plain list mode shot twice early; do VARIANT=$v ./r scaletest; sleep 2; done
+          LOCK=1 VARIANT=plain ./r scaletest
+          go run ./e2e/parity/display | head -40
