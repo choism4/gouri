@@ -114,7 +114,7 @@ func report(args []string) (int, error) {
 	runs := fs.Int("runs", 3, "runs per scenario and runtime that record was asked for")
 	shards := fs.Int("shards", 1, "number of parts record was divided into")
 	rates := fs.Bool("rates", false, "judge a repetition with many runs by how often each value came")
-	again := fs.String("again", "", "write the names of the scenarios that need such a repetition here, as JSON")
+	again := fs.String("again", "", "write the names of the scenarios that need such a repetition here, as JSON, and leave them out of the exit code")
 	expect := fs.String("expect", "", "comma-separated keys that must be reported as untracked differences; nothing else is a finding")
 	_ = fs.Parse(args)
 	mac, win = *goos == "darwin", *goos == "windows"
@@ -149,6 +149,11 @@ func report(args []string) (int, error) {
 	} else if err := os.WriteFile(*md, []byte(rep.Markdown()), 0o644); err != nil {
 		return noReport, err
 	}
+	findings := rep.Findings()
+	if *expect != "" {
+		findings = missed(rep, strings.Split(*expect, ","))
+	}
+	code, reason := verdict(rep, findings)
 	if *again != "" {
 		names := []string{}
 		for _, res := range rep.Results {
@@ -163,12 +168,11 @@ func report(args []string) (int, error) {
 		if err := os.WriteFile(*again, append(list, '\n'), 0o644); err != nil {
 			return noReport, err
 		}
+		if len(names) > 0 {
+			code &^= exitAgain // whoever has the list repeats them
+		}
 	}
-	findings := rep.Findings()
-	if *expect != "" {
-		findings = missed(rep, strings.Split(*expect, ","))
-	}
-	return verdict(rep, findings)
+	return code, reason
 }
 
 func compare(ex *oracle.Expected, dir, lists, knownFile, only string) (*oracle.Report, error) {

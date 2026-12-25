@@ -14,8 +14,9 @@ import (
 // runs only is recorded again, with many runs, and judged by how often each value
 // came: Gouri is different if equal apps would hardly be this far apart.
 const (
-	// The runs of each app. Below twelve even a value of every second run is not
-	// told from chance, and all runs of both have to fit into a word.
+	// The runs of each app. Twelve of Tauri that can be used and sixteen of Gouri
+	// still tell a value that every second Gouri run has from one that none has. All
+	// runs of both have to fit into a word.
 	fewestRepeated, mostRepeated = 12, 32
 	// draws is how often the runs are divided at random.
 	draws = 9999
@@ -26,11 +27,8 @@ type Repeat struct {
 	// Values are those that some runs have and others do not, the least likely
 	// first.
 	Values []Often `json:"values,omitempty"`
-	// Unusable says why runs do not count, and TauriUnusable and GouriUnusable how
-	// many do not. That one app has more of them is a difference as well.
-	Unusable      []string `json:"unusable,omitempty"`
-	TauriUnusable int      `json:"tauriUnusable,omitempty"`
-	GouriUnusable int      `json:"gouriUnusable,omitempty"`
+	// Unusable says why Tauri runs do not count. Those of Gouri are differences.
+	Unusable []string `json:"unusable,omitempty"`
 }
 
 // Often is a value and the number of runs that have it.
@@ -52,7 +50,6 @@ type Often struct {
 
 const (
 	anyOther = "(any other)"
-	unusable = "(no usable recording)"
 	onlyOne  = "(one without the other)"
 )
 
@@ -84,29 +81,27 @@ func (res *Result) again() bool {
 }
 
 // compareRates judges a repetition. bad are the runs without usable evidence.
-func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*Trace, bad map[*Trace]string, shown map[string]bool) {
+// It says whether there is a verdict.
+func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*Trace, bad map[*Trace][]string, shown map[string]bool) bool {
 	rep := &Repeat{}
 	res.Repeat = rep
-	usable := func(runs []*Trace, lost *int) (out []*Trace) {
-		for _, t := range runs {
-			if why := bad[t]; why != "" {
-				rep.Unusable = append(rep.Unusable, why)
-				*lost++
-			} else {
-				out = append(out, t)
-			}
+	var good, goodGouri []*Trace
+	for _, t := range tauri {
+		if why := bad[t]; why != nil {
+			rep.Unusable = append(rep.Unusable, why[0])
+		} else {
+			good = append(good, t)
 		}
-		return out
 	}
-	good, goodGouri := usable(tauri, &rep.TauriUnusable), usable(gouri, &rep.GouriUnusable)
-	if len(goodGouri) < fewestRepeated {
-		// If Tauri lost fewer, that is a difference, which counts more than this.
-		res.Reasons = append(res.Reasons, fmt.Sprintf("only %d of %d Gouri runs can be used: %s", len(goodGouri), len(gouri), rep.Unusable[len(rep.Unusable)-1]))
+	for _, t := range gouri {
+		if bad[t] == nil {
+			goodGouri = append(goodGouri, t)
+		}
 	}
 	if len(good) < fewestRepeated {
 		res.Reasons = append(res.Reasons, fmt.Sprintf("only %d of %d Tauri runs can be used: %s", len(good), len(tauri), rep.Unusable[0]))
 		res.Status = Inconclusive
-		return
+		return false
 	}
 	usual := typical(rules, good)
 
@@ -132,8 +127,11 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 	all := slices.Concat(tauri, gouri)
 	var tracked []Diff
 	for i, t := range all {
-		if bad[t] != "" {
-			note(i, "", "run", "usable", unusable, "")
+		if why := bad[t]; why != nil {
+			if i >= len(tauri) {
+				// A Gouri that hangs or dies while it is looked at leaves such a recording.
+				show(Diff{Scenario: res.Name, Key: "run", Tauri: "recorded to the end", Gouri: why[0]})
+			}
 			continue
 		}
 		diffs := compareRun(rules, usual, t)
@@ -188,12 +186,13 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 		}
 	}
 	res.judge(rules, known, good, goodGouri, shown)
+	return true
 }
 
 // together looks for two values that are as often there in both apps, but not in the
 // same runs: Tauri has both or none, and Gouri one of them. It returns the pair that
 // is furthest apart if equal apps would hardly be, and only looks if no value alone
-// is a difference already.
+// is a difference already. If a value is one of many, each is too rare for this.
 func together(values []Often, tauri, gouri int) *Often {
 	if len(values) == 0 || values[0].Chance < unlikely {
 		return nil
@@ -203,7 +202,7 @@ func together(values []Often, tauri, gouri int) *Often {
 	for i, a := range values {
 		for _, b := range values[i+1:] {
 			runs := a.runs ^ b.runs
-			if a.Step == b.Step && a.Key == b.Key || a.Known != "" || b.Known != "" || a.Value == unusable || b.Value == unusable || seen[runs] {
+			if a.Step == b.Step && a.Key == b.Key || a.Known != "" || b.Known != "" || seen[runs] {
 				continue
 			}
 			seen[runs] = true

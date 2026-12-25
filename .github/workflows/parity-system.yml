@@ -156,6 +156,7 @@ jobs:
           PARITY_ONLY: ${{ inputs.only }}
           PARITY_RUNS: ${{ inputs.runs }}
           PARITY_GOFLAGS: ${{ inputs.gouri_goflags }}
+          PARITY_AGAIN: parity-out/again.json
         # Also red if a scenario could not be compared, for example because a macOS
         # runner has one display: see "Reading a result" in e2e/parity/README.md.
         run: |
@@ -163,10 +164,13 @@ jobs:
           bash scripts/parity.sh report parity-out
           status=$?
           if [ -f parity-out/report.md ]; then cat parity-out/report.md >> "$GITHUB_STEP_SUMMARY"; fi
-          echo "Exit code $status (1 new or stale differences, 2 no report, 4 inconclusive, 8 blocked, 16 repeated with many runs; they add up)" >> "$GITHUB_STEP_SUMMARY"
-          if [ -f parity-out/again.json ]; then echo "again=$(cat parity-out/again.json)" >> "$GITHUB_OUTPUT"; fi
-          # The job below judges what differs in some runs only. The rest stays red here.
-          exit $((status & ~16))
+          echo "Exit code $status (1 new or stale differences, 2 no report, 4 inconclusive, 8 blocked; they add up)" >> "$GITHUB_STEP_SUMMARY"
+          # The code leaves out what is on this list, because the job below judges it.
+          if [ -f parity-out/again.json ]; then
+            echo "To be repeated with many runs: $(cat parity-out/again.json)" >> "$GITHUB_STEP_SUMMARY"
+            echo "again=$(cat parity-out/again.json)" >> "$GITHUB_OUTPUT"
+          fi
+          exit $status
       - uses: actions/upload-artifact@v4
         if: always()
         with:

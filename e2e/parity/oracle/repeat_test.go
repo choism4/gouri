@@ -77,11 +77,16 @@ func TestARepetitionCanLoseAFewRuns(t *testing.T) {
 	for _, c := range []struct {
 		tauri, gouri int
 		status       string
-	}{{2, 1, Same}, {4, 4, Same}, {5, 5, Inconclusive}, {5, 0, Inconclusive}, {0, 5, Inconclusive}, {4, 8, Inconclusive}, {0, 9, Different}} {
+	}{{4, 0, Same}, {5, 0, Inconclusive}, {0, 1, Different}, {4, 4, Different}, {0, 16, Different}, {5, 5, Inconclusive}} {
 		rep := repetition(t, 0, 0, func(a, b []*Trace) { lose(a, c.tauri); lose(b, c.gouri) })
 		if res := rep.Results[0]; res.Status != c.status || (len(problems(rep)) > 0) != (c.status != Same) {
 			t.Errorf("%d and %d unusable runs: %s, %v, want %s", c.tauri, c.gouri, res.Status, problems(rep), c.status)
 		}
+	}
+	// Without a verdict nothing is said about the list either.
+	const listed = `[{"id":"K1","os":"darwin","title":"a listed difference","scenarios":["s"],"match":[{"at":["s/launch"],"key":"value","values":[["0","1"]]}]}]`
+	if rep := repetitionWith(t, 0, 16, func(a, _ []*Trace) { lose(a, 5) }, listed); rep.Results[0].Status != Inconclusive || len(rep.Findings()) > 0 {
+		t.Errorf("a listed difference and five unusable runs: %s, %v", rep.Results[0].Status, rep.Findings())
 	}
 	// A run of another build is not a lost one.
 	rep := repetition(t, 0, 0, func(a, _ []*Trace) { a[3].Build = "other" })
@@ -119,6 +124,75 @@ func TestValuesThatBelongTogetherAreJudgedTogether(t *testing.T) {
 	}
 }
 
+// TestTwoValuesTogetherHaveTheSameLimit: Tauri has both or neither, and some Gouri
+// runs have one of them. Neither value alone comes more often.
+func TestTwoValuesTogetherHaveTheSameLimit(t *testing.T) {
+	const listed = `[{"id":"K1","os":"darwin","title":"a listed difference","scenarios":["s"],"match":[{"at":["s/launch"],"key":"b","values":[["0","1"],["1","0"]]}]}]`
+	for _, c := range []struct {
+		one    int
+		others int // values that vary in the same way in both apps
+		known  string
+		status string
+	}{
+		{6, 0, `[]`, Same},      // chance 0.018
+		{7, 0, `[]`, Different}, // chance 0.007
+		{12, 3, `[]`, Different},
+		{12, 0, listed, Same}, // a listed value is left out
+	} {
+		runs := func(runtime string, one int) (out []*Trace) {
+			for i := range 16 {
+				a, b := i%2, i%2
+				if i < one {
+					b = 1 - b
+				}
+				values := facts{"a": float64(a), "b": float64(b)}
+				for n := range c.others {
+					values[fmt.Sprint("0", n)] = float64(i >> (n + 1) % 2)
+				}
+				out = append(out, traceOf(runtime, i+1, step(LaunchStep, values)))
+			}
+			return out
+		}
+		res := repetitionWith(t, 0, 0, func(a, b []*Trace) { copy(a, runs("tauri", 0)); copy(b, runs("gouri", c.one)) }, c.known).Results[0]
+		if res.Status != c.status {
+			t.Errorf("one without the other in %d of 16 runs, %d others: %s, %v", c.one, c.others, res.Status, res.Diffs)
+		}
+	}
+}
+
+// TestOneTauriRunWithoutEvidenceIsRepeated, unless something is certain already.
+func TestOneTauriRunWithoutEvidenceIsRepeated(t *testing.T) {
+	lost := func(r *Trace) { r.Steps[0].Facts["native.read"] = "failed" }
+	for name, c := range map[string]struct {
+		gouri  []float64
+		change func(tauri, gouri []*Trace)
+		status string
+		again  bool
+	}{
+		"nothing else":      {[]float64{0, 0, 0}, func(a, _ []*Trace) { lost(a[1]) }, Inconclusive, true},
+		"some Gouri runs":   {[]float64{0, 1, 0}, func(a, _ []*Trace) { lost(a[1]) }, Inconclusive, true},
+		"every Gouri run":   {[]float64{1, 1, 1}, func(a, _ []*Trace) { lost(a[1]) }, Different, false},
+		"a crash":           {[]float64{0, 0, 0}, func(a, b []*Trace) { lost(a[1]); b[2].Steps[0].Facts["process.crash"] = "SIGSEGV" }, Different, false},
+		"two Tauri runs":    {[]float64{0, 0, 0}, func(a, _ []*Trace) { lost(a[1]); lost(a[2]) }, Inconclusive, false},
+		"a Gouri run":       {[]float64{0, 0, 0}, func(_, b []*Trace) { lost(b[1]) }, Inconclusive, false},
+		"a run of each":     {[]float64{0, 0, 0}, func(a, b []*Trace) { lost(a[1]); lost(b[1]) }, Inconclusive, false},
+		"and another build": {[]float64{0, 0, 0}, func(a, b []*Trace) { lost(a[1]); b[1].Build = "other" }, Inconclusive, false},
+	} {
+		a, b := runsOf("tauri", 0, 0, 0), runsOf("gouri", c.gouri...)
+		c.change(a, b)
+		rep := report(t, `[]`, `[]`, a, b)
+		if res := rep.Results[0]; res.Status != c.status || res.Again != c.again || !strings.Contains(strings.Join(rep.Gaps(), "\n"), "native reading") {
+			t.Errorf("%s: %s, again %v, %v", name, res.Status, res.Again, problems(rep))
+		}
+	}
+	// Two runs are too few to leave one out.
+	a, b := runsOf("tauri", 0, 0), runsOf("gouri", 0, 0)
+	lost(a[1])
+	if res := report(t, `[]`, `[]`, a, b).Results[0]; res.Again {
+		t.Error("one of two runs was left out")
+	}
+}
+
 // TestOneCrashIsEnough: no repetition is asked for, and none excuses it.
 func TestOneCrashIsEnough(t *testing.T) {
 	for what, change := range map[string]func(*Trace){
@@ -151,9 +225,27 @@ func TestOneCrashIsEnough(t *testing.T) {
 		ex.Rates = true
 		rep := build(t, ex, []Info{{Name: "s", Title: "Scenario S", Plan: planOf(a[0]), Shard: 1}},
 			map[string]map[string][]*Trace{"s": {"tauri": a, "gouri": b}}, rules(t, `[]`), knowns(t, `[]`))
-		if res := rep.Results[0]; res.Status != Different || len(rep.Findings()) == 0 {
-			t.Errorf("%s in one of 16 runs: %s, %v", what, res.Status, problems(rep))
+		if res := rep.Results[0]; res.Status != Different || len(rep.Findings()) == 0 || res.Diffs[0].Seen != 1 || res.Diffs[0].Runs != 16 {
+			t.Errorf("%s in one of 16 runs: %s, %v, %+v", what, res.Status, problems(rep), res.Diffs)
 		}
+	}
+}
+
+// TestACrashOfTauriIsNoneOfGouri.
+func TestACrashOfTauriIsNoneOfGouri(t *testing.T) {
+	if res := repetition(t, 0, 0, func(a, _ []*Trace) { a[7].Steps[0].Facts["process.crash"] = "SIGSEGV" }).Results[0]; res.Status != Same {
+		t.Errorf("%s, %v", res.Status, res.Diffs)
+	}
+}
+
+// TestAListedDifferenceDoesNotDecideAboutOthers: one that always shows is listed, and
+// another one shows in some runs.
+func TestAListedDifferenceDoesNotDecideAboutOthers(t *testing.T) {
+	const listed = `[{"id":"K1","os":"darwin","title":"a listed difference","scenarios":["s"],"match":[{"at":["s/launch"],"key":"value","values":[["0","1"]]}]}]`
+	b := runsOf("gouri", 1, 1, 1)
+	b[1].Steps[0].Facts["other"] = 1.
+	if res := report(t, `[]`, listed, runsOf("tauri", 0, 0, 0), b).Results[0]; !res.Again || res.Status != Inconclusive {
+		t.Errorf("%s, again %v, %v", res.Status, res.Again, res.Diffs)
 	}
 }
 

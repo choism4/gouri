@@ -212,6 +212,24 @@ func TestTauriMustFitItsRecord(t *testing.T) {
 	}
 }
 
+// TestARepetitionCannotRepairARecord: nor does it have to judge a rate that is judged.
+func TestARepetitionCannotRepairARecord(t *testing.T) {
+	const scenario = "native-view-dpi"
+	for name, c := range map[string]struct{ tauri, gouri, status string }{
+		"an old record":    {"00 00 00", "00 00 00", Different},
+		"another rate":     {"11 10 01", "00 00 00", Different},
+		"nothing of these": {"11 10 01", "11 10 01", Inconclusive},
+	} {
+		gouri := sending("gouri", scenario, c.gouri)
+		gouri[1].Steps[0].Facts["value"] = 1. // which alone would be repeated
+		res := Result{Name: scenario}
+		res.compare(committedRules(t), nil, sending("tauri", scenario, c.tauri), gouri, map[string]bool{})
+		if want := name == "nothing of these"; res.Again != want || res.Status != c.status {
+			t.Errorf("%s: %s, again %v, %v", name, res.Status, res.Again, res.Reasons)
+		}
+	}
+}
+
 func TestTheReportShowsEveryRun(t *testing.T) {
 	res := Result{Name: "native-view-dpi"}
 	tauri := sending("tauri", res.Name, "11 10 01")

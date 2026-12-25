@@ -2,6 +2,7 @@ package oracle
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -90,6 +91,19 @@ func Build(ex *Expected, order []Info, traces map[string]map[string][]*Trace, ru
 		if p := mixed[info.Shard]; p != "" {
 			problems = append(problems, p)
 		}
+		var lost []string // why one Tauri run does not count, which happens by chance
+		if !ex.Rates {
+			var why []string
+			for _, t := range slices.Concat(tauri, gouri) {
+				why = append(why, bad[t]...)
+			}
+			others := slices.DeleteFunc(slices.Clone(tauri), func(t *Trace) bool { return bad[t] != nil })
+			if len(problems) == 0 && len(bad) == 1 && len(others) == len(tauri)-1 && len(others) > 1 {
+				tauri, lost = others, why
+			} else {
+				problems = append(problems, why...)
+			}
+		}
 		res.Reasons = problems
 		switch {
 		case len(problems) > 0:
@@ -98,14 +112,18 @@ func Build(ex *Expected, order []Info, traces map[string]map[string][]*Trace, ru
 			res.Status = Blocked
 			res.Reasons = []string{blocked}
 		default:
+			if ex.Rates && !res.compareRates(rules, known, tauri, gouri, bad, shown) {
+				break // so nothing is concluded about what did not show
+			}
 			compared[info.Name] = true
 			for _, p := range info.Plan {
 				places = append(places, info.Name+"/"+p.Name)
 			}
-			if ex.Rates {
-				res.compareRates(rules, known, tauri, gouri, bad, shown)
-			} else {
+			if !ex.Rates {
 				res.compare(rules, known, tauri, gouri, shown)
+			}
+			if lost != nil {
+				res.without(lost)
 			}
 		}
 		rep.Counts[res.Status]++
@@ -122,6 +140,15 @@ func (res *Result) compare(rules *Rules, known knownList, tauri, gouri []*Trace,
 	res.Diffs, res.Mixed = Compare(rules, known, tauri, gouri)
 	res.Again = res.again()
 	res.judge(rules, known, tauri, gouri, shown)
+}
+
+// without says why one Tauri run was left out. Unless something is certain already,
+// a repetition has to judge.
+func (res *Result) without(lost []string) {
+	if res.Again || res.New == 0 && len(res.Reasons) == 0 {
+		res.Again, res.Status = true, Inconclusive
+	}
+	res.Reasons = append(res.Reasons, lost...)
 }
 
 // judge turns what was found into a status.
