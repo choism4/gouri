@@ -27,7 +27,7 @@ The job summary has one row per scenario:
 * **blocked**: the machine cannot perform the gesture (decided by asking the
   Tauri app, never the Gouri app). It says nothing about Gouri, and the job
   fails, also where that was to be expected. On the hosted macOS runners this is
-  always so for `dpi`, because they have one display.
+  always so for `dpi` and `native-view-dpi`, because they have one display.
 
 The exit code of `report` adds up: 1 if there are differences that are not
 tracked, tracked ones that are gone, or a broken build that was not caught; 4 if
@@ -61,7 +61,8 @@ These make a scenario inconclusive:
 * Gouri matches Tauri only as a mix of several runs. Values that belong together
   must come from one run;
 * two or more Tauri runs deviate from the others in the same step. A single run
-  that deviates is listed, but does not fail the job.
+  that deviates is listed, but does not fail the job. A run that equals another
+  one does not deviate; the column "Tauri vs Tauri" then counts the variants.
 
 What a "same" proves: on that runner image, for that gesture, none of the
 recorded values differed in any of the runs. It does not cover other OS
@@ -116,7 +117,9 @@ them:
 * downloads;
 * page zoom;
 * printing;
-* text input through an input method (IME);
+* text input through an input method other than the Korean two-set layout, and
+  typing Korean in anything but a text field;
+* a native view that draws frames. The views of the scenarios show one colour;
 * a scale change on macOS: the hosted runners have one display at 1x.
 
 ## Layout
@@ -130,6 +133,7 @@ them:
 | `runner/` | Launches an app per scenario and run, performs the gestures through Gate 4's `osinput`, and records the trace. |
 | `oracle/` | Trace format, comparison and report. No OS dependency, unit tested everywhere. |
 | `allowed.json` | Every allowed difference, with its reason. |
+| `recorded.json` | Tauri runs of earlier jobs, for events that a run may leave out. |
 | `known_differences.json` | Real differences already found on the legacy backend. |
 | `known_differences_port.json` | Real differences found on the `-tags gouri_port` backend (separate from legacy; starts empty). |
 | `required.json` | What a recording of Tauri always contains, and of which type, per system. |
@@ -137,6 +141,65 @@ them:
 
 Reused from Gate 4: `osinput`, `dragsource`, `ci/macos-grant-input.sh` and the
 `GOURI_GUI_TESTS` guard.
+
+## Typing Korean
+
+The `ime-` scenarios press the keys of the two-set layout and leave composing to
+the input method of the system. The page records `beforeinput`, `input`, the
+composition events and the caret, for these scenarios only. The runner chooses
+the input method before the app starts and puts the old one back afterwards:
+
+* macOS: the input source `com.apple.inputmethod.Korean.2SetKorean`, through Text
+  Input Sources in a process of its own (`runner input-source list` shows what
+  there is and changes nothing);
+* Windows: the Microsoft Korean input method, through
+  `ITfInputProcessorProfileMgr`. If it is not registered, a GitHub-hosted runner
+  installs the language feature `Language.Basic~~~ko-KR` once per job; no other
+  machine does. The runner presses the Hangul key if the method starts in its
+  Latin mode.
+
+Then it types g, k, s into the Tauri app. If that does not give 한, or the input
+method could not be chosen, the scenario is **blocked**, never "same". Once Tauri
+has composed, a Gouri window that the input method does not work in is a
+difference.
+
+What `essential.json` says of these scenarios was written before a runner had
+recorded them. If Tauri does something else there, the report says so and is
+inconclusive; correct the entry to what Tauri shows.
+
+`ime-candidate` finds the candidate window on the screen, by what changed inside
+the app window apart from the row of the field, follows it to where it ends
+outside the app window, and records its box relative to the field. The input
+method asks the app where the caret is, so a wrong answer shows as another place.
+A change smaller than any candidate window does not count. Anything larger does,
+whatever it is: compare the box and look at the screenshot.
+
+On Windows the font of the Korean text can change during a job, for both apps at
+once. In [this one](https://github.com/choism4/gouri/actions/runs/51648590058) it did
+so 25 minutes after Korean first came into the language list, and from then on the
+candidate window was 1 pixel lower and, after two syllables, 2 pixels further left.
+Why is not known. If all Tauri runs of a job come before that moment and a Gouri run
+after it, or the other way round, `ime-candidate` is different for that reason alone.
+
+## Native views
+
+In the `native-view` scenarios the page asks the host for a view of its own that
+lies with the webview, as the picture of a video player does: above it with clicks
+going through, above it and taking them, below a transparent page, and beside a
+narrower webview. The page says where, and says it again when its layout changes.
+On macOS the view is an `NSView` with a `CAMetalLayer`, on Windows a child window.
+`app/nativeview.go` uses what a Gouri app gets (`core.NativeWindowController`,
+`core.NativeChildHost`), `app/src-tauri/src/native_view.rs` what a Tauri app gets
+(`ns_view`, `with_webview`, `hwnd`); the views themselves are the same.
+
+Recorded for each view: its place, whether it is above or below the webview, what
+the system finds under its middle (`hit`), what colour the screen shows there, the
+presses it got (`native-view-down`) and when it left its window
+(`native-view-gone`).
+
+On Windows a layered child window needs Windows 8 or later in the manifest of the
+app. Tauri's default manifest names no system, so `src-tauri/build.rs` adds them,
+as `gouri build` does.
 
 ## The trace
 
@@ -180,6 +243,7 @@ event or a value altogether:
 | `tolerance` | a number is off by at most this much |
 | `values` | both show one of the listed observations, all keys taken together |
 | `sequences` | both show one of the listed event sequences, payloads included |
+| `skipped` | one did not send the middle one of three listed events in a row |
 | `reordered` | the same occurrences of an event came in another order |
 | `unordered` | an event came at another place among the others |
 | `burst` | a gesture reported more or fewer values on the way from the first to the last one |
@@ -187,8 +251,8 @@ event or a value altogether:
 
 An event rule is only used where the streams are not equal as recorded. A burst
 keeps its first and its last payload (the first as fields that begin with
-`~first.`). A `*` in a key stands for one name and does not reach into the
-members of that name.
+`~first.`). A `*` in a key stands for one name and does not reach into the members
+of that name.
 
 `known_differences.json` is for real differences. CI fails on a difference that
 is not listed, and on a listed one that no longer shows, so the change that
@@ -203,6 +267,71 @@ missing does not cover one that gives no answer. `flaky` marks a line that does
 not show in every run and may be missing from the whole. Entries with
 `compatibility` are differences by design that an app can still notice, such as
 the origin of the page; the report lists them in a section of their own.
+
+## Events that a run may leave out
+
+A `skipped` event is one that Tauri itself sends in some runs only. Run by run it
+may be missing, so an app that never sends it would pass. The report therefore
+compares how often the event came with the Tauri runs of earlier jobs, which
+`recorded.json` keeps for each such rule: a link to each job, its commit, and for
+each of its runs a digit per step, 1 if the run sent the event and 0 if not.
+
+If the runs of this job were like the recorded ones, how often would they stand out
+this much? The report draws as many runs out of all of them, in every possible way,
+and counts those that stand out at least as much in one step or in both together,
+whichever is less likely. Below 1 % it is a difference. That is one difference
+for the rule, whatever steps show it, at a place such as `native-view-dpi/scale-up +
+scale-back`, with the key `events.dom:main.resize:~sent` and the values `as recorded`
+and `less often` or `more often`. They do not depend on the numbers of a job, so
+`known_differences.json` can list them.
+
+What a number of runs can show follows from the recorded runs. This is the
+percentage of jobs that would report a Gouri which
+
+| | `native-view-dpi`, 3 runs | 5 runs | 10 runs | `dpi`, 3 runs | 5 runs | 10 runs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| never sends it | 100.0 | 100.0 | 100.0 | 0.0 | 100.0 | 100.0 |
+| never sends it in `scale-up` | 2.8 | 16.7 | 100.0 | 0.0 | 11.2 | 100.0 |
+| never sends it in `scale-back` | 3.7 | 34.2 | 100.0 | 0.0 | 0.8 | 3.9 |
+| always sends it | 0.0 | 0.0 | 100.0 | 0.0 | 100.0 | 100.0 |
+| always sends it in `scale-up` | 0.0 | 0.3 | 2.7 | 0.0 | 0.6 | 2.8 |
+| always sends it in `scale-back` | 0.0 | 0.0 | 1.8 | 0.0 | 15.7 | 100.0 |
+| sends it as Tauri does | 0.0 | 0.1 | 0.1 | 0.0 | 0.2 | 0.3 |
+
+So the three runs of a pull request or of the weekly job show one thing: that Gouri
+never sends the event in `native-view-dpi` at all. They do not show that it is missing
+in one of the two steps only, or that it always comes. In `dpi` they show nothing of
+the kind, because a fourth of the Tauri runs has the event in neither step. Ten runs
+show all of it but an event that is missing in `scale-back` of `dpi`, where two thirds
+of the Tauri runs leave it out, or that always comes in one of the steps where most
+of them send it.
+
+These faults, planted into copies of recorded Gouri runs, were reported as often as
+that. Without a fault none of the recorded jobs was: neither Tauri in 35 jobs nor
+Gouri in 20, each compared with the record without that job. The table takes all runs
+for independent, but those of one job are somewhat alike. Three or five runs out of
+one of the jobs with ten did not fit the other jobs in 1.7 % and 2.6 % of all choices
+for Tauri, and in none for Gouri. So expect up to 3 % instead of the last row. In the
+[first job after the record](https://github.com/choism4/gouri/actions/runs/51648590058)
+both apps sent the event in `dpi` less often than recorded, each with a chance of 4 %.
+
+The Tauri runs of the job are compared with the recorded ones in the same way. If
+they do not fit, or have a sequence that the rule does not describe, the scenario is
+inconclusive and Gouri is not judged by the record. The table says as well how
+seldom a few runs notice that. The report therefore also names the runner image and
+the WebView2 version (what the user agent tells) of the record and of the job.
+
+A record stays as it is until then: the jobs it has judged do not enter it. To record
+Tauri anew, when it no longer fits or WebView2 has another version:
+
+1. Run the workflow for the scenarios of the rule with 10 runs until there are at
+   least 30 Tauri runs on one image.
+2. Replace the whole entry in `recorded.json`: a line per job with the column "Tauri
+   runs here" of its report. Take every job on that image, also one that looks odd,
+   with all its runs, and nothing of Gouri. Correct the image, the version and the
+   sums.
+3. `go test ./e2e/parity/oracle` checks the sums and prints the rows of the table above
+   that have changed.
 
 ## Commands
 

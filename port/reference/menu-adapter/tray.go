@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -77,7 +78,9 @@ func trayScript(l *log, n native, in osinput.Injector, item func(string, string)
 	})
 	press(osinput.Left)
 	l.expect("removed by its own click", "tray Click Left Down", "tray Click Left Up")
-	l.check("remove", until("the end of the tray icon", func() bool { return !there() }))
+	if err := until("the end of the tray icon", func() bool { return !there() }); err != nil {
+		l.check("remove", fmt.Errorf("%w: %s", err, n.trayState()))
+	}
 }
 
 // rightClick: on macOS the menu takes the release of the button.

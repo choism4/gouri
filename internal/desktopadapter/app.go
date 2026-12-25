@@ -34,7 +34,7 @@ var (
 )
 
 // ExitError is the result of Run if the application asked for an exit code other than zero. The
-// adapter never ends the process itself.
+// adapter never ends the process itself. The Run of pkg/runtime does it with this code.
 type ExitError struct{ Code int32 }
 
 func (e ExitError) Error() string { return fmt.Sprintf("runtime: exit code %d", e.Code) }
@@ -53,9 +53,10 @@ type Options struct {
 	// A plugin of the port can prevent both. OnDestroyed gets each window once.
 	Hooks *Hooks
 
-	// Restart starts the program again with the Env that the application was built with. Run calls it
-	// when a restart was asked for and everything is let go, and then returns, without an error if that
-	// worked. The adapter never ends the process.
+	// Restart starts the program again with the Env that the application was built with. If a restart was
+	// asked for, it is called once, in the last event of the loop, after the cleanup and with the windows
+	// that are left still there, as in Tauri. Run then lets go of the rest and returns, without an error if
+	// that worked. The adapter never ends the process, so main has to when Run has returned.
 	Restart func(tauriutils.Env) error
 
 	// Runtime makes the event loop.
@@ -112,35 +113,35 @@ const (
 type App struct {
 	opts Options
 
-	mu         sync.Mutex
-	phase      phase
-	entered    bool // Run was called
-	owner      uint64
-	config     core.Config
-	configured bool
-	converted  Application
-	built      Application // the configuration that the port has
-	native     *tauri.App
-	handle     tauriruntime.RuntimeHandle
-	proxy      tauriruntime.EventLoopProxy
-	making     int  // calls of createWindow, which can be nested
-	quits      int  // requests of Quit that the loop has not answered
-	turned     bool // the loop has the application now, and Close of it does nothing
-	gone       bool // a window went while the loop turned
-	restart    bool
-	env        tauriutils.Env // of the time when the application was built
+	mu            sync.Mutex
+	phase         phase
+	entered       bool // Run was called
+	owner         uint64
+	config        core.Config
+	configured    bool
+	converted     Application
+	built         Application // the configuration that the port has
+	native        *tauri.App
+	handle        tauriruntime.RuntimeHandle
+	proxy         tauriruntime.EventLoopProxy
+	making        int  // calls of createWindow, which can be nested
+	quits         int  // requests of Quit that the loop has not answered
+	turned        bool // the loop has the application now, and Close of it does nothing
+	gone          bool // a window went while the loop turned
+	restart       bool // the last event came with a restart
+	restartErr    error
 	watchdog      error // the smoke test ran out of time
 	configuredErr error // failure creating configured windows in setup
 	cause         error // why the application ended before Run
-	tasks      []*task
-	waiting    bool // the log says that work waits for Run
-	windows    []*NativeWindow
-	leaving    []*NativeWindow // closed, but the port still has them and their labels
-	shown      map[string]*ipc.PageCall
-	warnedPage map[string]*ipc.PageCall
-	htmlDocs   map[string]*htmldoc.Tracker
-	htmlSeq    uint64
-	icon       *image.Image // of every new window
+	tasks         []*task
+	waiting       bool // the log says that work waits for Run
+	windows       []*NativeWindow
+	leaving       []*NativeWindow // closed, but the port still has them and their labels
+	shown         map[string]*ipc.PageCall
+	warnedPage    map[string]*ipc.PageCall
+	htmlDocs      map[string]*htmldoc.Tracker
+	htmlSeq       uint64
+	icon          *image.Image // of every new window
 }
 
 // New reserves the process for one application, and only then calls collect, which may run code of
@@ -293,13 +294,8 @@ func (a *App) build() error {
 			id, _ := a.opts.Thread()
 			return id == a.owner
 		},
-		ExitReturns: true,
-		RestartProcess: func() error { // with the last event of the loop
-			a.mu.Lock()
-			defer a.mu.Unlock()
-			a.restart = true // Run reports it
-			return nil
-		},
+		ExitReturns:    true,
+		RestartProcess: a.restartProcess,
 	}
 	if configured {
 		context.Config, context.PackageInfo = converted.Config, converted.Package
@@ -333,15 +329,14 @@ func (a *App) build() error {
 		return err
 	}
 	done = true
+	native.ResourcesTable().Add(processCleanup{})
 	if a.opts.Settings.SmokeTest && a.opts.Settings.GOOS == "darwin" {
 		native.SetActivationPolicy(tauriruntime.ActivationPolicyAccessory) // not in the Dock
 	}
 
 	handle := native.Handle().RuntimeHandle()
 	proxy := handle.CreateProxy()
-	env := *native.Handle().Env()
 	a.mu.Lock()
-	a.env = env
 	a.native, a.handle, a.proxy, a.phase = native, handle, proxy, built
 	queued, quitting := len(a.tasks), a.quits > 0
 	a.quits = min(a.quits, 1)
@@ -354,6 +349,13 @@ func (a *App) build() error {
 	}
 	return nil
 }
+
+// processCleanup is in the resource table of the application, so every CleanupBeforeExit lets go of what
+// public plugins hold for the process, such as the lock of single_instance.
+type processCleanup struct{}
+
+func (processCleanup) ResourceName() string { return "processCleanup" }
+func (processCleanup) Close()               { desktopowner.Cleanup() }
 
 func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App, error) {
 	b := a.opts.Builder(a.opts.Runtime)
@@ -411,18 +413,7 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 // Run makes the configured windows if there is no window yet, turns the event loop until the
 // application quits, and returns. It works once, on the main thread. A failure of the setup hook is
 // its error; a panic of a callback goes through it once everything is let go.
-func (a *App) Run() error {
-	err := a.run()
-	if err != ErrRestart || a.opts.Restart == nil {
-		return err
-	}
-	if err := a.opts.Restart(a.env); err != nil {
-		return fmt.Errorf("runtime: restart: %w", err)
-	}
-	return nil
-}
-
-func (a *App) run() (err error) {
+func (a *App) Run() (err error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -476,10 +467,32 @@ func (a *App) run() (err error) {
 	case err != nil:
 		return err
 	case a.restart:
-		return ErrRestart
+		return a.restartErr
 	case code != 0:
 		return ExitError{code}
 	}
+	return nil
+}
+
+// restartProcess starts the new process inside the last event of the loop, after the cleanup, where Tauri does
+// it too. There this process ends at once. Here it goes on, and Run reports the result.
+func (a *App) restartProcess() error {
+	a.mu.Lock()
+	first, native := !a.restart, a.native
+	a.restart = true
+	a.mu.Unlock()
+	if !first {
+		return nil
+	}
+	err := ErrRestart
+	if a.opts.Restart != nil {
+		if err = a.opts.Restart(*native.Handle().Env()); err != nil {
+			err = fmt.Errorf("runtime: restart: %w", err)
+		}
+	}
+	a.mu.Lock()
+	a.restartErr = err
+	a.mu.Unlock()
 	return nil
 }
 
@@ -565,7 +578,8 @@ func (a *App) Exit(code int) error {
 	return nil
 }
 
-// Restart asks the application to exit and run Options.Restart once cleanup completes.
+// Restart asks the application to exit and to run Options.Restart in the last event, as request_restart of
+// Tauri does.
 func (a *App) Restart() error {
 	a.mu.Lock()
 	if a.phase >= stopping {
@@ -573,20 +587,12 @@ func (a *App) Restart() error {
 		a.mu.Unlock()
 		return err
 	}
-	handle := a.handle
-	if handle == nil {
-		a.mu.Unlock()
+	native := a.native
+	a.mu.Unlock()
+	if native == nil {
 		return ErrNoApplication
 	}
-	a.restart = true
-	a.mu.Unlock()
-	if err := handle.RequestExit(tauri.RestartExitCode); err != nil {
-		a.mu.Lock()
-		a.restart = false
-		a.mu.Unlock()
-		return err
-	}
-	return nil
+	return native.Handle().RequestRestart()
 }
 
 // Cleanup releases the port's native resources before an external installer or updater exits

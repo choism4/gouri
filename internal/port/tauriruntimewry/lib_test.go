@@ -20,6 +20,14 @@ func onEverySystem(t *testing.T, f func(t *testing.T, s *fakeSystem)) {
 	}
 }
 
+// closes is how often each window and webview has to be closed when the runtime has ended.
+func (s *fakeSystem) closes() int {
+	if s.stay && s.os == OSMacOS {
+		return 0
+	}
+	return 1
+}
+
 // newRuntime makes a runtime. When the test is over, it has closed every window and webview once.
 func newRuntime(t *testing.T, s *fakeSystem) *Wry {
 	t.Helper()
@@ -30,12 +38,12 @@ func newRuntime(t *testing.T, s *fakeSystem) *Wry {
 	t.Cleanup(func() {
 		r.Close()
 		for _, w := range s.windows {
-			if w.closes != 1 {
+			if w.closes != s.closes() {
 				t.Errorf("window %d is closed %d times", w.id, w.closes)
 			}
 		}
 		for _, v := range s.webviews {
-			if v.closes != 1 {
+			if v.closes != s.closes() {
 				t.Errorf("webview %s is closed %d times", v.id, v.closes)
 			}
 		}
@@ -167,6 +175,55 @@ func TestOneWindowFromInitToExit(t *testing.T) {
 		if err := r.Run(s.logged(nil)); err != (tauriruntime.AlreadyUsedError{What: "runtime"}) {
 			t.Errorf("a second run: %v", err)
 		}
+	})
+}
+
+// TestQuirkPageOutlivesItsWindow is the row in port/ARCHITECTURE.md. A window that closes takes its web
+// views along only when the loop delivers Destroyed. What the page asks until then is still answered on
+// the main thread, though the window is gone for whoever wants to use it.
+func TestQuirkPageOutlivesItsWindow(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		r := newRuntime(t, s)
+		window, err := r.CreateWindow(pendingWindow(t, s, "main", true), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := window.Webview.Webview.Dispatcher
+		s.take()
+		if _, err := r.RunReturn(s.logged(func(event tauriruntime.RunEvent) {
+			switch e := event.(type) {
+			case tauriruntime.RunEventReady:
+				s.windows[0].event(tao.WindowEventCloseRequested{})
+			case tauriruntime.RunEventWindowEvent:
+				if _, ok := e.Event.(tauriruntime.WindowEventCloseRequested); !ok {
+					return
+				}
+				// It comes to the loop before the window can report that it is destroyed, as a
+				// request does that the page has sent by then.
+				_ = r.context.Proxy.send(MessageTask{func() {
+					s.add("request of the page")
+					if err := page.RunOnMainThread(func() { s.add("command") }); err != nil {
+						t.Errorf("a command: %v", err)
+					}
+					if err := page.WithWebview(func(any) { s.add("got the view") }, func() { s.add("no view") }); err != nil {
+						t.Errorf("WithWebview: %v", err)
+					}
+				}})
+			}
+		})); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{
+			"event tauriruntime.RunEventReady{}", "event main CloseRequested", "window 100 close ",
+			"request of the page", "command", "no view",
+			"event main tauriruntime.WindowEventDestroyed{}", "webview main close ",
+			"event ExitRequested none", "event tauriruntime.RunEventExit{}", "close event loop",
+		}
+		if s.os == OSIOS { // run_return is run there
+			want = append(want, "exit process 0")
+		}
+		s.want(t, want...)
 	})
 }
 

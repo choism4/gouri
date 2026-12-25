@@ -348,6 +348,15 @@ func (c *Context) drop() {
 	c.mainThread.WebContext.contexts = nil
 }
 
+// forget lets go of the same as drop, but leaves the windows and webviews open.
+func (c *Context) forget() {
+	c.pluginsMu.Lock()
+	c.plugins = nil
+	c.pluginsMu.Unlock()
+	clear(c.mainThread.windows.windows)
+	c.mainThread.WebContext.contexts = nil
+}
+
 // messageQueue knows which messages are on their way through the event loop. tao's queue is lost with
 // the loop, but a message can hold native objects, or somebody may wait for its answer.
 type messageQueue struct {

@@ -1,8 +1,11 @@
 // The Tauri half of the parity sample app: the frontend in ../dist, two trace
-// commands, and a stdin pipe that forwards driver commands to the page. It
-// carries no window logic of its own, so everything the runner measures is
-// Tauri's behaviour. ../main.go is the Gouri half and must stay equivalent.
+// commands, a native view the page can place, and a stdin pipe that forwards
+// driver commands to the page. It carries no window logic of its own, so
+// everything the runner measures is Tauri's behaviour. ../main.go is the Gouri
+// half and must stay equivalent.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod native_view;
 
 use std::io::{BufRead, Write};
 
@@ -17,7 +20,7 @@ fn write_line(value: Value) {
     let _ = out.flush();
 }
 
-fn host(event: &str, data: Value) {
+pub(crate) fn host(event: &str, data: Value) {
     write_line(json!({ "kind": "host", "event": event, "data": data }));
 }
 
@@ -82,7 +85,7 @@ fn main() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![trace_obs, trace_reply])
+        .invoke_handler(tauri::generate_handler![trace_obs, trace_reply, native_view::native_view])
         .setup(|app| {
             let handle = app.handle().clone();
             std::thread::spawn(move || {

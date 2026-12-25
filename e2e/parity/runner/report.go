@@ -102,7 +102,7 @@ func readManifest(path, commit, goos, subject string) (map[string]string, error)
 func report(args []string) (int, error) {
 	fs := flag.NewFlagSet("report", flag.ExitOnError)
 	dir := fs.String("in", "", "directory written by record")
-	lists := fs.String("lists", "e2e/parity", "directory of allowed.json, known_differences*.json, required.json and essential.json")
+	lists := fs.String("lists", "e2e/parity", "directory of allowed.json, recorded.json, known_differences*.json, required.json and essential.json")
 	knownFile := fs.String("known", "known_differences.json", "known-differences file inside -lists (use known_differences_port.json for gouri_port)")
 	builds := fs.String("builds", "", "manifest of the job that built the apps")
 	commit := fs.String("commit", "", "commit the apps must be built from")
@@ -163,12 +163,16 @@ func compare(ex *oracle.Expected, dir, lists, knownFile, only string) (*oracle.R
 		err = errors.Join(err, e)
 		return data
 	}
-	allowed, tracked, required, essential := read("allowed.json"), read(knownFile), read("required.json"), read("essential.json")
+	allowed, recorded, tracked := read("allowed.json"), read("recorded.json"), read(knownFile)
+	required, essential := read("required.json"), read("essential.json")
 	if err != nil {
 		return nil, err
 	}
 	rules, err := oracle.ParseRules(allowed, ex.OS)
 	if err != nil {
+		return nil, err
+	}
+	if err := rules.Record(recorded); err != nil {
 		return nil, err
 	}
 	known, err := oracle.ParseKnown(tracked, ex.OS)

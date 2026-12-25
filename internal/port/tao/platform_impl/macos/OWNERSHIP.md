@@ -13,7 +13,7 @@ translation was written. "Main" is the main thread.
 | **Window** (`TaoWindow`) | `State.ns_window`. `setReleasedWhenClosed(false)`, so `close` does not release it | the state, when the delegate is deallocated | main |
 | | AppKit, while it is on screen or in a transition | AppKit | main |
 | | `performSelector:withObject:afterDelay:`, after a failed start in fullscreen | Foundation, after the call, or `windowWillClose:`, which cancels it | main |
-| | every queued `DpiChangedProxy` | whoever takes the event from the queue | main |
+| | every queued `DpiChangedProxy`, and the queued `Destroyed` | whoever takes the event from the queue | main |
 | **View** (`TaoView`) | `State.ns_view`, and the window as its content view | the state; the window when it is deallocated | main |
 | | **not** its window: `ViewState.ns_window` is a `Weak` | | |
 | **Marked text** | Tao copies the attributed string. Go keeps only its UTF-16 length, the only field read. | replaced on each interpreted key, mark or unmark, dropped with the view | main |
@@ -49,7 +49,7 @@ translation was written. "Main" is the main thread.
   A method that goes on after a native call looks at it before it shows, moves or attaches anything. A held
   reference is safe to call, but may be to a closed window.
 - **A reference that a Go value can be copied with is in a cell** (`ownedRef`) that the copies share: the
-  delegate in `Window`, the window in `DpiChangedProxy`. The first release empties it for all of them.
+  delegate in `Window`, the window in `DpiChangedProxy` and in `Destroyed`. The first release empties it for all of them.
 - **A queued block owns a reference** and gives it back when it has run. If it could not be queued, the
   reference is released at once.
 - **`Fullscreen` follows the rule for closable handles.** The caller keeps the one it passes in,
@@ -81,6 +81,8 @@ once, so each operation has to stand three things:
 - A block that waits in the main queue does nothing if the window was closed before it ran, and closing cancels
   a delayed `toggleFullScreen:`. Upstream sends these messages to the closed window,
   which puts it back on the screen in fullscreen. See Departures in port/ARCHITECTURE.md.
+- The queued `Destroyed` holds its window. The id of a window is its address, and upstream can give both to
+  a new window first, which then gets the `Destroyed` of the closed one.
 - A failed system call is an error, not a panic, and changes no state: a display that was captured is given
   back, a window that was moved to it is moved back, and the call can be made again. The queued toggle comes
   first for that, which nobody can see, since it never runs at once.

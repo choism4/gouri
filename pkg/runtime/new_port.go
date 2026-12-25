@@ -4,6 +4,9 @@ package runtime
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"os"
 	goruntime "runtime"
 	"slices"
 
@@ -21,12 +24,27 @@ type portApp struct {
 
 var _ core.App = (*portApp)(nil)
 
+var endProcess = os.Exit // a test replaces it
+
 func (p *portApp) Bind(command string, handler core.InvokeHandler) {
 	p.bindings.Bind(command, handler)
 }
 
 func (p *portApp) BindStruct(receiver any) error {
 	return p.bindings.BindStruct(receiver)
+}
+
+// Run ends the process, as run of tao does with every code, if the application asked for one other than
+// zero (plugin:process|exit). Everything is cleaned up by then, but deferred functions of the caller do
+// not run. It returns in all other cases. An application that has to go on after an exit of its page
+// gives the process plugin a backend of its own.
+func (p *portApp) Run() error {
+	err := p.platformApp.Run()
+	var exit desktopadapter.ExitError
+	if errors.As(err, &exit) {
+		endProcess(int(exit.Code))
+	}
+	return err
 }
 
 func (p *portApp) CreateWindow(opts core.WindowOptions) (core.Window, error) {
@@ -37,6 +55,14 @@ func (p *portApp) CreateWindow(opts core.WindowOptions) (core.Window, error) {
 	return w, nil
 }
 
+// portRefuses names an option that the port cannot fulfil, instead of leaving it out without a word.
+func portRefuses(goos string, o AppOptions) error {
+	if goos == "windows" && o.DirectComposition { // documented to do nothing elsewhere
+		return fmt.Errorf("%w: WithDirectComposition is not supported, the port hosts WebView2 in a window", ErrPortUnavailable)
+	}
+	return nil
+}
+
 // NewApp constructs the trial desktopadapter-backed application behind -tags gouri_port.
 func NewApp(opts ...AppOption) (core.App, error) {
 	var app *desktopadapter.App
@@ -44,6 +70,9 @@ func NewApp(opts ...AppOption) (core.App, error) {
 	var err error
 	app, err = desktopadapter.New(func() (desktopadapter.Options, error) {
 		o := collectOptions(opts...)
+		if err := portRefuses(goruntime.GOOS, o); err != nil {
+			return desktopadapter.Options{}, err
+		}
 		sys := wryrt.NativeSystem()
 		mainThread := sys.CurrentThread()
 		bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{

@@ -34,6 +34,11 @@ type step struct {
 	Streams map[string][]event `json:"streams"`
 	Facts   map[string]any     `json:"facts"`
 	Millis  int64              `json:"millis"`
+
+	// The rest says when, in milliseconds after the step began, and is not compared: At has one number for
+	// each event, and Waited what until waited for.
+	At     []int64          `json:"at"`
+	Waited map[string]int64 `json:"waited"`
 }
 
 type event struct {
@@ -58,11 +63,17 @@ type recorder struct {
 	last   time.Time
 	facts  map[string]any
 
+	began  time.Time
+	at     []int64
+	waited map[string]int64
+
 	scenario string
 }
 
 func newRecorder() *recorder {
-	return &recorder{name: "launch", last: time.Now(), events: []event{}, facts: map[string]any{}}
+	now := time.Now()
+	return &recorder{name: "launch", last: now, events: []event{}, facts: map[string]any{},
+		began: now, at: []int64{}, waited: map[string]int64{}}
 }
 
 // plain makes of a value what reading it from JSON gives.
@@ -83,6 +94,7 @@ func (r *recorder) event(name string, data any) {
 	defer r.mu.Unlock()
 	r.last = time.Now()
 	r.events = append(r.events, event{name, plain(data)})
+	r.at = append(r.at, r.last.Sub(r.began).Milliseconds())
 }
 
 func (r *recorder) fact(name string, value any, err error) {
@@ -98,8 +110,25 @@ func (r *recorder) fact(name string, value any, err error) {
 func (r *recorder) cut(next string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.steps = append(r.steps, step{Name: r.name, Streams: map[string][]event{"host": r.events}, Facts: r.facts})
-	r.name, r.events, r.facts, r.last = next, []event{}, map[string]any{}, time.Now()
+	now := time.Now()
+	r.steps = append(r.steps, step{Name: r.name, Streams: map[string][]event{"host": r.events}, Facts: r.facts,
+		Millis: now.Sub(r.began).Milliseconds(), At: r.at, Waited: r.waited})
+	r.name, r.events, r.facts, r.last = next, []event{}, map[string]any{}, now
+	r.began, r.at, r.waited = now, []int64{}, map[string]int64{}
+}
+
+// until asks until the answer is yes, and writes down when that was. An animation of AppKit has no fixed
+// length: on a hosted runner minimizing took more than two seconds in most recordings of Tauri.
+func (r *recorder) until(name string, asked func() (bool, error)) {
+	for begin := time.Now(); time.Since(begin) < patience; time.Sleep(20 * time.Millisecond) {
+		if yes, err := asked(); err == nil && yes {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.waited[name] = time.Since(r.began).Milliseconds()
+			return
+		}
+	}
+	r.event(gaveUp, nil)
 }
 
 // settle waits for the event, unless it has no name, and then until nothing more happens. Data nil stands
@@ -253,6 +282,28 @@ func differences(tauri, gouri trace) []string {
 	return out
 }
 
+// times lists when a step that waited for something got it, and when its events came. Nothing is compared
+// here: this shows a difference in time that the comparison leaves out.
+func times(all []trace) []string {
+	var out []string
+	for _, t := range all {
+		for i, s := range t.Steps {
+			if len(s.Waited) == 0 {
+				continue
+			}
+			line := fmt.Sprintf("times of %s %d, %02d %s: %v", t.Runtime, t.Run, i, s.Name, s.Waited)
+			for j, e := range s.Streams["host"] {
+				if data, _ := json.Marshal(e.Data); j < len(s.At) {
+					line += fmt.Sprintf("; %d ms %s %s", s.At[j], e.Name, data)
+				}
+			}
+			out = append(out, line)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // compareDirs says whether each run of Gouri equals one whole run of Tauri. It returns the exit code: 1 for a
 // difference, 2 if there is something that cannot be compared.
 func compareDirs(scenario, tauriDir, gouriDir string) int {
@@ -289,6 +340,9 @@ func compareDirs(scenario, tauriDir, gouriDir string) int {
 		for _, line := range nearest {
 			fmt.Println("  " + line)
 		}
+	}
+	for _, line := range times(slices.Concat(tauri, gouri)) {
+		fmt.Println(line)
 	}
 	for i := 1; i < len(tauri); i++ {
 		if d := differences(tauri[0], tauri[i]); len(d) > 0 {

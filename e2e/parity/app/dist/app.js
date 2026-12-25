@@ -61,7 +61,10 @@
   function subscribe() {
     var own = { target: { kind: "WebviewWindow", label: label } };
     var subs = ownEvents.map(function (name) {
-      return T.event.listen(name, function (e) { obs(name, { payload: e.payload }); }, own);
+      return T.event.listen(name, function (e) {
+        obs(name, { payload: e.payload });
+        if (name === "tauri://scale-change") followLayout();
+      }, own);
     });
     createdEvents.forEach(function (name) {
       subs.push(T.event.listen(name, function (e) { obs(name, { payload: e.payload }); }));
@@ -79,7 +82,9 @@
   }
   function where(e) { return { on: e.target && e.target.id ? e.target.id : String(e.target && e.target.nodeName) }; }
   function keys(e) {
-    return { key: e.key, code: e.code, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey };
+    var d = { key: e.key, code: e.code, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey };
+    if (ime) { d.keyCode = e.keyCode; d.composing = e.isComposing; }
+    return d;
   }
   function mouse(e) { var d = where(e); d.button = e.button; d.detail = e.detail; return d; }
   function files(e) {
@@ -91,6 +96,7 @@
 
   window.addEventListener("resize", function (e) {
     obs("dom:resize", { w: window.innerWidth, h: window.innerHeight, trusted: e.isTrusted });
+    followLayout();
   });
   window.addEventListener("focus", function (e) { obs("dom:window-focus", { trusted: e.isTrusted }); });
   window.addEventListener("blur", function (e) { obs("dom:window-blur", { trusted: e.isTrusted }); });
@@ -102,12 +108,63 @@
   ["mousedown", "mouseup", "click", "dblclick", "contextmenu"].forEach(function (n) { dom(document, n, mouse); });
   ["keydown", "keyup"].forEach(function (n) { dom(document, n, keys); });
   ["copy", "cut", "paste"].forEach(function (n) { dom(document, n, where); });
-  dom(document, "input", function (e) { var d = where(e); d.inputType = e.inputType; d.value = e.target.value; return d; });
+  dom(document, "input", function (e) { var d = where(e); d.inputType = e.inputType; d.value = e.target.value; return imeInput(e, d); });
   ["dragenter", "dragleave", "drop"].forEach(function (n) { dom(document, n, files); });
   // An unhandled drop navigates to the file; the page opts out like a real app.
   ["dragover", "drop"].forEach(function (n) {
     document.addEventListener(n, function (e) { e.preventDefault(); });
   });
+
+  // ---- text through an input method -----------------------------------------
+  // Only a scenario about it asks for this, so the others record what they always did.
+  var ime = false;
+  function caret(el) { return { start: el.selectionStart, end: el.selectionEnd }; }
+  function imeInput(e, d) {
+    if (ime) { d.data = e.data; d.composing = e.isComposing; d.caret = caret(e.target); }
+    return d;
+  }
+  function watchIME() {
+    if (ime) return true;
+    ime = true;
+    ["compositionstart", "compositionupdate", "compositionend"].forEach(function (n) {
+      dom(document, n, function (e) { var d = where(e); d.data = e.data; d.value = e.target.value; return d; });
+    });
+    dom(document, "beforeinput", function (e) {
+      var d = where(e); d.inputType = e.inputType; d.value = e.target.value; return imeInput(e, d);
+    });
+    return true;
+  }
+
+  // ---- native views of the app that lie with the page -------------------------
+  // Each one covers an element, or a strip the webview leaves free. The page is
+  // what knows the layout, so it tells the app again when that changes.
+  var nativeViews = [], placing = false, placeAgain = false;
+  var slots = {
+    stretch: "left:10px;top:420px;right:20px;bottom:20px;background:#fdd",
+    corner: "right:20px;top:10px;width:270px;height:150px;background:#dfd"
+  };
+  function placeNative(v) {
+    var room = !v.shrink ? Promise.resolve() : Promise.all([self.innerSize(), self.scaleFactor()]).then(function (r) {
+      return T.webview.getCurrentWebview().setSize(new T.dpi.LogicalSize(r[0].width / r[1] - v.leave, r[0].height / r[1]));
+    });
+    return room.then(function () {
+      var r = v.slot ? v.slot.getBoundingClientRect() : { x: 0, y: 0, width: 0, height: 0 };
+      return T.core.invoke("native_view", {
+        name: v.name, mode: v.mode, x: r.x, y: r.y, w: r.width, h: r.height, inner: window.innerHeight, leave: v.leave
+      });
+    });
+  }
+  // How often a layout changes on the way varies, so only a failure is reported;
+  // where the views end up is read from the system.
+  function followLayout() {
+    if (!nativeViews.length) return;
+    if (placing) { placeAgain = true; return; }
+    placing = true;
+    placeAgain = false;
+    nativeViews.reduce(function (p, v) { return p.then(function () { return placeNative(v); }); }, Promise.resolve())
+      .then(null, function (e) { obs("api:nativeView", { ok: false, error: message(e) }); })
+      .then(function () { placing = false; if (placeAgain) followLayout(); });
+  }
 
   // ---- buttons a real click presses -----------------------------------------
   function call(name, fn) {
@@ -172,7 +229,7 @@
     // Only what the DOM knows, so it is safe while a native loop is running.
     dom: function () {
       var a = document.activeElement;
-      return {
+      var out = {
         innerW: window.innerWidth, innerH: window.innerHeight, outerW: window.outerWidth, outerH: window.outerHeight,
         dpr: window.devicePixelRatio, screenW: screen.width, screenH: screen.height,
         hasFocus: document.hasFocus(), visibility: document.visibilityState, fullscreen: fullscreenId(),
@@ -182,6 +239,8 @@
         scrollbarW: window.innerWidth - document.documentElement.clientWidth,
         text: $("#text").value, userAgent: navigator.userAgent
       };
+      if (ime) out.caret = caret($("#text"));
+      return out;
     },
     api: function () {
       var out = {};
@@ -199,6 +258,21 @@
     focus: function (a) { $(a.selector).focus(); return true; },
     select: function (a) { $(a.selector).select(); return true; },
     clear: function (a) { $(a.selector).value = ""; return true; },
+    watchIME: watchIME,
+    nativeView: function (a) {
+      var v = { name: a.name, mode: a.mode, leave: a.leave || 0, shrink: Boolean(a.shrink), slot: null };
+      if (a.slot) {
+        v.slot = document.createElement("div");
+        v.slot.id = "slot-" + a.name;
+        v.slot.className = "box";
+        v.slot.style.cssText = slots[a.slot];
+        document.body.appendChild(v.slot);
+      }
+      if (a.mode === "below") { // what lies under the page shows only through it
+        document.documentElement.style.background = document.body.style.background = v.slot.style.background = "transparent";
+      }
+      return placeNative(v).then(function (r) { nativeViews.push(v); return r; });
+    },
     fullscreenEnabled: function () { return { standard: document.fullscreenEnabled, webkit: document.webkitFullscreenEnabled }; },
     open: function (a) { return openWindow(a); },
     // Calls a window method, on this window or on args.window.

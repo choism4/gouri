@@ -3,15 +3,16 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from tauri-plugin-shell 2.6.0, src/process/mod.rs.
-// shared_child 1.1.2 is mapped directly onto Go's os/exec.Cmd guarded by a
-// sync.Mutex so wait(), tryWait(), kill(), and id() can execute concurrently
-// without racing on Process.Wait.
+// shared_child 1.1.2 is mapped onto os.Process, whose Wait and Kill can run at
+// the same time, and os_pipe 1.2.4 onto pipe() in process_unix.go and
+// process_windows.go. tauri::utils::io::read_line is tauriutils.ReadLine.
 
 package tauripluginshell
 
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -20,9 +21,13 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
-const newlineByte = '\n'
+// readBuffer is the capacity of std::io::BufReader. How much one read returns
+// decides where ReadLine ends a line, see there.
+const readBuffer = 8 * 1024
 
 // TerminatedPayload mirrors process::TerminatedPayload.
 type TerminatedPayload struct {
@@ -49,59 +54,33 @@ const (
 
 // sharedChild mirrors the subset of shared_child 1.1.2 used by tauri-plugin-shell.
 type sharedChild struct {
-	mu       sync.Mutex
+	process  *os.Process
 	waitOnce sync.Once
-	cmd      *exec.Cmd
-	pid      uint32
-	done     bool
+	state    *os.ProcessState
 	err      error
 }
 
-func newSharedChild(cmd *exec.Cmd) *sharedChild {
-	pid := uint32(0)
-	if cmd.Process != nil {
-		pid = uint32(cmd.Process.Pid)
-	}
-	return &sharedChild{
-		cmd: cmd,
-		pid: pid,
-	}
-}
+func (c *sharedChild) id() uint32 { return uint32(c.process.Pid) }
 
-func (c *sharedChild) id() uint32 { return c.pid }
-
+// wait waits for the process only. Unlike exec.Cmd.Wait it closes no pipe:
+// the readers go on until every writer is gone, as upstream.
 func (c *sharedChild) wait() (*os.ProcessState, error) {
-	c.waitOnce.Do(func() {
-		err := c.cmd.Wait()
-		c.mu.Lock()
-		c.done = true
-		c.err = err
-		c.mu.Unlock()
-	})
-	c.mu.Lock()
-	state := c.cmd.ProcessState
-	err := c.err
-	c.mu.Unlock()
-	return state, err
+	c.waitOnce.Do(func() { c.state, c.err = c.process.Wait() })
+	return c.state, c.err
 }
 
-func (c *sharedChild) kill() error {
-	c.mu.Lock()
-	done := c.done
-	proc := c.cmd.Process
-	c.mu.Unlock()
-	if done || proc == nil {
-		return nil
-	}
-	return proc.Kill()
-}
+func (c *sharedChild) kill() error { return killProcess(c.process) }
 
-// CommandChild mirrors process::CommandChild.
+// CommandChild mirrors process::CommandChild. Go runs nothing when a value goes
+// out of scope: whoever lets go of a child calls Drop, or Kill, which upstream
+// takes the child by value.
 type CommandChild struct {
 	inner        *sharedChild
-	stdinWriter  io.WriteCloser
-	processGroup bool
+	stdinWriter  *os.File
+	processGroup bool       // unix
+	job          *jobObject // windows
 	killOnDrop   bool
+	dropOnce     sync.Once
 }
 
 // Write mirrors CommandChild::write.
@@ -110,28 +89,32 @@ func (c *CommandChild) Write(buf []byte) error {
 	return err
 }
 
-// Kill mirrors CommandChild::kill: sends kill (or killpg when processGroup is set)
-// and waits for the child to exit.
+// Kill mirrors CommandChild::kill: it sends a kill signal to the child, or to
+// its whole process group (POSIX) or job object (Windows) with SetProcessGroup,
+// and waits for the child to exit, but not for its output to be read.
 func (c *CommandChild) Kill() error {
+	defer c.Drop()
 	if err := c.sendKill(); err != nil {
 		return err
 	}
+	// Already killed, so Drop must not do it again.
 	c.killOnDrop = false
 	_, err := c.inner.wait()
-	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
-			return nil
-		}
-		return err
-	}
-	return nil
+	return err
 }
 
-func (c *CommandChild) sendKill() error {
-	if c.processGroup {
-		return killProcessGroup(c.inner)
-	}
-	return c.inner.kill()
+// Drop mirrors <CommandChild as Drop>::drop and the drop of its fields: it
+// kills the child if KillOnDrop asked for it, and closes its standard input.
+func (c *CommandChild) Drop() {
+	c.dropOnce.Do(func() {
+		if c.killOnDrop {
+			if err := c.sendKill(); err != nil {
+				slog.Error(fmt.Sprintf("Failed to kill child process %d: %v", c.inner.id(), err))
+			}
+		}
+		_ = c.stdinWriter.Close()
+		c.job.close()
+	})
 }
 
 // PID mirrors CommandChild::pid.
@@ -226,12 +209,13 @@ func (c *Command) buildExecCmd() *exec.Cmd {
 	for k, v := range c.env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
-	configureCmdPlatform(cmd, c.processGroup)
+	configureCmdPlatform(cmd)
 	return cmd
 }
 
+// relativeCommandPath mirrors process::relative_command_path.
 func relativeCommandPath(command string) (string, error) {
-	exePath, err := os.Executable()
+	exePath, err := tauriutils.CurrentExe()
 	if err != nil {
 		return "", err
 	}
@@ -239,77 +223,84 @@ func relativeCommandPath(command string) (string, error) {
 	if exeDir == exePath {
 		return "", errCurrentExeHasNoParent()
 	}
+	// If a test is being run, the executable is in the "deps" directory, so we need to go up one level.
 	baseDir := exeDir
 	if filepath.Base(exeDir) == "deps" {
 		baseDir = filepath.Dir(exeDir)
 	}
-	cmdPath := filepath.Join(baseDir, command)
+	cmdPath := command // Path::join takes an absolute path as it is
+	if !filepath.IsAbs(command) {
+		cmdPath = filepath.Join(baseDir, command)
+	}
 	if runtime.GOOS == "windows" {
-		if !strings.EqualFold(filepath.Ext(cmdPath), ".exe") {
+		if filepath.Ext(cmdPath) != ".exe" {
 			cmdPath += ".exe"
 		}
 	} else {
-		if filepath.Ext(cmdPath) == ".exe" {
-			cmdPath = strings.TrimSuffix(cmdPath, ".exe")
-		}
+		cmdPath = strings.TrimSuffix(cmdPath, ".exe")
 	}
 	return cmdPath, nil
 }
 
-// Spawn mirrors Command::spawn.
+// Spawn mirrors Command::spawn. The caller reads the channel until it is
+// closed. It holds one event, as upstream, so the child waits in its write
+// when nobody reads.
 func (c *Command) Spawn() (<-chan CommandEvent, *CommandChild, error) {
 	cmd := c.buildExecCmd()
-	stdoutPipe, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, nil, err
+	var ours, childs []*os.File
+	closeAll := func(files []*os.File) {
+		for _, f := range files {
+			_ = f.Close()
+		}
 	}
-	stderrPipe, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, nil, err
-	}
-	stdinPipe, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, nil, err
-	}
-	shared := newSharedChild(cmd)
-	ch := make(chan CommandEvent, 16)
-
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		pipeReader(stdoutPipe, ch, EventStdout, c.rawOut)
-	}()
-	go func() {
-		defer wg.Done()
-		pipeReader(stderrPipe, ch, EventStderr, c.rawOut)
-	}()
-	go func() {
-		// Terminated must be the last event: drain stdout/stderr readers first.
-		wg.Wait()
-		state, err := shared.wait()
+	for range 3 {
+		r, w, err := pipe()
 		if err != nil {
-			if _, ok := err.(*exec.ExitError); !ok {
-				ch <- CommandEvent{Kind: EventError, Error: err.Error()}
-				close(ch)
-				return
-			}
+			closeAll(append(ours, childs...))
+			return nil, nil, err
 		}
-		code, sig := exitCodeAndSignal(state)
-		ch <- CommandEvent{
-			Kind:       EventTerminated,
-			Terminated: TerminatedPayload{Code: code, Signal: sig},
+		if len(ours) < 2 {
+			ours, childs = append(ours, r), append(childs, w)
+		} else {
+			ours, childs = append(ours, w), append(childs, r)
 		}
-		close(ch)
+	}
+	stdoutReader, stderrReader, stdinWriter := ours[0], ours[1], ours[2]
+	cmd.Stdout, cmd.Stderr, cmd.Stdin = childs[0], childs[1], childs[2]
+
+	job, err := startCmd(cmd, c.processGroup)
+	// The readers end when the last write end is closed, so ours have to go.
+	closeAll(childs)
+	if err != nil {
+		closeAll(ours)
+		return nil, nil, err
+	}
+	shared := &sharedChild{process: cmd.Process}
+	tx := make(chan CommandEvent, 1)
+
+	var readers sync.WaitGroup
+	spawnPipeReader(&readers, tx, stdoutReader, EventStdout, c.rawOut)
+	spawnPipeReader(&readers, tx, stderrReader, EventStderr, c.rawOut)
+
+	go func() {
+		defer close(tx)
+		status, err := shared.wait()
+		// Terminated must be the last event: wait for the readers to drain the pipes,
+		// since a short-lived child can exit before they have read anything.
+		readers.Wait()
+		if err != nil {
+			tx <- CommandEvent{Kind: EventError, Error: err.Error()}
+			return
+		}
+		code, signal := exitCodeAndSignal(status)
+		tx <- CommandEvent{Kind: EventTerminated, Terminated: TerminatedPayload{Code: code, Signal: signal}}
 	}()
 
-	return ch, &CommandChild{
+	return tx, &CommandChild{
 		inner:        shared,
-		stdinWriter:  stdinPipe,
+		stdinWriter:  stdinWriter,
 		processGroup: c.processGroup,
+		job:          job,
 		killOnDrop:   c.killOnDrop,
 	}, nil
 }
@@ -330,59 +321,57 @@ func (c *Command) Output() (stdout []byte, stderr []byte, code *int32, signal *i
 	return outBuf.Bytes(), errBuf.Bytes(), code, signal, nil
 }
 
-func pipeReader(r io.Reader, ch chan<- CommandEvent, kind CommandEventKind, raw bool) {
-	br := bufio.NewReader(r)
-	if raw {
-		buf := make([]byte, 4096)
-		for {
-			n, err := br.Read(buf)
-			if n > 0 {
-				cp := make([]byte, n)
-				copy(cp, buf[:n])
-				ch <- CommandEvent{Kind: kind, Data: cp}
-			}
-			if err != nil {
-				if err != io.EOF {
-					ch <- CommandEvent{Kind: EventError, Error: err.Error()}
-				}
-				return
-			}
-		}
-	}
-	// Line-buffered mode: strip trailing \r / \n matching tauri::utils::io::read_line.
+// readRawBytes mirrors process::read_raw_bytes, which goes on after an error.
+func readRawBytes(r *bufio.Reader, tx chan<- CommandEvent, kind CommandEventKind) {
 	for {
-		line, err := readLineStripCRLF(br)
-		if len(line) > 0 {
-			ch <- CommandEvent{Kind: kind, Data: line}
+		_, err := r.Peek(1)
+		if n := r.Buffered(); n > 0 {
+			buf, _ := r.Peek(n)
+			tx <- CommandEvent{Kind: kind, Data: bytes.Clone(buf)}
+			_, _ = r.Discard(n)
+			continue
 		}
-		if err != nil {
-			if err != io.EOF {
-				ch <- CommandEvent{Kind: EventError, Error: err.Error()}
-			}
+		if err == io.EOF {
 			return
 		}
+		tx <- CommandEvent{Kind: EventError, Error: err.Error()}
 	}
 }
 
-func readLineStripCRLF(r *bufio.Reader) ([]byte, error) {
-	var buf []byte
+// readLine mirrors process::read_line.
+func readLine(r *bufio.Reader, tx chan<- CommandEvent, kind CommandEventKind) {
 	for {
-		b, err := r.ReadByte()
+		var buf []byte
+		n, err := tauriutils.ReadLine(r, &buf)
 		if err != nil {
-			if err == io.EOF {
-				return buf, io.EOF
-			}
-			return buf, err
+			tx <- CommandEvent{Kind: EventError, Error: err.Error()}
+			return
 		}
-		if b == '\n' {
-			return buf, nil
+		if n == 0 {
+			return
 		}
-		if b == '\r' {
-			if next, perr := r.Peek(1); perr == nil && len(next) == 1 && next[0] == '\n' {
-				_, _ = r.ReadByte()
-			}
-			return buf, nil
-		}
-		buf = append(buf, b)
+		tx <- CommandEvent{Kind: kind, Data: buf}
 	}
+}
+
+// spawnPipeReader mirrors process::spawn_pipe_reader. pipe gives a file that
+// blocks its thread while it reads, so that each reader is a thread as upstream.
+// It returns once the reader runs. A thread of std::thread::spawn runs at once, a
+// goroutine may still be queued when the child has written to both streams, and
+// then which reader the scheduler picks first decides which stream comes first.
+func spawnPipeReader(wg *sync.WaitGroup, tx chan<- CommandEvent, pipe *os.File, kind CommandEventKind, raw bool) {
+	wg.Add(1)
+	started := make(chan struct{})
+	go func() {
+		defer wg.Done()
+		defer func() { _ = pipe.Close() }()
+		close(started)
+		r := bufio.NewReaderSize(pipe, readBuffer)
+		if raw {
+			readRawBytes(r, tx, kind)
+		} else {
+			readLine(r, tx, kind)
+		}
+	}()
+	<-started
 }

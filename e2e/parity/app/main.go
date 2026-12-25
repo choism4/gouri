@@ -3,8 +3,9 @@
 // into gouri.conf.json) and capabilities as the Tauri half in src-tauri/.
 //
 // The wiring is what `gouri migrate` generates, minus its smoke-test mode, plus
-// two trace commands and a stdin pipe that forwards driver commands to the
-// page. It must stay equivalent to src-tauri/src/main.rs: anything one side
+// two trace commands, a native view the page can place (nativeview.go) and a
+// stdin pipe that forwards driver commands to the page. It must stay
+// equivalent to src-tauri/src/main.rs: anything one side
 // does and the other does not would show up as a false runtime difference.
 package main
 
@@ -63,9 +64,6 @@ func main() {
 	defer runtime.UnlockOSThread()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if err := run(logger); err != nil {
-		if code, ok := exitCodeFromErr(err); ok {
-			os.Exit(code)
-		}
 		logger.Error("parity_app_failed", "error", err.Error())
 		os.Exit(1)
 	}
@@ -150,6 +148,7 @@ func run(logger *slog.Logger) error {
 	if err := registerTray(router, app); err != nil {
 		return err
 	}
+	bindNativeView(router, app)
 	portPlugins, err := registerExtraPlugins(router, app, cfg, windowController)
 	if err != nil {
 		return err

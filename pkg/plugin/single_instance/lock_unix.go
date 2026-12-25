@@ -12,10 +12,12 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/choism4/gouri/internal/desktopowner"
 )
 
 // Guard holds the primary instance's lockfile and IPC socket listener.
-// Call Close on application exit to release resources.
+// Call Close on application exit to release resources, unless Acquire says that this has happened.
 type Guard struct {
 	lockPath string
 	sockPath string
@@ -49,6 +51,7 @@ func (g *Guard) Close() error {
 	}
 	var firstErr error
 	g.closeOnce.Do(func() {
+		desktopowner.Forget(g)
 		if g.listener != nil {
 			if err := g.listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 				firstErr = err

@@ -353,15 +353,22 @@ func TestAdapterConfigureLate(t *testing.T) {
 	})
 }
 
-// The program starts again when nothing of the application is left, and only then Run returns.
+// The program starts again once, inside the last event of the loop as in Tauri: the application is cleaned up and
+// takes no work any more, but its window and the loop are still there. Then Run returns.
 func TestAdapterRestart(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
 	fail := errors.New("fault")
 	for _, result := range []error{nil, fail} {
+		var r *resource
 		onEach(t, func(d *desk, o *desktopadapter.Options) {
+			d.system.onExit = func() { d.note("last event") }
+			d.system.afterExit = func() { d.note("event over") }
 			o.Restart = func(tauriutils.Env) error {
-				if !d.system.closed || !d.system.windows[0].closed || d.system.loops != 1 {
-					t.Error("something native is left")
+				if d.system.closed || d.system.windows[0].closed {
+					t.Error("the teardown has begun")
+				}
+				if r.closed != 1 {
+					t.Error("cleaned up", r.closed, "times")
 				}
 				if err := d.Post(func() {}); !errors.Is(err, desktopadapter.ErrStopped) {
 					t.Error("the application still takes work:", err)
@@ -371,20 +378,33 @@ func TestAdapterRestart(t *testing.T) {
 			}
 		}, func(d *desk) {
 			d.create("main")
-			r := d.resource()
+			r = d.resource()
 			go func() {
 				d.running()
 				_ = d.handle.Restart()
 				_ = d.handle.Restart() // once is enough
 			}()
 			d.run(result)
-			d.want("new main", "destroyed main", "restart", "returned")
+			d.want("new main", "last event", "destroyed main", "restart", "event over", "returned")
 			if r.closed != 1 {
 				t.Error("cleaned up", r.closed, "times")
+			}
+			if d.system.windows[0].leaked() {
+				t.Error("the native window is open")
 			}
 			d.ended()
 		})
 	}
+	// Also if the system announces the end twice.
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		d.system.twice = true
+		o.Restart = func(tauriutils.Env) error { d.note("restart"); return nil }
+	}, func(d *desk) {
+		d.create("main")
+		_ = d.handle.RequestRestart()
+		d.run(nil)
+		d.want("new main", "destroyed main", "restart", "returned")
+	})
 	// Nothing else starts it.
 	onEach(t, func(d *desk, o *desktopadapter.Options) {
 		o.Restart = func(tauriutils.Env) error { t.Error("restarted"); return nil }
@@ -396,8 +416,12 @@ func TestAdapterRestart(t *testing.T) {
 	// Meanwhile nobody can end the process, which then would not start again.
 	onEach(t, func(d *desk, o *desktopadapter.Options) {
 		o.Restart = func(tauriutils.Env) error {
-			if d.handle.Exit(7) == nil || elsewhere(func() error { return d.handle.Exit(7) }) == nil {
+			if !errors.Is(d.Exit(7), desktopadapter.ErrStopped) || !errors.Is(d.Restart(), desktopadapter.ErrStopped) {
 				t.Error("an exit after the end is not an error")
+			}
+			// As in Tauri, the loop still takes these and never gets to them.
+			if err := errors.Join(d.handle.Exit(7), elsewhere(func() error { return d.handle.Exit(7) }), d.handle.RequestRestart()); err != nil {
+				t.Error(err)
 			}
 			d.note("restart")
 			return nil
@@ -916,7 +940,7 @@ func TestAdapterWorkRacesWithTheEnd(t *testing.T) {
 				t.Errorf("%d ran, %d returned, %d refused", ran.Load(), returned.Load(), refused.Load())
 			}
 			for _, w := range d.system.windows {
-				if !w.closed {
+				if w.leaked() {
 					t.Error("a native window is open")
 				}
 			}
@@ -1025,6 +1049,39 @@ func TestAdapterExitRequests(t *testing.T) {
 		}()
 		d.run(nil)
 		d.want("new main", "prevented", "prevented", "asked", "still running", "destroyed main", "returned")
+	})
+}
+
+// An exit with a code is over once it was answered. If a plugin of Tauri prevented it, the next request, which
+// is that of a page, asks again.
+func TestAdapterExitWithACodeIsOneRequest(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		asked := 0
+		d.hooks.OnExitRequested = func() bool { d.note("asked"); asked++; return asked > 1 }
+		prevent := true
+		o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+			return b.Plugin(&tauri.Plugin{Name: "prevent", OnEvent: func(_ *tauri.AppHandle, e tauri.RunEvent) {
+				if _, ok := e.Runtime.(tauriruntime.RunEventExitRequested); ok && prevent {
+					prevent = false
+					d.note("prevented")
+					_ = e.PreventExit()
+				}
+			}})
+		})
+	}, func(d *desk) {
+		d.create("main")
+		go func() {
+			d.running()
+			_ = d.Exit(42)
+			d.running()
+			_ = d.handle.Exit(3)
+			d.running()
+			d.note("still running")
+			_ = d.Exit(42)
+		}()
+		d.run(desktopadapter.ExitError{Code: 42})
+		d.want("new main", "prevented", "asked", "still running", "destroyed main", "returned")
 	})
 }
 
