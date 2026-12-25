@@ -75,6 +75,12 @@ func (v *browser) window() (label string, ok bool) {
 }
 
 func (v *browser) connect(p *tauriruntime.PendingWebview) {
+	// Without a handler wry grants media capture. Let WebKit ask the user.
+	if v.app.effectiveGOOS() == "darwin" && p.PermissionRequestHandler == nil {
+		p.PermissionRequestHandler = func(tauriruntime.PermissionKind) tauriruntime.PermissionResponse {
+			return tauriruntime.PermissionResponseDefault
+		}
+	}
 	hooks := v.app.opts.Hooks
 
 	navigation := p.NavigationHandler

@@ -128,6 +128,14 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 	// New window handler
 	handler := attributes.NewWindowReqHandler
 	attributes.NewWindowReqHandler = nil
+	if tell := attributes.Extension.Navigating; tell != nil && handler != nil {
+		// Gouri reports the click when the deferred handler runs.
+		open := handler
+		handler = func(uri string, features wry.NewWindowFeatures) wry.NewWindowResponse {
+			tell(wry.Navigation{NewWindow: true, Type: wry.NavigationLinkClicked})
+			return open(uri, features)
+		}
+	}
 	if err := attachNewWindowHandler(webview, handler, Retain(env), dispatcher); err != nil {
 		return err
 	}

@@ -17,7 +17,9 @@ import (
 	"github.com/choism4/gouri/pkg/runtime/darwin"
 )
 
-func TestMain(m *testing.M) { scenes.Main(m, map[string]func() error{"Terminate": terminate}) }
+func TestMain(m *testing.M) {
+	scenes.Main(m, map[string]func() error{"Terminate": terminate, "MediaPrompt": mediaPrompt})
+}
 
 // The workflows look for the next two by name.
 
@@ -81,4 +83,28 @@ func terminate() error {
 	default:
 		return errors.Join(errors.New("Run has returned"), err)
 	}
+}
+
+func TestMediaPrompt(t *testing.T) { scenes.Run(t, "MediaPrompt") }
+
+func mediaPrompt() error {
+	return scenes.Play(nil, func(a *darwin.App) error {
+		got := [3]int{-1, -1, -1}
+		a.DispatchMainSync(func() {
+			v := pureobjc.ID(a.WindowWKWebView("keep"))
+			d := v.Send(objc.Sel("UIDelegate"))
+			sel := objc.Sel("webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:")
+			for i := range got {
+				b := pureobjc.NewBlock(func(_ pureobjc.Block, decision uintptr) {
+					got[i] = int(decision)
+				})
+				d.Send(sel, v, pureobjc.ID(0), pureobjc.ID(0), i, b)
+				b.Release()
+			}
+		})
+		if got != [3]int{} {
+			return fmt.Errorf("capture decisions %v, want WebKit Prompt for all", got)
+		}
+		return nil
+	})
 }

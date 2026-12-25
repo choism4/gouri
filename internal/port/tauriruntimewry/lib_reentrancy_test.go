@@ -401,3 +401,28 @@ func TestRunWhileAWindowIsCreated(t *testing.T) {
 		}
 	})
 }
+
+func TestWorkerCloseDuringMove(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	s := newFakeSystem(OSMacOS)
+	r, a := openWindow(t, s)
+	b, err := r.CreateWindow(pendingWindow(t, s, "b", false), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := a.Webview.Webview.Dispatcher
+	s.inside("webview main reparent", func() {
+		done := make(chan error, 1)
+		go func() { done <- d.Close() }()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	if err := d.Reparent(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	turn(t, r, s)
+	if _, err := d.URL(); err == nil {
+		t.Fatal("moved webview survived its successful close")
+	}
+}

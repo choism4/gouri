@@ -50,6 +50,28 @@ func (a *App) holder(webview string) *NativeWindow {
 	return nil
 }
 
+// trackPage forgets a view on removal, including a child closed without
+// its window. OnDocumentEnd also runs on navigation, while the view is
+// still registered. A replacement may already have taken the label.
+func (a *App) trackPage(view *tauri.Webview) {
+	label := view.Label()
+	forget := func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if view.GetWebview(label) != nil {
+			return
+		}
+		delete(a.htmlDocs, label)
+		delete(a.asked, label)
+		delete(a.shown, label)
+		delete(a.warnedPage, label)
+	}
+	view.OnDocumentEnd(forget)
+	if !view.IsRegistered() {
+		forget()
+	}
+}
+
 // htmlTrackerLocked returns the htmldoc.Tracker for viewLabel. Caller holds a.mu.
 func (a *App) htmlTrackerLocked(viewLabel string) *htmldoc.Tracker {
 	if a.htmlDocs == nil {

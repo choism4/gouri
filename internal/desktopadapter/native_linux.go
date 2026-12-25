@@ -5,6 +5,7 @@ package desktopadapter
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/ebitengine/purego"
@@ -16,6 +17,8 @@ import (
 // gtk has the functions that the port does not bind. One that is missing stays nil, as in the
 // current backend: what needs it is then not available.
 type gtk struct {
+	setProgram   func(string)
+	setAppName   func(string)
 	getWindow    func(widget uintptr) uintptr
 	realize      func(widget uintptr)
 	translate    func(from, to uintptr, x, y int32, toX, toY *int32) int32
@@ -35,6 +38,8 @@ var loadGTK = sync.OnceValue(func() *gtk {
 		names []string
 		funcs map[string]any
 	}{
+		{[]string{"libglib-2.0.so.0", "libglib-2.0.so"}, map[string]any{
+			"g_set_prgname": &g.setProgram, "g_set_application_name": &g.setAppName}},
 		{[]string{"libgtk-3.so.0", "libgtk-3.so"}, map[string]any{
 			"gtk_widget_get_window": &g.getWindow, "gtk_widget_realize": &g.realize,
 			"gtk_widget_translate_coordinates": &g.translate, "gtk_window_set_icon": &g.setIcon,
@@ -146,6 +151,15 @@ func (g *gtk) clearIcon(widget uintptr) error {
 // SystemNative is the Native of this system. GTK has no child views of other toolkits.
 func SystemNative() Native {
 	return Native{
+		identity: func(identifier, name string) {
+			g := loadGTK()
+			if identifier != "" && g.setProgram != nil {
+				g.setProgram(identifier)
+			}
+			if name = strings.TrimSpace(name); name != "" && g.setAppName != nil {
+				g.setAppName(name)
+			}
+		},
 		XID:           func(window uintptr) uintptr { return loadGTK().windowID(window) },
 		WebviewOffset: func(window, webview uintptr) (x, y int) { return loadGTK().offset(window, webview) },
 		SetButtons: func(window uintptr, maximize, minimize, closable bool) error {

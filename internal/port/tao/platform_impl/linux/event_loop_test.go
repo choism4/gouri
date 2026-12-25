@@ -484,3 +484,63 @@ func TestCloseDuringRun(t *testing.T) {
 		t.Fatal(code, l.app, w.dead.Load(), len(f.sources))
 	}
 }
+
+func TestWaitingLoopConsumesGTKDraws(t *testing.T) {
+	f, l := fixture(t)
+	makeWindow(t, l, tao.DefaultWindowAttributes())
+	f.drain(t)
+	blocks, redraws := 0, 0
+	f.GtkMainIterationDo = func(block int32) int32 {
+		if block != 0 {
+			blocks++
+			if blocks > 8 {
+				t.Fatalf("%d redraws delivered, %d queued", redraws, len(l.draws))
+			}
+			f.emit(3, "draw")
+		}
+		return 0
+	}
+	l.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, flow *tao.ControlFlow) {
+		if _, ok := e.(tao.EventRedrawRequested); ok {
+			redraws++
+		}
+		*flow = tao.ControlFlowWait{}
+		if redraws == 4 {
+			*flow = tao.ControlFlowExit
+		}
+	})
+	if redraws != 4 || len(l.draws) != 0 {
+		t.Fatalf("redraws %d, queued %d", redraws, len(l.draws))
+	}
+}
+
+func TestWorkerRedrawWakesGTK(t *testing.T) {
+	f, l := fixture(t)
+	w := makeWindow(t, l, tao.DefaultWindowAttributes())
+	f.drain(t)
+	f.calls = nil
+	f.owner++
+	w.RequestRedraw()
+	f.owner--
+	ordered(t, f.calls, "g_main_context_wakeup")
+}
+
+func TestGTKScaleChangeIsDeliveredOnce(t *testing.T) {
+	f, l := fixture(t)
+	w := makeWindow(t, l, tao.DefaultWindowAttributes())
+	f.drain(t)
+	l.events = nil
+	f.GtkWidgetGetScaleFactor = func(uintptr) int32 { return 3 }
+	f.emit(3, "notify::scale-factor")
+	f.emit(3, "notify::scale-factor")
+	if w.ScaleFactor() != 3 {
+		t.Fatal(w.ScaleFactor())
+	}
+	if len(l.events) != 1 {
+		t.Fatalf("events: %v", l.events)
+	}
+	e, ok := l.events[0].(tao.EventWindow).Event.(tao.WindowEventScaleFactorChanged)
+	if !ok || e.ScaleFactor != 3 || e.NewInnerSize == nil || *e.NewInnerSize != w.InnerSize() {
+		t.Fatalf("scale event: %+v", e)
+	}
+}

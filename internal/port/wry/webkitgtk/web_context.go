@@ -38,9 +38,10 @@ var _ wry.WebContextFactory = Factory{}
 type WebContextImpl struct{ *webContextImpl }
 
 type webContextImpl struct {
-	context    ID // owned
-	automation bool
-	appInfo    ID // owned; Option<ApplicationInfo>, until it is registered
+	context      ID // owned
+	automation   bool
+	ownDownloads bool
+	appInfo      ID // owned; Option<ApplicationInfo>, until it is registered
 
 	// What the closures of register_automation own upstream. They live here, because the web view in them holds
 	// the context, which holds the closures.
@@ -353,13 +354,10 @@ func (c *WebContextImpl) registerAutomation(webview ID) {
 //
 // Upstream quirks: the handlers belong to the context, so they get the downloads of every web view of it, also
 // after their own web view was closed. The first web view decides where a file goes, all are told that it is
-// done. own and reason are of the Extension, and nil without it.
-func (c *WebContextImpl) registerDownloadHandler(started func(string, *string) bool, completed func(string, *string, bool), own func(download ID) bool, reason func(uri, message string)) {
-	sys.OnDownloadStarted(c.context, func(download ID) {
+// done. Gouri can ask for downloads of the originating view only.
+func (c *WebContextImpl) registerDownloadHandler(started func(string, *string) bool, completed func(string, *string, bool), view ID, own bool, reason func(uri, message string)) {
+	handle := func(download ID) {
 		defer recoverCallback("download-started")
-		if own != nil && !own(download) {
-			return
-		}
 		// Failure belongs to this download, not every download in the context.
 		failed := false
 		sys.OnDecideDestination(download, func(suggested string) (handled bool) {
@@ -404,7 +402,13 @@ func (c *WebContextImpl) registerDownloadHandler(started func(string, *string) b
 				completed(uri, path, !failed)
 			})
 		}
-	})
+	}
+	if own {
+		handle = c.ownDownloadHandler(view, handle)
+	}
+	if handle != nil {
+		sys.OnDownloadStarted(c.context, handle)
+	}
 }
 
 // downloadDestination is what upstream proposes to the handler.

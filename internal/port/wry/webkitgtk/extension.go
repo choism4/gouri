@@ -68,14 +68,20 @@ func attachExtension(webview ID, attributes *wry.WebViewAttributes) {
 	}
 }
 
-// ownDownloads is nil if the application wants the downloads of the whole context. The handlers stay with the
-// context, so a web view that is gone must not get those of one that was made at its address.
-func ownDownloads(webview ID, attributes *wry.WebViewAttributes) func(download ID) bool {
-	if !attributes.Extension.OwnDownloads {
+// For per-view downloads the context needs only one signal. trackPages
+// removes the handler when the view is disposed.
+func (c *WebContextImpl) ownDownloadHandler(view ID, handle func(ID)) func(ID) {
+	pages[view].download = handle
+	if c.ownDownloads {
 		return nil
 	}
-	page := pages[webview]
-	return func(download ID) bool { return pages[webview] == page && sys.DownloadWebView(download) == webview }
+	c.ownDownloads = true
+	return func(download ID) {
+		defer recoverCallback("download-started")
+		if page := pages[sys.DownloadWebView(download)]; page != nil && page.download != nil {
+			page.download(download)
+		}
+	}
 }
 
 // tellNavigation comes before the question of the handler. The engine does not say whether it is about a frame.

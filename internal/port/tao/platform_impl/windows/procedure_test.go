@@ -1595,3 +1595,42 @@ func TestDropTarget(t *testing.T) {
 		t.Errorf("name %q", got)
 	}
 }
+
+type quitFake struct {
+	*procFake
+	posted HWND
+}
+
+func (f *quitFake) PostMessage(h HWND, msg uint32, w, l uintptr) bool {
+	if msg == DestroyMsgID() {
+		f.posted = h
+	}
+	return f.procFake.PostMessage(h, msg, w, l)
+}
+
+func (f *quitFake) PeekMessage(m *MSG, h HWND, lo, hi, remove uint32) bool {
+	if h == f.posted && lo == DestroyMsgID() && hi == lo && remove == PM_REMOVE {
+		*m = MSG{Hwnd: h, Message: lo}
+		f.posted = 0
+		return true
+	}
+	return f.procFake.PeekMessage(m, h, lo, hi, remove)
+}
+
+func TestCloseAfterPump(t *testing.T) {
+	f := &quitFake{procFake: installProcFake(t)}
+	sys = f
+	w := f.create(nil)
+	f.loop.target.runner.resetRunner()
+	w.Close()
+	if !f.live[w.hwnd] {
+		t.Fatal("Close was synchronous")
+	}
+	f.loop.Close()
+	if f.posted != 0 {
+		t.Fatal("destroy message left in the queue")
+	}
+	if f.live[w.hwnd] || windowDataOf(w.hwnd) != nil {
+		t.Fatal("HWND still alive after loop.Close")
+	}
+}

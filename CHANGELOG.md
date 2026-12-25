@@ -14,6 +14,7 @@ The window code is new. macOS, Windows and Linux now run on a Go translation of 
 There is no switch back to the old window code. If something does not work, stay at v0.5.0 and open an issue.
 
 ### Security
+- On macOS, WebKit asks for permission to use the camera or microphone when the application has supplied no decision.
 - **Headers and passwords stay at their server after a redirect (`pkg/plugin/http`, `pkg/plugin/upload`, `pkg/plugin/updater`).** When a server answered with a redirect to another one, `Authorization`, `Cookie`, `Cookie2`, `Proxy-Authorization` and `WWW-Authenticate` of the caller went there too. They are now sent only to the server they were meant for. Other headers still follow, as in Tauri, also one that carries a secret under a name of its own, such as `X-Api-Key`. Error texts no longer contain the user name and password of an address. *What to do:* update. If you use one of these plugins with such headers against servers that redirect elsewhere, consider the credentials known to the other server.
 
 ### Added
@@ -47,6 +48,17 @@ There is no switch back to the old window code. If something does not work, stay
 - `SetMinSize` enlarges a window that is smaller.
 
 ### Fixed
+- Windows uses the configured fixed WebView2 runtime even without `WebView2Loader.dll`.
+- On Windows, `Quit` releases the remaining native windows before `Run` returns.
+- On Windows, `OnNavigation` again reports a link that opens a new window as `NavigationLinkClicked`.
+- On Linux, closing a webview releases its download handlers even when other views share its context.
+- On Linux, redraws reach the waiting event loop without waiting for keyboard or pointer input.
+- Linux windows report scale changes to `WithOnWindowDPIChanged` and `tauri://scale-change`.
+- Linux sets the GLib program and application names from the configured identifier and product name before GTK starts.
+- A webview command queued during a move follows the webview to its new window.
+- Closing a webview clears its page and navigation state so a replacement with the same label starts fresh.
+- Gouri page listeners again receive `true` for `tauri://focus` and `false` for `tauri://blur`.
+- `WithDevMode(true)` enables the web inspector even in a production build, which still ignores development URLs.
 - Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
 
 ## [v0.5.0] - 2026-12-24

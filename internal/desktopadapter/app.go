@@ -336,6 +336,9 @@ func (a *App) build() error {
 			return err
 		}
 	}
+	if set := a.opts.Native.identity; configured && set != nil {
+		set(converted.Config.Identifier, converted.Package.Name)
+	}
 	if context.DefaultIcon == nil {
 		context.DefaultIcon = loadDefaultWindowIcon(a.effectiveGOOS())
 	}

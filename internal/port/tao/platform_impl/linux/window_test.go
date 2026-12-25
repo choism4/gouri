@@ -233,9 +233,13 @@ func TestCrossingAndScale(t *testing.T) {
 			t.Fatalf("%s stopped", name)
 		}
 	}
-	if w.ScaleFactor() != 3 || len(l.events) != 4 {
+	if w.ScaleFactor() != 3 || len(l.events) != 5 {
 		t.Fatal(w.ScaleFactor(), l.events)
 	}
+	if e, ok := l.events[0].(tao.EventWindow).Event.(tao.WindowEventScaleFactorChanged); !ok || e.ScaleFactor != 3 {
+		t.Fatal(l.events)
+	}
+	l.events = l.events[1:]
 	if !l.events[0].(tao.EventWindow).Event.(tao.WindowEventFocused).Focused || l.events[3].(tao.EventWindow).Event.(tao.WindowEventFocused).Focused {
 		t.Fatal(l.events)
 	}

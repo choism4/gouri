@@ -247,7 +247,11 @@ func (a *App) connectWindows(b *tauri.Builder) (*tauri.Builder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return b.Plugin(&tauri.Plugin{Name: "gouri-windows", WindowCreated: func(window *tauri.Window) { a.adopt(window) }})
+	return b.Plugin(&tauri.Plugin{
+		Name:           "gouri-windows",
+		WindowCreated:  func(window *tauri.Window) { a.adopt(window) },
+		WebviewCreated: a.trackPage,
+	})
 }
 
 // CreateWindow makes a window on the owner thread and waits for it. The first call builds the
