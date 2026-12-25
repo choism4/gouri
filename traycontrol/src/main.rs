@@ -11,6 +11,9 @@ fn main() {
         .with_inner_size(tao::dpi::LogicalSize::new(900.0, 640.0))
         .build(&event_loop)
         .unwrap();
+    let _web = std::env::var("WEB").is_ok().then(|| {
+        wry::WebViewBuilder::new().with_html("<input autofocus>").build(&window).unwrap()
+    });
     TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| println!("{:?}", e)));
     let mut tray = None;
     let mut last = String::new();

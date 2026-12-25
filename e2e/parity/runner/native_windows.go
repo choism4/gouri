@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -601,7 +602,7 @@ func (s *winEventSink) handle(event uint32, hwnd uintptr) {
 	ev := nativeEvent{Name: name + "@" + key}
 	if event == 0x800B {
 		r := rectOf(pGetWindowRect, hwnd)
-		ev.Data = map[string]any{"rect": r.list()}
+		ev.Data = map[string]any{"rect": r.list(), "ms": float64(time.Now().UnixMicro()) / 1000}
 	}
 	if event == 0x8001 {
 		delete(s.names, hwnd)

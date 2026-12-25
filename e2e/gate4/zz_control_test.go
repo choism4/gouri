@@ -20,7 +20,7 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 	in := requireInput(t)
 	cmd := exec.Command(os.Getenv("TRAYCONTROL"))
 	if tooltip {
-		cmd.Env = append(os.Environ(), "TOOLTIP=1")
+		cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB=1")
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -120,12 +120,12 @@ func TestXXBoth(t *testing.T) {
 		wait time.Duration
 	}
 	lost, again := map[key]int{}, map[key]int{}
-	const rounds = 30
+	const rounds = 60
 	for i := range rounds {
 		for _, w := range waits {
-			for _, app := range []string{"tauri", "tauri-tooltip", "gouri"} {
+			for _, app := range []string{"tauri-web", "gouri"} {
 				t.Run("", func(t *testing.T) {
-					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-tooltip") }
+					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-web") }
 					if app == "gouri" {
 						once = gouriOnce
 					}
@@ -144,7 +144,7 @@ func TestXXBoth(t *testing.T) {
 		}
 	}
 	for _, w := range waits {
-		for _, app := range []string{"tauri", "tauri-tooltip", "gouri"} {
+		for _, app := range []string{"tauri-web", "gouri"} {
 			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
 		}
 	}

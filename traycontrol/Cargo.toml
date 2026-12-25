@@ -5,4 +5,5 @@ edition = "2021"
 [dependencies]
 tao = "=0.37.3"
 tray-icon = "=0.25.1"
+wry = "=0.57.4"
 [workspace]

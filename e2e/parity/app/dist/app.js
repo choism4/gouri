@@ -94,8 +94,9 @@
     return d;
   }
 
+  window.__first = [window.innerWidth, performance.now()].join(" ");
   window.addEventListener("resize", function (e) {
-    obs("dom:resize", { w: window.innerWidth, h: window.innerHeight, trusted: e.isTrusted });
+    obs("dom:resize", { w: window.innerWidth, h: window.innerHeight, trusted: e.isTrusted, t: performance.timeOrigin + performance.now() });
     followLayout();
   });
   window.addEventListener("focus", function (e) { obs("dom:window-focus", { trusted: e.isTrusted }); });
@@ -557,7 +558,8 @@
       ).then(function (r) { return T.core.invoke("trace_reply", { id: c.id, ok: r.ok, data: r.data }); });
     }, { target: { kind: "WebviewWindow", label: label } });
   }).then(function () {
-    obs("ready", { label: label });
+    var nt = performance.getEntriesByType("navigation")[0] || {};
+    obs("ready", { label: label, origin: performance.timeOrigin, requestStart: nt.requestStart, responseStart: nt.responseStart, responseEnd: nt.responseEnd, interactive: nt.domInteractive, first: window.__first });
   }, function (err) {
     obs("subscribe-failed", { error: message(err) });
   });
