@@ -138,8 +138,6 @@ func (m *Menus) connect(b *tauri.Builder, context *tauri.Context, _ Application)
 	}
 	plugin.Initialize = func(h *tauri.AppHandle, _ json.RawMessage) error {
 		m.handle = h
-		h.RemovePlugin("menu")
-		h.RemovePlugin("tray")
 		return nil
 	}
 	if m.app.opts.MenuKeysFromPage {
@@ -199,7 +197,12 @@ func (m *Menus) end() {
 func (m *Menus) clicked(id string) {
 	c, ok := m.clicks[id]
 	if !ok {
-		return // not a menu of this backend
+		// A page made it with @tauri-apps/api, and its channel has the click. This is for one that listens as
+		// pkg/plugin/menu says.
+		if !strings.HasPrefix(id, ownID) { // else a menu of ours that is gone
+			m.tell(menu.EventMenuEvent, menu.Event{ID: id})
+		}
+		return
 	}
 	go func() {
 		c.menu.DispatchClick(c.item.ID())
@@ -209,6 +212,12 @@ func (m *Menus) clicked(id string) {
 			_ = m.UpdateItem(c.item)
 		}
 	}()
+}
+
+func (m *Menus) tell(event string, payload any) {
+	if err := m.app.Emit(event, payload); err != nil {
+		m.app.opts.Logger.Error("menu_event_emit_failed", "event", event, "error", err)
+	}
 }
 
 // SyncMenu brings the native menus up to date and returns the NSMenu or HMENU for a context menu. On
@@ -270,9 +279,11 @@ func (m *Menus) make(p *menu.Menu) (*nativeMenu, error) {
 	return n, nil
 }
 
+const ownID = "gouri-menu-"
+
 func (m *Menus) id() string {
 	m.last++
-	return fmt.Sprint("gouri-", m.last)
+	return fmt.Sprint(ownID, m.last)
 }
 
 // whenShut runs fn at once, or when the context menu is gone. Only the log has an error then.

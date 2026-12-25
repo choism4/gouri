@@ -7,6 +7,7 @@ package tauri_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -21,12 +22,13 @@ import (
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/event"
 	wryrt "github.com/choism4/gouri/internal/port/tauriruntimewry"
 	"github.com/choism4/gouri/pkg/plugin/menu"
 	"github.com/choism4/gouri/pkg/plugin/tray"
 )
 
-// forTest is what pkg/plugin/tray does in a build with the tag. Its queue is private, so here each event is
+// forTest is what pkg/plugin/tray does. Its queue is private, so here each event is
 // handled on the way.
 type forTest struct {
 	*desktopadapter.Trays
@@ -85,8 +87,10 @@ func TestAdapterTray(t *testing.T) {
 			"3x2 [255 0 0 255]titletiptrue false false [a]" {
 			t.Error(got)
 		}
-		if tauri.HasPlugin(d.handle, "tray") {
-			t.Error("the port has a second registry")
+		if known := d.handle.TrayByID("same"); known == nil {
+			t.Error("a page does not find the icon by its id")
+		} else {
+			known.Close()
 		}
 		var b bytes.Buffer
 		_ = gif.Encode(&b, pixels(1, 1, red), nil)
@@ -218,4 +222,57 @@ func TestAdapterTrayNeedsMenus(t *testing.T) {
 	if !errors.Is(err, desktopowner.ErrUnavailable) || !strings.Contains(err.Error(), "menus") {
 		t.Error(err)
 	}
+}
+
+// What a page makes with @tauri-apps/api belongs to the port, whose plugins answer it. The events that
+// pkg/plugin/menu and pkg/plugin/tray promise come for it too, and never for a public menu.
+func TestAdapterMenuAndTrayOfAPage(t *testing.T) {
+	guitest.Headless(t, "tray icons, menus and an event loop in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		for _, name := range []string{"menu", "tray"} {
+			if !tauri.HasPlugin(d.handle, name) {
+				t.Errorf("a page has no %s", name)
+			}
+		}
+		for _, name := range []string{menu.EventMenuEvent, tray.EventTrayEvent} {
+			if _, err := d.handle.ListenAny(name, func(e event.Event) {
+				var told struct{ ID, Type string }
+				d.ok(json.Unmarshal([]byte(e.Payload()), &told))
+				d.note("told %s %s", told.ID, told.Type)
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		first, err := tauri.NewMenuItemWithID(d.handle, "first", "first", true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer first.Close()
+		m, err := tauri.NewMenuWithItems(d.handle, first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer m.Close()
+		b := tauri.NewTrayIconBuilderWithID("of-a-page")
+		b.Menu(m)
+		icon, err := b.Build(d.handle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer icon.Close()
+		native := d.native.Trays[len(d.native.Trays)-1]
+		_, own := d.tray(tray.Options{ID: "own", Menu: d.menu("m", item("a"))})
+		d.in(func() {
+			d.Call(func() { native.Send(tauri.TrayIconEventClick, tauri.MouseButtonLeft, tauri.MouseButtonStateUp) })
+			d.events(1)
+			d.want("told of-a-page Click")
+			d.Call(func() { native.Menu().Click("first") })
+			d.events(1)
+			d.want("told first ")
+			d.Call(func() { own.Menu().Click("a") })
+			d.events(1)
+			d.want("m a")
+		})
+	})
 }

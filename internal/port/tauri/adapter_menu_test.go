@@ -208,9 +208,6 @@ func TestAdapterMenuSameID(t *testing.T) {
 		p.RegisterMenu(b)
 		d.native.Shown = func(m *tauri.MemoryMenu, _, _ string) { m.Click("quit") }
 		d.ok(a.SetAsAppMenu())
-		if tauri.HasPlugin(d.handle, "menu") {
-			t.Error("the port has a second registry")
-		}
 		d.in(func() {
 			d.ok(b.PopupAt("main", nil))
 			d.events(2)

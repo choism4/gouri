@@ -245,6 +245,7 @@ func (g *glass) WindowHandle(w *tao.Window) (any, error) {
 	}
 	return nil, errors.New("not used")
 }
+
 type ownedGTK struct {
 	ptr   uintptr
 	unref func(uintptr)
