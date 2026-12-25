@@ -4,13 +4,13 @@ on:
     branches: [choism4/scratch-tray-layers]
 jobs:
   tray:
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         part: [Layers]
-        n: [1, 2]
+        os: [macos-15, macos-26, macos-15-intel]
     env:
       CGO_ENABLED: "0"
       GOURI_GUI_TESTS: "1"
@@ -28,5 +28,6 @@ jobs:
       - env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
           GATE4_TIMEOUT: 40m
+          ROUNDS: "20"
           GATE4_RUN: ^TestXX${{ matrix.part }}$
         run: bash scripts/gate4.sh

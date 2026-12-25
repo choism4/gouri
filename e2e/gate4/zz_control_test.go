@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -143,7 +145,13 @@ func TestXXLayers(t *testing.T) {
 		{"tauri", os.Getenv("TRAYCONTROL"), "1"}, {"port", os.Getenv("PORTCONTROL"), "1"}, {"port-noweb", os.Getenv("PORTCONTROL"), "0"},
 		{"gouri", "", ""}, {"gouri-slow", "", ""},
 	}
-	const rounds = 20
+	rounds := 20
+	if n, err := strconv.Atoi(os.Getenv("ROUNDS")); err == nil {
+		rounds = n
+	}
+	arms = slices.DeleteFunc(arms, func(a struct{ name, bin, web string }) bool {
+		return a.bin == "" && a.web != "" || os.Getenv("ARMS") != "" && !slices.Contains(strings.Fields(os.Getenv("ARMS")), a.name)
+	})
 	lost, again, ran := map[string]int{}, map[string]int{}, map[string]int{}
 	in := requireInput(t)
 	for i := range rounds {
