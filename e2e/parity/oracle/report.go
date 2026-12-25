@@ -161,7 +161,7 @@ func (res *Result) judge(rules *Rules, known knownList, tauri, gouri []*Trace, s
 			if r.GouriChance < unlikely {
 				often = append(often, r.diff(res.Name, len(gouri), r.gouriMore))
 			}
-		case r.Beside != nil:
+		case r.Beside != nil && res.Repeat != nil: // the few runs of a first job do not acquit
 			if *r.Beside < unlikely {
 				often = append(often, r.diff(res.Name, len(gouri), r.moreHere))
 			}
@@ -197,7 +197,7 @@ func (res *Result) judge(rules *Rules, known knownList, tauri, gouri []*Trace, s
 	switch {
 	case res.Again:
 		res.Status = Inconclusive
-		res.Reasons = append(res.Reasons, "it differs in some runs only, which a repetition with many runs has to judge")
+		res.Reasons = append(res.Reasons, "a repetition with many runs has to judge")
 	case len(res.Diffs) > 0:
 		res.Status = Different
 		res.DecisionOnly = allByDecision(known, res.Diffs)
@@ -409,7 +409,7 @@ func (r *Report) Markdown() string {
 				e.Recorded.Runs, strings.Join(sent, ", "), strings.Join(e.Tauri, " "), e.TauriChance, strings.Join(e.Gouri, " "), e.GouriChance))
 			machines = append(machines, fmt.Sprintf("- %s was recorded on %s, WebView2 %s. This job ran on %s, WebView2 %s.\n",
 				e.Rule, e.Recorded.Image, e.Recorded.WebView, e.Image, e.WebView))
-			if e.outdated() != "" && e.Beside != nil {
+			if e.outdated() != "" && e.Beside != nil && res.Repeat != nil {
 				machines = append(machines, fmt.Sprintf("- Tauri itself does not fit the record of %s on this machine. So the Tauri runs of this job judge Gouri: chance %.4f.\n", e.Rule, *e.Beside))
 			}
 		}

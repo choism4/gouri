@@ -411,13 +411,28 @@ they do not fit, Gouri is not judged by the record, because the machine may be u
 the recorded ones: in the
 [job of 26 December 2026](https://github.com/choism4/gouri/actions/runs/51838567334)
 Tauri sent the event in 7 of 32 steps, and in 45 of 66 of the record, with the same
-image and the same WebView2. Then the scenario is repeated, and the 16 Tauri runs of
-that job judge Gouri, with the same test and limit. The report says so. If they sent
+image and the same WebView2. Then the scenario is repeated, mostly on another machine.
+If Tauri fits the record there, the record judges. If not, the 12 to 16 Tauri runs of
+the repetition do, with the same test and limit, and the report says so. If they sent
 the event so seldom that a Gouri which never does would not stand out from them, or
-have a sequence that the rule does not describe, the scenario is inconclusive. In that
-job equal apps would be this far apart with a chance of 23 %; with the event taken out
-of all recorded Gouri runs it is 0.7 %, and Gouri is different. The table says as well
-how seldom a few runs notice that the record does not fit. The report therefore also names the runner image and
+have a sequence that the rule does not describe, the scenario is inconclusive.
+
+These few runs show less than the record. In that job equal apps would be as far apart
+as Tauri and Gouri were with a chance of 23 %. These faults were planted into its
+recorded Gouri runs:
+
+| Gouri | Chance | |
+| --- | ---: | --- |
+| never sends the event | 0.7 % | different |
+| sends it once in 32 steps | 3.7 % | not noticed |
+| never sends it in `scale-up` | 18 % | not noticed |
+| never sends it in `scale-back` | 33 % | not noticed |
+
+A machine like that also stays a nuisance: about four of ten repetitions of equal apps
+on it would be red, mostly without a verdict because Tauri sent the event too seldom.
+
+The table further up says as well how seldom a few runs notice that the record does not
+fit. The report therefore also names the runner image and
 the WebView2 version (what the user agent tells) of the record and of the job.
 
 A record stays as it is until then: the jobs it has judged do not enter it. To record
