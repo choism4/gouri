@@ -178,6 +178,55 @@ func TestOneWindowFromInitToExit(t *testing.T) {
 	})
 }
 
+// TestQuirkPageOutlivesItsWindow is the row in port/ARCHITECTURE.md. A window that closes takes its web
+// views along only when the loop delivers Destroyed. What the page asks until then is still answered on
+// the main thread, though the window is gone for whoever wants to use it.
+func TestQuirkPageOutlivesItsWindow(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		r := newRuntime(t, s)
+		window, err := r.CreateWindow(pendingWindow(t, s, "main", true), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := window.Webview.Webview.Dispatcher
+		s.take()
+		if _, err := r.RunReturn(s.logged(func(event tauriruntime.RunEvent) {
+			switch e := event.(type) {
+			case tauriruntime.RunEventReady:
+				s.windows[0].event(tao.WindowEventCloseRequested{})
+			case tauriruntime.RunEventWindowEvent:
+				if _, ok := e.Event.(tauriruntime.WindowEventCloseRequested); !ok {
+					return
+				}
+				// It comes to the loop before the window can report that it is destroyed, as a
+				// request does that the page has sent by then.
+				_ = r.context.Proxy.send(MessageTask{func() {
+					s.add("request of the page")
+					if err := page.RunOnMainThread(func() { s.add("command") }); err != nil {
+						t.Errorf("a command: %v", err)
+					}
+					if err := page.WithWebview(func(any) { s.add("got the view") }, func() { s.add("no view") }); err != nil {
+						t.Errorf("WithWebview: %v", err)
+					}
+				}})
+			}
+		})); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{
+			"event tauriruntime.RunEventReady{}", "event main CloseRequested", "window 100 close ",
+			"request of the page", "command", "no view",
+			"event main tauriruntime.WindowEventDestroyed{}", "webview main close ",
+			"event ExitRequested none", "event tauriruntime.RunEventExit{}", "close event loop",
+		}
+		if s.os == OSIOS { // run_return is run there
+			want = append(want, "exit process 0")
+		}
+		s.want(t, want...)
+	})
+}
+
 // Closing a window from inside a callback, and from another goroutine, is queued.
 func TestCloseInsideCallbacks(t *testing.T) {
 	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
