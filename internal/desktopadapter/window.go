@@ -242,12 +242,20 @@ func (a *App) connectWindows(b *tauri.Builder) (*tauri.Builder, error) {
 		if _, ok := e.(tauriruntime.WindowEventDestroyed); ok {
 			a.destroyed(window)
 		}
-		a.tellPage(window, e)
+		if name, payload := pageEvent(e); name != "" {
+			a.tellPage(window, name, payload)
+		}
 	})
 	if err != nil {
 		return nil, err
 	}
-	return b.Plugin(&tauri.Plugin{Name: "gouri-windows", WindowCreated: func(window *tauri.Window) { a.adopt(window) }})
+	return b.Plugin(&tauri.Plugin{
+		Name:          "gouri-windows",
+		WindowCreated: func(window *tauri.Window) { a.adoptWindow(window, true) },
+		WebviewCreated: func(v *tauri.Webview) {
+			v.OnDocumentEnd(func() { a.documentEnded(v) })
+		},
+	})
 }
 
 // CreateWindow makes a window on the owner thread and waits for it. The first call builds the
@@ -279,8 +287,10 @@ func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 	a.making++
 	var cfg *core.Config
 	if a.configured {
-		cfg = &a.config
+		snapshot := a.config
+		cfg = &snapshot
 	}
+	settings := a.opts.Settings
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
@@ -288,7 +298,7 @@ func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 		a.mu.Unlock()
 	}()
 	// Before build, so that options which are refused leave nothing native behind.
-	config, err := ConvertWindow(cfg, o, a.opts.Settings)
+	config, err := ConvertWindow(cfg, o, settings)
 	if err != nil {
 		return nil, err
 	}
@@ -395,9 +405,19 @@ func (a *App) find(window *tauri.Window) *NativeWindow {
 // entry here, so it counts for the end of the application, is reported when it goes, and has the
 // IPC policy.
 func (a *App) adopt(window *tauri.Window) *NativeWindow {
+	return a.adoptWindow(window, false)
+}
+
+func (a *App) adoptWindow(window *tauri.Window, created bool) *NativeWindow {
 	a.mu.Lock()
 	w := a.find(window)
 	if w == nil {
+		// A snapshot can outlive the window. Only WindowCreated must report
+		// the end of a window that was already gone when we first saw it.
+		if !created && window.GetWindow(window.Label()) != window {
+			a.mu.Unlock()
+			return nil
+		}
 		for _, o := range slices.Concat(a.windows, a.leaving) {
 			if o.window == nil && o.label == window.Label() {
 				o.window, w = window, o
@@ -484,6 +504,7 @@ func (a *App) forget(w *NativeWindow) bool {
 		return false
 	}
 	w.closed = true
+	a.gone = a.gone || a.phase == running // see RunEventExitRequested in event
 	a.mu.Unlock()
 	w.cancel()
 
@@ -498,7 +519,6 @@ func (a *App) forget(w *NativeWindow) bool {
 	} else if !w.released { // else its last event came while it was reported
 		a.leaving = append(a.leaving, w)
 	}
-	a.gone = a.gone || a.phase == running // see RunEventExitRequested in event
 	a.mu.Unlock()
 	return true
 }

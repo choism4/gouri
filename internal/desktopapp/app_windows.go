@@ -116,26 +116,28 @@ func (w *Window) WebViewHWND() uintptr { return w.WebviewHandle() }
 
 // AttachChildView puts a child window above or below the page.
 func (w *Window) AttachChildView(childHWND uintptr, zOrder core.NativeZOrder) error {
-	return w.app.AttachNativeChildView(w.ID(), childHWND, zOrder)
+	return w.withLabel(func(label string) error { return w.app.AttachNativeChildView(label, childHWND, zOrder) })
 }
 
 // DetachChildView takes the child window out again.
 func (w *Window) DetachChildView(childHWND uintptr) error {
-	return w.app.DetachNativeChildView(w.ID(), childHWND)
+	return w.withLabel(func(label string) error { return w.app.DetachNativeChildView(label, childHWND) })
 }
 
 // SetBackgroundColor sets the color behind the page. The channels go from 0 to 1.
 func (w *Window) SetBackgroundColor(r, g, b, a float64) error {
-	return w.app.SetWindowBackgroundColor(w.ID(), r, g, b, a)
+	return w.withLabel(func(label string) error { return w.app.SetWindowBackgroundColor(label, r, g, b, a) })
 }
 
 // SetIcon sets the icon from rows of red, green, blue and alpha. Nothing at all takes the icon away.
 func (w *Window) SetIcon(rgba []byte, width, height int) error {
-	return w.app.SetWindowIcon(w.ID(), rgba, width, height)
+	return w.withLabel(func(label string) error { return w.app.SetWindowIcon(label, rgba, width, height) })
 }
 
 // SetIconBytes sets the icon from a PNG or an ICO file.
-func (w *Window) SetIconBytes(data []byte) error { return w.app.SetWindowIconBytes(w.ID(), data) }
+func (w *Window) SetIconBytes(data []byte) error {
+	return w.withLabel(func(label string) error { return w.app.SetWindowIconBytes(label, data) })
+}
 
 // CompositionDevice is 0: the runtime does not use DirectComposition.
 func (w *Window) CompositionDevice() uintptr { return 0 }
@@ -148,8 +150,10 @@ func (w *Window) CompositionWebViewVisual() uintptr { return 0 }
 
 // AttachCompositionVisual returns an error, see CompositionDevice.
 func (w *Window) AttachCompositionVisual(visual uintptr, zOrder core.NativeZOrder) error {
-	return w.app.AttachCompositionVisual(w.ID(), visual, zOrder)
+	return w.withLabel(func(label string) error { return w.app.AttachCompositionVisual(label, visual, zOrder) })
 }
 
 // CommitComposition returns an error, see CompositionDevice.
-func (w *Window) CommitComposition() error { return w.app.CommitComposition(w.ID()) }
+func (w *Window) CommitComposition() error {
+	return w.withLabel(func(label string) error { return w.app.CommitComposition(label) })
+}

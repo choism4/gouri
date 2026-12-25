@@ -1391,3 +1391,80 @@ func TestAdapterOwnsTheProcess(t *testing.T) {
 	}
 	app.DispatchMainAsync(func() { t.Error("late work ran") })
 }
+
+func TestLastWindowDuringDestroyedHook(t *testing.T) {
+	guitest.Headless(t, "in-memory window")
+	var release chan struct{}
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		release = make(chan struct{})
+		d.system.hasty = true
+		d.hooks.OnDestroyed = func(string) {
+			d.system.windows[0].event(tao.WindowEventCloseRequested{})
+			<-release
+		}
+		o.OnRunEvent = func(e tauri.RunEvent) {
+			if x, ok := e.Runtime.(tauriruntime.RunEventExitRequested); ok && x.Code == nil {
+				_ = d.Post(func() {
+					d.t.Error("last-window exit was prevented")
+					d.Quit()
+				})
+			}
+		}
+	}, func(d *desk) {
+		w := d.create("main")
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			d.running()
+			_ = w.Close()
+		}()
+		d.run(nil)
+		close(release)
+		<-done
+	})
+}
+
+func TestConfigureDuringWindowConversion(t *testing.T) {
+	guitest.Headless(t, "in-memory window")
+	seen := errors.New("checked the window options")
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		o.Windows = func(_ *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
+			if (w.Config.Title == "Next") != w.GlobalTauri {
+				d.t.Errorf("mixed configurations: title %q, global %t", w.Config.Title, w.GlobalTauri)
+			}
+			return nil, seen
+		}
+	}, func(d *desk) {
+		d.configure()
+		// Leave time for Configure between conversion of the title and the page settings.
+		opts := core.WindowOptions{Label: "main", URL: strings.Repeat(" ", 128<<10) + "about:blank"}
+		stop, done := make(chan struct{}), make(chan struct{})
+		go func() {
+			defer close(done)
+			cfg := core.Config{Identifier: "org.example.demo"}
+			for i := 0; ; i++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				cfg.ProductName = []string{"Demo", "Next"}[i%2]
+				cfg.App.WithGlobalTauri = i%2 == 1
+				if err := d.Configure(cfg); err != nil {
+					d.t.Error(err)
+					return
+				}
+			}
+		}()
+		for range 32 {
+			if _, err := d.CreateWindow(opts); err != seen {
+				d.t.Error(err)
+				break
+			}
+		}
+		close(stop)
+		<-done
+		d.Quit()
+		d.run(nil)
+	})
+}

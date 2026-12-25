@@ -778,6 +778,19 @@ func gone() error {
 		if w.NativeHandle() != 0 || w.WebviewHandle() != 0 || w.IsVisible() || w.IsFullscreen() || width != 0 || height != 0 {
 			return errors.New("a closed window has a handle, a size or a state")
 		}
+		if _, err := app.CreateWindow(core.WindowOptions{Label: w.ID(), URL: "about:blank", Visible: Hidden()}); err != nil {
+			return err
+		}
+		if zoom, ok := made.(interface{ SetZoom(float64) error }); ok {
+			if err := zoom.SetZoom(2); !errors.Is(err, desktopapp.ErrWindowClosed) {
+				return fmt.Errorf("SetZoom after label reuse: %v", err)
+			}
+		}
+		if icon, ok := made.(interface{ SetIcon([]byte, int, int) error }); ok {
+			if err := icon.SetIcon([]byte{0, 0, 0, 255}, 1, 1); !errors.Is(err, desktopapp.ErrWindowClosed) {
+				return fmt.Errorf("SetIcon after label reuse: %v", err)
+			}
+		}
 		return nil
 	})
 }

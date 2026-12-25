@@ -93,6 +93,10 @@ func (m *AppManager) windowEvent(w *Window, e WindowEvent) error {
 		if m.listeners.HasJSListener(event.EventNameFromStatic("tauri://close-requested"), filter) {
 			_ = v.SignalTx.Send(true)
 		}
+		// Gouri forwards the same close decision to the DOM.
+		if notify := m.hooks.closeEvent; notify != nil {
+			defer notify(w, data)
+		}
 	case rt.WindowEventDestroyed:
 		name = "destroyed"
 	case rt.WindowEventFocused:
