@@ -177,6 +177,30 @@ func TestAdapterCloseVeto(t *testing.T) {
 	})
 }
 
+func TestAdapterLiveResize(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	var tell func(uintptr, bool)
+	onGlass(t, func(d *desk, o *desktopadapter.Options) {
+		o.Native.LiveResize = func(f func(uintptr, bool)) error { tell = f; return nil }
+		d.hooks.OnLiveResize = func(label string, resizing bool) { d.note("live %s %t", label, resizing) }
+	}, func(d *desk, _ *glass) {
+		if d.system.os != wryrt.OSMacOS { // the windows in memory have no handles on the others
+			return
+		}
+		d.create("a")
+		b := d.create("b")
+		d.inLoop(func() {
+			d.on(func() {
+				handle := b.ToplevelHandle()
+				tell(handle, true)
+				tell(handle, false)
+				tell(handle+1000, true) // of another part of the process
+			})
+		})
+		d.want("live b true", "live b false", "destroyed a", "destroyed b", "returned")
+	})
+}
+
 // Tauri has these events only on macOS.
 func TestAdapterOpenAndReopen(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
@@ -189,6 +213,9 @@ func TestAdapterOpenAndReopen(t *testing.T) {
 			return
 		}
 		d.create("a")
+		if _, err := d.handle.ListenAny("gouri://open-urls", func(e event.Event) { d.note("page %s", e.Payload()) }); err != nil {
+			t.Fatal(err)
+		}
 		d.inLoop(func() {
 			_ = d.system.push(addresses(t, "demo://b/2", "file:///x%20y", "demo://a/1"))
 			_ = d.system.push(addresses(t))
@@ -199,7 +226,7 @@ func TestAdapterOpenAndReopen(t *testing.T) {
 				t.Error("the window is hidden")
 			}
 		})
-		d.want(`open ["demo://b/2" "file:///x%20y" "demo://a/1"]`, "reopen true", "reopen false", "destroyed a", "returned")
+		d.want(`open ["demo://b/2" "file:///x%20y" "demo://a/1"]`, `page ["demo://b/2","file:///x%20y","demo://a/1"]`, "reopen true", "reopen false", "destroyed a", "returned")
 	})
 	// What the system gives before the loop turns comes after the windows of the configuration.
 	onGlass(t, func(d *desk, o *desktopadapter.Options) {

@@ -26,6 +26,18 @@ func clickFirst(*desktopapp.Window) error {
 	return nil
 }
 
+// resizeByHand says what AppKit says when the mouse takes the edge of a window and lets it go.
+func resizeByHand(app *desktopapp.App, w *desktopapp.Window) error {
+	window := pureobjc.ID(w.ToplevelHandle())
+	app.DispatchMainSync(func() {
+		center := pureobjc.ID(objc.Class("NSNotificationCenter")).Send(objc.Sel("defaultCenter"))
+		for _, name := range []string{"NSWindowWillStartLiveResizeNotification", "NSWindowDidEndLiveResizeNotification"} {
+			center.Send(objc.Sel("postNotificationName:object:"), objc.NSString(name), window)
+		}
+	})
+	return nil
+}
+
 const smokeBinary, smokeWant = "", ""
 
 func withBinaries(*ipc.BinaryRegistry) []desktopapp.Option { return nil }

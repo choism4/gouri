@@ -41,15 +41,17 @@ const (
 	Before      = "before"       // methods before the native part exists
 	Geometry    = "geometry"     // sizes and positions
 	Commands    = "commands"     // where the commands of a page run
+	LiveResize  = "live resize"  // the user resizes a window; not on Linux
 )
 
-// Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own.
+// Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
+// for LiveResize.
 var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry, Commands}
 
 var all = map[string]func() error{
 	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Hooks: hooks,
 	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Menu: menu, Before: before, Geometry: geometry,
-	Commands: commands,
+	Commands: commands, LiveResize: liveResize,
 }
 
 func pages() error {
@@ -588,6 +590,29 @@ func requests() error {
 		}
 		return nil
 	})
+}
+
+func liveResize() error {
+	var mu sync.Mutex
+	var got []string
+	return Play(nil, func(app *desktopapp.App) error {
+		w, err := app.CreateWindow(core.WindowOptions{Label: "live", URL: "about:blank", Width: 300, Height: 200, Resizable: true})
+		if err != nil {
+			return err
+		}
+		if err := resizeByHand(app, w.(*desktopapp.Window)); err != nil {
+			return err
+		}
+		return Until("the begin and the end", func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Equal(got, []string{"live true", "live false"})
+		})
+	}, desktopapp.WithOnWindowLiveResize(func(label string, resizing bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, fmt.Sprint(label, " ", resizing))
+	}))
 }
 
 func quitEarly() error {

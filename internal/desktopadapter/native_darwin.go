@@ -75,7 +75,35 @@ func SystemNative() Native {
 			}
 			return int(objc.SendUintptr(app, objc.Sel("activationPolicy")))
 		},
+		LiveResize: watchLiveResize,
 	}
+}
+
+// watchLiveResize observes all windows of the process. The observer stays until the process ends, as the application does.
+func watchLiveResize(tell func(window uintptr, resizing bool)) error {
+	told := func(resizing bool) func(pureobjc.ID, pureobjc.SEL, pureobjc.ID) {
+		return func(_ pureobjc.ID, _ pureobjc.SEL, notification pureobjc.ID) {
+			tell(uintptr(notification.Send(objc.Sel("object"))), resizing)
+		}
+	}
+	class, err := pureobjc.RegisterClass("GouriLiveResizeObserver", pureobjc.GetClass("NSObject"), nil, nil, []pureobjc.MethodDef{
+		{Cmd: objc.Sel("began:"), Fn: told(true)},
+		{Cmd: objc.Sel("ended:"), Fn: told(false)},
+	})
+	if err != nil {
+		return err
+	}
+	observer := pureobjc.ID(class).Send(objc.Sel("new"))
+	center := pureobjc.ID(objc.Class("NSNotificationCenter")).Send(objc.Sel("defaultCenter"))
+	objc.AutoreleasePool(func() {
+		for selector, name := range map[string]string{
+			"began:": "NSWindowWillStartLiveResizeNotification",
+			"ended:": "NSWindowDidEndLiveResizeNotification",
+		} {
+			center.Send(objc.Sel("addObserver:selector:name:object:"), observer, objc.Sel(selector), objc.NSString(name), pureobjc.ID(0))
+		}
+	})
+	return nil
 }
 
 func sharedApplication() pureobjc.ID {

@@ -18,7 +18,7 @@ func TestE2EOwnPagesInAWebView(t *testing.T) { scenes.Run(t, scenes.Pages) }
 func TestDesktopWireAndDefaults(t *testing.T) { scenes.Run(t, scenes.Contract) }
 
 func TestScenes(t *testing.T) {
-	for _, name := range append(scenes.Everywhere, "fullscreen", "front") {
+	for _, name := range append(scenes.Everywhere, scenes.LiveResize, "fullscreen", "front") {
 		t.Run(name, func(t *testing.T) { scenes.Run(t, name) })
 	}
 }

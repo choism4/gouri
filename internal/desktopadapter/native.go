@@ -32,6 +32,8 @@ type Native struct {
 	LoadHTML func(view tauri.PlatformWebview, html, base string) error
 	// ActivationPolicy is NSApplicationActivationPolicy.
 	ActivationPolicy func() int
+	// LiveResize tells from then on when the user begins and ends to resize a window, by its toplevel handle.
+	LiveResize func(tell func(window uintptr, resizing bool)) error
 }
 
 func missing(what string) error {

@@ -108,8 +108,7 @@ const (
 )
 
 // App is the lifecycle of one application: tauri.App on its event loop, with the promises of
-// core.App about threads, order and errors. It is not a core.App yet; the other methods follow in
-// the later steps of port/ADOPTION.md, and until then nobody can take one for complete.
+// core.App about threads, order and errors. The core.App is internal/desktopapp.App, which stands on it.
 //
 // The first CreateWindow or Run on the main thread builds the application, and that thread stays
 // its owner. No lock is held while a callback runs.
@@ -361,6 +360,7 @@ func (a *App) build() error {
 	for range queued {
 		_ = proxy.SendEvent(wake{})
 	}
+	a.watchLiveResize()
 	if a.opts.Built != nil {
 		a.opts.Built()
 	}

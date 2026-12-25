@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -64,6 +65,9 @@ func Run(t *testing.T, name string, environment ...string) string {
 func RunFor(t *testing.T, limit time.Duration, name string, environment ...string) string {
 	t.Helper()
 	guitest.Require(t)
+	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		t.Skip("there is no display") // the job with one refuses a skipped test
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

@@ -27,7 +27,7 @@ func TestDarwinOwnPagesInAWebView(t *testing.T) { scenes.Run(t, scenes.Pages) }
 func TestDesktopWireAndDefaults(t *testing.T) { scenes.Run(t, scenes.Contract) }
 
 func TestScenes(t *testing.T) {
-	for _, name := range scenes.Everywhere {
+	for _, name := range append(scenes.Everywhere, scenes.LiveResize) {
 		t.Run(name, func(t *testing.T) { scenes.Run(t, name) })
 	}
 }

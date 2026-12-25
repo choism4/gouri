@@ -64,3 +64,6 @@ const (
 func withBinaries(r *ipc.BinaryRegistry) []desktopapp.Option {
 	return []desktopapp.Option{desktopapp.WithBinaryRegistry(r)}
 }
+
+// resizeByHand has no meaning here: nothing in GTK tells when the user begins and ends to resize a window.
+func resizeByHand(*desktopapp.App, *desktopapp.Window) error { return errors.ErrUnsupported }

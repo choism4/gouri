@@ -22,6 +22,17 @@ func clickFirst(w *desktopapp.Window) error {
 	return nil
 }
 
+// resizeByHand chooses Size in the system menu, which starts the loop that the mouse starts, and presses Escape.
+func resizeByHand(_ *desktopapp.App, w *desktopapp.Window) error {
+	post := win32.User32DLL.NewProc("PostMessageW")
+	for _, m := range [][3]uintptr{{0x0112 /* WM_SYSCOMMAND */, 0xF000 /* SC_SIZE */, 0}, {0x0100 /* WM_KEYDOWN */, 0x1B /* VK_ESCAPE */, 1}} {
+		if ok, _, err := post.Call(w.HWND(), m[0], m[1], m[2]); ok == 0 {
+			return err
+		}
+	}
+	return nil
+}
+
 const smokeBinary, smokeWant = "", ""
 
 func withBinaries(*ipc.BinaryRegistry) []desktopapp.Option { return nil }
