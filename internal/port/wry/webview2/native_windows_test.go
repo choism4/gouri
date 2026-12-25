@@ -990,5 +990,8 @@ func TestNativeParentOfAnotherThread(t *testing.T) {
 	equal(t, "container gone", w.container.gone, true)
 	equal(t, "FocusParent", w.FocusParent(), ErrWebViewClosed)
 	_ = w.Close()
+	if !w.container.gone {
+		_ = s.sys.DestroyWindow(w.container.hwnd)
+	}
 	s.checkTables()
 }

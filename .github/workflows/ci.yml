@@ -373,6 +373,16 @@ jobs:
           CGO_ENABLED=0 go test -count=1 -v -run 'OwnPagesInAWebView$' "./pkg/runtime/$dir" 2>&1 | tee packaged-page.log
           grep -qE -- '--- PASS: Test[A-Za-z0-9]*OwnPagesInAWebView' packaged-page.log
 
+      # macOS and Linux: Gate 2.
+      - name: Example application (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GOURI_SMOKE_TIMEOUT: 30s
+        run: |
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/smoke-app.exe" ./examples/smoke-app
+          "$RUNNER_TEMP/smoke-app.exe" --smoke-test
+
       # An application built with v0.5.0 and then with this tree. Linux: the linux-gtk job.
       - name: Pages keep their data after an update (macOS, Windows)
         if: runner.os != 'Linux'
