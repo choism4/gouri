@@ -197,7 +197,7 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 			}
 		}
 	}
-	if isErr, body = call("plugin:nobody|ping"); !isErr || body != `"plugin nobody not found"` {
+	if isErr, body = call("plugin:nobody|ping"); !isErr || !strings.Contains(body, ipc.ErrCodeUnknownCommand) {
 		t.Errorf("nobody|ping over the bridge of Gouri: isErr=%v body=%q", isErr, body)
 	}
 }

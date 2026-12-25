@@ -253,6 +253,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		_ = resolver.Reject(ipc.ErrCodeInvalidArgs + ": ambiguous headers")
 		return true
 	}
+	own := headers[ownContract] != ""
 	id := headers[ipc.HeaderIPCReqID]
 	envelope := id != ""
 	if !envelope {
@@ -280,28 +281,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	} else if r.Body.Raw {
 		args = json.RawMessage(port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON())
 	}
-	sendReply := func(entry ipc.ResponseEntry) {
-		if !envelope {
-			entry = openEnvelope(entry)
-		}
-		// If a plugin: command was unknown to the manager and the app's router also
-		// does not know it, return upstream's exact "plugin <name> not found" reply.
-		if isPlugin && !entry.OK && strings.HasPrefix(string(entry.Data), ipc.ErrCodeUnknownCommand+":") {
-			if next != nil && d.view.RunOnMainThread(func() {
-				defer func() {
-					if recover() != nil {
-						_ = resolver.Reject("Command handler panicked")
-					}
-				}()
-				if !d.mayRun() || !next() {
-					_ = resolver.Reject("plugin " + pluginName + " not found")
-				}
-			}) == nil {
-				return
-			}
-			_ = resolver.Reject("plugin " + pluginName + " not found")
-			return
-		}
+	reply := func(entry ipc.ResponseEntry) {
 		if !envelope {
 			if !entry.OK {
 				_ = resolver.Reject(string(entry.Data))
@@ -322,6 +302,37 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			return
 		}
 		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
+	}
+	sendReply := func(entry ipc.ResponseEntry) {
+		if !envelope {
+			entry = openEnvelope(entry)
+		}
+		// If a plugin: command was unknown to the manager and the app's router also
+		// does not know it, return upstream's exact "plugin <name> not found" reply. The bridge of Gouri gets
+		// ERR_UNKNOWN_COMMAND, as pkg/ipc documents.
+		if inside := openEnvelope(entry); isPlugin && !inside.OK && strings.HasPrefix(string(inside.Data), ipc.ErrCodeUnknownCommand+":") {
+			unknown := func() {
+				if own {
+					reply(entry)
+				} else {
+					_ = resolver.Reject("plugin " + pluginName + " not found")
+				}
+			}
+			if next == nil || d.view.RunOnMainThread(func() {
+				defer func() {
+					if recover() != nil {
+						_ = resolver.Reject("Command handler panicked")
+					}
+				}()
+				if !d.mayRun() || !next() {
+					unknown()
+				}
+			}) != nil {
+				unknown()
+			}
+			return
+		}
+		reply(entry)
 	}
 	gone := func() {
 		// The next document does not see it, but the system waits for an answer to its request.

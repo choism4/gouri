@@ -100,7 +100,9 @@ app, err := gourirt.NewApp(gourirt.WithIPCPolicy(policy) /* ... */)
   `app.security.declaredCommands` lists them. `gouri migrate` fills the list
   from `AppManifest::commands` in the Tauri build script.
 - **`DisableIPC`** removes IPC from a window entirely. Use it for any
-  window that displays content the app does not fully control.
+  window that displays content the app does not fully control. The page has no
+  bridge and no key. The message handler of the engine is there, as in every
+  WebView, and every message to it is refused.
 - **`IPCPolicy`** can also be written in Go: `CapabilityRule` values
   (`windows`, `allowedOrigins`, `allowedCommands`, `deniedCommands`, plus
   command scopes), with deny rules taking precedence. When rules are

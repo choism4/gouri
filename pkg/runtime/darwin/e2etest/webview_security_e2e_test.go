@@ -94,14 +94,19 @@ func runE2EWebViewSecurityChild() int {
 		switch r.URL.Path {
 		case "/isolated.html":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = w.Write([]byte(`<!doctype html><html><body><script>
+			_, _ = w.Write([]byte(invokekey.Script(`<!doctype html><html><body><script>
+// The object of the engine is there, as in Tauri, but nothing that the page sends to it does anything.
+const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc;
+for (const cmd of ["ping", "secretCmd"]) {
+  if (handler) handler.postMessage(JSON.stringify({ cmd, callback: 1, error: 2, payload: {}, options: {}, __TAURI_INVOKE_KEY__: "__GOURI_INVOKE_KEY_VALUE__" }));
+}
 const report = {
   hasTauri: typeof window.__TAURI_INTERNALS__ !== "undefined",
   hasGouri: typeof window.__GOURI_INTERNALS__ !== "undefined",
-  hasHandler: Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc)
+  rawPosted: Boolean(handler)
 };
-fetch("/isolated-report?ok=" + encodeURIComponent(JSON.stringify(report)));
-</script></body></html>`))
+setTimeout(function() { fetch("/isolated-report?ok=" + encodeURIComponent(JSON.stringify(report))); }, 150);
+</script></body></html>`)))
 		case "/isolated-report":
 			select {
 			case handler.isolatedCh <- r.URL.Query().Get("ok"):
@@ -402,16 +407,16 @@ setTimeout(function() {
 			return
 		}
 		var isoParsed struct {
-			HasTauri   bool `json:"hasTauri"`
-			HasGouri   bool `json:"hasGouri"`
-			HasHandler bool `json:"hasHandler"`
+			HasTauri  bool `json:"hasTauri"`
+			HasGouri  bool `json:"hasGouri"`
+			RawPosted bool `json:"rawPosted"`
 		}
 		if err := json.Unmarshal([]byte(isoReport), &isoParsed); err != nil {
 			verifyErrCh <- fmt.Errorf("unmarshal isolated report %q: %w", isoReport, err)
 			return
 		}
-		if isoParsed.HasTauri || isoParsed.HasGouri || isoParsed.HasHandler {
-			verifyErrCh <- fmt.Errorf("isolated window leaked IPC surface: %+v", isoParsed)
+		if isoParsed.HasTauri || isoParsed.HasGouri || !isoParsed.RawPosted {
+			verifyErrCh <- fmt.Errorf("isolated window has a bridge, or sent nothing to test: %+v", isoParsed)
 			return
 		}
 
@@ -474,7 +479,7 @@ setTimeout(function() {
 			return
 		}
 		if gotSecCalls != 0 {
-			verifyErrCh <- fmt.Errorf("wrong-origin secondary window invoked ping %d times, want 0", gotSecCalls)
+			verifyErrCh <- fmt.Errorf("the isolated or the wrong-origin window invoked ping %d times, want 0", gotSecCalls)
 			return
 		}
 		if len(gotBlocked) == 0 {
