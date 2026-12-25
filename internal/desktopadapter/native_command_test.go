@@ -81,6 +81,77 @@ func TestTheRouterIsAskedAboutACommandOfThePort(t *testing.T) {
 	}
 }
 
+// The runtime cuts the name of a command at the second bar, and the policies see all of it. A pattern that allows the
+// longer name must not run a command that is denied.
+func TestALongerNameRunsNoCommandOfThePort(t *testing.T) {
+	policy := &ipc.IPCPolicy{DefaultDeny: true, Rules: []ipc.CapabilityRule{{ID: "main", Local: true, Windows: []string{"main"},
+		AllowedCommands: []string{"plugin:window|*"}, DeniedCommands: []string{"plugin:window|destroy"}}}}
+	for _, cmd := range []string{"plugin:window|destroy|x", "plugin:window|destroy|", "plugin:window|destroy||", "plugin:window|start_dragging|x"} {
+		for name, runtime := range map[string]*ipc.IPCPolicy{"all": ipc.AllowAll(), "rules": policy, "none": nil} {
+			for _, own := range []bool{false, true} {
+				router := ipc.NewRouter()
+				router.SetPolicy(policy)
+				if ran, answer := callNative(t, runtime, d.BindingOptions{Direct: router.Handle}, cmd, own); ran {
+					t.Errorf("%q ran, runtime policy %s, own bridge %v: %s", cmd, name, own, answer)
+				}
+			}
+		}
+	}
+}
+
+// The transport of the port fetches the data of a channel with a command that no policy knows.
+func TestTheRouterIsNotAskedAboutChannels(t *testing.T) {
+	policy := &ipc.IPCPolicy{DefaultDeny: true, Rules: []ipc.CapabilityRule{{ID: "main", Local: true, Windows: []string{"main"}, AllowedCommands: []string{"greet"}}}}
+	for _, runtime := range []*ipc.IPCPolicy{policy, nil} {
+		router := ipc.NewRouter()
+		router.SetPolicy(policy)
+		_, answer := callNative(t, runtime, d.BindingOptions{Direct: router.Handle}, port.FetchChannelCommand, false)
+		if !strings.Contains(answer, "data not found") { // the command ran, and there is no such data
+			t.Errorf("the page reads %s", answer)
+		}
+	}
+}
+
+// v0.5.0 moved the window itself. If the runtime had a policy, that alone decided, so data-tauri-drag-region works in an
+// application whose router knows its own commands only.
+func TestDraggingAsksThePolicyOfTheRuntime(t *testing.T) {
+	rule := func(deny ...string) *ipc.IPCPolicy {
+		return &ipc.IPCPolicy{DefaultDeny: true, Rules: []ipc.CapabilityRule{{ID: "main", Local: true, Windows: []string{"main"}, AllowedCommands: []string{"plugin:window|*"}, DeniedCommands: deny}}}
+	}
+	for _, cmd := range []string{"plugin:window|start_dragging", "plugin:window|toggle_maximize", "plugin:window|internal_toggle_maximize"} {
+		for _, own := range []bool{false, true} {
+			for _, c := range []struct {
+				name    string
+				runtime *ipc.IPCPolicy
+				runs    bool
+			}{{"allows all", ipc.AllowAll(), true}, {"has a rule", rule(), true}, {"denies it", rule(cmd), false}, {"is not there", nil, false}} {
+				router := ipc.NewRouter()
+				router.SetPolicy(&ipc.IPCPolicy{DefaultDeny: true, Rules: []ipc.CapabilityRule{{ID: "main", Local: true, Windows: []string{"main"}, AllowedCommands: []string{"greet"}}}})
+				router.SetCapabilityChecker(func(_ context.Context, name string) error { return errors.New("only greet") })
+				if ran, answer := callNative(t, c.runtime, d.BindingOptions{Direct: router.Handle}, cmd, own); ran != c.runs {
+					t.Errorf("%s, own bridge %v, the policy of the runtime %s: ran = %v: %s", cmd, own, c.name, ran, answer)
+				}
+			}
+		}
+	}
+}
+
+// A checker can look at the headers of a request, over both bridges.
+func TestTheCheckerSeesTheHeaders(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		router := ipc.NewRouter()
+		router.SetCapabilityChecker(func(ctx context.Context, _ string) error {
+			if v, _ := ipc.HeaderFromContext(ctx, "X-Token"); v != "1" {
+				return errors.New("no token")
+			}
+			return nil
+		})
+		if ran, answer := callNative(t, ipc.AllowAll(), d.BindingOptions{Direct: router.Handle}, "plugin:window|destroy", own); !ran {
+			t.Errorf("own bridge %v: %s", own, answer)
+		}
+	}
+}
+
 // callNative sends cmd from the application's own page. A stand-in for the plugin "window" of the port says if it ran.
 func callNative(t *testing.T, policy *ipc.IPCPolicy, o d.BindingOptions, cmd string, own bool) (ran bool, answer string) {
 	t.Helper()
@@ -121,6 +192,8 @@ func callNative(t *testing.T, policy *ipc.IPCPolicy, o d.BindingOptions, cmd str
 	page, err := url.Parse(origin + "/page")
 	check(err)
 	headers := http.NewHeaderMap()
+	headers.Insert(http.MustParseHeaderName("X-Token"), http.MustHeaderValue("1"))
+	headers.Insert(http.MustParseHeaderName("Tauri-Channel-Id"), http.MustHeaderValue("7"))
 	if own {
 		headers.Insert(http.MustParseHeaderName("X-Gouri-Contract"), http.MustHeaderValue("1"))
 	}

@@ -616,20 +616,30 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 	}
 	cmd := req.Command
 	raw, isPlugin := strings.CutPrefix(cmd, "plugin:")
+	host := w.manager().context.DesktopIPC
 	var plugin string
 	if isPlugin {
+		var more bool
 		plugin, cmd, _ = strings.Cut(raw, "|")
-		cmd, _, _ = strings.Cut(cmd, "|")
+		cmd, _, more = strings.Cut(cmd, "|")
+		if more && host != nil {
+			// Whoever allowed the request has judged the whole name. The permissions of tauri name each command, but a
+			// policy of the host can have a pattern that matches "plugin:window|destroy|x" although it denies "destroy".
+			// So only the host gets a name with more parts, and no plugin here.
+			if !host.Invoke(w, req, resolver, nil) {
+				_ = resolver.Reject("Command " + req.Command + " not found")
+			}
+			return
+		}
 	}
 	call := ipc.Invoke{Context: req.Context, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
 	// A translated plugin registered in the manager wins over a router command of the same name, unless the host has
 	// a contract of its own for the caller.
-	host := w.manager().context.DesktopIPC
 	var next func() bool
 	if isPlugin && w.manager().HasPlugin(plugin) {
 		next = func() bool { return w.manager().ExtendAPI(plugin, call) }
 		if host == nil || !host.First(req) {
-			if host != nil {
+			if host != nil && req.Command != ipc.FetchChannelCommand {
 				if err := host.MayRun(req); err != nil {
 					if policy := w.manager().context.DocumentPolicy; policy != nil {
 						policy.Refused(w.WindowLabel(), w.Label(), req.Sender.URL, req.Command, err.Error())

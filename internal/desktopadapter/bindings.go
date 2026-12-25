@@ -229,12 +229,29 @@ func (b *Bindings) First(r port.InvokeRequest) bool {
 	return ok && headers[ownContract] != ""
 }
 
+// movesWindow says whether the command is for the mouse button that is down on a drag region. As in v0.5.0, the policy
+// of the runtime decides about it if there is one, and the router is not asked as well.
+func movesWindow(command string) bool {
+	switch command {
+	case "plugin:window|start_dragging", "plugin:window|toggle_maximize", "plugin:window|internal_toggle_maximize":
+		return true
+	}
+	return false
+}
+
 // MayRun asks the application's router about a command that a plugin of the port carries out, as if it went through it.
 func (b *Bindings) MayRun(r port.InvokeRequest) error {
+	if movesWindow(r.Command) {
+		return nil
+	}
 	if r.Context == nil {
 		return errors.New("the request has no document")
 	}
-	return ipc.RuntimeGuard{Direct: b.options.Direct, Raw: b.options.Router}.AuthorizeNative(r.Context, r.Command)
+	headers, ok := publicHeaders(r.Headers)
+	if !ok {
+		return errors.New(ipc.ErrCodeInvalidArgs + ": ambiguous headers")
+	}
+	return ipc.RuntimeGuard{Direct: b.options.Direct, Raw: b.options.Router}.AuthorizeNative(ipc.WithHeaders(r.Context, headers), r.Command)
 }
 
 func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.InvokeResolver, next func() bool) bool {
@@ -305,6 +322,20 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		}
 		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
 	}
+	runNext := func(unknown func()) {
+		if next == nil || d.view.RunOnMainThread(func() {
+			defer func() {
+				if recover() != nil {
+					_ = resolver.Reject("Command handler panicked")
+				}
+			}()
+			if !d.mayRun() || !next() {
+				unknown()
+			}
+		}) != nil {
+			unknown()
+		}
+	}
 	sendReply := func(entry ipc.ResponseEntry) {
 		if !envelope {
 			entry = openEnvelope(entry)
@@ -313,25 +344,13 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		// does not know it, return upstream's exact "plugin <name> not found" reply. The bridge of Gouri gets
 		// ERR_UNKNOWN_COMMAND, as pkg/ipc documents.
 		if inside := openEnvelope(entry); isPlugin && !inside.OK && strings.HasPrefix(string(inside.Data), ipc.ErrCodeUnknownCommand+":") {
-			unknown := func() {
+			runNext(func() {
 				if own {
 					reply(entry)
 				} else {
 					_ = resolver.Reject("plugin " + pluginName + " not found")
 				}
-			}
-			if next == nil || d.view.RunOnMainThread(func() {
-				defer func() {
-					if recover() != nil {
-						_ = resolver.Reject("Command handler panicked")
-					}
-				}()
-				if !d.mayRun() || !next() {
-					unknown()
-				}
-			}) != nil {
-				unknown()
-			}
+			})
 			return
 		}
 		reply(entry)
@@ -343,7 +362,12 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	if envelope && b.secondRoad(d, id, sendReply, gone) {
 		return true
 	}
-	b.dispatch(d, core.InvokeRequest{ID: id, Cmd: r.Command, Args: args}, sendReply, gone)
+	run := func() { b.dispatch(d, core.InvokeRequest{ID: id, Cmd: r.Command, Args: args}, sendReply, gone) }
+	if next != nil && movesWindow(r.Command) {
+		runNext(run)
+	} else {
+		run()
+	}
 	return true
 }
 
