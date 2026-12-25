@@ -79,11 +79,25 @@ whatever Gouri did.
 So a scenario that differs in some runs only is recorded again, with 16 runs of each
 app, and judged by how often each value came. The runs are divided at random among
 two apps 9999 times. If the values are as far apart as here in less than 1 % of the
-divisions, Gouri is different and the job "Repeat" fails. A difference that shows in
-every Gouri run is not repeated: it fails at once. On the recordings of those
-jobs this judged 1 of 264 comparisons of Tauri with itself as different.
+divisions, Gouri is different and the job "Repeat" fails. If no value alone is, the
+same is asked about every two values that vary: Tauri may have both or neither where
+Gouri has one of them.
 
-This is from how many runs on 16 runs show a difference:
+Two things are not left to a repetition. They fail at once, also in one run of 16:
+
+* a difference that shows in every Gouri run;
+* a Gouri that crashes, ends too early or with another exit code, or does not do what
+  the next step needs.
+
+A listed difference (`known_differences.json`) is never new, and it is none in a
+scenario where Tauri shows it about as often as Gouri.
+
+The recordings of those jobs were judged this way in random halves, Tauri against
+Tauri: 2 of 840 comparisons were different, both for an event that a run may leave
+out, whose rate has a rule of its own.
+
+This is from how many runs on 16 runs show a difference, if nothing else varies. With
+many other values that vary, it takes one or two more:
 
 | Tauri runs with the value | Gouri runs with the value |
 | --- | --- |
@@ -97,7 +111,8 @@ A rarer one passes and only shows in the table "How often each value came". To f
 it, put the recordings of several jobs together, up to 32 runs of each app.
 
 Up to four runs of an app may lack usable evidence, for example because a dialog did
-not open in time. More of them in Gouri than in Tauri count as a difference too.
+not open in time. With less than twelve left of either app there is no verdict, and the
+job is red. More of them in Gouri than in Tauri count as a difference too.
 
 ### What a verdict covers
 

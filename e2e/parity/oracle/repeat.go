@@ -44,6 +44,8 @@ type Often struct {
 	// Chance is how often one of the values, whichever it is, is at least this far
 	// apart if the runs are divided among two equal apps at random.
 	Chance float64 `json:"chance"`
+	// Known is the listed difference that this value is.
+	Known string `json:"known,omitempty"`
 
 	runs uint64
 }
@@ -51,14 +53,29 @@ type Often struct {
 const (
 	anyOther = "(any other)"
 	unusable = "(no usable recording)"
+	onlyOne  = "(one without the other)"
 )
 
+// fatal is a difference that a single run proves: Gouri crashed, ended too early or
+// with another code, or did not do what the next step needs. No run of either app did
+// that in the jobs of 25 December, about 1600 of each. An app that still runs where it
+// should have ended is not among them, because one Tauri run did.
+func fatal(d Diff) bool {
+	switch d.Key {
+	case "step":
+		return true
+	case "process.alive", "process.exitCode", "process.crash":
+		return d.Gouri != render(Absent) && d.Gouri != "true"
+	}
+	return false
+}
+
 // again says whether only a repetition can judge the scenario: something differs,
-// but nothing in every Gouri run.
+// but nothing in every Gouri run, and nothing that is fatal.
 func (res *Result) again() bool {
 	some := len(res.Mixed)+len(Unstable(res.Variance)) > 0
 	for _, d := range res.Diffs {
-		if d.Known == "" && d.Seen == d.Runs {
+		if d.Known == "" && (d.Seen == d.Runs || fatal(d)) {
 			return false
 		}
 		some = some || d.Known == ""
@@ -82,6 +99,10 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 		return out
 	}
 	good, goodGouri := usable(tauri, &rep.TauriUnusable), usable(gouri, &rep.GouriUnusable)
+	if len(goodGouri) < fewestRepeated {
+		// If Tauri lost fewer, that is a difference, which counts more than this.
+		res.Reasons = append(res.Reasons, fmt.Sprintf("only %d of %d Gouri runs can be used: %s", len(goodGouri), len(gouri), rep.Unusable[len(rep.Unusable)-1]))
+	}
 	if len(good) < fewestRepeated {
 		res.Reasons = append(res.Reasons, fmt.Sprintf("only %d of %d Tauri runs can be used: %s", len(good), len(tauri), rep.Unusable[0]))
 		res.Status = Inconclusive
@@ -89,36 +110,48 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 	}
 	usual := typical(rules, good)
 
-	found := map[[3]string]*Often{}
-	note := func(run int, step, key, want, value string) {
-		o := found[[3]string{step, key, value}]
+	found := map[[4]string]*Often{}
+	note := func(run int, step, key, want, value, known string) {
+		o := found[[4]string{step, key, value, known}]
 		if o == nil {
-			o = &Often{Step: step, Key: key, Usual: want, Value: value}
-			found[[3]string{step, key, value}] = o
+			o = &Often{Step: step, Key: key, Usual: want, Value: value, Known: known}
+			found[[4]string{step, key, value, known}] = o
 		}
 		o.runs |= 1 << run
+	}
+	show := func(d Diff) {
+		at := slices.IndexFunc(res.Diffs, func(o Diff) bool {
+			return o.Step == d.Step && o.Key == d.Key && o.Tauri == d.Tauri && o.Gouri == d.Gouri
+		})
+		if at < 0 {
+			at, d.Runs = len(res.Diffs), len(gouri)
+			res.Diffs = append(res.Diffs, d)
+		}
+		res.Diffs[at].Seen++
 	}
 	all := slices.Concat(tauri, gouri)
 	var tracked []Diff
 	for i, t := range all {
 		if bad[t] != "" {
-			note(i, "", "run", "usable", unusable)
+			note(i, "", "run", "usable", unusable, "")
 			continue
 		}
 		diffs := compareRun(rules, usual, t)
 		for j := range diffs {
 			diffs[j].Scenario = res.Name
 		}
-		if i >= len(tauri) {
-			known.mark(diffs)
-		}
+		known.mark(diffs) // those of Tauri too: what both do is no difference
 		for _, d := range diffs {
-			if d.Known != "" {
-				tracked = append(tracked, d)
+			switch {
+			case fatal(d) && d.Known == "" && i >= len(tauri):
+				show(d)
 				continue
+			case d.Known == "":
+				note(i, d.Step, d.Key, d.Tauri, anyOther, "")
+			case i >= len(tauri):
+				tracked = append(tracked, d)
 			}
-			note(i, d.Step, d.Key, d.Tauri, d.Gouri)
-			note(i, d.Step, d.Key, d.Tauri, anyOther)
+			note(i, d.Step, d.Key, d.Tauri, d.Gouri, d.Known)
 		}
 	}
 	for _, o := range found {
@@ -131,27 +164,60 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 		}
 	}
 	chances(rep.Values, len(tauri), len(gouri))
+	if pair := together(rep.Values, len(tauri), len(gouri)); pair != nil {
+		rep.Values = slices.Insert(rep.Values, 0, *pair)
+	}
 
 	for _, d := range tracked {
-		at := slices.IndexFunc(res.Diffs, func(o Diff) bool {
-			return o.Step == d.Step && o.Key == d.Key && o.Tauri == d.Tauri && o.Gouri == d.Gouri
+		// A listed difference that Tauri shows about as often is not one here, but its
+		// entry is not out of date either.
+		at := slices.IndexFunc(rep.Values, func(o Often) bool {
+			return o.Step == d.Step && o.Key == d.Key && o.Value == d.Gouri && o.Known == d.Known
 		})
-		if at < 0 {
-			at, d.Runs = len(res.Diffs), len(gouri)
-			res.Diffs = append(res.Diffs, d)
+		if v := rep.Values[at]; v.Tauri == 0 || v.Chance < unlikely {
+			show(d)
+		} else {
+			known.hit(d)
 		}
-		res.Diffs[at].Seen++
 	}
 	for _, o := range rep.Values {
-		if o.Chance < unlikely {
-			res.Diffs = append(res.Diffs, Diff{Scenario: res.Name, Step: o.Step, Key: o.Key, Seen: o.Gouri, Runs: len(gouri),
+		// Those of listed values that Gouri has are there already.
+		if o.Chance < unlikely && (o.Known == "" || o.Gouri == 0) {
+			res.Diffs = append(res.Diffs, Diff{Scenario: res.Name, Step: o.Step, Key: o.Key, Known: o.Known, Seen: o.Gouri, Runs: len(gouri),
 				Tauri: fmt.Sprintf("%s, %s in %d of %d runs", o.Usual, o.Value, o.Tauri, len(tauri)), Gouri: o.Value})
 		}
 	}
 	res.judge(rules, known, good, goodGouri, shown)
 }
 
-func values(m map[[3]string]*Often) (out []*Often) {
+// together looks for two values that are as often there in both apps, but not in the
+// same runs: Tauri has both or none, and Gouri one of them. It returns the pair that
+// is furthest apart if equal apps would hardly be, and only looks if no value alone
+// is a difference already.
+func together(values []Often, tauri, gouri int) *Often {
+	if len(values) == 0 || values[0].Chance < unlikely {
+		return nil
+	}
+	var pairs []Often
+	seen := map[uint64]bool{}
+	for i, a := range values {
+		for _, b := range values[i+1:] {
+			runs := a.runs ^ b.runs
+			if a.Step == b.Step && a.Key == b.Key || a.Known != "" || b.Known != "" || a.Value == unusable || b.Value == unusable || seen[runs] {
+				continue
+			}
+			seen[runs] = true
+			pairs = append(pairs, Often{Step: b.Step, Key: a.Step + " " + a.Key + " and " + b.Key, Usual: a.Value + " and " + b.Value, Value: onlyOne, runs: runs,
+				Tauri: bits.OnesCount64(runs & (1<<tauri - 1)), Gouri: bits.OnesCount64(runs >> tauri)})
+		}
+	}
+	if chances(pairs, tauri, gouri); len(pairs) == 0 || pairs[0].Chance >= unlikely {
+		return nil
+	}
+	return &pairs[0]
+}
+
+func values(m map[[4]string]*Often) (out []*Often) {
 	for _, o := range m {
 		out = append(out, o)
 	}

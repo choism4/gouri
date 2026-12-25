@@ -190,6 +190,17 @@ func TestExitCodesOfTheReport(t *testing.T) {
 			}
 			return rec
 		}, only, exitFindings},
+		"a new difference in some runs only": {func(t *testing.T) *recording {
+			rec := launch(t)
+			rec.of("gouri")[1].Steps[0].Facts["abc"] = 1
+			return rec
+		}, only, exitAgain},
+		"a crash in one run": {func(t *testing.T) *recording {
+			rec := launch(t)
+			s := &rec.of("gouri")[1].Steps[0]
+			s.Facts["process.alive"], s.Facts["process.exitCode"], s.Facts["process.crash"], s.Screenshot = false, 139, "SIGSEGV", ""
+			return rec
+		}, only, exitFindings},
 		"a run is missing": {func(t *testing.T) *recording {
 			rec := launch(t)
 			rec.traces = rec.traces[1:]

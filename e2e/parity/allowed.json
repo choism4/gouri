@@ -9,13 +9,6 @@
   {"id": "O06", "os": "darwin", "at": ["ime-compose/compose", "ime-focus/compose", "ime-focus/compose-after", "ime-focus/compose-again"], "keys": ["dom:main.keyup"], "kind": "unordered", "reason": "The input method answers for a pressed key in its own time, and the page hears of the key only then. The release does not wait for that answer and may come first (8 of 88 Tauri runs, at each of these steps; 9 of 88 of Gouri). That each key is released, once, with which payload and in which order among the releases is still compared."},
   {"id": "O07", "os": "darwin", "at": ["window-state/maximize-and-restart"], "keys": ["native.NSWindowDidResize@main"], "kind": "unordered", "reason": "The window server activates the starting application before or after the window has its saved maximized size (after it in 10 of 33 Tauri runs, 3 of 33 of Gouri). That each resize fires, its size and the order of the resizes are still compared."},
   {
-    "id": "O08", "os": "darwin",
-    "at": ["dialog/open-single", "dialog/open-multi", "dialog/open-folder", "dialog/save-cancel"],
-    "keys": ["runtime:main.dialog:result"],
-    "kind": "unordered",
-    "reason": "The answer of a file dialog comes from another thread than the focus that goes back to the window. It is first in 27 of 84 Tauri runs of these steps (1 of 84 of Gouri). That it comes, once, and what it says are still compared. Not for messages: there no Tauri run had it first."
-  },
-  {
     "id": "O09", "os": "darwin",
     "at": ["dialog/message-ok", "dialog/message-okcancel-cancel", "dialog/message-yesno-accept", "dialog/open-single", "dialog/open-multi", "dialog/open-folder", "dialog/save-cancel"],
     "keys": ["dom:main.keyup"],

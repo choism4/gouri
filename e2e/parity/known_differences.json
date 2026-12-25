@@ -726,6 +726,67 @@
      ]
     }
    ]
+  },
+  {
+   "id": "D02-darwin",
+   "os": "darwin",
+   "title": "The answer of a dialog and the focus that goes back to the window come from two threads. For file dialogs the answer is first in 27 of 84 Tauri runs and 1 of 84 of Gouri, for messages in 0 of 84 and 10 of 84",
+   "scenarios": [
+    "dialog"
+   ],
+   "upstream": "tauri-plugin-dialog 2.8.4 src/commands.rs answers from a thread of the async runtime, tao 0.37.3 src/platform_impl/macos/window_delegate.rs reports the focus from AppKit",
+   "ledger": "none (an order between two threads)",
+   "adoption": "none (nothing promises a page this order; the answer comes once and says the same)",
+   "match": [
+    {
+     "at": [
+      "dialog/open-single",
+      "dialog/open-multi",
+      "dialog/open-folder",
+      "dialog/save-cancel",
+      "dialog/message-ok",
+      "dialog/message-okcancel-accept",
+      "dialog/message-okcancel-cancel",
+      "dialog/message-yesno-accept"
+     ],
+     "key": "events.runtime:main.dialog:result:order",
+     "values": [
+      [
+       "(after tauri://blur)",
+       "(after tauri://focus)"
+      ],
+      [
+       "(after tauri://focus)",
+       "(after tauri://blur)"
+      ]
+     ],
+     "flaky": true
+    },
+    {
+     "at": [
+      "dialog/open-single",
+      "dialog/open-multi",
+      "dialog/open-folder",
+      "dialog/save-cancel",
+      "dialog/message-ok",
+      "dialog/message-okcancel-accept",
+      "dialog/message-okcancel-cancel",
+      "dialog/message-yesno-accept"
+     ],
+     "key": "events.runtime:main.tauri://focus:order",
+     "values": [
+      [
+       "(after tauri://blur)",
+       "(after dialog:result)"
+      ],
+      [
+       "(after dialog:result)",
+       "(after tauri://blur)"
+      ]
+     ],
+     "flaky": true
+    }
+   ]
   }
  ]
 }

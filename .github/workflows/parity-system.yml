@@ -165,9 +165,8 @@ jobs:
           if [ -f parity-out/report.md ]; then cat parity-out/report.md >> "$GITHUB_STEP_SUMMARY"; fi
           echo "Exit code $status (1 new or stale differences, 2 no report, 4 inconclusive, 8 blocked, 16 repeated with many runs; they add up)" >> "$GITHUB_STEP_SUMMARY"
           if [ -f parity-out/again.json ]; then echo "again=$(cat parity-out/again.json)" >> "$GITHUB_OUTPUT"; fi
-          # The job below judges what differs in some runs only.
-          if [ $status = 16 ]; then status=0; fi
-          exit $status
+          # The job below judges what differs in some runs only. The rest stays red here.
+          exit $((status & ~16))
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -183,7 +182,8 @@ jobs:
   repeat:
     name: Repeat ${{ matrix.scenario }}
     needs: report
-    if: needs.report.outputs.again != '' && needs.report.outputs.again != '[]'
+    # Also if the comparison is red for something else, for example a blocked scenario.
+    if: ${{ !cancelled() && needs.report.outputs.again != '' && needs.report.outputs.again != '[]' }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 45
     strategy:

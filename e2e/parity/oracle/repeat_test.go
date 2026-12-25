@@ -13,6 +13,11 @@ import (
 // another value.
 func repetition(t *testing.T, tauri, gouri int, change func(tauri, gouri []*Trace)) *Report {
 	t.Helper()
+	return repetitionWith(t, tauri, gouri, change, `[]`)
+}
+
+func repetitionWith(t *testing.T, tauri, gouri int, change func(tauri, gouri []*Trace), known string) *Report {
+	t.Helper()
 	runs := func(runtime string, other int) []*Trace {
 		values := make([]float64, 16)
 		for i := range other {
@@ -27,7 +32,7 @@ func repetition(t *testing.T, tauri, gouri int, change func(tauri, gouri []*Trac
 	ex := expected(16)
 	ex.Rates = true
 	return build(t, ex, []Info{{Name: "s", Title: "Scenario S", Plan: planOf(traceOf("tauri", 1, step(LaunchStep, nil))), Shard: 1}},
-		map[string]map[string][]*Trace{"s": {"tauri": a, "gouri": b}}, rules(t, `[]`), knowns(t, `[]`))
+		map[string]map[string][]*Trace{"s": {"tauri": a, "gouri": b}}, rules(t, `[]`), knowns(t, known))
 }
 
 func TestARepetitionJudgesByRates(t *testing.T) {
@@ -72,7 +77,7 @@ func TestARepetitionCanLoseAFewRuns(t *testing.T) {
 	for _, c := range []struct {
 		tauri, gouri int
 		status       string
-	}{{2, 1, Same}, {4, 4, Same}, {5, 5, Inconclusive}, {0, 9, Different}} {
+	}{{2, 1, Same}, {4, 4, Same}, {5, 5, Inconclusive}, {5, 0, Inconclusive}, {0, 5, Inconclusive}, {4, 8, Inconclusive}, {0, 9, Different}} {
 		rep := repetition(t, 0, 0, func(a, b []*Trace) { lose(a, c.tauri); lose(b, c.gouri) })
 		if res := rep.Results[0]; res.Status != c.status || (len(problems(rep)) > 0) != (c.status != Same) {
 			t.Errorf("%d and %d unusable runs: %s, %v, want %s", c.tauri, c.gouri, res.Status, problems(rep), c.status)
@@ -82,6 +87,120 @@ func TestARepetitionCanLoseAFewRuns(t *testing.T) {
 	rep := repetition(t, 0, 0, func(a, _ []*Trace) { a[3].Build = "other" })
 	if s := rep.Results[0].Status; s != Inconclusive {
 		t.Errorf("a run of another build is %s", s)
+	}
+}
+
+// TestValuesThatBelongTogetherAreJudgedTogether: Tauri has both values or neither, and
+// Gouri always one of the two. Each value alone is as often there.
+func TestValuesThatBelongTogetherAreJudgedTogether(t *testing.T) {
+	runs := func(runtime string, second func(first int) int) (out []*Trace) {
+		for i := range 16 {
+			out = append(out, traceOf(runtime, i+1, step(LaunchStep, facts{"a": float64(i % 2), "b": float64(second(i % 2))})))
+		}
+		return out
+	}
+	same, other := func(v int) int { return v }, func(v int) int { return 1 - v }
+	for _, c := range []struct {
+		tauri, gouri func(int) int
+		status       string
+	}{{same, same, Same}, {same, other, Different}, {other, same, Different}, {other, other, Same}} {
+		rep := repetition(t, 0, 0, func(a, b []*Trace) { copy(a, runs("tauri", c.tauri)); copy(b, runs("gouri", c.gouri)) })
+		if res := rep.Results[0]; res.Status != c.status {
+			t.Errorf("%s, want %s: %v", res.Status, c.status, res.Diffs)
+		}
+		if md := rep.Markdown(); strings.Contains(md, onlyOne) != (c.status == Different) {
+			t.Errorf("%s: the report says\n%s", c.status, md)
+		}
+	}
+	// In three runs of each such a mix leads to a repetition.
+	three := report(t, `[]`, `[]`, runs("tauri", same)[:3], runs("gouri", other)[:3]).Results[0]
+	if len(three.Mixed) == 0 || !three.Again || three.Status != Inconclusive {
+		t.Errorf("three runs: %s, again %v, %d mixed values", three.Status, three.Again, len(three.Mixed))
+	}
+}
+
+// TestOneCrashIsEnough: no repetition is asked for, and none excuses it.
+func TestOneCrashIsEnough(t *testing.T) {
+	for what, change := range map[string]func(*Trace){
+		"a crash": func(r *Trace) {
+			s := &r.Steps[1]
+			s.Facts = facts{"action": "ok", "process.alive": false, "process.exitCode": float64(139), "process.crash": "SIGSEGV"}
+			s.Screenshot = ""
+		},
+		"the text of a crash": func(r *Trace) { r.Steps[1].Facts["process.crash"] = "SIGSEGV" },
+		"another exit code":   func(r *Trace) { r.Steps[1].Facts["process.exitCode"] = float64(1) },
+		"an app that hangs": func(r *Trace) {
+			r.Steps, r.Complete, r.Stopped = r.Steps[:2], false, "no window"
+			r.Steps[1].Facts["action"] = "no window"
+		},
+	} {
+		runs := func(runtime string, n int) (out []*Trace) {
+			for i := range n {
+				out = append(out, traceOf(runtime, i+1, step(LaunchStep, nil), step("next", nil)))
+			}
+			return out
+		}
+		a, b := runs("tauri", 3), runs("gouri", 3)
+		change(b[1])
+		if res := report(t, `[]`, `[]`, a, b).Results[0]; res.Status != Different || res.Again {
+			t.Errorf("%s in one of 3 runs: %s, again %v, %v", what, res.Status, res.Again, res.Reasons)
+		}
+		a, b = runs("tauri", 16), runs("gouri", 16)
+		change(b[5])
+		ex := expected(16)
+		ex.Rates = true
+		rep := build(t, ex, []Info{{Name: "s", Title: "Scenario S", Plan: planOf(a[0]), Shard: 1}},
+			map[string]map[string][]*Trace{"s": {"tauri": a, "gouri": b}}, rules(t, `[]`), knowns(t, `[]`))
+		if res := rep.Results[0]; res.Status != Different || len(rep.Findings()) == 0 {
+			t.Errorf("%s in one of 16 runs: %s, %v", what, res.Status, problems(rep))
+		}
+	}
+}
+
+// TestAnAppThatEndsLateIsRepeated: that happened to Tauri as well.
+func TestAnAppThatEndsLateIsRepeated(t *testing.T) {
+	for gouri, want := range map[string]bool{"true": false, "false": true} {
+		if d := (Diff{Key: "process.alive", Gouri: gouri}); fatal(d) != want {
+			t.Errorf("%v: fatal %v", d, !want)
+		}
+	}
+	for key, gouri := range map[string]string{"process.exitCode": "(absent)", "process.crash": "(absent)", "native.main.title": "1"} {
+		if d := (Diff{Key: key, Gouri: gouri}); fatal(d) {
+			t.Errorf("%v is fatal", d)
+		}
+	}
+}
+
+// TestAListedDifferenceIsJudgedByRates: it is not new, whatever Tauri does, and no
+// difference at all where Tauri does it as often.
+func TestAListedDifferenceIsJudgedByRates(t *testing.T) {
+	const listed = `[{"id":"K1","os":"darwin","title":"a listed difference","scenarios":["s"],"match":[{"at":["s/launch"],"key":"value","values":[["0","1"]]}]}]`
+	for _, c := range []struct {
+		tauri, gouri int
+		status       string
+		stale        bool
+	}{{0, 16, Different, false}, {0, 3, Different, false}, {7, 7, Same, false}, {1, 14, Different, false}, {0, 0, Same, true}, {3, 0, Same, true}, {7, 0, Different, true}} {
+		rep := repetitionWith(t, c.tauri, c.gouri, nil, listed)
+		res := rep.Results[0]
+		if res.Status != c.status || res.New != 0 || (len(rep.Stale) > 0) != c.stale {
+			t.Errorf("%d and %d of 16 runs: %s, %d new, stale %v", c.tauri, c.gouri, res.Status, res.New, rep.Stale)
+		}
+	}
+}
+
+// TestARepetitionCountsRight looks at the table: which app had a value how often, and
+// what is usual. The first run is an outlier.
+func TestARepetitionCountsRight(t *testing.T) {
+	res := repetition(t, 1, 5, nil).Results[0]
+	if len(res.Repeat.Values) != 1 {
+		t.Fatalf("values %+v", res.Repeat.Values)
+	}
+	if v := res.Repeat.Values[0]; v.Tauri != 1 || v.Gouri != 5 || v.Usual != "0" || v.Value != "1" {
+		t.Errorf("%+v", v)
+	}
+	// However far apart, 9999 divisions cannot say that it never happens.
+	if v := repetition(t, 0, 16, nil).Results[0].Repeat.Values[0]; v.Chance != 1./(draws+1) {
+		t.Errorf("the chance is %g", v.Chance)
 	}
 }
 
