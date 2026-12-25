@@ -41,6 +41,43 @@ func onEveryOS(do func(goos string)) {
 	}
 }
 
+func TestScenarioShards(t *testing.T) {
+	onEveryOS(func(goos string) {
+		for i, s := range scenarios() {
+			for _, count := range []int{1, 2, 3, 4} {
+				want := i%count + 1
+				if goos == "darwin" && count == 3 && s.name == "dialog" {
+					want = 1
+				}
+				if got := scenarioShard(goos, s.name, i, count); got != want {
+					t.Errorf("%s/%s: part %d of %d, want %d", goos, s.name, got, count, want)
+				}
+			}
+		}
+	})
+}
+
+// The report must still reject a dialog recording mixed in from another
+// part, even when -only selects a subset of the original plan.
+func TestDialogRecordingMatchesFirstMacShard(t *testing.T) {
+	rec := recorded(t, "darwin", "launch", 3)
+	dialog := recorded(t, "darwin", "dialog", 3)
+	for _, x := range dialog.traces {
+		x.RunID += "-dialog"
+	}
+	rec.traces = append(rec.traces, dialog.traces...)
+	args := []string{"-shards", "3", "-only", "^(launch|dialog)$"}
+	if code, why := rec.report(args...); code != 0 {
+		t.Fatalf("same recording: %d: %s", code, why)
+	}
+	for _, x := range dialog.traces {
+		x.Recording = "another"
+	}
+	if code, why := rec.report(args...); code != exitInconclusive {
+		t.Fatalf("mixed recordings: %d: %s", code, why)
+	}
+}
+
 func TestScenarioNamesAreUniqueOnEveryOS(t *testing.T) {
 	onEveryOS(func(goos string) {
 		seen := map[string]bool{}

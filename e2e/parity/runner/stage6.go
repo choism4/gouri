@@ -566,6 +566,31 @@ func alertButton(events []nativeEvent) (point, bool) {
 	return point{}, false
 }
 
+// A completed invocation (including an ACL rejection) needs no more input.
+// Match this step's tag and leave the event in the trace for the oracle.
+func (a *app) waitDialogResult(tag string, timeout time.Duration) map[string]any {
+	deadline := time.Now().Add(timeout)
+	for {
+		a.mu.Lock()
+		for i := len(a.messages) - 1; i >= a.cutMessages; i-- {
+			m := a.messages[i]
+			if m.Kind == "page" && m.Event == "dialog:result" {
+				var d map[string]any
+				if json.Unmarshal(m.Data, &d) == nil && d["tag"] == tag {
+					a.mu.Unlock()
+					return d
+				}
+			}
+		}
+		a.mu.Unlock()
+		if left := time.Until(deadline); left > 0 {
+			time.Sleep(min(left, 20*time.Millisecond))
+		} else {
+			return nil
+		}
+	}
+}
+
 func dialogScenario(r *run) {
 	// refuse says no to a question. On Windows Escape does. AppKit gives Escape to a button that is called
 	// Cancel and to no other, so in an alert with Yes and No it is nothing: Tauri stays in it too, and in every
@@ -588,24 +613,8 @@ func dialogScenario(r *run) {
 			if _, err := r.app.ask("main", "dialogAsync", map[string]any{"tag": name, "cmd": cmd, "args": args}, 5*time.Second); err != nil {
 				return err
 			}
-			// Wait briefly for the native modal to show; if it already rejected synchronously
-			// (e.g. unknown command), skip sending a stray key press.
-			time.Sleep(1200 * time.Millisecond)
-			findResult := func() map[string]any {
-				r.app.mu.Lock()
-				defer r.app.mu.Unlock()
-				for i := len(r.app.messages) - 1; i >= 0; i-- {
-					m := r.app.messages[i]
-					if m.Kind == "page" && m.Event == "dialog:result" {
-						var d map[string]any
-						if json.Unmarshal(m.Data, &d) == nil && d["tag"] == name {
-							return d
-						}
-					}
-				}
-				return nil
-			}
-			res := findResult()
+			// Still allow the full startup time before sending a key or click.
+			res := r.app.waitDialogResult(name, 1200*time.Millisecond)
 			if res == nil {
 				if len(answers) > 0 {
 					if err := answers[0](); err != nil {
@@ -614,17 +623,10 @@ func dialogScenario(r *run) {
 				} else {
 					_ = r.in.Press(key, 0)
 				}
-				deadline := time.Now().Add(4 * time.Second)
-				for time.Now().Before(deadline) {
-					if res = findResult(); res != nil {
-						break
-					}
-					time.Sleep(150 * time.Millisecond)
-				}
+				res = r.app.waitDialogResult(name, 4*time.Second)
 				if res == nil {
 					_ = r.in.Press(osinput.KeyEscape, 0)
-					time.Sleep(400 * time.Millisecond)
-					res = findResult()
+					res = r.app.waitDialogResult(name, 400*time.Millisecond)
 				}
 			}
 			if res == nil {

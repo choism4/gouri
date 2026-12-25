@@ -42,7 +42,9 @@ jobs:
         run: |
           go build -o runtime-window .
           cargo build --locked --manifest-path probe/Cargo.toml
-          cargo build --locked --manifest-path probe-document/Cargo.toml
+          # Keep both lockfiles. Cargo can reuse matching dependencies of
+          # the two probes in the same job, even across workspaces.
+          cargo build --locked --manifest-path probe-document/Cargo.toml --target-dir probe/target
           mkdir -p tauri gouri tauri-macos gouri-macos tauri-document gouri-document logs
       - name: Record both three times, in turns
         env:
@@ -64,7 +66,7 @@ jobs:
               record probe/target/debug/runtime-window-probe tauri "$scenario" "$run"
               record ./runtime-window gouri "$scenario" "$run"
             done
-            record probe-document/target/debug/runtime-window-document-probe tauri document "$run"
+            record probe/target/debug/runtime-window-document-probe tauri document "$run"
             record ./runtime-window gouri document "$run"
           done
           exit $failed

@@ -216,7 +216,7 @@ func compare(ex *oracle.Expected, dir, lists, knownFile, only string) (*oracle.R
 	for i, s := range scenarios() {
 		all[s.name] = true
 		if selected.MatchString(s.name) {
-			order = append(order, oracle.Info{Name: s.name, Title: s.title, Plan: plan(s), Shard: i%max(ex.Shards, 1) + 1})
+			order = append(order, oracle.Info{Name: s.name, Title: s.title, Plan: plan(s), Shard: scenarioShard(ex.OS, s.name, i, ex.Shards)})
 		}
 	}
 	for name := range traces {

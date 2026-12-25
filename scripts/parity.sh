@@ -65,9 +65,11 @@ case "$CMD" in
       cp "$CARGO_TARGET_DIR/release/parity-app$EXE" "$OUT/tauri/"
     fi
     ;;
-  gouri)
+  gouri|gouri-app)
     rm -rf "$OUT/gouri"
     GOFLAGS="${GOFLAGS:-${PARITY_GOFLAGS:-}}" go run ./cmd/gouri build --dir e2e/parity/app --out "$OUT/gouri" --no-bundle
+    # The mutant uses the original runner, drag source and probe.
+    if [ "$CMD" = gouri-app ]; then exit 0; fi
     go build -o "$OUT/dragsource$EXE" ./e2e/gate4/dragsource
     go build -o "$OUT/runner$EXE" ./e2e/parity/runner
     if [ "$OS" = darwin ]; then

@@ -5,6 +5,29 @@ import (
 	"testing"
 )
 
+func TestChooseWaitsForTheRequestedSource(t *testing.T) {
+	saved := sources
+	defer func() { sources = saved }()
+	checks := 0
+	sources = func(args ...string) (string, error) {
+		switch args[0] {
+		case "select":
+			return "", nil
+		case "current":
+			checks++
+			if checks == 1 {
+				return "previous", nil
+			}
+			return koreanTwoSet, nil
+		}
+		t.Fatalf("unexpected call %v", args)
+		return "", nil
+	}
+	if err := choose(koreanTwoSet); err != nil || checks != 2 {
+		t.Errorf("after %d checks: %v", checks, err)
+	}
+}
+
 // TestAFailingInputSourceProcessBlocks: a machine that does not even tell its
 // input sources is a reason to give in the report, not a missing recording.
 func TestAFailingInputSourceProcessBlocks(t *testing.T) {

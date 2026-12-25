@@ -64,12 +64,23 @@ func choose(id string) error {
 	if _, err := sources("select", id); err != nil {
 		return err
 	}
-	time.Sleep(time.Second)
-	now, err := sources("current")
-	if err == nil && now != id {
-		err = fmt.Errorf("the input source is %s, want %s", now, id)
+	// Another process must see the switch, including when undo restores
+	// the original source. Keep the old one-second grace period.
+	deadline := time.Now().Add(time.Second)
+	for {
+		now, err := sources("current")
+		if err == nil && now == id {
+			return nil
+		}
+		if left := time.Until(deadline); left > 0 {
+			time.Sleep(min(left, 100*time.Millisecond))
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("the input source is %s, want %s", now, id)
 	}
-	return err
 }
 
 // hangulOn has nothing to do: the source has no Latin mode.

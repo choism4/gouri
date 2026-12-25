@@ -31,22 +31,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
-      # The Tauri app only changes with its own sources and the toolchain of the
-      # runner image, so its build is reused.
-      - id: toolchain
-        shell: bash
-        run: echo "id=$(rustc --version --verbose | git hash-object --stdin)-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-      - id: tauri
-        uses: actions/cache@v4
+      - uses: ./.github/actions/parity-tauri
         with:
-          path: parity-out/tauri
-          key: parity-tauri-${{ inputs.os }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('e2e/parity/app/src-tauri/**', 'e2e/parity/app/dist/**') }}
-      - name: Build with Tauri
-        if: steps.tauri.outputs.cache-hit != 'true'
-        shell: bash
-        env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/target
-        run: bash scripts/parity.sh tauri parity-out
+          image: ${{ inputs.os }}
       - name: Build with Gouri
         shell: bash
         env:

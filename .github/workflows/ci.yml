@@ -178,6 +178,20 @@ jobs:
             echo "reason=$reason"
           } | tee -a "$GITHUB_OUTPUT"
 
+  # PR caches are scoped to their merge ref. Seed the default branch after
+  # image changes between weekly Parity runs so other PRs can restore it.
+  parity-cache:
+    if: github.event_name == 'schedule'
+    needs: runners
+    runs-on: ${{ needs.runners.outputs.macos }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/parity-tauri
+        with:
+          image: ${{ needs.runners.outputs.macos }}
+          lookup-only: 'true'
+
   # Compares the port ledger with the pinned upstream sources: an upstream function
   # without a row, a ported row whose Go symbol is gone, or unit evidence for translated
   # code that no test runs, fails. The offline half
@@ -250,7 +264,9 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
 
+      # On macOS gate1.sh below already runs both checks and go vet ./...
       - name: Check Zero-Cgo and locked core interface checksum
+        if: runner.os != 'macOS'
         shell: bash
         run: |
           set -euo pipefail
@@ -282,11 +298,6 @@ jobs:
       - name: Run the desktop transport script with simulated replies
         shell: bash
         run: node internal/desktopadapter/testdata/bindings/transport.mjs
-
-      - name: Go vet (macOS — full repo)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: CGO_ENABLED=0 go vet ./...
 
       - name: Go vet (Linux / Windows — CLI and cross-platform packages)
         if: runner.os != 'macOS'
@@ -407,7 +418,10 @@ jobs:
         shell: bash
         run: CGO_ENABLED=0 go test -race=false ./pkg/migrate ./cmd/gouri -run 'Hook|DevServer|DevFrontend|BeforeBuild|MissingFrontendDist|FrontendDistForms|ConfigOverride|GoTargetTriple|PlatformConfigOverlays|TranslateProjectConfig|Untranslated|JSON5|ResolveSourcePaths|TauriResourceDest|ValidateIdentifier|BuildWindowsExe|WindowsIcon|SysoLinksFor|BuildLinuxBundles|DesktopExec|BundleOutputCollisions|DevBuildCopies|WindowsResourcesLoad|WindowsSmokeExitTiming|BuildDebLayout|LinuxInstallTree|DebPackageName|RenderNSIS|RenderWXS|UUIDv5|ResolveInstallerTargets|InstallersAreSigned|V1Compatible|EncodeICO|TranslateBundleTargets'
 
+      # Pure Go with explicit target pairs. Linux and Windows both build
+      # this same matrix, including when macOS is out of scope.
       - name: Cross-compile checks (darwin/arm64, ios/arm64, linux/amd64, windows/amd64)
+        if: runner.os != 'macOS'
         shell: bash
         run: |
           set -euo pipefail

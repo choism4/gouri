@@ -83,7 +83,7 @@ func recordAll(args []string) error {
 	fs.StringVar(&o.out, "out", "", "directory for traces and screenshots")
 	fs.IntVar(&o.runs, "runs", 3, "runs per scenario and runtime")
 	only := fs.String("only", "", "regular expression of scenario names")
-	shard := fs.String("shard", "1/1", "record every n-th scenario only, as index/count")
+	shard := fs.String("shard", "1/1", "record one part, as index/count")
 	_ = fs.Parse(args)
 	if n, err := fmt.Sscanf(*shard, "%d/%d", &o.shard, &o.of); n != 2 || err != nil || o.shard < 1 || o.shard > o.of {
 		return fmt.Errorf("-shard %q: want index/count", *shard)
@@ -126,7 +126,7 @@ func recordAll(args []string) error {
 	// others still run.
 	var errs []error
 	for i, s := range scenarios() {
-		if !o.only.MatchString(s.name) || i%o.of != o.shard-1 {
+		if !o.only.MatchString(s.name) || scenarioShard(runtime.GOOS, s.name, i, o.of) != o.shard {
 			continue
 		}
 		if err := recordScenario(o, in, s); err != nil {
@@ -139,6 +139,17 @@ func recordAll(args []string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// The report reconstructs this assignment on Linux to detect mixed recordings.
+// On macOS parts 1/2/3 took 1063/1373/1613 s. Moving dialog from 3 to 1
+// transfers about 236 s (21 min for 16 runs scaled to 3), plus part 1
+// already has the 37 s mutant check. Keep the order within each part.
+func scenarioShard(goos, name string, index, count int) int {
+	if goos == "darwin" && count == 3 && name == "dialog" {
+		return 1
+	}
+	return index%max(count, 1) + 1
 }
 
 // notRestored is a machine left changed. It always fails the job.

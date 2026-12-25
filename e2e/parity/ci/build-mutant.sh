@@ -33,6 +33,6 @@ case "${PARITY_MUTANT_OS:-$(uname -s)}" in
 esac
 if [ "${2:-}" = --check ]; then echo "ok: ${REPLACE}"; rm -rf "$WORK"; exit; fi
 echo "{\"Replace\":{$REPLACE}}" > "$WORK/overlay.json"
-GOFLAGS="${PARITY_GOFLAGS:-} -overlay=$(native "$WORK/overlay.json")" bash scripts/parity.sh gouri "$WORK/out"
+GOFLAGS="${PARITY_GOFLAGS:-} -overlay=$(native "$WORK/overlay.json")" bash scripts/parity.sh gouri-app "$WORK/out"
 mv "$WORK/out/gouri" "$OUT/mutant"
 rm -rf "$WORK"

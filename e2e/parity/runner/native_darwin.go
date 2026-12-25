@@ -256,13 +256,15 @@ func (a *app) watchNative(add func(nativeEvent)) (func(), error) {
 		defer close(done)
 		var pending []byte
 		var offset int64
+		// Reuse the read buffer across 20 ms polls. Partial lines are
+		// copied into pending before the next read.
+		buf := make([]byte, 1<<20)
 		read := func() {
 			f, err := os.Open(a.probePath("native.log"))
 			if err != nil {
 				return
 			}
 			defer f.Close()
-			buf := make([]byte, 1<<20)
 			for {
 				n, _ := f.ReadAt(buf, offset)
 				if n == 0 {

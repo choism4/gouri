@@ -1,0 +1,29 @@
+name: Parity Tauri build
+description: Restore or build the exact Tauri reference app for this runner image
+inputs:
+  image:
+    required: true
+    description: Runner image label
+  lookup-only:
+    default: 'false'
+    description: Skip downloading an existing build when warming the cache
+runs:
+  using: composite
+  steps:
+    # The Tauri app only changes with its own sources and the toolchain of the
+    # runner image, so its build is reused.
+    - id: toolchain
+      shell: bash
+      run: echo "id=$(rustc --version --verbose | git hash-object --stdin)-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+    - id: tauri
+      uses: actions/cache@v4
+      with:
+        lookup-only: ${{ inputs.lookup-only }}
+        path: parity-out/tauri
+        key: parity-tauri-${{ inputs.image }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('e2e/parity/app/src-tauri/**', 'e2e/parity/app/dist/**') }}
+    - name: Build with Tauri
+      if: steps.tauri.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CARGO_TARGET_DIR: ${{ runner.temp }}/target
+      run: bash scripts/parity.sh tauri parity-out
