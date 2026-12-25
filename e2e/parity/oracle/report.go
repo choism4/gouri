@@ -375,7 +375,7 @@ func (r *Report) Markdown() string {
 		}
 		for _, o := range res.Repeat.Values {
 			often = append(often, fmt.Sprintf("| %s | %s | `%s` | `%s` | %d/%d | %d/%d | %.4f |\n", res.Name, cell(o.Step), cell(o.Key), cell(o.Value),
-				o.Tauri, res.TauriRuns, o.Gouri, res.GouriRuns, o.Chance))
+				o.Tauri, res.Repeat.Tauri, o.Gouri, res.Repeat.Gouri, o.Chance))
 		}
 	}
 	if len(often) > 0 {

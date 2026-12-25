@@ -27,7 +27,10 @@ type Repeat struct {
 	// Values are those that some runs have and others do not, the least likely
 	// first.
 	Values []Often `json:"values,omitempty"`
-	// Unusable says why Tauri runs do not count. Those of Gouri are differences.
+	// Tauri and Gouri are the numbers of runs that count, and Unusable says why others
+	// of Tauri do not. Those of Gouri are differences.
+	Tauri    int      `json:"tauri"`
+	Gouri    int      `json:"gouri"`
 	Unusable []string `json:"unusable,omitempty"`
 }
 
@@ -98,6 +101,7 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 			goodGouri = append(goodGouri, t)
 		}
 	}
+	rep.Tauri, rep.Gouri = len(good), len(goodGouri)
 	if len(good) < fewestRepeated {
 		res.Reasons = append(res.Reasons, fmt.Sprintf("only %d of %d Tauri runs can be used: %s", len(good), len(tauri), rep.Unusable[0]))
 		res.Status = Inconclusive
@@ -124,16 +128,14 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 		}
 		res.Diffs[at].Seen++
 	}
-	all := slices.Concat(tauri, gouri)
-	var tracked []Diff
-	for i, t := range all {
+	for _, t := range gouri {
 		if why := bad[t]; why != nil {
-			if i >= len(tauri) {
-				// A Gouri that hangs or dies while it is looked at leaves such a recording.
-				show(Diff{Scenario: res.Name, Key: "run", Tauri: "recorded to the end", Gouri: why[0]})
-			}
-			continue
+			// A Gouri that hangs or dies while it is looked at leaves such a recording.
+			show(Diff{Scenario: res.Name, Key: "run", Tauri: "recorded to the end", Gouri: why[0]})
 		}
+	}
+	var tracked []Diff
+	for i, t := range slices.Concat(good, goodGouri) {
 		diffs := compareRun(rules, usual, t)
 		for j := range diffs {
 			diffs[j].Scenario = res.Name
@@ -141,19 +143,19 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 		known.mark(diffs) // those of Tauri too: what both do is no difference
 		for _, d := range diffs {
 			switch {
-			case fatal(d) && d.Known == "" && i >= len(tauri):
+			case fatal(d) && d.Known == "" && i >= len(good):
 				show(d)
 				continue
 			case d.Known == "":
 				note(i, d.Step, d.Key, d.Tauri, anyOther, "")
-			case i >= len(tauri):
+			case i >= len(good):
 				tracked = append(tracked, d)
 			}
 			note(i, d.Step, d.Key, d.Tauri, d.Gouri, d.Known)
 		}
 	}
 	for _, o := range found {
-		o.Tauri, o.Gouri = bits.OnesCount64(o.runs&(1<<len(tauri)-1)), bits.OnesCount64(o.runs>>len(tauri))
+		o.Tauri, o.Gouri = bits.OnesCount64(o.runs&(1<<len(good)-1)), bits.OnesCount64(o.runs>>len(good))
 		// The sum says nothing more where there is only one other value.
 		if o.Value != anyOther || !slices.ContainsFunc(values(found), func(p *Often) bool {
 			return p != o && p.Step == o.Step && p.Key == o.Key && p.runs == o.runs
@@ -161,8 +163,8 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 			rep.Values = append(rep.Values, *o)
 		}
 	}
-	chances(rep.Values, len(tauri), len(gouri))
-	if pair := together(rep.Values, len(tauri), len(gouri)); pair != nil {
+	chances(rep.Values, len(good), len(goodGouri))
+	if pair := together(rep.Values, len(good), len(goodGouri)); pair != nil {
 		rep.Values = slices.Insert(rep.Values, 0, *pair)
 	}
 
@@ -181,8 +183,8 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 	for _, o := range rep.Values {
 		// Those of listed values that Gouri has are there already.
 		if o.Chance < unlikely && (o.Known == "" || o.Gouri == 0) {
-			res.Diffs = append(res.Diffs, Diff{Scenario: res.Name, Step: o.Step, Key: o.Key, Known: o.Known, Seen: o.Gouri, Runs: len(gouri),
-				Tauri: fmt.Sprintf("%s, %s in %d of %d runs", o.Usual, o.Value, o.Tauri, len(tauri)), Gouri: o.Value})
+			res.Diffs = append(res.Diffs, Diff{Scenario: res.Name, Step: o.Step, Key: o.Key, Known: o.Known, Seen: o.Gouri, Runs: len(goodGouri),
+				Tauri: fmt.Sprintf("%s, %s in %d of %d runs", o.Usual, o.Value, o.Tauri, len(good)), Gouri: o.Value})
 		}
 	}
 	res.judge(rules, known, good, goodGouri, shown)

@@ -68,12 +68,14 @@ func TestValuesThatAreNeverTheSameCount(t *testing.T) {
 	}
 }
 
-func TestARepetitionCanLoseAFewRuns(t *testing.T) {
-	lose := func(runs []*Trace, n int) {
-		for _, r := range runs[:n] {
-			r.Steps[0].Facts["native.read"] = "failed"
-		}
+// lose leaves the first n runs without evidence.
+func lose(runs []*Trace, n int) {
+	for _, r := range runs[:n] {
+		r.Steps[0].Facts["native.read"] = "failed"
 	}
+}
+
+func TestARepetitionCanLoseAFewRuns(t *testing.T) {
 	for _, c := range []struct {
 		tauri, gouri int
 		status       string
@@ -227,6 +229,23 @@ func TestOneCrashIsEnough(t *testing.T) {
 			map[string]map[string][]*Trace{"s": {"tauri": a, "gouri": b}}, rules(t, `[]`), knowns(t, `[]`))
 		if res := rep.Results[0]; res.Status != Different || len(rep.Findings()) == 0 || res.Diffs[0].Seen != 1 || res.Diffs[0].Runs != 16 {
 			t.Errorf("%s in one of 16 runs: %s, %v, %+v", what, res.Status, problems(rep), res.Diffs)
+		}
+	}
+}
+
+// TestLostRunsAreNotCounted: a value of 7 Gouri runs is a difference to 16 Tauri runs
+// without it, but not to 12, of which 8 are needed.
+func TestLostRunsAreNotCounted(t *testing.T) {
+	for _, c := range []struct {
+		lost, other int
+		status      string
+	}{{0, 7, Different}, {4, 7, Same}, {4, 8, Different}} {
+		rep := repetition(t, 0, c.other, func(a, _ []*Trace) { lose(a, c.lost) })
+		if res := rep.Results[0]; res.Status != c.status || res.Repeat.Tauri != 16-c.lost || res.Repeat.Gouri != 16 {
+			t.Errorf("%d lost, %d with another value: %s, %v", c.lost, c.other, res.Status, res.Diffs)
+		}
+		if row := fmt.Sprintf("| 0/%d | %d/16 |", 16-c.lost, c.other); !strings.Contains(rep.Markdown(), row) {
+			t.Errorf("no %q in\n%s", row, rep.Markdown())
 		}
 	}
 }

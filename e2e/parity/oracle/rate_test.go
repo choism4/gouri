@@ -212,6 +212,21 @@ func TestTauriMustFitItsRecord(t *testing.T) {
 	}
 }
 
+// TestALostRunSentNothing: it does not count for the rate of an event either.
+func TestALostRunSentNothing(t *testing.T) {
+	const scenario = "native-view-dpi"
+	tauri, gouri := sending("tauri", scenario, times(12, "11")+times(4, "00")), sending("gouri", scenario, times(16, "11"))
+	bad := map[*Trace][]string{}
+	for _, r := range tauri[12:] {
+		bad[r] = []string{"lost"}
+	}
+	res := Result{Name: scenario}
+	res.compareRates(committedRules(t), nil, tauri, gouri, bad, map[string]bool{})
+	if len(res.Rates) != 1 || len(res.Rates[0].Tauri) != 12 {
+		t.Errorf("%+v", res.Rates)
+	}
+}
+
 // TestARepetitionCannotRepairARecord: nor does it have to judge a rate that is judged.
 func TestARepetitionCannotRepairARecord(t *testing.T) {
 	const scenario = "native-view-dpi"
