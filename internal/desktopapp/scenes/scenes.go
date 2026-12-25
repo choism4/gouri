@@ -62,7 +62,7 @@ func Run(t *testing.T, name string, environment ...string) string {
 	return RunFor(t, limit, name, environment...)
 }
 
-// RunFor is Run for a scene that takes longer. It must raise the limit of Play itself, with WithSmokeTest.
+// RunFor is Run for a scene that takes longer. With Play it must raise that limit too, with WithSmokeTest.
 func RunFor(t *testing.T, limit time.Duration, name string, environment ...string) string {
 	t.Helper()
 	guitest.Require(t)

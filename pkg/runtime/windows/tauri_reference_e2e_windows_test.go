@@ -50,7 +50,7 @@ func tauriReference() error {
 	if err != nil {
 		return err
 	}
-	return scenes.Play(nil, func(app *winrt.App) error {
+	return scenes.PlayWithFocus(nil, func(app *winrt.App) error {
 		var errs []error
 		for _, sc := range scenarios {
 			restart := slices.Index(sc.steps, "restart-explorer")
@@ -69,7 +69,7 @@ func tauriReference() error {
 			}
 		}
 		return errors.Join(errs...)
-	}, winrt.WithSmokeTest(9*time.Minute))
+	})
 }
 
 func runScenario(app *winrt.App, name, options string, steps []string) (out []string, err error) {
