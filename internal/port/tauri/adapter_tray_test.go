@@ -171,6 +171,9 @@ func TestAdapterTrayMenu(t *testing.T) {
 			t.Error("no error")
 		}
 		shows("[a, B]")
+		if icon.Menu() != m {
+			d.t.Error("a failed replacement changed the tray menu")
+		}
 		// The next handler sees the icon gone, and nothing is released twice.
 		m.OnEvent(func(menu.Event) { d.ok(icon.Remove(), m.Destroy()); d.note("removed") })
 		d.in(func() {
@@ -273,6 +276,38 @@ func TestAdapterMenuAndTrayOfAPage(t *testing.T) {
 			d.Call(func() { own.Menu().Click("a") })
 			d.events(1)
 			d.want("m a")
+		})
+	})
+}
+
+func TestPageMenuIDCannotActivateGoItem(t *testing.T) {
+	guitest.Headless(t, "menu events in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		own := d.menu("go", item("save"))
+		_, err := own.NativeHandle()
+		d.ok(err)
+		_, err = d.handle.ListenAny(menu.EventMenuEvent, func(e event.Event) {
+			var v menu.Event
+			d.ok(json.Unmarshal([]byte(e.Payload()), &v))
+			d.note("page %s", v.ID)
+		})
+		d.ok(err)
+		row, err := tauri.NewMenuItemWithID(d.handle, "gouri-menu-2", "Page", true, nil)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		defer row.Close()
+		page, err := tauri.NewMenuWithItems(d.handle, row)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		defer page.Close()
+		d.native.Shown = func(m *tauri.MemoryMenu, _, _ string) { m.Click("Page") }
+		d.in(func() {
+			d.ok(page.Popup(d.handle.GetWindow("main")))
+			d.events(1)
+			d.want("page gouri-menu-2")
 		})
 	})
 }
