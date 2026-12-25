@@ -211,10 +211,12 @@ func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.Re
 	b.start(d, b.beside(req.Cmd), func() ipc.ResponseEntry { return b.execute(d.ctx, req, d.envelope) }, done, cancelled)
 }
 
-// needLoop has the commands of the port that wait for something which the event loop brings. Tauri has them async.
+// needLoop has the commands of the port that wait for something which the event loop brings, or make, move or close a
+// webview, which must not happen inside a callback of its own. Tauri has them async.
 var needLoop = []string{
 	"plugin:app|fetch_data_store_identifiers", "plugin:app|remove_data_store",
 	"plugin:webview|create_webview", "plugin:webview|create_webview_window", "plugin:window|create",
+	"plugin:webview|reparent", "plugin:webview|webview_close",
 }
 
 func (b *Bindings) beside(command string) bool {
