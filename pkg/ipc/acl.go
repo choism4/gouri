@@ -130,7 +130,11 @@ func CanonicalCommand(cmd string) string {
 		return cmd
 	}
 	plugin, name, hasSep := strings.Cut(rest, "|")
-	if alias, found := pluginNameAliases[plugin]; found {
+	alias, found := pluginNameAliases[plugin]
+	if !found && !strings.ContainsFunc(name, func(r rune) bool { return r == '-' || unicode.IsUpper(r) }) {
+		return cmd // as nearly every name in a policy, which is read for each command
+	}
+	if found {
 		plugin = alias
 	}
 	if !hasSep {

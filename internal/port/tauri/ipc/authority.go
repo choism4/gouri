@@ -59,6 +59,7 @@ type RuntimeAuthority struct {
 	target    acl.Target
 	scopes    ScopeManager
 	host      hostRules
+	covered   coveredCommands
 }
 
 // NewRuntimeAuthority covers both runtime_authority! expansions. A nil manifest
@@ -122,6 +123,7 @@ func (a *RuntimeAuthority) AllowCommand(cmd string, context acl.ExecutionContext
 		a.rules.AllowedCommands = make(map[string][]acl.ResolvedCommand)
 	}
 	all, _ := (acl.DefaultGlobCompiler{}).CompileGlob("*")
+	a.covered.forget()
 	a.rules.AllowedCommands[cmd] = []acl.ResolvedCommand{{Context: context, Windows: []acl.GlobPattern{all}}}
 }
 
@@ -160,6 +162,7 @@ func (a *RuntimeAuthority) addCapabilityInner(file acl.CapabilityFile) error {
 	return nil
 }
 func (a *RuntimeAuthority) merge(r *acl.Resolved) {
+	a.covered.forget()
 	for k, v := range r.GlobalScope {
 		s := a.rules.GlobalScope[k]
 		s.Allow = append(s.Allow, cloneValues(v.Allow)...)
@@ -244,7 +247,7 @@ func (a *RuntimeAuthority) ResolveAccessMessage(key, name, window, webview strin
 	if denied := a.deniedOn(cmd, o); len(denied) > 0 {
 		return fmt.Sprintf("%s explicitly denied on origin %s\n\nreferenced by: %s", pretty, o, printReferences(denied))
 	}
-	if entries := a.entries(a.rules.AllowedCommands, cmd); len(entries) > 0 {
+	if entries := a.entries(false, cmd); len(entries) > 0 {
 		for _, c := range entries {
 			if a.applies(c.Context, o) && matchesLabels(c, window, webview) {
 				return "allowed"
@@ -293,7 +296,7 @@ func (a *RuntimeAuthority) ResolveAccessMessage(key, name, window, webview strin
 }
 func (a *RuntimeAuthority) deniedOn(cmd string, o Origin) []acl.ResolvedCommand {
 	var out []acl.ResolvedCommand
-	for _, c := range a.entries(a.rules.DeniedCommands, cmd) {
+	for _, c := range a.entries(true, cmd) {
 		if a.applies(c.Context, o) {
 			out = append(out, c)
 		}
@@ -321,7 +324,7 @@ func (a *RuntimeAuthority) ResolveAccess(cmd, window, webview string, o Origin) 
 		return nil
 	}
 	var out []acl.ResolvedCommand
-	for _, c := range a.entries(a.rules.AllowedCommands, cmd) {
+	for _, c := range a.entries(false, cmd) {
 		if a.applies(c.Context, o) && matchesLabels(c, window, webview) {
 			out = append(out, c)
 		}

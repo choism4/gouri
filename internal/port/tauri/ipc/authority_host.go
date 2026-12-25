@@ -5,6 +5,7 @@ package ipc
 import (
 	"maps"
 	"slices"
+	"sync"
 
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
@@ -45,19 +46,44 @@ func (a *RuntimeAuthority) ReadLikeHost(covers func(entry, cmd string) bool, nam
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.host = hostRules{covers, names, decides}
+	a.covered.forget()
 }
 
 // Replace takes the rules of other, which must not be used any more. Decoded scopes are forgotten.
 func (a *RuntimeAuthority) Replace(other *RuntimeAuthority) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.covered.forget()
 	a.manifests, a.rules, a.target, a.scopes, a.host = other.manifests, other.rules, other.target, other.scopes, other.host
 }
 
-// entries needs the lock.
-func (a *RuntimeAuthority) entries(commands map[string][]acl.ResolvedCommand, cmd string) []acl.ResolvedCommand {
+// coveredCommands keeps what entries has found for a command, because it looks through all rules, on the main thread,
+// for each command and each note of a page.
+type coveredCommands struct {
+	mu    sync.Mutex
+	found [2]map[string][]acl.ResolvedCommand // of the allowed and of the denied commands
+}
+
+func (c *coveredCommands) forget() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.found = [2]map[string][]acl.ResolvedCommand{}
+}
+
+// entries needs the lock. The caller must not change what it gets.
+func (a *RuntimeAuthority) entries(denied bool, cmd string) []acl.ResolvedCommand {
+	commands, kind := a.rules.AllowedCommands, 0
+	if denied {
+		commands, kind = a.rules.DeniedCommands, 1
+	}
 	if a.host.covers == nil {
 		return commands[cmd]
+	}
+	a.covered.mu.Lock()
+	defer a.covered.mu.Unlock()
+	found := a.covered.found[kind]
+	if out, ok := found[cmd]; ok {
+		return out
 	}
 	var out []acl.ResolvedCommand
 	for _, entry := range slices.Sorted(maps.Keys(commands)) {
@@ -65,6 +91,11 @@ func (a *RuntimeAuthority) entries(commands map[string][]acl.ResolvedCommand, cm
 			out = append(out, commands[entry]...)
 		}
 	}
+	if found == nil || len(found) >= 1024 { // a page can ask for any name
+		found = map[string][]acl.ResolvedCommand{}
+		a.covered.found[kind] = found
+	}
+	found[cmd] = out
 	return out
 }
 

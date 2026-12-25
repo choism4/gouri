@@ -337,6 +337,11 @@ func TestAppPermissionsRequireACL(t *testing.T) {
 
 func TestCanonicalCommand(t *testing.T) {
 	for in, want := range map[string]string{
+		"plugin:fs|read-file":        "plugin:fs|read_file",
+		"plugin:fs|readFile":         "plugin:fs|read_file",
+		"plugin:fs|read_file":        "plugin:fs|read_file",
+		"plugin:fs|":                 "plugin:fs|",
+		"plugin:fs":                  "plugin:fs",
 		"plugin:fs|readTextFile":              "plugin:fs|read_text_file",
 		"plugin:fs|read_text_file":            "plugin:fs|read_text_file",
 		"plugin:clipboard|writeText":          "plugin:clipboard-manager|write_text",
