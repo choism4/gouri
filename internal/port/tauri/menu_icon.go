@@ -73,7 +73,7 @@ type nativeIconItem interface {
 	SetNativeIcon(*muda.NativeIconValue) error
 }
 
-func setItemIcon[N nativeIconItem](h *menuHandle[N], icon *image.Image) error {
+func setItemIcon(h *menuHandle, icon *image.Image) error {
 	app := h.AppHandle()
 	if app == nil {
 		return menuError(muda.ErrClosed)
@@ -83,14 +83,14 @@ func setItemIcon[N nativeIconItem](h *menuHandle[N], icon *image.Image) error {
 		return err
 	}
 	defer closeMenuIcon(native)
-	return doMain(h, func(i *menuInner[N]) error { return i.native.SetIcon(native) })
+	return doMain(h, func(i *menuInner) error { return i.native.(nativeIconItem).SetIcon(native) })
 }
 
-func setItemNativeIcon[N nativeIconItem](h *menuHandle[N], icon *NativeIcon) error {
+func setItemNativeIcon(h *menuHandle, icon *NativeIcon) error {
 	if h.inner != nil && h.inner.system.targetOS() != muda.TargetOSMacOS {
 		return nil
 	}
-	return doMain(h, func(i *menuInner[N]) error { return i.native.SetNativeIcon(icon.inner()) })
+	return doMain(h, func(i *menuInner) error { return i.native.(nativeIconItem).SetNativeIcon(icon.inner()) })
 }
 
 // SetIcon changes this menu item icon or removes it.

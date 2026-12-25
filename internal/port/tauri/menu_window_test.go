@@ -18,7 +18,7 @@ import (
 
 var testMenus = struct {
 	sync.Mutex
-	made  []*menuInner[*muda.Menu]
+	made  []*menuInner
 	calls []string
 	hook  func(call string)
 	shown bool
@@ -35,7 +35,7 @@ func newTestMenu(t *testing.T, id string) *Menu {
 	testMenus.Lock()
 	defer testMenus.Unlock()
 	testMenus.calls, testMenus.hook, testMenus.shown = nil, nil, false
-	testMenus.made = slices.DeleteFunc(testMenus.made, func(m *menuInner[*muda.Menu]) bool { return m.id == id }) // of another test
+	testMenus.made = slices.DeleteFunc(testMenus.made, func(m *menuInner) bool { return m.id == id }) // of another test
 	system := testMenuBars{&headless{t: t, os: muda.TargetOSLinux, onMain: func() bool { return true }}}
 	native, err := muda.NewMenuWithID(system, muda.NewMenuId(id))
 	if err != nil {
@@ -44,7 +44,7 @@ func newTestMenu(t *testing.T, id string) *Menu {
 	app := &AppHandle{handle: sameThread{}, core: &AppManager{state: NewStateManager()}}
 	app.managerRef.app = app
 	m := &Menu{}
-	m.init(app, system, native)
+	initMenuHandle(&m.menuHandle, app, system, native)
 	testMenus.made = append(testMenus.made, m.inner)
 	return m
 }

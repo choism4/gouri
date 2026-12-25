@@ -5,7 +5,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/mobile"
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
@@ -17,7 +17,7 @@ func main() {
 	if _, err := wry.RenderAndroidKotlin(out, "org.example.probe.a3", "probe", os.LookupEnv); err != nil {
 		log.Fatal(err)
 	}
-	if _, err := tauri.RenderAndroidCodegen(out, "org.example.probe.a3", "probe"); err != nil {
+	if _, err := mobile.RenderAndroidCodegen(out, "org.example.probe.a3", "probe"); err != nil {
 		log.Fatal(err)
 	}
 }
