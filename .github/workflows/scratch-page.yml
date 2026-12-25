@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         of: [old, new]
-        n: [1, 2]
+        n: [1, 2, 3]
     env:
       CGO_ENABLED: "0"
       GOURI_GUI_TESTS: "1"
@@ -25,4 +25,5 @@ jobs:
       - shell: bash
         run: |
           go test -c -o t.exe ./internal/desktopcontract
-          for i in $(seq 100); do ./t.exe -test.run '^TestLifecycle$/^a_page$' > out.txt 2>&1 || { echo "== FAIL $i"; grep -aE 'XX|got|want' out.txt; }; done; echo done
+          for w in 1 2 3 4; do (
+            for i in $(seq 100); do ./t.exe -test.run '^TestLifecycle$/^a_page$' > out$w.txt 2>&1 || { echo "== FAIL $w $i"; grep -aE 'XX|got|want|WARN|events' out$w.txt | sed "s/^/$w /"; }; done; tail -1 out$w.txt; echo "done $w" ) & done; wait
