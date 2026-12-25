@@ -48,14 +48,15 @@ func SystemNative() Native {
 			return active == window
 		},
 		LoadHTML: func(view tauri.PlatformWebview, html, _ string) error {
-			h, ok := view.Inner.(tauriruntimewry.WebviewWindows)
+			h, _ := view.Inner.(tauriruntimewry.WebviewWindows)
+			owned, ok := h.Controller.(webview2.Owned[webview2.Controller])
 			if !ok {
+				return fmt.Errorf("windows: no controller in %T", view.Inner)
+			}
+			if owned.IsEmpty() {
 				return ErrWindowClosed
 			}
-			controller, ok := h.Controller.(webview2.Controller)
-			if !ok {
-				return ErrWindowClosed
-			}
+			controller := owned.Get()
 			webview, err := controller.CoreWebView2()
 			if err != nil {
 				return err
