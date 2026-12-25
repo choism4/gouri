@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -545,6 +546,10 @@ func run(workDir string, dragDropDisabled, withGlobalTauri bool, logger *slog.Lo
 		}),
 	}
 
+	without := func(what string) bool { return strings.Contains(os.Getenv("WITHOUT"), what) } // scratch
+	if without("menu") {
+		opts = slices.Delete(opts, 3, 5)
+	}
 	app, err := gourirt.NewApp(opts...)
 	if err != nil {
 		return fmt.Errorf("new app: %w", err)
@@ -556,7 +561,8 @@ func run(workDir string, dragDropDisabled, withGlobalTauri bool, logger *slog.Lo
 
 	windowController, _ := app.(plugin.WindowController)
 	eventEmitter, _ := app.(plugin.EventEmitter)
-	if err := plugin.RegisterAllOnRouter(router,
+	if without("plugins") {
+	} else if err := plugin.RegisterAllOnRouter(router,
 		plugin.WithAppConfig(cfg),
 		plugin.WithWindowController(windowController),
 		plugin.WithEventEmitter(eventEmitter),

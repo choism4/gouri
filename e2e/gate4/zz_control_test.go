@@ -175,7 +175,9 @@ func TestXXLayers(t *testing.T) {
 	}
 	tauri, small := os.Getenv("TRAYCONTROL"), os.Getenv("SMALLAPP")
 	arms := []arm{
-		{"gouri-nopoll", "", "", "", true}, {"tauri-load", tauri, "1", "NORECT=1 AFTER=1600", true}, {"gouri-small", small, "1", "NORECT=1 AFTER=1600", true}, {"gouri-small-load", small, "1", "NORECT=1 AFTER=1600", true},
+		{"large", "", "", "", true}, {"large-without-menu", "", "", "WITHOUT=menu", true}, {"large-without-plugins", "", "", "WITHOUT=plugins", true}, {"large-without-both", "", "", "WITHOUT=menu,plugins", true},
+		{"small-with-menu", small, "1", "NORECT=1 AFTER=1600 WITH=menu", true}, {"small-with-page", small, "1", "NORECT=1 AFTER=1600 WITH=page", true}, {"small-with-all", small, "1", "NORECT=1 AFTER=1600 WITH=menu,page,config", true},
+		{"tauri", tauri, "1", "NORECT=1 AFTER=1600", true},
 	}
 	rounds := 20
 	if n, err := strconv.Atoi(os.Getenv("ROUNDS")); err == nil {
@@ -205,7 +207,8 @@ func TestXXLayers(t *testing.T) {
 					if arm.name == "gouri-slow" {
 						hover = 400 * time.Millisecond
 					}
-					noPoll = arm.name == "gouri-nopoll"
+					noPoll = true
+					t.Setenv("WITHOUT", strings.TrimPrefix(arm.env, "WITHOUT="))
 					first, second, story = gouriOnce(t, 3*time.Second, false)
 				} else {
 					controlBin, controlWeb, controlEnv = arm.bin, arm.web, arm.env
@@ -219,6 +222,9 @@ func TestXXLayers(t *testing.T) {
 						}
 					}
 					first, second, story = tauriOnce(t, 3*time.Second, false)
+				}
+				if arm.name != "tauri" && !strings.Contains(story, "MADE ") {
+					t.Fatalf("XX %s made no icon\n%s", arm.name, story)
 				}
 				ran[arm.name]++
 				if first && i > 3 {

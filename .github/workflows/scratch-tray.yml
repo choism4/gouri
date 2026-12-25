@@ -11,7 +11,7 @@ jobs:
       matrix:
         part: [Layers]
         os: [macos-26]
-        n: [1, 2]
+        arms: ["large large-without-menu large-without-plugins large-without-both", "large small-with-menu small-with-page small-with-all"]
     env:
       CGO_ENABLED: "0"
       GOURI_GUI_TESTS: "1"
@@ -29,6 +29,8 @@ jobs:
       - env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
           GATE4_TIMEOUT: 40m
-          ROUNDS: "60"
+          ROUNDS: "40"
+          ARMS: ${{ matrix.arms }}
+          APPDIR: ${{ github.workspace }}/e2e/gate4/app
           GATE4_RUN: ^TestXX${{ matrix.part }}$
         run: bash scripts/gate4.sh
