@@ -40,6 +40,7 @@ const (
 	Requests    = "requests"     // bodies, late answers and failures of a custom scheme
 	QuitEarly   = "quit early"   // Quit before Run
 	WrongThread = "wrong thread" // Run on another thread
+	Elsewhere   = "elsewhere"    // New on another thread
 	Menu        = "menu"         // the menu and its events
 	Before      = "before"       // methods before the native part exists
 	Geometry    = "geometry"     // sizes and positions
@@ -50,11 +51,11 @@ const (
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
 // for LiveResize.
-var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry, Commands, TwoHTML}
+var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Elsewhere, Menu, Before, Geometry, Commands, TwoHTML}
 
 var all = map[string]func() error{
 	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Dialogs: dialogs, EarlyDialog: earlyDialog, Hooks: hooks,
-	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Menu: menu, Before: before, Geometry: geometry,
+	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Elsewhere: elsewhere, Menu: menu, Before: before, Geometry: geometry,
 	TwoHTML: twoHTML, Commands: commands, LiveResize: liveResize,
 }
 
@@ -782,6 +783,29 @@ func quitEarly() error {
 		return err
 	}
 	app.Quit()
+	return app.Run()
+}
+
+// elsewhere has the main thread wait in main while a goroutine sets the application up, which holds another thread.
+func elsewhere() error {
+	var app *desktopapp.App
+	made := make(chan error)
+	go func() {
+		runtime.LockOSThread()
+		var err error
+		app, err = desktopapp.New(publicassets.Serve, desktopapp.WithSmokeTest(limit))
+		made <- err
+	}()
+	if err := <-made; err != nil {
+		return err
+	}
+	if _, err := app.CreateWindow(core.WindowOptions{Label: "keep", URL: "about:blank", Visible: Hidden()}); err != nil {
+		return err
+	}
+	go func() {
+		app.DispatchMainSync(func() {}) // from here on the loop turns
+		app.Quit()
+	}()
 	return app.Run()
 }
 

@@ -73,7 +73,11 @@ func init() {
 	// The main goroutine stays on the main thread of the process, before any code of the application runs. AppKit, GTK
 	// and Win32 want one thread, and without this the scheduler could move the goroutine between CreateWindow and Run.
 	goruntime.LockOSThread()
+	processThread = wryrt.NativeSystem().CurrentThread()
 }
+
+// processThread is the main thread of the process, which runs the init functions.
+var processThread uint64
 
 // Option configures an App in NewApp.
 type Option func(*App)
@@ -128,7 +132,7 @@ func (a *App) Run() error {
 
 func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	sys := wryrt.NativeSystem()
-	mainThread := sys.CurrentThread()
+	newThread := sys.CurrentThread()
 	a.bindings.SetHandlers(a.set.router, a.set.direct)
 
 	s := a.set.settings
@@ -153,7 +157,9 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		Runtime:      wryrt.Type{System: sys},
 		Thread: func() (uint64, bool) {
 			id := sys.CurrentThread()
-			return id, id == mainThread
+			// New may have been called on another thread than Run. Before Run, a program without an event loop, such as
+			// a test, works on the thread of New.
+			return id, id == processThread || id == newThread
 		},
 		Windows: func(app *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
 			return factory.Build(app, w) // Connect completes it
