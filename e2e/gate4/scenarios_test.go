@@ -766,29 +766,23 @@ func TestCloseButtonRequestsClose(t *testing.T) {
 }
 
 // TestCrossOriginIframeCannotInvoke loads a frame with an opaque (data:) origin
-// that posts an app-command call straight to the native message handler. Like
-// Tauri, the runtime must not run commands for an origin no capability allows.
-// The app's own frame first posts the identical message as a positive control.
+// that calls an app command straight at the native message handler and at the
+// ipc: scheme, with the invoke key of the page. Like Tauri, the runtime must not
+// run commands for an origin no capability allows.
 func TestCrossOriginIframeCannotInvoke(t *testing.T) {
 	guitest.Require(t)
 	a := LaunchWithoutInput(t)
-	// Positive control: the same raw message from the app's own frame must run,
-	// otherwise the frame check below would pass for the wrong reason.
+	// Positive control: the command runs for the app's own frame.
 	since := a.Mark()
-	var control struct {
-		HasHandler, Posted bool
-		Error              string
-	}
-	a.Page("main", "probeControl", nil, &control)
-	if !control.HasHandler || !control.Posted {
-		t.Fatalf("positive control could not post to the native message handler: %+v", control)
-	}
+	a.Page("main", "probeControl", nil, nil)
 	a.WaitObsSince(since, "", "iframe.control", nil, 5*time.Second)
 
 	since = a.Mark()
 	a.Page("main", "loadIframe", nil, nil)
 	loaded := a.WaitObsSince(since, "main", "iframe.loaded", nil, 10*time.Second)
-	t.Logf("frame probe: %s", loaded)
+	if !boolField(loaded, "hasHandler") || !boolField(loaded, "posted") {
+		t.Fatalf("the frame could not post to the native message handler: %s", loaded)
+	}
 	if m, ok := a.ObsSeen(since, "", "iframe.reached", 3*time.Second); ok {
 		t.Fatalf("an opaque-origin frame ran the app command gate4_obs: %s", m)
 	}

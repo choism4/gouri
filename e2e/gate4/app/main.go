@@ -28,7 +28,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -64,10 +63,6 @@ type harness struct {
 
 	plugins pluginFixtures
 }
-
-// bridgeKey finds the invoke key in the bridge script. Older pkg/ trees have
-// none; the result is then empty.
-var bridgeKey = regexp.MustCompile(`\b[0-9a-f]{32}\b`)
 
 func (h *harness) write(v any) {
 	line, err := json.Marshal(v)
@@ -496,7 +491,7 @@ func run(workDir string, dragDropDisabled, withGlobalTauri bool, logger *slog.Lo
 			AllowedOrigins:  []string{"gouri://localhost", "http://gouri.localhost", "https://gouri.localhost"},
 			AllowedCommands: []string{"*"},
 		}}}),
-		gourirt.WithInitScript(ipc.BridgeScript() + "\nwindow.gate4InvokeKey = \"" + bridgeKey.FindString(ipc.BridgeScript()) + "\";"),
+		gourirt.WithInitScript(ipc.BridgeScript()),
 		gourirt.WithMenu(menu),
 		gourirt.WithMenuHandler(func(id string) {
 			h.native("menu", map[string]any{"id": id})

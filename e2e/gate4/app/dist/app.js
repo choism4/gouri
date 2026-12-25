@@ -155,7 +155,7 @@
   // ---- Multi-window -------------------------------------------------------
   $("#btn-open-second").addEventListener("click", function (e) {
     obs("btn.open-second", { trusted: e.isTrusted });
-    T.invoke("plugin:window|create", {
+    G.invoke("plugin:window|create", {
       label: "second", title: "Gate4 Second", url: "second.html", width: 420, height: 300
     }).then(function (r) { obs("second.created", { result: r }); })
       .catch(function (err) { obs("error.open-second", { message: String(err) }); });
@@ -265,23 +265,38 @@
       .catch(function (err) { obs("drag-handle.error", { message: String(err) }); });
   });
 
-  // Cross-origin frame probe. probe() posts an app-command call (gate4_obs)
-  // straight to the native message handler, bypassing the bridge. The main
-  // frame runs it as a positive control (it must reach the app, so a change in
-  // the message format cannot make the frame check pass vacuously); a data: URL
-  // frame (opaque origin) runs the identical source and must be refused, as
-  // Tauri refuses origins no capability allows. Both send the invoke key, so that
-  // only the origin decides.
-  function probe(eventName, key) {
-    var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gouri;
+  // Cross-origin frame probe. A data: URL frame (opaque origin) calls the app command
+  // gate4_obs over both roads of the runtime, without its script: a message to the native
+  // handler and a request to the ipc: scheme. It must be refused, as Tauri refuses origins
+  // that no capability allows. It gets the invoke key of the page, so that the key alone is
+  // not what stops it. The page's own frame first makes the same call through the runtime,
+  // so that a command which cannot run at all does not make the check pass.
+  function probe(eventName, key, address) {
+    var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc;
     var w = window.chrome && window.chrome.webview;
-    var msg = JSON.stringify({ id: "probe_" + eventName, cmd: "gate4_obs", windowLabel: "main", args: { event: eventName, data: {} }, __GOURI_INVOKE_KEY__: key });
+    var args = { event: eventName, data: {} };
+    var msg = JSON.stringify({ cmd: "gate4_obs", callback: 1, error: 2, payload: args, options: {}, __TAURI_INVOKE_KEY__: key });
     var posted = false, err = "";
     try {
       if (h) { h.postMessage(msg); posted = true; } else if (w) { w.postMessage(msg); posted = true; }
     } catch (e) { err = String(e); }
+    fetch(address, {
+      method: "POST", body: JSON.stringify(args),
+      headers: { "Content-Type": "application/json", "Tauri-Callback": "1", "Tauri-Error": "2", "Tauri-Invoke-Key": key }
+    }).catch(function () {});
     return { hasHandler: !!(h || w), posted: posted, error: err };
   }
+  // The key is in a closure of the runtime. A script in the page itself can see it on its way into a request.
+  var probeKey = (function () {
+    var set = Headers.prototype.set;
+    return new Promise(function (resolve) {
+      Headers.prototype.set = function (name, value) {
+        if (/^Tauri-Invoke-Key$/i.test(name)) { Headers.prototype.set = set; resolve(value); }
+        return set.call(this, name, value);
+      };
+      T.invoke("plugin:window|title", { label: label }).catch(function () {});
+    });
+  })();
   window.addEventListener("message", function (e) {
     if (e.data && e.data.gate4Iframe) {
       obs("iframe.loaded", { hasHandler: !!e.data.hasHandler, posted: !!e.data.posted, error: e.data.error || "" });
@@ -289,9 +304,11 @@
   });
 
   var handlers = {
-    probeControl: function () { return probe("iframe.control", window.gate4InvokeKey); },
-    loadIframe: function () {
-      var src = "<!doctype html><script>var r = (" + probe.toString() + ")(\"iframe.reached\", " + JSON.stringify(window.gate4InvokeKey) + ");" +
+    probeControl: function () {
+      return T.invoke("gate4_obs", { event: "iframe.control", data: {} }).then(function () { return { ok: true }; });
+    },
+    loadIframe: function () { return probeKey.then(function (key) {
+      var src = "<!doctype html><script>var r = (" + probe.toString() + ")(\"iframe.reached\", " + JSON.stringify(key) + ", " + JSON.stringify(T.convertFileSrc("gate4_obs", "ipc")) + ");" +
         "parent.postMessage({gate4Iframe: true, hasHandler: r.hasHandler, posted: r.posted, error: r.error}, \"*\");<\/script>";
       var f = document.createElement("iframe");
       f.id = "probe-frame";
@@ -299,7 +316,7 @@
       f.src = "data:text/html," + encodeURIComponent(src);
       document.body.appendChild(f);
       return { ok: true };
-    },
+    }); },
     rect: function (a) {
       var el = document.querySelector(a.selector);
       if (!el) { return { found: false }; }
@@ -365,7 +382,7 @@
     windowFlags: function () {
       var names = ["resizable", "decorated", "always_on_top", "maximizable", "minimizable", "closable", "enabled"];
       return Promise.all(names.map(function (n) {
-        return T.invoke("plugin:window|is_" + n, { label: label });
+        return G.invoke("plugin:window|is_" + n, { label: label });
       })).then(function (vals) {
         var out = {};
         names.forEach(function (n, i) { out[n] = vals[i]; });
@@ -374,7 +391,7 @@
     },
     // Any boolean set_* window command with upstream's {label, value}.
     setWindowFlag: function (a) {
-      return T.invoke("plugin:window|set_" + a.flag, { label: label, value: a.value }).then(function () { return { ok: true }; });
+      return G.invoke("plugin:window|set_" + a.flag, { label: label, value: a.value }).then(function () { return { ok: true }; });
     },
     cursorPosition: function () {
       return T.invoke("plugin:window|cursor_position").then(function (p) { return p; });
