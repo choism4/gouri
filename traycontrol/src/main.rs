@@ -31,7 +31,7 @@ fn main() {
         let _ = proxy.send_event(Ask::Focus);
         std::thread::sleep(Duration::from_millis(200));
         let _ = proxy.send_event(Ask::Make);
-        for _ in 0..6 {
+        for _ in 0..(if std::env::var("NORECT").is_ok() { 0 } else { 6 }) {
             std::thread::sleep(Duration::from_millis(100));
             let _ = proxy.send_event(Ask::Rect);
         }

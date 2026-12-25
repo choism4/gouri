@@ -57,7 +57,15 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 		return
 	}
 	var r, prev Rect
+	alone := strings.HasPrefix(controlEnv, "NORECT") // nobody asks where the icon is: it is where the last one was
+	if alone {
+		time.Sleep(1600 * time.Millisecond)
+		r = Rect{X: lastIcon.X, Y: lastIcon.Y}
+	}
 	for range 150 {
+		if alone {
+			break
+		}
 		r = read()
 		if r.W > 0 && r.H > 0 && r.Y < 100 && r == prev {
 			break
@@ -152,7 +160,7 @@ func TestXXLayers(t *testing.T) {
 	}
 	tauri, port := os.Getenv("TRAYCONTROL"), os.Getenv("PORTCONTROL")
 	arms := []arm{
-		{"tauri-there", tauri, "1", "", true}, {"gouri-there", "", "", "", true}, {"port-there", port, "1", "", true}, {"gouri-away", "", "", "", false},
+		{"gouri-there", "", "", "", true}, {"tauri-norect", tauri, "1", "NORECT=1", true}, {"port-norect", port, "1", "NORECT=1", true},
 	}
 	rounds := 20
 	if n, err := strconv.Atoi(os.Getenv("ROUNDS")); err == nil {
@@ -188,7 +196,7 @@ func TestXXLayers(t *testing.T) {
 					first, second, story = tauriOnce(t, 3*time.Second, false)
 				}
 				ran[arm.name]++
-				if first && i > 2 {
+				if first && i > 3 {
 					return
 				}
 				if first {

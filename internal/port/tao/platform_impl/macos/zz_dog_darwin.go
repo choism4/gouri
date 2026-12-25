@@ -9,6 +9,8 @@ import (
 	"time"
 
 	o "github.com/ebitengine/purego/objc"
+
+	"github.com/choism4/gouri/internal/port/sys/objc"
 )
 
 var busySince atomic.Int64
@@ -27,7 +29,20 @@ func dogObserve(activity uintptr) {
 func dogEvent(event o.ID) {
 	up := get[float64](ID(send(class("NSProcessInfo"), "processInfo")), "systemUptime")
 	lag := up - get[float64](ID(event), "timestamp")
-	println("EVENT", time.Now().UnixMilli(), "kind", get[uint](ID(event), "type"), "lag us", int(lag*1e6))
+	kind := get[uint](ID(event), "type")
+	println("EVENT", time.Now().UnixMilli(), "kind", kind, "lag us", int(lag*1e6))
+	if kind == 1 || kind == 2 {
+		w := o.ID(send(ID(event), "window"))
+		if w == 0 {
+			println("TREE no window")
+			return
+		}
+		name := objc.GoString(w.Send(objc.Sel("className")))
+		println("TREE window", name)
+		if name == "NSStatusBarWindow" {
+			println("TREE", objc.GoString(w.Send(objc.Sel("contentView")).Send(objc.Sel("_subtreeDescription"))))
+		}
+	}
 }
 
 func init() {

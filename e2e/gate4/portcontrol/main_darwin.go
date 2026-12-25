@@ -69,6 +69,9 @@ func main() {
 		check(proxy.SendEvent("focus"))
 		time.Sleep(200 * time.Millisecond)
 		check(proxy.SendEvent("make"))
+		if os.Getenv("NORECT") != "" {
+			return
+		}
 		for range 6 {
 			time.Sleep(100 * time.Millisecond)
 			check(proxy.SendEvent("rect"))
