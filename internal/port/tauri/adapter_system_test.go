@@ -30,6 +30,7 @@ type memorySystem struct {
 	onExit    func()        // once the loop has decided to end
 	hasty     bool          // the end leaves the rest of the queue, as on Windows
 	afterExit func()        // after the last event
+	twice     bool          // the last event comes twice
 
 	mu      sync.Mutex
 	wake    *sync.Cond
@@ -153,6 +154,9 @@ func (s *memorySystem) RunReturn(_ tao.EventLoop, handler tao.EventHandler) (int
 				s.onExit()
 			}
 			send(tao.EventLoopDestroyed{})
+			if s.twice {
+				send(tao.EventLoopDestroyed{})
+			}
 			if s.afterExit != nil {
 				s.afterExit()
 			}

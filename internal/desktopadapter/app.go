@@ -35,7 +35,7 @@ var (
 )
 
 // ExitError is the result of Run if the application asked for an exit code other than zero. The
-// adapter never ends the process itself.
+// adapter never ends the process itself. The Run of pkg/runtime does it with this code.
 type ExitError struct{ Code int32 }
 
 func (e ExitError) Error() string { return fmt.Sprintf("runtime: exit code %d", e.Code) }
@@ -345,6 +345,7 @@ func (a *App) build() error {
 		return err
 	}
 	done = true
+	native.ResourcesTable().Add(processCleanup{})
 	if a.opts.Settings.SmokeTest && a.opts.Settings.GOOS == "darwin" {
 		native.SetActivationPolicy(tauriruntime.ActivationPolicyAccessory) // not in the Dock
 	}
@@ -366,6 +367,13 @@ func (a *App) build() error {
 	}
 	return nil
 }
+
+// processCleanup is in the resource table of the application, so every CleanupBeforeExit lets go of what
+// public plugins hold for the process, such as the lock of single_instance.
+type processCleanup struct{}
+
+func (processCleanup) ResourceName() string { return "processCleanup" }
+func (processCleanup) Close()               { desktopowner.Cleanup() }
 
 func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App, error) {
 	context.ShouldTerminate = a.exitAllowed

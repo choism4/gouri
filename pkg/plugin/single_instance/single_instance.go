@@ -26,6 +26,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -177,6 +178,8 @@ func SocketPathFor(dir, identifier string) string {
 //
 // If this process is the primary instance, Acquire returns (guard, true, nil) and
 // starts listening for secondary instances in the background until guard.Close() is called.
+// The runtime also closes it when the application ends, after the
+// last event and before a restart starts the new process, as Tauri does.
 //
 // If another instance already holds the lock, Acquire forwards this process's arguments
 // and working directory to the primary instance and returns (nil, false, nil).
@@ -189,7 +192,11 @@ func Acquire(identifier string, opts ...Option) (guard *Guard, primary bool, err
 	if err := os.MkdirAll(cfg.dir, 0o755); err != nil {
 		return nil, false, fmt.Errorf("single_instance: create dir %q: %w", cfg.dir, err)
 	}
-	return acquirePlatform(id, cfg)
+	guard, primary, err = acquirePlatform(id, cfg)
+	if guard != nil {
+		desktopowner.OnCleanup(guard)
+	}
+	return guard, primary, err
 }
 
 func invokeHandlerSafe(fn Handler, payload SecondInstancePayload) {

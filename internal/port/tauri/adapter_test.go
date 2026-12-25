@@ -395,6 +395,16 @@ func TestAdapterRestart(t *testing.T) {
 			d.ended()
 		})
 	}
+	// Also if the system announces the end twice.
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		d.system.twice = true
+		o.Restart = func(tauriutils.Env) error { d.note("restart"); return nil }
+	}, func(d *desk) {
+		d.create("main")
+		_ = d.handle.RequestRestart()
+		d.run(nil)
+		d.want("new main", "destroyed main", "restart", "returned")
+	})
 	// Nothing else starts it.
 	onEach(t, func(d *desk, o *desktopadapter.Options) {
 		o.Restart = func(tauriutils.Env) error { t.Error("restarted"); return nil }
@@ -1039,6 +1049,39 @@ func TestAdapterExitRequests(t *testing.T) {
 		}()
 		d.run(nil)
 		d.want("new main", "prevented", "prevented", "asked", "still running", "destroyed main", "returned")
+	})
+}
+
+// An exit with a code is over once it was answered. If a plugin of Tauri prevented it, the next request, which
+// is that of a page, asks again.
+func TestAdapterExitWithACodeIsOneRequest(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	onEach(t, func(d *desk, o *desktopadapter.Options) {
+		asked := 0
+		d.hooks.OnExitRequested = func() bool { d.note("asked"); asked++; return asked > 1 }
+		prevent := true
+		o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+			return b.Plugin(&tauri.Plugin{Name: "prevent", OnEvent: func(_ *tauri.AppHandle, e tauri.RunEvent) {
+				if _, ok := e.Runtime.(tauriruntime.RunEventExitRequested); ok && prevent {
+					prevent = false
+					d.note("prevented")
+					_ = e.PreventExit()
+				}
+			}})
+		})
+	}, func(d *desk) {
+		d.create("main")
+		go func() {
+			d.running()
+			_ = d.Exit(42)
+			d.running()
+			_ = d.handle.Exit(3)
+			d.running()
+			d.note("still running")
+			_ = d.Exit(42)
+		}()
+		d.run(desktopadapter.ExitError{Code: 42})
+		d.want("new main", "prevented", "asked", "still running", "destroyed main", "returned")
 	})
 }
 

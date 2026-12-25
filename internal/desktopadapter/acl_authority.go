@@ -156,6 +156,10 @@ func bundledACLManifests() (map[string]acl.Manifest, error) {
 	return bundledManifestsData, bundledManifestsErr
 }
 
+// withGated adds the commands of the compatibility shims that cmd stands for, such as relaunch for restart.
+// The policy allows them with cmd, so the authority has to know them too.
+func withGated(cmd string) []string { return append([]string{cmd}, ipc.GatedCommands(cmd)...) }
+
 // BuildRuntimeAuthority translates an application's ipc.IPCPolicy into a
 // fail-closed Tauri RuntimeAuthority populated with the bundled upstream ACL
 // manifests (for accurate debug ResolveAccessMessage diagnostics).
@@ -267,12 +271,14 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 				scopeID = &id
 			}
 			for _, ctx := range contexts {
-				resolved.AllowedCommands[canon] = append(resolved.AllowedCommands[canon], acl.ResolvedCommand{
-					Context:      ctx,
-					ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
-					Windows:      windows,
-					ScopeID:      scopeID,
-				})
+				for _, name := range withGated(canon) {
+					resolved.AllowedCommands[name] = append(resolved.AllowedCommands[name], acl.ResolvedCommand{
+						Context:      ctx,
+						ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
+						Windows:      windows,
+						ScopeID:      scopeID,
+					})
+				}
 			}
 		}
 
@@ -292,11 +298,13 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 			for _, cmd := range rule.DeniedCommands {
 				canon := ipc.CanonicalCommand(cmd)
 				for _, ctx := range contexts {
-					resolved.DeniedCommands[canon] = append(resolved.DeniedCommands[canon], acl.ResolvedCommand{
-						Context:      ctx,
-						ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
-						Windows:      windows,
-					})
+					for _, name := range withGated(canon) {
+						resolved.DeniedCommands[name] = append(resolved.DeniedCommands[name], acl.ResolvedCommand{
+							Context:      ctx,
+							ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
+							Windows:      windows,
+						})
+					}
 				}
 			}
 		}

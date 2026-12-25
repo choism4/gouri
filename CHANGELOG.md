@@ -29,6 +29,7 @@ There is no switch back to the old window code. If something does not work, stay
   - Removed from `pkg/runtime/windows`: `AddMenuCommandHandler`, `AddWindowCreatedHandler`, `AddWindowDestroyedHandler`, `SetWindowMenuBar`, `AttachedMenuBar`, `SetWindowAccelerators`, `WindowAcceleratorCount`, `NormalizeMenuRole`, `CoreMenuLabel` and `EditRoleShortcut` with their types: use `core.App.SetMenu` or `pkg/plugin/menu`. `RunOnWindowThread`: use `DispatchMainSync`. `WindowHWNDs` and `ErrNotGouriWindow`: use `Windows` and `WindowHWND`. `ComputeChromeStyle` and the other functions about window styles, and `WM_COMMAND`: no replacement.
 - **macOS.** `pkg/runtime/darwin/objc` is gone; use `github.com/ebitengine/purego/objc`. A link with `download` goes to `OnDownload` without asking `OnNavigation`. The answer of `OnReopen` has no effect. `gouri://open-urls` reaches the page a moment after the system has called the application.
 - **Linux.** WebKitGTK 4.1 is needed; 4.0 is no longer used.
+- When a page asks for an exit code other than zero (`plugin:process|exit`), `Run` ends the process with it after the cleanup. Deferred functions of `main` do not run then.
 - An application without a menu of its own gets the default menu of Tauri, on macOS and nowhere else.
 - The label of a window is free again when the event loop has handled its end. `CreateWindow` waits for that, except on the main thread, where it returns an error.
 - A refused download is also reported as finished, without success, on Windows and Linux.

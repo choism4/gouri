@@ -3,6 +3,7 @@ package ipc
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -480,6 +481,19 @@ var compatCommandGates = map[string]string{
 	// Gouri's own names for the two window commands of the drag region.
 	"__gouri_internal_start_dragging":  "plugin:window|start_dragging",
 	"__gouri_internal_toggle_maximize": "plugin:window|internal_toggle_maximize",
+}
+
+// GatedCommands returns the commands of the @gouri-apps/tauri-compat shims that need the permission of the
+// upstream command cmd, sorted.
+func GatedCommands(cmd string) []string {
+	var out []string
+	for own, gate := range compatCommandGates {
+		if gate == cmd {
+			out = append(out, own)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func normalizeWindowLabel(label string) string {

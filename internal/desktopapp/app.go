@@ -107,6 +107,21 @@ func New(serve Serve, opts ...Option) (*App, error) {
 	return a, nil
 }
 
+var endProcess = os.Exit // a test replaces it
+
+// Run runs the event loop until the application ends. It ends the process, as run of tao does with every code, if the
+// application asked for one other than zero (plugin:process|exit). Everything is cleaned up by then, but deferred
+// functions of the caller do not run. It returns in all other cases. An application that has to go on after an exit of
+// its page gives the process plugin a backend of its own.
+func (a *App) Run() error {
+	err := a.platform.Run()
+	var exit desktopadapter.ExitError
+	if errors.As(err, &exit) {
+		endProcess(int(exit.Code))
+	}
+	return err
+}
+
 func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	sys := wryrt.NativeSystem()
 	mainThread := sys.CurrentThread()
