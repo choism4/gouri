@@ -1,6 +1,7 @@
 package desktopapp
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -42,13 +43,14 @@ func WithIcon(data []byte) Option {
 // WithDirectComposition asked for a webview inside DirectComposition. The runtime hosts it in a window, as Tauri does,
 // so NewApp returns an error.
 func WithDirectComposition(enabled bool) Option {
-	return func(a *App) { a.set.directComposited = enabled }
+	return func(a *App) {
+		if enabled {
+			a.set.err = errors.Join(a.set.err, fmt.Errorf("%w: WithDirectComposition is not supported, WebView2 is hosted in a window", desktopowner.ErrUnavailable))
+		}
+	}
 }
 
 func (a *App) factory() (desktopadapter.Factory, error) {
-	if a.set.directComposited {
-		return desktopadapter.Factory{}, fmt.Errorf("%w: WithDirectComposition is not supported, WebView2 is hosted in a window", desktopowner.ErrUnavailable)
-	}
 	if a.set.browser != "" {
 		// WebView2 reads it, and it is how Tauri chooses a fixed runtime.
 		if err := os.Setenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", a.set.browser); err != nil {

@@ -61,12 +61,11 @@ type settings struct {
 	icon        []byte
 	activation  *int
 
-	highRefreshRate  bool   // macOS
-	userData         string // Windows
-	browser          string // Windows
-	directComposited bool   // Windows
-	binaries         *ipc.BinaryRegistry
-	localRoots       []string
+	highRefreshRate bool   // macOS
+	userData        string // Windows
+	browser         string // Windows
+	binaries        *ipc.BinaryRegistry
+	localRoots      []string
 }
 
 func init() {
