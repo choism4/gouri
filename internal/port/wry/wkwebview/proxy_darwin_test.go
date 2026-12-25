@@ -162,20 +162,33 @@ func proxyWindowChild(*session) error {
 	return nil
 }
 
+// firstRequest is what the first connection that sends something asks for. WebKit once opened one and reset it
+// before it had sent anything.
 func firstRequest(listener net.Listener, kind string) (string, error) {
-	conn, err := listener.Accept()
-	if err != nil {
-		return "", err
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			return "", err
+		}
+		in := bufio.NewReader(conn)
+		if _, err := in.Peek(1); err != nil {
+			conn.Close()
+			continue
+		}
+		defer conn.Close()
+		return proxyRequest(conn, in, kind)
 	}
-	defer conn.Close()
+}
+
+func proxyRequest(conn net.Conn, in *bufio.Reader, kind string) (_ string, err error) {
 	if kind == "http" {
-		line, err := bufio.NewReader(conn).ReadString('\n')
+		line, err := in.ReadString('\n')
 		return strings.TrimRight(line, "\r\n"), err
 	}
 	read := func(n int) []byte {
 		b := make([]byte, n)
 		if err == nil {
-			_, err = io.ReadFull(conn, b)
+			_, err = io.ReadFull(in, b)
 		}
 		return b
 	}
