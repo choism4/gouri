@@ -105,7 +105,7 @@ that pointer. A new task at the same address is another pointer.
 | after the web view was closed | dropped, the id is gone from `WEBVIEW_STATE` | dropped, and the task is released on closing |
 | after a new task got the address | dropped, the UUID is another one | dropped, the pointer is another one |
 | stopped between the response, the data and the end | checked before each message | checked before each message |
-| on another thread | sent on that thread; an exception from WebKit is caught | handed to the main thread and checked there |
+| on another thread | sent on that thread, where WebKit waits for the main one with each of the three messages; an exception from WebKit is caught | the three messages are queued for the main thread one after the other, and checked there |
 
 The last line is a departure. Stopping happens on the main thread, so there the check and the message cannot be
 separated, and nothing is released on another thread. The application sees one difference: `Respond` returns before the answer is sent if it is called on
