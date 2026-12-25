@@ -231,7 +231,7 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 			}
 		}
 	}
-	var args rt.RuntimeInitArgs
+	args := rt.RuntimeInitArgs{ShouldTerminate: ctx.ShouldTerminate}
 	if runtime.GOOS == "windows" {
 		args.MsgHook = func(msg uintptr) bool {
 			m.Menu.mu.Lock()

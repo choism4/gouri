@@ -86,6 +86,8 @@ func (t Type) newRuntime(args tauriruntime.RuntimeInitArgs, anyThread bool) (tau
 		options.MsgHook = args.MsgHook
 	case OSLinux:
 		options.AppID = args.AppID
+	case OSMacOS:
+		options.ShouldTerminate = args.ShouldTerminate
 	}
 	runtime.LockOSThread()
 	eventLoop, err := t.System.NewEventLoop(options)

@@ -33,6 +33,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if opts.Router != nil {
 		out = append(out, desktopapp.WithRouter(opts.Router))
 	}
+	if len(opts.MainThreadCommands) > 0 {
+		out = append(out, desktopapp.WithMainThreadCommands(opts.MainThreadCommands...))
+	}
 	if opts.DirectIPCHandler != nil {
 		out = append(out, desktopapp.WithDirectIPCHandler(opts.DirectIPCHandler))
 	}

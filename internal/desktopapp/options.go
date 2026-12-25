@@ -41,6 +41,20 @@ func WithRouter(fn func(ctx context.Context, raw []byte) (evalJS string, err err
 	return func(a *App) { a.set.router = fn }
 }
 
+// WithMainThreadCommands names commands that run on the main thread, one after the other in the order in which the pages
+// call them, as a command of Tauri that is not async. The windows stand still meanwhile. Every other command runs on a
+// goroutine of its own, also those of WithRouter, WithDirectIPCHandler and WithRawIPCHandler.
+func WithMainThreadCommands(names ...string) Option {
+	return func(a *App) {
+		if a.set.mainThread == nil {
+			a.set.mainThread = map[string]bool{}
+		}
+		for _, name := range names {
+			a.set.mainThread[ipc.CanonicalCommand(name)] = true
+		}
+	}
+}
+
 // WithDirectIPCHandler is WithRouter without the envelope of JSON.
 func WithDirectIPCHandler(fn ipc.DirectIPCHandler) Option {
 	return func(a *App) { a.set.direct = fn }
@@ -127,7 +141,10 @@ func (a *App) SetOnWindowCloseRequested(fn func(label string) bool) {
 	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnCloseRequested = fn })
 }
 
-// WithOnExitRequested sets the function that decides whether the application may end when the user asks for it.
+// WithOnExitRequested sets the function that decides whether the application may end when the user asks for it: with
+// the Quit entry of a menu, and on macOS also with Command-Q, the Dock and a logout. There AppKit ends the process after
+// a yes, and Run does not return, so what has to happen at the end belongs into this function or into a listener of
+// tauri://destroyed.
 func WithOnExitRequested(fn func() bool) Option {
 	return func(a *App) { a.SetOnExitRequested(fn) }
 }

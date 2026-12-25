@@ -376,7 +376,7 @@ func TestAdapterBindings(t *testing.T) {
 
 func TestAdapterCommandSchedule(t *testing.T) {
 	for _, mode := range []string{"sync", "async", "cancel before", "cancel during", "navigate", "closed"} {
-		f := fixture8(t, BindingOptions{Async: map[string]bool{"read": mode == "async"}})
+		f := fixture8(t, BindingOptions{Async: func(string) bool { return mode == "async" }})
 		ctx, cancel := context.WithCancel(f.d.ctx)
 		f.d.ctx = ctx
 		count := 0
@@ -707,7 +707,7 @@ func TestAdapterDirectErrors(t *testing.T) {
 }
 func TestAdapterAsyncAlias(t *testing.T) {
 	for _, names := range [][2]string{{"plugin:fs|read_file", "plugin:fs|readFile"}, {"plugin:fs|readFile", "plugin:fs|read_file"}} {
-		f := fixture8(t, BindingOptions{Async: map[string]bool{names[0]: true}, Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{OK: true} }})
+		f := fixture8(t, BindingOptions{Async: func(cmd string) bool { return cmd == ipc.CanonicalCommand(names[0]) }, Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{OK: true} }})
 		f.v.run = func(func()) error { t.Error("alias used owner thread"); return errors.New("unexpected") }
 		done := make(chan bool, 1)
 		f.dispatch(f.d, core.InvokeRequest{Cmd: names[1]}, func(e ipc.ResponseEntry) { done <- e.OK }, func() { done <- false })

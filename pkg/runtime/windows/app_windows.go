@@ -79,6 +79,13 @@ func WithRouter(fn func(ctx context.Context, raw []byte) (evalJS string, err err
 	return desktopapp.WithRouter(fn)
 }
 
+// WithMainThreadCommands names commands that run on the main thread, one after the other in the order in which the pages
+// call them, as a command of Tauri that is not async. The windows stand still meanwhile. Every other command runs on a
+// goroutine of its own.
+func WithMainThreadCommands(names ...string) Option {
+	return desktopapp.WithMainThreadCommands(names...)
+}
+
 // WithDirectIPCHandler is WithRouter without the envelope of JSON.
 func WithDirectIPCHandler(fn ipc.DirectIPCHandler) Option {
 	return desktopapp.WithDirectIPCHandler(fn)

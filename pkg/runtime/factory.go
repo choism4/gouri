@@ -70,9 +70,11 @@ type AppOptions struct {
 	InitScripts      []string
 	Router           func(ctx context.Context, raw []byte) (evalJS string, err error)
 	DirectIPCHandler ipc.DirectIPCHandler
-	Scheme           string
-	AssetProvider    core.AssetProvider
-	ProtocolHandler  ProtocolHandlerFunc
+	// MainThreadCommands is what WithMainThreadCommands names.
+	MainThreadCommands []string
+	Scheme             string
+	AssetProvider      core.AssetProvider
+	ProtocolHandler    ProtocolHandlerFunc
 	// ExtraProtocolHandlers holds handlers for additional URI schemes (for
 	// example Tauri's "asset" protocol) registered next to Scheme.
 	ExtraProtocolHandlers        map[string]ProtocolHandlerFunc
@@ -134,6 +136,15 @@ func WithRouter(fn func(ctx context.Context, raw []byte) (evalJS string, err err
 func WithDirectIPCHandler(fn ipc.DirectIPCHandler) AppOption {
 	return func(o *AppOptions) {
 		o.DirectIPCHandler = fn
+	}
+}
+
+// WithMainThreadCommands names commands that run on the main thread, one after the other in the order in which the pages
+// call them, as a command of Tauri that is not async. The windows stand still meanwhile. Every other command runs on a
+// goroutine of its own.
+func WithMainThreadCommands(names ...string) AppOption {
+	return func(o *AppOptions) {
+		o.MainThreadCommands = append(o.MainThreadCommands, names...)
 	}
 }
 

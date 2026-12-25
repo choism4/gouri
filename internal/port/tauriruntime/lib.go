@@ -319,6 +319,9 @@ type RuntimeInitArgs struct {
 	// borrowed for the call, and returns true to keep the loop from dispatching it (Windows). It runs
 	// on the main thread.
 	MsgHook func(msg uintptr) bool
+	// ShouldTerminate answers AppKit's question whether the process may end (macOS). It runs on the main thread and
+	// can be nil. Upstream has nothing like it.
+	ShouldTerminate func() bool
 }
 
 // RuntimeType is what upstream calls on the type parameter R: Runtime<T> rather than on a value.

@@ -19,11 +19,12 @@ import (
 
 // BindingOptions has the public WithRouter and WithDirectIPCHandler forms.
 // WithRawIPCHandler supplies ipc.NewDirectIPCHandlerFromRaw as Direct.
-// Async is native registration metadata. A caller cannot choose its executor.
+// Async says for the canonical name of a command whether it runs on a goroutine of its own. The others run on the main
+// thread. nil says no. The page that calls cannot choose.
 type BindingOptions struct {
 	Router func(context.Context, []byte) (string, error)
 	Direct ipc.DirectIPCHandler
-	Async  map[string]bool
+	Async  func(command string) bool
 	Store  ipc.ResponseStoreConfig
 }
 
@@ -37,13 +38,6 @@ type Bindings struct {
 }
 
 func NewBindings(o BindingOptions) *Bindings {
-	async := make(map[string]bool, len(o.Async))
-	for cmd, enabled := range o.Async {
-		if enabled {
-			async[ipc.CanonicalCommand(cmd)] = true
-		}
-	}
-	o.Async = async
 	return &Bindings{
 		options:   o,
 		commands:  ipc.NewRouter(),
@@ -218,7 +212,7 @@ func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.Re
 			cancelled()
 		}
 	}
-	if b.options.Async[ipc.CanonicalCommand(req.Cmd)] {
+	if b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(req.Cmd)) {
 		go run()
 		return
 	}

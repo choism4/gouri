@@ -39,6 +39,7 @@ func TestOptions(t *testing.T) {
 		"WithLogger":                       {WithLogger(logger), func(a *App) bool { return a.Logger() == logger }},
 		"WithInitScript":                   {WithInitScript("a"), func(a *App) bool { return slices.Equal(a.set.initScripts, []string{"a"}) }},
 		"WithRouter":                       {WithRouter(router), func(a *App) bool { return a.set.router != nil }},
+		"WithMainThreadCommands":           {WithMainThreadCommands("plugin:fs|readFile"), func(a *App) bool { return a.set.mainThread["plugin:fs|read_file"] }},
 		"WithDirectIPCHandler":             {WithDirectIPCHandler(func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{} }), func(a *App) bool { return a.set.direct != nil }},
 		"WithAssetProvider":                {WithAssetProvider(" Custom ", nothing{}), func(a *App) bool { return a.schemes["custom"].provider != nil && !a.answersApp() }},
 		"WithSchemeHandler":                {WithSchemeHandler("gouri", SchemeHandlerFunc(func(SchemeTask) {})), func(a *App) bool { return a.schemes["gouri"].handler != nil && a.answersApp() }},

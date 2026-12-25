@@ -107,6 +107,8 @@ func run(logger *slog.Logger) error {
 		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
 			return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, raw))
 		}),
+		// These are not async in src-tauri, so the notes of a page stay in order there.
+		gourirt.WithMainThreadCommands("trace_obs", "trace_reply", "native_view"),
 		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data

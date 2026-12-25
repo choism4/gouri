@@ -36,8 +36,12 @@ type (
 
 func (systemMacOS) OS() OS { return OSMacOS }
 
-func (systemMacOS) NewEventLoop(EventLoopOptions) (tao.EventLoop, error) {
-	return tao.NewEventLoop(macos.Backend{})
+func (systemMacOS) NewEventLoop(options EventLoopOptions) (tao.EventLoop, error) {
+	loop, err := tao.NewEventLoop(macos.Backend{})
+	if err == nil {
+		loop.Platform().(*macos.EventLoop).SetShouldTerminate(options.ShouldTerminate)
+	}
+	return loop, err
 }
 
 func (systemMacOS) RunReturn(loop tao.EventLoop, handler tao.EventHandler) (int32, error) {

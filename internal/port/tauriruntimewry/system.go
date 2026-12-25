@@ -33,6 +33,8 @@ type EventLoopOptions struct {
 	MsgHook func(msg uintptr) bool
 	// AnyThread is with_any_thread (Windows and Linux).
 	AnyThread bool
+	// ShouldTerminate is that of tauriruntime.RuntimeInitArgs (macOS).
+	ShouldTerminate func() bool
 }
 
 // System is everything below this package. Unless it says otherwise a method belongs to the main thread

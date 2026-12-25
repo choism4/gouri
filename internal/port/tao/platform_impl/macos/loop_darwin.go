@@ -169,6 +169,15 @@ func (a *runLoopAPI) registerClasses(suffix string, lookup func(string) *o.Proto
 				objc.AutoreleasePool(s.launched)
 			}
 		}),
+		methodDef("applicationShouldTerminate:", func(o.ID, o.SEL, o.ID) uint {
+			if s := currentLoop; s != nil {
+				defer s.stopAppOnPanic()
+				if !inPool(s.shouldTerminate) {
+					return 0 // NSTerminateCancel
+				}
+			}
+			return 1 // NSTerminateNow
+		}),
 		methodDef("applicationWillTerminate:", func(o.ID, o.SEL, o.ID) {
 			if s := currentLoop; s != nil {
 				s.willTerminate()

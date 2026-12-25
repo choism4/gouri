@@ -368,6 +368,7 @@ func (a *App) build() error {
 }
 
 func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App, error) {
+	context.ShouldTerminate = a.exitAllowed
 	b := a.opts.Builder(a.opts.Runtime)
 	for _, part := range a.opts.Connect {
 		var err error

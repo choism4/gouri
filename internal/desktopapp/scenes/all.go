@@ -40,14 +40,16 @@ const (
 	Menu        = "menu"         // the menu and its events
 	Before      = "before"       // methods before the native part exists
 	Geometry    = "geometry"     // sizes and positions
+	Commands    = "commands"     // where the commands of a page run
 )
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own.
-var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry}
+var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry, Commands}
 
 var all = map[string]func() error{
 	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Hooks: hooks,
 	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Menu: menu, Before: before, Geometry: geometry,
+	Commands: commands,
 }
 
 func pages() error {
@@ -133,6 +135,61 @@ func documentTitle(app *desktopapp.App, w core.Window) string {
 	time.Sleep(50 * time.Millisecond)
 	s, _ := titles.Load().(string)
 	return s
+}
+
+// commands has a page call a command that waits for the next one, and a command that waits for the main thread. With
+// one thread for all, neither would end. Those of WithMainThreadCommands come one after the other.
+func commands() error {
+	released, reported := make(chan struct{}), make(chan string, 1)
+	var order []int // of the main thread alone
+	return Play(func(app *desktopapp.App) error {
+		app.Bind("wait", func(context.Context, json.RawMessage) (any, error) {
+			select {
+			case <-released:
+				return "waited", nil
+			case <-time.After(10 * time.Second):
+				return nil, errors.New("nobody has released it")
+			}
+		})
+		app.Bind("release", func(context.Context, json.RawMessage) (any, error) {
+			app.DispatchMainSync(func() {})
+			close(released)
+			return "released", nil
+		})
+		app.Bind("ordered", func(_ context.Context, args json.RawMessage) (any, error) {
+			var a struct{ N int }
+			err := json.Unmarshal(args, &a)
+			order = append(order, a.N)
+			return len(order), err
+		})
+		app.Bind("report", func(_ context.Context, args json.RawMessage) (any, error) {
+			reported <- string(args)
+			return nil, nil
+		})
+		return nil
+	}, func(app *desktopapp.App) error {
+		if _, err := app.CreateWindow(core.WindowOptions{Label: "commands", Visible: Hidden()}); err != nil {
+			return err
+		}
+		select {
+		case got := <-reported:
+			if want := `{"got":["waited","released",1,2,3,4,5,6,7,8]}`; got != want {
+				return fmt.Errorf("the page got %s, want %s", got, want)
+			}
+		case <-time.After(20 * time.Second):
+			return errors.New("the page does not report")
+		}
+		var got []int
+		app.DispatchMainSync(func() { got = order })
+		if !slices.Equal(got, []int{0, 1, 2, 3, 4, 5, 6, 7}) {
+			return fmt.Errorf("order %v", got)
+		}
+		return nil
+	}, desktopapp.WithMainThreadCommands("ordered"), desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><script>
+const { invoke } = window.__TAURI_INTERNALS__;
+Promise.all([invoke("wait"), invoke("release"), ...[0, 1, 2, 3, 4, 5, 6, 7].map(n => invoke("ordered", { n }))])
+  .catch(e => [String(e)]).then(got => invoke("report", { got }));
+</script>`}))
 }
 
 // site serves files of a test.

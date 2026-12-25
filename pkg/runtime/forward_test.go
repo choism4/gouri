@@ -90,6 +90,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		InitScripts:                  []string{"s1", "s2"},
 		Router:                       func(context.Context, []byte) (string, error) { return "", nil },
 		DirectIPCHandler:             func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{} },
+		MainThreadCommands:           []string{"now"},
 		Scheme:                       "custom",
 		AssetProvider:                fixtureAssetProvider{},
 		ProtocolHandler:              noopProto,

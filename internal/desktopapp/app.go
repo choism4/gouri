@@ -54,6 +54,7 @@ type settings struct {
 	initScripts []string
 	router      RouterFunc
 	direct      ipc.DirectIPCHandler
+	mainThread  map[string]bool // commands, see WithMainThreadCommands
 	settings    desktopadapter.Settings
 	smoke       desktopadapter.Options // SmokeTimeout alone
 	origins     []string
@@ -80,11 +81,11 @@ type Option func(*App)
 // New makes the application. Nothing native exists before the first CreateWindow or Run.
 func New(serve Serve, opts ...Option) (*App, error) {
 	a := &App{
-		hooks:    desktopadapter.NewHooks(desktopadapter.Callbacks{}),
-		bindings: desktopadapter.NewBindings(desktopadapter.BindingOptions{}),
-		menus:    &desktopadapter.Menus{},
-		schemes:  map[string]scheme{},
+		hooks:   desktopadapter.NewHooks(desktopadapter.Callbacks{}),
+		menus:   &desktopadapter.Menus{},
+		schemes: map[string]scheme{},
 	}
+	a.bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{Async: func(cmd string) bool { return !a.set.mainThread[cmd] }})
 	a.set.logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	inner, err := desktopadapter.New(func() (desktopadapter.Options, error) {
 		for _, opt := range opts {

@@ -41,6 +41,8 @@ type Context struct {
 	DesktopIPC DesktopIPC
 	// DocumentPolicy is supplied by desktop adoption before building the app.
 	DocumentPolicy ipc.DocumentPolicy
+	// ShouldTerminate is that of runtime.RuntimeInitArgs, also from desktop adoption.
+	ShouldTerminate func() bool
 	IOS            IOSBridge
 	AppIcon        []byte
 	SetAppIcon     func([]byte) error
