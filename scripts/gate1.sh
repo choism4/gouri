@@ -36,6 +36,8 @@ echo "==> [Gate 1.3] Running CGO_ENABLED=0 go vet ./..."
 CGO_ENABLED=0 go vet ./...
 echo "PASS: go vet clean."
 
-echo "==> [Gate 1.4] Running CGO_ENABLED=0 go test -race=false ./..."
-CGO_ENABLED=0 go test -race=false ./...
+# The tests of cmd/gouri build about twenty applications one after another beside the other packages. That took
+# up to 530 seconds on macos-15-intel; the 600 of go test are too close.
+echo "==> [Gate 1.4] Running CGO_ENABLED=0 go test -timeout 25m -race=false ./..."
+CGO_ENABLED=0 go test -timeout 25m -race=false ./...
 echo "PASS: Gate 1 passed."

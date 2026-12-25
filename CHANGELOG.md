@@ -22,6 +22,7 @@ There is no switch back to the old window code. If something does not work, stay
 - On Windows and Linux, `NavigationRequest`, `OnPageLoad`, `OnDownload` and `OnWebContentProcessTerminate` have the same details as on macOS as far as the web view knows them.
 
 ### Changed
+- **The program is larger.** The example application `smoke-app` grows from about 10 MB to about 20 MB on each system (built with `-trimpath -ldflags="-s -w"`).
 - **One application in a process.** A second `NewApp` returns `ErrPortOwnerExists`, also after the first application has ended. Tests that make several applications need a process for each.
 - **The page.** `window.__GOURI__` and `window.__TAURI_INTERNALS__` stay; `webkit.messageHandlers.gouri` is gone. Commands of Gouri's plugins keep their arguments and answers over `window.__GOURI__` and Gouri's own JavaScript package. Over `window.__TAURI_INTERNALS__`, the commands of Tauri's core (`plugin:window|…`, `plugin:menu|…` and so on) now take and return exactly what they do in Tauri, as `@tauri-apps/api` expects: `set_size` takes `{ value: { Logical: … } }`, and `create` takes `{ options: … }` and returns nothing. With `withGlobalTauri`, `window.__TAURI__` is Tauri's own script, with `image` and `mocks`; the plugins are still there. `convertFileSrc` returns `asset://localhost/…` on Linux.
 - **Windows.**
