@@ -37,6 +37,8 @@ type DesktopIPC interface {
 	Invoke(w *Webview, r ipc.InvokeRequest, resolver ipc.InvokeResolver, next func() bool) bool
 	// First says whether the host comes before a plugin of the manager.
 	First(ipc.InvokeRequest) bool
+	// MayRun is asked before a plugin of the manager gets a request that the host has not seen.
+	MayRun(ipc.InvokeRequest) error
 	KeyScript(string, bool) (string, error)
 }
 

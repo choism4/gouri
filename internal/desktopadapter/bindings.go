@@ -229,6 +229,14 @@ func (b *Bindings) First(r port.InvokeRequest) bool {
 	return ok && headers[ownContract] != ""
 }
 
+// MayRun asks the application's router about a command that a plugin of the port carries out, as if it went through it.
+func (b *Bindings) MayRun(r port.InvokeRequest) error {
+	if r.Context == nil {
+		return errors.New("the request has no document")
+	}
+	return ipc.RuntimeGuard{Direct: b.options.Direct, Raw: b.options.Router}.AuthorizeNative(r.Context, r.Command)
+}
+
 func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.InvokeResolver, next func() bool) bool {
 	pluginName, isPlugin := "", false
 	if raw, ok := strings.CutPrefix(r.Command, "plugin:"); ok {

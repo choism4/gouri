@@ -99,7 +99,7 @@ func (g RuntimeGuard) MayReceiveEvents(page *PageCall) bool {
 		return false
 	}
 	// A policy on the router must allow it as well.
-	reached, err := g.askRouter(*page, listen)
+	reached, err := g.askRouter(g.Context(context.Background(), *page), listen, false)
 	return !reached || err == nil
 }
 
@@ -118,7 +118,7 @@ func (g RuntimeGuard) Authorize(call PageCall, cmd string) error {
 		// application bound, called from its own page.
 		return nil
 	}
-	if reached, err := g.askRouter(call, cmd); reached {
+	if reached, err := g.askRouter(g.Context(context.Background(), call), cmd, false); reached {
 		return err
 	}
 	_, err := g.Policy.authorizeCall(c, cmd)
@@ -131,10 +131,22 @@ func (g RuntimeGuard) AuthorizeScoped(call PageCall, cmd string) (*CommandScope,
 	return g.Policy.authorizeCall(g.caller(call), cmd)
 }
 
+// AuthorizeNative is for a command that the runtime carries out itself, so that
+// the router never sees it: the policy of the router and its CapabilityChecker
+// must allow it as well. ctx is that of Context for the call.
+func (g RuntimeGuard) AuthorizeNative(ctx context.Context, cmd string) error {
+	if reached, err := g.askRouter(ctx, cmd, true); reached && err != nil {
+		return fmt.Errorf("%s: %w", ErrCodePermissionDenied, err)
+	}
+	return nil
+}
+
 // policyProbe travels to the router in place of a command. The router answers
-// it with its decision about cmd and runs nothing.
+// it with its decision about cmd and runs no handler. Only if the command runs
+// right after the question, with its CapabilityChecker.
 type policyProbe struct {
 	cmd     string
+	checker bool
 	reached bool
 	err     error
 }
@@ -153,12 +165,11 @@ func probeCommandName(cmd string) string {
 // askRouter asks the policy of the router behind the installed handler about
 // cmd. reached is false when no ipc.Router answered, for example because the
 // application dispatches commands with its own function.
-func (g RuntimeGuard) askRouter(call PageCall, cmd string) (reached bool, err error) {
+func (g RuntimeGuard) askRouter(ctx context.Context, cmd string, checker bool) (reached bool, err error) {
 	if g.Direct == nil && g.Raw == nil {
 		return false, nil
 	}
-	probe := &policyProbe{cmd: cmd}
-	ctx := g.Context(context.Background(), call)
+	probe := &policyProbe{cmd: cmd, checker: checker}
 	rc := runtimeCallFrom(ctx)
 	rc.probe = probe
 	ctx = context.WithValue(ctx, runtimeCallKey{}, rc)
@@ -169,7 +180,7 @@ func (g RuntimeGuard) askRouter(call PageCall, cmd string) (reached bool, err er
 			_ = g.Direct(ctx, req)
 			return
 		}
-		_, _ = g.Raw(ctx, BuildRawRequestEnvelope(req.ID, req.Cmd, req.Args, call.Window))
+		_, _ = g.Raw(ctx, BuildRawRequestEnvelope(req.ID, req.Cmd, req.Args, NativeWindowLabelFromContext(ctx)))
 	}()
 	return probe.reached, probe.err
 }

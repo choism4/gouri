@@ -629,6 +629,15 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 	if isPlugin && w.manager().HasPlugin(plugin) {
 		next = func() bool { return w.manager().ExtendAPI(plugin, call) }
 		if host == nil || !host.First(req) {
+			if host != nil {
+				if err := host.MayRun(req); err != nil {
+					if policy := w.manager().context.DocumentPolicy; policy != nil {
+						policy.Refused(w.WindowLabel(), w.Label(), req.Sender.URL, req.Command, err.Error())
+					}
+					_ = resolver.Reject(err.Error())
+					return
+				}
+			}
 			if next() {
 				return
 			}

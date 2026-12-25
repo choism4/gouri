@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -188,9 +189,16 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 	c := callerFromContext(ctx)
 	call := runtimeCallFrom(ctx)
 	if call.probe != nil {
-		// The runtime asks for the decision about a command; nothing runs.
-		_, _, err := authorizeAll(ctx, c, policy, call.probe.cmd)
+		// The runtime asks for the decision about a command; no handler runs.
+		_, scope, err := authorizeAll(ctx, c, policy, call.probe.cmd)
 		call.probe.reached, call.probe.err = true, err
+		if err == nil && call.probe.checker && capChecker != nil {
+			if scope != nil {
+				ctx = WithCommandScope(ctx, scope)
+			}
+			call.probe.err = errors.New("the capability checker panicked") // the caller recovers
+			call.probe.err = capChecker(ctx, call.probe.cmd)
+		}
 		return core.NewInvokeResponse(req.ID, nil)
 	}
 	// Remote content never reaches a handler unless a capability lists its
