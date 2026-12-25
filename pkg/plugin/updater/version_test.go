@@ -169,3 +169,40 @@ func TestVersionPrefixIsTrimmedConsistently(t *testing.T) {
 		t.Fatal(`"V1.2.3" must not validate`)
 	}
 }
+
+func TestConfiguredDowngradesRespectComparator(t *testing.T) {
+	srv, _ := manifestServer(t, "0.9.0")
+	p := updater.New(
+		updater.WithCurrentVersion("1.0.0"),
+		updater.WithEndpoints(srv.URL+"/latest.json"),
+		updater.WithConfig(updater.Config{AllowDowngrades: true}),
+		updater.WithVersionComparator(func(string, updater.UpdateInfo) bool { return false }),
+	)
+	defer p.CloseAll()
+	for _, opts := range []updater.CheckOptions{{}, {AllowDowngrades: true}} {
+		got, err := p.Check(context.Background(), opts)
+		if err != nil || got != nil {
+			t.Fatalf("rejected release offered: %+v, %v", got, err)
+		}
+	}
+}
+
+func TestNumericPrereleaseCannotDowngradeAlphanumeric(t *testing.T) {
+	srv, _ := manifestServer(t, "2.0.0-2")
+	p := updater.New(updater.WithCurrentVersion("2.0.0-1beta"), updater.WithEndpoints(srv.URL+"/latest.json"))
+	defer p.CloseAll()
+	got, err := p.Check(context.Background(), updater.CheckOptions{})
+	if err != nil || got != nil {
+		t.Errorf("older prerelease offered: %+v, %v", got, err)
+	}
+	for _, pair := range [][2]string{
+		{"2.0.0-2", "2.0.0-1beta"},
+		{"2.0.0-rc.99999999999999999999", "2.0.0-rc.100000000000000000000"},
+		{"2.0.0-2", "2.0.0--1"},
+	} {
+		a, b := pair[0], pair[1]
+		if updater.CompareVersions(a, b) != -1 || updater.CompareVersions(b, a) != 1 {
+			t.Errorf("want %q before %q", a, b)
+		}
+	}
+}

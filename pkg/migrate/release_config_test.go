@@ -156,7 +156,7 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 		`AllowDowngrades:      cfg.Plugins.Updater.AllowDowngrades`,
 		`updater.WithWindowsConfig(updater.WindowsConfig{`,
 		`updater.CurrentAppBundlePath()`,
-		`updater.NewBundleInstaller(bundlePath, true)`,
+		`updater.NewBundleInstaller(bundlePath, false)`,
 		`updaterPlugin.RegisterOnRouter(router)`,
 	} {
 		if !strings.Contains(srcStr, want) {
@@ -258,5 +258,16 @@ func TestTranslateConfigUpdaterKeysAreNotReportedAsUntranslated(t *testing.T) {
 				t.Fatalf("updater = %+v, want every key translated", u)
 			}
 		})
+	}
+}
+
+func TestMigratedUpdaterLeavesRelaunchToProcessPlugin(t *testing.T) {
+	cfg := core.Config{Plugins: &core.PluginsConfig{Updater: &core.UpdaterPluginConfig{PubKey: "test"}}}
+	src, err := GenerateMainGoWithConfig(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), "updater.NewBundleInstaller(bundlePath, true)") {
+		t.Fatal("installation schedules a second, unconditional relaunch")
 	}
 }

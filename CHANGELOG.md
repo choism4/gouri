@@ -14,6 +14,7 @@ The window code is new. macOS, Windows and Linux now run on a Go translation of 
 There is no switch back to the old window code. If something does not work, stay at v0.5.0 and open an issue.
 
 ### Security
+- A malformed redirect during an update check or download no longer exposes the redirect URL’s user name and password in the error message.
 - **Headers and passwords stay at their server after a redirect (`pkg/plugin/http`, `pkg/plugin/upload`, `pkg/plugin/updater`).** When a server answered with a redirect to another one, `Authorization`, `Cookie`, `Cookie2`, `Proxy-Authorization` and `WWW-Authenticate` of the caller went there too. They are now sent only to the server they were meant for. Other headers still follow, as in Tauri, also one that carries a secret under a name of its own, such as `X-Api-Key`. Error texts no longer contain the user name and password of an address. *What to do:* update. If you use one of these plugins with such headers against servers that redirect elsewhere, consider the credentials known to the other server.
 
 ### Added
@@ -47,6 +48,12 @@ There is no switch back to the old window code. If something does not work, stay
 - `SetMinSize` enlarges a window that is smaller.
 
 ### Fixed
+- The updater respects `WithVersionComparator` even when `allowDowngrades` is set.
+- The updater orders numeric prerelease identifiers before alphanumeric ones and compares large numbers without truncation.
+- Closing an update during download now discards its temporary file even if another update reuses its resource ID.
+- When a Linux manifest lists both AppImage and Debian updates and no RPM, apps outside an AppImage now select the Debian package by default.
+- Generated MSI installers now relaunch the app with its arguments when the updater requests it.
+- On macOS, migrated apps decide when to restart after an update, so in an existing generated `main.go` change `updater.NewBundleInstaller(bundlePath, true)` to `updater.NewBundleInstaller(bundlePath, false)`.
 - Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
 
 ## [v0.5.0] - 2026-12-24

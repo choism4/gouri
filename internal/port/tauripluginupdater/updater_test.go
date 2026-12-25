@@ -727,3 +727,25 @@ func TestTimeout(t *testing.T) {
 		t.Errorf("a server that stops: %v", err)
 	}
 }
+
+func TestLinuxCombinedManifest(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux packages")
+	}
+	key := ownTarget()
+	u := Updater{arch: updaterArch(runtime.GOARCH)}
+	r := &RemoteRelease{Platforms: map[string]ReleaseManifestPlatform{
+		key:               {Signature: "appimage"},
+		key + "-appimage": {Signature: "appimage"},
+		key + "-deb":      {Signature: "deb"},
+	}}
+	t.Setenv("APPIMAGE", "")
+	if got, err := u.getURLs(r, installerName(bundleType())); err != nil || got.Signature != "deb" {
+		t.Errorf("Debian update = %v, %v", got, err)
+	}
+	t.Setenv("APPIMAGE", "/tmp/app.AppImage")
+	delete(r.Platforms, key)
+	if got, err := u.getURLs(r, installerName(bundleType())); err != nil || got.Signature != "appimage" {
+		t.Errorf("AppImage update = %v, %v", got, err)
+	}
+}

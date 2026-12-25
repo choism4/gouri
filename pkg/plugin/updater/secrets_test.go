@@ -75,3 +75,24 @@ func TestErrorsDoNotShowTheLogin(t *testing.T) {
 	check("no server", "http://user:hush@"+host+"/")
 	check("no server, a token", "http://hush@"+host+"/")
 }
+
+func TestMalformedRedirectDoesNotExposeLogin(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "https://user:hush@example.invalid:bad/file")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer srv.Close()
+	p := updater.New(updater.WithCurrentVersion("1.0.0"), updater.WithEndpoints(srv.URL), updater.WithoutSignatureVerification())
+	defer p.CloseAll()
+	check := func(op string, err error) {
+		t.Helper()
+		if err == nil || strings.Contains(err.Error(), "hush") || strings.Contains(err.Error(), "user:") {
+			t.Errorf("%s: unsafe redirect error: %v", op, err)
+		}
+	}
+	_, err := p.Check(context.Background(), updater.CheckOptions{})
+	check("check", err)
+	rid := p.AddPending(updater.UpdateInfo{Version: "2.0.0", DownloadURL: srv.URL})
+	_, err = p.Download(context.Background(), rid, nil, nil)
+	check("download", err)
+}

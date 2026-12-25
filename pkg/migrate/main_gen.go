@@ -60,7 +60,7 @@ func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, er
 			}))
 		}
 		if bundlePath := updater.CurrentAppBundlePath(); bundlePath != "" {
-			updaterOpts = append(updaterOpts, updater.WithInstaller(updater.NewBundleInstaller(bundlePath, true)))
+			updaterOpts = append(updaterOpts, updater.WithInstaller(updater.NewBundleInstaller(bundlePath, false)))
 		}
 		updaterPlugin := updater.New(updaterOpts...)
 		if err := updaterPlugin.RegisterOnRouter(router); err != nil {
