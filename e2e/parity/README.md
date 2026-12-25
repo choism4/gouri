@@ -118,7 +118,7 @@ them:
 * printing;
 * text input through an input method other than the Korean two-set layout, and
   typing Korean in anything but a text field;
-* a native view that draws frames. The views of the scenarios show one colour;
+* a native view that draws frames. The views of the scenarios show one colour.
 
 ## Layout
 
