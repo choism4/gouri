@@ -53,7 +53,8 @@ func Client(c *http.Client) *http.Client {
 
 // Address returns raw for a message: without a user name and a password, which can also be a token.
 func Address(raw string) string {
-	if u, err := url.Parse(raw); err == nil && u.Opaque == "" {
+	// An address without a host is a mistake, such as "http//user:secret@a/", and no part of it is known to be harmless.
+	if u, err := url.Parse(raw); err == nil && u.Opaque == "" && (u.Host != "" || u.User != nil || !strings.Contains(raw, "@")) {
 		if u.User == nil {
 			return raw
 		}

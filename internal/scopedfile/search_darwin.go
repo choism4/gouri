@@ -13,6 +13,7 @@ import (
 )
 
 // SyscallN captures errno on the same thread as the libc call.
+//
 //go:uintptrescapes
 //go:noinline
 func libcAt(symbol string, dir *os.File, name string, args ...uintptr) (uintptr, error) {

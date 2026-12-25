@@ -82,6 +82,24 @@ func TestAddressesAreKept(t *testing.T) {
 				t.Errorf("%s: this test takes %s for a function of syscall: declare it with go:uintptrescapes", files.Position(f.Pos()), f.Name.Name)
 			}
 		}
+		pointers := map[any]bool{} // the variables that hold an unsafe.Pointer
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.AssignStmt:
+				for i, to := range n.Lhs {
+					if id, ok := to.(*ast.Ident); ok && len(n.Lhs) == len(n.Rhs) && isPointer(n.Rhs[i], pointers) {
+						pointers[variable(id)] = true
+					}
+				}
+			case *ast.ValueSpec:
+				for i, id := range n.Names {
+					if i < len(n.Values) && isPointer(n.Values[i], pointers) {
+						pointers[variable(id)] = true
+					}
+				}
+			}
+			return true
+		})
 		var above []ast.Node
 		ast.Inspect(file, func(n ast.Node) bool {
 			if n == nil {
@@ -89,7 +107,7 @@ func TestAddressesAreKept(t *testing.T) {
 				return true
 			}
 			above = append(above, n)
-			if number, ok := n.(*ast.CallExpr); !ok || !isName(number.Fun, "uintptr") || len(number.Args) != 1 || !isPointer(number.Args[0]) {
+			if number, ok := n.(*ast.CallExpr); !ok || !isName(ast.Unparen(number.Fun), "uintptr") || len(number.Args) != 1 || !isPointer(number.Args[0], pointers) {
 				return true
 			}
 			// An offset and parentheses change nothing about who gets the address.
@@ -98,7 +116,7 @@ func TestAddressesAreKept(t *testing.T) {
 				case *ast.ParenExpr, *ast.BinaryExpr:
 					continue
 				case *ast.CallExpr:
-					if isName(outer.Fun, "uintptr") {
+					if isName(ast.Unparen(outer.Fun), "uintptr") {
 						continue
 					}
 					calls = append(calls, call{dir, callee(outer.Fun), files.Position(n.Pos()).String()})
@@ -163,13 +181,26 @@ func isName(e ast.Expr, name string) bool {
 	return ok && id.Name == name
 }
 
-func isPointer(e ast.Expr) bool {
-	c, ok := ast.Unparen(e).(*ast.CallExpr)
+// isPointer says whether e is unsafe.Pointer(...), unsafe.Add(...) or a variable with one of these.
+func isPointer(e ast.Expr, variables map[any]bool) bool {
+	e = ast.Unparen(e)
+	if id, ok := e.(*ast.Ident); ok {
+		return variables[variable(id)]
+	}
+	c, ok := e.(*ast.CallExpr)
 	if !ok {
 		return false
 	}
-	s, ok := c.Fun.(*ast.SelectorExpr)
-	return ok && isName(s.X, "unsafe") && s.Sel.Name == "Pointer"
+	s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+	return ok && isName(s.X, "unsafe") && (s.Sel.Name == "Pointer" || s.Sel.Name == "Add")
+}
+
+// variable tells variables of the same name apart.
+func variable(id *ast.Ident) any {
+	if id.Obj != nil {
+		return id.Obj
+	}
+	return id.Name
 }
 
 // callee is the last name of what is called.

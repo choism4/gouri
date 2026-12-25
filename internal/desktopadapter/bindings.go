@@ -37,6 +37,7 @@ type Bindings struct {
 	inflight       *ipc.DirectInflightTracker
 	useTauriOrigin bool
 	goos           string
+	policy         *policySlot
 }
 
 func NewBindings(o BindingOptions) *Bindings {
@@ -71,7 +72,7 @@ func (b *Bindings) Connect(builder *tauri.Builder, c *tauri.Context, app Applica
 	b.responses.useTauriOrigin = app.UseTauriOrigin
 	b.responses.goos = b.goos
 	b.commands.SetPolicy(copyPolicy(slot.current.Load().Policy))
-	c.DesktopIPC, slot.bindings = b, b
+	c.DesktopIPC, slot.bindings, b.policy = b, b, slot
 	return builder, nil
 }
 
@@ -360,7 +361,10 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		asked.ctx, command = ipc.WithNativeCommand(d.ctx, r.Command, !own)
 		b.dispatch(asked, req, func(entry ipc.ResponseEntry) {
 			args, left := command.Left()
-			if !left || !openEnvelope(entry).OK {
+			if e := openEnvelope(entry); !left || !e.OK {
+				if !e.OK && strings.HasPrefix(string(e.Data), ipc.ErrCodePermissionDenied) {
+					b.policy.Refused(d.window, w.Label(), r.Sender.URL, r.Command, string(e.Data))
+				}
 				finish(entry)
 				return
 			}

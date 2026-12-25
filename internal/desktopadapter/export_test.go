@@ -1,0 +1,13 @@
+package desktopadapter
+
+import (
+	"time"
+
+	"github.com/choism4/gouri/pkg/ipc"
+)
+
+// AnswerFirstWay has a direct request run until somebody has had the time to ask for its answer.
+func (b *Bindings) AnswerFirstWay(window, id, command, origin string, answer ipc.ResponseEntry) {
+	call := b.inflight.Begin(window, id, command, origin, func() {})
+	time.AfterFunc(100*time.Millisecond, func() { b.inflight.Complete(call, answer) })
+}

@@ -199,6 +199,14 @@ func TestCanonicalURLCannotEscapeScope(t *testing.T) {
 
 // WHATWG host parsing: every IPv4 number form and every IPv6 spelling of an
 // address reaches the same canonical host, so a deny on that host holds.
+func TestCanonicalURLKeepsThePassword(t *testing.T) {
+	for _, raw := range []string{"http://user:hid%zzden@a/", "http://user:hidden@a:port/", "http://user:hidden@[::1/", "http://user:hidden@a b/", "http://user:hidden@a/\t", "//user:hidden@a/", "http://user:hidden@a:99999/", "x://user:hidden@a%20b/"} {
+		if _, err := CanonicalURL(raw); err == nil || strings.Contains(err.Error(), "hid") || strings.Contains(err.Error(), "den@") {
+			t.Errorf("%q: %v", raw, err)
+		}
+	}
+}
+
 func TestCanonicalHostsCannotBypassDeny(t *testing.T) {
 	cases := []struct{ raw, host string }{
 		{"http://127.0.0.1:8080/", "127.0.0.1:8080"},

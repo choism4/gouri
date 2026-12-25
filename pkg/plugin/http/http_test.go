@@ -500,9 +500,10 @@ func TestNoPasswordInErrors(t *testing.T) {
 			t.Errorf("%q: %v", address, err)
 		}
 	}
+	scoped := router(t, httpplugin.New(), capability(`{"identifier": "http:default", "allow": [{"url": "http://127.0.0.1:*/*"}]}`))
 	for _, proxy := range []string{"http://user:hid%zzden@proxy:80", "http://user:hidden@"} {
-		_, _, err := doFetch(t, r, clientConfig{Method: "GET", URL: "http://127.0.0.1:1/", Proxy: &httpplugin.Proxy{All: &httpplugin.ProxyEntry{URL: proxy}}}, nil)
-		if err == nil || strings.Contains(err.Error(), "hid") || strings.Contains(err.Error(), "den@") {
+		_, _, err := doFetch(t, scoped, clientConfig{Method: "GET", URL: "http://127.0.0.1:1/", Proxy: &httpplugin.Proxy{All: &httpplugin.ProxyEntry{URL: proxy}}}, nil)
+		if err == nil || !strings.Contains(err.Error(), "proxy") || strings.Contains(err.Error(), "hid") || strings.Contains(err.Error(), "den@") {
 			t.Errorf("proxy %q: %v", proxy, err)
 		}
 	}

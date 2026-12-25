@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"runtime"
 	"slices"
 	"strings"
@@ -193,6 +194,64 @@ func TestAFunctionBeforeTheRouterMayChangeTheArguments(t *testing.T) {
 	}
 }
 
+// TestThePortGetsTheBytes that the page sent, although the router reads them as JSON.
+func TestThePortGetsTheBytes(t *testing.T) {
+	router, got := ipc.NewRouter(), ""
+	page := nativePage{policy: ipc.AllowAll(), options: d.BindingOptions{Direct: router.Handle}, body: "\x01\x02", raw: true, port: func(i port.Invoke) bool {
+		got = string(i.Message.Payload().Raw)
+		_ = i.Resolver.ResolveAny(nil)
+		return true
+	}}
+	if answer := page.call(t, "plugin:window|destroy"); got != page.body {
+		t.Errorf("the port got %q: %s", got, answer)
+	}
+}
+
+// TestNothingRunsForAPageThatHasGone while the application was asked.
+func TestNothingRunsForAPageThatHasGone(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		gone, ran := false, false
+		router := ipc.NewRouter()
+		page := nativePage{policy: ipc.AllowAll(), own: own, body: "{}", gone: &gone, port: func(i port.Invoke) bool {
+			ran = true
+			_ = i.Resolver.ResolveAny(nil)
+			return true
+		}, options: d.BindingOptions{Direct: func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+			defer func() { gone = true }()
+			return router.Handle(ctx, r)
+		}}}
+		if answer := page.call(t, "plugin:window|destroy"); ran || !strings.Contains(answer, "gone") {
+			t.Errorf("own bridge %v: ran = %v: %s", own, ran, answer)
+		}
+	}
+}
+
+// TestTheSecondWayAsksToo: the engine broke off the first request when a navigation began, and the bridge repeats it as a
+// message. The first way ends at the router, so its answer says nothing about a command of the port.
+func TestTheSecondWayAsksToo(t *testing.T) {
+	const cmd = "plugin:window|destroy"
+	for _, hides := range []bool{false, true} {
+		router, ran := ipc.NewRouter(), false
+		page := nativePage{policy: ipc.AllowAll(), own: true, id: "q1", body: "{}", port: func(i port.Invoke) bool {
+			ran = true
+			_ = i.Resolver.ResolveAny(nil)
+			return true
+		}, options: d.BindingOptions{Direct: func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+			if hides {
+				return core.InvokeResponse{ID: r.ID, Error: "ERR_UNKNOWN_COMMAND: hidden"}
+			}
+			return router.Handle(ctx, r)
+		}}, first: func(b *d.Bindings) {
+			b.AnswerFirstWay("main", "q1", cmd, d.TauriOrigin(runtime.GOOS, false), ipc.ResponseEntry{Data: []byte("ERR_UNKNOWN_COMMAND: " + cmd)})
+		}}
+		if answer := page.call(t, cmd); ran == hides {
+			t.Errorf("a function that hides it %v: ran = %v: %s", hides, ran, answer)
+		}
+	}
+}
+
+type user struct{} // a key that a function in front of the router uses
+
 // TestTheCheckerIsAskedOnce, also about a command of which only the router knows that it is there.
 func TestTheCheckerIsAskedOnce(t *testing.T) {
 	for _, cmd := range []string{"plugin:window|destroy", "plugin:window|exists", "plugin:window|nobody", "plugin:mine|do", "greet"} {
@@ -205,7 +264,13 @@ func TestTheCheckerIsAskedOnce(t *testing.T) {
 				return nil
 			})
 			for _, name := range []string{"plugin:window|exists", "plugin:mine|do", "greet"} {
-				router.Bind(name, func(ctx context.Context, _ json.RawMessage) (any, error) { handled++; return "router", ctx.Err() })
+				router.Bind(name, func(ctx context.Context, _ json.RawMessage) (any, error) {
+					handled++
+					if ctx.Value(user{}) != "me" {
+						return nil, errors.New("the value of the function is gone")
+					}
+					return "router", ctx.Err()
+				})
 			}
 			page := nativePage{policy: ipc.AllowAll(), own: own, body: "{}", port: func(i port.Invoke) bool {
 				if i.Message.Command() != "destroy" {
@@ -214,7 +279,7 @@ func TestTheCheckerIsAskedOnce(t *testing.T) {
 				_ = i.Resolver.ResolveAny("port")
 				return true
 			}, options: d.BindingOptions{Direct: func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
-				ctx, cancel := context.WithCancel(ctx)
+				ctx, cancel := context.WithCancel(context.WithValue(ctx, user{}, "me"))
 				defer cancel()
 				return router.Handle(ctx, r)
 			}}}
@@ -289,6 +354,64 @@ func TestDraggingAsksThePolicyOfTheRuntime(t *testing.T) {
 	}
 }
 
+// TestARefusalIsLogged once, whoever refuses a command of the port.
+func TestARefusalIsLogged(t *testing.T) {
+	const cmd = "plugin:window|destroy"
+	var log strings.Builder
+	was := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(was)
+	denies := &ipc.IPCPolicy{DefaultDeny: true, Rules: []ipc.CapabilityRule{{ID: "main", Local: true, Windows: []string{"main"}, AllowedCommands: []string{"*"}, DeniedCommands: []string{cmd}}}}
+	for name, set := range map[string]func(*ipc.Router){
+		"the policy of the router": func(r *ipc.Router) { r.SetPolicy(denies) },
+		"the checker": func(r *ipc.Router) {
+			r.SetCapabilityChecker(func(context.Context, string) error { return errors.New("no") })
+		},
+	} {
+		for _, own := range []bool{false, true} {
+			log.Reset()
+			router := ipc.NewRouter()
+			set(router)
+			callNative(t, ipc.AllowAll(), d.BindingOptions{Direct: router.Handle}, cmd, own)
+			if strings.Count(log.String(), "ipc_permission_denied") != 1 || !strings.Contains(log.String(), "cmd="+cmd) {
+				t.Errorf("%s, own bridge %v: the log has %q", name, own, &log)
+			}
+		}
+	}
+}
+
+// TestNoOtherCommandIsForDragging: the router and its checker decide about those that only sound like it, too.
+func TestNoOtherCommandIsForDragging(t *testing.T) {
+	for _, cmd := range []string{"close", "destroy", "maximize", "unmaximize", "minimize", "start_resize_dragging", "set_position"} {
+		for _, own := range []bool{false, true} {
+			router := ipc.NewRouter()
+			router.SetCapabilityChecker(func(context.Context, string) error { return errors.New("only greet") })
+			if ran, answer := callNative(t, ipc.AllowAll(), d.BindingOptions{Direct: router.Handle}, "plugin:window|"+cmd, own); ran {
+				t.Errorf("%s ran, own bridge %v: %s", cmd, own, answer)
+			}
+		}
+	}
+}
+
+// TestTheCheckerSeesTheScope of the policy for a command of the port.
+func TestTheCheckerSeesTheScope(t *testing.T) {
+	policy := &ipc.IPCPolicy{DefaultDeny: true, ScopedACL: true, Rules: []ipc.CapabilityRule{{ID: "main", Local: true, Windows: []string{"main"}, AllowedCommands: []string{"plugin:window|destroy"},
+		Scopes: []ipc.ScopedCommands{{Commands: []string{"plugin:window|destroy"}, Scope: ipc.CommandScope{Allow: []json.RawMessage{json.RawMessage(`"here"`)}}}}}}}
+	for _, own := range []bool{false, true} {
+		router := ipc.NewRouter()
+		router.SetPolicy(policy)
+		var scope *ipc.CommandScope
+		router.SetCapabilityChecker(func(ctx context.Context, _ string) error {
+			scope, _ = ipc.CommandScopeFromContext(ctx)
+			return nil
+		})
+		ran, answer := callNative(t, ipc.AllowAll(), d.BindingOptions{Direct: router.Handle}, "plugin:window|destroy", own)
+		if !ran || scope == nil || len(scope.Allow) != 1 {
+			t.Errorf("own bridge %v: ran = %v, scope %+v: %s", own, ran, scope, answer)
+		}
+	}
+}
+
 // A checker can look at the headers of a request, over both bridges.
 func TestTheCheckerSeesTheHeaders(t *testing.T) {
 	for _, own := range []bool{false, true} {
@@ -322,6 +445,10 @@ type nativePage struct {
 	options d.BindingOptions
 	own     bool // over window.__GOURI__
 	body    string
+	raw     bool   // the body is bytes
+	gone    *bool  // the page has gone
+	id      string // of a request of the bridge that came the first way as well
+	first   func(*d.Bindings)
 	port    func(port.Invoke) bool
 }
 
@@ -342,8 +469,17 @@ func (p nativePage) call(t *testing.T, cmd string) string {
 	check(err)
 	b, err = d.ConnectIPC(d.IPCOptions{Policy: p.policy, Direct: p.options.Direct, Router: p.options.Router})(b, c, app)
 	check(err)
-	b, err = d.NewBindings(p.options).Connect(b, c, app)
+	headers := http.NewHeaderMap()
+	if p.options.Async == nil {
+		p.options.Async = func(string) bool { return true } // as an application without WithMainThreadCommands
+	}
+	bindings := d.NewBindings(p.options)
+	b, err = bindings.Connect(b, c, app)
 	check(err)
+	if p.first != nil {
+		p.first(bindings)
+		headers.Insert(http.MustParseHeaderName("X-Gouri-Req-Id"), http.MustHeaderValue(p.id))
+	}
 	a, err := b.Build(c)
 	check(err)
 	defer a.Close()
@@ -359,7 +495,6 @@ func (p nativePage) call(t *testing.T, cmd string) string {
 	check(err)
 	page, err := url.Parse(origin + "/page")
 	check(err)
-	headers := http.NewHeaderMap()
 	headers.Insert(http.MustParseHeaderName("X-Token"), http.MustHeaderValue("1"))
 	headers.Insert(http.MustParseHeaderName("Tauri-Channel-Id"), http.MustHeaderValue("7"))
 	if p.own {
@@ -367,15 +502,23 @@ func (p nativePage) call(t *testing.T, cmd string) string {
 	}
 	key := tauri.AdapterManagerForTest(a).InvokeKey()
 	checked, denial := (port.Protocol{Authority: c.Authority, InvokeKey: key, Policy: c.DocumentPolicy}).Authorize(w, port.InvokeRequest{
-		Command: cmd, Callback: 1, Error: 2, URL: page, Headers: headers, Body: port.ProtocolBody{Data: []byte(p.body)}, InvokeKey: key, Context: context.Background(),
-		Sender: rt.CommittedSender{Label: "view", URL: page.String(), MainFrame: true, IsCurrent: func() bool { return true }},
+		Command: cmd, Callback: 1, Error: 2, URL: page, Headers: headers, Body: port.ProtocolBody{Data: []byte(p.body), Raw: p.raw}, InvokeKey: key, Context: context.Background(),
+		Sender: rt.CommittedSender{Label: "view", URL: page.String(), MainFrame: true, IsCurrent: func() bool { return p.gone == nil || !*p.gone }},
 	})
 	if denial != "" {
 		return denial
 	}
 	got := make(chan port.ProtocolReply, 1)
 	w.Dispatch(checked, func(r port.ProtocolReply) { got <- r })
-	r := <-got
-	data, _ := json.Marshal(string(r.Body.Data))
-	return string(data)
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		select {
+		case r := <-got:
+			data, _ := json.Marshal(string(r.Body.Data))
+			return string(data)
+		default:
+			a.RunIteration(nil) // tasks that other goroutines have for this thread
+		}
+	}
+	t.Error("no answer in 10 s")
+	return ""
 }

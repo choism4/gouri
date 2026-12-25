@@ -114,11 +114,20 @@ app, err := gourirt.NewApp(gourirt.WithIPCPolicy(policy) /* ... */)
   only those written in both remain. `$HOME/**` in one and `$HOME/a` in the
   other allow nothing, not `$HOME/a`; write the same entry in both. An application that dispatches calls with its own function
   instead of an `ipc.Router` has to use `WithIPCPolicy`.
+- **A function in front of the router.** The handler of `WithRouter`,
+  `WithDirectIPCHandler` or `WithRawIPCHandler` gets every command of a page
+  first, also those that the runtime carries out itself, such as
+  `plugin:window|close`. If it refuses one, or answers without the router, that
+  is the answer. If it passes the command to the router, the policy and the
+  `CapabilityChecker` decide, and the runtime then carries it out with the
+  arguments that the router got. The function sees no result of such a command.
+  It does not see the commands for dragging the window.
 - **Dragging the window.** `plugin:window|start_dragging`,
   `plugin:window|toggle_maximize` and `plugin:window|internal_toggle_maximize`
   belong to the title bar that a page draws itself. The policy of
   `WithIPCPolicy` alone decides about them if there is one: deny them there,
-  not on the router.
+  not on the router. Without it the policy of the router decides. No
+  `CapabilityChecker` is asked about them, as in v0.5.0.
 - Enforcement happens both where the bridge is injected into the WebView and
   where commands are dispatched in Go, so removing or tampering with the
   injected bridge does not grant access.
