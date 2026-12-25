@@ -134,8 +134,7 @@ them:
 | `oracle/` | Trace format, comparison and report. No OS dependency, unit tested everywhere. |
 | `allowed.json` | Every allowed difference, with its reason. |
 | `recorded.json` | Tauri runs of earlier jobs, for events that a run may leave out. |
-| `known_differences.json` | Real differences already found on the legacy backend. |
-| `known_differences_port.json` | Real differences found on the `-tags gouri_port` backend (separate from legacy; starts empty). |
+| `known_differences.json` | Real differences already found, each with its cause. Empty now. |
 | `required.json` | What a recording of Tauri always contains, and of which type, per system. |
 | `essential.json` | The steps of every scenario and what each does to Tauri, written by hand beside `runner/scenarios.go`. |
 
