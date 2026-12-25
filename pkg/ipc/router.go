@@ -168,15 +168,22 @@ func (r *Router) HandleWithOrigin(ctx context.Context, windowLabel, origin strin
 }
 
 // Handle dispatches a parsed InvokeRequest to its registered handler with panic recovery.
-func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.InvokeResponse) {
+func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) core.InvokeResponse {
+	resp, unhandled := r.handle(ctx, req)
+	portcommand.Answered(ctx, req.Cmd, req.Args, resp.Error, unhandled)
+	return resp
+}
+
+// handle says as well whether the command may run and there is no handler for it.
+func (r *Router) handle(ctx context.Context, req core.InvokeRequest) (resp core.InvokeResponse, unhandled bool) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if r == nil {
-		return codedErrorResponse(req.ID, ErrCodeInternal, "router is nil")
+		return codedErrorResponse(req.ID, ErrCodeInternal, "router is nil"), false
 	}
 	if req.Cmd == "" {
-		return codedErrorResponse(req.ID, ErrCodeUnknownCommand, "command name must not be empty")
+		return codedErrorResponse(req.ID, ErrCodeUnknownCommand, "command name must not be empty"), false
 	}
 
 	r.mu.RLock()
@@ -192,7 +199,7 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 		// The runtime asks for the decision about a command; nothing runs.
 		_, _, err := authorizeAll(ctx, c, policy, call.probe.cmd)
 		call.probe.reached, call.probe.err = true, err
-		return core.NewInvokeResponse(req.ID, nil)
+		return core.NewInvokeResponse(req.ID, nil), false
 	}
 	// Remote content never reaches a handler unless a capability lists its
 	// origin explicitly; this applies with or without a policy.
@@ -201,7 +208,7 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 		if len(policies) == 0 {
 			slog.Default().Warn("ipc_permission_denied", "window", c.window, "cmd", req.Cmd, "error", err.Error())
 		}
-		return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
+		return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error()), false
 	}
 	if scope != nil {
 		ctx = WithCommandScope(ctx, scope)
@@ -211,15 +218,13 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 	}
 	if capChecker != nil {
 		if err := capChecker(ctx, req.Cmd); err != nil {
-			return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error())
+			return codedErrorResponse(req.ID, ErrCodePermissionDenied, err.Error()), false
 		}
 	}
 
 	if !ok || handler == nil {
 		if fallback == nil {
-			resp := codedErrorResponse(req.ID, ErrCodeUnknownCommand, fmt.Sprintf("unknown command %q", req.Cmd))
-			portcommand.Unknown(ctx, req.Cmd, resp.Error, req.Args)
-			return resp
+			return codedErrorResponse(req.ID, ErrCodeUnknownCommand, fmt.Sprintf("unknown command %q", req.Cmd)), true
 		}
 		handler = func(c context.Context, args json.RawMessage) (any, error) {
 			return fallback(c, req.Cmd, args)
@@ -234,9 +239,9 @@ func (r *Router) Handle(ctx context.Context, req core.InvokeRequest) (resp core.
 
 	data, err := handler(ctx, req.Args)
 	if err != nil {
-		return core.NewInvokeErrorResponse(req.ID, err)
+		return core.NewInvokeErrorResponse(req.ID, err), false
 	}
-	return core.NewInvokeResponse(req.ID, NormalizeNilSlices(data))
+	return core.NewInvokeResponse(req.ID, NormalizeNilSlices(data)), false
 }
 
 // HandleRaw parses a raw JSON InvokeRequest payload and dispatches it through Handle.

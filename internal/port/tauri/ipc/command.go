@@ -144,15 +144,15 @@ func lookupJSONObjectKey(raw json.RawMessage, key string) (json.RawMessage, bool
 		return nil, false, err
 	}
 	obj, _ := serdejson.Generic(tree).(map[string]any)
+	// Upstream ignores a name in another case. In desktop adoption a handler of the application may have judged the
+	// request before, and encoding/json reads such a name as this one.
+	for other := range obj {
+		if other != key && strings.EqualFold(other, key) {
+			return nil, false, fmt.Errorf("the name is written `%s`", other)
+		}
+	}
 	v, found := obj[key]
 	if !found {
-		// Upstream takes the argument for missing. In desktop adoption a handler of the application may have judged the
-		// request before, and encoding/json reads such a name as this one.
-		for other := range obj {
-			if strings.EqualFold(other, key) {
-				return nil, false, fmt.Errorf("the name is written `%s`", other)
-			}
-		}
 		return nil, false, nil
 	}
 	text, err := serdejson.Marshal(v)

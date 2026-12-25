@@ -472,6 +472,24 @@ type InvokeResolver struct {
 	cmd       string
 	Callback  CallbackFn
 	Error     CallbackFn
+
+	atOnce bool
+}
+
+// AtOnce returns a resolver whose RespondAsync runs the task before it returns. It is for a caller on the main thread,
+// from desktop adoption, who needs the answer there: the task may want that thread.
+func (r InvokeResolver) AtOnce() InvokeResolver {
+	r.atOnce = true
+	return r
+}
+
+// async starts a task.
+func (r InvokeResolver) async(task func() error) {
+	if r.atOnce {
+		runAsync(task)
+	} else {
+		go runAsync(task)
+	}
 }
 
 // NewInvokeResolver mirrors InvokeResolver::new.
@@ -500,6 +518,7 @@ func (r InvokeResolver) Clone() InvokeResolver {
 		cmd:       r.cmd,
 		Callback:  r.Callback,
 		Error:     r.Error,
+		atOnce:    r.atOnce,
 	}
 }
 
@@ -517,12 +536,12 @@ func runAsync(task func() error) {
 
 // RespondAsync mirrors InvokeResolver::respond_async.
 func (r InvokeResolver) RespondAsync(task func() (IpcResponse, *InvokeError)) {
-	go runAsync(func() error { return ReturnTask(r.webview, r.responder, task, r.cmd, r.Callback, r.Error) })
+	r.async(func() error { return ReturnTask(r.webview, r.responder, task, r.cmd, r.Callback, r.Error) })
 }
 
 // RespondAsyncSerialized mirrors InvokeResolver::respond_async_serialized.
 func (r InvokeResolver) RespondAsyncSerialized(task func() (InvokeResponseBody, *InvokeError)) {
-	go runAsync(func() error {
+	r.async(func() error {
 		body, err := task()
 		return ReturnResult(r.webview, r.responder, InvokeResponseFromResult(body, err), r.cmd, r.Callback, r.Error)
 	})

@@ -91,7 +91,18 @@ func TestEveryRouterHasItsSay(t *testing.T) {
 			return resp
 		}
 	}
-	for how, routers := range map[string]func(func(*ipc.Router)) ipc.DirectIPCHandler{"in the other": nested, "after the other": chain,
+	// Asks the next router whatever the first one says, also after a refusal.
+	careless := func(change func(*ipc.Router)) ipc.DirectIPCHandler {
+		first, second := router(change), router(nil)
+		return func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+			resp := first.Handle(ctx, r)
+			if !resp.OK {
+				resp = second.Handle(ctx, r)
+			}
+			return resp
+		}
+	}
+	for how, routers := range map[string]func(func(*ipc.Router)) ipc.DirectIPCHandler{"in the other": nested, "after the other": chain, "before a careless one": careless,
 		"alone": func(change func(*ipc.Router)) ipc.DirectIPCHandler { return router(change).Handle }} {
 		for name, c := range map[string]struct {
 			change func(*ipc.Router)
@@ -113,7 +124,11 @@ func TestEveryRouterHasItsSay(t *testing.T) {
 			}, destroy, false, "the rest is forbidden"},
 		} {
 			both(t, "a router "+how+" with "+name, c.cmd, "{}", routers(c.change), func(_ bool, ran []string, answer string) bool {
-				return (len(ran) > 0) == c.runs && strings.Contains(answer, c.answer)
+				want := c.answer
+				if how == "before a careless one" && !c.runs && c.cmd == destroy {
+					want = ipc.ErrCodeUnknownCommand // the last word, as in v0.5.0, but nothing runs
+				}
+				return (len(ran) > 0) == c.runs && strings.Contains(answer, want)
 			})
 		}
 	}
@@ -181,6 +196,28 @@ func TestThePortHasTheArgumentsOfTheRouter(t *testing.T) {
 	}, func(own bool, ran []string, _ string) bool {
 		return own || slices.Equal(ran, []string{`{"label":"a"}`, `{"label":"b"}`})
 	})
+	both(t, "one after the other with different ones", destroy, victim, func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+		first := ipc.NewRouter().Handle(ctx, core.InvokeRequest{ID: "1", Cmd: r.Cmd, Args: json.RawMessage(`{"label":"a"}`)})
+		_ = ipc.NewRouter().Handle(ctx, core.InvokeRequest{ID: "2", Cmd: r.Cmd, Args: json.RawMessage(`{"label":"b"}`)})
+		return first
+	}, func(_ bool, ran []string, answer string) bool {
+		return len(ran) == 0 && strings.Contains(answer, ipc.ErrCodeUnknownCommand)
+	})
+	for name, change := range map[string]func(*core.InvokeRequest){
+		"append": func(r *core.InvokeRequest) { r.Args = append(r.Args[:0], `{"label":"nobody"}`...) },
+		"copy":   func(r *core.InvokeRequest) { copy(r.Args, `{"label":"nobody"}`) },
+		"decode": func(r *core.InvokeRequest) { _ = json.Unmarshal([]byte(`{"label":"nobody"}`), &r.Args) },
+	} {
+		both(t, "written over, "+name, destroy, victim, func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+			change(&r)
+			return ipc.NewRouter().Handle(ctx, r)
+		}, func(_ bool, ran []string, _ string) bool { return slices.Equal(ran, []string{`{"label":"nobody"}`}) })
+	}
+	both(t, "written over after the router", destroy, victim, func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+		resp := ipc.NewRouter().Handle(ctx, r)
+		copy(r.Args, `{"label":"nobody"}`)
+		return resp
+	}, func(_ bool, ran []string, _ string) bool { return slices.Equal(ran, []string{victim}) })
 	late, before := make(chan core.InvokeResponse, 1), make(chan bool)
 	both(t, "too late", destroy, victim, func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
 		go func() {
@@ -243,6 +280,14 @@ func TestThePageListensWithoutTheHandler(t *testing.T) {
 	}
 }
 
+// inTask answers as an async command of Tauri does.
+func inTask(i port.Invoke) bool {
+	i.Resolver.RespondAsync(func() (port.IpcResponse, *port.InvokeError) {
+		return port.NewInvokeResponseBodyJSON(`"from a task"`), nil
+	})
+	return true
+}
+
 // TestThePortAnswersInEveryCase: with bytes, with an error, not at all because it panics, and too late for a caller on
 // the main thread. The handler of the application sees the same as the page.
 func TestThePortAnswersInEveryCase(t *testing.T) {
@@ -255,11 +300,13 @@ func TestThePortAnswersInEveryCase(t *testing.T) {
 			_ = i.Resolver.Resolve(port.NewInvokeResponseBodyRaw([]byte("\x01raw")))
 			return true
 		}, false, true, `"\u0001raw"`},
-		"number": {func(i port.Invoke) bool { _ = i.Resolver.ResolveAny(1.5); return true }, false, true, `"1.5"`},
-		"error":  {func(i port.Invoke) bool { _ = i.Resolver.Reject("no such window"); return true }, false, false, "no such window"},
-		"panic":  {func(port.Invoke) bool { panic("x") }, false, false, "Command handler panicked"},
-		"later":  {func(i port.Invoke) bool { go func() { _ = i.Resolver.ResolveAny("late") }(); return true }, false, true, "late"},
-		"never":  {func(port.Invoke) bool { return true }, true, false, "cannot be waited for on the main thread"},
+		"number":                  {func(i port.Invoke) bool { _ = i.Resolver.ResolveAny(1.5); return true }, false, true, `"1.5"`},
+		"error":                   {func(i port.Invoke) bool { _ = i.Resolver.Reject("no such window"); return true }, false, false, "no such window"},
+		"panic":                   {func(port.Invoke) bool { panic("x") }, false, false, "Command handler panicked"},
+		"later":                   {func(i port.Invoke) bool { go func() { _ = i.Resolver.ResolveAny("late") }(); return true }, false, true, "late"},
+		"never":                   {func(port.Invoke) bool { return true }, true, false, "cannot be waited for on the main thread"},
+		"task":                    {inTask, false, true, "from a task"},
+		"task of the main thread": {inTask, true, true, "from a task"},
 	} {
 		router, saw := ipc.NewRouter(), false
 		portcommand.Plugin{To: router}.Bind(destroy, says("from the plugin"))
@@ -268,7 +315,7 @@ func TestThePortAnswersInEveryCase(t *testing.T) {
 			saw = resp.OK
 			return resp
 		}
-		page := nativePage{policy: ipc.AllowAll(), body: "{}", port: c.port, options: d.BindingOptions{Direct: direct, OnMainThread: func() bool { return c.main }}}
+		page := nativePage{policy: ipc.AllowAll(), body: "{}", port: c.port, options: d.BindingOptions{Direct: direct, Async: func(string) bool { return !c.main }, OnMainThread: func() bool { return c.main }}}
 		if answer := page.call(t, destroy); !strings.Contains(answer, c.answer) || saw != c.ok {
 			t.Errorf("%s: ok = %v: %s", name, saw, answer)
 		}
@@ -292,7 +339,7 @@ func TestNoHandlerWaitsForAPageThatHasGone(t *testing.T) {
 		router, came, back := ipc.NewRouter(), make(chan bool, 1), make(chan string, 1)
 		portcommand.Plugin{To: router}.Bind(destroy, says("from the plugin"))
 		page := nativePage{policy: ipc.AllowAll(), body: "{}", port: func(port.Invoke) bool { came <- true; return true }, options: d.BindingOptions{Direct: func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
-			resp := router.Handle(ctx, r)
+			resp := router.Handle(context.WithoutCancel(ctx), r)
 			back <- resp.Error
 			return resp
 		}}}
@@ -315,6 +362,96 @@ func TestNoHandlerWaitsForAPageThatHasGone(t *testing.T) {
 			}
 		}
 		page.call(t, destroy)
+	}
+}
+
+// TestNobodyHasTheCommand: the page of @tauri-apps/api hears it in the words of Tauri.
+func TestNobodyHasTheCommand(t *testing.T) {
+	both(t, "nobody", list, "{}", ipc.NewRouter().Handle, func(own bool, _ []string, answer string) bool {
+		return own && strings.Contains(answer, ipc.ErrCodeUnknownCommand) || !own && answer == `"\"Command list not found\""`
+	})
+}
+
+// TestAHandlerNeedNotWait longer than it wants for a command that does not answer.
+func TestAHandlerNeedNotWait(t *testing.T) {
+	router := ipc.NewRouter()
+	portcommand.Plugin{To: router}.Bind(destroy, says("from the plugin"))
+	answer := nativePage{policy: ipc.AllowAll(), body: "{}", port: func(port.Invoke) bool { return true }, options: d.BindingOptions{Direct: func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+		ctx, end := context.WithTimeout(ctx, 20*time.Millisecond)
+		defer end()
+		return router.Handle(ctx, r)
+	}}}.call(t, destroy)
+	if !strings.Contains(answer, context.DeadlineExceeded.Error()) {
+		t.Error(answer)
+	}
+	back := make(chan string, 1)
+	nativePage{policy: ipc.AllowAll(), body: "{}", port: func(port.Invoke) bool { t.Error("nobody waits for it, and it runs"); return true }, options: d.BindingOptions{Direct: func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+		ctx, end := context.WithCancel(ctx)
+		end()
+		resp := router.Handle(ctx, r)
+		back <- resp.Error
+		return resp
+	}}, meanwhile: func(a *tauri.App, _ func()) {
+		if got := <-back; !strings.Contains(got, context.Canceled.Error()) {
+			t.Error(got)
+		}
+		for range 20 { // the main thread gets to it now
+			a.RunIteration(nil)
+		}
+	}}.call(t, destroy)
+}
+
+// TestTheDataOfAnEventIsFree: it can have any names, and the port does not read them.
+func TestTheDataOfAnEventIsFree(t *testing.T) {
+	for args, passes := range map[string]bool{
+		`{"event":"count","payload":{"a":3,"A":1}}`:          true,
+		`{"event":"count","payload":[{"a":3,"A":1}]}`:        true,
+		`{"event":"count","Event":"other","payload":1}`:      false,
+		`{"event":"count","payload":1,"Payload":2}`:          false,
+		`{"event":"count","target":{"kind":"a","Kind":"b"}}`: false,
+	} {
+		for _, cmd := range []string{"plugin:event|emit", "plugin:event|emit_to"} {
+			for _, own := range []bool{false, true} {
+				ran := false
+				answer := nativePage{policy: ipc.AllowAll(), own: own, body: args, name: "event", options: d.BindingOptions{Direct: ipc.NewRouter().Handle}, port: func(i port.Invoke) bool {
+					ran = string(i.Message.Payload().JSON) == args
+					_ = i.Resolver.ResolveAny(nil)
+					return true
+				}}.call(t, cmd)
+				if ran != passes {
+					t.Errorf("%s %s, own bridge %v: ran = %v: %s", cmd, args, own, ran, answer)
+				}
+			}
+		}
+	}
+	// Other commands have no such data.
+	if answer := (nativePage{policy: ipc.AllowAll(), body: `{"payload":{"a":3,"A":1}}`, options: d.BindingOptions{Direct: ipc.NewRouter().Handle}, port: inTask}).call(t, destroy); !strings.Contains(answer, ipc.ErrCodeInvalidArgs) {
+		t.Error(answer)
+	}
+}
+
+// TestNamesAreComparedAfterTheHandler too: text that the port could not read hides them, until the handler writes it anew.
+func TestNamesAreComparedAfterTheHandler(t *testing.T) {
+	router := ipc.NewRouter()
+	for _, body := range []string{`{"json":"{\"label\":\"victim\",\"Label\":\"main\",\"x\":\"\\ud800\"}"}`, `{"label":"victim"}`} {
+		ran := ""
+		answer := nativePage{policy: ipc.AllowAll(), wrapped: true, body: body, options: d.BindingOptions{Direct: func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+			if len(r.Args) > 0 {
+				var all map[string]any
+				if err := json.Unmarshal(r.Args, &all); err != nil {
+					return core.NewInvokeErrorResponse(r.ID, err)
+				}
+				r.Args, _ = json.Marshal(all)
+			}
+			return router.Handle(ctx, r)
+		}}, port: func(i port.Invoke) bool {
+			ran = string(i.Message.Payload().JSON)
+			_ = i.Resolver.ResolveAny(nil)
+			return true
+		}}.call(t, destroy)
+		if strings.Contains(ran, "victim") {
+			t.Errorf("%s: the port ran %s: %s", body, ran, answer)
+		}
 	}
 }
 
