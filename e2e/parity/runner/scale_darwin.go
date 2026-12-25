@@ -179,6 +179,9 @@ func (d *displays) add(b cgRect) (uint32, objc.ID, error) {
 		return 0, 0, errors.New("the virtual display refused its settings")
 	}
 	id := objc.Send[uint32](display, sel("displayID"))
+	// CoreGraphics keeps the first list of modes that a process asks for. One that comes too early lacks those with a
+	// scale of 2 for good.
+	time.Sleep(2 * time.Second)
 	var err error
 	for range 50 {
 		if _, err = d.double(id, b); err == nil {
@@ -187,7 +190,7 @@ func (d *displays) add(b cgRect) (uint32, objc.ID, error) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	display.Send(sel("release"))
-	return 0, 0, fmt.Errorf("the virtual display did not come up within 5 s: %w", err)
+	return 0, 0, fmt.Errorf("the virtual display did not come up within 7 s: %w", err)
 }
 
 // double finds the mode of the display with the size of the real one, b, and a scale of 2. The display itself begins
