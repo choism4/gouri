@@ -3,9 +3,9 @@ package org.example.probe
 
 import android.os.Bundle
 import android.util.Log
-import org.example.probe.a3.WryActivity
+import org.example.probe.a3.TauriActivity
 
-class MainActivity : WryActivity() {
+class MainActivity : TauriActivity() {
     private external fun probe(input: String): String
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 
 	cm "github.com/choism4/gouri/internal/port/cargomobile2"
 	cmapple "github.com/choism4/gouri/internal/port/cargomobile2/apple"
@@ -99,7 +100,7 @@ func runIOS(ctx context.Context, subcmd string, args []string, root string, nois
 	if hasHelpFlag(args) {
 		return printSubcommandHelp("ios", subcmd, out)
 	}
-	if hooks.goos != "darwin" {
+	if hooks.goos != "darwin" && slices.Contains([]string{"init", "build", "dev", "run", "xcode-script", "open"}, subcmd) {
 		if subcmd == "init" {
 			return errors.New("iOS project generation requires macOS and Xcode")
 		}
