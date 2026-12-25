@@ -8,6 +8,7 @@
 package wkwebview
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -39,6 +40,7 @@ type schemeTask struct {
 	url       ID // retained; 0 while the request is read
 	webview   ID // only to compare
 	webviewID string
+	cancel    context.CancelFunc
 }
 
 // schemeTasks are the running tasks: custom_protocol_task_ids of all web views. Main thread
@@ -82,6 +84,9 @@ func (t *schemeTask) forget() {
 		return
 	}
 	delete(schemeTasks, t.task)
+	if t.cancel != nil {
+		t.cancel()
+	}
 	sys.Release(take(&t.url))
 	sys.Release(t.task)
 }
@@ -151,6 +156,15 @@ func startTask(self, webview, task ID) {
 			t.respondWith404()
 			return
 		}
+		// The desktop handler may still be waiting for the application when WebKit stops the task.
+		ctx, cancel := context.WithCancel(context.Background())
+		t.cancel = cancel
+		if !t.running() {
+			cancel() // stopped while reading the request
+		}
+		httpRequest.Extensions.Insert(func(stop context.CancelFunc) func() bool {
+			return context.AfterFunc(ctx, stop)
+		})
 		function(h.webviewID, httpRequest, wry.NewRequestAsyncResponder(t.respond))
 	})
 }

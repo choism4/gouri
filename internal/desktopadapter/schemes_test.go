@@ -202,3 +202,31 @@ func TestSchemeDrops(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeSchemeStop(t *testing.T) {
+	window, closeWindow := context.WithCancel(context.Background())
+	defer closeWindow()
+	var stop context.CancelFunc
+	r := http.NewRequest([]byte(nil))
+	r.Extensions.Insert(func(cancel context.CancelFunc) func() bool {
+		stop = cancel
+		return func() bool { stop = nil; return true }
+	})
+	var task context.Context
+	var answer func(int, map[string]string, []byte)
+	h := adaptSchemeWithRequest(func(ctx context.Context, _, _ string, _ map[string]string, _ []byte, respond func(int, map[string]string, []byte)) {
+		task, answer = ctx, respond
+	}, func(string) (context.Context, error) { return window, nil }, nil, func(run func()) error { run(); return nil })
+	h("main", r, func(http.Response[[]byte]) {})
+	if stop != nil {
+		stop()
+	}
+	if task.Err() == nil || window.Err() != nil {
+		t.Fatal("native stop must cancel just the request")
+	}
+	h("main", r, func(http.Response[[]byte]) {})
+	answer(200, nil, nil)
+	if stop != nil || task.Err() == nil || window.Err() != nil {
+		t.Fatal("completed request still registered or window cancelled")
+	}
+}

@@ -5,6 +5,7 @@ package darwin_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,7 +18,9 @@ import (
 	"github.com/choism4/gouri/pkg/runtime/darwin"
 )
 
-func TestMain(m *testing.M) { scenes.Main(m, map[string]func() error{"Terminate": terminate}) }
+func TestMain(m *testing.M) {
+	scenes.Main(m, map[string]func() error{"Terminate": terminate, "ReservedScheme": reservedScheme})
+}
 
 // The workflows look for the next two by name.
 
@@ -81,4 +84,33 @@ func terminate() error {
 	default:
 		return errors.Join(errors.New("Run has returned"), err)
 	}
+}
+
+func TestCancelLoad(t *testing.T) { scenes.Run(t, "CancelLoad") }
+
+func TestReservedScheme(t *testing.T) { scenes.Run(t, "ReservedScheme") }
+
+func reservedScheme() error {
+	if err := objc.LoadFrameworks(); err != nil {
+		return err
+	}
+	noop := func(pureobjc.ID, pureobjc.SEL, pureobjc.ID, pureobjc.ID) {}
+	cls, err := pureobjc.RegisterClass("GouriReservedTest", objc.Class("NSObject"), []*pureobjc.Protocol{pureobjc.GetProtocol("WKURLSchemeHandler")}, nil, []pureobjc.MethodDef{
+		{Cmd: objc.Sel("webView:startURLSchemeTask:"), Fn: noop},
+		{Cmd: objc.Sel("webView:stopURLSchemeTask:"), Fn: noop},
+	})
+	if err != nil {
+		return err
+	}
+	h := pureobjc.ID(cls).Send(objc.Sel("new"))
+	defer objc.Release(h)
+	a, err := darwin.NewApp(darwin.WithObjCSchemeHandler("https", h))
+	if err != nil {
+		return err
+	}
+	_, err = a.CreateWindow(core.WindowOptions{Label: "bad", URL: "about:blank", Width: 300, Height: 200})
+	if err == nil || !strings.Contains(err.Error(), "https") {
+		return fmt.Errorf("expected an error naming https, got %v", err)
+	}
+	return nil
 }

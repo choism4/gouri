@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -318,6 +319,13 @@ func readLocalFileRangeBuffered(f *os.File, start, length int64, bufSize int) ([
 // support, bounded chunk allocation, and automatic 206 partial-content
 // fallback when a non-ranged GET exceeds cfg.MaxFullBodyBytes.
 func ServeLocalFileRange(filePath string, totalSize int64, method string, reqHeaders map[string]string, cfg RangeConfig) *SchemeResponse {
+	if filePath != "" && !filepath.IsAbs(filePath) {
+		absolute, err := filepath.Abs(filePath)
+		if err != nil {
+			return errorResponse(err)
+		}
+		filePath = absolute
+	}
 	f, err := scopedfile.Open(filePath, os.O_RDONLY, 0)
 	if err != nil {
 		return errorResponse(err)

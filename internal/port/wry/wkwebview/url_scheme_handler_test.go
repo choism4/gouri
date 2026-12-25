@@ -1,12 +1,14 @@
 package wkwebview
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/wry"
@@ -528,4 +530,33 @@ func TestNoURL(t *testing.T) {
 		t.Error("a request without a URL is passed on")
 	}
 	f.drop(task)
+}
+
+func TestStopCancelsOnlyItsRequest(t *testing.T) {
+	f := newFake(t)
+	var got []request
+	v, _ := f.webview(asynchronous(&got))
+	var contexts []context.Context
+	var tasks []ID
+	for i := 0; i < 2; i++ {
+		task := f.start(v.webview, "tauri://localhost/")
+		defer f.drop(task)
+		tasks = append(tasks, task)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		contexts = append(contexts, ctx)
+		if onStop, ok := http.GetExtension[func(context.CancelFunc) func() bool](got[i].Extensions); ok {
+			onStop(cancel)
+		}
+	}
+	f.stop(tasks[0])
+	select {
+	case <-contexts[0].Done():
+	case <-time.After(time.Second):
+		t.Error("stopped request still active")
+	}
+	if contexts[1].Err() != nil {
+		t.Error("other request stopped")
+	}
+	got[1].r.Respond(response(t, 200, "ok"))
 }

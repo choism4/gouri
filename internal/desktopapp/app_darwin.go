@@ -3,6 +3,8 @@
 package desktopapp
 
 import (
+	"fmt"
+
 	pureobjc "github.com/ebitengine/purego/objc"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
@@ -126,11 +128,19 @@ func (a *App) addObjCSchemes(app *tauri.AppHandle, b *tauri.WebviewWindowBuilder
 		return b, nil
 	}
 	config := pureobjc.ID(objc.Class("WKWebViewConfiguration")).Send(objc.Sel("new"))
+	var err error
 	objc.AutoreleasePool(func() {
 		for name, handler := range native {
-			config.Send(objc.Sel("setURLSchemeHandler:forURLScheme:"), pureobjc.ID(handler), objc.NSString(name))
+			if e := objc.Try(config, "setURLSchemeHandler:forURLScheme:", pureobjc.ID(handler), objc.NSString(name)); e != nil {
+				err = fmt.Errorf("cannot register URL scheme %q: %w", name, e)
+				return
+			}
 		}
 	})
+	if err != nil {
+		objc.Release(config)
+		return nil, err
+	}
 	owned := wkwebview.NewOwned(wkwebview.ID(config))
 	return b.WithWebviewConfiguration(tauriruntime.NewNativeRef(owned, app.RuntimeHandle().ReleaseOnMainThread, owned.Release)), nil
 }

@@ -55,7 +55,7 @@ func TestUseTauriOriginAssetProtocolMatchesUpstreamAndKeepsScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantOrigin := portproto.Origin("tauri", false, runtime.GOOS == "windows")
-	handler := adaptPortAsset(*ctx.AssetProtocol, app, nil, nil)
+	handler := adaptPortAsset(*ctx.AssetProtocol, app, false, nil, nil)
 
 	doReq := func(targetPath, rng string) http.Response[[]byte] {
 		u := "asset://localhost/" + url.PathEscape(targetPath)

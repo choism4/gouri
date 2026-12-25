@@ -14,14 +14,24 @@ type extensionHooks struct {
 	closing func(*Window) CloseDecision
 }
 
-// PrepareWebviews sets f to change every webview before it is made, also one that a page makes through a
+// PrepareWebviews adds f to change every webview before it is made, also one that a page makes through a
 // command. It runs on the goroutine that makes the webview. In Tauri the handlers for downloads and
 // new windows belong to the builder of a single webview.
 //
 // view is nil until the webview is attached, and again once it is closed. It never is a later webview
 // with the same label.
 func (b *Builder) PrepareWebviews(f func(p *rt.PendingWebview, view func() *Webview)) (*Builder, error) {
-	return b.with(func(o *applicationOptions) { o.hooks.prepare = f })
+	return b.with(func(o *applicationOptions) {
+		previous := o.hooks.prepare
+		if previous == nil || f == nil {
+			o.hooks.prepare = f
+			return
+		}
+		o.hooks.prepare = func(p *rt.PendingWebview, view func() *Webview) {
+			previous(p, view)
+			f(p, view)
+		}
+	})
 }
 
 // CloseDecision is what happens with a window that is asked to close.
