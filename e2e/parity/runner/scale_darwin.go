@@ -17,8 +17,8 @@ import (
 
 // Hosted macOS runners have one display at 1x. CGVirtualDisplay, a private class of CoreGraphics that apps for
 // virtual displays use, adds one with a scale of 2 and the same size in points. It becomes the main display and the
-// real one stands beside it. Mirroring would leave the windows where they are, but macOS then takes a mode that suits
-// both displays, which has a scale of 1. So the app is asked to move its window there, see toMainDisplay.
+// real one stands beside it. Mirroring would do without a second place, but macOS then takes a mode that suits both
+// displays, which has a scale of 1.
 //
 // The display lives no longer than this process, whatever happens to it.
 
@@ -35,6 +35,7 @@ type displays struct {
 	releaseMode      func(mode uintptr)
 	begin            func(config *uintptr) int32
 	complete         func(config uintptr, option uint32) int32
+	cancel           func(config uintptr) int32
 	origin           func(config uintptr, id uint32, x, y int32) int32
 	setMode          func(config uintptr, id uint32, mode, options uintptr) int32
 	count            func(array uintptr) int
@@ -51,6 +52,7 @@ func loadDisplays() (*displays, error) {
 			"CGMainDisplayID": &d.main, "CGDisplayBounds": &d.bounds, "CGDisplayCopyDisplayMode": &d.mode, "CGDisplayCopyAllDisplayModes": &d.modes,
 			"CGDisplayModeGetWidth": &d.width, "CGDisplayModeGetHeight": &d.height, "CGDisplayModeGetPixelWidth": &d.pixels,
 			"CGDisplayModeRelease": &d.releaseMode, "CGBeginDisplayConfiguration": &d.begin, "CGCompleteDisplayConfiguration": &d.complete,
+			"CGCancelDisplayConfiguration": &d.cancel,
 			"CGConfigureDisplayOrigin": &d.origin, "CGConfigureDisplayWithDisplayMode": &d.setMode},
 		"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation": {
 			"CFArrayGetCount": &d.count, "CFArrayGetValueAtIndex": &d.item, "CFDictionaryCreate": &d.dictionary},
@@ -81,6 +83,7 @@ func (d *displays) configure(what string, change func(config uintptr) int32) err
 		return fmt.Errorf("%s: CGBeginDisplayConfiguration returned %d", what, rc)
 	}
 	if rc := change(c); rc != 0 {
+		d.cancel(c)
 		return fmt.Errorf("%s: error %d", what, rc)
 	}
 	if rc := d.complete(c, onlyThisProcess); rc != 0 {
@@ -132,9 +135,12 @@ func changeScale() (func() error, error) {
 	}
 	// Without the display its windows go to the one that is left, as when somebody unplugs a monitor. A process without
 	// a run loop never hears that a display is gone, so the real one becomes the main one again first, where this can see
-	// it. It may be called again if that fails, but the display is released once.
+	// it. One attempt is all there is, also if it is called again: the display must not be released twice.
 	restore := sync.OnceValue(func() error {
-		defer object.Send(objc.RegisterName("release"))
+		defer func() {
+			object.Send(objc.RegisterName("release"))
+			time.Sleep(time.Second) // the apps hear of it before the next step, and the next app starts without it
+		}()
 		if err := d.configure("make the real display the main one", func(c uintptr) int32 {
 			return cmp.Or(d.origin(c, real, 0, 0), d.origin(c, virtual, int32(size.W), 0))
 		}); err != nil {
@@ -154,7 +160,8 @@ func changeScale() (func() error, error) {
 	return restore, d.settles(virtual, 2)
 }
 
-// toMainDisplay has the app move its window to the main display, which changeScale has put in the place of the other.
+// toMainDisplay has the app put its window on the main display, which changeScale has put in the place of the other. In
+// the recordings the window is there already, because it keeps its position, and the call changes nothing.
 func (r *run) toMainDisplay() error {
 	return r.windowCall("main", "setPosition", map[string]any{"logicalPosition": []int{60, 30}})()
 }

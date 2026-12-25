@@ -12,7 +12,9 @@ clipboard and the display scale. The runner refuses to touch any of that unless
 `GOURI_GUI_TESTS=1` is set and the machine is a GitHub-hosted runner. On a
 disposable machine of your own, `PARITY_DRIVE_THIS_DESKTOP=yes` replaces the
 second condition. A display scale or mouse button it could not put back fails
-the job.
+the job. On macOS the scale changes by a second, virtual display that is the main one
+for a while, so windows of other apps may move; both end with the runner, also if it is
+killed.
 
 ## Reading a result
 
