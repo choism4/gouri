@@ -73,5 +73,5 @@ func attachPortPlugins(app core.App) (bool, error) {
 			return false, err
 		}
 	}
-	return true, nil
+	return true, attachPortInstallers(reg)
 }

@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+58	macos,windows,linux,ios,android	trait-fn	trait UpdaterExt::updater_builder	651c3eb91719	unreviewed				
+75	macos,windows,linux,ios,android	trait-fn	trait UpdaterExt::updater	2e5fd02d25d0	unreviewed				
+78	macos,windows,linux,ios,android	impl	<T as UpdaterExt<R>>	9422998c918c	unreviewed				
+79	macos,windows,linux,ios,android	method	<T as UpdaterExt<R>>::updater_builder	c207cc4289d8	translated	unit		internal/port/tauripluginupdater/lib.go#updaterBuilder	Not checked by anyone but its translator yet.
+121	macos,windows,linux,ios,android	handler	<T as UpdaterExt<R>>::updater_builder::on_before_exit	68b1d53352b3	translated	unit		internal/port/tauripluginupdater/lib.go#updaterBuilder	Not checked by anyone but its translator yet.
+128	macos,windows,linux,ios,android	method	<T as UpdaterExt<R>>::updater	5b839a6074ac	unreviewed				
+166	macos,windows,linux,ios,android	method	Builder::new	63c4d46fb551	unreviewed				
+178	macos,windows,linux,ios,android	method	Builder::target	5e149041eb9f	unreviewed				
+185	macos,windows,linux,ios,android	method	Builder::pubkey	e6f21f486e54	unreviewed				
+191	macos,windows,linux,ios,android	method	Builder::installer_args	270f843da99e	unreviewed				
+201	macos,windows,linux,ios,android	method	Builder::installer_arg	b1e070c3c1b7	unreviewed				
+213	macos,windows,linux,ios,android	method	Builder::clear_installer_args	2b4e53b32d3e	unreviewed				
+223	macos,windows,linux,ios,android	method	Builder::header	99a926dde62a	unreviewed				
+240	macos,windows,linux,ios,android	method	Builder::headers	15aa6f2f5416	unreviewed				
+254	macos,windows,linux,ios,android	method	Builder::default_version_comparator	5a3ff3fe65e9	unreviewed				
+268	macos,windows,linux,ios,android	method	Builder::build	efe11ec77814	translated	unit		internal/port/tauripluginupdater/lib.go#Init	Not checked by anyone but its translator yet. Without what a program can set with the builder.

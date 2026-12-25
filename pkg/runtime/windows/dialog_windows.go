@@ -15,6 +15,36 @@ import (
 
 const dialogFileBufferLen = 32768 // 64 KiB UTF-16 buffer for single/multi-select paths
 
+// onDialogThread runs show on a thread that ends with it. A dialog ties the input of its thread to that of the
+// owner window, and leaves a message queue and the windows of the input method behind. On a thread that went back
+// to Go nobody empties that queue, and a window that sends to it waits: the next dialog then hangs the owner.
+func onDialogThread(show func()) {
+	done := make(chan struct{})
+	go func() {
+		runtime.LockOSThread() // and never unlocked, so the thread ends with the goroutine
+		show()
+		close(done)
+	}()
+	<-done
+}
+
+// messageBox is MessageBoxW on a thread of its own.
+func messageBox(ownerHWND uintptr, message, title string, flags uint32) (button uintptr, err error) {
+	onDialogThread(func() {
+		var callErr error
+		button, _, callErr = syswin32.ProcMessageBoxW.Call(
+			ownerHWND,
+			uintptr(unsafe.Pointer(syswin32.UTF16Ptr(message))),
+			uintptr(unsafe.Pointer(syswin32.UTF16Ptr(title))),
+			uintptr(flags),
+		)
+		if button == 0 {
+			err = fmt.Errorf("MessageBoxW: %w", callErr)
+		}
+	})
+	return button, err
+}
+
 // OpenFileDialog presents a native Win32 Open File dialog via comdlg32.dll (GetOpenFileNameW).
 // Directory selection is delegated to the Common Item Dialog (OpenFolderDialog); a
 // failed dialog (CommDlgExtendedError != 0) is returned as an error, not a cancel.
@@ -152,33 +182,24 @@ func AskDialog(ownerHWND uintptr, opts AskDialogOptions) (bool, error) {
 	if title == "" {
 		title = "Confirm"
 	}
-	r1, _, callErr := syswin32.ProcMessageBoxW.Call(
-		ownerHWND,
-		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(opts.Message))),
-		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(title))),
-		uintptr(flags),
-	)
-	if r1 == 0 {
-		return false, fmt.Errorf("MessageBoxW: %w", callErr)
-	}
-	return r1 == IDOK, nil
+	button, err := messageBox(ownerHWND, opts.Message, title, flags)
+	return button == IDOK, err
 }
 
 // MessageDialog presents a native Win32 modal alert dialog via user32.dll (MessageBoxW).
 func MessageDialog(ownerHWND uintptr, opts MessageDialogOptions) error {
-	flags := uint32(MB_OK) | MessageBoxFlagsForKind(opts.Kind)
+	_, err := MessageDialogWithButtons(ownerHWND, opts, nil)
+	return err
+}
+
+// MessageDialogWithButtons is MessageDialog with one to three buttons. It returns the label of the one that was
+// pressed. MessageBoxW has no labels of its own, so the buttons show OK, Yes, No or Cancel instead.
+func MessageDialogWithButtons(ownerHWND uintptr, opts MessageDialogOptions, labels []string) (string, error) {
 	title := opts.Title
 	if title == "" {
 		title = "Notice"
 	}
-	r1, _, callErr := syswin32.ProcMessageBoxW.Call(
-		ownerHWND,
-		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(opts.Message))),
-		uintptr(unsafe.Pointer(syswin32.UTF16Ptr(title))),
-		uintptr(flags),
-	)
-	if r1 == 0 {
-		return fmt.Errorf("MessageBoxW: %w", callErr)
-	}
-	return nil
+	style, label := messageBoxButtons(labels)
+	button, err := messageBox(ownerHWND, opts.Message, title, style|MessageBoxFlagsForKind(opts.Kind))
+	return label(button), err
 }

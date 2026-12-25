@@ -70,24 +70,20 @@ func comReleaseRaw(obj uintptr) {
 	}
 }
 
-// withDialogApartment runs fn on a locked OS thread with an STA, which the shell
-// dialogs require; IPC handlers otherwise run on arbitrary pool threads.
-func withDialogApartment(fn func() error) error {
-	errCh := make(chan error, 1)
-	go func() {
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		inited, err := syswin32.CoInitializeSTA()
-		if err != nil {
-			errCh <- err
+// withDialogApartment runs fn on a thread of its own (onDialogThread) with an STA, which
+// the shell dialogs require; IPC handlers otherwise run on arbitrary pool threads.
+func withDialogApartment(fn func() error) (err error) {
+	onDialogThread(func() {
+		var inited bool
+		if inited, err = syswin32.CoInitializeSTA(); err != nil {
 			return
 		}
 		if inited {
 			defer syswin32.CoUninitialize()
 		}
-		errCh <- fn()
-	}()
-	return <-errCh
+		err = fn()
+	})
+	return err
 }
 
 func shellItemPath(item uintptr) (string, error) {

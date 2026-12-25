@@ -1,0 +1,13 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+20	ios,android	fn	init	140536236a3d	unreviewed				
+35	ios,android	impl	<Dialog as Clone>	27477fd3f566	unreviewed				
+36	ios,android	method	<Dialog as Clone>::clone	bc6826551dbc	unreviewed				
+42	ios,android	method	Dialog::app_handle	9a572761095f	unreviewed				
+57	ios,android	fn	pick_file	be3d47e5cdfb	unreviewed				
+61	ios,android	handler	pick_file::spawn	d5a281f8055c	unreviewed				
+74	ios,android	fn	pick_files	41aa3e1942a5	unreviewed				
+78	ios,android	handler	pick_files::spawn	788a786a03ca	unreviewed				
+91	ios,android	fn	save_file	d48649a95c09	unreviewed				
+95	ios,android	handler	save_file::spawn	b9f8b3beac80	unreviewed				
+114	ios,android	fn	show_message_dialog	c7012b00c9f5	unreviewed				
+118	ios,android	handler	show_message_dialog::spawn	801f716500c5	unreviewed				

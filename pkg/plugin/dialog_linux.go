@@ -1,31 +1,17 @@
-//go:build linux
+//go:build linux && !android
 
 package plugin
 
 import (
 	"context"
 
-	"github.com/choism4/gouri/internal/desktopowner"
-	"github.com/choism4/gouri/pkg/ipc"
 	linuxrt "github.com/choism4/gouri/pkg/runtime/linux"
 )
 
 type linuxDialogBackend struct{}
 
 func newDefaultDialogBackend() DialogBackend {
-	return &linuxDialogBackend{}
-}
-
-func runLinuxDialog(ctx context.Context, fn func(parent uintptr)) error {
-	svc := desktopowner.DialogService()
-	if svc == nil {
-		fn(0)
-		return nil
-	}
-	label := ipc.WindowLabelFromContext(ctx)
-	return svc.Call(func() {
-		fn(svc.Parent(label))
-	})
+	return portDialogs(&linuxDialogBackend{})
 }
 
 func (b *linuxDialogBackend) Open(ctx context.Context, opts OpenDialogOptions) ([]string, bool, error) {
@@ -36,25 +22,15 @@ func (b *linuxDialogBackend) Open(ctx context.Context, opts OpenDialogOptions) (
 			Extensions: f.Extensions,
 		})
 	}
-	var (
-		paths []string
-		ok    bool
-		err   error
-	)
-	if callErr := runLinuxDialog(ctx, func(parent uintptr) {
-		paths, ok, err = linuxrt.OpenFileDialog(ctx, parent, linuxrt.OpenDialogOptions{
-			Title:                opts.Title,
-			DefaultPath:          opts.DefaultPath,
-			Directory:            opts.Directory,
-			Multiple:             opts.Multiple,
-			Recursive:            opts.Recursive,
-			CanCreateDirectories: opts.CanCreateDirectories,
-			Filters:              filters,
-		})
-	}); callErr != nil {
-		return nil, false, callErr
-	}
-	return paths, ok, err
+	return linuxrt.OpenFileDialog(ctx, 0, linuxrt.OpenDialogOptions{
+		Title:                opts.Title,
+		DefaultPath:          opts.DefaultPath,
+		Directory:            opts.Directory,
+		Multiple:             opts.Multiple,
+		Recursive:            opts.Recursive,
+		CanCreateDirectories: opts.CanCreateDirectories,
+		Filters:              filters,
+	})
 }
 
 func (b *linuxDialogBackend) Save(ctx context.Context, opts SaveDialogOptions) (string, bool, error) {
@@ -65,54 +41,51 @@ func (b *linuxDialogBackend) Save(ctx context.Context, opts SaveDialogOptions) (
 			Extensions: f.Extensions,
 		})
 	}
-	var (
-		path string
-		ok   bool
-		err  error
-	)
-	if callErr := runLinuxDialog(ctx, func(parent uintptr) {
-		path, ok, err = linuxrt.SaveFileDialog(ctx, parent, linuxrt.SaveDialogOptions{
-			Title:                opts.Title,
-			DefaultPath:          opts.DefaultPath,
-			CanCreateDirectories: opts.CanCreateDirectories,
-			Filters:              filters,
-		})
-	}); callErr != nil {
-		return "", false, callErr
-	}
-	return path, ok, err
+	return linuxrt.SaveFileDialog(ctx, 0, linuxrt.SaveDialogOptions{
+		Title:                opts.Title,
+		DefaultPath:          opts.DefaultPath,
+		CanCreateDirectories: opts.CanCreateDirectories,
+		Filters:              filters,
+	})
 }
 
 func (b *linuxDialogBackend) Ask(ctx context.Context, opts AskDialogOptions) (bool, error) {
-	var (
-		yes bool
-		err error
-	)
-	if callErr := runLinuxDialog(ctx, func(uintptr) {
-		yes, err = linuxrt.AskDialog(ctx, linuxrt.AskDialogOptions{
-			Message:     opts.Message,
-			Title:       opts.Title,
-			Kind:        opts.Kind,
-			OKLabel:     opts.OKLabel,
-			CancelLabel: opts.CancelLabel,
-		})
-	}); callErr != nil {
-		return false, callErr
-	}
-	return yes, err
+	return linuxrt.AskDialog(ctx, linuxrt.AskDialogOptions{
+		Message:     opts.Message,
+		Title:       opts.Title,
+		Kind:        opts.Kind,
+		OKLabel:     opts.OKLabel,
+		CancelLabel: opts.CancelLabel,
+	})
 }
 
 func (b *linuxDialogBackend) Message(ctx context.Context, opts MessageDialogOptions) error {
-	var err error
-	if callErr := runLinuxDialog(ctx, func(uintptr) {
-		err = linuxrt.MessageDialog(ctx, linuxrt.MessageDialogOptions{
-			Message: opts.Message,
-			Title:   opts.Title,
-			Kind:    opts.Kind,
-			OKLabel: opts.OKLabel,
+	return linuxrt.MessageDialog(ctx, linuxrt.MessageDialogOptions{
+		Message: opts.Message,
+		Title:   opts.Title,
+		Kind:    opts.Kind,
+		OKLabel: opts.OKLabel,
+	})
+}
+
+// MessageWithButtons shows two buttons as a question. A dialog of the default runtime has no third button: with
+// three labels it still shows one, which answers with the first label.
+func (b *linuxDialogBackend) MessageWithButtons(ctx context.Context, opts MessageDialogOptions) (string, error) {
+	labels := opts.ResolveButtons()
+	if len(labels) == 2 {
+		yes, err := b.Ask(ctx, AskDialogOptions{
+			Message: opts.Message, Title: opts.Title, Kind: opts.Kind, OKLabel: labels[0], CancelLabel: labels[1],
 		})
-	}); callErr != nil {
-		return callErr
+		if err != nil || yes {
+			return labels[0], err
+		}
+		return labels[1], nil
 	}
-	return err
+	if err := b.Message(ctx, opts); err != nil {
+		return "", err
+	}
+	if len(labels) == 0 {
+		return "Ok", nil
+	}
+	return labels[0], nil
 }

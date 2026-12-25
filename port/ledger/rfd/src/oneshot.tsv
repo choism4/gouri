@@ -1,0 +1,16 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	macos,windows,linux,ios,android	impl	<Receiver as Unpin>	a0094b2e3302	unreviewed				
+14	macos,windows,linux,ios,android	impl	<Sender as Unpin>	cec79e1a68db	unreviewed				
+31	macos,windows,linux,ios,android	fn	channel	8b54b7c13254	unreviewed				
+37	macos,windows,linux,ios,android	method	Channel::new	aac0df642afc	unreviewed				
+44	macos,windows,linux,ios,android	method	Channel::send	28a3f252aaf5	unreviewed				
+56	macos,windows,linux,ios,android	method	Channel::drop_tx	addf3c47fab0	unreviewed				
+75	macos,windows,linux,ios,android	method	Channel::recv	7425c63bc5c1	unreviewed				
+97	macos,windows,linux,ios,android	method	Sender::send	51defe3886c1	unreviewed				
+104	macos,windows,linux,ios,android	impl	<Sender as Drop>	9a84ae4492f0	unreviewed				
+105	macos,windows,linux,ios,android	method	<Sender as Drop>::drop	92eca46d292b	unreviewed				
+113	macos,windows,linux,ios,android	impl	<Canceled as fmt::Display>	5f16b9c5eb89	unreviewed				
+114	macos,windows,linux,ios,android	method	<Canceled as fmt::Display>::fmt	94ef26e2ec64	unreviewed				
+119	macos,windows,linux,ios,android	impl	<Canceled as std::error::Error>	59cf00eaab44	unreviewed				
+121	macos,windows,linux,ios,android	impl	<Receiver as Future>	f8513b8f93a1	unreviewed				
+124	macos,windows,linux,ios,android	method	<Receiver as Future>::poll	554939cc6e7a	unreviewed				

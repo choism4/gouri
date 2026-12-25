@@ -86,6 +86,22 @@ func (o MessageDialogOptions) ResolveButtons() []string {
 				}
 			}
 		} else if trimmed[0] == '{' {
+			// What @tauri-apps/plugin-dialog makes of custom labels.
+			var custom struct {
+				One   *string  `json:"OkCustom"`
+				Two   []string `json:"OkCancelCustom"`
+				Three []string `json:"YesNoCancelCustom"`
+			}
+			if json.Unmarshal(trimmed, &custom) == nil {
+				switch {
+				case custom.One != nil:
+					return []string{*custom.One}
+				case len(custom.Two) == 2:
+					return custom.Two
+				case len(custom.Three) == 3:
+					return custom.Three
+				}
+			}
 			var obj struct {
 				OK     string `json:"ok"`
 				Yes    string `json:"yes"`
