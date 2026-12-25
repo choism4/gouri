@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -115,7 +116,8 @@ func TestValuesThatBelongTogetherAreJudgedTogether(t *testing.T) {
 		if res := rep.Results[0]; res.Status != c.status {
 			t.Errorf("%s, want %s: %v", res.Status, c.status, res.Diffs)
 		}
-		if md := rep.Markdown(); strings.Contains(md, onlyOne) != (c.status == Different) {
+		// Where Tauri has both or neither, every Gouri run differs from what is usual.
+		if md := rep.Markdown(); (strings.Contains(md, onlyOne) || strings.Contains(md, somewhere)) != (c.status == Different) {
 			t.Errorf("%s: the report says\n%s", c.status, md)
 		}
 	}
@@ -204,6 +206,7 @@ func TestOneCrashIsEnough(t *testing.T) {
 			s.Screenshot = ""
 		},
 		"the text of a crash": func(r *Trace) { r.Steps[1].Facts["process.crash"] = "SIGSEGV" },
+		"a page that hangs":   func(r *Trace) { r.Steps[1].Facts[Unanswered("page.main.dom")] = "the page did not answer" },
 		"another exit code":   func(r *Trace) { r.Steps[1].Facts["process.exitCode"] = float64(1) },
 		"an app that hangs": func(r *Trace) {
 			r.Steps, r.Complete, r.Stopped = r.Steps[:2], false, "no window"
@@ -268,12 +271,76 @@ func TestAListedDifferenceDoesNotDecideAboutOthers(t *testing.T) {
 	}
 }
 
+// TestAnotherFaultInEachRunIsOne: no value comes often, but every Gouri run differs from
+// Tauri, or as many of them as in the table of the README.
+func TestAnotherFaultInEachRunIsOne(t *testing.T) {
+	faults := func(runs []*Trace) {
+		for i, r := range runs {
+			r.Steps[0].Facts[fmt.Sprintf("lost%d", i)] = true
+		}
+	}
+	for _, c := range []struct {
+		tauri, gouri int
+		status       string
+	}{{0, 16, Different}, {0, 7, Different}, {0, 6, Same}, {8, 8, Same}} {
+		res := repetition(t, 0, 0, func(a, b []*Trace) { faults(a[:c.tauri]); faults(b[:c.gouri]) }).Results[0]
+		if res.Status != c.status {
+			t.Errorf("%d and %d of 16 runs differ: %s, %v", c.tauri, c.gouri, res.Status, res.Diffs)
+		}
+	}
+}
+
+// TestAListedDifferenceHidesNoPair: it shows in every run, and two other values are not
+// there together as in Tauri.
+func TestAListedDifferenceHidesNoPair(t *testing.T) {
+	const listed = `[{"id":"K1","os":"darwin","title":"a listed difference","scenarios":["s"],"match":[{"at":["s/launch"],"key":"value","values":[["0","1"]]}]}]`
+	for torn, want := range []string{0: "", 1: onlyOne} {
+		rep := repetitionWith(t, 0, 16, func(a, b []*Trace) {
+			for i := range a {
+				one, two := float64(i%2), float64(i/2%2) // both vary in Tauri, so that a run with one of them is as usual as others
+				a[i].Steps[0].Facts["a"], a[i].Steps[0].Facts["b"], a[i].Steps[0].Facts["c"] = one, one, two
+				b[i].Steps[0].Facts["a"], b[i].Steps[0].Facts["b"], b[i].Steps[0].Facts["c"] = one, one, two
+				if torn == 1 && i < 12 {
+					b[i].Steps[0].Facts["b"] = 1 - one
+				}
+			}
+		}, listed)
+		res := rep.Results[0]
+		if got := slices.ContainsFunc(res.Diffs, func(d Diff) bool { return d.Known == "" && d.Gouri == onlyOne }); got != (want != "") || res.New != torn {
+			t.Errorf("torn %d: %d new, %v", torn, res.New, res.Diffs)
+		}
+	}
+}
+
+// TestAListedRateDoesNotDecideAboutOthers: a listed event that comes less often shows,
+// and another value in one of three runs.
+func TestAListedRateDoesNotDecideAboutOthers(t *testing.T) {
+	const scenario = "native-view-dpi"
+	for listed, again := range map[string]bool{`[]`: false,
+		`[{"id":"K9","os":"windows","title":"a listed rate","scenarios":["native-view-dpi"],"match":[{"at":["native-view-dpi/scale-up + scale-back"],"key":"events.dom:main.resize:~sent","values":[["as recorded","less often"]]}]}]`: true} {
+		known, err := ParseKnown([]byte(`{"differences":`+listed+`}`), "windows")
+		if err != nil {
+			t.Fatal(err)
+		}
+		gouri := sending("gouri", scenario, "00 00 00")
+		gouri[1].Steps[0].Facts["value"] = 1.
+		res := Result{Name: scenario}
+		res.compare(committedRules(t), known, sending("tauri", scenario, "11 10 01"), gouri, map[string]bool{})
+		if res.Again != again {
+			t.Errorf("listed %v: again %v, %v", again, res.Again, res.Diffs)
+		}
+	}
+}
+
 // TestAnAppThatEndsLateIsRepeated: that happened to Tauri as well.
 func TestAnAppThatEndsLateIsRepeated(t *testing.T) {
 	for gouri, want := range map[string]bool{"true": false, "false": true} {
 		if d := (Diff{Key: "process.alive", Gouri: gouri}); fatal(d) != want {
 			t.Errorf("%v: fatal %v", d, !want)
 		}
+	}
+	if d := (Diff{Key: Unanswered("page.main.api"), Tauri: "no answer", Gouri: "another one"}); fatal(d) {
+		t.Error("a page that does not answer in Tauri either is fatal")
 	}
 	for key, gouri := range map[string]string{"process.exitCode": "(absent)", "process.crash": "(absent)", "native.main.title": "1"} {
 		if d := (Diff{Key: key, Gouri: gouri}); fatal(d) {

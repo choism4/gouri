@@ -159,10 +159,13 @@ func (res *Result) judge(rules *Rules, known knownList, tauri, gouri []*Trace, s
 		if why := r.outdated(); why != "" {
 			res.Reasons, res.Again = append(res.Reasons, why), false
 		} else if r.GouriChance < unlikely {
-			often, res.Again = append(often, r.diff(res.Name, len(gouri))), false
+			often = append(often, r.diff(res.Name, len(gouri)))
 		}
 	}
 	known.mark(often)
+	if slices.ContainsFunc(often, func(d Diff) bool { return d.Known == "" }) {
+		res.Again = false
+	}
 	res.Diffs = append(res.Diffs, often...)
 	sig := func(d Diff) string { return d.Key + "\x00" + d.Tauri + "\x00" + d.Gouri }
 	for _, d := range res.Diffs {
