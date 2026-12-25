@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -223,6 +224,24 @@ func TestNothingRunsForAPageThatHasGone(t *testing.T) {
 		if answer := page.call(t, "plugin:window|destroy"); ran || !strings.Contains(answer, "gone") {
 			t.Errorf("own bridge %v: ran = %v: %s", own, ran, answer)
 		}
+	}
+}
+
+// TestNothingRunsForAPageThatGoesMeanwhile: the page is still there when the handler has answered, and gone when the main
+// thread gets to the command.
+func TestNothingRunsForAPageThatGoesMeanwhile(t *testing.T) {
+	var answered, seen, ran atomic.Bool
+	router := ipc.NewRouter()
+	page := nativePage{policy: ipc.AllowAll(), body: "{}", port: func(i port.Invoke) bool {
+		ran.Store(true)
+		_ = i.Resolver.ResolveAny(nil)
+		return true
+	}, options: d.BindingOptions{Direct: func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+		defer answered.Store(true)
+		return router.Handle(ctx, r)
+	}}, current: func() bool { return !answered.Load() || !seen.Swap(true) }}
+	if answer := page.call(t, "plugin:window|destroy"); ran.Load() || !strings.Contains(answer, "gone") {
+		t.Errorf("ran = %v: %s", ran.Load(), answer)
 	}
 }
 
@@ -450,6 +469,7 @@ type nativePage struct {
 	id      string // of a request of the bridge that came the first way as well
 	first   func(*d.Bindings)
 	port    func(port.Invoke) bool
+	current func() bool // whether the page is still there, asked each time
 }
 
 func (p nativePage) call(t *testing.T, cmd string) string {
@@ -503,7 +523,7 @@ func (p nativePage) call(t *testing.T, cmd string) string {
 	key := tauri.AdapterManagerForTest(a).InvokeKey()
 	checked, denial := (port.Protocol{Authority: c.Authority, InvokeKey: key, Policy: c.DocumentPolicy}).Authorize(w, port.InvokeRequest{
 		Command: cmd, Callback: 1, Error: 2, URL: page, Headers: headers, Body: port.ProtocolBody{Data: []byte(p.body), Raw: p.raw}, InvokeKey: key, Context: context.Background(),
-		Sender: rt.CommittedSender{Label: "view", URL: page.String(), MainFrame: true, IsCurrent: func() bool { return p.gone == nil || !*p.gone }},
+		Sender: rt.CommittedSender{Label: "view", URL: page.String(), MainFrame: true, IsCurrent: func() bool { return (p.gone == nil || !*p.gone) && (p.current == nil || p.current()) }},
 	})
 	if denial != "" {
 		return denial
