@@ -48,16 +48,17 @@ const (
 	Asked       = "asked"        // the application is asked before a command of the runtime runs
 	TwoHTML     = "two html"     // LoadHTML again before the first document is there
 	LiveResize  = "live resize"  // the user resizes a window; not on Linux
+	Stores      = "stores"       // the data stores of WebKit; only on macOS
 )
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
-// for LiveResize.
+// for LiveResize and Stores.
 var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Elsewhere, Menu, Before, Geometry, Commands, Asked, TwoHTML}
 
 var all = map[string]func() error{
 	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Dialogs: dialogs, EarlyDialog: earlyDialog, Hooks: hooks,
 	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Elsewhere: elsewhere, Menu: menu, Before: before, Geometry: geometry,
-	TwoHTML: twoHTML, Commands: commands, Asked: asked, LiveResize: liveResize,
+	TwoHTML: twoHTML, Commands: commands, Asked: asked, LiveResize: liveResize, Stores: stores,
 }
 
 func pages() error {
@@ -254,6 +255,40 @@ func commands() error {
 const { invoke } = window.__TAURI_INTERNALS__;
 Promise.all([invoke("wait"), invoke("release"), ...[0, 1, 2, 3, 4, 5, 6, 7].map(n => invoke("ordered", { n }))])
   .catch(e => [String(e)]).then(got => invoke("report", { got }));
+</script>`}))
+}
+
+// stores asks WebKit for its data stores and to remove one that is not there. It answers later, on the main thread.
+func stores() error {
+	const list, remove = "plugin:app|fetch_data_store_identifiers", "plugin:app|remove_data_store"
+	reported := make(chan string, 1)
+	return Play(func(app *desktopapp.App) error {
+		app.Bind("report", func(_ context.Context, args json.RawMessage) (any, error) {
+			reported <- string(args)
+			return nil, nil
+		})
+		return nil
+	}, func(app *desktopapp.App) error {
+		if _, err := app.CreateWindow(core.WindowOptions{Label: "stores", Visible: Hidden()}); err != nil {
+			return err
+		}
+		select {
+		case got := <-reported:
+			fmt.Println(got)
+			if want := `{"got":[true,"answered",true]}`; got != want {
+				return fmt.Errorf("the page got %s, want %s", got, want)
+			}
+		case <-time.After(20 * time.Second):
+			return errors.New("the page does not report")
+		}
+		return nil
+	}, desktopapp.WithMainThreadCommands(list, remove), desktopapp.WithIPCPolicy(ipc.AllowAll()), desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><script>
+const { invoke } = window.__TAURI_INTERNALS__;
+(async () => {
+  const list = async () => { const l = await invoke("` + list + `"); return Array.isArray(l) || l; };
+  const got = [await list(), await invoke("` + remove + `", { uuid: Array.from({ length: 16 }, (_, i) => i + 1) }).then(() => "answered", () => "answered"), await list()];
+  return got;
+})().catch(e => [String(e)]).then(got => invoke("report", { got }));
 </script>`}))
 }
 

@@ -395,7 +395,8 @@ func TestSomeCommandsNeedTheLoop(t *testing.T) {
 	all := d.NewBindings(d.BindingOptions{Async: func(string) bool { return false }})
 	for cmd, beside := range map[string]bool{
 		"plugin:app|fetch_data_store_identifiers": true, "plugin:app|remove_data_store": true, "plugin:window|create": true,
-		"plugin:webview|create_webview": true, "plugin:webview|create_webview_window": true, destroy: false, "mine": false,
+		"plugin:webview|create_webview": true, "plugin:webview|create_webview_window": true,
+		"plugin:webview|reparent": true, "plugin:webview|webview_close": true, destroy: false, "mine": false,
 	} {
 		if got := all.BesideForTest(cmd); got != beside {
 			t.Errorf("%s: %v", cmd, got)
