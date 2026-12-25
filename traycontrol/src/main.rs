@@ -11,6 +11,12 @@ enum Ask { Make, Rect }
 
 fn main() {
     let event_loop = EventLoopBuilder::<Ask>::with_user_event().build();
+    // An application of Tauri has a menu bar.
+    let bar = Menu::new();
+    let file = tray_icon::menu::Submenu::new("File", true);
+    file.append(&MenuItem::new("Something", true, None)).unwrap();
+    bar.append(&file).unwrap();
+    bar.init_for_nsapp();
     let window = tao::window::WindowBuilder::new()
         .with_inner_size(tao::dpi::LogicalSize::new(900.0, 640.0))
         .build(&event_loop)
@@ -19,7 +25,8 @@ fn main() {
     TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| println!("{:?}", e)));
     let proxy = event_loop.create_proxy();
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(1500));
+        let ms = std::env::var("AFTER").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
+        std::thread::sleep(Duration::from_millis(ms));
         let _ = proxy.send_event(Ask::Make);
         for _ in 0..6 {
             std::thread::sleep(Duration::from_millis(100));

@@ -21,7 +21,9 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 	cmd := exec.Command(os.Getenv("TRAYCONTROL"))
 	cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB=1")
 	if tooltip {
-		cmd.Env = append(cmd.Env, "IDLE=1")
+		cmd.Env = append(cmd.Env, "AFTER=200")
+	} else {
+		cmd.Env = append(cmd.Env, "AFTER=600")
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -92,12 +94,10 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 }
 
 func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool, story string) {
-	if awake {
-		t.Setenv("GATE4_TRAY_EARLY", "1")
-	}
 	a := Launch(t)
-	trayIsThere = awake
-	defer func() { trayIsThere = false }()
+	if awake {
+		time.Sleep(2 * time.Second)
+	}
 	p := createTray(t, a, true)
 	time.Sleep(wait)
 	told := ""
@@ -131,11 +131,11 @@ func TestXXBoth(t *testing.T) {
 	const rounds = 50
 	for i := range rounds {
 		for _, w := range waits {
-			for _, app := range []string{"tauri", "gouri", "gouri-early"} {
+			for _, app := range []string{"tauri-200", "tauri-600", "gouri", "gouri-late"} {
 				t.Run("", func(t *testing.T) {
-					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-idle") }
+					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-200") }
 					if strings.HasPrefix(app, "gouri") {
-						once = func(t *testing.T, w time.Duration) (bool, bool, string) { return gouriOnce(t, w, app == "gouri-early") }
+						once = func(t *testing.T, w time.Duration) (bool, bool, string) { return gouriOnce(t, w, app == "gouri-late") }
 					}
 					first, second, story := once(t, w)
 					if first {
@@ -155,7 +155,7 @@ func TestXXBoth(t *testing.T) {
 		}
 	}
 	for _, w := range waits {
-		for _, app := range []string{"tauri", "gouri", "gouri-early"} {
+		for _, app := range []string{"tauri-200", "tauri-600", "gouri", "gouri-late"} {
 			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
 		}
 	}
