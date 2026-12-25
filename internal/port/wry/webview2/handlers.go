@@ -10,6 +10,8 @@
 package webview2
 
 import (
+	"time"
+
 	"errors"
 	"io"
 	"os"
@@ -90,6 +92,12 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 		}
 		finished := report(wry.PageLoadFinished)
 		if err := webview.AddNavigationCompleted(func(webview WebView2, args NavigationCompletedEventArgs) error {
+			{
+				ok, e1 := args.IsSuccess()
+				status, e2 := args.WebErrorStatus()
+				url, _ := webview.Source()
+				println("XX", time.Now().Format("05.000"), "completed", url, ok, status, e1 != nil, e2 != nil)
+			}
 			tellFailure(attributes.Extension.PageLoadFailed, webview, args)
 			return finished(webview)
 		}); err != nil {
@@ -114,6 +122,10 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 			uri, err := args.Uri()
 			if err != nil {
 				return err
+			}
+			{
+				id, _ := args.NavigationId()
+				println("XX", time.Now().Format("05.000"), "starting", uri, id)
 			}
 			if tell := attributes.Extension.NavigationStarted; tell != nil {
 				id, _ := args.NavigationId()
