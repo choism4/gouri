@@ -261,7 +261,9 @@ setTimeout(function() {
 		case ev := <-dlDoneCh:
 			return ev, nil
 		case <-time.After(10 * time.Second):
-			return nil, fmt.Errorf("timed out waiting for allowed download finished")
+			mu.Lock()
+			defer mu.Unlock()
+			return nil, fmt.Errorf("timed out waiting for allowed download finished, there are %+v", dlEvents)
 		}
 	})
 	router.Bind("waitCanceledDownload", func(ctx context.Context, _ json.RawMessage) (any, error) {
@@ -269,7 +271,9 @@ setTimeout(function() {
 		case ev := <-dlCancelReqCh:
 			return ev, nil
 		case <-time.After(10 * time.Second):
-			return nil, fmt.Errorf("timed out waiting for canceled download request")
+			mu.Lock()
+			defer mu.Unlock()
+			return nil, fmt.Errorf("timed out waiting for canceled download request, there are %+v", dlEvents)
 		}
 	})
 	router.Bind("reportSecurity", func(ctx context.Context, args json.RawMessage) (any, error) {

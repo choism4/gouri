@@ -869,14 +869,13 @@ func runE2EMultiWindowPluginsChild() int {
       await invoke("plugin:window|set_focus", { label: "main" });
 
       // Dynamic create + close via plugin:window|create/close
-      const created = await invoke("plugin:window|create", { label: "tertiary", title: "Tertiary", visible: false, width: 300, height: 200 });
-      assert(created && created.label === "tertiary", "create tertiary=" + JSON.stringify(created));
+      await invoke("plugin:window|create", { options: { label: "tertiary", title: "Tertiary", visible: false, width: 300, height: 200 } });
       assert(await invoke("plugin:window|exists", { label: "tertiary" }) === true, "tertiary exists");
       await invoke("plugin:window|close", { label: "tertiary" });
       assert(await invoke("plugin:window|exists", { label: "tertiary" }) === false, "tertiary closed");
 
-      // 9. plugin:webview|* & plugin:updater|* graceful compat check
-      await expectReject(invoke("plugin:webview|clear_all_browsing_data", { label: "main" }), "ERR_UNKNOWN_COMMAND", "webview unreg");
+      // 9. a command of Tauri's own plugins, and one of a plugin that the application does not have
+      assert(await invoke("plugin:webview|clear_all_browsing_data", { label: "main" }) === null, "clear_all_browsing_data");
       await expectReject(invoke("plugin:updater|check", {}), "ERR_UNKNOWN_COMMAND", "updater unreg");
 
       // 10. Ask Go to run EmitTo(secondary) + Emit(broadcast) and verify both windows' event logs

@@ -183,6 +183,9 @@ func runE2ERuntimePrimitivesChild() int {
 
     // 3. Ask Go to drive native AppKit delegates (close intercept, exit intercept, reopen, openURLs, drag-and-drop, traffic lights)
     await G.invoke("triggerNativePrimitives", {});
+    for (let i = 0; i < 60 && (events.openUrls.length < 1 || events.dragLeave < 1); i++) { // the loop delivers them later
+      await new Promise((r) => setTimeout(r, 50));
+    }
     await new Promise((r) => setTimeout(r, 150));
 
     if (events.closeRequested < 1) {
