@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/trayicon"
@@ -72,6 +73,7 @@ const middleButton = 2
 
 // nativeMouse is the nine methods for the mouse. It runs on the main thread, inside a pool.
 func (b *Backend) nativeMouse(self id, name sel, event id) {
+	println("TRAY", time.Now().UnixMilli(), string(name))
 	b.callback(self, name, func(v *trayTarget) {
 		click := func(button trayicon.MouseButton, state trayicon.MouseButtonState) {
 			b.sendMouseEvent(v, event, trayicon.TrayIconEvent{Kind: trayicon.TrayIconEventClick, Button: button, ButtonState: state})

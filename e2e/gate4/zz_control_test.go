@@ -16,9 +16,12 @@ import (
 )
 
 // tauriOnce starts the original crate, waits for a steady place as createTray does, waits, clicks.
-func tauriOnce(t *testing.T, wait time.Duration) (first, second bool, story string) {
+func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bool, story string) {
 	in := requireInput(t)
 	cmd := exec.Command(os.Getenv("TRAYCONTROL"))
+	if tooltip {
+		cmd.Env = append(os.Environ(), "TOOLTIP=1")
+	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -107,11 +110,11 @@ func gouriOnce(t *testing.T, wait time.Duration) (first, second bool, story stri
 	}
 	_ = a.In.Press(osinput.KeyEscape, 0)
 	time.Sleep(300 * time.Millisecond)
-	return first, second, ""
+	return first, second, a.stderr.String()
 }
 
 func TestXXBoth(t *testing.T) {
-	waits := []time.Duration{0, time.Second, 3 * time.Second}
+	waits := []time.Duration{3 * time.Second}
 	type key struct {
 		app  string
 		wait time.Duration
@@ -120,9 +123,9 @@ func TestXXBoth(t *testing.T) {
 	const rounds = 30
 	for i := range rounds {
 		for _, w := range waits {
-			for _, app := range []string{"tauri", "gouri"} {
+			for _, app := range []string{"tauri", "tauri-tooltip", "gouri"} {
 				t.Run("", func(t *testing.T) {
-					once := tauriOnce
+					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-tooltip") }
 					if app == "gouri" {
 						once = gouriOnce
 					}
@@ -141,7 +144,7 @@ func TestXXBoth(t *testing.T) {
 		}
 	}
 	for _, w := range waits {
-		for _, app := range []string{"tauri", "gouri"} {
+		for _, app := range []string{"tauri", "tauri-tooltip", "gouri"} {
 			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
 		}
 	}

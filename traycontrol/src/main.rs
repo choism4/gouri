@@ -22,8 +22,12 @@ fn main() {
             for t in ["Open", "Check", "Quit"] {
                 menu.append(&MenuItem::new(t, true, None)).unwrap();
             }
+            let mut builder = TrayIconBuilder::new();
+            if std::env::var("TOOLTIP").is_ok() {
+                builder = builder.with_tooltip("Gate 4");
+            }
             tray = Some(
-                TrayIconBuilder::new()
+                builder
                     .with_menu(Box::new(menu))
                     .with_menu_on_left_click(true)
                     .with_title("G4")
