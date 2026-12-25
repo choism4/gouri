@@ -80,7 +80,8 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 		}
 		return false
 	}
-	first = click()
+	graph := sampled(t, cmd.Process.Pid, func() { first = click() })
+	defer func() { story += "\n" + graph }()
 	if !first {
 		second = click()
 	}
@@ -91,6 +92,32 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 	mu.Lock()
 	defer mu.Unlock()
 	return first, second, strings.Join(lines, "\n")
+}
+
+// sampled runs f while sample records the process every millisecond.
+func sampled(t *testing.T, pid int, f func()) string {
+	file := fmt.Sprintf("%s/sample-%d.txt", t.TempDir(), pid)
+	c := exec.Command("sudo", "/usr/bin/sample", fmt.Sprint(pid), "1", "1", "-file", file)
+	if err := c.Start(); err != nil {
+		return err.Error()
+	}
+	time.Sleep(550 * time.Millisecond)
+	f()
+	_ = c.Wait()
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return err.Error()
+	}
+	text := string(b)
+	if i := strings.Index(text, "Call graph:"); i >= 0 {
+		text = text[i:]
+	}
+	if i := strings.Index(text, "Thread_"); i >= 0 { // the main thread is the first
+		if j := strings.Index(text[i+7:], " Thread_"); j >= 0 {
+			text = text[:i+7+j]
+		}
+	}
+	return "SAMPLE\n" + text
 }
 
 func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool, story string) {
@@ -112,7 +139,8 @@ func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool
 		}, 3*time.Second)
 		return ok
 	}
-	first = click()
+	graph := sampled(t, a.cmd.Process.Pid, func() { first = click() })
+	defer func() { story += "\n" + graph }()
 	if !first {
 		second = click()
 	}
@@ -128,10 +156,10 @@ func TestXXBoth(t *testing.T) {
 		wait time.Duration
 	}
 	lost, again := map[key]int{}, map[key]int{}
-	const rounds = 70
+	const rounds = 25
 	for i := range rounds {
 		for _, w := range waits {
-			for _, app := range []string{"tauri-200", "tauri-600", "gouri"} {
+			for _, app := range []string{"tauri-600", "gouri"} {
 				t.Run("", func(t *testing.T) {
 					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-200") }
 					if strings.HasPrefix(app, "gouri") {
@@ -139,7 +167,7 @@ func TestXXBoth(t *testing.T) {
 					}
 					first, second, story := once(t, w)
 					if first {
-						if i < 2 {
+						if i < 3 {
 							t.Logf("XX good %s\n%s", app, story)
 						}
 						return
@@ -155,7 +183,7 @@ func TestXXBoth(t *testing.T) {
 		}
 	}
 	for _, w := range waits {
-		for _, app := range []string{"tauri-200", "tauri-600", "gouri"} {
+		for _, app := range []string{"tauri-600", "gouri"} {
 			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
 		}
 	}
