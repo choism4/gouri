@@ -122,7 +122,7 @@ func main() {
 		os.Exit(1)
 	}
 	modes := objc.ID(class("NSMutableArray")).Send(sel("array"))
-	for _, k := range []uint32{2} {
+	for _, k := range []uint32{2, 1} {
 		modes.Send(sel("addObject:"), alloc("CGVirtualDisplayMode").Send(sel("initWithWidth:height:refreshRate:"), k*w, k*h, float64(60)))
 	}
 	s := alloc("CGVirtualDisplaySettings").Send(sel("init"))
@@ -134,50 +134,96 @@ func main() {
 	show("with the virtual display")
 	key, _ := purego.Dlsym(purego.RTLD_DEFAULT, "kCGDisplayShowDuplicateLowResolutionModes")
 	yes, _ := purego.Dlsym(purego.RTLD_DEFAULT, "kCFBooleanTrue")
-	var hidpi uintptr
 	k, t := *(*uintptr)(unsafe.Pointer(key)), *(*uintptr)(unsafe.Pointer(yes))
-	if all := copyAllModes(id, dictCreate(0, &k, &t, 1, 0, 0)); all != 0 {
+	find := func(id uint32, say bool) (hidpi uintptr) {
+		all := copyAllModes(id, dictCreate(0, &k, &t, 1, 0, 0))
+		if all == 0 {
+			fmt.Println("   no list of modes for", id)
+			return 0
+		}
 		for i := range arrayCount(all) {
 			m := arrayAt(all, i)
-			fmt.Printf("   offers %dx%d with %d pixels across\n", modeW(m), modeH(m), modePW(m))
+			if say {
+				fmt.Printf("   %d offers %dx%d with %d pixels across\n", id, modeW(m), modeH(m), modePW(m))
+			}
 			if modeW(m) == uint64(w) && modeH(m) == uint64(h) && modePW(m) == 2*uint64(w) {
 				hidpi = m
 			}
 		}
+		return hidpi
 	}
-	if hidpi != 0 {
-		configure("mode with scale 2", func(c uintptr) int32 { return setMode(c, id, hidpi, 0) })
-		time.Sleep(time.Second)
+	find(real, true)
+	hidpi := find(id, true)
+	if hidpi == 0 {
+		fmt.Println("no mode with a scale of 2")
 	}
-	start := time.Now()
-	configure("A: the real display mirrors the virtual one", func(c uintptr) int32 { return mirror(c, real, id) })
-	time.Sleep(time.Second)
-	show("A: mirrored")
-	configure("A: scale 2 once more", func(c uintptr) int32 { return setMode(c, id, hidpi, 0) })
-	time.Sleep(time.Second)
-	show("A: mirrored, scale 2 set again")
-	configure("end of mirroring", func(c uintptr) int32 { return mirror(c, real, 0) })
-	time.Sleep(time.Second)
-	configure("B: both in one step", func(c uintptr) int32 {
-		if e := mirror(c, real, id); e != 0 {
-			return e
+	state := func() string {
+		out := ""
+		ids := make([]uint32, 8)
+		var n uint32
+		activeList(8, &ids[0], &n)
+		for _, d := range ids[:n] {
+			m := copyMode(d)
+			if m == 0 {
+				out += fmt.Sprintf(" [%d no mode]", d)
+				continue
+			}
+			out += fmt.Sprintf(" [%d %dx%d scale %.0f at %v]", d, modeW(m), modeH(m), float64(modePW(m))/float64(modeW(m)), bounds(d))
 		}
-		return setMode(c, id, hidpi, 0)
-	})
-	time.Sleep(time.Second)
-	show("B: both in one step")
-	configure("end of mirroring", func(c uintptr) int32 { return mirror(c, real, 0) })
-	time.Sleep(time.Second)
-	configure("C: the virtual display is the main one", func(c uintptr) int32 {
-		if e := origin(c, id, 0, 0); e != 0 {
-			return e
+		return fmt.Sprintf("main %d%s", mainID(), out)
+	}
+	step := func(what string, option uint32, f func(c uintptr) int32) {
+		var c uintptr
+		if e := begin(&c); e != 0 {
+			fmt.Println("  ", what, "begin", e)
+			return
 		}
-		return origin(c, real, int32(w), 0)
+		e := f(c)
+		done := complete(c, option)
+		last := ""
+		fmt.Printf("   %s: %d, %d\n", what, e, done)
+		for i := range 25 {
+			if now := state(); now != last {
+				fmt.Printf("      %4d ms %s\n", i*100, now)
+				last = now
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	mirrorIt := func(c uintptr) int32 { return mirror(c, real, id) }
+	modeIt := func(c uintptr) int32 { return setMode(c, id, hidpi, 0) }
+	both := func(a, b func(uintptr) int32) func(uintptr) int32 {
+		return func(c uintptr) int32 { return a(c)*10000 + b(c) }
+	}
+	end := func() {
+		step("end", 0, func(c uintptr) int32 { return mirror(c, real, 0) + 10000*mirror(c, id, 0) })
+	}
+	for option := range uint32(2) {
+		fmt.Println("== mode, mirror, mode again; option", option)
+		step("mode", option, modeIt)
+		step("mirror", option, mirrorIt)
+		step("mode", option, modeIt)
+		if m := find(id, true); m != 0 {
+			step("mode from the new list", option, func(c uintptr) int32 { return setMode(c, id, m, 0) })
+		}
+		end()
+		fmt.Println("== mirror and mode in one step; option", option)
+		step("both", option, both(mirrorIt, modeIt))
+		end()
+		fmt.Println("== mode and mirror in one step; option", option)
+		step("both", option, both(modeIt, mirrorIt))
+		end()
+	}
+	fmt.Println("== the virtual one mirrors the real one, its mode set")
+	step("mirror", 0, func(c uintptr) int32 { return mirror(c, id, real) })
+	step("mode", 0, modeIt)
+	end()
+	fmt.Println("== beside each other, the virtual one is the main one")
+	step("origin", 0, func(c uintptr) int32 {
+		return modeIt(c) + 10000*origin(c, id, 0, 0) + 100000000*origin(c, real, int32(w), 0)
 	})
-	time.Sleep(time.Second)
-	show("C: the virtual display is the main one")
-	fmt.Printf("took %v\n", time.Since(start))
-	configure("end of mirroring", func(c uintptr) int32 { return mirror(c, real, 0) })
+	step("mirror from there", 0, mirrorIt)
+	end()
 	v.Send(sel("release"))
 	time.Sleep(2 * time.Second)
 	show("after")
