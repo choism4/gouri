@@ -185,8 +185,8 @@ func TestAdapterLiveResize(t *testing.T) {
 		o.Native.LiveResize = func(f func(uintptr, bool)) error { tell = f; return nil }
 		d.hooks.OnLiveResize = func(label string, resizing bool) { d.note("live %s %t", label, resizing) }
 	}, func(d *desk, _ *glass) {
-		// The windows in memory have a handle only on macOS, and a build for Linux asks for that of GTK.
-		if d.system.os != wryrt.OSMacOS || goruntime.GOOS == "linux" {
+		// The windows in memory have a handle only in a build for macOS.
+		if d.system.os != wryrt.OSMacOS || goruntime.GOOS != "darwin" {
 			return
 		}
 		d.create("a")
@@ -211,7 +211,7 @@ func TestAdapterForeground(t *testing.T) {
 	onGlass(t, func(_ *desk, o *desktopadapter.Options) {
 		o.Native.Foreground = func(window uintptr) bool { return window == active }
 	}, func(d *desk, _ *glass) {
-		if d.system.os != wryrt.OSMacOS || goruntime.GOOS == "linux" { // as above
+		if d.system.os != wryrt.OSMacOS || goruntime.GOOS != "darwin" { // as above
 			return
 		}
 		a, b := d.create("a"), d.create("b")
