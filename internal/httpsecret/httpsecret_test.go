@@ -61,6 +61,12 @@ func TestAddress(t *testing.T) {
 		"https://user:sec/ret@a.example/": "https://a.example/",
 		"https://user:secret@a%zz/":       "https://a%zz/",
 		"user:sec ret@a":                  "a",
+		"http//user:secret@a.example/":    "a.example/",
+		"http:/user:secret@a.example/":    "a.example/",
+		"http//user:secret%40a.example/":  "a.example/",
+		"https://user:secret%40a%zz/":     "https://a%zz/",
+		"https://a%zz/x":                  "https://a%zz/x",
+		"/x/y":                            "/x/y",
 	} {
 		if got := Address(raw); got != want {
 			t.Errorf("%q becomes %q, want %q", raw, got, want)

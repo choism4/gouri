@@ -73,7 +73,11 @@ func init() {
 	// The main goroutine stays on the main thread of the process, before any code of the application runs. AppKit, GTK
 	// and Win32 want one thread, and without this the scheduler could move the goroutine between CreateWindow and Run.
 	goruntime.LockOSThread()
+	processThread = wryrt.NativeSystem().CurrentThread()
 }
+
+// processThread is the main thread of the process, which runs the init functions.
+var processThread uint64
 
 // Option configures an App in NewApp.
 type Option func(*App)
@@ -85,7 +89,10 @@ func New(serve Serve, opts ...Option) (*App, error) {
 		menus:   &desktopadapter.Menus{},
 		schemes: map[string]scheme{},
 	}
-	a.bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{Async: func(cmd string) bool { return !a.set.mainThread[cmd] }})
+	a.bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{
+		Async:        func(cmd string) bool { return !a.set.mainThread[cmd] },
+		OnMainThread: func() bool { return a.OnOwnerThread() },
+	})
 	a.set.logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	inner, err := desktopadapter.New(func() (desktopadapter.Options, error) {
 		for _, opt := range opts {
@@ -128,7 +135,6 @@ func (a *App) Run() error {
 
 func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	sys := wryrt.NativeSystem()
-	mainThread := sys.CurrentThread()
 	a.bindings.SetHandlers(a.set.router, a.set.direct)
 
 	s := a.set.settings
@@ -153,7 +159,7 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		Runtime:      wryrt.Type{System: sys},
 		Thread: func() (uint64, bool) {
 			id := sys.CurrentThread()
-			return id, id == mainThread
+			return id, id == processThread // wherever New was called
 		},
 		Windows: func(app *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
 			return factory.Build(app, w) // Connect completes it

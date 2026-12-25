@@ -5,6 +5,7 @@ package desktopapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"strings"
@@ -139,6 +140,7 @@ func (a *App) tasks(h SchemeHandler) desktopadapter.AsyncSchemeHandler {
 		defer func() {
 			if r := recover(); r != nil {
 				t.finish()
+				a.Logger().Error("scheme_start_panic", "url", uri, "panic", fmt.Sprint(r))
 				panic(r) // the answer is 500
 			}
 		}()

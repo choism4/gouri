@@ -21,8 +21,10 @@ import (
 	"github.com/choism4/gouri/internal/desktopcontract"
 	"github.com/choism4/gouri/internal/desktopdialog"
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/tauripluginopener"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/plugin"
 )
 
 // The scenes that every system plays.
@@ -40,22 +42,26 @@ const (
 	Requests    = "requests"     // bodies, late answers and failures of a custom scheme
 	QuitEarly   = "quit early"   // Quit before Run
 	WrongThread = "wrong thread" // Run on another thread
+	Elsewhere   = "elsewhere"    // New on another thread
 	Menu        = "menu"         // the menu and its events
 	Before      = "before"       // methods before the native part exists
 	Geometry    = "geometry"     // sizes and positions
 	Commands    = "commands"     // where the commands of a page run
+	Asked       = "asked"        // the application is asked before a command of the runtime runs
+	Both        = "both"         // the port and pkg/plugin have a plugin of the same name
 	TwoHTML     = "two html"     // LoadHTML again before the first document is there
 	LiveResize  = "live resize"  // the user resizes a window; not on Linux
+	Stores      = "stores"       // the data stores of WebKit; only on macOS
 )
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
-// for LiveResize.
-var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry, Commands, TwoHTML}
+// for LiveResize and Stores.
+var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Elsewhere, Menu, Before, Geometry, Commands, Asked, Both, TwoHTML}
 
 var all = map[string]func() error{
 	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Dialogs: dialogs, EarlyDialog: earlyDialog, Hooks: hooks,
-	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Menu: menu, Before: before, Geometry: geometry,
-	TwoHTML: twoHTML, Commands: commands, LiveResize: liveResize,
+	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Elsewhere: elsewhere, Menu: menu, Before: before, Geometry: geometry,
+	TwoHTML: twoHTML, Commands: commands, Asked: asked, Both: both, LiveResize: liveResize, Stores: stores,
 }
 
 func pages() error {
@@ -252,6 +258,131 @@ func commands() error {
 const { invoke } = window.__TAURI_INTERNALS__;
 Promise.all([invoke("wait"), invoke("release"), ...[0, 1, 2, 3, 4, 5, 6, 7].map(n => invoke("ordered", { n }))])
   .catch(e => [String(e)]).then(got => invoke("report", { got }));
+</script>`}))
+}
+
+// stores asks WebKit for its data stores and to remove one that is not there. It answers later, on the main thread.
+func stores() error {
+	const list, remove = "plugin:app|fetch_data_store_identifiers", "plugin:app|remove_data_store"
+	reported := make(chan string, 1)
+	return Play(func(app *desktopapp.App) error {
+		app.Bind("report", func(_ context.Context, args json.RawMessage) (any, error) {
+			reported <- string(args)
+			return nil, nil
+		})
+		return nil
+	}, func(app *desktopapp.App) error {
+		if _, err := app.CreateWindow(core.WindowOptions{Label: "stores", Visible: Hidden()}); err != nil {
+			return err
+		}
+		select {
+		case got := <-reported:
+			fmt.Println(got)
+			if want := `{"got":[true,"answered",true]}`; got != want {
+				return fmt.Errorf("the page got %s, want %s", got, want)
+			}
+		case <-time.After(20 * time.Second):
+			return errors.New("the page does not report")
+		}
+		return nil
+	}, desktopapp.WithMainThreadCommands(list, remove), desktopapp.WithIPCPolicy(ipc.AllowAll()), desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><script>
+const { invoke } = window.__TAURI_INTERNALS__;
+(async () => {
+  const list = async () => { const l = await invoke("` + list + `"); return Array.isArray(l) || l; };
+  const got = [await list(), await invoke("` + remove + `", { uuid: Array.from({ length: 16 }, (_, i) => i + 1) }).then(() => "answered", () => "answered"), await list()];
+  return got;
+})().catch(e => [String(e)]).then(got => invoke("report", { got }));
+</script>`}))
+}
+
+// asked has a CapabilityChecker wait for the main thread, and a function in front of the router refuse a command. Both
+// are commands that the runtime carries out itself.
+func asked() error {
+	const checked, refused = "plugin:window|is_visible", "plugin:window|set_title"
+	reported := make(chan string, 1)
+	router := ipc.NewRouter()
+	router.Bind("report", func(_ context.Context, args json.RawMessage) (any, error) {
+		reported <- string(args)
+		return nil, nil
+	})
+	return Play(func(app *desktopapp.App) error {
+		router.SetCapabilityChecker(func(_ context.Context, cmd string) error {
+			if cmd != checked {
+				return nil
+			}
+			done := make(chan struct{})
+			go func() { app.DispatchMainSync(func() {}); close(done) }()
+			select {
+			case <-done:
+				return nil
+			case <-time.After(10 * time.Second):
+				return errors.New("the main thread waits for the checker")
+			}
+		})
+		return nil
+	}, func(app *desktopapp.App) error {
+		if _, err := app.CreateWindow(core.WindowOptions{Label: "asked", Title: "before", Visible: Hidden()}); err != nil {
+			return err
+		}
+		select {
+		case got := <-reported:
+			if want := `{"got":[false,"not this one"]}`; got != want {
+				return fmt.Errorf("the page got %s, want %s", got, want)
+			}
+			return nil
+		case <-time.After(20 * time.Second):
+			return errors.New("the page does not report")
+		}
+	}, desktopapp.WithIPCPolicy(ipc.AllowAll()), desktopapp.WithDirectIPCHandler(func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+		if r.Cmd == refused {
+			return core.InvokeResponse{ID: r.ID, Error: "not this one"}
+		}
+		return router.Handle(ctx, r)
+	}), desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><script>
+const { invoke } = window.__TAURI_INTERNALS__;
+Promise.all([invoke("` + checked + `", { label: "asked" }), invoke("` + refused + `", { label: "asked", value: "after" }).then(() => "ran", String)])
+  .catch(e => [String(e)]).then(got => invoke("report", { got }));
+</script>`}))
+}
+
+// both has the opener of Tauri and that of pkg/plugin. The bridge says which one the page means, and the application is
+// asked about both.
+func both() error {
+	const open = "plugin:opener|open_url"
+	reported := make(chan string, 1)
+	var asked atomic.Int32
+	router := ipc.NewRouter()
+	router.Bind("report", func(_ context.Context, args json.RawMessage) (any, error) {
+		reported <- string(args)
+		return nil, nil
+	})
+	return Play(func(app *desktopapp.App) error {
+		return errors.Join(app.RegisterPortPlugin(tauripluginopener.Init()), plugin.RegisterAllOnRouter(router))
+	}, func(app *desktopapp.App) error {
+		if _, err := app.CreateWindow(core.WindowOptions{Label: "both", Visible: Hidden()}); err != nil {
+			return err
+		}
+		select {
+		case got := <-reported:
+			if want := `{"got":["Not allowed to open url javascript:alert(1)","ERR_INVALID_ARGS: opener open_url rejected unsupported scheme \"javascript\""]}`; got != want {
+				return fmt.Errorf("the page got %s, want %s", got, want)
+			}
+		case <-time.After(20 * time.Second):
+			return errors.New("the page does not report")
+		}
+		if n := asked.Load(); n != 2 {
+			return fmt.Errorf("the application was asked %d times", n)
+		}
+		return nil
+	}, desktopapp.WithIPCPolicy(ipc.AllowAll()), desktopapp.WithDirectIPCHandler(func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+		if r.Cmd == open {
+			asked.Add(1)
+		}
+		return router.Handle(ctx, r)
+	}), desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><script>
+const url = "javascript:alert(1)", said = p => p.then(() => "opened", e => String(e && e.message || e));
+Promise.all([said(window.__TAURI_INTERNALS__.invoke("` + open + `", { url })), said(window.__GOURI__.invoke("` + open + `", { url }))])
+  .then(got => window.__TAURI_INTERNALS__.invoke("report", { got }));
 </script>`}))
 }
 
@@ -783,6 +914,38 @@ func quitEarly() error {
 	}
 	app.Quit()
 	return app.Run()
+}
+
+// elsewhere has a goroutine set the application up, which holds another thread. Its window waits for Run, and that of the
+// main goroutine does not.
+func elsewhere() error {
+	var app *desktopapp.App
+	made := make(chan error)
+	go func() {
+		runtime.LockOSThread()
+		var err error
+		app, err = desktopapp.New(publicassets.Serve, desktopapp.WithSmokeTest(limit))
+		made <- err
+		if err == nil {
+			_, err = app.CreateWindow(core.WindowOptions{Label: "first", URL: "about:blank", Visible: Hidden()})
+			made <- err
+			app.Quit()
+		}
+	}()
+	if err := <-made; err != nil {
+		return err
+	}
+	if _, err := app.CreateWindow(core.WindowOptions{Label: "keep", URL: "about:blank", Visible: Hidden()}); err != nil {
+		return err
+	}
+	select {
+	case err := <-made:
+		return fmt.Errorf("the window of the goroutine does not wait for Run: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	created := make(chan error, 1)
+	go func() { created <- <-made }()
+	return errors.Join(app.Run(), <-created)
 }
 
 func wrongThread() error {

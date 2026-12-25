@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -90,6 +91,7 @@ func (p *ShellPlugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *ShellPlugin) registerOn(b CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	if p.backend == nil {
 		return codedErr(ErrCodeInternal, "shell backend is nil")
 	}

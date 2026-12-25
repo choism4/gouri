@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 
 	"github.com/choism4/gouri/internal/desktopdialog"
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -108,6 +109,7 @@ func (p *DialogPlugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *DialogPlugin) registerOn(b CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	if p.backend == nil {
 		return codedErr(ErrCodeInternal, "dialog backend is nil")
 	}

@@ -1,18 +1,25 @@
 package desktopadapter
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"unicode"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -20,12 +27,14 @@ import (
 // BindingOptions has the public WithRouter and WithDirectIPCHandler forms.
 // WithRawIPCHandler supplies ipc.NewDirectIPCHandlerFromRaw as Direct.
 // Async says for the canonical name of a command whether it runs on a goroutine of its own. The others run on the main
-// thread. nil says no. The page that calls cannot choose.
+// thread. nil says no. The page that calls cannot choose. OnMainThread says
+// where the caller is; without it no command may wait there.
 type BindingOptions struct {
-	Router func(context.Context, []byte) (string, error)
-	Direct ipc.DirectIPCHandler
-	Async  func(command string) bool
-	Store  ipc.ResponseStoreConfig
+	Router       func(context.Context, []byte) (string, error)
+	Direct       ipc.DirectIPCHandler
+	Async        func(command string) bool
+	OnMainThread func() bool
+	Store        ipc.ResponseStoreConfig
 }
 
 type Bindings struct {
@@ -35,6 +44,7 @@ type Bindings struct {
 	inflight       *ipc.DirectInflightTracker
 	useTauriOrigin bool
 	goos           string
+	policy         *policySlot
 }
 
 func NewBindings(o BindingOptions) *Bindings {
@@ -69,7 +79,7 @@ func (b *Bindings) Connect(builder *tauri.Builder, c *tauri.Context, app Applica
 	b.responses.useTauriOrigin = app.UseTauriOrigin
 	b.responses.goos = b.goos
 	b.commands.SetPolicy(copyPolicy(slot.current.Load().Policy))
-	c.DesktopIPC, slot.bindings = b, b
+	c.DesktopIPC, slot.bindings, b.policy = b, b, slot
 	return builder, nil
 }
 
@@ -138,6 +148,10 @@ func (b *Bindings) execute(ctx context.Context, r core.InvokeRequest, envelope b
 	default:
 		response = b.commands.Handle(ctx, r)
 	}
+	return b.encode(response, envelope)
+}
+
+func (b *Bindings) encode(response core.InvokeResponse, envelope bool) ipc.ResponseEntry {
 	// Legacy binary maps follow FormatResolveJSWithStore on the envelope
 	// route. Small maps go through normal JSON sizing, while direct replies
 	// and RawBinary use the binary representation at every size.
@@ -194,23 +208,51 @@ func (d document) mayRun() bool { return d.live() && d.view.WindowLabel() == d.w
 
 func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.ResponseEntry), cancelled func()) {
 	req.Args = slices.Clone(req.Args)
-	run := func() {
+	b.start(d, b.beside(req.Cmd), func() ipc.ResponseEntry { return b.execute(d.ctx, req, d.envelope) }, done, cancelled)
+}
+
+// needLoop has the commands of the port that wait for something which the event loop brings, or make, move or close a
+// webview, which must not happen inside a callback of its own. Tauri has them async.
+var needLoop = []string{
+	"plugin:app|fetch_data_store_identifiers", "plugin:app|remove_data_store",
+	"plugin:webview|create_webview", "plugin:webview|create_webview_window", "plugin:window|create",
+	"plugin:webview|reparent", "plugin:webview|webview_close",
+}
+
+func (b *Bindings) beside(command string) bool {
+	return slices.Contains(needLoop, command) || b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(command))
+}
+
+// answered keeps a panic from ending the application: a page could have caused it.
+func answered(run func() ipc.ResponseEntry) (out ipc.ResponseEntry) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			slog.Error("desktopadapter: a command panicked", "panic", rec, "stack", string(debug.Stack()))
+			out = entryError(ipc.ErrCodeHandlerPanic + ": the command panicked")
+		}
+	}()
+	return run()
+}
+
+// start calls run on a goroutine of its own or on the main thread.
+func (b *Bindings) start(d document, beside bool, run func() ipc.ResponseEntry, done func(ipc.ResponseEntry), cancelled func()) {
+	guarded := func() {
 		if !d.mayRun() {
 			cancelled()
 			return
 		}
-		out := b.execute(d.ctx, req, d.envelope)
+		out := answered(run)
 		if d.live() {
 			done(out)
 		} else {
 			cancelled()
 		}
 	}
-	if b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(req.Cmd)) {
-		go run()
+	if beside {
+		go guarded()
 		return
 	}
-	if err := d.view.RunOnMainThread(run); err != nil {
+	if err := d.view.RunOnMainThread(guarded); err != nil {
 		if d.live() {
 			done(entryError(err.Error()))
 		} else {
@@ -223,38 +265,27 @@ func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.Re
 // the answer that pkg/plugin documents, which for a few commands are not those of Tauri. @tauri-apps/api does not send it.
 const ownContract = "X-Gouri-Contract"
 
-// First gives such a command to the application's own plugins, before those of the port.
-func (b *Bindings) First(r port.InvokeRequest) bool {
-	headers, ok := publicHeaders(r.Headers)
-	return ok && headers[ownContract] != ""
-}
-
-// movesWindow says whether the command is for the mouse button that is down on a drag region. As in v0.5.0, the policy
-// of the runtime decides about it if there is one, and the router is not asked as well.
-func movesWindow(command string) bool {
+// passesBy says whether the application's handler does not see the command, as in v0.5.0. Three are for the mouse button
+// that is down on a drag region. The page itself listened to events then. The policy of the runtime decides about all of
+// them if there is one, and that of the router if not.
+func passesBy(command string, own bool) bool {
 	switch command {
 	case "plugin:window|start_dragging", "plugin:window|toggle_maximize", "plugin:window|internal_toggle_maximize":
 		return true
+	case "plugin:event|listen", "plugin:event|unlisten":
+		return !own
 	}
 	return false
 }
 
-// MayRun asks the application's router about a command that a plugin of the port carries out, as if it went through it.
-func (b *Bindings) MayRun(r port.InvokeRequest) error {
-	if movesWindow(r.Command) {
-		return nil
+// Invoke gives a request to the application's handler. next is for a command that a plugin of the port has as well. The
+// handler sees it like any other, as in v0.5.0, and can refuse it. In its router the port takes the place of the plugin
+// of pkg/plugin if the request comes over window.__TAURI_INTERNALS__. If no router has a handler, the port carries the
+// command out when the application has let it pass.
+func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.InvokeResolver, next func(args []byte, resolver port.InvokeResolver) bool) bool {
+	if r.Command == port.FetchChannelCommand {
+		return false
 	}
-	if r.Context == nil {
-		return errors.New("the request has no document")
-	}
-	headers, ok := publicHeaders(r.Headers)
-	if !ok {
-		return errors.New(ipc.ErrCodeInvalidArgs + ": ambiguous headers")
-	}
-	return ipc.RuntimeGuard{Direct: b.options.Direct, Raw: b.options.Router}.AuthorizeNative(ipc.WithHeaders(r.Context, headers), r.Command)
-}
-
-func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.InvokeResolver, next func() bool) bool {
 	pluginName, isPlugin := "", false
 	if raw, ok := strings.CutPrefix(r.Command, "plugin:"); ok {
 		isPlugin = true
@@ -322,53 +353,240 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		}
 		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
 	}
-	runNext := func(unknown func()) {
-		if next == nil || d.view.RunOnMainThread(func() {
-			defer func() {
-				if recover() != nil {
-					_ = resolver.Reject("Command handler panicked")
-				}
-			}()
-			if !d.mayRun() || !next() {
-				unknown()
-			}
-		}) != nil {
-			unknown()
-		}
-	}
-	sendReply := func(entry ipc.ResponseEntry) {
+	finish := func(entry ipc.ResponseEntry) {
 		if !envelope {
 			entry = openEnvelope(entry)
 		}
-		// If a plugin: command was unknown to the manager and the app's router also
-		// does not know it, return upstream's exact "plugin <name> not found" reply. The bridge of Gouri gets
-		// ERR_UNKNOWN_COMMAND, as pkg/ipc documents.
-		if inside := openEnvelope(entry); isPlugin && !inside.OK && strings.HasPrefix(string(inside.Data), ipc.ErrCodeUnknownCommand+":") {
-			runNext(func() {
-				if own {
-					reply(entry)
-				} else {
-					_ = resolver.Reject("plugin " + pluginName + " not found")
-				}
-			})
+		// The words of tauri. The bridge of Gouri gets ERR_UNKNOWN_COMMAND, as pkg/ipc documents.
+		if !own && isPlugin && next == nil && unknown(entry) {
+			_ = resolver.Reject("plugin " + pluginName + " not found")
 			return
 		}
 		reply(entry)
 	}
 	gone := func() {
 		// The next document does not see it, but the system waits for an answer to its request.
-		_ = resolver.Reject("the page that sent the request is gone, or it moved before the command ran")
+		_ = resolver.Reject(errGone.Error())
 	}
-	if envelope && b.secondRoad(d, id, sendReply, gone) {
-		return true
+	req := core.InvokeRequest{ID: id, Cmd: r.Command, Args: slices.Clone(args)}
+	run := func() {
+		if next == nil {
+			b.dispatch(d, req, finish, gone)
+			return
+		}
+		if name := twice(r.Command, req.Args); name != "" {
+			finish(entryError(ambiguous(name)))
+			return
+		}
+		sent := slices.Clone(req.Args) // the application may write into the arguments that it gets
+		var missing atomic.Bool        // the plugin of the port does not have the command
+		native := func(ctx context.Context, args json.RawMessage) (any, bool, error) {
+			same := bytes.Equal(args, sent)
+			switch {
+			case same && !wrapped:
+				args = nil // the port reads the body as the page sent it, which can be bytes
+			case len(args) == 0:
+				args = json.RawMessage("{}")
+			case !same:
+				if name := twice(r.Command, args); name != "" {
+					return nil, true, errors.New(ambiguous(name))
+				}
+			}
+			data, known, err := b.native(ctx, d, w, r.Command, args, next)
+			if !known {
+				missing.Store(true)
+			}
+			return data, known, err
+		}
+		asked, command := d, (*portcommand.Command)(nil)
+		asked.ctx, command = portcommand.With(d.ctx, r.Command, !own, native)
+		b.start(d, b.beside(r.Command), func() ipc.ResponseEntry {
+			entry := b.execute(asked.ctx, req, envelope)
+			e := openEnvelope(entry)
+			if e.OK {
+				return entry
+			}
+			if strings.HasPrefix(string(e.Data), ipc.ErrCodePermissionDenied) {
+				b.policy.Refused(d.window, w.Label(), r.Sender.URL, r.Command, string(e.Data))
+			}
+			data, known, err := command.Finish(asked.ctx, string(e.Data))
+			switch {
+			case !known && !own && missing.Load() && unknown(e):
+				_, name, _ := strings.Cut(r.Command, "|")
+				return b.encode(core.NewInvokeErrorResponse(id, errors.New("Command "+name+" not found")), envelope) // as Tauri
+			case !known:
+				return entry
+			case err != nil:
+				return b.encode(core.NewInvokeErrorResponse(id, err), envelope)
+			}
+			return b.encode(core.NewInvokeResponse(id, data), envelope)
+		}, finish, gone)
 	}
-	run := func() { b.dispatch(d, core.InvokeRequest{ID: id, Cmd: r.Command, Args: args}, sendReply, gone) }
-	if next != nil && movesWindow(r.Command) {
-		runNext(run)
-	} else {
+	switch {
+	case envelope && b.secondRoad(d, id, func(entry ipc.ResponseEntry) {
+		if next != nil && unknown(openEnvelope(entry)) {
+			run() // the first road ends at the router
+		} else {
+			finish(entry)
+		}
+	}, gone):
+	case next != nil && passesBy(r.Command, own):
+		if d.view.RunOnMainThread(func() {
+			defer func() {
+				if recover() != nil {
+					_ = resolver.Reject("Command handler panicked")
+				}
+			}()
+			if !d.mayRun() {
+				gone()
+			} else if !next(nil, resolver) {
+				b.dispatch(d, req, finish, gone)
+			}
+		}) != nil {
+			gone()
+		}
+	default:
 		run()
 	}
 	return true
+}
+
+var errGone = errors.New("the page that sent the request is gone, or it moved before the command ran")
+
+// native has the port carry out a command on the main thread and waits for the answer, as long as ctx of the caller and the
+// page last. A caller on the main thread gets the result as well: the port then does nothing beside it.
+func (b *Bindings) native(ctx context.Context, d document, w *tauri.Webview, command string, args []byte, next func([]byte, port.InvokeResolver) bool) (any, bool, error) {
+	type answer struct {
+		data  any
+		known bool
+		err   error
+	}
+	got := make(chan answer, 1)
+	say := func(a answer) {
+		select {
+		case got <- a:
+		default: // the first one counts
+		}
+	}
+	resolver := port.NewInvokeResolver(w, func(_ port.Webview, _ string, r port.InvokeResponse, _, _ port.CallbackFn) {
+		switch {
+		case r.IsErr:
+			say(answer{known: true, err: r.Err})
+		case r.Ok.Kind == port.InvokeResponseBodyRaw:
+			say(answer{known: true, data: ipc.NewRawBinary(r.Ok.Raw, "")})
+		default:
+			say(answer{known: true, data: plain(r.Ok.JSON)})
+		}
+	}, command, 0, 0)
+	main := b.options.OnMainThread != nil && b.options.OnMainThread()
+	if main {
+		resolver = resolver.AtOnce()
+	}
+	if d.view.RunOnMainThread(func() {
+		defer func() {
+			if recover() != nil {
+				say(answer{known: true, err: errors.New("Command handler panicked")})
+			}
+		}()
+		if !d.mayRun() {
+			say(answer{known: true, err: errGone})
+		} else if ctx.Err() != nil {
+			say(answer{known: true, err: ctx.Err()})
+		} else if !next(args, resolver) {
+			say(answer{})
+		}
+	}) != nil {
+		return nil, true, errGone
+	}
+	if main {
+		// It waits for the event loop, which would be for ever here.
+		say(answer{known: true, err: fmt.Errorf("%s: %s has begun, but its result cannot be waited for on the main thread", ipc.ErrCodeInternal, command)})
+	}
+	select {
+	case a := <-got:
+		return a.data, a.known, a.err
+	case <-d.ctx.Done():
+		return nil, true, errGone
+	case <-ctx.Done():
+		if d.ctx.Err() != nil {
+			return nil, true, errGone
+		}
+		return nil, true, ctx.Err()
+	}
+}
+
+// plain gives a handler that looks at a result the types that the plugins of pkg/plugin have for it, where they are
+// simple ones.
+func plain(text string) any {
+	switch text {
+	case "", "null":
+		return nil
+	case "true", "false":
+		return text == "true"
+	}
+	var s string
+	if text[0] == '"' && json.Unmarshal([]byte(text), &s) == nil {
+		return s
+	}
+	return json.RawMessage(text)
+}
+
+// twice returns a name that one object of the arguments has more than once, also in another case. encoding/json takes
+// them for the same and the port does not, so a handler could judge another value than the one that counts.
+func twice(command string, args []byte) string {
+	tree, err := serdejson.Parse(args)
+	if err != nil {
+		return "" // the port cannot read them either
+	}
+	if o, ok := tree.(*serdejson.Object); ok && strings.HasPrefix(command, "plugin:event|") {
+		for i := range o.Pairs {
+			if o.Pairs[i].Key == "payload" {
+				o.Pairs[i].Val = nil // data of the page, which the port only passes on
+			}
+		}
+	}
+	var look func(v any) string
+	look = func(v any) string {
+		switch v := v.(type) {
+		case *serdejson.Object:
+			seen := make(map[string]bool, len(v.Pairs))
+			for _, p := range v.Pairs {
+				name := strings.Map(fold, p.Key)
+				if seen[name] {
+					return p.Key
+				}
+				seen[name] = true
+				if found := look(p.Val); found != "" {
+					return found
+				}
+			}
+		case []any:
+			for _, x := range v {
+				if found := look(x); found != "" {
+					return found
+				}
+			}
+		}
+		return ""
+	}
+	return look(tree)
+}
+
+func ambiguous(name string) string {
+	return fmt.Sprintf("%s: %q is there twice", ipc.ErrCodeInvalidArgs, name)
+}
+
+// fold returns the same letter for all that strings.EqualFold and encoding/json take for one.
+func fold(r rune) rune {
+	least := r
+	for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+		least = min(least, next)
+	}
+	return least
+}
+
+func unknown(e ipc.ResponseEntry) bool {
+	return !e.OK && strings.HasPrefix(string(e.Data), ipc.ErrCodeUnknownCommand+":")
 }
 
 // secondRoad answers a message that repeats a direct request which still runs, with the result of that. The engine

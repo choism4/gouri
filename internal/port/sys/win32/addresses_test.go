@@ -16,6 +16,9 @@ import (
 var fixed = map[string]string{
 	"internal/desktopadapter setAssociatedObject":               "the address of a package variable",
 	"internal/port/muda/platform_impl/windows taskDialogConfig": "the caller has pinned it",
+	"internal/port/sys/webkitgtk fn":                            "an object of GLib",
+	"internal/port/sys/webkitgtk resultValue":                   "an object of WebKit",
+	"internal/port/wry/webview2 append":                         "the function releases it after the call",
 	"internal/port/tao/platform_impl/windows PostMessage":       "as upstream: the window only looks at the number",
 	"internal/port/tauriruntimewry hook":                        "a function in Go, for a message that the caller has on the heap",
 }
@@ -24,6 +27,7 @@ var fixed = map[string]string{
 var stored = map[string]string{
 	"internal/port/notifyrust/winrtnotification/winrt_windows.go":              "a package variable",
 	"internal/port/rfd/win_cid_windows.go":                                     "pinned until the dialog is closed",
+	"internal/port/sys/webkitgtk/gtk_linux.go":                                 "an event of GDK",
 	"internal/port/sys/webview2/com_windows.go":                                "memory of CoTaskMemAlloc",
 	"internal/port/tao/platform_impl/windows/icon_windows.go":                  "on the heap, and KeepAlive comes after the call",
 	"internal/port/tao/platform_impl/windows/procedure_win32_windows.go":       "a package variable has it",
@@ -82,6 +86,32 @@ func TestAddressesAreKept(t *testing.T) {
 				t.Errorf("%s: this test takes %s for a function of syscall: declare it with go:uintptrescapes", files.Position(f.Pos()), f.Name.Name)
 			}
 		}
+		pointers := map[any]bool{} // the variables that hold an unsafe.Pointer
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncType:
+				for _, field := range n.Params.List {
+					if s, ok := field.Type.(*ast.SelectorExpr); ok && isName(s.X, "unsafe") && s.Sel.Name == "Pointer" {
+						for _, id := range field.Names {
+							pointers[variable(id)] = true
+						}
+					}
+				}
+			case *ast.AssignStmt:
+				for i, to := range n.Lhs {
+					if id, ok := to.(*ast.Ident); ok && len(n.Lhs) == len(n.Rhs) && isPointer(n.Rhs[i], pointers) {
+						pointers[variable(id)] = true
+					}
+				}
+			case *ast.ValueSpec:
+				for i, id := range n.Names {
+					if i < len(n.Values) && isPointer(n.Values[i], pointers) {
+						pointers[variable(id)] = true
+					}
+				}
+			}
+			return true
+		})
 		var above []ast.Node
 		ast.Inspect(file, func(n ast.Node) bool {
 			if n == nil {
@@ -89,7 +119,7 @@ func TestAddressesAreKept(t *testing.T) {
 				return true
 			}
 			above = append(above, n)
-			if number, ok := n.(*ast.CallExpr); !ok || !isName(number.Fun, "uintptr") || len(number.Args) != 1 || !isPointer(number.Args[0]) {
+			if number, ok := n.(*ast.CallExpr); !ok || !isName(ast.Unparen(number.Fun), "uintptr") || len(number.Args) != 1 || !isPointer(number.Args[0], pointers) {
 				return true
 			}
 			// An offset and parentheses change nothing about who gets the address.
@@ -98,7 +128,7 @@ func TestAddressesAreKept(t *testing.T) {
 				case *ast.ParenExpr, *ast.BinaryExpr:
 					continue
 				case *ast.CallExpr:
-					if isName(outer.Fun, "uintptr") {
+					if isName(ast.Unparen(outer.Fun), "uintptr") {
 						continue
 					}
 					calls = append(calls, call{dir, callee(outer.Fun), files.Position(n.Pos()).String()})
@@ -163,13 +193,26 @@ func isName(e ast.Expr, name string) bool {
 	return ok && id.Name == name
 }
 
-func isPointer(e ast.Expr) bool {
-	c, ok := ast.Unparen(e).(*ast.CallExpr)
+// isPointer says whether e is unsafe.Pointer(...), unsafe.Add(...) or a variable with one of these.
+func isPointer(e ast.Expr, variables map[any]bool) bool {
+	e = ast.Unparen(e)
+	if id, ok := e.(*ast.Ident); ok {
+		return variables[variable(id)]
+	}
+	c, ok := e.(*ast.CallExpr)
 	if !ok {
 		return false
 	}
-	s, ok := c.Fun.(*ast.SelectorExpr)
-	return ok && isName(s.X, "unsafe") && s.Sel.Name == "Pointer"
+	s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+	return ok && isName(s.X, "unsafe") && (s.Sel.Name == "Pointer" || s.Sel.Name == "Add")
+}
+
+// variable tells variables of the same name apart.
+func variable(id *ast.Ident) any {
+	if id.Obj != nil {
+		return id.Obj
+	}
+	return id.Name
 }
 
 // callee is the last name of what is called.

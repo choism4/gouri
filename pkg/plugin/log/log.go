@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -204,7 +205,7 @@ func (p *Plugin) Register(app core.App) error {
 	p.mu.Lock()
 	p.app = app
 	p.mu.Unlock()
-	app.Bind(CmdLog, p.handleLog)
+	portcommand.Plugin{To: app}.Bind(CmdLog, p.handleLog)
 	return nil
 }
 
@@ -213,7 +214,7 @@ func (p *Plugin) RegisterOnRouter(r *ipc.Router) error {
 	if r == nil {
 		return fmt.Errorf("%s: router must not be nil", ipc.ErrCodeInvalidArgs)
 	}
-	r.Bind(CmdLog, p.handleLog)
+	portcommand.Plugin{To: r}.Bind(CmdLog, p.handleLog)
 	return nil
 }
 
