@@ -53,7 +53,7 @@ func loadDisplays() (*displays, error) {
 			"CGDisplayModeGetWidth": &d.width, "CGDisplayModeGetHeight": &d.height, "CGDisplayModeGetPixelWidth": &d.pixels,
 			"CGDisplayModeRelease": &d.releaseMode, "CGBeginDisplayConfiguration": &d.begin, "CGCompleteDisplayConfiguration": &d.complete,
 			"CGCancelDisplayConfiguration": &d.cancel,
-			"CGConfigureDisplayOrigin": &d.origin, "CGConfigureDisplayWithDisplayMode": &d.setMode},
+			"CGConfigureDisplayOrigin":     &d.origin, "CGConfigureDisplayWithDisplayMode": &d.setMode},
 		"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation": {
 			"CFArrayGetCount": &d.count, "CFArrayGetValueAtIndex": &d.item, "CFDictionaryCreate": &d.dictionary},
 		"/usr/lib/libSystem.B.dylib": {"dispatch_queue_create": &d.queue},
