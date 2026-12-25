@@ -157,8 +157,8 @@ jobs:
           PARITY_RUNS: ${{ inputs.runs }}
           PARITY_GOFLAGS: ${{ inputs.gouri_goflags }}
           PARITY_AGAIN: parity-out/again.json
-        # Also red if a scenario could not be compared, for example because a macOS
-        # runner has one display: see "Reading a result" in e2e/parity/README.md.
+        # Also red if a scenario could not be compared: see "Reading a result" in
+        # e2e/parity/README.md.
         run: |
           set +e
           bash scripts/parity.sh report parity-out
