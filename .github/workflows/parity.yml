@@ -29,7 +29,7 @@ on:
         type: string
         default: '3'
       gouri_goflags:
-        description: 'GOFLAGS for the Gouri app build (e.g. -tags=gouri_port)'
+        description: 'GOFLAGS for the Gouri app build (e.g. -race=false)'
         type: string
         default: ''
 

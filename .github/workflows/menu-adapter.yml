@@ -1,11 +1,12 @@
 name: Menus and tray icons of the public packages on the port (real windows)
-# The same program with the backend of today and with the menus and tray icons of the port.
+# A program with the menus and tray icons of the public packages, driven with the mouse and the keyboard.
 # port/reference/menu-adapter/README.md says what it does.
 on:
   pull_request:
     paths:
       - 'port/reference/menu-adapter/**'
       - 'internal/desktopadapter/**'
+      - 'internal/desktopapp/**'
       - 'internal/port/muda/**'
       - 'internal/port/tauri/*menu*'
       - 'internal/port/tauri/*tray*'
@@ -42,16 +43,13 @@ jobs:
       - uses: actions/setup-go@0aaccfd150d50ccaeb58ebd88d36e91967a5f35b # v5.4.0
         with:
           go-version: '1.26'
-      - name: Build both
+      - name: Build
         run: |
           mkdir -p out
-          go build -p 2 -o out/today.exe ./port/reference/menu-adapter
-          go build -p 2 -tags gouri_port -o out/port.exe ./port/reference/menu-adapter
+          go build -p 2 -o out/port.exe ./port/reference/menu-adapter
       - name: Allow input (macOS)
         if: runner.os == 'macOS'
-        run: |
-          bash e2e/gate4/ci/macos-grant-input.sh "$PWD/out/today.exe"
-          bash e2e/gate4/ci/macos-grant-input.sh "$PWD/out/port.exe"
+        run: bash e2e/gate4/ci/macos-grant-input.sh "$PWD/out/port.exe"
       # The taskbar of Server 2022 shows new icons once this is set. That of Server 2025 hides them in a
       # menu, where the mouse does not reach them.
       - name: Show every tray icon
@@ -61,7 +59,7 @@ jobs:
           taskkill //f //im explorer.exe || true
           reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer' //v EnableAutoTray //t REG_DWORD //d 0 //f
           powershell -c "Start-Process explorer.exe"; sleep 8
-      - name: Run each three times, in turns
+      - name: Run it three times
         env:
           TRAY: ${{ matrix.os != 'windows-latest' }}
         run: |
@@ -72,7 +70,6 @@ jobs:
             cat "out/$1-$run.txt"
           }
           for run in 1 2 3; do
-            record today today.exe
             record port port.exe
             if [ "$RUNNER_OS" = Windows ]; then record port-tauri-keys port.exe -menu-keys=false; fi
           done

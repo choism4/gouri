@@ -77,12 +77,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/ci_scope.sh
 
-      # What a port request (base other than main) needs from the few macOS runners:
-      #   full  the old backend changed: Go on MACOS, Gate 2 and both Gate 4 jobs
-      #   go    Darwin code, code below the old backend, or code whose tests run only in
-      #         the macOS job: Go on MACOS_ARM64
-      #   none  no macOS job
-      # If this step fails, the pick step takes "full".
+      # What a port request (base other than main) needs from the few macOS runners. The
+      # rules are in the script (--macos). If this step fails, the pick step takes "full".
       - name: Decide macOS scope
         id: mac
         if: github.event_name == 'pull_request' && github.base_ref != 'main'
@@ -90,40 +86,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          changed() { git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- "$@"; }
-          docs=(':!*.md' ':!*LICENSE*')
-
-          # The old backend, its Objective-C bindings and its live tests.
-          backend="$(changed pkg/runtime internal/port/sys/objc \
-            'pkg/plugin/*darwin*' examples/smoke-app e2e/gate4 scripts/gate2.sh scripts/gate4.sh go.mod go.sum \
-            ':!pkg/runtime/linux' ':!pkg/runtime/windows' ':!*_linux.go' ':!*_windows.go' \
-            ':!*_linux_test.go' ':!*_windows_test.go' "${docs[@]}")"
-
-          # Tested by the macOS job only (Linux and Windows skip these or run a part of them),
-          # and the packages below the old backend.
-          only="$(changed pkg/core pkg/ipc pkg/protocol cmd/gouri pkg/migrate pkg/minisign tools/portledger ':(glob)mobile/*.go' \
-            skills .claude/skills scripts/lint_skill_pr.sh scripts/gate1.sh ':!*_android.go' \
-            ':!*_linux.go' ':!*_windows.go' ':!pkg/*.md' ':!cmd/*.md')"
-
-          # Darwin code: by path, or by a build tag that names darwin or ios without "!".
-          changed internal pkg cmd "${docs[@]}" > "$RUNNER_TEMP/changed"
-          tagged() {
-            { git grep -E '^//go:build ' "$1" -- internal pkg cmd || [ $? -eq 1 ]; } |
-              sed -E 's/![[:space:]]*(darwin|ios)//g; s/^[^:]*://' |
-              awk -F: '{f=$1; sub(/^[^:]*:/, ""); if ($0 ~ /(^|[^a-z0-9_])(darwin|ios)([^a-z0-9_]|$)/) print f}'
-          }
-          { tagged "$BASE_SHA"; tagged "$HEAD_SHA"; } | sort -u > "$RUNNER_TEMP/tagged"
-          darwin="$(awk 'NR == FNR {tag[$0]; next}
-            ($0 in tag) || /(^|[\/_.-])(darwin|macos|ios|apple|wkwebview|objc|swiftrs|xcode)([\/_.-]|$)/' \
-            "$RUNNER_TEMP/tagged" "$RUNNER_TEMP/changed")"
-
-          if [ -n "$backend" ]; then mac=full why="$backend"
-          elif [ -n "$darwin" ]; then mac=go why="$darwin"
-          elif [ -n "$only" ]; then mac=go why="$only"
-          else mac=none why="no Darwin code"; fi
-          { echo "mac=$mac"; echo "why=${why%%$'\n'*}"; } | tee -a "$GITHUB_OUTPUT"
+        run: bash scripts/ci_scope.sh --macos
 
       - id: pick
         env:
@@ -182,13 +145,27 @@ jobs:
             go) os="\"$MACOS_ARM64\", $os" ;;
           esac
 
+          case "$mac" in
+            full) mac_ran="" ;;
+            go) mac_ran="Gate 2 and Gate 4 did not run on macOS" ;;
+            none) mac_ran="No job ran on macOS" ;;
+          esac
+
           echo "::notice title=CI scope::${reason}"
+          case "$mac" in
+            go) echo "::notice title=macOS::${mac_ran}: ${mac_why}" ;;
+            none) echo "::warning title=macOS::${mac_ran}: ${mac_why}" ;;
+          esac
           {
             echo "### CI scope"
             echo "- \`run_full=${run_full}\`: ${reason}"
             echo "- macOS \`${mac}\`: ${mac_why}"
+            if [ -n "$mac_ran" ]; then
+              echo "- :warning: **${mac_ran}.** A green run says nothing about it."
+            fi
             if [ "$run_full" != "true" ]; then
-              echo "- Skipped jobs: \`gate4\`, \`gate4-meaningful\`, \`linux-gtk\` (${reason})"
+              echo "- Skipped jobs: \`gate4\`, \`linux-gtk\` (${reason})"
+              echo "- Tests that open windows were skipped, except the packaged page."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -235,6 +212,9 @@ jobs:
         run: go run ./tools/portledger check-regressions -base "$BASE_SHA"
       - name: Tests of the translated code, with coverage
         run: go test -coverpkg=./internal/port/... -coverprofile="$RUNNER_TEMP/port.cov" ./internal/port/...
+      # Goroutines race with the end of the loop here, and one run in a while was red for it.
+      - name: Label tests, many times
+        run: go test -count=40 -cpu 2,4 -run '^TestAdapterLabelAgain$' ./internal/port/tauri
       - run: go run ./tools/portledger check -coverprofile="$RUNNER_TEMP/port.cov"
       - name: Counts
         if: always()
@@ -281,18 +261,18 @@ jobs:
             tr -d '\r' < pkg/core/interfaces.sha256 | sha256sum -c -
           fi
 
-      - name: Opt-in runtime selection
+      - name: One runtime in a process, and its mobile preview
         shell: bash
         run: |
-          CGO_ENABLED=0 go test -tags gouri_port -run '^Test(PortOwner|PortConstructors|PortPortable|PortMenu|PortTray|PortTrayHook|DesktopValue)$' ./internal/desktop... ./pkg/runtime ./pkg/plugin/menu ./pkg/plugin/tray
+          CGO_ENABLED=0 go test -run '^Test(PortOwner|PortConstructors|DesktopValue)$' ./internal/desktop... ./pkg/runtime
           if [[ "$RUNNER_OS" == Linux ]]; then
-            CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -tags gouri_port ./pkg/runtime ./pkg/runtime/linux
+            CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build ./pkg/runtime ./pkg/runtime/linux
           fi
 
-      # The same tests as in the default build. Those with native windows skip themselves.
-      - name: Public plugin tests in the opt-in build
+      # Those with native windows skip themselves.
+      - name: Public plugin tests
         shell: bash
-        run: GOURI_GUI_TESTS= CGO_ENABLED=0 go test -p 2 -count=1 -tags gouri_port ./pkg/plugin/... ./pkg/ipc
+        run: GOURI_GUI_TESTS= CGO_ENABLED=0 go test -p 2 -count=1 ./pkg/plugin/... ./pkg/ipc
 
       - name: Compare the desktop scheme handlers without opening a window
         shell: bash
@@ -332,10 +312,6 @@ jobs:
         if: runner.os == 'Windows' && needs.runners.outputs.run_full == 'true'
         shell: bash
         run: CGO_ENABLED=0 go test -v -run '^Test(DesktopValue|Lifecycle)$' ./internal/desktopcontract
-
-      - name: Linux desktop wire without a display
-        if: runner.os == 'Linux'
-        run: CGO_ENABLED=0 go test -run '^TestDesktopWireAndDefaults$' ./pkg/runtime/linux
 
       - name: Go test (Linux — plugins with X11 clipboard tools)
         if: runner.os == 'Linux' && needs.runners.outputs.run_full == 'true'
@@ -387,6 +363,9 @@ jobs:
       - name: Packaged page in a real web view (macOS, Windows)
         if: runner.os != 'Linux'
         shell: bash
+        # Also where the scope leaves the other window tests out.
+        env:
+          GOURI_GUI_TESTS: "1"
         run: |
           set -euo pipefail
           dir=windows
