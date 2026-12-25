@@ -15,67 +15,134 @@ import (
 	"github.com/choism4/gouri/e2e/gate4/osinput"
 )
 
-func TestXXTauri(t *testing.T) {
-	in, bad, again := requireInput(t), 0, 0
-	for i := range 20 {
-		cmd := exec.Command(os.Getenv("TRAYCONTROL"))
-		out, err := cmd.StdoutPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		var mu sync.Mutex
-		var lines []string
-		go func() {
-			for sc := bufio.NewScanner(out); sc.Scan(); {
-				mu.Lock()
-				lines = append(lines, sc.Text())
-				mu.Unlock()
-			}
-		}()
-		time.Sleep(3 * time.Second)
-		var x, y, w, h float64
-		mu.Lock()
-		for _, l := range lines {
-			if strings.HasPrefix(l, "RECT") {
-				fmt.Sscanf(l, "RECT %g %g %g %g", &x, &y, &w, &h)
-			}
-		}
-		mu.Unlock()
-		click := func() bool {
-			mu.Lock()
-			n := len(lines)
-			mu.Unlock()
-			if err := in.Click(osinput.Left, x+w/2, y+h/2, 1); err != nil {
-				t.Fatal(err)
-			}
-			for end := time.Now().Add(4 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-				mu.Lock()
-				s := strings.Join(lines[n:], "\n")
-				mu.Unlock()
-				if strings.Contains(s, "Click {") {
-					return true
-				}
-			}
-			return false
-		}
-		if !click() {
-			bad++
-			ok := click()
-			if ok {
-				again++
-			}
-			mu.Lock()
-			t.Logf("XX run %d lost the click at %v,%v %vx%v, the second arrived: %v\n%s", i, x, y, w, h, ok, strings.Join(lines, "\n"))
-			mu.Unlock()
-		}
-		_ = in.Press(osinput.KeyEscape, 0)
-		time.Sleep(300 * time.Millisecond)
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		time.Sleep(300 * time.Millisecond)
+// tauriOnce starts the original crate, waits for a steady place as createTray does, waits, clicks.
+func tauriOnce(t *testing.T, wait time.Duration) (first, second bool, story string) {
+	in := requireInput(t)
+	cmd := exec.Command(os.Getenv("TRAYCONTROL"))
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("XX Tauri: %d of 20 lost, %d arrived the second time", bad, again)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var lines []string
+	start := time.Now()
+	go func() {
+		for sc := bufio.NewScanner(out); sc.Scan(); {
+			mu.Lock()
+			lines = append(lines, fmt.Sprintf("%5d ms %s", time.Since(start).Milliseconds(), sc.Text()))
+			mu.Unlock()
+		}
+	}()
+	read := func() (r Rect) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, l := range lines {
+			if _, rest, ok := strings.Cut(l, "RECT "); ok {
+				fmt.Sscanf(rest, "%g %g %g %g", &r.X, &r.Y, &r.W, &r.H)
+			}
+		}
+		return
+	}
+	var r, prev Rect
+	for range 100 {
+		r = read()
+		if r.W > 0 && r.H > 0 && r == prev {
+			break
+		}
+		prev = r
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(wait)
+	click := func() bool {
+		mu.Lock()
+		n := len(lines)
+		lines = append(lines, fmt.Sprintf("%5d ms -- click at %v,%v", time.Since(start).Milliseconds(), r.X+r.W/2, r.Y+r.H/2))
+		mu.Unlock()
+		if err := in.Click(osinput.Left, r.X+r.W/2, r.Y+r.H/2, 1); err != nil {
+			t.Fatal(err)
+		}
+		for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+			mu.Lock()
+			s := strings.Join(lines[n:], "\n")
+			mu.Unlock()
+			if strings.Contains(s, "Click {") {
+				return true
+			}
+		}
+		return false
+	}
+	first = click()
+	if !first {
+		second = click()
+	}
+	_ = in.Press(osinput.KeyEscape, 0)
+	time.Sleep(300 * time.Millisecond)
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	return first, second, strings.Join(lines, "\n")
+}
+
+func gouriOnce(t *testing.T, wait time.Duration) (first, second bool, story string) {
+	a := Launch(t)
+	p := createTray(t, a, true)
+	time.Sleep(wait)
+	click := func() bool {
+		since := a.Mark()
+		if err := a.In.Click(osinput.Left, p.X, p.Y, 1); err != nil {
+			t.Fatal(err)
+		}
+		_, ok := a.waitMsg(since, func(m Msg) bool {
+			return m.Kind == "native" && m.Event == "tray" && strField(m, "type") == "Click"
+		}, 3*time.Second)
+		return ok
+	}
+	first = click()
+	if !first {
+		second = click()
+	}
+	_ = a.In.Press(osinput.KeyEscape, 0)
+	time.Sleep(300 * time.Millisecond)
+	return first, second, ""
+}
+
+func TestXXBoth(t *testing.T) {
+	waits := []time.Duration{0, time.Second, 3 * time.Second}
+	type key struct {
+		app  string
+		wait time.Duration
+	}
+	lost, again := map[key]int{}, map[key]int{}
+	const rounds = 30
+	for i := range rounds {
+		for _, w := range waits {
+			for _, app := range []string{"tauri", "gouri"} {
+				t.Run("", func(t *testing.T) {
+					once := tauriOnce
+					if app == "gouri" {
+						once = gouriOnce
+					}
+					first, second, story := once(t, w)
+					if first {
+						return
+					}
+					k := key{app, w}
+					lost[k]++
+					if second {
+						again[k]++
+					}
+					t.Logf("XX round %d %s wait %v lost the click, the second arrived: %v\n%s", i, app, w, second, story)
+				})
+			}
+		}
+	}
+	for _, w := range waits {
+		for _, app := range []string{"tauri", "gouri"} {
+			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
+		}
+	}
 }

@@ -5,11 +5,11 @@ on:
 jobs:
   tray:
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: [Plain, Tauri]
+        part: [Both]
         n: [1, 2]
     env:
       CGO_ENABLED: "0"
@@ -20,11 +20,12 @@ jobs:
         with:
           go-version: '1.26'
       - run: bash e2e/gate4/ci/macos-grant-input.sh "$RUNNER_TEMP/gate4/gate4.test"
-      - if: matrix.part == 'Tauri'
+      - if: true
         run: |
           (cd traycontrol && cargo build --release)
           echo "TRAYCONTROL=$PWD/traycontrol/target/release/traycontrol" >> "$GITHUB_ENV"
       - env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
+          GATE4_TIMEOUT: 40m
           GATE4_RUN: ^TestXX${{ matrix.part }}$
         run: bash scripts/gate4.sh
