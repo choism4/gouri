@@ -34,8 +34,9 @@ type (
 func obj(id ID) objcID { return objcID(id) }
 
 // send sends a message whose result, if it has one, is an object that is not owned.
+// Send of the library, unlike its method, makes a new function each time and takes more than twice as long.
 func send(to ID, sel string, args ...any) objcID {
-	return pureobjc.Send[objcID](obj(to), objc.Sel(sel), args...)
+	return obj(to).Send(objc.Sel(sel), args...)
 }
 
 // try sends a message that WebKit may answer with an exception, and says whether it did not. It is

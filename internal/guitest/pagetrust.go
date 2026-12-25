@@ -108,12 +108,15 @@ func own(cmd string) string {
 // post is JavaScript that sends cmd past the script of the application, which other pages may not have. It knows the
 // invoke key, so that only the page decides. If the script is there, it sends cmd too.
 func (p *PageTrust) post(cmd string) string {
+	return p.message(cmd) + ` if (window.__TAURI_INTERNALS__) { ` + own(cmd) + ` }`
+}
+
+func (p *PageTrust) message(cmd string) string {
 	key, _ := json.Marshal(p.Key())
 	return `(function () {
   var w = window.webkit && window.webkit.messageHandlers;
   var h = w ? w.ipc : window.chrome.webview;
   h.postMessage(JSON.stringify({ cmd: "` + cmd + `", callback: 1, error: 2, payload: {}, options: {}, __TAURI_INVOKE_KEY__: ` + string(key) + ` }));
-  if (window.__TAURI_INTERNALS__) { ` + own(cmd) + ` }
 })();`
 }
 
@@ -146,8 +149,17 @@ func (p *PageTrust) Check(w PageWindow) error {
 	}
 	site := map[string]string{
 		"/": p.post(fromSite),
-		// Goes on sending while another page is on its way.
-		"/stays": `setInterval(function () { ` + p.post(fromLeaving) + ` }, 5);`,
+		// Goes on sending while another page is on its way. It waits when 20 calls have no answer: a busy machine
+		// that handles fewer than it sends would never get to that page.
+		"/stays": `var open = 0;
+setInterval(function () {
+  if (open >= 20) return;
+  if (window.__TAURI_INTERNALS__) {
+    open++;
+    window.__TAURI_INTERNALS__.invoke("` + fromLeaving + `").catch(function () {}).then(function () { open--; });
+  }
+  ` + p.message(fromLeaving) + `
+}, 5);`,
 		// Goes to a page of the application itself and sends at once.
 		"/leaves": `location.href = "` + ownOrigin() + `/"; for (var i = 0; i < 50; i++) { ` + p.post(fromLeaving) + ` }`,
 		// Requests that name no sender.
