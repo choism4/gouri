@@ -40,7 +40,8 @@ Upstream paths are kept, including `platform_impl`, so the Go path follows from 
 One Rust file is one Go file with the same name (`window_state.rs` → `window_state.go`). A Rust
 file too long for one Go file is split as `window.go`, `window_create.go`, never merged with
 another. `internal/` keeps the translation out of the public API; `pkg/runtime/{darwin,windows,linux}`
-stay the public packages and end up as adapters.
+stay the public packages. They are thin: the App of all three is `internal/desktopapp.App`, which stands on
+`internal/desktopadapter`.
 
 Every translated file starts with the upstream copyright and SPDX lines and
 `Translated from <crate> <version>, src/<file>.`, and says what part is missing. Each crate
@@ -61,8 +62,7 @@ machine check the exact order of the native calls, without opening a window.
 
 `GOOS=ios` also satisfies `darwin`, and `GOOS=android` also satisfies `linux`, both in build tags
 and in `_darwin.go` / `_linux.go` file names. So new files use neither suffix without the explicit
-exclusion. The existing `pkg/runtime/{darwin,linux}` files do not exclude mobile yet; the split
-slices below add it. Code that iOS and macOS share upstream (much of `wkwebview`) goes into files
+exclusion. Code that iOS and macOS share upstream (much of `wkwebview`) goes into files
 tagged `darwin`, with the AppKit half in separate `darwin && !ios` files, as upstream does with
 `cfg(target_os = "macos")`.
 
@@ -118,11 +118,11 @@ Native calls can call back into the window procedure or a delegate before they r
 
 The application runs in there too: a focus or resize handler may close the window whose method is
 still on the stack. In tao this cannot happen, because events are buffered while a handler or a
-window operation runs; in Gouri it can until the event loop slices are in. So after every native
+window operation runs; here it can. So after every native
 call that can send a message, call a delegate or run a nested loop:
 
 - Do not use a native object read before it. Hold a reference of your own for as long as you use the
-  object (`hold` in `com_hold_windows.go`, `withRetained` in `pkg/runtime/darwin`), and get it from
+  object, and get it from
   the owner under its lock.
 - Look again whether the window is still open before a call that would create, attach or show
   something. A held reference is safe to call but may belong to a closed window.
@@ -167,7 +167,7 @@ that is moved. The one lock that is left, of the message queue, is never held ov
   return a result.
 - **A rejected function is an error, not a success.** The loop can end before a function is handed over
   or while it is queued; then it never runs, not even later. The dispatcher returns an error
-  (`errWindowThreadGone` in `pkg/runtime/windows/dispatcher.go`, tao's `ErrThreadGone`), and every method that can return an error returns that one.
+  (tao's `ErrThreadGone`), and every method that can return an error returns that one.
   Nothing the function should have set may be used, a window it should have made above all.
   Getters without an error return the zero value, and commands without one do nothing.
 - Translated code never starts a goroutine that touches native objects.
@@ -469,7 +469,6 @@ through SetupError. Keep unimplemented calls distinct from successful optional h
   clone adds one, dropping releases. Each `clone()` in Rust is one `AddRef` in Go.
 - A Go object implementing a COM interface starts with a pointer to a static vtable, keeps its own
   count, and is pinned and in a live map together with its `Pinner` until the count reaches zero.
-  The COM objects in today's `pkg/runtime/windows` are only in a map; W3 pins them.
 - A vtable slot has its own Go function even if another slot has the same signature.
 - `QueryInterface` answers exactly the interfaces upstream implements.
 
@@ -733,18 +732,20 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Linux: a cookie that expires outside of the years 1 to 9999 is `ErrCookieDateNotValid`, and a web view without a cookie manager `ErrNoCookieManager` | It panics for the first and waits for ever for the second. Read in the source | `TestCookies` |
 | Linux: a handler of a web view that panics is logged and answered with a refusal: no navigation, no permission, no new window, no download, an error for a scheme request | The panic ends the process at the C boundary | `TestPanicIsARefusal`, `TestCloseInHandlers`, `TestSchemeHandlerPanics`, `TestDownloads` |
 
-## What stays and what goes
+## What stayed and what went
 
-| Gouri today | Decision |
+The swap is done: the public packages run on the port, see [ADOPTION.md](ADOPTION.md).
+
+| Gouri v0.5.0 | Decision |
 |---|---|
 | `pkg/core`, `pkg/ipc`, `pkg/plugin` command names and payloads | stay; they are the public API |
 | `pkg/runtime/darwin/objc` (moved to `internal/port/sys/objc`); COM and WebView2 bindings (moved from `com_layout.go`, `com_windows.go`) | stay in `internal/port/sys` (`internal/port/sys/objc`, `internal/port/sys/win32`, `internal/port/sys/webview2`) |
 | `pkg/runtime/<os>` `App` and `Window` types and exported methods | stay as adapters |
-| window, event loop and frame code inside them | replaced file by file by the tao slices |
-| web view creation, handlers and custom schemes | replaced by the wry slices |
+| window, event loop and frame code inside them | replaced by the tao port |
+| web view creation, handlers and custom schemes | replaced by the wry port |
 | menus and tray in `pkg/runtime` and `pkg/plugin/{menu,tray}` | replaced by one muda and one tray-icon port behind the same plugins |
 | direct IPC and binary responses | stay; upstream has no equivalent |
-| Linux web view media loopback and similar Gouri-only workarounds | stay until their slice shows whether they are still needed |
+| Linux web view media loopback | stays, in `internal/desktopapp`: WebKitGTK plays no media from a custom scheme |
 
 ### Swapping one module
 
@@ -784,6 +785,8 @@ Copy it into the pull request and answer every line.
       exported names listed as breaking.
 
 ## Slices
+
+All of these are done. The list says in which order, and which pull requests belong together.
 
 `T` translates, `S` also swaps. One row is one pull request.
 

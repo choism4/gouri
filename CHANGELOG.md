@@ -2,6 +2,38 @@
 
 All notable changes to Gouri are documented in this file.
 
+## [Unreleased]
+
+The window code is new. macOS, Windows and Linux now run on a Go translation of tao, wry, muda, tray-icon and the runtime of Tauri 2.12, which is compared with a real Tauri application in CI. The interfaces of `pkg/core` and the options of `pkg/runtime` stay as they are. A few applications have to change something, see *Changed*.
+
+### How to update
+1. Install the new `gouri` command.
+2. In the folder of your project that contains `go.mod`, get the new version of `github.com/choism4/gouri` and run `go mod tidy`: the library now also needs `golang.org/x/net`. If the project has a Go `vendor` folder, run `go mod vendor` as well.
+3. Make the changes described below, build again, and try your application on every system you publish it for.
+
+There is no switch back to the old window code. If something does not work, stay at v0.5.0 and open an issue.
+
+### Security
+- **Headers and passwords stay at their server after a redirect (`pkg/plugin/http`, `pkg/plugin/upload`, `pkg/plugin/updater`).** When a server answered with a redirect to another one, `Authorization`, `Cookie`, `Proxy-Authorization` and similar headers of the caller went there too. They are now sent only to the server they were meant for. Error texts no longer contain the user name and password of an address. *What to do:* update. If you use one of these plugins with such headers against servers that redirect elsewhere, consider the credentials known to the other server.
+
+### Added
+- `useTauriOrigin` and the transport of `@tauri-apps/api` work on all three systems.
+- `WithMainThreadCommands` names commands that must run on the main thread, one after the other. All other commands run beside it, as before.
+- On Windows and Linux, `NavigationRequest`, `OnPageLoad`, `OnDownload` and `OnWebContentProcessTerminate` have the same details as on macOS as far as the web view knows them.
+
+### Changed
+- **One application in a process.** A second `NewApp` returns `ErrPortOwnerExists`, also after the first application has ended. Tests that make several applications need a process for each.
+- **The page.** `window.__GOURI__` and `window.__TAURI_INTERNALS__` stay; `webkit.messageHandlers.gouri` is gone. The commands of `plugin:window` take and return what they do in Tauri: `set_size` takes `{ value: { Logical: … } }`, and `create` takes `{ options: … }` and returns nothing. Gouri's own JavaScript package and `@tauri-apps/api` do this already. `convertFileSrc` returns `asset://localhost/…` on Linux.
+- **Windows.**
+  - `WithDirectComposition` is refused by `NewApp` with `ErrPortUnavailable`. The web view is hosted in a window, as in Tauri.
+  - Removed from `pkg/runtime/windows`: `AddMenuCommandHandler`, `AddWindowCreatedHandler`, `AddWindowDestroyedHandler`, `SetWindowMenuBar`, `AttachedMenuBar`, `SetWindowAccelerators`, `WindowAcceleratorCount`, `NormalizeMenuRole`, `CoreMenuLabel` and `EditRoleShortcut` with their types: use `core.App.SetMenu` or `pkg/plugin/menu`. `RunOnWindowThread`: use `DispatchMainSync`. `WindowHWNDs` and `ErrNotGouriWindow`: use `Windows` and `WindowHWND`. `ComputeChromeStyle` and the other functions about window styles, and `WM_COMMAND`: no replacement.
+- **macOS.** `pkg/runtime/darwin/objc` is gone; use `github.com/ebitengine/purego/objc`. A link with `download` goes to `OnDownload` without asking `OnNavigation`. The answer of `OnReopen` has no effect. `gouri://open-urls` reaches the page a moment after the system has called the application.
+- **Linux.** WebKitGTK 4.1 is needed; 4.0 is no longer used.
+- An application without a menu of its own gets the default menu of Tauri, on macOS and nowhere else.
+- The label of a window is free again when the event loop has handled its end. `CreateWindow` waits for that, except on the main thread, where it returns an error.
+- A refused download is also reported as finished, without success, on Windows and Linux.
+- `SetMinSize` enlarges a window that is smaller.
+
 ## [v0.5.0] - 2026-12-24
 
 Applications have to change something for this version. Read *Security* and *Changed* before you update.

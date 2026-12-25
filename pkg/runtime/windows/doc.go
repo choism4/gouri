@@ -5,8 +5,7 @@
 // No MSVC, MinGW, gcc, or Cgo toolchain is required at build time. At runtime,
 // the package loads WebView2 dynamically and implements COM interfaces
 // (ICoreWebView2, WebResourceRequested, WebMessageReceived,
-// NavigationStarting, DownloadStarting, NewWindowRequested, and
-// DirectComposition hosting) directly from Go.
+// NavigationStarting, DownloadStarting and NewWindowRequested) directly from Go.
 //
 // # Features
 //
