@@ -96,6 +96,7 @@ type role struct {
 var roles = map[string]role{
 	"separator":  {kind: menu.PredefinedSeparator},
 	"about":      {kind: menu.PredefinedAbout, label: "About %s"},
+	"services":   {kind: menu.PredefinedServices, label: "Services"},
 	"hide":       {kind: menu.PredefinedHide, label: "Hide %s", where: "windows", act: func(_ *App, w *Window) { _ = w.Minimize() }},
 	"hideothers": {kind: menu.PredefinedHideOthers, label: "Hide Others"},
 	"showall":    {kind: menu.PredefinedShowAll, label: "Show All"},
@@ -143,7 +144,7 @@ func (b *menuMaker) item(spec core.MenuItem) menu.Item {
 	if text == "" {
 		text = spec.ID
 	}
-	if len(spec.Submenu) > 0 {
+	if len(spec.Submenu) > 0 || spec.Submenu != nil && !hasRole && spec.ID == "" { // Help is empty for AppKit to fill
 		return menu.NewSubmenu(menu.SubmenuOptions{Text: text, Enabled: spec.Enabled, Items: b.items(spec.Submenu)})
 	}
 	key := spec.Accelerator
