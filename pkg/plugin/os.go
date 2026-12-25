@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -164,6 +165,7 @@ func (p *OSPlugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *OSPlugin) registerOn(b CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	b.Bind(CmdOSPlatform, func(context.Context, json.RawMessage) (any, error) {
 		return p.info.Platform, nil
 	})

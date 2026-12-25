@@ -21,8 +21,10 @@ import (
 	"github.com/choism4/gouri/internal/desktopcontract"
 	"github.com/choism4/gouri/internal/desktopdialog"
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/tauripluginopener"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/plugin"
 )
 
 // The scenes that every system plays.
@@ -46,6 +48,7 @@ const (
 	Geometry    = "geometry"     // sizes and positions
 	Commands    = "commands"     // where the commands of a page run
 	Asked       = "asked"        // the application is asked before a command of the runtime runs
+	Both        = "both"         // the port and pkg/plugin have a plugin of the same name
 	TwoHTML     = "two html"     // LoadHTML again before the first document is there
 	LiveResize  = "live resize"  // the user resizes a window; not on Linux
 	Stores      = "stores"       // the data stores of WebKit; only on macOS
@@ -53,12 +56,12 @@ const (
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
 // for LiveResize and Stores.
-var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Elsewhere, Menu, Before, Geometry, Commands, Asked, TwoHTML}
+var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Elsewhere, Menu, Before, Geometry, Commands, Asked, Both, TwoHTML}
 
 var all = map[string]func() error{
 	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Dialogs: dialogs, EarlyDialog: earlyDialog, Hooks: hooks,
 	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Elsewhere: elsewhere, Menu: menu, Before: before, Geometry: geometry,
-	TwoHTML: twoHTML, Commands: commands, Asked: asked, LiveResize: liveResize, Stores: stores,
+	TwoHTML: twoHTML, Commands: commands, Asked: asked, Both: both, LiveResize: liveResize, Stores: stores,
 }
 
 func pages() error {
@@ -339,6 +342,47 @@ func asked() error {
 const { invoke } = window.__TAURI_INTERNALS__;
 Promise.all([invoke("` + checked + `", { label: "asked" }), invoke("` + refused + `", { label: "asked", value: "after" }).then(() => "ran", String)])
   .catch(e => [String(e)]).then(got => invoke("report", { got }));
+</script>`}))
+}
+
+// both has the opener of Tauri and that of pkg/plugin. The bridge says which one the page means, and the application is
+// asked about both.
+func both() error {
+	const open = "plugin:opener|open_url"
+	reported := make(chan string, 1)
+	var asked atomic.Int32
+	router := ipc.NewRouter()
+	router.Bind("report", func(_ context.Context, args json.RawMessage) (any, error) {
+		reported <- string(args)
+		return nil, nil
+	})
+	return Play(func(app *desktopapp.App) error {
+		return errors.Join(app.RegisterPortPlugin(tauripluginopener.Init()), plugin.RegisterAllOnRouter(router))
+	}, func(app *desktopapp.App) error {
+		if _, err := app.CreateWindow(core.WindowOptions{Label: "both", Visible: Hidden()}); err != nil {
+			return err
+		}
+		select {
+		case got := <-reported:
+			if want := `{"got":["Not allowed to open url javascript:alert(1)","ERR_INVALID_ARGS: opener open_url rejected unsupported scheme \"javascript\""]}`; got != want {
+				return fmt.Errorf("the page got %s, want %s", got, want)
+			}
+		case <-time.After(20 * time.Second):
+			return errors.New("the page does not report")
+		}
+		if n := asked.Load(); n != 2 {
+			return fmt.Errorf("the application was asked %d times", n)
+		}
+		return nil
+	}, desktopapp.WithIPCPolicy(ipc.AllowAll()), desktopapp.WithDirectIPCHandler(func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+		if r.Cmd == open {
+			asked.Add(1)
+		}
+		return router.Handle(ctx, r)
+	}), desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><script>
+const url = "javascript:alert(1)", said = p => p.then(() => "opened", e => String(e && e.message || e));
+Promise.all([said(window.__TAURI_INTERNALS__.invoke("` + open + `", { url })), said(window.__GOURI__.invoke("` + open + `", { url }))])
+  .then(got => window.__TAURI_INTERNALS__.invoke("report", { got }));
 </script>`}))
 }
 

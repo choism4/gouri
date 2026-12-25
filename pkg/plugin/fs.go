@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -191,6 +192,7 @@ func (p *FSPlugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *FSPlugin) registerOn(b CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	b.Bind(CmdFSReadTextFile, p.handleReadTextFile)
 	b.Bind("plugin:fs|read_text_file", p.handleReadTextFile)
 	b.Bind(CmdFSWriteTextFile, p.handleWriteTextFile)
