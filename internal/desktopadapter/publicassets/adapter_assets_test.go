@@ -13,7 +13,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -141,7 +140,7 @@ func TestAdapterAssets(t *testing.T) {
 			t.Errorf("%s %s public %d %q", r.Method, r.Path, old.StatusCode, old.Data)
 		}
 		inner := request(t, handlers["tauri"], r.Method, "tauri://localhost"+r.Path, r.Headers)
-		direct := port.GetTauriResponse(manager, port.Origin("gouri", false, runtime.GOOS == "windows"), false, nil, port.Request{Method: r.Method, Scheme: "tauri", URI: "tauri://localhost" + r.Path})
+		direct := port.GetTauriResponse(manager, "gouri://localhost", false, nil, port.Request{Method: r.Method, Scheme: "tauri", URI: "tauri://localhost" + r.Path})
 		want := &protocol.SchemeResponse{StatusCode: direct.Status, Headers: map[string]string{}, Data: direct.Body}
 		for _, item := range direct.Headers {
 			want.Headers[item.Name] = item.Value
@@ -170,7 +169,7 @@ func TestAdapterScopedAssets(t *testing.T) {
 	limit := protocol.RangeConfig{MaxChunkBytes: 3, ReadBufferBytes: 2}
 	handlers, c, _ := connected(t, cfg, publicassets.Options{Range: limit})
 	opt := *c.AssetProtocol
-	opt.WindowOrigin = port.Origin("gouri", false, runtime.GOOS == "windows")
+	opt.WindowOrigin = "gouri://localhost"
 	old := protocol.NewAssetHandler(opt.Scope).WithRangeConfig(limit)
 	for _, row := range []struct {
 		file, method, span string
