@@ -227,13 +227,15 @@
    {"step": "image", "facts": {"asset.status": 200, "asset.acceptRanges": null, "asset.contentRange": null}},
    {"step": "video-full", "facts": {"asset.status": 200, "asset.bodyLen": 256, "asset.acceptRanges": null, "asset.contentRange": null}},
    {"step": "video-range-first", "facts": {"asset.status": 206, "asset.acceptRanges": null}},
-   {"step": "video-range-last", "facts": {"asset.status": 206, "asset.acceptRanges": null}},
+   {"step": "video-range-last", "facts": {"asset.status": 206, "asset.acceptRanges": null}, "windows": {"facts": {"asset.status": "(absent)", "asset.acceptRanges": "(absent)", "asset.error": "Failed to fetch"}}},
    {"step": "video-range-seek", "facts": {"asset.status": 206, "asset.acceptRanges": null}},
    {"step": "video-range-invalid", "facts": {"process.alive": true}},
-   {"step": "outside-scope", "facts": {"asset.status": 403, "asset.contentType": null, "asset.contentLength": null}},
+   {"step": "outside-scope", "facts": {"asset.status": 403, "asset.contentType": null, "asset.contentLength": null, "asset.acceptRanges": null, "asset.contentRange": null, "asset.bodyLen": 0}, "darwin": {"facts": {"asset.contentLength": "0"}}},
    {"step": "unicode-spaces", "facts": {"asset.status": 200, "asset.acceptRanges": null, "asset.contentRange": null}}
   ],
   "dialog": [
+   {"step": "place"},
+   {"step": "activate"},
    {"step": "message-ok", "facts": {"dialog.ok": true}},
    {"step": "message-okcancel-accept", "facts": {"dialog.ok": true}},
    {"step": "message-okcancel-cancel", "facts": {"dialog.ok": true}},

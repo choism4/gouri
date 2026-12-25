@@ -181,6 +181,20 @@ candidate window was 1 pixel lower and, after two syllables, 2 pixels further le
 Why is not known. If all Tauri runs of a job come before that moment and a Gouri run
 after it, or the other way round, `ime-candidate` is different for that reason alone.
 
+## Files over the asset protocol
+
+What `essential.json` says of `asset-protocol` follows the answers of Tauri,
+`src/protocol/asset.rs` of tauri 2.12.7:
+
+* a path outside the scope gets `resp.status(403).body(Vec::new())` with
+  `Access-Control-Allow-Origin` alone, so the type and the range are null. WebKit
+  adds the length `0` to an empty body, and WebView2 gives none;
+* only `content-range` is in `ACCESS_CONTROL_EXPOSE_HEADERS`, so a page never reads
+  `accept-ranges`, also not from a 206;
+* `bytes=-16` is no simple header for Chromium, unlike `bytes=0-15`. It asks with
+  `OPTIONS` first, no answer has `Access-Control-Allow-Headers`, and `fetch` fails.
+  WebKit does not ask.
+
 ## Native views
 
 In the `native-view` scenarios the page asks the host for a view of its own that

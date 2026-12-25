@@ -636,6 +636,9 @@ func dialogScenario(r *run) {
 			return nil
 		})
 	}
+	// Without a click the app is the active one in some runs only. The keys then go elsewhere, and AppKit completes
+	// the menu bar (Fill, Center, Move & Resize, Quit and Keep Windows) at another time.
+	r.activate()
 	dialogCall("message-ok", "plugin:dialog|message", func() map[string]any {
 		return map[string]any{"title": "Parity", "message": "Hello", "buttons": "Ok"}
 	}, osinput.KeyReturn)
