@@ -6,3 +6,5 @@ package main
 func changeScale() (func() error, error) {
 	return nil, constraint{"there is no second scale to move to on this system"}
 }
+
+func (r *run) toMainDisplay() error { return nil }

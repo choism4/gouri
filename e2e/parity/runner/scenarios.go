@@ -485,7 +485,10 @@ func (r *run) scaleUp(change func() (func() error, error)) error {
 	if restore != nil {
 		r.undo.push("the display scale", restore)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return r.toMainDisplay()
 }
 
 func noDPIChange(r *run) error {

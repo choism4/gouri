@@ -54,19 +54,12 @@ func main() {
 	var err error
 	code := 1
 	switch os.Args[1] {
+	case "try-scale":
+		err = tryScale()
 	case "record":
 		err = recordAll(os.Args[2:])
 	case "report":
 		code, err = report(os.Args[2:])
-	case "scaletest":
-		if os.Getenv("LOCK") != "" {
-			runtime.LockOSThread()
-		}
-		restore, e := changeScale()
-		fmt.Println("   changeScale:", e)
-		if restore != nil {
-			fmt.Println("   restore:", restore())
-		}
 	case "manifest":
 		err = writeManifest(os.Args[2:])
 	case inputSourceCommand:

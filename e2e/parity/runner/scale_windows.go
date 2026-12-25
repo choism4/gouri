@@ -96,3 +96,6 @@ func changeScale() (func() error, error) {
 	}
 	return restore, set(get.cur + 1)
 }
+
+// toMainDisplay has nothing to do: the display itself changes its scale.
+func (r *run) toMainDisplay() error { return nil }
