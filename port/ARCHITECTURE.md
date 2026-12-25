@@ -814,45 +814,6 @@ All of these are done. The list says in which order, and which pull requests bel
 | R2 | App and manager: exit requests, more than one web view per window, on-page-load order (S) | tauri | R1 |
 | L… | Linux in the same order | tao, wry `linux` / `webkitgtk`, muda and tray-icon `gtk` / `ksni` | R1 for the shared part, nothing for translation |
 
-Four workers without shared files:
-
-| | Lane A: Windows window | Lane B: Windows web view | Lane C: macOS window | Lane D: macOS web view |
-|---|---|---|---|---|
-| Round 1 | 1 | 4 | 2 | 3 |
-| Round 2 | W1 | W3 | M1 | M3 |
-| Round 3 | W2 | W4 | M2 | M4 |
-| Round 4 | W6 | W5 | M5 | U1 shared |
-| Round 5 | U1 Windows | R1 | U1 macOS | L translation |
-
-After slices 1 and 2, lanes A and B edit different files of `pkg/runtime/windows`, and C and D of
-`pkg/runtime/darwin`, except for the explicitly shared adapter points below. Ledger rows live in one
-file per upstream file, so lanes do not meet there.
-
-Windows shared files and owning lanes after slice 1:
-
-| File / symbol | Owner | Why it is shared |
-|---|---|---|
-| `window_windows.go` (`type Window`, `SetBackgroundColor`, `Window.Close`, `cleanupFromDestroy`, `SetTheme`, `refreshAutoThemeOnMain`) | Lane A (window) | `Window` holds web view controller/token/handler fields alongside window state; `SetBackgroundColor` updates both native erase backdrop and WebView2 background color; `Window.Close` and `cleanupFromDestroy` tear down both HWND and COM resources; `SetTheme` and `refreshAutoThemeOnMain` coordinate DWM theme with backdrop/redraw state |
-| `event_loop_windows.go` (`gouriWindowProc`, `gouriDispatchProc` with `winMainDispatcher`, `App.cleanupOnExit`) | Lane A (window) | `gouriWindowProc` calls into web view helpers (`resizeWebViewToClient`, `notifyControllerMoved`, `moveFocusToWebView`, `handleCompositionSetCursor`, `handleCompositionMouseMessage`); `gouriDispatchProc` and `winMainDispatcher` dispatch both window and web view UI-thread closures; `App.cleanupOnExit` tears down windows, `env`, dispatch HWND, and COM |
-| `window_create_windows.go` (`createWindowOnMain`) | Lane A (window) | Ends by starting the web view environment/controller |
-| `window_helpers.go` (`WebView2ColorFromRGBA`, `WebView2ColorFromHex`) | Lane B (web view) | Color conversion helpers sit next to window helpers to keep `pkg/core` out of `internal/port/sys` |
-| `app_windows.go` (`type App`, `env*` fields, forwarding methods `WindowWebViewHWND`, `AttachNativeChildView`, `DetachNativeChildView`, `WindowComposition*`, `AttachCompositionVisual`, `CommitComposition`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds WebView2 environment state and forwards both window and web view operations |
-| `accel_windows.go` (accelerator hook) | Shared adapter | Connects Win32 window accelerator tables with WebView2 `AcceleratorKeyPressed` forwarding |
-| `options_windows.go` | Shared adapter | Public `Option` constructors configure both window and WebView2 fields on `App` |
-| `aliases.go` | Shared adapter | Re-exports moved `internal/port/sys/{win32,webview2}` names for backwards compatibility |
-
-macOS shared files and owning lanes after slice 2:
-
-| File / symbol | Owner | Why it is shared |
-|---|---|---|
-| `window.go` (`type Window`, `ID`, `ErrWindowClosed`, `onMainSync`, `onMainAsync`, `onMainNextTurn`, `liveHandlesOnMain`, `withLiveHandlesOnMain`, `noteEffectiveAppearanceOnMain`, `emitEvent`, `SetBackgroundColor`, `SetTrafficLightPosition`, `Close`, `cleanupFromDelegate`, `cleanupWindowObjects`) | Lane C (window) | `Window` holds `webView`/`ucc`/`msgHandler`/`navDelegate`/`uiDelegate` fields alongside `NSWindow` state; handle/dispatch helpers and `ErrWindowClosed` serve both lanes; `noteEffectiveAppearanceOnMain` is called by `GouriWKWebView` (`dragdrop.go`); `emitEvent` calls `Window.Eval` (`webview.go`); `SetBackgroundColor` and `SetTrafficLightPosition` appear in both wry and tao ledger rows; `Close`, `cleanupFromDelegate`, and `cleanupWindowObjects` tear down both window and web view objects and registries together (calling `unregisterDragView` in `dragdrop.go` and emptying `msgHandlerWindows`, `navDelegateWindows`, `uiDelegateWindows`, and `delegateWindows`) |
-| `window_native.go` (`App.createWindowOnMain`, `applyTrafficLightPositionOnMain`, `computeTrafficLightLayout`, `reapplyTrafficLightPositionOnMain`) | Lane C (window) | `createWindowOnMain` creates both `NSWindow` and `WKWebView`, builds `ipcResponseSchemeHandler`, fills `msgHandlerWindows`/`navDelegateWindows`/`uiDelegateWindows`, and calls `buildWindowInitScripts`, `disableWebKit60FPSCapOnMain`, `disableWebKitBackgroundThrottlingOnMain`, `enableWebInspectorOnMain`, `ensureDragWebViewClass`, `ensureMsgHandlerClass`, `ensureNavDelegateClass`, `ensureUIDelegateClass`, `newObjCSchemeHandler`, and `registerDragView`; the three traffic-light helpers appear in both wry and tao ledger rows |
-| `app_delegate.go` (`App.cleanupOnExit`) | Lane C (window) | Tears down windows, app delegate, menu target, and registered scheme handlers via `releaseObjCSchemeHandler` (`scheme.go`) |
-| `dragdrop.go` (`GouriWKWebView`: `viewDidChangeEffectiveAppearance`, `acceptsFirstMouse:`; `extractPasteboardFilePaths`) | Lane D (web view) | `WKWebView` subclass handles file drag-and-drop and also forwards effective-appearance theme changes (`Window.noteEffectiveAppearanceOnMain`) and `acceptsFirstMouse:`; `extractPasteboardFilePaths` appears in both wry and tao ledger rows |
-| `app.go` (`type App`, `schemeHandlers`/`objcSchemeHandlers`/`ownedSchemeIDs` fields, `Logger`, `WindowByLabel`, `getIPCPolicy`, `callBoolCallbackSafe`, `callVoidCallbackSafe`, `WindowWKWebView`, `WindowWebViewHandle`, `SetWebviewZoom`, `AttachNativeChildView`, `DetachNativeChildView`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds scheme handler state, shared helpers, and forwarding methods for both window and web view operations |
-| `options.go` (`SchemeTask`, `SchemeHandler`, `SchemeHandlerFunc`, `Option` constructors, `isTruthy`) | Shared adapter | Public `Option` constructors configure both window and web view fields on `App`; `isTruthy` is read by `createWindowOnMain` (`window_native.go`) |
-| `menu.go` | Shared adapter | Builds `NSMenu` and routes menu actions through `App` |
-
 ## Open pull requests
 
 Read, not changed. The JavaScript modules, plugin commands and Gate 4 tests in these are written
