@@ -18,7 +18,7 @@ import (
 // tauriOnce starts the original crate, waits for a steady place as createTray does, waits, clicks.
 func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bool, story string) {
 	in := requireInput(t)
-	cmd := exec.Command(os.Getenv("TRAYCONTROL"))
+	cmd := exec.Command(controlBin)
 	cmd.Env = append(os.Environ(), "TOOLTIP=1", "WEB=1")
 	if tooltip {
 		cmd.Env = append(cmd.Env, "AFTER=200")
@@ -94,31 +94,8 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 	return first, second, strings.Join(lines, "\n")
 }
 
-// sampled runs f while sample records the process every millisecond.
-func sampled(t *testing.T, pid int, f func()) string {
-	file := fmt.Sprintf("%s/sample-%d.txt", t.TempDir(), pid)
-	c := exec.Command("sudo", "/usr/bin/sample", fmt.Sprint(pid), "1", "1", "-file", file)
-	if err := c.Start(); err != nil {
-		return err.Error()
-	}
-	time.Sleep(550 * time.Millisecond)
-	f()
-	_ = c.Wait()
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return err.Error()
-	}
-	text := string(b)
-	if i := strings.Index(text, "Call graph:"); i >= 0 {
-		text = text[i:]
-	}
-	if i := strings.Index(text, "Thread_"); i >= 0 { // the main thread is the first
-		if j := strings.Index(text[i+7:], " Thread_"); j >= 0 {
-			text = text[:i+7+j]
-		}
-	}
-	return "SAMPLE\n" + text
-}
+// sampled only runs f here: the profile is not needed for the question of this experiment.
+func sampled(_ *testing.T, _ int, f func()) string { f(); return "" }
 
 func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool, story string) {
 	a := Launch(t)
@@ -149,42 +126,43 @@ func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool
 	return first, second, told + "\n" + a.stderr.String()
 }
 
-func TestXXBoth(t *testing.T) {
-	waits := []time.Duration{3 * time.Second}
-	type key struct {
-		app  string
-		wait time.Duration
+var controlBin string
+
+// TestXXSDK asks whether the macOS SDK that a program says it was linked with decides about the first click:
+// the same Gouri app and the same original crate, each marked with SDK 12 (what Go 1.26 writes) and with SDK 26.
+func TestXXSDK(t *testing.T) {
+	arms := []struct{ name, bin string }{
+		{"gouri-sdk12", os.Getenv("APP12")}, {"gouri-sdk26", os.Getenv("APP26")},
+		{"tauri-sdk26", os.Getenv("CONTROL26")}, {"tauri-sdk12", os.Getenv("CONTROL12")},
 	}
-	lost, again := map[key]int{}, map[key]int{}
-	const rounds = 25
+	const rounds = 50
+	lost, again, ran := map[string]int{}, map[string]int{}, map[string]int{}
 	for i := range rounds {
-		for _, w := range waits {
-			for _, app := range []string{"tauri-600", "gouri"} {
-				t.Run("", func(t *testing.T) {
-					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-200") }
-					if strings.HasPrefix(app, "gouri") {
-						once = func(t *testing.T, w time.Duration) (bool, bool, string) { return gouriOnce(t, w, app == "gouri-late") }
-					}
-					first, second, story := once(t, w)
-					if first {
-						if i < 3 {
-							t.Logf("XX good %s\n%s", app, story)
-						}
-						return
-					}
-					k := key{app, w}
-					lost[k]++
-					if second {
-						again[k]++
-					}
-					t.Logf("XX round %d %s wait %v lost the click, the second arrived: %v\n%s", i, app, w, second, story)
-				})
-			}
+		for j := range arms {
+			arm := arms[(i+j)%len(arms)] // nobody is always first
+			t.Run("", func(t *testing.T) {
+				var first, second bool
+				var story string
+				if strings.HasPrefix(arm.name, "gouri") {
+					appBin = arm.bin
+					first, second, story = gouriOnce(t, 3*time.Second, false)
+				} else {
+					controlBin = arm.bin
+					first, second, story = tauriOnce(t, 3*time.Second, false)
+				}
+				ran[arm.name]++
+				if first {
+					return
+				}
+				lost[arm.name]++
+				if second {
+					again[arm.name]++
+				}
+				t.Logf("XX round %d %s lost the click, the second arrived: %v (%d letters of story)", i, arm.name, second, len(story))
+			})
 		}
 	}
-	for _, w := range waits {
-		for _, app := range []string{"tauri-600", "gouri"} {
-			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
-		}
+	for _, arm := range arms {
+		t.Logf("XX total %s: %d of %d lost, %d arrived the second time", arm.name, lost[arm.name], ran[arm.name], again[arm.name])
 	}
 }
