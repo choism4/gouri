@@ -67,3 +67,20 @@ func TestExtension(t *testing.T) {
 	navigationDidFail(plain.navigationPolicyDelegate, plain.webview, err)
 	f.drop(err)
 }
+
+// The commit is told before the page load handler asks who the document belongs to.
+func TestNavigationCommitted(t *testing.T) {
+	f := newFake(t)
+	var seen []string
+	v, _ := f.webview(func(o *options) {
+		o.URL = ptr("a:first")
+		o.OnPageLoadHandler = func(e wry.PageLoadEvent, url string) {
+			seen = append(seen, fmt.Sprint(e == wry.PageLoadStarted, " ", url))
+		}
+		o.Extension.NavigationCommitted = func(id uint64) { seen = append(seen, fmt.Sprint("committed ", id)) }
+	})
+	navigationDidCommit(v.navigationPolicyDelegate, v.webview, 7)
+	if want := []string{"committed 7", "true a:first"}; !slices.Equal(seen, want) {
+		t.Errorf("got %q", seen)
+	}
+}

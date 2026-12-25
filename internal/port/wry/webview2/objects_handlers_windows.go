@@ -60,6 +60,9 @@ const (
 
 	slotNavigationStartingUri       = 3
 	slotNavigationStartingSetCancel = 8
+	slotNavigationStartingId        = 9
+
+	slotContentLoadingNavigationId = 4
 
 	slotNavigationCompletedIsSuccess      = 3
 	slotNavigationCompletedWebErrorStatus = 4
@@ -178,6 +181,12 @@ func (o comObject) int32(slot uintptr) (int32, error) {
 
 func (o comObject) uint32(slot uintptr) (uint32, error) {
 	var value uint32
+	err := o.call(slot, uintptr(unsafe.Pointer(&value)))
+	return value, err
+}
+
+func (o comObject) uint64(slot uintptr) (uint64, error) {
+	var value uint64
 	err := o.call(slot, uintptr(unsafe.Pointer(&value)))
 	return value, err
 }
@@ -321,8 +330,11 @@ func (w webView2) AddDocumentTitleChanged(handler func(WebView2) error) error {
 	return w.senderEvent(slotWebViewDocumentTitleChanged, iidTitleChangedHandler, handler)
 }
 
-func (w webView2) AddContentLoading(handler func(WebView2) error) error {
-	return w.senderEvent(slotWebViewContentLoading, iidContentLoadingHandler, handler)
+func (w webView2) AddContentLoading(handler func(WebView2, ContentLoadingEventArgs) error) error {
+	return w.addEvent(slotWebViewContentLoading, iidContentLoadingHandler, func(sender, args unsafe.Pointer) error {
+		return handler(borrowed(sender, wrapWebView),
+			borrowed(args, func(o comObject) ContentLoadingEventArgs { return contentLoadingEventArgs{o} }))
+	}, nil)
 }
 
 func (w webView2) AddNavigationCompleted(handler func(WebView2, NavigationCompletedEventArgs) error) error {
@@ -468,6 +480,15 @@ func (a navigationStartingEventArgs) Uri() (string, error) {
 }
 func (a navigationStartingEventArgs) SetCancel(cancel bool) error {
 	return a.setBool(slotNavigationStartingSetCancel, cancel)
+}
+func (a navigationStartingEventArgs) NavigationId() (uint64, error) {
+	return a.uint64(slotNavigationStartingId)
+}
+
+type contentLoadingEventArgs struct{ comObject }
+
+func (a contentLoadingEventArgs) NavigationId() (uint64, error) {
+	return a.uint64(slotContentLoadingNavigationId)
 }
 
 type navigationCompletedEventArgs struct{ comObject }

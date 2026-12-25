@@ -47,22 +47,22 @@ func SystemNative() Native {
 			active, _, _ := win32.ProcGetForegroundWindow.Call()
 			return active == window
 		},
-		LoadHTML: func(view tauri.PlatformWebview, html, _ string) error {
+		LoadHTML: func(view tauri.PlatformWebview, html, _ string) (uint64, error) {
 			h, _ := view.Inner.(tauriruntimewry.WebviewWindows)
 			owned, ok := h.Controller.(webview2.Owned[webview2.Controller])
 			if !ok {
-				return fmt.Errorf("windows: no controller in %T", view.Inner)
+				return 0, fmt.Errorf("windows: no controller in %T", view.Inner)
 			}
 			if owned.IsEmpty() {
-				return ErrWindowClosed
+				return 0, ErrWindowClosed
 			}
 			controller := owned.Get()
 			webview, err := controller.CoreWebView2()
 			if err != nil {
-				return err
+				return 0, err
 			}
 			defer webview.Release()
-			return webview.NavigateToString(html)
+			return 0, webview.NavigateToString(html)
 		},
 		ClearIcon: func(window uintptr) error {
 			win32.SetWindowIconHandlesOnMain(window, 0)

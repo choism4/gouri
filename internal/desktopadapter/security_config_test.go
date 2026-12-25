@@ -524,23 +524,23 @@ func TestAdapterOwnHTMLDocument(t *testing.T) {
 	}
 	// data: URL never counts as an announced app HTML document.
 	app.expectHTMLDocument("main")
-	dataTok := app.noteNavigationStarted("main", false)
-	app.noteNavigationCommitted("main", dataTok)
+	app.navigationStarted("main", 1, false)
+	app.navigationCommitted("main", 1)
 	if app.isAppHTMLDocument("main") {
 		t.Error("data: URL counted as app HTML document")
 	}
 	// Cancelled LoadHTML before start cannot authorize about:blank.
 	app.cancelHTMLDocument("main")
-	cancelTok := app.noteNavigationStarted("main", true)
-	app.noteNavigationCommitted("main", cancelTok)
+	app.navigationStarted("main", 2, true)
+	app.navigationCommitted("main", 2)
 	if app.isAppHTMLDocument("main") {
 		t.Error("cancelled LoadHTML counted as app HTML document")
 	}
 
 	// Announced LoadHTML without base that starts and commits as about:blank is allowed.
 	app.expectHTMLDocument("main")
-	tok := app.noteNavigationStarted("main", true)
-	app.noteNavigationCommitted("main", tok)
+	app.navigationStarted("main", 3, true)
+	app.navigationCommitted("main", 3)
 	if !app.isAppHTMLDocument("main") {
 		t.Fatal("committed LoadHTML was not marked as app document")
 	}
@@ -601,8 +601,8 @@ func TestAdapterOwnHTMLDocument(t *testing.T) {
 	}
 
 	// Navigating away clears AppDocument.
-	nextTok := app.noteNavigationStarted("main", false)
-	app.noteNavigationCommitted("main", nextTok)
+	app.navigationStarted("main", 4, false)
+	app.navigationCommitted("main", 4)
 	if app.isAppHTMLDocument("main") {
 		t.Error("AppDocument survived navigation to another page")
 	}
@@ -645,12 +645,47 @@ func TestPageIsShownFromItsCommit(t *testing.T) {
 	}
 
 	app.expectHTMLDocument("main")
+	p.Extension.NavigationStarted(0, "")
+	p.Extension.NavigationCommitted(0)
 	load("about:blank", rt.PageLoadEventStarted)
 	if !receives() {
 		t.Error("a document of LoadHTML gets no events")
 	}
+	p.Extension.NavigationStarted(0, "about:blank")
+	p.Extension.NavigationCommitted(0)
 	load("about:blank", rt.PageLoadEventStarted)
 	if receives() {
 		t.Error("another blank document counts as the application's")
+	}
+}
+
+// The engine can tell of the first document after LoadHTML has announced the second.
+func TestSecondDocumentOfLoadHTML(t *testing.T) {
+	app, _ := newSecurityTestApp(t, nil, Settings{GOOS: "linux"})
+	v := &browser{app: app, label: "main", view: func() *tauri.Webview { return nil }}
+	var p rt.PendingWebview
+	v.connect(&p)
+	blank, _ := url.Parse("about:blank")
+	commit := func(id uint64) {
+		p.Extension.NavigationCommitted(id)
+		p.OnPageLoadHandler(blank, rt.PageLoadEventStarted)
+	}
+
+	app.expectHTMLDocument("main")
+	p.Extension.NavigationStarted(1, "data:text/html;charset=utf-8;base64,")
+	app.expectHTMLDocument("main")
+	commit(1)
+	if !app.isAppHTMLDocument("main") {
+		t.Error("the first document is not the application's")
+	}
+	p.Extension.NavigationStarted(2, "data:text/html;charset=utf-8;base64,")
+	commit(2)
+	if !app.isAppHTMLDocument("main") {
+		t.Error("the second document is not the application's")
+	}
+	p.Extension.NavigationStarted(3, "about:blank")
+	commit(3)
+	if app.isAppHTMLDocument("main") {
+		t.Error("a blank document that nobody loaded with LoadHTML is the application's")
 	}
 }

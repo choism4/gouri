@@ -180,7 +180,12 @@ func (w *NativeWindow) LoadHTML(html, base string) error {
 			w.app.expectHTMLDocument(w.label)
 		}
 		w.app.askLoad(w.label, true)
-		if e := view.WithWebview(func(p tauri.PlatformWebview) { err = load(p, html, base) }); e != nil {
+		if e := view.WithWebview(func(p tauri.PlatformWebview) {
+			var navigation uint64
+			if navigation, err = load(p, html, base); navigation != 0 && own {
+				w.app.navigationStarted(w.label, navigation, true)
+			}
+		}); e != nil {
 			err = e
 		}
 		if err != nil && own {

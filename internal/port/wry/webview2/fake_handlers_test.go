@@ -236,7 +236,7 @@ func (i *fakeItem) FileSystemPath() (string, error) {
 type fakeEvents struct {
 	close      []func() error
 	title      []func(WebView2) error
-	loading    []func(WebView2) error
+	loading    []func(WebView2, ContentLoadingEventArgs) error
 	completed  []func(WebView2, NavigationCompletedEventArgs) error
 	failed     []func(ProcessFailedEventArgs) error
 	navigation []func(NavigationStartingEventArgs) error
@@ -302,7 +302,7 @@ func (w *fakeWebView) AddWindowCloseRequested(h func() error) error {
 func (w *fakeWebView) AddDocumentTitleChanged(h func(WebView2) error) error {
 	return add(w, "AddDocumentTitleChanged", &w.title, h, nil)
 }
-func (w *fakeWebView) AddContentLoading(h func(WebView2) error) error {
+func (w *fakeWebView) AddContentLoading(h func(WebView2, ContentLoadingEventArgs) error) error {
 	return add(w, "AddContentLoading", &w.loading, h, nil)
 }
 func (w *fakeWebView) AddNavigationCompleted(h func(WebView2, NavigationCompletedEventArgs) error) error {
@@ -514,6 +514,7 @@ func (h *fakeHeaders) MoveNext() (bool, error) {
 type fakeArgs struct {
 	*fakeObject
 	uri       string
+	id        uint64
 	kind      int32
 	features  *fakeFeatures
 	message   string
@@ -536,6 +537,7 @@ func (a *fakeArgs) set(format string, v ...any) error {
 }
 
 func (a *fakeArgs) Uri() (string, error)                { return a.uri, a.method("Args.Uri") }
+func (a *fakeArgs) NavigationId() (uint64, error)       { return a.id, a.method("NavigationId") }
 func (a *fakeArgs) IsSuccess() (bool, error)            { return a.kind < 0, a.method("IsSuccess") }
 func (a *fakeArgs) WebErrorStatus() (int32, error)      { return a.kind, a.method("WebErrorStatus") }
 func (a *fakeArgs) ProcessFailedKind() (int32, error)   { return a.kind, a.method("ProcessFailedKind") }

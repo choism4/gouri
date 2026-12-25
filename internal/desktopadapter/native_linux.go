@@ -152,21 +152,21 @@ func SystemNative() Native {
 			return loadGTK().setButtons(window, maximize, minimize, closable)
 		},
 		ClearIcon: func(window uintptr) error { return loadGTK().clearIcon(window) },
-		LoadHTML: func(view tauri.PlatformWebview, html, base string) error {
+		LoadHTML: func(view tauri.PlatformWebview, html, base string) (uint64, error) {
 			api, err := webkitgtk.Load()
 			if err != nil {
-				return err
+				return 0, err
 			}
 			webview := webkitgtk.ID(address(view.Inner))
 			if webview == 0 {
-				return ErrWindowClosed
+				return 0, ErrWindowClosed
 			}
 			if base == "" {
 				api.ViewLoadHTML(webview, html)
 			} else {
 				api.ViewLoadHTMLAt(webview, html, base)
 			}
-			return nil
+			return 0, nil
 		},
 	}
 }

@@ -144,7 +144,6 @@ type App struct {
 	warnedPage    map[string]*ipc.PageCall
 	asked         map[string]bool // see askLoad
 	htmlDocs      map[string]*htmldoc.Tracker
-	htmlSeq       uint64
 	icon          *image.Image // of every new window
 	ipc           *policySlot  // what decides about pages, nil until it is connected
 	authority     *port.RuntimeAuthority

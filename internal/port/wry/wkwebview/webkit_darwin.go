@@ -183,7 +183,9 @@ var classes = sync.OnceValue(func() (c struct {
 			navigationDecidePolicyResponse(ID(self), ID(response), ID(handler))
 		}),
 		method("webView:didFinishNavigation:", func(self objcID, _ selector, _, _ objcID) { navigationDidFinish(ID(self)) }),
-		method("webView:didCommitNavigation:", func(self objcID, _ selector, webview, _ objcID) { navigationDidCommit(ID(self), ID(webview)) }),
+		method("webView:didCommitNavigation:", func(self objcID, _ selector, webview, navigation objcID) {
+			navigationDidCommit(ID(self), ID(webview), ID(navigation))
+		}),
 		method("webView:didFailProvisionalNavigation:withError:", func(self objcID, _ selector, webview, _, err objcID) {
 			navigationDidFail(ID(self), ID(webview), ID(err))
 		}),

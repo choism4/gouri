@@ -175,7 +175,7 @@ func TestSimpleEvents(t *testing.T) {
 	webview := s.webview()
 	webview.titleText, webview.url = "T", "https://page"
 	equal(t, "title", webview.title[0](webview), nil)
-	equal(t, "loading", webview.loading[0](webview), nil)
+	equal(t, "loading", webview.loading[0](webview, nil), nil)
 	equal(t, "completed", webview.completed[0](webview, nil), nil)
 	for uri, want := range map[string]string{"https://yes": "SetCancel(false)", "https://no": "SetCancel(true)"} {
 		got = got[:3]
@@ -187,13 +187,13 @@ func TestSimpleEvents(t *testing.T) {
 
 	// Null arguments, and calls that fail: the handler is not asked and WebView2 gets the error.
 	got = nil
-	for _, err := range []error{webview.title[0](nil), webview.loading[0](nil), webview.completed[0](nil, nil), webview.navigation[0](nil), webview.newWindow[0](webview, nil)} {
+	for _, err := range []error{webview.title[0](nil), webview.loading[0](nil, nil), webview.completed[0](nil, nil), webview.navigation[0](nil), webview.newWindow[0](webview, nil)} {
 		equal(t, "null", err, nil)
 	}
 	failure := WindowsError{Code: -5}
 	s.sys.fail["DocumentTitle"], s.sys.fail["Source"], s.sys.fail["Args.Uri"] = failure, failure, failure
 	equal(t, "title", webview.title[0](webview), error(failure))
-	equal(t, "loading", webview.loading[0](webview), error(failure))
+	equal(t, "loading", webview.loading[0](webview, nil), error(failure))
 	equal(t, "navigation", fire(t, webview, webview.navigation, &fakeArgs{}), error(failure))
 	equal(t, "calls", len(got), 0)
 	s.closed(t, w)
@@ -326,7 +326,7 @@ func TestCloseInsideEvents(t *testing.T) {
 					case "title":
 						_ = webview.event(args, func(*fakeArgs) error { return webview.title[0](webview) })
 					case "loading":
-						_ = webview.event(args, func(*fakeArgs) error { return webview.loading[0](webview) })
+						_ = webview.event(args, func(*fakeArgs) error { return webview.loading[0](webview, nil) })
 					case "navigation":
 						_ = fire(t, webview, webview.navigation, args)
 					case "message":

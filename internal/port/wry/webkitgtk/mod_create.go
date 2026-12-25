@@ -357,6 +357,7 @@ func setWebViewSettings(webview ID, attributes *wry.WebViewAttributes) {
 func attachHandlers(webview ID, webContext *WebContextImpl, attributes *wry.WebViewAttributes) {
 	// First, so that every other handler of the signal finds the new page.
 	trackPages(webview)
+	trackNavigations(webview, attributes)
 
 	// window.close()
 	sys.OnClose(webview, func() { sys.WidgetDestroy(webview) })

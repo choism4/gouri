@@ -4,13 +4,23 @@ package desktopadapter
 
 import (
 	"errors"
+	"sync"
+	"unsafe"
 
+	"github.com/ebitengine/purego"
 	pureobjc "github.com/ebitengine/purego/objc"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/core"
 )
+
+var loadingKey byte // its address is the key
+
+var setAssociatedObject = sync.OnceValue(func() (set func(object pureobjc.ID, key uintptr, value pureobjc.ID, policy uintptr)) {
+	purego.RegisterLibFunc(&set, purego.RTLD_DEFAULT, "objc_setAssociatedObject")
+	return set
+})
 
 // SystemNative is the Native of this system.
 func SystemNative() Native {
@@ -54,19 +64,26 @@ func SystemNative() Native {
 			})
 			return err
 		},
-		LoadHTML: func(view tauri.PlatformWebview, html, base string) error {
+		LoadHTML: func(view tauri.PlatformWebview, html, base string) (navigation uint64, err error) {
 			webview := pureobjc.ID(address(view.Inner))
 			if webview == 0 {
-				return ErrWindowClosed
+				return 0, ErrWindowClosed
 			}
 			objc.AutoreleasePool(func() {
 				var url pureobjc.ID
 				if base != "" {
 					url = objc.NSURL(base)
 				}
-				webview.Send(objc.Sel("loadHTMLString:baseURL:"), objc.NSString(html), url)
+				loading := webview.Send(objc.Sel("loadHTMLString:baseURL:"), objc.NSString(html), url)
+				if loading == 0 {
+					err = ErrWindowClosed
+					return
+				}
+				// The web view keeps it until the next one, so that no other navigation gets its address.
+				setAssociatedObject()(webview, uintptr(unsafe.Pointer(&loadingKey)), loading, 1) // OBJC_ASSOCIATION_RETAIN_NONATOMIC
+				navigation = uint64(loading)
 			})
-			return nil
+			return navigation, err
 		},
 		ActivationPolicy: func() int {
 			app := sharedApplication()

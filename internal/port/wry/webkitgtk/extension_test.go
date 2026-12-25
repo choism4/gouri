@@ -86,3 +86,34 @@ func TestOwnDownloads(t *testing.T) {
 	eq(t, "seen", seen, []string{"b", "b true", "a", "a u no more", "a false"})
 	eq(t, "saved", []bool{respond(second, "no"), respond(second, "yes"), respond(make("c", false), "no")}, []bool{true, false, false})
 }
+
+// The commit is told before the page load handler asks who the document belongs to.
+func TestNavigationStartedAndCommitted(t *testing.T) {
+	f := newFake(t)
+	var seen []string
+	note := func(args ...any) { seen = append(seen, fmt.Sprint(args...)) }
+	w := f.view("GtkBox", func(a *wry.WebViewAttributes) {
+		a.OnPageLoadHandler = func(e wry.PageLoadEvent, _ string) { note("page ", e == wry.PageLoadFinished) }
+		a.NavigationHandler = func(url string) bool { note("ask ", url); return true }
+		a.Extension.NavigationStarted = func(id uint64, url string) { note("started ", id, " ", url) }
+		a.Extension.NavigationCommitted = func(id uint64) { note("committed ", id) }
+	}).webview
+	ask := func(url string) {
+		d := f.make("decision")
+		f.objects[d].props["uri"], f.objects[d].props["type"] = url, "5"
+		emit(f, w, "decide-policy", func(h func(ID, int) bool) bool { return h(d, native.PolicyNavigationAction) })
+		f.Unref(d)
+	}
+	load := func(url string, events ...int) {
+		f.objects[w].props["uri"] = url
+		for _, event := range events {
+			emit(f, w, "load-changed", func(h func(int)) bool { h(event); return false })
+		}
+	}
+	ask("about:blank")
+	load("about:blank", native.LoadStarted, native.LoadCommitted, native.LoadFinished)
+	ask("https://a")
+	load("https://a", native.LoadStarted, native.LoadCommitted)
+	eq(t, "seen", seen, []string{"started 0 about:blank", "ask about:blank", "committed 0", "page false", "page true",
+		"ask https://a", "started 0 https://a", "committed 0", "page false"})
+}

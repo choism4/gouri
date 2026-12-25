@@ -77,7 +77,14 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 				return nil
 			}
 		}
-		if err := webview.AddContentLoading(report(wry.PageLoadStarted)); err != nil {
+		started := report(wry.PageLoadStarted)
+		if err := webview.AddContentLoading(func(webview WebView2, args ContentLoadingEventArgs) error {
+			if tell := attributes.Extension.NavigationCommitted; tell != nil && args != nil {
+				id, _ := args.NavigationId()
+				tell(id)
+			}
+			return started(webview)
+		}); err != nil {
 			return err
 		}
 		finished := report(wry.PageLoadFinished)
@@ -106,6 +113,10 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 			uri, err := args.Uri()
 			if err != nil {
 				return err
+			}
+			if tell := attributes.Extension.NavigationStarted; tell != nil {
+				id, _ := args.NavigationId()
+				tell(id, uri)
 			}
 			return args.SetCancel(!handler(uri))
 		}); err != nil {

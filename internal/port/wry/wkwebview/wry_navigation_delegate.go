@@ -49,9 +49,9 @@ func navigationDidFinish(self ID) {
 }
 
 // navigationDidCommit is webView:didCommitNavigation:.
-func navigationDidCommit(self, webview ID) {
+func navigationDidCommit(self, webview, navigation ID) {
 	enterObject(navigationDelegates, self, "didCommitNavigation", func(d *wryNavigationDelegateIvars) {
-		didCommitNavigation(d, webview)
+		didCommitNavigation(d, webview, navigation)
 	})
 }
 

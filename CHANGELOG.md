@@ -36,6 +36,9 @@ There is no switch back to the old window code. If something does not work, stay
 - A refused download is also reported as finished, without success, on Windows and Linux.
 - `SetMinSize` enlarges a window that is smaller.
 
+### Fixed
+- Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
+
 ## [v0.5.0] - 2026-12-24
 
 Applications have to change something for this version. Read *Security* and *Changed* before you update.

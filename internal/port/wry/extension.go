@@ -13,6 +13,13 @@ type Extension struct {
 	// Unreadable decides about a navigation to something that is no URL for the handler of Tauri, which
 	// is not asked then. Without it the navigation is allowed, as in Tauri.
 	Unreadable func(url string) bool
+	// NavigationStarted and NavigationCommitted say when a navigation of the page itself, not of a frame, starts
+	// and when it has replaced the document, before the OnPageLoadHandler does. The id is that of WebView2, always 0
+	// for WebKitGTK, which has none, and the address of the WKNavigation for WebKit of macOS. That has no
+	// NavigationStarted: the method that loads returns the WKNavigation. On Windows both need the NavigationHandler
+	// and the OnPageLoadHandler. On Linux about:blank can also be that of a frame.
+	NavigationStarted   func(id uint64, url string)
+	NavigationCommitted func(id uint64)
 	// PageLoadFailed says that a page did not load. A navigation that was cancelled, by a handler or by
 	// the next navigation, is not a failure.
 	PageLoadFailed func(PageLoadFailure)

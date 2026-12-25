@@ -8,6 +8,39 @@ import (
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
+// trackNavigations comes before the NavigationHandler and the OnPageLoadHandler.
+//
+// The signal of the start comes some time after the question about the navigation. If the application loads the next
+// document in between, the start of the first one looks like that of the second. So about:blank, where the address does
+// not tell them apart, has started with the question. That can be about a frame too, which the engine does not say.
+func trackNavigations(webview ID, attributes *wry.WebViewAttributes) {
+	started, committed := attributes.Extension.NavigationStarted, attributes.Extension.NavigationCommitted
+	if started == nil || committed == nil {
+		return
+	}
+	blank := func(url string) bool { return url == "" || url == "about:blank" }
+	sys.OnDecidePolicy(webview, func(decision ID, kind int) bool {
+		defer recoverCallback("decide-policy")
+		if kind == native.PolicyNavigationAction {
+			if url, _ := sys.NavigationDecisionURI(decision); blank(url) {
+				started(0, url)
+			}
+		}
+		return false
+	})
+	sys.OnLoadChanged(webview, func(event int) {
+		defer recoverCallback("load-changed")
+		switch event {
+		case native.LoadStarted:
+			if url, _ := sys.ViewURI(webview); !blank(url) {
+				started(0, url)
+			}
+		case native.LoadCommitted:
+			committed(0)
+		}
+	})
+}
+
 // attachExtension is for the parts of wry.Extension that have a signal of their own.
 func attachExtension(webview ID, attributes *wry.WebViewAttributes) {
 	if tell := attributes.Extension.PageLoadFailed; tell != nil {

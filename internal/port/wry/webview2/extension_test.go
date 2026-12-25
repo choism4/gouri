@@ -45,3 +45,23 @@ func TestExtension(t *testing.T) {
 	})
 	s.closed(t, w)
 }
+
+// The commit is told before the page load handler asks who the document belongs to.
+func TestNavigationStartedAndCommitted(t *testing.T) {
+	s := realScene(true)
+	var got []string
+	note := func(args ...any) { got = append(got, fmt.Sprint(args...)) }
+	s.attributes.NavigationHandler = func(url string) bool { note("ask ", url); return true }
+	s.attributes.OnPageLoadHandler = func(e wry.PageLoadEvent, url string) { note("page ", e == wry.PageLoadFinished, " ", url) }
+	s.attributes.Extension = wry.Extension{
+		NavigationStarted:   func(id uint64, url string) { note("started ", id, " ", url) },
+		NavigationCommitted: func(id uint64) { note("committed ", id) },
+	}
+	w := s.mustOpen(t)
+	webview := s.webview()
+	webview.url = "https://page"
+	equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 1 << 40, uri: "https://next"}), nil)
+	equal(t, "error", webview.event(&fakeArgs{id: 1 << 40}, func(args *fakeArgs) error { return webview.loading[0](webview, args) }), nil)
+	equal(t, "events", got, []string{"started 1099511627776 https://next", "ask https://next", "committed 1099511627776", "page false https://page"})
+	s.closed(t, w)
+}

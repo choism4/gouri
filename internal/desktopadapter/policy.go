@@ -81,19 +81,17 @@ func (a *App) cancelHTMLDocument(viewLabel string) {
 	a.mu.Unlock()
 }
 
-func (a *App) noteNavigationStarted(viewLabel string, blank bool) uint64 {
+// navigationStarted and navigationCommitted have the id that the engine gives the navigation.
+func (a *App) navigationStarted(viewLabel string, id uint64, canBeOwn bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.htmlSeq++
-	tok := a.htmlSeq
-	a.htmlTrackerLocked(viewLabel).Started(tok, blank)
-	return tok
+	a.htmlTrackerLocked(viewLabel).Started(id, canBeOwn)
 }
 
-func (a *App) noteNavigationCommitted(viewLabel string, token uint64) {
+func (a *App) navigationCommitted(viewLabel string, id uint64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.htmlTrackerLocked(viewLabel).Committed(token)
+	a.htmlTrackerLocked(viewLabel).Committed(id)
 }
 
 func (a *App) isAppHTMLDocument(viewLabel string) bool {

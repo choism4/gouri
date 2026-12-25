@@ -41,17 +41,18 @@ const (
 	Before      = "before"       // methods before the native part exists
 	Geometry    = "geometry"     // sizes and positions
 	Commands    = "commands"     // where the commands of a page run
+	TwoHTML     = "two html"     // LoadHTML again before the first document is there
 	LiveResize  = "live resize"  // the user resizes a window; not on Linux
 )
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
 // for LiveResize.
-var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry, Commands}
+var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Hooks, Gone, Requests, QuitEarly, WrongThread, Menu, Before, Geometry, Commands, TwoHTML}
 
 var all = map[string]func() error{
 	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Hooks: hooks,
 	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Menu: menu, Before: before, Geometry: geometry,
-	Commands: commands, LiveResize: liveResize,
+	TwoHTML: twoHTML, Commands: commands, LiveResize: liveResize,
 }
 
 func pages() error {
@@ -144,6 +145,56 @@ func Ask(app *desktopapp.App, w core.Window, expression string) string {
 	time.Sleep(50 * time.Millisecond)
 	s, _ := titles.Load().(string)
 	return s
+}
+
+// twoHTML loads a document while the engine has the one before ready, but could not say so yet, because the main thread
+// was busy. Both are the application's own.
+func twoHTML() error {
+	const page = `<!doctype html><script>window.__TAURI_INTERNALS__.invoke("%s").catch(e => document.title = e)</script>`
+	const rounds = 10
+	var asked, second atomic.Int32
+	next := make(chan struct{}, 100)
+	return Play(func(app *desktopapp.App) error {
+		app.Bind("first", func(context.Context, json.RawMessage) (any, error) { return nil, nil })
+		app.Bind("second", func(context.Context, json.RawMessage) (any, error) { second.Add(1); return nil, nil })
+		return nil
+	}, func(app *desktopapp.App) error {
+		created, err := app.CreateWindow(core.WindowOptions{Label: "two", Visible: Hidden(), URL: "about:blank"})
+		if err != nil {
+			return err
+		}
+		w := created.(*desktopapp.Window)
+		for round := int32(1); round <= rounds; round++ {
+			for len(next) > 0 {
+				<-next
+			}
+			if err := w.LoadHTML(fmt.Sprintf(page, "first"), ""); err != nil {
+				return err
+			}
+			select {
+			case <-next: // the engine asks about the first one, and gets its answer now
+			case <-time.After(5 * time.Second): // it does not ask
+			}
+			app.DispatchMainSync(func() {
+				time.Sleep(200 * time.Millisecond)
+				err = w.LoadHTML(fmt.Sprintf(page, "second"), "")
+			})
+			if err != nil {
+				return err
+			}
+			if err := Within(10*time.Second, "the call of the second document", func() bool { return second.Load() == round }); err != nil {
+				return fmt.Errorf("round %d of %d, after %d questions: %w, the title is %q", round, rounds, asked.Load(), err, DocumentTitle(app, w))
+			}
+		}
+		return nil
+	}, desktopapp.WithOnNavigation(func(core.NavigationRequest) bool {
+		asked.Add(1)
+		select {
+		case next <- struct{}{}:
+		default:
+		}
+		return true
+	}))
 }
 
 // commands has a page call a command that waits for the next one, and a command that waits for the main thread. With

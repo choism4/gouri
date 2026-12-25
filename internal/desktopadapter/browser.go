@@ -114,11 +114,6 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 			addr := u.String()
 			// Started comes when the engine has replaced the old document: didCommit, ContentLoading, LOAD_COMMITTED.
 			// From here on the page runs, asks for resources and listens to events.
-			if e != tauriruntime.PageLoadEventFinished {
-				// Only about:blank can match an announced LoadHTML without base.
-				token := v.app.noteNavigationStarted(v.label, strings.EqualFold(addr, "about:blank"))
-				v.app.noteNavigationCommitted(v.label, token)
-			}
 			if page := (&ipc.PageCall{Window: label}); v.app.loadAsked(v.label) {
 				// The application wants another page already, and WebKitGTK gives us the address of that one.
 				v.app.setShownPage(v.label, page)
@@ -155,7 +150,11 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 
 	p.Extension = wry.Extension{
 		Navigating: func(n wry.Navigation) { v.next = &n },
-		Unreadable: func(address string) bool { return v.navigate(address, v.details()) },
+		// Which document is that of LoadHTML. The adapter cannot do this in the OnPageLoadHandler: the first of two
+		// can come after LoadHTML has announced the second, and there it would look like that one.
+		NavigationStarted:   func(id uint64, address string) { v.app.navigationStarted(v.label, id, canBeOwnHTML(address)) },
+		NavigationCommitted: func(id uint64) { v.app.navigationCommitted(v.label, id) },
+		Unreadable:          func(address string) bool { return v.navigate(address, v.details()) },
 		PageLoadFailed: func(f wry.PageLoadFailure) {
 			v.loading = false
 			v.loaded(core.PageLoadEvent{URL: f.URL, Event: core.PageLoadFailed, Error: f.Message, ErrorCode: f.Code})
@@ -169,6 +168,13 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 		PageDrags:         true,
 		ProcessTerminated: v.terminated,
 	}
+}
+
+// canBeOwnHTML tells whether LoadHTML can have started a navigation, by its address. WebView2 gives such a document a
+// data: address until it is there, WebKitGTK none or about:blank.
+func canBeOwnHTML(address string) bool {
+	address = strings.ToLower(address)
+	return address == "" || address == "about:blank" || strings.HasPrefix(address, "data:text/html")
 }
 
 // details takes what the engine said about this navigation, once.

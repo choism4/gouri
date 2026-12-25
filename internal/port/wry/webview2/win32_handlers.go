@@ -65,7 +65,7 @@ type EventsWebView2 interface {
 
 	AddWindowCloseRequested(handler func() error) error
 	AddDocumentTitleChanged(handler func(sender WebView2) error) error
-	AddContentLoading(handler func(sender WebView2) error) error
+	AddContentLoading(handler func(sender WebView2, args ContentLoadingEventArgs) error) error
 	AddNavigationCompleted(handler func(sender WebView2, args NavigationCompletedEventArgs) error) error
 	AddProcessFailed(handler func(args ProcessFailedEventArgs) error) error
 	AddNavigationStarting(handler func(args NavigationStartingEventArgs) error) error
@@ -149,6 +149,13 @@ type NavigationStartingEventArgs interface {
 	COMObject
 	Uri() (string, error)
 	SetCancel(cancel bool) error
+	NavigationId() (uint64, error)
+}
+
+// ContentLoadingEventArgs is ICoreWebView2ContentLoadingEventArgs.
+type ContentLoadingEventArgs interface {
+	COMObject
+	NavigationId() (uint64, error)
 }
 
 // NavigationCompletedEventArgs is ICoreWebView2NavigationCompletedEventArgs.

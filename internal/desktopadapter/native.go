@@ -30,8 +30,9 @@ type Native struct {
 	ClearIcon func(window uintptr) error
 	// SetDockIcon changes the icon of the application, nil for that of its bundle.
 	SetDockIcon func(image []byte) error
-	// LoadHTML shows a document, which has the address base, or about:blank if that is empty.
-	LoadHTML func(view tauri.PlatformWebview, html, base string) error
+	// LoadHTML shows a document, which has the address base, or about:blank if that is empty. It gives the id that
+	// wry.Extension.NavigationCommitted will have for it, or 0 where NavigationStarted tells of the load.
+	LoadHTML func(view tauri.PlatformWebview, html, base string) (navigation uint64, err error)
 	// ActivationPolicy is NSApplicationActivationPolicy.
 	ActivationPolicy func() int
 	// LiveResize tells from then on when the user begins and ends to resize a window, by its toplevel handle.

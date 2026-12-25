@@ -140,7 +140,7 @@ func TestPageLoad(t *testing.T) {
 		}
 	}
 	f.log = nil
-	f.AutoreleasePool(func() { navigationDidCommit(v.navigationPolicyDelegate, v.webview) })
+	f.AutoreleasePool(func() { navigationDidCommit(v.navigationPolicyDelegate, v.webview, 0) })
 	checkOrder(t, f.log, "WebViewEvaluateJavaScript webview one", "WebViewEvaluateJavaScript webview two")
 	if err := v.Eval("three", nil); err != nil || position(f.log, "WebViewEvaluateJavaScript webview three") < 0 {
 		t.Errorf("a script waits after the first page, %v", err)
@@ -148,7 +148,7 @@ func TestPageLoad(t *testing.T) {
 	f.log = nil
 	f.o(v.webview).url = ""
 	navigationDidFinish(v.navigationPolicyDelegate)
-	navigationDidCommit(v.navigationPolicyDelegate, v.webview)
+	navigationDidCommit(v.navigationPolicyDelegate, v.webview, 0)
 	if position(f.log, "WebViewEvaluateJavaScript") >= 0 {
 		t.Error("the scripts run twice")
 	}
@@ -161,7 +161,7 @@ func TestPageLoad(t *testing.T) {
 	if d := navigationDelegates[plain.navigationPolicyDelegate]; d.webview != 0 || navigationDelegates[v.navigationPolicyDelegate].webview != v.webview {
 		t.Error("who retains the web view")
 	}
-	navigationDidCommit(plain.navigationPolicyDelegate, plain.webview)
+	navigationDidCommit(plain.navigationPolicyDelegate, plain.webview, 0)
 	navigationDidFinish(plain.navigationPolicyDelegate)
 	navigationProcessDidTerminate(plain.navigationPolicyDelegate)
 }
@@ -856,7 +856,7 @@ func TestCloseInsideDelegateCallbacks(t *testing.T) {
 	home(t)
 	for name, callback := range map[string]func(*fake, *InnerWebView){
 		"navigation": func(f *fake, v *InnerWebView) { f.ask(v, "a:b") },
-		"commit":     func(_ *fake, v *InnerWebView) { navigationDidCommit(v.navigationPolicyDelegate, v.webview) },
+		"commit":     func(_ *fake, v *InnerWebView) { navigationDidCommit(v.navigationPolicyDelegate, v.webview, 0) },
 		"finish":     func(_ *fake, v *InnerWebView) { navigationDidFinish(v.navigationPolicyDelegate) },
 		"terminate":  func(_ *fake, v *InnerWebView) { navigationProcessDidTerminate(v.navigationPolicyDelegate) },
 		"become": func(f *fake, v *InnerWebView) {
@@ -1057,7 +1057,7 @@ func TestPageLoadPanics(t *testing.T) {
 	if err := v.Eval("early", nil); err != nil {
 		t.Fatal(err)
 	}
-	navigationDidCommit(v.navigationPolicyDelegate, v.webview)
+	navigationDidCommit(v.navigationPolicyDelegate, v.webview, 0)
 	if err := v.Eval("late", nil); err != nil {
 		t.Fatal(err)
 	}
