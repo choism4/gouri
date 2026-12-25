@@ -200,31 +200,26 @@ func TestNativeDropTarget(t *testing.T) {
 	effect := &out.effect
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	call := func(slot int, args ...uintptr) uint32 {
-		vtbl := structAt[[7]uintptr](*structAt[uintptr](object))
-		r, _, _ := syscall.SyscallN(vtbl[slot], append([]uintptr{object}, args...)...)
-		return uint32(r)
-	}
 	const queryInterface, addRef, release, enter, over, leave, drop = 0, 1, 2, 3, 4, 5, 6
 
 	got := &out.object
 	other := comGUID{data1: 0x10E}
 	for i, iid := range []*comGUID{&iidIUnknown, &iidIDropTarget} {
-		if hr := call(queryInterface, uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(got))); hr != comOK || *got != object {
+		if hr := dropTargetCall(object, queryInterface, uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(got))); hr != comOK || *got != object {
 			t.Errorf("QueryInterface %d: %#x, %#x", i, hr, *got)
 		}
 	}
-	if hr := call(queryInterface, uintptr(unsafe.Pointer(&other)), uintptr(unsafe.Pointer(got))); hr != comNoInterface || *got != 0 {
+	if hr := dropTargetCall(object, queryInterface, uintptr(unsafe.Pointer(&other)), uintptr(unsafe.Pointer(got))); hr != comNoInterface || *got != 0 {
 		t.Errorf("QueryInterface of another one: %#x, %#x", hr, *got)
 	}
-	if hr := call(queryInterface, uintptr(unsafe.Pointer(&iidIUnknown)), 0); hr != comPointer {
+	if hr := dropTargetCall(object, queryInterface, uintptr(unsafe.Pointer(&iidIUnknown)), 0); hr != comPointer {
 		t.Errorf("QueryInterface without a place for the result: %#x", hr)
 	}
-	if n := call(addRef); n != 4 {
+	if n := dropTargetCall(object, addRef); n != 4 {
 		t.Errorf("%d references", n)
 	}
 	for want := uint32(3); want > 0; want-- {
-		if n := call(release); n != want {
+		if n := dropTargetCall(object, release); n != want {
 			t.Errorf("%d references, want %d", n, want)
 		}
 	}
@@ -237,7 +232,7 @@ func TestNativeDropTarget(t *testing.T) {
 				p.result = result
 				events = nil
 				*effect = 77
-				if hr := call(slot, uintptr(unsafe.Pointer(&p.data)), 0, 0, uintptr(unsafe.Pointer(effect))); hr != comOK {
+				if hr := dropTargetCall(object, slot, uintptr(unsafe.Pointer(&p.data)), 0, 0, uintptr(unsafe.Pointer(effect))); hr != comOK {
 					t.Errorf("%s: %#x", name, hr)
 				}
 				verb, wantEffect := "hover ", uint32(DROPEFFECT_COPY)
@@ -260,19 +255,19 @@ func TestNativeDropTarget(t *testing.T) {
 		}
 	}
 	*effect = 77
-	if call(over, 0, 0, uintptr(unsafe.Pointer(effect))); *effect != DROPEFFECT_COPY {
+	if dropTargetCall(object, over, 0, 0, uintptr(unsafe.Pointer(effect))); *effect != DROPEFFECT_COPY {
 		t.Errorf("effect over the window %d", *effect)
 	}
 	events = nil
-	if call(leave); !slices.Equal(events, []string{"tao.WindowEventHoveredFileCancelled"}) {
+	if dropTargetCall(object, leave); !slices.Equal(events, []string{"tao.WindowEventHoveredFileCancelled"}) {
 		t.Errorf("leave: %q", events)
 	}
 
 	p := newDropProvider(t, true, `C:\one`)
 	p.result = uintptr(DV_E_FORMATETC)
 	events = nil
-	call(enter, uintptr(unsafe.Pointer(&p.data)), 0, 0, uintptr(unsafe.Pointer(effect)))
-	call(leave)
+	dropTargetCall(object, enter, uintptr(unsafe.Pointer(&p.data)), 0, 0, uintptr(unsafe.Pointer(effect)))
+	dropTargetCall(object, leave)
 	if len(events) != 0 || *effect != DROPEFFECT_NONE || p.released != 0 {
 		t.Errorf("not a file: %q, effect %d, released %d times", events, *effect, p.released)
 	}
@@ -283,6 +278,13 @@ func TestNativeDropTarget(t *testing.T) {
 	if h.native != 0 || dropTargetCount() != count {
 		t.Error("the object is still there")
 	}
+}
+
+//go:uintptrescapes
+func dropTargetCall(object uintptr, slot int, args ...uintptr) uint32 {
+	vtbl := structAt[[7]uintptr](*structAt[uintptr](object))
+	r, _, _ := syscall.SyscallN(vtbl[slot], append([]uintptr{object}, args...)...)
+	return uint32(r)
 }
 
 // TestNativeNCLButtonDownLParam proves the difference between sending packed cursor

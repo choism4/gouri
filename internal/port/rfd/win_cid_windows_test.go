@@ -25,6 +25,7 @@ var (
 // tests holds it here, so no dialog gets it, as in a program whose event loop holds it.
 func init() { runtime.LockOSThread() }
 
+//go:uintptrescapes
 func testCall(dll *syscall.LazyDLL, name string, args ...uintptr) uintptr {
 	r, _, _ := dll.NewProc(name).Call(args...)
 	return r

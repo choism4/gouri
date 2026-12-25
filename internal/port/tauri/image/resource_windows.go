@@ -118,20 +118,15 @@ func (nativeWinIconSys) GetDIBits(hdc, hbm uintptr, lines uint32, dst []byte, wi
 	binary.LittleEndian.PutUint16(bmi[12:14], 1)
 	binary.LittleEndian.PutUint16(bmi[14:16], uint16(bytesPerPixel*8))
 	binary.LittleEndian.PutUint32(bmi[16:20], winBIRGB)
-	var dstPtr uintptr
-	if len(dst) > 0 {
-		dstPtr = uintptr(unsafe.Pointer(&dst[0]))
-	}
 	r, _, lastErr := procIconGetDIBits.Call(
 		hdc,
 		hbm,
 		0,
 		uintptr(lines),
-		dstPtr,
+		uintptr(unsafe.Pointer(unsafe.SliceData(dst))),
 		uintptr(unsafe.Pointer(&bmi[0])),
 		uintptr(winDIBRGBColors),
 	)
-	runtime.KeepAlive(dst)
 	if errno, ok := lastErr.(syscall.Errno); ok && errno == 0 {
 		lastErr = nil
 	}

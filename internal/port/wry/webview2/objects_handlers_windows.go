@@ -239,7 +239,10 @@ func borrowed[T any](pointer unsafe.Pointer, wrap func(comObject) T) T {
 
 func wrapWebView(o comObject) WebView2 { return webView2{o} }
 
-// withHandler calls a method whose last argument is a completion handler.
+// withHandler calls a method whose last argument is a completion handler. For the rest see call.
+//
+//go:uintptrescapes
+//go:noinline
 func (o comObject) withHandler(slot uintptr, handler unsafe.Pointer, args ...uintptr) error {
 	defer win32.ComRelease(handler)
 	return o.call(slot, append(args, uintptr(handler))...)

@@ -18,6 +18,7 @@ import (
 // tests holds it here, so no dialog gets it, as in a program whose event loop holds it.
 func init() { runtime.LockOSThread() }
 
+//go:uintptrescapes
 func dialogTestCall(dll, name string, args ...uintptr) uintptr {
 	r, _, _ := syscall.NewLazyDLL(dll).NewProc(name).Call(args...)
 	return r

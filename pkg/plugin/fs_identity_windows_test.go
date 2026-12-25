@@ -119,19 +119,11 @@ func TestFSWatchSeesRenameWhenAVolumeDoesNotAnswer(t *testing.T) {
 // false if this computer does not count them.
 func serverOpens(t *testing.T) (uint64, bool) {
 	t.Helper()
-	pdh := syscall.NewLazyDLL("pdh.dll")
-	call := func(name string, args ...uintptr) bool {
-		status, _, _ := pdh.NewProc(name).Call(args...)
-		if status != 0 {
-			t.Logf("%s: error %#x", name, status)
-		}
-		return status == 0
-	}
 	var query, counter uintptr
-	if !call("PdhOpenQueryW", 0, 0, uintptr(unsafe.Pointer(&query))) {
+	if !pdhCall(t, "PdhOpenQueryW", 0, 0, uintptr(unsafe.Pointer(&query))) {
 		return 0, false
 	}
-	defer call("PdhCloseQuery", query)
+	defer pdhCall(t, "PdhCloseQuery", query)
 	path, _ := syscall.UTF16PtrFromString(`\Server\Files Opened Total`)
 	var raw struct { // PDH_RAW_COUNTER
 		status        uint32
@@ -139,12 +131,24 @@ func serverOpens(t *testing.T) (uint64, bool) {
 		first, second int64
 		multi         uint32
 	}
-	if !call("PdhAddEnglishCounterW", query, uintptr(unsafe.Pointer(path)), 0, uintptr(unsafe.Pointer(&counter))) ||
-		!call("PdhCollectQueryData", query) ||
-		!call("PdhGetRawCounterValue", counter, 0, uintptr(unsafe.Pointer(&raw))) {
+	if !pdhCall(t, "PdhAddEnglishCounterW", query, uintptr(unsafe.Pointer(path)), 0, uintptr(unsafe.Pointer(&counter))) ||
+		!pdhCall(t, "PdhCollectQueryData", query) ||
+		!pdhCall(t, "PdhGetRawCounterValue", counter, 0, uintptr(unsafe.Pointer(&raw))) {
 		return 0, false
 	}
 	return uint64(raw.first), raw.status <= 1 // valid data or new data
+}
+
+// pdhCall gets addresses of variables, which must not move with the stack meanwhile.
+//
+//go:uintptrescapes
+func pdhCall(t *testing.T, name string, args ...uintptr) bool {
+	t.Helper()
+	status, _, _ := syscall.NewLazyDLL("pdh.dll").NewProc(name).Call(args...)
+	if status != 0 {
+		t.Logf("%s: error %#x", name, status)
+	}
+	return status == 0
 }
 
 // Every opened file is at least one question to the server and its answer.
@@ -208,9 +212,12 @@ func testFSWatchOnAShare(t *testing.T, connect func(share string) string) {
 	opensOf := func(do func()) uint64 {
 		t.Helper()
 		for range 5 {
-			before, _ := serverOpens(t)
+			before, ok := serverOpens(t)
 			do()
-			after, _ := serverOpens(t)
+			after, still := serverOpens(t)
+			if !ok || !still {
+				t.Fatal("the server no longer says how many files it opened")
+			}
 			if after >= before {
 				return after - before
 			}
