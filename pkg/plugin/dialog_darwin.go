@@ -27,7 +27,7 @@ const (
 type darwinDialogBackend struct{}
 
 func newDefaultDialogBackend() DialogBackend {
-	return &darwinDialogBackend{}
+	return portDialogs(&darwinDialogBackend{})
 }
 
 func (b *darwinDialogBackend) Open(_ context.Context, opts OpenDialogOptions) ([]string, bool, error) {

@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+9	windows	fn	str_to_vec_u16	73964a651adf	translated	unit		internal/port/rfd/win_cid_message_dialog.go#strToVecU16	Not checked by anyone but its translator yet.
+16	windows	fn	init_com	c1e8c55e0388	translated	read		internal/port/rfd/win_cid_windows.go#initCom	Not checked by anyone but its translator yet.

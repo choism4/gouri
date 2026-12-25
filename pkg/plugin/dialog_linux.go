@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && !android
 
 package plugin
 
@@ -11,7 +11,7 @@ import (
 type linuxDialogBackend struct{}
 
 func newDefaultDialogBackend() DialogBackend {
-	return &linuxDialogBackend{}
+	return portDialogs(&linuxDialogBackend{})
 }
 
 func (b *linuxDialogBackend) Open(ctx context.Context, opts OpenDialogOptions) ([]string, bool, error) {
@@ -66,4 +66,26 @@ func (b *linuxDialogBackend) Message(ctx context.Context, opts MessageDialogOpti
 		Kind:    opts.Kind,
 		OKLabel: opts.OKLabel,
 	})
+}
+
+// MessageWithButtons shows two buttons as a question. A dialog of the default runtime has no third button: with
+// three labels it still shows one, which answers with the first label.
+func (b *linuxDialogBackend) MessageWithButtons(ctx context.Context, opts MessageDialogOptions) (string, error) {
+	labels := opts.ResolveButtons()
+	if len(labels) == 2 {
+		yes, err := b.Ask(ctx, AskDialogOptions{
+			Message: opts.Message, Title: opts.Title, Kind: opts.Kind, OKLabel: labels[0], CancelLabel: labels[1],
+		})
+		if err != nil || yes {
+			return labels[0], err
+		}
+		return labels[1], nil
+	}
+	if err := b.Message(ctx, opts); err != nil {
+		return "", err
+	}
+	if len(labels) == 0 {
+		return "Ok", nil
+	}
+	return labels[0], nil
 }

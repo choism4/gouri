@@ -575,12 +575,20 @@ func TestAdapterLabelAgain(t *testing.T) {
 		result := errs()
 		d.Post(func() {
 			w.Close() // ends the application, as it is the last one
+			// A busy loop, so that a window often still gets the label before the end.
+			go func() {
+				for range 240 {
+					d.Post(func() { time.Sleep(20 * time.Microsecond) })
+				}
+			}()
 			go func() {
 				for {
-					if _, err := d.CreateWindow(core.WindowOptions{Label: "a"}); err != nil {
+					w, err := d.CreateWindow(core.WindowOptions{Label: "a"})
+					if err != nil {
 						result <- err
 						return
 					}
+					w.Close() // the loop still did this work before it ended: the label is taken again, by this window
 				}
 			}()
 		})
@@ -631,7 +639,7 @@ func TestAdapterCloseInCallbacks(t *testing.T) {
 				t.Error(stage, "never came")
 			}
 			for i, p := range g.panes {
-				if !p.closed {
+				if p.leaked() {
 					t.Error(stage, "native window", i, "is open")
 				}
 			}
@@ -655,7 +663,7 @@ func TestAdapterCloseInCallbacks(t *testing.T) {
 		}
 		d.run(nil)
 		d.want("destroyed a", "returned")
-		if !g.panes[0].closed {
+		if g.panes[0].leaked() {
 			t.Error("the native window is open")
 		}
 	})

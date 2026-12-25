@@ -33,7 +33,8 @@ type Rule struct {
 	Gouri any `json:"gouri,omitempty"`
 	// Observed lists what Tauri was seen to do. Kind "values": one tuple per
 	// observation with a value for each key, null for JSON null and "(absent)"
-	// for a missing key. Kind "sequences": one event list per observation.
+	// for a missing key. Kind "sequences": one event list per observation. Kind
+	// "skipped": for each step in At a list of three events in a row.
 	Values    [][]any   `json:"values,omitempty"`
 	Sequences [][]Event `json:"sequences,omitempty"`
 	// Before names an event of the same stream that all events of a sequence
@@ -45,9 +46,10 @@ type Rule struct {
 	Max    int    `json:"max,omitempty"`
 	Reason string `json:"reason"`
 
-	used bool
-	at   []*regexp.Regexp
-	re   []*regexp.Regexp
+	used     bool
+	at       []*regexp.Regexp
+	re       []*regexp.Regexp
+	recorded *Recorded // kind "skipped"
 }
 
 // Rule kinds.
@@ -64,6 +66,9 @@ const (
 	KindCascade = "cascade"
 	// KindSequences allows any two of the observed sequences of the named events.
 	KindSequences = "sequences"
+	// KindSkipped allows the middle one of three events in a row to be missing.
+	// Everything else is compared in its place. See Recorded for how often.
+	KindSkipped = "skipped"
 	// KindReordered compares the occurrences of one event regardless of their
 	// order. Every payload still has to be there.
 	KindReordered = "reordered"
@@ -82,6 +87,8 @@ const (
 // Rules is the parsed allowed-differences file.
 type Rules struct {
 	List []*Rule
+
+	skipped []*Rule // of every OS
 }
 
 // pattern compiles p, in which "*" stands for any characters but separators.
@@ -135,6 +142,9 @@ func ParseRules(data []byte, goos string) (*Rules, error) {
 				a = "*/*"
 			}
 			r.at = append(r.at, pattern(a, "/"))
+		}
+		if r.Kind == KindSkipped {
+			out.skipped = append(out.skipped, r)
 		}
 		if r.OS == "*" || r.OS == goos {
 			out.List = append(out.List, r)
@@ -216,6 +226,23 @@ func (r *Rule) check() error {
 			}
 		}
 		return exact()
+	case KindSkipped:
+		if len(r.Keys) != 1 || len(r.Sequences) != len(r.At) || len(r.At) > 2 {
+			return fmt.Errorf("name one key and, for each of at most two steps, one sequence")
+		}
+		if len(r.steps()) != len(r.At) {
+			return fmt.Errorf("at must name different steps of one scenario")
+		}
+		_, name, _ := strings.Cut(r.Keys[0], ".")
+		for _, three := range r.Sequences {
+			if len(three) != 3 || slices.ContainsFunc(three, func(e Event) bool { return e.Name != name }) {
+				return fmt.Errorf("a sequence must be three events %q", name)
+			}
+			if shown(three[1]) == shown(three[2]) {
+				return fmt.Errorf("the last event must differ from the one that may be missing")
+			}
+		}
+		return exact()
 	case KindBurst, KindSettled:
 		if r.Max < 2 {
 			return fmt.Errorf("max must say how many occurrences are normal")
@@ -230,6 +257,18 @@ func (r *Rule) check() error {
 
 func (r *Rule) applies(place string) bool {
 	return slices.ContainsFunc(r.at, func(re *regexp.Regexp) bool { return re.MatchString(place) })
+}
+
+// steps are the names in At if they are different steps of one scenario.
+func (r *Rule) steps() []string {
+	var out []string
+	of, _, _ := strings.Cut(r.At[0], "/")
+	for _, a := range r.At {
+		if scenario, step, _ := strings.Cut(a, "/"); scenario == of && !strings.Contains(a, "*") && !slices.Contains(out, step) {
+			out = append(out, step)
+		}
+	}
+	return out
 }
 
 func (r *Rule) covers(key string) bool {
@@ -420,6 +459,14 @@ func (r *Rules) loosen(place, stream string, want, got []Event) (a, b []Event) {
 			want, got = restA, restB
 		}
 	}
+	for _, rule := range r.of(KindSkipped, place) {
+		restA, sentA, okA := rule.skip(place, stream, want)
+		restB, sentB, okB := rule.skip(place, stream, got)
+		if okA && okB {
+			rule.used = rule.used || sentA != sentB
+			want, got = restA, restB
+		}
+	}
 	return r.fold(place, stream, want), r.fold(place, stream, got)
 }
 
@@ -462,6 +509,31 @@ func (r *Rule) takeSequence(stream string, events []Event) (rest []Event, what s
 		}
 	}
 	return events, "", false
+}
+
+// skip takes the middle one of the three events of a "skipped" rule out of a
+// stream and says whether it was there. ok is false if the stream has neither the
+// three in a row nor the outer two.
+func (r *Rule) skip(place, stream string, events []Event) (rest []Event, sent, ok bool) {
+	step := slices.Index(r.At, place)
+	if key, _, _ := strings.Cut(r.Keys[0], "."); key != stream || step < 0 {
+		return events, false, false
+	}
+	find := func(row ...Event) int {
+		for at := range events {
+			if at+len(row) <= len(events) && slices.EqualFunc(events[at:at+len(row)], row, func(a, b Event) bool {
+				return a.Name == b.Name && shown(a) == shown(b)
+			}) {
+				return at
+			}
+		}
+		return -1
+	}
+	three := r.Sequences[step]
+	if at := find(three...); at >= 0 {
+		return slices.Delete(slices.Clone(events), at+1, at+2), true, true
+	}
+	return events, false, find(three[0], three[2]) >= 0
 }
 
 func (r *Rules) forEvent(kind, place, name string) *Rule {

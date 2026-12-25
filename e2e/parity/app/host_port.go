@@ -3,14 +3,13 @@
 package main
 
 import (
-	"errors"
 	"os"
 
-	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginopener"
 	"github.com/choism4/gouri/internal/port/tauripluginprocess"
 	"github.com/choism4/gouri/internal/port/tauripluginshell"
+	"github.com/choism4/gouri/internal/port/tauripluginsingleinstance"
 	"github.com/choism4/gouri/internal/port/tauripluginwindowstate"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
@@ -53,6 +52,13 @@ func attachPortPlugins(app core.App) (bool, error) {
 	if !ok {
 		return false, nil
 	}
+	if os.Getenv("PARITY_SINGLE_INSTANCE") == "1" {
+		if err := reg.RegisterPortPlugin(tauripluginsingleinstance.Init(func(_ *tauri.AppHandle, args []string, cwd string) {
+			host("single-instance", map[string]any{"args": args, "cwd": cwd})
+		})); err != nil {
+			return false, err
+		}
+	}
 	if err := reg.RegisterPortPlugin(tauripluginprocess.Init()); err != nil {
 		return false, err
 	}
@@ -67,13 +73,5 @@ func attachPortPlugins(app core.App) (bool, error) {
 			return false, err
 		}
 	}
-	return true, nil
-}
-
-func exitCodeFromErr(err error) (int, bool) {
-	var exitErr desktopadapter.ExitError
-	if errors.As(err, &exitErr) {
-		return int(exitErr.Code), true
-	}
-	return 0, false
+	return true, attachPortInstallers(reg)
 }

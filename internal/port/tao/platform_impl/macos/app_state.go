@@ -17,10 +17,15 @@ import (
 type EventWrapper interface{ Close() }
 
 // StaticEvent is EventWrapper::StaticEvent.
-type StaticEvent struct{ Event tao.Event }
+type StaticEvent struct {
+	Event tao.Event
+	// window is the closed window of a Destroyed. Its address is the id in the event, so no other window
+	// can get the id before the application has the event.
+	window *ownedRef
+}
 
-// Close does nothing: the event owns nothing.
-func (StaticEvent) Close() {}
+// Close releases the window. It is for the main thread.
+func (e StaticEvent) Close() { sys.Release(e.window.take()) }
 
 // DpiChangedProxy is EventProxy::DpiChangedProxy. It is not an event yet, as the
 // application may answer it with another size.

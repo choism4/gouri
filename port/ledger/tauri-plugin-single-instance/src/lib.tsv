@@ -1,0 +1,12 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+50	macos,windows,linux	fn	init	2e4bad62119b	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.
+66	macos,windows,linux	fn	destroy	31ad76703f38	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.
+77	macos,windows,linux	fn	manage_instance_lock	9c4e0aaaa654	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.
+90	macos,windows,linux	impl	<Builder as Default>	04753d96bb76	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.
+91	macos,windows,linux	method	<Builder as Default>::default	e999f6d66e07	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.
+93	macos,windows,linux	handler	<Builder as Default>::default::Box::new	81556e8792ab	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.
+109	macos,windows,linux	method	Builder::new	00562eace207	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.
+115	macos,windows,linux	method	Builder::callback	2ded8fe6aaee	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.
+119	macos,windows,linux	handler	Builder::callback::Box::new	a24bb9e91a68	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.
+134	macos,windows,linux	method	Builder::dbus_id	c72fe0105535	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.
+143	macos,windows,linux	method	Builder::build	d73bfc8a9189	translated	read		internal/port/tauripluginsingleinstance/lib.go#Init	Translated Init, Destroy, manageInstanceLock, Builder.

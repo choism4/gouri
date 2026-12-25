@@ -21,6 +21,7 @@ import (
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/muda"
+	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
@@ -222,13 +223,11 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	// A configured icon requires the tray feature even without a listener.
 	o.tray = o.tray || ctx.Config.App.TrayIcon != nil
 	if mode := ctx.Config.Bundle.Windows.WebviewInstallMode; runtime.GOOS == "windows" && mode.Type == "fixedRuntime" {
-		if exe, e := os.Executable(); e == nil {
-			folder := mode.Path
-			if !filepath.IsAbs(folder) {
-				folder = filepath.Join(filepath.Dir(exe), folder)
-			}
-			if e = os.Setenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", folder); e != nil {
-				return nil, e
+		if exe, e := tauriutils.CurrentExe(); e == nil {
+			if folder, ok := besideExe(exe, mode.Path); ok {
+				if e = os.Setenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", folder); e != nil {
+					return nil, e
+				}
 			}
 		}
 	}
@@ -378,6 +377,12 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	}
 	success = true
 	return a, nil
+}
+
+// besideExe is exe_dir.join(path) of Windows, where exe keeps the verbatim prefix of its canonical form.
+func besideExe(exe, path string) (string, bool) {
+	dir, ok := rustpath.Windows.Parent(exe)
+	return rustpath.Windows.Join(dir, path), ok
 }
 
 func (h *AppHandle) RuntimeHandle() rt.RuntimeHandle { return h.handle }

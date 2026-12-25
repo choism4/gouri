@@ -17,7 +17,9 @@ import (
 	"github.com/choism4/gouri/e2e/parity/oracle"
 )
 
-func init() { settlePoll, gapLimit = 10*time.Millisecond, 100*time.Millisecond }
+func init() {
+	settlePoll, gapLimit, exitLimit = 10*time.Millisecond, 100*time.Millisecond, 200*time.Millisecond
+}
 
 func TestWindowKey(t *testing.T) {
 	for title, want := range map[string]string{

@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+33	macos,windows,linux,ios,android	impl	<Error as Serialize>	905282c7c38e	unreviewed				
+34	macos,windows,linux,ios,android	method	<Error as Serialize>::serialize	6d840971c81b	translated	unit		internal/port/tauriplugindialog/commands.go#Dialog.extendAPI	Not checked by anyone but its translator yet.

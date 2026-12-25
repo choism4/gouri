@@ -1,0 +1,18 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+26	macos,windows,linux,ios,android	impl	<MessageDialog as Send>	a18ba736ad6a	unreviewed				
+29	macos,windows,linux,ios,android	method	MessageDialog::new	7fd71778d9d2	unreviewed				
+37	macos,windows,linux,ios,android	method	MessageDialog::set_level	dfe64f46b5c6	unreviewed				
+43	macos,windows,linux,ios,android	method	MessageDialog::set_title	9d8357fa12a1	unreviewed				
+51	macos,windows,linux,ios,android	method	MessageDialog::set_description	1726d68ad779	unreviewed				
+62	macos,windows,linux,ios,android	method	MessageDialog::set_buttons	a2a9a092bad7	unreviewed				
+72	macos,windows,linux,ios,android	method	MessageDialog::set_parent	d9813798b29d	unreviewed				
+82	macos,windows,linux,ios,android	method	MessageDialog::show	82c0e6a0ae26	unreviewed				
+96	macos,windows,linux,ios,android	method	AsyncMessageDialog::new	7fd71778d9d2	unreviewed				
+104	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_level	752774b1decb	unreviewed				
+110	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_title	6f55d4d1d673	unreviewed				
+118	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_description	efde952d090c	unreviewed				
+129	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_buttons	136d5fd75461	unreviewed				
+139	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_parent	f6a286a25b2f	unreviewed				
+148	macos,windows,linux,ios,android	method	AsyncMessageDialog::show	12e326f8d34b	unreviewed				
+189	macos,windows,linux,ios,android	impl	<MessageDialogResult as Display>	797c034c01c3	unreviewed				
+190	macos,windows,linux,ios,android	method	<MessageDialogResult as Display>::fmt	20d9f6804ab6	unreviewed				

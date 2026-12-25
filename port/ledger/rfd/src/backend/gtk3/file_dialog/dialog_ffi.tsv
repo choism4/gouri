@@ -1,0 +1,21 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+25	linux	method	GtkFileDialog::new	aa28cd5828c7	translated	read		internal/port/rfd/gtk3_linux.go#newGtkFileDialog	Not checked by anyone but its translator yet.
+43	linux	method	GtkFileDialog::add_filters	2a0090700117	translated	read		internal/port/rfd/gtk3_linux.go#addGtkFilters	Not checked by anyone but its translator yet.
+67	linux	method	GtkFileDialog::set_file_name	acfec028641a	translated	read		internal/port/rfd/gtk3_linux.go#newGtkFileDialog	Not checked by anyone but its translator yet.
+77	linux	method	GtkFileDialog::set_current_name	d06c819e33ad	translated	read		internal/port/rfd/gtk3_linux.go#newGtkFileDialog	Not checked by anyone but its translator yet.
+87	linux	method	GtkFileDialog::set_path	9e397651fa5c	translated	read		internal/port/rfd/gtk3_linux.go#newGtkFileDialog	Not checked by anyone but its translator yet.
+99	linux	method	GtkFileDialog::get_result	ea7ce35bad39	translated	read		internal/port/rfd/gtk3_linux.go#gtkFileDialog.getResult	Not checked by anyone but its translator yet.
+112	linux	method	GtkFileDialog::get_results	60c5883a58a2	translated	read		internal/port/rfd/gtk3_linux.go#gtkFileDialog.getResults	Not checked by anyone but its translator yet.
+116	linux	impl	GtkFileDialog::get_results::<FileList as Iterator>	815fed73e846	unreviewed				
+118	linux	fn	GtkFileDialog::get_results::<FileList as Iterator>::next	ac0e8c479117	unreviewed				
+151	linux	method	GtkFileDialog::run	a73bbec6c037	unreviewed				
+157	linux	method	GtkFileDialog::build_pick_file	c5e14175f481	translated	read		internal/port/rfd/gtk3_linux.go#newGtkFileDialog	Not checked by anyone but its translator yet.
+178	linux	method	GtkFileDialog::build_save_file	769c4bd8e74d	translated	read		internal/port/rfd/gtk3_linux.go#newGtkFileDialog	Not checked by anyone but its translator yet.
+208	linux	method	GtkFileDialog::build_pick_folder	62532a3d1236	translated	read		internal/port/rfd/gtk3_linux.go#newGtkFileDialog	Not checked by anyone but its translator yet.
+227	linux	method	GtkFileDialog::build_pick_folders	b6a3162a0eda	translated	read		internal/port/rfd/gtk3_linux.go#newGtkFileDialog	Not checked by anyone but its translator yet.
+247	linux	method	GtkFileDialog::build_pick_files	05c3e680a180	translated	read		internal/port/rfd/gtk3_linux.go#newGtkFileDialog	Not checked by anyone but its translator yet.
+270	linux	impl	<GtkFileDialog as AsGtkDialog>	7ee9f8e81b92	unreviewed				
+271	linux	method	<GtkFileDialog as AsGtkDialog>::gtk_dialog_ptr	7528f1fab248	unreviewed				
+275	linux	method	<GtkFileDialog as AsGtkDialog>::show	4bae8f4eb403	translated	read		internal/port/rfd/gtk3_linux.go#gtkFileDialog.show	Not checked by anyone but its translator yet.
+280	linux	impl	<GtkFileDialog as Drop>	81026dc74ffb	unreviewed				
+281	linux	method	<GtkFileDialog as Drop>::drop	e3a1de06907a	translated	read		internal/port/rfd/gtk3_linux.go#gtkFileDialog.drop	Not checked by anyone but its translator yet.

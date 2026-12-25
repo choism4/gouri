@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+89	ios,android	fn	set_default_path	45f093b43390	unreviewed				
+100	macos,windows,linux	fn	set_default_path#2	4b721e1b2136	translated	unit		internal/port/tauriplugindialog/commands.go#setDefaultPath	Not checked by anyone but its translator yet.
+122	macos,windows,linux,ios,android	fn	open	e57c62de69d2	translated	unit		internal/port/tauriplugindialog/commands.go#Dialog.openCommand,internal/port/tauriplugindialog/commands.go#fileDialog	Not checked by anyone but its translator yet. The scope of tauri-plugin-fs is not asked, as nothing translates that plugin.
+222	macos,windows,linux,ios,android	fn	save	a2ace35dbaa4	translated	unit		internal/port/tauriplugindialog/commands.go#Dialog.saveCommand,internal/port/tauriplugindialog/commands.go#fileDialog	Not checked by anyone but its translator yet. The scope of tauri-plugin-fs is not asked, as nothing translates that plugin.
+262	macos,windows,linux,ios,android	fn	message	5a50e45130f8	translated	unit		internal/port/tauriplugindialog/commands.go#Dialog.messageCommand	Not checked by anyone but its translator yet.

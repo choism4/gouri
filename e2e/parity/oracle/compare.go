@@ -120,6 +120,31 @@ func Variance(rules *Rules, runs []*Trace) []Diff {
 	return out
 }
 
+// variants counts the runs that differ from each other and lists the steps in
+// which they do.
+func variants(rules *Rules, runs []*Trace) (int, []string) {
+	var different []*Trace
+	var steps []string
+next:
+	for _, r := range runs {
+		var found []Diff
+		for _, d := range different {
+			diffs := compareRun(rules, d, r)
+			if len(diffs) == 0 {
+				continue next
+			}
+			found = append(found, diffs...)
+		}
+		different = append(different, r)
+		for _, d := range found {
+			if !slices.Contains(steps, d.Step) {
+				steps = append(steps, d.Step)
+			}
+		}
+	}
+	return len(different), steps
+}
+
 // Unstable returns the variance of steps in which two or more runs deviate. One
 // run that deviates while the others agree is an outlier: a rare race, reported
 // but not a reason to distrust the step. Two runs that disagree both deviate.

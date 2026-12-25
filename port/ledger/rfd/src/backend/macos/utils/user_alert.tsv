@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+37	macos	method	UserAlert::new	a6e28de64792	translated	read		internal/port/rfd/macos_darwin.go#asyncPopDialog,internal/port/rfd/macos.go#userAlertButtons	Not checked by anyone but its translator yet.
+80	macos	method	UserAlert::run	18880c55565d	translated	read		internal/port/rfd/macos_darwin.go#asyncPopDialog,internal/port/rfd/macos.go#userAlertButtons	Not checked by anyone but its translator yet.
+173	macos	fn	sync_pop_dialog	4ca113f2f0d9	unreviewed				
+177	macos	fn	async_pop_dialog	61ddbdbe5c4e	translated	read		internal/port/rfd/macos_darwin.go#asyncPopDialog,internal/port/rfd/macos.go#userAlertButtons	Not checked by anyone but its translator yet.
+180	macos	handler	async_pop_dialog::spawn	941bc6fc3665	translated	read		internal/port/rfd/macos_darwin.go#asyncPopDialog,internal/port/rfd/macos.go#userAlertButtons	Not checked by anyone but its translator yet.

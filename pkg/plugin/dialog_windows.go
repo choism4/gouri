@@ -11,7 +11,7 @@ import (
 type windowsDialogBackend struct{}
 
 func newDefaultDialogBackend() DialogBackend {
-	return &windowsDialogBackend{}
+	return portDialogs(&windowsDialogBackend{})
 }
 
 func (b *windowsDialogBackend) Open(_ context.Context, opts OpenDialogOptions) ([]string, bool, error) {
@@ -60,4 +60,14 @@ func (b *windowsDialogBackend) Message(_ context.Context, opts MessageDialogOpti
 		Message: opts.Message,
 		Kind:    opts.Kind,
 	})
+}
+
+// MessageWithButtons shows the buttons of a message box. Those have the words of the system, not labels of their
+// own, but each answers with its label.
+func (b *windowsDialogBackend) MessageWithButtons(_ context.Context, opts MessageDialogOptions) (string, error) {
+	return winrt.MessageDialogWithButtons(winrt.DialogOwnerWindow(), winrt.MessageDialogOptions{
+		Title:   opts.Title,
+		Message: opts.Message,
+		Kind:    opts.Kind,
+	}, opts.ResolveButtons())
 }

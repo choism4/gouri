@@ -30,12 +30,14 @@ type memorySystem struct {
 	onExit    func()        // once the loop has decided to end
 	hasty     bool          // the end leaves the rest of the queue, as on Windows
 	afterExit func()        // after the last event
+	twice     bool          // the last event comes twice
 
 	mu      sync.Mutex
 	wake    *sync.Cond
 	queue   []tao.Event
 	closed  bool
 	loops   int
+	over    bool // RunReturn came to an exit
 	windows []*memoryWindow
 	target  tao.PlatformEventLoopWindowTarget // s, or what embeds it
 }
@@ -152,9 +154,13 @@ func (s *memorySystem) RunReturn(_ tao.EventLoop, handler tao.EventHandler) (int
 				s.onExit()
 			}
 			send(tao.EventLoopDestroyed{})
+			if s.twice {
+				send(tao.EventLoopDestroyed{})
+			}
 			if s.afterExit != nil {
 				s.afterExit()
 			}
+			s.over = true
 			return exit.Code, nil
 		}
 		s.next(true)
@@ -220,9 +226,19 @@ func (w *memoryWindow) Close() {
 	if w.closed {
 		panic("window closed twice")
 	}
+	if w.stays() {
+		panic("window closed after the last event")
+	}
 	w.closed = true
 	w.event(tao.WindowEventDestroyed{})
 }
+
+// stays says that the loop has ended by an exit, after which a window of macOS that is still open stays so.
+func (w *memoryWindow) stays() bool { return w.s.over && w.s.os == wryrt.OSMacOS }
+
+// leaked is a window that is open although it does not stay.
+func (w *memoryWindow) leaked() bool { return !w.closed && !w.stays() }
+
 func (w *memoryWindow) Id() tao.PlatformWindowId    { return w.id }
 func (w *memoryWindow) ScaleFactor() float64        { return 1 }
 func (w *memoryWindow) Fullscreen() *tao.Fullscreen { return nil }

@@ -183,7 +183,7 @@ func TestExecuteAndSpawnUnix(t *testing.T) {
 			}
 		}
 	}
-	if gotOut != "out-line" || gotErr != "err-line" || !gotTerm {
+	if gotOut != "out-line\n" || gotErr != "err-line\n" || !gotTerm {
 		t.Fatalf("out=%q err=%q term=%v", gotOut, gotErr, gotTerm)
 	}
 }

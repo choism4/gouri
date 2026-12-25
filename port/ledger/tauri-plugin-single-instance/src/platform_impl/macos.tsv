@@ -1,0 +1,10 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+23	macos	impl	<InstanceLock as Resource>	c5b2c64c088a	translated	read		internal/port/tauripluginsingleinstance/platform_darwin.go#platformInit	Translated macOS /tmp/<id>_si.sock Unix socket listener and notifier.
+25	macos	impl	<InstanceLock as Drop>	73e3b794bd57	translated	read		internal/port/tauripluginsingleinstance/platform_darwin.go#platformInit	Translated macOS /tmp/<id>_si.sock Unix socket listener and notifier.
+26	macos	method	<InstanceLock as Drop>::drop	fd572685ddbe	translated	read		internal/port/tauripluginsingleinstance/platform_darwin.go#platformInit	Translated macOS /tmp/<id>_si.sock Unix socket listener and notifier.
+31	macos	fn	init	ba9dea3da59f	translated	read		internal/port/tauripluginsingleinstance/platform_darwin.go#platformInit	Translated macOS /tmp/<id>_si.sock Unix socket listener and notifier.
+63	macos	fn	socket_path	1c97cf9fa119	translated	read		internal/port/tauripluginsingleinstance/platform_darwin.go#platformInit	Translated macOS /tmp/<id>_si.sock Unix socket listener and notifier.
+76	macos	fn	socket_cleanup	a9da02012ec9	translated	read		internal/port/tauripluginsingleinstance/platform_darwin.go#platformInit	Translated macOS /tmp/<id>_si.sock Unix socket listener and notifier.
+80	macos	fn	notify_singleton	143783d5e715	translated	read		internal/port/tauripluginsingleinstance/platform_darwin.go#platformInit	Translated macOS /tmp/<id>_si.sock Unix socket listener and notifier.
+99	macos	fn	listen_for_other_instances	f7dc5d5ed970	translated	read		internal/port/tauripluginsingleinstance/platform_darwin.go#platformInit	Translated macOS /tmp/<id>_si.sock Unix socket listener and notifier.
+104	macos	handler	listen_for_other_instances::spawn	17b5b8d0489f	translated	read		internal/port/tauripluginsingleinstance/platform_darwin.go#platformInit	Translated macOS /tmp/<id>_si.sock Unix socket listener and notifier.

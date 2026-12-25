@@ -175,6 +175,12 @@ func scriptMacOS(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHan
 	} {
 		rec.cut(step.name)
 		rec.fact("call", "ok", step.call())
+		switch step.name {
+		case "minimize":
+			rec.until("minimized", d.IsMinimized)
+		case "unminimize":
+			rec.until("not minimized", func() (bool, error) { minimized, err := d.IsMinimized(); return !minimized, err })
+		}
 		time.Sleep(step.millis * time.Millisecond)
 		rec.settle(event{})
 		macosFacts(rec, main)
@@ -210,6 +216,11 @@ func scriptMacOS(rec *recorder, runtimeType rt.RuntimeType, handle rt.RuntimeHan
 		rec.cut("window " + w.label + " ends")
 		rec.fact("call", "ok", window.Dispatcher.Destroy())
 		rec.settle(event{"listener", object{"label": w.label, "event": "Destroyed"}})
+		if w.label == "fullscreen" {
+			// Its space goes away with an animation, and only then the first window gets the focus.
+			time.Sleep(3000 * time.Millisecond)
+			rec.settle(event{})
+		}
 	}
 
 	// The red button.

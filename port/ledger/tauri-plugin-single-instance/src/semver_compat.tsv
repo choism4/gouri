@@ -1,0 +1,2 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+7	macos,windows,linux	fn	semver_compat_string	e9aeb6f33c62	translated	read		internal/port/tauripluginsingleinstance/semver_compat.go#SemverCompatString	Translated SemverCompatString.

@@ -154,3 +154,91 @@ setTimeout(async () => {
 		}
 	}
 }
+
+// inputStub loads app.js with a page that has one element and nothing native.
+const inputStub = `
+const fs = require("fs"), sent = [], on = {}, calls = [];
+const field = { id: "text", value: "하", selectionStart: 1, selectionEnd: 1, addEventListener() {}, getBoundingClientRect: () => ({ x: 0, y: 0, width: 1, height: 1 }) };
+globalThis.window = globalThis;
+globalThis.innerWidth = 900; globalThis.innerHeight = 612; globalThis.outerWidth = 900; globalThis.outerHeight = 640; globalThis.devicePixelRatio = 1;
+globalThis.screen = { width: 1, height: 1 };
+globalThis.location = { pathname: "/", origin: "o" };
+globalThis.matchMedia = () => ({ matches: false });
+globalThis.addEventListener = (n, f) => { on["window:" + n] = f; };
+let slot;
+globalThis.document = {
+  addEventListener(n, f) { (on[n] ||= []).push(f); }, querySelector: () => field, activeElement: field, hasFocus: () => true,
+  documentElement: { style: {}, clientWidth: 900 },
+  createElement: () => ({ style: {}, getBoundingClientRect: () => ({ x: innerWidth - 290, y: 10, width: 270, height: 150 }) }),
+  body: { style: {}, appendChild(e) { slot = e; } },
+};
+const listeners = {};
+globalThis.__TAURI__ = {
+  window: { getCurrentWindow: () => ({ label: "main" }), Window: {} },
+  event: { listen: async (name, fn) => { listeners[name] = fn; } },
+  core: { invoke: async (cmd, a) => { sent.push([cmd, a]); if (cmd === "native_view") { calls.push([a.name, a.mode, a.x, a.y, a.w, a.h, a.inner, a.leave].join(" ")); return { clicks: "taken" }; } } },
+};
+(0, eval)(fs.readFileSync("dist/app.js", "utf8"));
+const wait = () => new Promise(r => setTimeout(r, 20));
+let id = 0;
+async function ask(op, args) {
+  listeners["parity:cmd"]({ payload: { id: ++id, label: "main", op, args } });
+  await wait();
+  return sent.find(([c, a]) => c === "trace_reply" && a.id === id)[1];
+}
+async function said(name, e) {
+  const from = sent.length;
+  (on[name] || []).forEach(f => f({ target: field, isTrusted: true, ...e }));
+  await wait();
+  return sent.slice(from).map(([, a]) => [a.event, a.data]);
+}
+(async () => {
+  await wait();
+  const key = { key: "Process", code: "KeyG", shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, keyCode: 229, isComposing: true }, input = { inputType: "insertCompositionText", data: "하", isComposing: true };
+  const out = { before: [await said("keydown", key), await said("input", input), await said("compositionupdate", input), (await ask("dom")).data.caret] };
+  await ask("watchIME"); await ask("watchIME");
+  out.after = [await said("keydown", key), await said("input", input), await said("compositionupdate", input), (await ask("dom")).data.caret];
+  await ask("nativeView", { name: "corner", mode: "through", slot: "corner" });
+  innerWidth = 800;
+  on["window:resize"]({ isTrusted: true });
+  innerWidth = 700;
+  on["window:resize"]({ isTrusted: true }); // while the first one is still under way
+  await wait();
+  out.calls = calls;
+  console.log(JSON.stringify(out));
+})();`
+
+// TestThePageWatchesAnInputMethodOnlyWhenAsked also checks that a native view
+// follows the layout to where it ends up.
+func TestThePageWatchesAnInputMethodOnlyWhenAsked(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("needs node")
+	}
+	out, err := exec.Command(node, "-e", inputStub).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	var got struct {
+		Before, After []json.RawMessage
+		Calls         []string
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	check := func(what string, got []json.RawMessage, want ...string) {
+		for i := range want {
+			if string(got[i]) != want[i] {
+				t.Errorf("%s, %d:\n got %s\nwant %s", what, i, got[i], want[i])
+			}
+		}
+	}
+	const key, input = `"key":"Process","code":"KeyG","shift":false,"ctrl":false,"alt":false,"meta":false`, `"on":"text","inputType":"insertCompositionText","value":"하"`
+	check("before", got.Before, `[["dom:keydown",{`+key+`,"trusted":true}]]`, `[["dom:input",{`+input+`,"trusted":true}]]`, `[]`, `null`)
+	check("after", got.After, `[["dom:keydown",{`+key+`,"keyCode":229,"composing":true,"trusted":true}]]`,
+		`[["dom:input",{`+input+`,"data":"하","composing":true,"caret":{"start":1,"end":1},"trusted":true}]]`,
+		`[["dom:compositionupdate",{"on":"text","data":"하","value":"하","trusted":true}]]`, `{"start":1,"end":1}`)
+	if len(got.Calls) < 2 || got.Calls[0] != "corner through 610 10 270 150 612 0" || got.Calls[len(got.Calls)-1] != "corner through 410 10 270 150 612 0" {
+		t.Errorf("the view was put at %q", got.Calls)
+	}
+}

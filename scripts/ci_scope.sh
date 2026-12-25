@@ -13,23 +13,38 @@ set -euo pipefail
 #     read by pkg/runtime/windows), documentation (*.md, docs/**, LICENSE*),
 #     .github/workflows/mobile*.yml, standalone .github/workflows/*-compare.yml
 #     workflows not referenced by ci.yml or bundles.yml, mobile/** (when not
-#     imported), and internal/port/** packages not imported by ./pkg/... or ./cmd/...
+#     imported), and internal/port/** packages not imported by ./pkg/... or ./cmd/...,
+#     neither in the default build nor in the opt-in one (-tags gouri_port)
 #   - determining the changed files or imported packages fails
 #
 # Outputs (key=value lines on stdout, and appended to $GITHUB_OUTPUT if set):
 #   run_full=true|false
 #   reason=<one-line explanation>
 #   changed_count=<integer>
+#
+# With --macos it decides instead what a port request (base other than main) needs from
+# the few macOS runners. It needs BASE_SHA and HEAD_SHA and writes:
+#   mac=full  the old backend or the CI itself changed: Go on the Intel runner, Gate 2 and
+#             both Gate 4 jobs
+#   mac=go    Darwin code, code below the old backend, translated code that macOS builds,
+#             or code whose tests run only in the macOS job: Go on the arm64 runner
+#   mac=none  no macOS job
+#   why=<the first path that decided, or why there is none>
 
 EVENT_NAME="${EVENT_NAME:-${GITHUB_EVENT_NAME:-}}"
 BASE_REF="${BASE_REF:-${GITHUB_BASE_REF:-}}"
 BASE_SHA="${BASE_SHA:-}"
 HEAD_SHA="${HEAD_SHA:-}"
+MACOS_SCOPE=""
 FILES_FILE=""
 IMPORTS_FILE=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --macos)
+      MACOS_SCOPE=1
+      shift
+      ;;
     --files-file)
       FILES_FILE="${2:-}"
       shift 2
@@ -59,6 +74,69 @@ emit() {
     cat
   fi
 }
+
+decide_macos() {
+  if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ]; then
+    echo "ci_scope.sh: BASE_SHA and HEAD_SHA are required for --macos" >&2
+    exit 1
+  fi
+  local ci backend port only darwin mac why
+  TMP_DIR="$(mktemp -d)"
+  trap 'rm -rf "$TMP_DIR"' EXIT
+  changed() { git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- "$@"; }
+  local docs=(':!*.md' ':!*LICENSE*')
+  # What macOS does not build, by the name of the file or of a directory.
+  local others=(':!*_linux.go' ':!*_windows.go' ':!*_android.go'
+    ':!*_linux_test.go' ':!*_windows_test.go' ':!*_android_test.go')
+  local d
+  for d in linux gtk webkitgtk windows webview2 win32 android; do
+    others+=(":(exclude,glob)**/$d/**")
+  done
+
+  # The jobs themselves: only a run of all of them shows that they still work.
+  ci="$(changed .github/workflows/ci.yml scripts/ci_scope.sh scripts/ci_scope_test.sh)"
+
+  # The old backend, its Objective-C bindings and its live tests.
+  backend="$(changed pkg/runtime internal/port/sys/objc \
+    'pkg/plugin/*darwin*' examples/smoke-app e2e/gate4 scripts/gate2.sh scripts/gate4.sh go.mod go.sum \
+    ':!pkg/runtime/linux' ':!pkg/runtime/windows' ':!*_linux.go' ':!*_windows.go' \
+    ':!*_linux_test.go' ':!*_windows_test.go' "${docs[@]}")"
+
+  # Translated code and the adapter on it. Most of it says nothing about macOS in its name or
+  # in a build tag, and it still runs there.
+  port="$(changed internal/port ':(glob)internal/desktop*/**' "${others[@]}" "${docs[@]}")"
+
+  # Tested by the macOS job only (Linux and Windows skip these or run a part of them),
+  # and the packages below the old backend.
+  only="$(changed pkg/core pkg/ipc pkg/protocol cmd/gouri pkg/migrate pkg/minisign tools/portledger ':(glob)mobile/*.go' \
+    skills .claude/skills scripts/lint_skill_pr.sh scripts/gate1.sh ':!*_android.go' \
+    ':!*_linux.go' ':!*_windows.go' ':!pkg/*.md' ':!cmd/*.md')"
+
+  # Darwin code: by path, or by a build tag that names darwin or ios without "!".
+  changed internal pkg cmd "${docs[@]}" > "$TMP_DIR/changed"
+  tagged() {
+    { git grep -E '^//go:build ' "$1" -- internal pkg cmd || [ $? -eq 1 ]; } |
+      sed -E 's/![[:space:]]*(darwin|ios)//g; s/^[^:]*://' |
+      awk -F: '{f=$1; sub(/^[^:]*:/, ""); if ($0 ~ /(^|[^a-z0-9_])(darwin|ios)([^a-z0-9_]|$)/) print f}'
+  }
+  { tagged "$BASE_SHA"; tagged "$HEAD_SHA"; } | sort -u > "$TMP_DIR/tagged"
+  darwin="$(awk 'NR == FNR {tag[$0]; next}
+    ($0 in tag) || /(^|[\/_.-])(darwin|macos|ios|apple|wkwebview|objc|swiftrs|xcode)([\/_.-]|$)/' \
+    "$TMP_DIR/tagged" "$TMP_DIR/changed")"
+
+  if [ -n "$ci" ]; then mac=full why="$ci"
+  elif [ -n "$backend" ]; then mac=full why="$backend"
+  elif [ -n "$darwin" ]; then mac=go why="$darwin"
+  elif [ -n "$port" ]; then mac=go why="$port"
+  elif [ -n "$only" ]; then mac=go why="$only"
+  else mac=none why="no file that macOS builds or tests differently"; fi
+  printf 'mac=%s\nwhy=%s\n' "$mac" "${why%%$'\n'*}" | tee -a "${GITHUB_OUTPUT:-/dev/null}"
+}
+
+if [ -n "$MACOS_SCOPE" ]; then
+  decide_macos
+  exit 0
+fi
 
 # Rule 1: non-PR events always run full CI.
 if [ "$EVENT_NAME" != "pull_request" ]; then
@@ -124,7 +202,9 @@ PY
 fi
 
 # Gather internal/port packages transitively imported by ./pkg/... or ./cmd/...
-# across all desktop OSes (darwin, linux, windows) and architectures (amd64, arm64).
+# across all desktop OSes (darwin, linux, windows) and architectures (amd64, arm64). The
+# opt-in build counts: with -tags gouri_port, pkg/runtime runs on wry and tauri, and
+# only the full suite opens their windows.
 TMP_IMPORTS="${TMP_DIR}/imports.txt"
 if [ -n "$IMPORTS_FILE" ]; then
   if [ ! -f "$IMPORTS_FILE" ]; then
@@ -142,8 +222,10 @@ else
   for spec in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
     os="${spec%/*}"
     arch="${spec#*/}"
-    CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-      go list -deps -test -f '{{.ImportPath}}' ./pkg/... ./cmd/... >> "${TMP_DIR}/raw_imports.txt"
+    for tags in "" gouri_port; do
+      CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+        go list -tags "$tags" -deps -test -f '{{.ImportPath}}' ./pkg/... ./cmd/... >> "${TMP_DIR}/raw_imports.txt"
+    done
   done
   # Strip test-variant suffix (" [pkg.test]") and module prefix so entries match
   # repo-relative directories (e.g. internal/port/tao, mobile/bridge).

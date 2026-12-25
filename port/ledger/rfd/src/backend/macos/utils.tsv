@@ -1,0 +1,4 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+15	macos	fn	activate_cocoa_multithreading	248046b20d37	translated	read		internal/port/rfd/macos_darwin.go#activateCocoaMultithreading	Not checked by anyone but its translator yet.
+20	macos	fn	run_on_main	18ffd11c8d83	unreviewed				
+34	macos	fn	window_from_raw_window_handle	8991462c2eff	translated	read		internal/port/rfd/macos_darwin.go#windowFromRawWindowHandle	Not checked by anyone but its translator yet.

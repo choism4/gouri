@@ -1,0 +1,4 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	macos	method	PolicyManager::new	98116b1fbc44	translated	read		internal/port/rfd/macos_darwin.go#newPolicyManager	Not checked by anyone but its translator yet.
+27	macos	impl	<PolicyManager as Drop>	7ce52c207571	unreviewed				
+28	macos	method	<PolicyManager as Drop>::drop	b7ba0166a66f	translated	read		internal/port/rfd/macos_darwin.go#policyManager.drop	Not checked by anyone but its translator yet.

@@ -67,13 +67,33 @@ func (n native) focusPage(string, osinput.Injector) error {
 	return nil
 }
 
-// focusFrame is not needed: the bar sees each key before the page.
+// toFront is not needed: focusPage activates the application, which macOS allows.
+func (native) toFront(string, osinput.Injector) error { return nil }
+
+func front() string { return "macOS was not asked" }
+
+// focusFrame is not needed: the bar gets each key that the page leaves alone.
 func (native) focusFrame(string) bool { return false }
 
 // popupOpen cannot be asked without a tap on the tracking of AppKit; the menu gets time instead.
 func (native) popupOpen() bool { time.Sleep(700 * time.Millisecond); return true }
 
 type rect struct{ x, y, width, height float64 }
+
+// trayState describes what trayPlace has found.
+func (n native) trayState() (state string) {
+	n.app.main(func() {
+		windows := sharedApplication().Send(sel("windows"))
+		for i := range objc.Send[int](windows, sel("count")) {
+			w := windows.Send(sel("objectAtIndex:"), i)
+			if class := objc.Send[string](w.Send(sel("className")), sel("UTF8String")); strings.Contains(class, "StatusBarWindow") {
+				state += fmt.Sprintf("%s visible %t, alpha %g, frame %v, %d references; ", class, objc.Send[bool](w, sel("isVisible")),
+					objc.Send[float64](w, sel("alphaValue")), objc.Send[rect](w, sel("frame")), objc.Send[uint](w, sel("retainCount")))
+			}
+		}
+	})
+	return state
+}
 
 // trayPlace is the middle of the status item, from the top left of the screen.
 func (n native) trayPlace() (x, y float64, ok bool) {

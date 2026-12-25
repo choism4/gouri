@@ -435,3 +435,40 @@ func TestLoopCloseInsideDPI(t *testing.T) {
 		t.Fatal("closed DPI target")
 	}
 }
+
+// The address of a window is its id. The application closes one and makes the next before the loop
+// comes to the Destroyed of the first, which must not look like the end of the second.
+func TestLoopDestroyedIsOfTheClosedWindow(t *testing.T) {
+	kit, f, l := fakeLoop(t)
+	kit.reuse = true
+	first := kit.window()
+	defer first.Close()
+	var second *Window
+	defer func() { second.Close() }()
+	p := l.CreateProxy()
+	p.SendEvent("close")
+	p.SendEvent("open")
+	f.script = func() { l.launched(); l.observe(beforeWaiting); l.observe(beforeWaiting) }
+	var destroyed []tao.WindowId
+	l.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, _ *tao.ControlFlow) {
+		switch v := e.(type) {
+		case tao.EventUser:
+			if v.Event == "close" {
+				first.Close()
+			} else {
+				second = kit.window()
+			}
+		case tao.EventWindow:
+			if _, ok := v.Event.(tao.WindowEventDestroyed); ok {
+				destroyed = append(destroyed, v.WindowId)
+			}
+		}
+	})
+	if want := []tao.WindowId{tao.NewWindowId(first.Id())}; !slices.Equal(destroyed, want) || second.Id() == first.Id() {
+		t.Errorf("destroyed %v, want %v; the open window is %v", destroyed, want, second.Id())
+	}
+	// With its last event the closed window is gone.
+	if kit.objects[ID(first.Id().(Id))].refs != 0 {
+		t.Error("the closed window is still held")
+	}
+}

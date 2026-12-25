@@ -1,0 +1,14 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+17	linux	method	GtkMessageDialog::new	e2064e398a2d	translated	read		internal/port/rfd/gtk3_linux.go#newGtkMessageDialog,internal/port/rfd/gtk3.go#gtkButtons	Not checked by anyone but its translator yet. The description is an argument of the format here, where a percent sign in it is text.
+121	linux	method	GtkMessageDialog::run	c59303359fda	unreviewed				
+155	linux	fn	is_label	be8fca779d4d	translated	read		internal/port/rfd/gtk3_linux.go#setChildLabelsSelectable	Not checked by anyone but its translator yet.
+160	linux	fn	set_child_labels_selectable	e1846bd62a6f	translated	read		internal/port/rfd/gtk3_linux.go#setChildLabelsSelectable	Not checked by anyone but its translator yet.
+172	linux	impl	<GtkMessageDialog as Drop>	0b89c570b431	unreviewed				
+173	linux	method	<GtkMessageDialog as Drop>::drop	0400b95669c2	translated	read		internal/port/rfd/gtk3_linux.go#gtkMessageDialog.drop	Not checked by anyone but its translator yet.
+180	linux	impl	<GtkMessageDialog as AsGtkDialog>	27f1ceeb1891	unreviewed				
+181	linux	method	<GtkMessageDialog as AsGtkDialog>::gtk_dialog_ptr	7528f1fab248	unreviewed				
+184	linux	method	<GtkMessageDialog as AsGtkDialog>::show	2d5bc869f758	translated	read		internal/port/rfd/gtk3_linux.go#gtkMessageDialog.show	Not checked by anyone but its translator yet.
+191	linux	impl	<MessageDialog as MessageDialogImpl>	23bc942eaaaf	unreviewed				
+192	linux	method	<MessageDialog as MessageDialogImpl>::show	9a109a6e11be	unreviewed				
+203	linux	impl	<MessageDialog as AsyncMessageDialogImpl>	ff3435aac9a8	unreviewed				
+204	linux	method	<MessageDialog as AsyncMessageDialogImpl>::show_async	8dbbccc5dd45	translated	read		internal/port/rfd/gtk3_linux.go#showAsync,internal/port/rfd/gtk3.go#gtkResult	Not checked by anyone but its translator yet.
