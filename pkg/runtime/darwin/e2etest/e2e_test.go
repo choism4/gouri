@@ -861,15 +861,16 @@ func runE2EMultiWindowPluginsChild() int {
       assert(await invoke("plugin:window|is_visible", { label: "secondary" }) === true, "secondary after show");
       await invoke("plugin:window|hide", { label: "secondary" });
       assert(await invoke("plugin:window|is_visible", { label: "secondary" }) === false, "secondary after hide");
-      await invoke("plugin:window|set_title", { label: "secondary", value: "Secondary Updated" });
-      await invoke("plugin:window|set_size", { label: "secondary", value: { Physical: { width: 420, height: 320 } } });
-      await invoke("plugin:window|set_position", { label: "secondary", value: { Physical: { x: 100, y: 100 } } });
+      await invoke("plugin:window|set_title", { label: "secondary", title: "Secondary Updated" });
+      await invoke("plugin:window|set_size", { label: "secondary", width: 420, height: 320 });
+      await invoke("plugin:window|set_position", { label: "secondary", x: 100, y: 100 });
       await invoke("plugin:window|toggle_maximize", { label: "secondary" });
       await invoke("plugin:window|start_dragging", { label: "secondary" });
       await invoke("plugin:window|set_focus", { label: "main" });
 
       // Dynamic create + close via plugin:window|create/close
-      await invoke("plugin:window|create", { options: { label: "tertiary", title: "Tertiary", visible: false, width: 300, height: 200 } });
+      const created = await invoke("plugin:window|create", { label: "tertiary", title: "Tertiary", visible: false, width: 300, height: 200 });
+      assert(created && created.label === "tertiary", "create tertiary=" + JSON.stringify(created));
       assert(await invoke("plugin:window|exists", { label: "tertiary" }) === true, "tertiary exists");
       await invoke("plugin:window|close", { label: "tertiary" });
       assert(await invoke("plugin:window|exists", { label: "tertiary" }) === false, "tertiary closed");

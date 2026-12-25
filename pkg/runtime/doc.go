@@ -9,7 +9,7 @@
 //
 //   - macOS (darwin): AppKit + WKWebView via ebitengine/purego ([github.com/choism4/gouri/pkg/runtime/darwin])
 //   - Windows (windows): Win32 + WebView2 via pure-Go syscall COM vtables ([github.com/choism4/gouri/pkg/runtime/windows])
-//   - Linux (linux): GTK3 + WebKitGTK (4.1/4.0) via ebitengine/purego ([github.com/choism4/gouri/pkg/runtime/linux])
+//   - Linux (linux): GTK3 + WebKitGTK 4.1 via ebitengine/purego ([github.com/choism4/gouri/pkg/runtime/linux])
 //
 // # Functional Options & Lifecycle Hooks
 //
@@ -26,6 +26,9 @@
 // Native GUI toolkits require UI operations on the OS main thread.
 // [LockMainThread], [MainThreadDispatch], [MainThreadDispatchSync], and
 // [MainThreadDispatcher] coordinate safe goroutine-to-UI-thread execution.
+//
+// The commands of a page run on goroutines of their own. [WithMainThreadCommands]
+// names those that run on the main thread instead, one after the other.
 //
 // See https://choism4.github.io/gouri/ for runtime architecture and quickstart.
 package runtime

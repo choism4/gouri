@@ -156,11 +156,11 @@ func runE2ERuntimePrimitivesChild() int {
       throw new Error("non-boolean window state flags");
     }
 
-    await G.invoke("plugin:window|set_min_size", { label: "main", value: { Logical: { width: 320, height: 240 } } });
-    await G.invoke("plugin:window|set_resizable", { label: "main", value: true });
+    await G.invoke("plugin:window|set_min_size", { label: "main", size: { width: 320, height: 240 } });
+    await G.invoke("plugin:window|set_resizable", { label: "main", resizable: true });
     await G.invoke("plugin:window|center", { label: "main" });
-    await G.invoke("plugin:window|set_size", { label: "main", value: { Physical: { width: 520, height: 410 } } });
-    await G.invoke("plugin:window|set_position", { label: "main", value: { Physical: { x: 140, y: 160 } } });
+    await G.invoke("plugin:window|set_size", { label: "main", width: 520, height: 410 });
+    await G.invoke("plugin:window|set_position", { label: "main", x: 140, y: 160 });
 
     const resizedInner = await G.invoke("plugin:window|inner_size", { label: "main" });
     if (resizedInner.width !== 520 || resizedInner.height !== 410) {
