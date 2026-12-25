@@ -11,7 +11,7 @@ jobs:
       matrix:
         part: [Layers]
         os: [macos-26]
-        arms: ["large large-without-menu large-without-plugins large-without-both", "large small-with-menu small-with-page small-with-all"]
+        arms: ["large-later small-with-page small-with-all tauri-with-page"]
     env:
       CGO_ENABLED: "0"
       GOURI_GUI_TESTS: "1"
@@ -25,6 +25,15 @@ jobs:
           sw_vers
           (cd traycontrol && cargo build --release)
           go build -o "$RUNNER_TEMP/smallapp" ./e2e/gate4/smallapp
+          python3 - "$RUNNER_TEMP/page.html" <<'PY'
+          import sys
+          d = "e2e/gate4/app/dist/"
+          html = open(d + "index.html").read()
+          whole = html.replace('<script src="app.js"></script>', "<script>" + open(d + "app.js").read() + "</script>")
+          assert whole != html
+          open(sys.argv[1], "w").write(whole)
+          PY
+          echo "PAGEFILE=$RUNNER_TEMP/page.html" >> "$GITHUB_ENV"
           { echo "TRAYCONTROL=$PWD/traycontrol/target/release/traycontrol"; echo "SMALLAPP=$RUNNER_TEMP/smallapp"; } >> "$GITHUB_ENV"
       - env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test

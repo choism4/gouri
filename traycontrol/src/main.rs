@@ -21,7 +21,7 @@ fn main() {
         .with_inner_size(tao::dpi::LogicalSize::new(900.0, 640.0))
         .build(&event_loop)
         .unwrap();
-    let _web = wry::WebViewBuilder::new().with_html("<input autofocus>").build(&window).unwrap();
+    let _web = wry::WebViewBuilder::new().with_html(std::env::var("PAGE").map(|p| std::fs::read_to_string(p).unwrap()).unwrap_or("<input autofocus>".into())).build(&window).unwrap();
     TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| println!("{:?}", e)));
     let proxy = event_loop.create_proxy();
     std::thread::spawn(move || {

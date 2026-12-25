@@ -177,7 +177,7 @@ func TestXXLayers(t *testing.T) {
 	arms := []arm{
 		{"large", "", "", "", true}, {"large-without-menu", "", "", "WITHOUT=menu", true}, {"large-without-plugins", "", "", "WITHOUT=plugins", true}, {"large-without-both", "", "", "WITHOUT=menu,plugins", true},
 		{"small-with-menu", small, "1", "NORECT=1 AFTER=1600 WITH=menu", true}, {"small-with-page", small, "1", "NORECT=1 AFTER=1600 WITH=page", true}, {"small-with-all", small, "1", "NORECT=1 AFTER=1600 WITH=menu,page,config", true},
-		{"tauri", tauri, "1", "NORECT=1 AFTER=1600", true},
+		{"tauri", tauri, "1", "NORECT=1 AFTER=1600", true}, {"tauri-with-page", tauri, "1", "NORECT=1 AFTER=1600 PAGE=" + os.Getenv("PAGEFILE"), true}, {"large-later", "", "", "", true},
 	}
 	rounds := 20
 	if n, err := strconv.Atoi(os.Getenv("ROUNDS")); err == nil {
@@ -209,7 +209,11 @@ func TestXXLayers(t *testing.T) {
 					}
 					noPoll = true
 					t.Setenv("WITHOUT", strings.TrimPrefix(arm.env, "WITHOUT="))
-					first, second, story = gouriOnce(t, 3*time.Second, false)
+					if arm.name == "large-later" { // the icon comes two seconds later
+						first, second, story = gouriOnce(t, 3*time.Second, true)
+					} else {
+						first, second, story = gouriOnce(t, 3*time.Second, false)
+					}
 				} else {
 					controlBin, controlWeb, controlEnv = arm.bin, arm.web, arm.env
 					if strings.HasSuffix(arm.name, "-load") {
@@ -223,7 +227,7 @@ func TestXXLayers(t *testing.T) {
 					}
 					first, second, story = tauriOnce(t, 3*time.Second, false)
 				}
-				if arm.name != "tauri" && !strings.Contains(story, "MADE ") {
+				if !strings.HasPrefix(arm.name, "tauri") && !strings.Contains(story, "MADE ") {
 					t.Fatalf("XX %s made no icon\n%s", arm.name, story)
 				}
 				ran[arm.name]++
