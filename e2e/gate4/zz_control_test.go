@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -172,9 +173,9 @@ func TestXXLayers(t *testing.T) {
 		name, bin, web, env string
 		there               bool
 	}
-	tauri, port := os.Getenv("TRAYCONTROL"), os.Getenv("PORTCONTROL")
+	tauri, small := os.Getenv("TRAYCONTROL"), os.Getenv("SMALLAPP")
 	arms := []arm{
-		{"gouri-there", "", "", "", true}, {"tauri-late", tauri, "1", "NORECT=1 AFTER=1600", true}, {"port-late", port, "1", "NORECT=1 AFTER=1600", true}, {"gouri-nopoll", "", "", "", true},
+		{"gouri-nopoll", "", "", "", true}, {"tauri-load", tauri, "1", "NORECT=1 AFTER=1600", true}, {"gouri-small", small, "1", "NORECT=1 AFTER=1600", true}, {"gouri-small-load", small, "1", "NORECT=1 AFTER=1600", true},
 	}
 	rounds := 20
 	if n, err := strconv.Atoi(os.Getenv("ROUNDS")); err == nil {
@@ -208,6 +209,15 @@ func TestXXLayers(t *testing.T) {
 					first, second, story = gouriOnce(t, 3*time.Second, false)
 				} else {
 					controlBin, controlWeb, controlEnv = arm.bin, arm.web, arm.env
+					if strings.HasSuffix(arm.name, "-load") {
+						for range runtime.NumCPU() { // the machine has other work, as with a larger application
+							busy := exec.Command("yes")
+							if err := busy.Start(); err != nil {
+								t.Fatal(err)
+							}
+							defer func() { _ = busy.Process.Kill(); _ = busy.Wait() }()
+						}
+					}
 					first, second, story = tauriOnce(t, 3*time.Second, false)
 				}
 				ran[arm.name]++

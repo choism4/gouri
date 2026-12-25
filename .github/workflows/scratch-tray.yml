@@ -24,8 +24,8 @@ jobs:
       - run: |
           sw_vers
           (cd traycontrol && cargo build --release)
-          go build -o "$RUNNER_TEMP/portcontrol" ./e2e/gate4/portcontrol
-          { echo "TRAYCONTROL=$PWD/traycontrol/target/release/traycontrol"; echo "PORTCONTROL=$RUNNER_TEMP/portcontrol"; } >> "$GITHUB_ENV"
+          go build -o "$RUNNER_TEMP/smallapp" ./e2e/gate4/smallapp
+          { echo "TRAYCONTROL=$PWD/traycontrol/target/release/traycontrol"; echo "SMALLAPP=$RUNNER_TEMP/smallapp"; } >> "$GITHUB_ENV"
       - env:
           GATE4_TEST_BIN: ${{ runner.temp }}/gate4/gate4.test
           GATE4_TIMEOUT: 40m
