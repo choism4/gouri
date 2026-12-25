@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/ebitengine/purego"
@@ -121,7 +122,8 @@ func changeScale() (func() error, error) {
 	if was != 1 {
 		return nil, constraint{fmt.Sprintf("the display is at scale %v already", was)}
 	}
-	virtual, object, err := d.add(d.bounds(real))
+	size := d.bounds(real)
+	virtual, object, err := d.add(size)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +136,7 @@ func changeScale() (func() error, error) {
 		return restore, err
 	}
 	// Mirroring picks a mode that suits both, which has a scale of 1.
-	mode, err := d.double(virtual)
+	mode, err := d.double(virtual, size)
 	if err != nil {
 		return restore, err
 	}
@@ -177,28 +179,31 @@ func (d *displays) add(b cgRect) (uint32, objc.ID, error) {
 		return 0, 0, errors.New("the virtual display refused its settings")
 	}
 	id := objc.Send[uint32](display, sel("displayID"))
+	var err error
 	for range 50 {
-		if _, err := d.double(id); err == nil {
+		if _, err = d.double(id, b); err == nil {
 			return id, display, nil
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	display.Send(sel("release"))
-	return 0, 0, errors.New("the virtual display did not come up within 5 s")
+	return 0, 0, fmt.Errorf("the virtual display did not come up within 5 s: %w", err)
 }
 
-// double finds the mode of the display with the size of the real one and a scale of 2. The mode stays valid as
-// long as the process: its array is not released.
-func (d *displays) double(id uint32) (uintptr, error) {
+// double finds the mode of the display with the size of the real one, b, and a scale of 2. The display itself begins
+// with twice that size at a scale of 1. The mode stays valid as long as the process: its array is not released.
+func (d *displays) double(id uint32, b cgRect) (uintptr, error) {
 	all := d.modes(id, d.dictionary(0, &d.duplicates, &d.True, 1, 0, 0))
 	if all == 0 {
 		return 0, errors.New("the virtual display has no modes")
 	}
-	b := d.bounds(id)
+	var offers []string
 	for i := range d.count(all) {
-		if m := d.item(all, i); d.pixels(m) == 2*d.width(m) && float64(d.width(m)) == b.W && float64(d.height(m)) == b.H {
+		m := d.item(all, i)
+		offers = append(offers, fmt.Sprintf("%dx%d with %d pixels across", d.width(m), d.height(m), d.pixels(m)))
+		if d.pixels(m) == 2*d.width(m) && float64(d.width(m)) == b.W && float64(d.height(m)) == b.H {
 			return m, nil
 		}
 	}
-	return 0, fmt.Errorf("the virtual display offers no mode of %vx%v with a scale of 2", b.W, b.H)
+	return 0, fmt.Errorf("the virtual display offers no mode of %vx%v with a scale of 2, only %s", b.W, b.H, strings.Join(offers, ", "))
 }
