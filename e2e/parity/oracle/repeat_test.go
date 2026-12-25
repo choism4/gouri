@@ -290,6 +290,23 @@ func TestAnotherFaultInEachRunIsOne(t *testing.T) {
 	}
 }
 
+// TestAListedDifferenceHidesNoOtherFault: it shows in every run, and so does a fault that is another one each time.
+func TestAListedDifferenceHidesNoOtherFault(t *testing.T) {
+	const listed = `[{"id":"K1","os":"darwin","title":"a listed difference","scenarios":["s"],"match":[{"at":["s/launch"],"key":"value","values":[["0","1"]]}]}]`
+	for faults, status := range map[bool]int{false: 0, true: 1} {
+		res := repetitionWith(t, 0, 16, func(_, b []*Trace) {
+			for i, r := range b {
+				if faults {
+					r.Steps[0].Facts[fmt.Sprintf("lost%d", i)] = true
+				}
+			}
+		}, listed).Results[0]
+		if res.New != status {
+			t.Errorf("faults %v: %d new, %v", faults, res.New, res.Diffs)
+		}
+	}
+}
+
 // TestAListedDifferenceHidesNoPair: it shows in every run, and two other values are not
 // there together as in Tauri.
 func TestAListedDifferenceHidesNoPair(t *testing.T) {

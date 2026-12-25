@@ -87,7 +87,9 @@ app, and judged by how often each value came. The runs are divided at random amo
 two apps 9999 times. If the values are as far apart as here in less than 1 % of the
 divisions, Gouri is different and the job "Repeat" fails. One of these values is
 whether a run differs from the usual one at all: a Gouri that does something else
-wrong in each run is different, although nothing of it comes often. If no value alone
+wrong in each run is different, although nothing of it comes often. Where most Tauri
+runs differ from the usual one too, as in `native-view-below` on Windows, that shows
+nothing. If no value alone
 is a new difference, the same is asked about every two values that vary: Tauri may have
 both or neither where Gouri has one of them. These are two questions with a limit of
 1 % each, so equal apps can come out different in up to 2 % of the repetitions.
@@ -129,8 +131,9 @@ value in the table of several jobs is worth a look.
 Two values that belong together are only noticed if each of them comes often. If Tauri
 always has the same number in two places and Gouri never does, 16 runs show it where
 there are four different numbers, but hardly where there are eight. A listed value is
-not looked at together with others. The same holds for a number that varies in Tauri and
-that Gouri never has right: in a trial 16 runs showed it in 49 of 60 cases with three
+not looked at together with others.
+
+A number that varies in Tauri and that Gouri never has right can pass as well: in a trial 16 runs showed it in 49 of 60 cases with three
 different numbers, and in 27 of 60 with four.
 
 Up to four Tauri runs may lack usable evidence, for example because a dialog did not

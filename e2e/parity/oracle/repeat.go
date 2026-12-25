@@ -163,9 +163,9 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 	all := found[[4]string{"", "run", somewhere, ""}]
 	for _, o := range found {
 		o.Tauri, o.Gouri = bits.OnesCount64(o.runs&(1<<len(good)-1)), bits.OnesCount64(o.runs>>len(good))
-		// A sum says nothing more where there is only one other value.
+		// A sum says nothing more where there is only one other value. A listed one is no reason to be silent.
 		if o.Value != anyOther && o != all || !slices.ContainsFunc(values(found), func(p *Often) bool {
-			return p != o && p.runs == o.runs && (o == all || p.Step == o.Step && p.Key == o.Key)
+			return p != o && p.runs == o.runs && p.Known == "" && (o == all || p.Step == o.Step && p.Key == o.Key)
 		}) {
 			rep.Values = append(rep.Values, *o)
 		}
