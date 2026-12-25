@@ -6,6 +6,7 @@ import (
 	"math/bits"
 	"math/rand/v2"
 	"slices"
+	"strings"
 )
 
 // Three runs of each app cannot judge a value that is not always the same. In
@@ -54,12 +55,15 @@ type Often struct {
 const (
 	anyOther = "(any other)"
 	onlyOne  = "(one without the other)"
+	// somewhere is a run that differs at all, whatever it is.
+	somewhere = "(any difference)"
 )
 
 // fatal is a difference that a single run proves: Gouri crashed, ended too early or
-// with another code, or did not do what the next step needs. No run of either app did
-// that in the jobs of 25 December, about 1600 of each. An app that still runs where it
-// should have ended is not among them, because one Tauri run did.
+// with another code, did not do what the next step needs, or its page gave no answer
+// where that of Tauri does. No run of either app did that in the jobs of 25 December,
+// about 1600 of each. An app that still runs where it should have ended is not among
+// them, because one Tauri run did.
 func fatal(d Diff) bool {
 	switch d.Key {
 	case "step":
@@ -67,7 +71,7 @@ func fatal(d Diff) bool {
 	case "process.alive", "process.exitCode", "process.crash":
 		return d.Gouri != render(Absent) && d.Gouri != "true"
 	}
-	return false
+	return strings.HasSuffix(d.Key, unanswered) && d.Tauri == render(Absent)
 }
 
 // again says whether only a repetition can judge the scenario: something differs,
@@ -147,6 +151,7 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 				show(d)
 				continue
 			case d.Known == "":
+				note(i, "", "run", "as usual", somewhere, "")
 				note(i, d.Step, d.Key, d.Tauri, anyOther, "")
 			case i >= len(good):
 				tracked = append(tracked, d)
@@ -154,11 +159,13 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 			note(i, d.Step, d.Key, d.Tauri, d.Gouri, d.Known)
 		}
 	}
+	// Gouri may do something else wrong in each run, and nothing of it often.
+	all := found[[4]string{"", "run", somewhere, ""}]
 	for _, o := range found {
 		o.Tauri, o.Gouri = bits.OnesCount64(o.runs&(1<<len(good)-1)), bits.OnesCount64(o.runs>>len(good))
-		// The sum says nothing more where there is only one other value.
-		if o.Value != anyOther || !slices.ContainsFunc(values(found), func(p *Often) bool {
-			return p != o && p.Step == o.Step && p.Key == o.Key && p.runs == o.runs
+		// A sum says nothing more where there is only one other value.
+		if o.Value != anyOther && o != all || !slices.ContainsFunc(values(found), func(p *Often) bool {
+			return p != o && p.runs == o.runs && (o == all || p.Step == o.Step && p.Key == o.Key)
 		}) {
 			rep.Values = append(rep.Values, *o)
 		}
@@ -194,9 +201,9 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 // together looks for two values that are as often there in both apps, but not in the
 // same runs: Tauri has both or none, and Gouri one of them. It returns the pair that
 // is furthest apart if equal apps would hardly be, and only looks if no value alone
-// is a difference already. If a value is one of many, each is too rare for this.
+// is a new difference already. If a value is one of many, each is too rare for this.
 func together(values []Often, tauri, gouri int) *Often {
-	if len(values) == 0 || values[0].Chance < unlikely {
+	if slices.ContainsFunc(values, func(o Often) bool { return o.Known == "" && o.Chance < unlikely }) {
 		return nil
 	}
 	var pairs []Often
@@ -204,7 +211,7 @@ func together(values []Often, tauri, gouri int) *Often {
 	for i, a := range values {
 		for _, b := range values[i+1:] {
 			runs := a.runs ^ b.runs
-			if a.Step == b.Step && a.Key == b.Key || a.Known != "" || b.Known != "" || seen[runs] {
+			if a.Step == b.Step && a.Key == b.Key || a.Known != "" || b.Known != "" || a.Value == somewhere || b.Value == somewhere || seen[runs] {
 				continue
 			}
 			seen[runs] = true
