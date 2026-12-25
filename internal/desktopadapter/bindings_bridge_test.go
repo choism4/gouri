@@ -81,8 +81,12 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	plain := false
 	bindings := d.NewBindings(d.BindingOptions{
 		Router: func(ctx context.Context, raw []byte) (string, error) {
+			if plain { // as applications wrote it before v0.4
+				return ipc.FormatResolveJS(router.HandleRaw(ctx, raw))
+			}
 			return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, raw))
 		},
 	})
@@ -182,13 +186,15 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 	// 6. window.__GOURI__ says that it wants the contract of pkg/plugin, so the router comes first. What the router
 	// does not know goes to the manager.
 	headers.Insert(http.MustParseHeaderName("X-Gouri-Contract"), http.MustHeaderValue("1"))
-	for cmd, want := range map[string]string{
-		"plugin:translated|ping":  `"from-router"`,
-		"plugin:translated|other": `"from-manager"`,
-		"plugin:custom|ping":      `"custom-ok"`,
-	} {
-		if isErr, body = call(cmd); isErr || body != want {
-			t.Errorf("%s over the bridge of Gouri: isErr=%v body=%q", cmd, isErr, body)
+	for _, plain = range []bool{false, true} {
+		for cmd, want := range map[string]string{
+			"plugin:translated|ping":  `"from-router"`,
+			"plugin:translated|other": `"from-manager"`,
+			"plugin:custom|ping":      `"custom-ok"`,
+		} {
+			if isErr, body = call(cmd); isErr || body != want {
+				t.Errorf("%s over the bridge of Gouri: isErr=%v body=%q", cmd, isErr, body)
+			}
 		}
 	}
 	if isErr, body = call("plugin:nobody|ping"); !isErr || body != `"plugin nobody not found"` {

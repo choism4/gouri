@@ -870,3 +870,34 @@ func TestOpenEnvelope(t *testing.T) {
 		t.Error("an answer that is no envelope was opened")
 	}
 }
+
+// The message that repeats a broken off direct request comes on the main thread, which must not wait for the command.
+func TestAdapterSecondRoadDoesNotWait(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	call := f.inflight.Begin(f.d.window, "slow", f.d.command, f.d.origin, func() {})
+	answer := make(chan string, 1)
+	asked := make(chan bool, 1)
+	go func() {
+		asked <- f.secondRoad(f.d, "slow", func(e ipc.ResponseEntry) { answer <- string(e.Data) }, func() { answer <- "gone" })
+	}()
+	select {
+	case ok := <-asked:
+		if !ok {
+			t.Fatal("the message did not find its request")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the message waits for the command")
+	}
+	if f.secondRoad(f.d, "other", nil, nil) {
+		t.Error("a message found the request of another")
+	}
+	select {
+	case got := <-answer:
+		t.Fatalf("answered with %q before the command has ended", got)
+	default:
+	}
+	f.inflight.Complete(call, ipc.ResponseEntry{OK: true, Data: []byte("1")})
+	if got := <-answer; got != "1" {
+		t.Errorf("answered with %q", got)
+	}
+}

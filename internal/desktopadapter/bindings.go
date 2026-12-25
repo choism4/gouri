@@ -281,6 +281,9 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		args = json.RawMessage(port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON())
 	}
 	sendReply := func(entry ipc.ResponseEntry) {
+		if !envelope {
+			entry = openEnvelope(entry)
+		}
 		// If a plugin: command was unknown to the manager and the app's router also
 		// does not know it, return upstream's exact "plugin <name> not found" reply.
 		if isPlugin && !entry.OK && strings.HasPrefix(string(entry.Data), ipc.ErrCodeUnknownCommand+":") {
@@ -300,7 +303,6 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			return
 		}
 		if !envelope {
-			entry = openEnvelope(entry)
 			if !entry.OK {
 				_ = resolver.Reject(string(entry.Data))
 			} else if entry.IsBinary {
@@ -321,20 +323,35 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		}
 		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
 	}
-	if envelope && b.inflight.HasActive() {
-		if call, claimed := b.inflight.Claim(d.window, id, r.Command, d.origin); claimed {
-			if entry, ok := call.Wait(d.ctx); ok {
-				sendReply(entry)
-			} else {
-				_ = resolver.Reject("the page that sent the request is gone, or it moved before the command ran")
-			}
-			return true
-		}
-	}
-	b.dispatch(d, core.InvokeRequest{ID: id, Cmd: r.Command, Args: args}, sendReply, func() {
+	gone := func() {
 		// The next document does not see it, but the system waits for an answer to its request.
 		_ = resolver.Reject("the page that sent the request is gone, or it moved before the command ran")
-	})
+	}
+	if envelope && b.secondRoad(d, id, sendReply, gone) {
+		return true
+	}
+	b.dispatch(d, core.InvokeRequest{ID: id, Cmd: r.Command, Args: args}, sendReply, gone)
+	return true
+}
+
+// secondRoad answers a message that repeats a direct request which still runs, with the result of that. The engine
+// breaks off the requests of a page when a navigation begins, also one that becomes a download, and the bridge then
+// sends the message. The command can take any time, and this is the main thread, so nothing waits here.
+func (b *Bindings) secondRoad(d document, id string, done func(ipc.ResponseEntry), gone func()) bool {
+	if !b.inflight.HasActive() {
+		return false
+	}
+	call, claimed := b.inflight.Claim(d.window, id, d.command, d.origin)
+	if !claimed {
+		return false
+	}
+	go func() {
+		if entry, ok := call.Wait(d.ctx); ok && d.live() {
+			done(entry)
+		} else {
+			gone()
+		}
+	}()
 	return true
 }
 
