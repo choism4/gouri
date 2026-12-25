@@ -11,7 +11,8 @@ jobs:
       matrix:
         part: [Layers]
         os: [macos-26]
-        arms: ["large-later small-with-page small-with-all tauri-with-page"]
+        arms: ["large large-later"]
+        machine: [1, 2, 3]
     env:
       CGO_ENABLED: "0"
       GOURI_GUI_TESTS: "1"
