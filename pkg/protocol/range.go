@@ -320,11 +320,16 @@ func readLocalFileRangeBuffered(f *os.File, start, length int64, bufSize int) ([
 // fallback when a non-ranged GET exceeds cfg.MaxFullBodyBytes.
 func ServeLocalFileRange(filePath string, totalSize int64, method string, reqHeaders map[string]string, cfg RangeConfig) *SchemeResponse {
 	if filePath != "" && !filepath.IsAbs(filePath) {
-		absolute, err := filepath.Abs(filePath)
+		// scopedfile follows no links. Those that lead to the working directory,
+		// such as /var on macOS, are not part of what the caller named.
+		dir, err := os.Getwd()
+		if err == nil {
+			dir, err = filepath.EvalSymlinks(dir)
+		}
 		if err != nil {
 			return errorResponse(err)
 		}
-		filePath = absolute
+		filePath = filepath.Join(dir, filePath)
 	}
 	f, err := scopedfile.Open(filePath, os.O_RDONLY, 0)
 	if err != nil {
