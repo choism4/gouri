@@ -5,6 +5,7 @@ package desktopapp
 import (
 	"context"
 	"os"
+	"os/user"
 	"path/filepath"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
@@ -49,22 +50,30 @@ func WithLocalFileRoot(roots ...string) Option {
 	}
 }
 
-// dataDirectory is where the pages of an application keep their data. With an identifier that is the directory of Tauri,
-// which is also that of v0.5.0. Without one Tauri takes the directory that all programs share. WebKit, and with it
-// v0.5.0, adds the name of the program.
+// dataDirectory is where the pages of an application keep their data: where v0.5.0 had it, which asked GLib for the
+// directory of the user. With an identifier that is the directory of Tauri, except that Tauri ignores a relative
+// XDG_DATA_HOME. Without one Tauri takes the directory that all programs share. WebKit adds the name of the program.
 func (a *App) dataDirectory(app desktopadapter.Application) (string, error) {
-	if app.Config.Identifier != "" {
+	base, name := os.Getenv("XDG_DATA_HOME"), app.Config.Identifier
+	if name == "" {
+		name = filepath.Base(os.Args[0])
+	} else if base == "" || filepath.IsAbs(base) {
 		return "", nil
 	}
-	base := os.Getenv("XDG_DATA_HOME")
 	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
+		home := os.Getenv("HOME")
+		if home == "" {
+			// Some services start programs without it.
+			if u, err := user.Current(); err == nil {
+				home = u.HomeDir
+			}
+		}
+		if home == "" {
+			return "", nil
 		}
 		base = filepath.Join(home, ".local", "share")
 	}
-	return filepath.Join(base, filepath.Base(os.Args[0])), nil
+	return filepath.Join(base, name), nil
 }
 
 func (a *App) factory() (desktopadapter.Factory, error) { return desktopadapter.Factory{}, nil }
