@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/dpi"
-	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -54,7 +53,7 @@ func (m *fakeContextMenu) PopupAt(w *Window, pos dpi.Position) error {
 
 func (m *fakeContextMenu) popupInner(w *Window, pos dpi.Position) error { return m.PopupAt(w, pos) }
 
-func (m *fakeContextMenu) innerContextOwned() (muda.ContextMenu, error) {
+func (m *fakeContextMenu) innerContextOwned() (nativeObject, error) {
 	return nil, errors.ErrUnsupported
 }
 

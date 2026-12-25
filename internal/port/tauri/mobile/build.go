@@ -5,10 +5,10 @@
 // and library path emission). Lines 1-278 and 336-500 (features, Windows test manifest,
 // iOS linking, global API script path, and ACL permission generation) are outside slice K2.
 
-// Package tauri embeds the verbatim tauri 2.12.7 mobile/android library tree
+// Package mobile embeds the verbatim tauri 2.12.7 mobile/android library tree
 // (including dotfiles), mobile/android-codegen, and mobile/proguard-tauri.pro,
 // and translates the Android codegen section of build.rs.
-package tauri
+package mobile
 
 import (
 	"bytes"
@@ -23,17 +23,17 @@ import (
 
 // AndroidFiles holds tauri 2.12.7 mobile/android verbatim, including .gitignore.
 //
-//go:embed all:mobile/android
+//go:embed all:android
 var AndroidFiles embed.FS
 
 // CodegenFiles holds tauri 2.12.7 mobile/android-codegen verbatim (TauriActivity.kt).
 //
-//go:embed all:mobile/android-codegen
+//go:embed all:android-codegen
 var CodegenFiles embed.FS
 
 // ProguardTemplate holds tauri 2.12.7 mobile/proguard-tauri.pro verbatim.
 //
-//go:embed mobile/proguard-tauri.pro
+//go:embed proguard-tauri.pro
 var ProguardTemplate string
 
 // LookupEnv matches std::env::var lookup semantics: ok is false when unset.
@@ -130,7 +130,7 @@ func RenderAndroidCodegen(outDir, pkg, library string) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	err = renderCodegenFromFS(CodegenFiles, "mobile/android-codegen", canonOutDir, pkg, library, &res)
+	err = renderCodegenFromFS(CodegenFiles, "android-codegen", canonOutDir, pkg, library, &res)
 	return res, err
 }
 

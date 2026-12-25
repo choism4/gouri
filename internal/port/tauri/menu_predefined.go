@@ -33,7 +33,7 @@ func NewSeparator(manager Manager) (*PredefinedMenuItem, error) {
 
 // NewAbout is an app about menu item. text nil is that of the system, metadata may be nil.
 func NewAbout(manager Manager, text *string, metadata *AboutMetadata) (*PredefinedMenuItem, error) {
-	native, err := metadata.inner(manager)
+	native, err := nativeAbout(metadata, manager)
 	if err != nil {
 		return nil, err
 	}

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/mobile"
 	"github.com/choism4/gouri/internal/port/tauribuild"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/android"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -26,14 +26,14 @@ func (p *project) androidSources(r *android.GetConfigResult) error {
 	if _, err := wry.RenderAndroidKotlin(generated, pkg, lib, nil); err != nil {
 		return err
 	}
-	if _, err := tauri.RenderAndroidCodegen(generated, pkg, lib); err != nil {
+	if _, err := mobile.RenderAndroidCodegen(generated, pkg, lib); err != nil {
 		return err
 	}
-	if _, err := tauri.RenderProguard(dir, p.app.Identifier()); err != nil {
+	if _, err := mobile.RenderProguard(dir, p.app.Identifier()); err != nil {
 		return err
 	}
 	dest := filepath.Join(dir, "tauri-android")
-	sources, err := fs.Sub(tauri.AndroidFiles, "mobile/android")
+	sources, err := fs.Sub(mobile.AndroidFiles, "android")
 	if err != nil {
 		return err
 	}

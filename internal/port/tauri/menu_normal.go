@@ -8,11 +8,16 @@ package tauri
 
 import "github.com/choism4/gouri/internal/port/muda"
 
-// nativeText and nativeTextItem are what the native items have in common.
-type nativeText interface {
+// Predefined items have a label but no enabled setter. Submenus also support
+// enablement, and normal, check and icon items add accelerators.
+type nativeLabel interface {
 	nativeMenuObject
 	Text() string
 	SetText(string) error
+}
+
+type nativeText interface {
+	nativeLabel
 	IsEnabled() bool
 	SetEnabled(bool) error
 }
@@ -22,48 +27,42 @@ type nativeTextItem interface {
 	SetAccelerator(*muda.Accelerator) error
 }
 
-func itemText[N interface {
-	nativeMenuObject
-	Text() string
-}](h *menuHandle[N]) (string, error) {
-	return onMain(h, func(i *menuInner[N]) string { return i.native.Text() })
+func itemText(h *menuHandle) (string, error) {
+	return onMain(h, func(i *menuInner) string { return i.native.(nativeLabel).Text() })
 }
 
-func setItemText[N interface {
-	nativeMenuObject
-	SetText(string) error
-}](h *menuHandle[N], text string) error {
-	return doMain(h, func(i *menuInner[N]) error { return i.native.SetText(text) })
+func setItemText(h *menuHandle, text string) error {
+	return doMain(h, func(i *menuInner) error { return i.native.(nativeLabel).SetText(text) })
 }
 
-func itemEnabled[N nativeText](h *menuHandle[N]) (bool, error) {
-	return onMain(h, func(i *menuInner[N]) bool { return i.native.IsEnabled() })
+func itemEnabled(h *menuHandle) (bool, error) {
+	return onMain(h, func(i *menuInner) bool { return i.native.(nativeText).IsEnabled() })
 }
 
-func setItemEnabled[N nativeText](h *menuHandle[N], enabled bool) error {
-	return doMain(h, func(i *menuInner[N]) error { return i.native.SetEnabled(enabled) })
+func setItemEnabled(h *menuHandle, enabled bool) error {
+	return doMain(h, func(i *menuInner) error { return i.native.(nativeText).SetEnabled(enabled) })
 }
 
 // textItem has the methods that normal.rs, check.rs and icon.rs all have.
-type textItem[N nativeTextItem] struct{ menuHandle[N] }
+type textItem struct{ menuHandle }
 
 // Text gets the text for this menu item.
-func (m *textItem[N]) Text() (string, error) { return itemText(&m.menuHandle) }
+func (m *textItem) Text() (string, error) { return itemText(&m.menuHandle) }
 
 // SetText sets the text for this menu item. text could optionally contain an & before a character to assign
 // this character as the mnemonic for this menu item. To display a & without assigning a mnemonic, use &&.
-func (m *textItem[N]) SetText(text string) error { return setItemText(&m.menuHandle, text) }
+func (m *textItem) SetText(text string) error { return setItemText(&m.menuHandle, text) }
 
 // IsEnabled gets whether this menu item is enabled or not.
-func (m *textItem[N]) IsEnabled() (bool, error) { return itemEnabled(&m.menuHandle) }
+func (m *textItem) IsEnabled() (bool, error) { return itemEnabled(&m.menuHandle) }
 
 // SetEnabled enables or disables this menu item.
-func (m *textItem[N]) SetEnabled(enabled bool) error { return setItemEnabled(&m.menuHandle, enabled) }
+func (m *textItem) SetEnabled(enabled bool) error { return setItemEnabled(&m.menuHandle, enabled) }
 
 // SetAccelerator sets this menu item accelerator. As upstream one that cannot be parsed is none.
-func (m *textItem[N]) SetAccelerator(accelerator *string) error {
-	return doMain(&m.menuHandle, func(i *menuInner[N]) error {
-		return i.native.SetAccelerator(parseAccelerator(i.system, accelerator))
+func (m *textItem) SetAccelerator(accelerator *string) error {
+	return doMain(&m.menuHandle, func(i *menuInner) error {
+		return i.native.(nativeTextItem).SetAccelerator(parseAccelerator(i.system, accelerator))
 	})
 }
 

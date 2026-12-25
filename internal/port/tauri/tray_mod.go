@@ -105,7 +105,7 @@ func (TrayIconEvent) fromNative(e trayicon.TrayIconEvent) TrayIconEvent { return
 type traySystem interface {
 	trayicon.PlatformBackend
 	trayicon.IconBackend
-	targetOS() muda.TargetOS
+	menuTarget
 }
 
 type traySystemState struct{ traySystem }
@@ -157,6 +157,13 @@ func closeTrayImage(icon *trayicon.Icon) {
 	}
 }
 
+// Keep the native menu and icon types local to buildInner. A builder is also
+// used by desktop adapters that never access the platform objects themselves.
+type trayOptions struct {
+	Tooltip, Title, TempDirPath                       *string
+	IconIsTemplate, MenuOnLeftClick, MenuOnRightClick bool
+}
+
 // TrayIconBuilder is a TrayIcon builder. The setters return the builder itself. Build uses it up, and
 // Build again is an error. A builder that is not built has to be closed.
 type TrayIconBuilder struct {
@@ -164,8 +171,8 @@ type TrayIconBuilder struct {
 	onTrayIconEvent func(*TrayIcon, TrayIconEvent)
 	drop            func() // releases what onTrayIconEvent holds
 	id              string
-	attrs           trayicon.TrayIconAttributes // without menu and icon
-	menu            muda.ContextMenu
+	attrs           trayOptions
+	menu            nativeObject
 	icon            *image.Image
 	err             error
 	used            bool
@@ -173,7 +180,11 @@ type TrayIconBuilder struct {
 
 // NewTrayIconBuilder creates a new tray icon builder with a unique id.
 func NewTrayIconBuilder() *TrayIconBuilder {
-	return &TrayIconBuilder{id: trayicon.NewTrayIconBuilder().ID().Value, attrs: trayicon.DefaultTrayIconAttributes()}
+	id := trayicon.NewTrayIconBuilder().ID().Value
+	attrs := trayicon.DefaultTrayIconAttributes()
+	return &TrayIconBuilder{id: id, attrs: trayOptions{
+		MenuOnLeftClick: attrs.MenuOnLeftClick, MenuOnRightClick: attrs.MenuOnRightClick,
+	}}
 }
 
 // NewTrayIconBuilderWithID creates a new tray icon builder with the specified id.
@@ -190,7 +201,7 @@ func (b *TrayIconBuilder) Close() {
 	b.setListener(nil, nil)
 }
 
-func (b *TrayIconBuilder) setMenu(menu muda.ContextMenu) {
+func (b *TrayIconBuilder) setMenu(menu nativeObject) {
 	old := b.menu
 	b.menu = menu
 	if old != nil {
@@ -295,8 +306,12 @@ func (b *TrayIconBuilder) buildInner(h *AppHandle) (*TrayIcon, resources.Resourc
 	}
 	icon, _ := trayImage(h, b.icon) // as upstream, see Icon
 	defer closeTrayImage(icon)
-	attrs := b.attrs
-	attrs.Menu, attrs.Icon = b.menu, icon
+	attrs := trayicon.TrayIconAttributes{
+		Icon: icon, IconIsTemplate: b.attrs.IconIsTemplate,
+		Title: b.attrs.Title, Tooltip: b.attrs.Tooltip, TempDirPath: b.attrs.TempDirPath,
+		MenuOnLeftClick: b.attrs.MenuOnLeftClick, MenuOnRightClick: b.attrs.MenuOnRightClick,
+	}
+	attrs.Menu = nativeContextMenu(b.menu)
 
 	type result struct {
 		native *trayicon.TrayIcon
@@ -327,9 +342,9 @@ func (b *TrayIconBuilder) Build(manager Manager) (*TrayIcon, error) {
 
 type trayInner struct {
 	id     string
-	native *trayicon.TrayIcon
+	native nativeObject
 	app    *AppHandle
-	system traySystem
+	system menuTarget
 	refs   atomic.Int64
 }
 
@@ -425,10 +440,10 @@ func WithInnerTrayIcon[T any](t *TrayIcon, f func(*trayicon.TrayIcon) T) (T, err
 		return none, trayError(trayicon.ErrClosed)
 	}
 	defer hold.Close()
-	return runMainThread(hold.inner.app, func() T { return f(hold.inner.native) })
+	return runMainThread(hold.inner.app, func() T { return f(hold.inner.native.(*trayicon.TrayIcon)) })
 }
 
-func (t *TrayIcon) do(f func(*trayicon.TrayIcon) error) error {
+func doTray(t *TrayIcon, f func(*trayicon.TrayIcon) error) error {
 	failed, err := WithInnerTrayIcon(t, f)
 	if err != nil {
 		return err
@@ -447,7 +462,7 @@ func (t *TrayIcon) SetIcon(icon *image.Image) error {
 		return err
 	}
 	defer closeTrayImage(native)
-	return t.do(func(n *trayicon.TrayIcon) error { return n.SetIcon(native) })
+	return doTray(t, func(n *trayicon.TrayIcon) error { return n.SetIcon(native) })
 }
 
 // SetMenu sets a new tray menu, nil for none. Upstream has no error of tray-icon here, because its own
@@ -457,29 +472,30 @@ func (t *TrayIcon) SetIcon(icon *image.Image) error {
 func (t *TrayIcon) SetMenu(menu ContextMenu) error {
 	var native muda.ContextMenu
 	if menu != nil {
-		var err error
-		if native, err = menu.innerContextOwned(); err != nil {
+		owner, err := menu.innerContextOwned()
+		if err != nil {
 			return err
 		}
-		defer native.Close()
+		defer owner.Close()
+		native = nativeContextMenu(owner)
 	}
-	return t.do(func(n *trayicon.TrayIcon) error { return n.SetMenu(native) })
+	return doTray(t, func(n *trayicon.TrayIcon) error { return n.SetMenu(native) })
 }
 
 // SetTooltip sets the tooltip for this tray icon. Linux: Unsupported.
 func (t *TrayIcon) SetTooltip(tooltip *string) error {
-	return t.do(func(n *trayicon.TrayIcon) error { return n.SetTooltip(tooltip) })
+	return doTray(t, func(n *trayicon.TrayIcon) error { return n.SetTooltip(tooltip) })
 }
 
 // SetTitle sets the title for this tray icon. Linux: the title will not be shown unless there is an icon as
 // well. Windows: Unsupported.
 func (t *TrayIcon) SetTitle(title *string) error {
-	return t.do(func(n *trayicon.TrayIcon) error { return n.SetTitle(title) })
+	return doTray(t, func(n *trayicon.TrayIcon) error { return n.SetTitle(title) })
 }
 
 // SetVisible shows or hides this tray icon.
 func (t *TrayIcon) SetVisible(visible bool) error {
-	return t.do(func(n *trayicon.TrayIcon) error { return n.SetVisible(visible) })
+	return doTray(t, func(n *trayicon.TrayIcon) error { return n.SetVisible(visible) })
 }
 
 // SetTempDirPath sets the tray icon temp dir path, nil for the default. It does nothing except on Linux.
@@ -487,7 +503,7 @@ func (t *TrayIcon) SetTempDirPath(path *string) error {
 	if !t.onlyOn(muda.TargetOSLinux) {
 		return nil
 	}
-	return t.do(func(n *trayicon.TrayIcon) error { return n.SetTempDirPath(path) })
+	return doTray(t, func(n *trayicon.TrayIcon) error { return n.SetTempDirPath(path) })
 }
 
 // SetIconAsTemplate sets the current icon as a template. It does nothing except on macOS.
@@ -495,7 +511,7 @@ func (t *TrayIcon) SetIconAsTemplate(isTemplate bool) error {
 	if !t.onlyOn(muda.TargetOSMacOS) {
 		return nil
 	}
-	return t.do(func(n *trayicon.TrayIcon) error { return n.SetIconAsTemplate(isTemplate) })
+	return doTray(t, func(n *trayicon.TrayIcon) error { return n.SetIconAsTemplate(isTemplate) })
 }
 
 // SetIconWithAsTemplate sets the icon and whether it is a template in one step, without flickering. Except
@@ -509,7 +525,7 @@ func (t *TrayIcon) SetIconWithAsTemplate(icon *image.Image, isTemplate bool) err
 		return err
 	}
 	defer closeTrayImage(native)
-	return t.do(func(n *trayicon.TrayIcon) error { return n.SetIconWithAsTemplate(native, isTemplate) })
+	return doTray(t, func(n *trayicon.TrayIcon) error { return n.SetIconWithAsTemplate(native, isTemplate) })
 }
 
 // SetShowMenuOnLeftClick disables or enables showing the tray menu on left click. It does nothing on Linux.
@@ -517,13 +533,13 @@ func (t *TrayIcon) SetShowMenuOnLeftClick(enable bool) error {
 	if !t.onlyOn(muda.TargetOSMacOS, muda.TargetOSWindows) {
 		return nil
 	}
-	return t.do(func(n *trayicon.TrayIcon) error { return n.SetShowMenuOnLeftClick(enable) })
+	return doTray(t, func(n *trayicon.TrayIcon) error { return n.SetShowMenuOnLeftClick(enable) })
 }
 
 // Rect gets the tray icon rect, nil if there is none. Linux: Unsupported, always nil.
 func (t *TrayIcon) Rect() (*rt.Rect, error) {
 	var out *rt.Rect
-	err := t.do(func(n *trayicon.TrayIcon) error {
+	err := doTray(t, func(n *trayicon.TrayIcon) error {
 		r, ok, err := n.Rect()
 		if ok {
 			rect := trayRect(r)

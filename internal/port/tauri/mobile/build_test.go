@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-package tauri
+package mobile
 
 import (
 	"bytes"
@@ -26,11 +26,11 @@ func mapEnv(m map[string]string) LookupEnv {
 
 func TestEmbeddedFilesCompleteIncludingDotfiles(t *testing.T) {
 	// Verify mobile/android/.gitignore is embedded via all:
-	gi, err := fs.ReadFile(AndroidFiles, "mobile/android/.gitignore")
+	gi, err := fs.ReadFile(AndroidFiles, "android/.gitignore")
 	if err != nil {
 		t.Fatalf("expected embedded .gitignore: %v", err)
 	}
-	diskGI, err := os.ReadFile("mobile/android/.gitignore")
+	diskGI, err := os.ReadFile("android/.gitignore")
 	if err != nil {
 		t.Fatalf("read disk .gitignore: %v", err)
 	}
@@ -40,12 +40,12 @@ func TestEmbeddedFilesCompleteIncludingDotfiles(t *testing.T) {
 
 	// Count all embedded files in mobile/android (29) and src/main .kt (23).
 	var total, mainKT int
-	err = fs.WalkDir(AndroidFiles, "mobile/android", func(path string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(AndroidFiles, "android", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
 		total++
-		if strings.HasPrefix(path, "mobile/android/src/main/") && strings.HasSuffix(path, ".kt") {
+		if strings.HasPrefix(path, "android/src/main/") && strings.HasSuffix(path, ".kt") {
 			mainKT++
 		}
 		emb, err := fs.ReadFile(AndroidFiles, path)
@@ -72,16 +72,16 @@ func TestEmbeddedFilesCompleteIncludingDotfiles(t *testing.T) {
 	}
 
 	// Verify TauriActivity.kt and proguard-tauri.pro.
-	ta, err := fs.ReadFile(CodegenFiles, "mobile/android-codegen/TauriActivity.kt")
+	ta, err := fs.ReadFile(CodegenFiles, "android-codegen/TauriActivity.kt")
 	if err != nil {
 		t.Fatalf("ReadFile TauriActivity.kt: %v", err)
 	}
-	diskTA, _ := os.ReadFile("mobile/android-codegen/TauriActivity.kt")
+	diskTA, _ := os.ReadFile("android-codegen/TauriActivity.kt")
 	if !bytes.Equal(ta, diskTA) {
 		t.Fatalf("embedded TauriActivity.kt mismatch")
 	}
 
-	diskPro, _ := os.ReadFile("mobile/proguard-tauri.pro")
+	diskPro, _ := os.ReadFile("proguard-tauri.pro")
 	if ProguardTemplate != string(diskPro) {
 		t.Fatalf("embedded proguard-tauri.pro mismatch")
 	}
