@@ -92,17 +92,16 @@ func tauriOnce(t *testing.T, wait time.Duration, tooltip bool) (first, second bo
 }
 
 func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool, story string) {
+	if awake {
+		t.Setenv("DOG", "1")
+	}
 	a := Launch(t)
 	p := createTray(t, a, true)
-	if !awake {
-		time.Sleep(wait)
-	} else {
-		for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
-			a.MustCall("main", "tray-rect", nil)
-		}
-	}
+	time.Sleep(wait)
+	told := ""
 	click := func() bool {
 		since := a.Mark()
+		told += fmt.Sprintf("click from %d", time.Now().UnixMilli())
 		if err := a.In.Click(osinput.Left, p.X, p.Y, 1); err != nil {
 			t.Fatal(err)
 		}
@@ -117,7 +116,7 @@ func gouriOnce(t *testing.T, wait time.Duration, awake bool) (first, second bool
 	}
 	_ = a.In.Press(osinput.KeyEscape, 0)
 	time.Sleep(300 * time.Millisecond)
-	return first, second, a.stderr.String()
+	return first, second, told + "\n" + a.stderr.String()
 }
 
 func TestXXBoth(t *testing.T) {
@@ -130,14 +129,17 @@ func TestXXBoth(t *testing.T) {
 	const rounds = 50
 	for i := range rounds {
 		for _, w := range waits {
-			for _, app := range []string{"tauri", "tauri-idle", "gouri", "gouri-awake"} {
+			for _, app := range []string{"gouri", "gouri-dog"} {
 				t.Run("", func(t *testing.T) {
 					once := func(t *testing.T, w time.Duration) (bool, bool, string) { return tauriOnce(t, w, app == "tauri-idle") }
 					if strings.HasPrefix(app, "gouri") {
-						once = func(t *testing.T, w time.Duration) (bool, bool, string) { return gouriOnce(t, w, app == "gouri-awake") }
+						once = func(t *testing.T, w time.Duration) (bool, bool, string) { return gouriOnce(t, w, app == "gouri-dog") }
 					}
 					first, second, story := once(t, w)
 					if first {
+						if i < 3 {
+							t.Logf("XX good %s\n%s", app, story)
+						}
 						return
 					}
 					k := key{app, w}
@@ -151,7 +153,7 @@ func TestXXBoth(t *testing.T) {
 		}
 	}
 	for _, w := range waits {
-		for _, app := range []string{"tauri", "tauri-idle", "gouri", "gouri-awake"} {
+		for _, app := range []string{"gouri", "gouri-dog"} {
 			t.Logf("XX total %s wait %v: %d of %d lost, %d arrived the second time", app, w, lost[key{app, w}], rounds, again[key{app, w}])
 		}
 	}

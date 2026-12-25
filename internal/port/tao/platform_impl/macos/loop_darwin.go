@@ -10,7 +10,6 @@ package macos
 import (
 	"errors"
 	"sync"
-	"time"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
@@ -72,7 +71,13 @@ var loadLoop = sync.OnceValues(func() (*runLoopAPI, error) {
 	a.observer = purego.NewCallback(func(_ uintptr, activity uintptr, _ uintptr) {
 		if s := currentLoop; s != nil {
 			defer s.stopAppOnPanic()
+			if activity == 64 {
+				dogObserve(activity)
+			}
 			objc.AutoreleasePool(func() { s.observe(activity) })
+			if activity != 64 {
+				dogObserve(activity)
+			}
 		}
 	})
 	a.timer = purego.NewCallback(func(uintptr, uintptr) {})
@@ -245,9 +250,7 @@ func sendApplicationEvent(self o.ID, cmd o.SEL, event o.ID) {
 			native := ID(event)
 			e := applicationEvent{kind: get[uint](native, "type"), flags: get[NSEventModifierFlags](native, "modifierFlags")}
 			// AppKit raises an exception if an event of another type is asked for these.
-			if e.kind == 1 || e.kind == 2 {
-				println("SEND", time.Now().UnixMilli(), e.kind, "window", get[int](native, "windowNumber"), "active", get[bool](ID(self), "isActive"))
-			}
+			dogEvent(event)
 			switch e.kind {
 			case 5, 6, 7, 27:
 				e.deltaX, e.deltaY = get[float64](native, "deltaX"), get[float64](native, "deltaY")
