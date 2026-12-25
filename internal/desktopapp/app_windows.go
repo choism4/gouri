@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
@@ -58,6 +59,38 @@ func (a *App) factory() (desktopadapter.Factory, error) {
 		}
 	}
 	return desktopadapter.Factory{DataDirectory: a.set.userData}, nil
+}
+
+// dataDirectory is where the pages of an application keep their data. It is that of v0.5.0, or an update would lose the
+// data of its users. An application with app.useTauriOrigin comes from Tauri and has the directory of Tauri. A smoke test
+// begins with an empty one and leaves nothing.
+func (a *App) dataDirectory(app desktopadapter.Application) (string, error) {
+	if a.set.settings.SmokeTest {
+		dir, err := os.MkdirTemp("", "gouri-wv2-smoke-*")
+		a.scratch = dir
+		return dir, err
+	}
+	if app.UseTauriOrigin {
+		return "", nil
+	}
+	base, err := os.UserCacheDir() // %LOCALAPPDATA%
+	if err != nil {
+		base = os.TempDir()
+	}
+	name := app.Config.Identifier
+	if name == "" {
+		name = strings.TrimSpace(app.Package.Name)
+	}
+	name = strings.Trim(strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(".-_", r) {
+			return r
+		}
+		return '_'
+	}, name), "._")
+	if name == "" {
+		name = "gouri-app"
+	}
+	return filepath.Join(base, "Gouri", name, "WebView2"), nil
 }
 
 // dress runs when the application is built.

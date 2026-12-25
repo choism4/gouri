@@ -97,13 +97,7 @@ func (b *Bindings) KeyScript(script string, https bool) (string, error) {
 	if b.useTauriOrigin {
 		base = TauriOrigin(b.effectiveGOOS(), https)
 	} else {
-		base = "gouri://localhost"
-		if isWindowsOrAndroid(b.effectiveGOOS()) {
-			base = "http://gouri.localhost"
-			if https {
-				base = "https://gouri.localhost"
-			}
-		}
+		base = "gouri://localhost" // on Windows too, see Schemes.Connect
 	}
 	const directIPCMaxURLLength = 4096
 	js := strings.ReplaceAll(bindingScript, "__DESKTOP_BASE__", strconv.Quote(base))

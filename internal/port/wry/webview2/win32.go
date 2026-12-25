@@ -154,6 +154,7 @@ type EnvironmentOptions struct {
 	AreBrowserExtensionsEnabled bool
 	Language                    string
 	ScrollBarStyle              int32
+	Schemes                     []string // of wry.Extension
 }
 
 // EnvironmentCompleted is Invoke of

@@ -32,6 +32,10 @@ type Extension struct {
 	// PageDrags leaves a drag without files to the page and does not report it, as on the other systems. On macOS wry
 	// takes every drag while there is a DragDropHandler that says so, and drag and drop inside the page does not work.
 	PageDrags bool
+	// Schemes are the custom protocols that WebView2 gets as schemes: a page has the address gouri://localhost, as on
+	// the other systems, and http://gouri.localhost, the only one of wry, goes on working. All web views of a data
+	// directory need the same names, in small letters.
+	Schemes []string
 	// ProcessTerminated says that the web process is gone, where wry does not tell: on Windows and Linux.
 	ProcessTerminated func()
 }

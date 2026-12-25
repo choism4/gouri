@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	webview2sys "github.com/choism4/gouri/internal/port/sys/webview2"
 	"github.com/choism4/gouri/internal/port/sys/win32"
 )
 
@@ -56,9 +57,10 @@ const targetProductVersion = "145.0.3800.47"
 // optionsObject is the object. Native memory has, for each interface, the address of its
 // vtable and the number of the object.
 type optionsObject struct {
-	memory unsafe.Pointer
-	refs   uint32
-	values [optionCount]any // string or int32
+	memory  unsafe.Pointer
+	refs    uint32
+	schemes []string
+	values  [optionCount]any // string or int32
 }
 
 type optionsHeader struct{ vtable, id uintptr }
@@ -97,7 +99,7 @@ const hrNotImplemented uintptr = 0x80004001 // E_NOTIMPL
 // newEnvironmentOptions makes the object with one reference.
 func newEnvironmentOptions(options EnvironmentOptions) unsafe.Pointer {
 	optionsVtablesOnce.Do(initOptionsVtables)
-	object := &optionsObject{refs: 1, values: [optionCount]any{
+	object := &optionsObject{refs: 1, schemes: options.Schemes, values: [optionCount]any{
 		optionAdditionalBrowserArguments:     options.AdditionalBrowserArguments,
 		optionLanguage:                       options.Language,
 		optionTargetCompatibleBrowserVersion: targetProductVersion,
@@ -215,12 +217,27 @@ func optionsSet(this uintptr, option int, value uintptr) uintptr {
 	return win32.HRESULT_S_OK
 }
 
-// optionsGetSchemes reports none, as upstream registers none.
-func optionsGetSchemes(_, count, schemes uintptr) uintptr {
+// optionsGetSchemes gives the schemes of wry.Extension, whose registrations then belong to WebView2. Upstream has none.
+func optionsGetSchemes(this, count, schemes uintptr) uintptr {
 	if count == 0 || schemes == 0 {
 		return win32.HRESULT_E_POINTER
 	}
-	*(*uint32)(win32.PtrFromUintptr(count)) = 0
+	var names []string
+	optionsMu.Lock()
+	if object := optionsObjects[optionsID(this)]; object != nil {
+		names = object.schemes
+	}
+	optionsMu.Unlock()
+	*(*uint32)(win32.PtrFromUintptr(count)) = uint32(len(names))
 	*(*uintptr)(win32.PtrFromUintptr(schemes)) = 0
+	if len(names) == 0 {
+		return win32.HRESULT_S_OK
+	}
+	memory := win32.CoTaskMemAlloc(uintptr(len(names)) * unsafe.Sizeof(uintptr(0)))
+	registrations := unsafe.Slice((*uintptr)(memory), len(names))
+	for i := range registrations {
+		registrations[i] = webview2sys.NewCustomSchemeRegistrationCOM(names[i], names...)
+	}
+	*(*uintptr)(win32.PtrFromUintptr(schemes)) = uintptr(memory)
 	return win32.HRESULT_S_OK
 }

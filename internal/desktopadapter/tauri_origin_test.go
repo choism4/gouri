@@ -99,8 +99,7 @@ func TestTauriOriginKeyScript(t *testing.T) {
 		want  string
 	}{
 		{"legacy darwin", false, "darwin", false, `"gouri://localhost"`},
-		{"legacy windows http", false, "windows", false, `"http://gouri.localhost"`},
-		{"legacy windows https", false, "windows", true, `"https://gouri.localhost"`},
+		{"legacy windows", false, "windows", true, `"gouri://localhost"`},
 		{"tauri darwin", true, "darwin", false, `"tauri://localhost"`},
 		{"tauri linux", true, "linux", true, `"tauri://localhost"`},
 		{"tauri windows http", true, "windows", false, `"http://tauri.localhost"`},

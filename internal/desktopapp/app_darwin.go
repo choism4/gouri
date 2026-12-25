@@ -95,6 +95,8 @@ func (a *App) dress() {
 	}
 }
 
+func (a *App) dataDirectory(desktopadapter.Application) (string, error) { return "", nil }
+
 func (a *App) factory() (desktopadapter.Factory, error) {
 	f := desktopadapter.Factory{Prepare: a.addObjCSchemes}
 	if a.set.highRefreshRate {

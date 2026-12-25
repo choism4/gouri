@@ -373,6 +373,12 @@ jobs:
           CGO_ENABLED=0 go test -count=1 -v -run 'OwnPagesInAWebView$' "./pkg/runtime/$dir" 2>&1 | tee packaged-page.log
           grep -qE -- '--- PASS: Test[A-Za-z0-9]*OwnPagesInAWebView' packaged-page.log
 
+      # An application built with v0.5.0 and then with this tree. Linux: the linux-gtk job.
+      - name: Pages keep their data after an update (macOS, Windows)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: e2e/upgrade/run.sh
+
       # The file-drop E2E failed intermittently with RPC_E_WRONG_THREAD when its shell
       # COM calls ran on whichever OS thread the test goroutine was on. That depends
       # on the COM state earlier tests leave on Go's pooled threads, so repeat the
@@ -565,6 +571,9 @@ jobs:
             exit 1
           fi
           grep -q -- '--- PASS: TestLinuxOwnPagesInAWebView' linux-gtk.log
+
+      - name: Pages keep their data after an update
+        run: dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' e2e/upgrade/run.sh
 
       - name: Native GObject GTK tests under internal/port
         shell: bash

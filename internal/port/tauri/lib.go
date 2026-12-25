@@ -42,6 +42,8 @@ type DesktopIPC interface {
 
 type Context struct {
 	DesktopIPC DesktopIPC
+	// Schemes is that of wry.Extension, from desktop adoption, for the addresses of pages on Windows.
+	Schemes []string
 	// DocumentPolicy is supplied by desktop adoption before building the app.
 	DocumentPolicy ipc.DocumentPolicy
 	// ShouldTerminate is that of runtime.RuntimeInitArgs, also from desktop adoption.

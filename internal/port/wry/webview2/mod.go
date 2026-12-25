@@ -14,6 +14,7 @@ package webview2
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -516,6 +517,7 @@ func createEnvironment(sys Sys, attributes *wry.WebViewAttributes, platformAttri
 		// Get user's system language
 		Language:       sys.LCIDToLocaleName(uint32(sys.GetUserDefaultUILanguage()), LOCALE_ALLOW_NEUTRAL_NAMES),
 		ScrollBarStyle: COREWEBVIEW2_SCROLLBAR_STYLE_DEFAULT,
+		Schemes:        attributes.Extension.Schemes,
 	}
 	if platformAttributes.ScrollBarStyle == wry.ScrollBarStyleFluentOverlay {
 		options.ScrollBarStyle = COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY
@@ -713,7 +715,7 @@ func initWebView(
 	if attributes.URL != nil {
 		url := *attributes.URL
 		if protocol, _, ok := strings.Cut(url, "://"); ok {
-			if _, ok := customProtocols[protocol]; ok {
+			if _, ok := customProtocols[protocol]; ok && !slices.Contains(attributes.Extension.Schemes, protocol) {
 				// WebView2 supports non-standard protocols only on Windows 10+, so we have to use this workaround
 				// See https://github.com/MicrosoftEdge/WebView2Feedback/issues/73
 				url = wry.ApplyURIWorkAround(url, httpOrHTTPS, protocol)

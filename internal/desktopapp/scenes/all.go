@@ -602,11 +602,7 @@ func requests() error {
 		app.RegisterSchemeHandler("probe", k)
 		return nil
 	}, func(app *desktopapp.App) error {
-		page := "probe://localhost/page"
-		if runtime.GOOS == "windows" {
-			page = "http://probe.localhost/page"
-		}
-		w, err := app.CreateWindow(core.WindowOptions{Label: "asks", URL: page, Visible: Hidden()})
+		w, err := app.CreateWindow(core.WindowOptions{Label: "asks", URL: "probe://localhost/page", Visible: Hidden()})
 		if err != nil {
 			return err
 		}

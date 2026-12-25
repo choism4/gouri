@@ -47,6 +47,8 @@ func WithLocalFileRoot(roots ...string) Option {
 	}
 }
 
+func (a *App) dataDirectory(desktopadapter.Application) (string, error) { return "", nil }
+
 func (a *App) factory() (desktopadapter.Factory, error) { return desktopadapter.Factory{}, nil }
 
 // WithIcon sets the icon of every window, from a PNG or an ICO file.

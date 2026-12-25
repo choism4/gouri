@@ -139,6 +139,9 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 			return nil, err
 		}
 	}
+	if app.effectiveGOOS() == "windows" && !app.UseTauriOrigin {
+		next.Schemes = slices.Sorted(maps.Keys(handlers))
+	}
 	*c = next
 	return b, nil
 }

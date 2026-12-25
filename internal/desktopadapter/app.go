@@ -126,12 +126,13 @@ type App struct {
 	native        *tauri.App
 	handle        tauriruntime.RuntimeHandle
 	proxy         tauriruntime.EventLoopProxy
-	making        int  // calls of createWindow, which can be nested
-	quitEarly     bool // Quit came before the application was built
-	quits         int  // requests of Quit that the loop has not answered
-	turned        bool // the loop has the application now, and Close of it does nothing
-	gone          bool // a window went while the loop turned
-	restart       bool // the last event came with a restart
+	making        int      // calls of createWindow, which can be nested
+	quitEarly     bool     // Quit came before the application was built
+	schemes       []string // of tauri.Context
+	quits         int      // requests of Quit that the loop has not answered
+	turned        bool     // the loop has the application now, and Close of it does nothing
+	gone          bool     // a window went while the loop turned
+	restart       bool     // the last event came with a restart
 	restartErr    error
 	watchdog      error // the smoke test ran out of time
 	configuredErr error // failure creating configured windows in setup
@@ -383,6 +384,7 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 			return nil, err
 		}
 	}
+	a.schemes = context.Schemes
 	b, err := a.connectWindows(b)
 	if err == nil {
 		b, err = a.connectEvents(b)

@@ -3,7 +3,6 @@ package publicassets_test
 import (
 	"context"
 	"encoding/json"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -80,9 +79,6 @@ func TestAdapterBoundApp(t *testing.T) {
 		t.Fatal("missing transport")
 	}
 	origin := "gouri://localhost"
-	if runtime.GOOS == "windows" {
-		origin = "http://gouri.localhost"
-	}
 	u, _ := url.Parse(origin)
 	key := tauri.AdapterManagerForTest(a).InvokeKey()
 	generation := 1

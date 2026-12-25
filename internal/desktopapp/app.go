@@ -42,7 +42,8 @@ type App struct {
 	name        string   // Config.ProductName
 	menuItems   []core.MenuItem
 	menuHandler func(id string)
-	menuSet     bool // the application is built and has its menu
+	menuSet     bool   // the application is built and has its menu
+	scratch     string // a directory that Run removes at its end
 }
 
 var _ core.App = (*App)(nil)
@@ -115,6 +116,9 @@ var endProcess = os.Exit // a test replaces it
 // its page gives the process plugin a backend of its own.
 func (a *App) Run() error {
 	err := a.platform.Run()
+	if a.scratch != "" {
+		_ = os.RemoveAll(a.scratch) // what WebView2 still has open stays
+	}
 	var exit desktopadapter.ExitError
 	if errors.As(err, &exit) {
 		endProcess(int(exit.Code))
@@ -151,7 +155,9 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 			id := sys.CurrentThread()
 			return id, id == mainThread
 		},
-		Windows:          factory.Build,
+		Windows: func(app *tauri.AppHandle, w desktopadapter.Window) (*tauri.WebviewWindow, error) {
+			return factory.Build(app, w) // Connect completes it
+		},
 		Native:           desktopadapter.SystemNative(),
 		LocalOrigins:     a.set.origins,
 		Policy:           a.policy,
@@ -162,6 +168,12 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		Connect: []func(*tauri.Builder, *tauri.Context, desktopadapter.Application) (*tauri.Builder, error){
 			func(b *tauri.Builder, c *tauri.Context, app desktopadapter.Application) (*tauri.Builder, error) {
 				converted = app
+				if factory.DataDirectory == "" {
+					var err error
+					if factory.DataDirectory, err = a.dataDirectory(app); err != nil {
+						return nil, err
+					}
+				}
 				served, err := serve(a.content(), app)
 				if err != nil {
 					return nil, err

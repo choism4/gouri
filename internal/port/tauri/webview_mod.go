@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -496,7 +497,7 @@ func (w *Webview) localURL(u *url.URL, windowsOrAndroid bool) bool {
 			return true
 		}
 	}
-	if !windowsOrAndroid {
+	if !windowsOrAndroid || slices.Contains(m.context.Schemes, u.Scheme()) {
 		return m.HasProtocol(u.Scheme())
 	}
 	name, ok := strings.CutSuffix(host.Domain, ".localhost")

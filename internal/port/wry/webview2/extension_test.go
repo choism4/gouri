@@ -5,6 +5,7 @@ package webview2
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/wry"
@@ -63,5 +64,30 @@ func TestNavigationStartedAndCommitted(t *testing.T) {
 	equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 1 << 40, uri: "https://next"}), nil)
 	equal(t, "error", webview.event(&fakeArgs{id: 1 << 40}, func(args *fakeArgs) error { return webview.loading[0](webview, args) }), nil)
 	equal(t, "events", got, []string{"started 1099511627776 https://next", "ask https://next", "committed 1099511627776", "page false https://page"})
+	s.closed(t, w)
+}
+
+// A protocol that WebView2 knows as a scheme has the page at its own address, and answers at that of wry too.
+func TestSchemes(t *testing.T) {
+	s := realScene(true)
+	page, asked := "app://localhost/", []string{}
+	handler := func(name string) wry.CustomProtocolHandler {
+		return func(_ wry.WebViewID, request wry.Request[[]byte], _ *wry.RequestAsyncResponder) {
+			asked = append(asked, name+" "+request.URI.String())
+		}
+	}
+	s.attributes.URL = &page
+	s.attributes.CustomProtocols = map[string]wry.CustomProtocolHandler{"app": handler("app"), "ipc": handler("ipc")}
+	s.attributes.Extension.Schemes = []string{"app"}
+	w := s.mustOpen(t)
+	webview := s.webview()
+	equal(t, "environment", s.sys.options.Schemes, []string{"app"})
+	equal(t, "address", webview.url, page)
+	slices.Sort(webview.filters)
+	equal(t, "filters", webview.filters, []string{"app://* 0 0xffffffff", "http://app.* 0 0xffffffff", "http://ipc.* 0 0xffffffff"})
+	for _, address := range []string{"app://localhost/a?b=http://app.x", "http://app.localhost/c", "ipc://localhost/d", "http://ipc.localhost/e"} {
+		equal(t, "error", fire(t, webview, webview.resource, &fakeArgs{request: &fakeRequest{uri: address, verb: "GET"}}), nil)
+	}
+	equal(t, "requests", asked, []string{"app app://localhost/a?b=http://app.x", "app app://localhost/c", "ipc ipc://localhost/e"})
 	s.closed(t, w)
 }

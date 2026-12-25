@@ -13,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	porthttp "github.com/choism4/gouri/internal/port/http"
@@ -385,11 +386,17 @@ func (h handlers) AttachCustomProtocolHandler(webview WebView2, env Environment,
 	if dispatcher == nil {
 		return ErrWebViewClosed
 	}
+	filters := make([]string, 0, len(attributes.CustomProtocols))
+	schemes := attributes.Extension.Schemes
 	for name := range attributes.CustomProtocols {
 		// WebView2 supports non-standard protocols only on Windows 10+, so we have to use this workaround
 		// See https://github.com/MicrosoftEdge/WebView2Feedback/issues/73
-		filter := wry.WorkAroundURIPrefix(httpOrHTTPS, name) + "*"
-
+		filters = append(filters, wry.WorkAroundURIPrefix(httpOrHTTPS, name)+"*")
+		if slices.Contains(schemes, name) {
+			filters = append(filters, wry.OriginalURIPrefix(name)+"*")
+		}
+	}
+	for _, filter := range filters {
 		// If WebView2 version is high enough, use the new API to add the filter to allow Shared Workers and
 		// iframes to work with custom protocols
 		// See https://github.com/MicrosoftEdge/WebView2Feedback/issues/1114
@@ -418,7 +425,7 @@ func (h handlers) AttachCustomProtocolHandler(webview WebView2, env Environment,
 		defer Retain(args).Release()
 		env := owned.Clone()
 		defer env.Release()
-		return h.webResourceRequested(args, env.Get(), dispatcher, mainThread, webviewID, httpOrHTTPS, protocols)
+		return h.webResourceRequested(args, env.Get(), dispatcher, mainThread, webviewID, httpOrHTTPS, protocols, schemes)
 	}, owned.Release); err != nil {
 		return err
 	}
@@ -427,7 +434,7 @@ func (h handlers) AttachCustomProtocolHandler(webview WebView2, env Environment,
 }
 
 func (h handlers) webResourceRequested(args WebResourceRequestedEventArgs, env Environment, dispatcher *dispatcher, mainThread uint32,
-	webviewID, httpOrHTTPS string, protocols map[string]wry.CustomProtocolHandler) error {
+	webviewID, httpOrHTTPS string, protocols map[string]wry.CustomProtocolHandler, schemes []string) error {
 	webviewRequest, err := args.Request()
 	if err != nil {
 		return err
@@ -438,7 +445,8 @@ func (h handlers) webResourceRequested(args WebResourceRequestedEventArgs, env E
 		return err
 	}
 	for protocol, handler := range protocols {
-		if !wry.IsWorkAroundURI(uri, httpOrHTTPS, protocol) {
+		own := slices.Contains(schemes, protocol) && strings.HasPrefix(uri, wry.OriginalURIPrefix(protocol))
+		if !own && !wry.IsWorkAroundURI(uri, httpOrHTTPS, protocol) {
 			continue
 		}
 		request, err := prepareRequest(httpOrHTTPS, protocol, webviewRequest, uri)
@@ -527,7 +535,10 @@ func prepareRequest(httpOrHTTPS, protocol string, webviewRequest WebResourceRequ
 	}
 
 	// Undo the protocol workaround when giving path to resolver
-	path := wry.RevertURIWorkAround(uri, httpOrHTTPS, protocol)
+	path := uri
+	if wry.IsWorkAroundURI(uri, httpOrHTTPS, protocol) { // not one of wry.Extension.Schemes
+		path = wry.RevertURIWorkAround(uri, httpOrHTTPS, protocol)
+	}
 
 	result, err := porthttp.BuildRequest(request.URI(path), body)
 	if err != nil {
