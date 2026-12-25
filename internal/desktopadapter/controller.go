@@ -173,7 +173,18 @@ func (w *NativeWindow) Focus() error {
 }
 func (a *App) FocusWindow(label string) error { return a.on(label, (*NativeWindow).Focus) }
 
-func (w *NativeWindow) IsFocused() (bool, error) { return read(w, (*tauri.Window).IsFocused) }
+// IsFocused says whether the window is the active one. On Windows Tauri says no while the page has the keyboard,
+// because WebView2 has a window of its own, and that is what a page gets from @tauri-apps/api.
+func (w *NativeWindow) IsFocused() (bool, error) {
+	return read(w, func(window *tauri.Window) (bool, error) {
+		foreground := w.app.opts.Native.Foreground
+		if foreground == nil {
+			return window.IsFocused()
+		}
+		handle, err := w.toplevel(window)
+		return err == nil && handle != 0 && foreground(handle), err
+	})
+}
 func (a *App) IsWindowFocused(label string) (bool, error) {
 	return from(a, label, (*NativeWindow).IsFocused)
 }

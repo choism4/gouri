@@ -43,6 +43,10 @@ func SystemNative() Native {
 			}
 			return 0
 		},
+		Foreground: func(window uintptr) bool {
+			active, _, _ := win32.ProcGetForegroundWindow.Call()
+			return active == window
+		},
 		LoadHTML: func(view tauri.PlatformWebview, html, _ string) error {
 			h, ok := view.Inner.(tauriruntimewry.WebviewWindows)
 			if !ok {

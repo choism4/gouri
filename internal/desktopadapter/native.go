@@ -18,6 +18,8 @@ type Native struct {
 	DetachChild func(child uintptr) error
 	// WebviewHWND is the window of WebView2 inside window, or 0.
 	WebviewHWND func(window uintptr) uintptr
+	// Foreground says whether the user works with the window. With nil the port says so.
+	Foreground func(window uintptr) bool
 	// XID is the X11 window of a GtkWindow, or 0 with Wayland.
 	XID func(window uintptr) uintptr
 	// WebviewOffset is where the webview begins in its GtkWindow, in logical pixels.

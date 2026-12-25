@@ -203,6 +203,27 @@ func TestAdapterLiveResize(t *testing.T) {
 	})
 }
 
+// The public IsFocused asks the system where it can, as v0.5.0 did on Windows. The page of @tauri-apps/api gets the
+// answer of Tauri, which is no there while WebView2 has the keyboard.
+func TestAdapterForeground(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	var active uintptr
+	onGlass(t, func(_ *desk, o *desktopadapter.Options) {
+		o.Native.Foreground = func(window uintptr) bool { return window == active }
+	}, func(d *desk, _ *glass) {
+		if d.system.os != wryrt.OSMacOS || goruntime.GOOS == "linux" { // as above
+			return
+		}
+		a, b := d.create("a"), d.create("b")
+		active = b.ToplevelHandle()
+		for i, w := range []*desktopadapter.NativeWindow{a, b} {
+			if on, err := w.IsFocused(); on != (i == 1) || err != nil {
+				t.Errorf("window %d is focused: %t %v", i, on, err)
+			}
+		}
+	})
+}
+
 // Tauri has these events only on macOS.
 func TestAdapterOpenAndReopen(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
