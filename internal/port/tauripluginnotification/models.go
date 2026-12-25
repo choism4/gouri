@@ -2,16 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Translated from tauri-plugin-notification 2.8.1, src/models.rs.
+// Translated from tauri-plugin-notification 2.8.1, src/models.rs. The fields are exported, so the
+// getters and the builders of upstream, which only read and set them, are left out.
 
 package tauripluginnotification
 
 import (
 	"crypto/rand"
 	"encoding/binary"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 // PermissionState mirrors tauri::plugin::PermissionState.
@@ -26,19 +32,72 @@ const (
 
 // Attachment mirrors crate::Attachment.
 type Attachment struct {
-	ID  string `json:"id"`
-	URL string `json:"url"`
+	ID  string        `json:"id"`
+	URL AttachmentURL `json:"url"`
+}
+
+func (a *Attachment) UnmarshalJSON(data []byte) error {
+	var out Attachment
+	if err := decodeStruct(data, "Attachment", &out); err != nil {
+		return err
+	}
+	*a = out
+	return nil
+}
+
+// AttachmentURL is a Url with its serde implementation.
+type AttachmentURL struct{ *url.URL }
+
+func (u AttachmentURL) MarshalJSON() ([]byte, error) {
+	if u.URL == nil {
+		return nil, errors.New("attachment without a URL")
+	}
+	return []byte(serdejson.Quote(u.String())), nil
+}
+
+func (u *AttachmentURL) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "a string representing an URL")
+	if err != nil {
+		return err
+	}
+	parsed, err := url.Parse(s)
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, ipc.DebugString(s))
+	}
+	u.URL = parsed
+	return nil
+}
+
+func decodeString(data []byte, expected string) (string, error) {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return "", err
+	}
+	s, ok := v.(string)
+	if !ok {
+		return "", ipc.InvalidType(v, expected)
+	}
+	return s, nil
 }
 
 // ScheduleInterval mirrors crate::ScheduleInterval.
 type ScheduleInterval struct {
-	Year    *uint8 `json:"year,omitempty"`
-	Month   *uint8 `json:"month,omitempty"`
-	Day     *uint8 `json:"day,omitempty"`
-	Weekday *uint8 `json:"weekday,omitempty"`
-	Hour    *uint8 `json:"hour,omitempty"`
-	Minute  *uint8 `json:"minute,omitempty"`
-	Second  *uint8 `json:"second,omitempty"`
+	Year    *uint8 `json:"year"`
+	Month   *uint8 `json:"month"`
+	Day     *uint8 `json:"day"`
+	Weekday *uint8 `json:"weekday"`
+	Hour    *uint8 `json:"hour"`
+	Minute  *uint8 `json:"minute"`
+	Second  *uint8 `json:"second"`
+}
+
+func (s *ScheduleInterval) UnmarshalJSON(data []byte) error {
+	var out ScheduleInterval
+	if err := decodeStruct(data, "ScheduleInterval", &out); err != nil {
+		return err
+	}
+	*s = out
+	return nil
 }
 
 // ScheduleEvery mirrors crate::ScheduleEvery.
@@ -56,85 +115,142 @@ const (
 )
 
 func (s *ScheduleEvery) UnmarshalJSON(data []byte) error {
-	var raw string
-	if err := json.Unmarshal(data, &raw); err != nil {
+	raw, err := decodeString(data, "a string")
+	if err != nil {
 		return err
 	}
-	switch strings.ToLower(raw) {
-	case "year":
-		*s = ScheduleEveryYear
-	case "month":
-		*s = ScheduleEveryMonth
-	case "twoweeks":
-		*s = ScheduleEveryTwoWeeks
-	case "week":
-		*s = ScheduleEveryWeek
-	case "day":
-		*s = ScheduleEveryDay
-	case "hour":
-		*s = ScheduleEveryHour
-	case "minute":
-		*s = ScheduleEveryMinute
-	case "second":
-		*s = ScheduleEverySecond
-	default:
-		return fmt.Errorf("unknown every kind '%s'", raw)
+	lower := strings.ToLower(raw)
+	for _, every := range []ScheduleEvery{
+		ScheduleEveryYear, ScheduleEveryMonth, ScheduleEveryTwoWeeks, ScheduleEveryWeek,
+		ScheduleEveryDay, ScheduleEveryHour, ScheduleEveryMinute, ScheduleEverySecond,
+	} {
+		if lower == strings.ToLower(string(every)) {
+			*s = every
+			return nil
+		}
 	}
-	return nil
+	return fmt.Errorf("unknown every kind '%s'", raw)
 }
 
-// Schedule mirrors crate::Schedule (externally tagged serde enum).
+// Schedule mirrors crate::Schedule. Exactly one field is set.
 type Schedule struct {
-	At       *ScheduleAt       `json:"at,omitempty"`
-	Interval *ScheduleByFields `json:"interval,omitempty"`
-	Every    *ScheduleByEvery  `json:"every,omitempty"`
+	At       *ScheduleAt
+	Interval *ScheduleByFields
+	Every    *ScheduleByEvery
 }
 
 // ScheduleAt mirrors Schedule::At.
 type ScheduleAt struct {
-	Date           string `json:"date"`
-	Repeating      bool   `json:"repeating,omitempty"`
-	AllowWhileIdle bool   `json:"allowWhileIdle,omitempty"`
+	Date           ScheduleDate `json:"date"`
+	Repeating      bool         `json:"repeating" serde:"default"`
+	AllowWhileIdle bool         `json:"allowWhileIdle" serde:"default"`
 }
 
 // ScheduleByFields mirrors Schedule::Interval.
 type ScheduleByFields struct {
 	Interval       ScheduleInterval `json:"interval"`
-	AllowWhileIdle bool             `json:"allowWhileIdle,omitempty"`
+	AllowWhileIdle bool             `json:"allowWhileIdle" serde:"default"`
 }
 
 // ScheduleByEvery mirrors Schedule::Every.
 type ScheduleByEvery struct {
 	Interval       ScheduleEvery `json:"interval"`
 	Count          uint8         `json:"count"`
-	AllowWhileIdle bool          `json:"allowWhileIdle,omitempty"`
+	AllowWhileIdle bool          `json:"allowWhileIdle" serde:"default"`
+}
+
+func (s Schedule) MarshalJSON() ([]byte, error) {
+	var variant string
+	var content any
+	switch {
+	case s.At != nil:
+		variant, content = "at", s.At
+	case s.Interval != nil:
+		variant, content = "interval", s.Interval
+	case s.Every != nil:
+		variant, content = "every", s.Every
+	default:
+		return nil, errors.New("schedule without a variant")
+	}
+	text, err := serdejson.Marshal(map[string]any{variant: content})
+	return []byte(text), err
+}
+
+func (s *Schedule) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	variant, content, err := decodeVariant(v, "at", "interval", "every")
+	if err != nil {
+		return err
+	}
+	var out Schedule
+	var fields any
+	switch variant {
+	case "at":
+		out.At = new(ScheduleAt)
+		fields = out.At
+	case "interval":
+		out.Interval = new(ScheduleByFields)
+		fields = out.Interval
+	default:
+		out.Every = new(ScheduleByEvery)
+		fields = out.Every
+	}
+	if err := decodeStructValue(content, "", fields); err != nil {
+		return err
+	}
+	*s = out
+	return nil
+}
+
+// ScheduleDate is an OffsetDateTime, written with the module iso8601 of src/models.rs.
+type ScheduleDate struct{ time.Time }
+
+func (d ScheduleDate) MarshalJSON() ([]byte, error) {
+	text, err := formatISO8601(d.Time)
+	return []byte(serdejson.Quote(text)), err
+}
+
+func (d *ScheduleDate) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "an ISO 8601-formatted `OffsetDateTime`")
+	if err != nil {
+		return err
+	}
+	t, err := parseISO8601(s)
+	if err != nil {
+		return err
+	}
+	d.Time = t
+	return nil
 }
 
 // NotificationData mirrors crate::NotificationData.
 type NotificationData struct {
-	ID                   int32          `json:"id"`
-	ChannelID            *string        `json:"channelId,omitempty"`
-	Title                *string        `json:"title,omitempty"`
-	Body                 *string        `json:"body,omitempty"`
-	Schedule             *Schedule      `json:"schedule,omitempty"`
-	LargeBody            *string        `json:"largeBody,omitempty"`
-	Summary              *string        `json:"summary,omitempty"`
-	ActionTypeID         *string        `json:"actionTypeId,omitempty"`
-	Group                *string        `json:"group,omitempty"`
-	GroupSummary         bool           `json:"groupSummary"`
-	Sound                *string        `json:"sound,omitempty"`
-	InboxLines           []string       `json:"inboxLines"`
-	Icon                 *string        `json:"icon,omitempty"`
-	LargeIcon            *string        `json:"largeIcon,omitempty"`
-	IconColor            *string        `json:"iconColor,omitempty"`
-	Attachments          []Attachment   `json:"attachments"`
-	Extra                map[string]any `json:"extra"`
-	Ongoing              bool           `json:"ongoing"`
-	AutoCancel           bool           `json:"autoCancel"`
-	Silent               bool           `json:"silent"`
-	When                 *int64         `json:"when,omitempty"`
-	UsesChronometer      bool           `json:"usesChronometer"`
-	ChronometerCountDown bool           `json:"chronometerCountDown"`
+	ID                   int32          `json:"id" serde:"default"`
+	ChannelID            *string        `json:"channelId"`
+	Title                *string        `json:"title"`
+	Body                 *string        `json:"body"`
+	Schedule             *Schedule      `json:"schedule"`
+	LargeBody            *string        `json:"largeBody"`
+	Summary              *string        `json:"summary"`
+	ActionTypeID         *string        `json:"actionTypeId"`
+	Group                *string        `json:"group"`
+	GroupSummary         bool           `json:"groupSummary" serde:"default"`
+	Sound                *string        `json:"sound"`
+	InboxLines           []string       `json:"inboxLines" serde:"default"`
+	Icon                 *string        `json:"icon"`
+	LargeIcon            *string        `json:"largeIcon"`
+	IconColor            *string        `json:"iconColor"`
+	Attachments          []Attachment   `json:"attachments" serde:"default"`
+	Extra                map[string]any `json:"extra" serde:"default"`
+	Ongoing              bool           `json:"ongoing" serde:"default"`
+	AutoCancel           bool           `json:"autoCancel" serde:"default"`
+	Silent               bool           `json:"silent" serde:"default"`
+	When                 *int64         `json:"when"`
+	UsesChronometer      bool           `json:"usesChronometer" serde:"default"`
+	ChronometerCountDown bool           `json:"chronometerCountDown" serde:"default"`
 }
 
 func defaultID() int32 {
@@ -154,80 +270,73 @@ func DefaultNotificationData() NotificationData {
 }
 
 func (n *NotificationData) UnmarshalJSON(data []byte) error {
-	type alias NotificationData
-	raw := alias(DefaultNotificationData())
-	raw.ID = 0
-	var probe map[string]json.RawMessage
-	if err := json.Unmarshal(data, &probe); err != nil {
+	out := DefaultNotificationData()
+	if err := decodeStruct(data, "NotificationData", &out); err != nil {
 		return err
 	}
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return err
-	}
-	if _, hasID := probe["id"]; !hasID {
-		raw.ID = defaultID()
-	}
-	if raw.InboxLines == nil {
-		raw.InboxLines = []string{}
-	}
-	if raw.Attachments == nil {
-		raw.Attachments = []Attachment{}
-	}
-	if raw.Extra == nil {
-		raw.Extra = map[string]any{}
-	}
-	*n = NotificationData(raw)
+	*n = out
 	return nil
 }
 
 // PendingNotification mirrors crate::PendingNotification.
 type PendingNotification struct {
 	ID       int32    `json:"id"`
-	Title    *string  `json:"title,omitempty"`
-	Body     *string  `json:"body,omitempty"`
+	Title    *string  `json:"title"`
+	Body     *string  `json:"body"`
 	Schedule Schedule `json:"schedule"`
+}
+
+func (n *PendingNotification) UnmarshalJSON(data []byte) error {
+	var out PendingNotification
+	if err := decodeStruct(data, "PendingNotification", &out); err != nil {
+		return err
+	}
+	*n = out
+	return nil
 }
 
 // ActiveNotification mirrors crate::ActiveNotification.
 type ActiveNotification struct {
 	ID           int32             `json:"id"`
-	Tag          *string           `json:"tag,omitempty"`
-	Title        *string           `json:"title,omitempty"`
-	Body         *string           `json:"body,omitempty"`
-	Group        *string           `json:"group,omitempty"`
-	GroupSummary bool              `json:"groupSummary"`
-	Data         map[string]string `json:"data"`
-	Extra        map[string]any    `json:"extra"`
-	Attachments  []Attachment      `json:"attachments"`
-	ActionTypeID *string           `json:"actionTypeId,omitempty"`
-	Schedule     *Schedule         `json:"schedule,omitempty"`
-	Sound        *string           `json:"sound,omitempty"`
+	Tag          *string           `json:"tag"`
+	Title        *string           `json:"title"`
+	Body         *string           `json:"body"`
+	Group        *string           `json:"group"`
+	GroupSummary bool              `json:"groupSummary" serde:"default"`
+	Data         map[string]string `json:"data" serde:"default"`
+	Extra        map[string]any    `json:"extra" serde:"default"`
+	Attachments  []Attachment      `json:"attachments" serde:"default"`
+	ActionTypeID *string           `json:"actionTypeId"`
+	Schedule     *Schedule         `json:"schedule"`
+	Sound        *string           `json:"sound"`
+}
+
+func (n *ActiveNotification) UnmarshalJSON(data []byte) error {
+	out := ActiveNotification{Data: map[string]string{}, Extra: map[string]any{}, Attachments: []Attachment{}}
+	if err := decodeStruct(data, "ActiveNotification", &out); err != nil {
+		return err
+	}
+	*n = out
+	return nil
 }
 
 // ActionType mirrors crate::ActionType.
 type ActionType struct {
 	ID                            string   `json:"id"`
-	Actions                       []Action `json:"actions"`
-	HiddenPreviewsBodyPlaceholder *string  `json:"hiddenPreviewsBodyPlaceholder,omitempty"`
-	CustomDismissAction           bool     `json:"customDismissAction"`
-	AllowInCarPlay                bool     `json:"allowInCarPlay"`
-	HiddenPreviewsShowTitle       bool     `json:"hiddenPreviewsShowTitle"`
-	HiddenPreviewsShowSubtitle    bool     `json:"hiddenPreviewsShowSubtitle"`
+	Actions                       []Action `json:"actions" serde:"default"`
+	HiddenPreviewsBodyPlaceholder *string  `json:"hiddenPreviewsBodyPlaceholder"`
+	CustomDismissAction           bool     `json:"customDismissAction" serde:"default"`
+	AllowInCarPlay                bool     `json:"allowInCarPlay" serde:"default"`
+	HiddenPreviewsShowTitle       bool     `json:"hiddenPreviewsShowTitle" serde:"default"`
+	HiddenPreviewsShowSubtitle    bool     `json:"hiddenPreviewsShowSubtitle" serde:"default"`
 }
 
 func (a *ActionType) UnmarshalJSON(data []byte) error {
-	type alias ActionType
-	var raw alias
-	if err := json.Unmarshal(data, &raw); err != nil {
+	out := ActionType{Actions: []Action{}}
+	if err := decodeStruct(data, "ActionType", &out); err != nil {
 		return err
 	}
-	if raw.ID == "" {
-		return fmt.Errorf("missing field `id`")
-	}
-	if raw.Actions == nil {
-		raw.Actions = []Action{}
-	}
-	*a = ActionType(raw)
+	*a = out
 	return nil
 }
 
@@ -235,27 +344,20 @@ func (a *ActionType) UnmarshalJSON(data []byte) error {
 type Action struct {
 	ID                     string  `json:"id"`
 	Title                  string  `json:"title"`
-	RequiresAuthentication bool    `json:"requiresAuthentication"`
-	Foreground             bool    `json:"foreground"`
-	Destructive            bool    `json:"destructive"`
-	Input                  bool    `json:"input"`
-	InputButtonTitle       *string `json:"inputButtonTitle,omitempty"`
-	InputPlaceholder       *string `json:"inputPlaceholder,omitempty"`
+	RequiresAuthentication bool    `json:"requiresAuthentication" serde:"default"`
+	Foreground             bool    `json:"foreground" serde:"default"`
+	Destructive            bool    `json:"destructive" serde:"default"`
+	Input                  bool    `json:"input" serde:"default"`
+	InputButtonTitle       *string `json:"inputButtonTitle"`
+	InputPlaceholder       *string `json:"inputPlaceholder"`
 }
 
 func (a *Action) UnmarshalJSON(data []byte) error {
-	type alias Action
-	var raw alias
-	if err := json.Unmarshal(data, &raw); err != nil {
+	var out Action
+	if err := decodeStruct(data, "Action", &out); err != nil {
 		return err
 	}
-	if raw.ID == "" {
-		return fmt.Errorf("missing field `id`")
-	}
-	if raw.Title == "" {
-		return fmt.Errorf("missing field `title`")
-	}
-	*a = Action(raw)
+	*a = out
 	return nil
 }
 
@@ -266,25 +368,27 @@ type ActionPerformed struct {
 	Notification *ActiveNotification `json:"notification"`
 }
 
-// UnmarshalJSON mirrors lenient_notification in src/models.rs: an unreadable
-// notification payload still reports the action with Notification == nil.
 func (a *ActionPerformed) UnmarshalJSON(data []byte) error {
-	var raw struct {
-		ActionID     string          `json:"actionId"`
-		InputValue   *string         `json:"inputValue"`
-		Notification json.RawMessage `json:"notification"`
+	var out struct {
+		ActionID     string              `json:"actionId"`
+		InputValue   *string             `json:"inputValue"`
+		Notification lenientNotification `json:"notification" serde:"default"`
 	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := decodeStruct(data, "ActionPerformed", &out); err != nil {
 		return err
 	}
-	a.ActionID = raw.ActionID
-	a.InputValue = raw.InputValue
-	a.Notification = nil
-	if len(raw.Notification) > 0 && string(raw.Notification) != "null" {
-		var active ActiveNotification
-		if err := json.Unmarshal(raw.Notification, &active); err == nil {
-			a.Notification = &active
-		}
+	*a = ActionPerformed{out.ActionID, out.InputValue, out.Notification.ActiveNotification}
+	return nil
+}
+
+// lenientNotification is lenient_notification: a notification that cannot be read is missing, and the
+// action is still reported.
+type lenientNotification struct{ *ActiveNotification }
+
+func (l *lenientNotification) UnmarshalJSON(data []byte) error {
+	var active ActiveNotification
+	if active.UnmarshalJSON(data) == nil {
+		l.ActiveNotification = &active
 	}
 	return nil
 }

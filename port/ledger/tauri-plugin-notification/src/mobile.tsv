@@ -1,17 +1,17 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-24	ios,android	fn	init	abb1ebcde3da	unreviewed				
-42	ios,android	fn	crate::NotificationBuilder::show	6ac1a56e5dc8	unreviewed				
-72	ios,android	method	Notification::builder	f8f10bb32ba8	unreviewed				
-79	ios,android	method	Notification::request_permission	27318d435a53	unreviewed				
-87	ios,android	method	Notification::permission_state	f60b5645d2ad	unreviewed				
-101	ios,android	method	Notification::register_action_types	199380469e77	unreviewed				
-115	ios,android	method	Notification::on_action	e51c3fe743ce	unreviewed				
-146	ios,android	method	Notification::remove_active	6f305eb517ac	unreviewed				
-165	ios,android	method	Notification::active	747d314fb3e0	unreviewed				
-172	ios,android	method	Notification::remove_all_active	22d216be7924	unreviewed				
-179	ios,android	method	Notification::pending	6f28348ba0f3	unreviewed				
-186	ios,android	method	Notification::cancel	bc4a5fe600cf	unreviewed				
-193	ios,android	method	Notification::cancel_all	b203765bb0dd	unreviewed				
-204	android	method	Notification::create_channel	5ca41ced0065	unreviewed				
-214	android	method	Notification::delete_channel	706feec798a1	unreviewed				
-226	android	method	Notification::list_channels	f64b4e04bfe5	unreviewed				
+24	ios,android	fn	init	abb1ebcde3da	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+42	ios,android	fn	crate::NotificationBuilder::show	6ac1a56e5dc8	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+72	ios,android	method	Notification::builder	f8f10bb32ba8	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+79	ios,android	method	Notification::request_permission	27318d435a53	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+87	ios,android	method	Notification::permission_state	f60b5645d2ad	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+101	ios,android	method	Notification::register_action_types	199380469e77	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+115	ios,android	method	Notification::on_action	e51c3fe743ce	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+146	ios,android	method	Notification::remove_active	6f305eb517ac	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+165	ios,android	method	Notification::active	747d314fb3e0	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+172	ios,android	method	Notification::remove_all_active	22d216be7924	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+179	ios,android	method	Notification::pending	6f28348ba0f3	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+186	ios,android	method	Notification::cancel	bc4a5fe600cf	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+193	ios,android	method	Notification::cancel_all	b203765bb0dd	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+204	android	method	Notification::create_channel	5ca41ced0065	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+214	android	method	Notification::delete_channel	706feec798a1	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+226	android	method	Notification::list_channels	f64b4e04bfe5	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port

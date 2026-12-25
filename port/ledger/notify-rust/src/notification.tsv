@@ -1,42 +1,42 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-25	macos,windows,linux,ios,android	fn	exe_name	25cba456174c	unreviewed				
-135	macos,windows,linux,ios,android	method	Notification::new	e99a390c3a7e	unreviewed				
-143	linux,ios,android	method	Notification::at_bus	5a918e9b027b	unreviewed				
-157	macos,windows,linux,ios,android	method	Notification::appname	de6a797f1ca3	unreviewed				
-165	macos,windows,linux,ios,android	method	Notification::summary	64520ed55d98	unreviewed				
-173	macos,windows,linux,ios,android	method	Notification::subtitle	ca8e526f7417	unreviewed				
-180	linux,ios,android	method	Notification::image_data	f8cc2996b908	unreviewed				
-195	macos,windows,linux,ios,android	method	Notification::image_path	3b3f5ddc1270	unreviewed				
-209	windows	method	Notification::app_id	3845035f0c49	unreviewed				
-216	linux,ios,android	method	Notification::image	3a8011895708	unreviewed				
-227	linux,ios,android	method	Notification::sound_name	c05e58f3fac4	unreviewed				
-234	macos,windows	method	Notification::sound_name#2	07bbe7898443	unreviewed				
-251	macos	method	Notification::reply	6d8ead2fa22d	unreviewed				
-265	macos	method	Notification::interruption_level	e82cc5b81ed5	unreviewed				
-275	macos,windows,linux,ios,android	method	Notification::body	b4067642859f	unreviewed				
-288	macos,windows,linux,ios,android	method	Notification::icon	7b8b4d20b725	unreviewed				
-299	macos,windows,linux,ios,android	method	Notification::auto_icon	4667831a9581	unreviewed				
-332	linux,ios,android	method	Notification::hint	af6098acd7cd	unreviewed				
-350	linux,ios,android	method	Notification::get_hints	5c7e7d2c9481	unreviewed				
-390	macos,windows,linux,ios,android	method	Notification::timeout	be4819a55116	unreviewed				
-416	linux,ios,android	method	Notification::urgency	aa2f783f3432	unreviewed				
-440	windows	method	Notification::urgency#2	877fdd3d6cb9	unreviewed				
-456	macos	method	Notification::urgency#3	b04609722171	unreviewed				
-472	macos,windows,linux,ios,android	method	Notification::actions	76020a643219	unreviewed				
-483	macos,windows,linux,ios,android	method	Notification::action	30d05b68d020	unreviewed				
-497	macos,windows,linux,ios,android	method	Notification::id	557d67f40a77	unreviewed				
-506	macos	method	Notification::id#2	117b9f667804	unreviewed				
-517	macos,windows,linux,ios,android	method	Notification::finalize	153744492648	unreviewed				
-523	macos	method	Notification::schedule	ef6f3e30a45d	unreviewed				
-535	macos	method	Notification::schedule_raw	de5ae86e96bc	unreviewed				
-543	linux,ios,android	method	Notification::show	0fec8a32a494	unreviewed				
-552	linux,ios,android	method	Notification::show_async	28fbbac9ff96	unreviewed				
-562	linux,ios,android	method	Notification::show_async_at_bus	b0fad2b2095b	unreviewed				
-570	macos	method	Notification::show#2	59dbcac3e123	unreviewed				
-578	macos	method	Notification::show_async#2	aee713ecba55	unreviewed				
-584	windows	method	Notification::show#3	24c42607449e	unreviewed				
-591	linux,ios,android	method	Notification::show_debug	66e6ae19f511	unreviewed				
-604	macos,windows,linux,ios,android	impl	<Notification as Default>	ad18dfaa1580	unreviewed				
-606	linux,ios,android	method	<Notification as Default>::default	0d7dfe9d0f22	unreviewed				
-623	macos	method	<Notification as Default>::default#2	adff58d1a70d	unreviewed				
-644	windows	method	<Notification as Default>::default#3	16b756065dbd	unreviewed				
+25	macos,windows,linux,ios,android	fn	exe_name	25cba456174c	translated	unit		internal/port/notifyrust/notification.go#exeName	an empty name where upstream panics; not compared by anybody other than its translator yet
+135	macos,windows,linux,ios,android	method	Notification::new	e99a390c3a7e	translated	unit		internal/port/notifyrust/notification.go#New	not compared by anybody other than its translator yet
+143	linux,ios,android	method	Notification::at_bus	5a918e9b027b	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+157	macos,windows,linux,ios,android	method	Notification::appname	de6a797f1ca3	translated	unit		internal/port/notifyrust/notification.go#Notification.AppName	not compared by anybody other than its translator yet
+165	macos,windows,linux,ios,android	method	Notification::summary	64520ed55d98	translated	unit		internal/port/notifyrust/notification.go#Notification.Summary	not compared by anybody other than its translator yet
+173	macos,windows,linux,ios,android	method	Notification::subtitle	ca8e526f7417	translated	unit		internal/port/notifyrust/notification.go#Notification.Subtitle	not compared by anybody other than its translator yet
+180	linux,ios,android	method	Notification::image_data	f8cc2996b908	not-applicable	read			only with the cargo feature images, which the plugin does not choose
+195	macos,windows,linux,ios,android	method	Notification::image_path	3b3f5ddc1270	translated	unit		internal/port/notifyrust/notification.go#Notification.ImagePath	on Linux upstream makes a hint of it; the port has no D-Bus client, so nothing is shown on Linux; not compared by anybody other than its translator yet
+209	windows	method	Notification::app_id	3845035f0c49	translated	unit		internal/port/notifyrust/notification.go#Notification.AppID	not compared by anybody other than its translator yet
+216	linux,ios,android	method	Notification::image	3a8011895708	not-applicable	read			only with the cargo feature images, which the plugin does not choose
+227	linux,ios,android	method	Notification::sound_name	c05e58f3fac4	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+234	macos,windows	method	Notification::sound_name#2	07bbe7898443	translated	unit		internal/port/notifyrust/notification.go#Notification.SoundName	not compared by anybody other than its translator yet
+251	macos	method	Notification::reply	6d8ead2fa22d	translated	unit		internal/port/notifyrust/notification.go#Notification.Reply	not compared by anybody other than its translator yet
+265	macos	method	Notification::interruption_level	e82cc5b81ed5	not-applicable	read			only with the cargo feature preview-macos-un, which the plugin does not choose
+275	macos,windows,linux,ios,android	method	Notification::body	b4067642859f	translated	unit		internal/port/notifyrust/notification.go#Notification.Body	not compared by anybody other than its translator yet
+288	macos,windows,linux,ios,android	method	Notification::icon	7b8b4d20b725	translated	unit		internal/port/notifyrust/notification.go#Notification.Icon	not compared by anybody other than its translator yet
+299	macos,windows,linux,ios,android	method	Notification::auto_icon	4667831a9581	translated	unit		internal/port/notifyrust/notification.go#Notification.AutoIcon	not compared by anybody other than its translator yet
+332	linux,ios,android	method	Notification::hint	af6098acd7cd	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+350	linux,ios,android	method	Notification::get_hints	5c7e7d2c9481	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+390	macos,windows,linux,ios,android	method	Notification::timeout	be4819a55116	translated	unit		internal/port/notifyrust/notification.go#Notification.Timeout	not compared by anybody other than its translator yet
+416	linux,ios,android	method	Notification::urgency	aa2f783f3432	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+440	windows	method	Notification::urgency#2	877fdd3d6cb9	translated	unit		internal/port/notifyrust/notification.go#Notification.Urgency	not compared by anybody other than its translator yet
+456	macos	method	Notification::urgency#3	b04609722171	not-applicable	read			only with the cargo feature preview-macos-un, which the plugin does not choose
+472	macos,windows,linux,ios,android	method	Notification::actions	76020a643219	translated	unit		internal/port/notifyrust/notification.go#Notification.SetActions	not compared by anybody other than its translator yet
+483	macos,windows,linux,ios,android	method	Notification::action	30d05b68d020	translated	unit		internal/port/notifyrust/notification.go#Notification.Action	not compared by anybody other than its translator yet
+497	macos,windows,linux,ios,android	method	Notification::id	557d67f40a77	translated	unit		internal/port/notifyrust/notification.go#Notification.ID	not compared by anybody other than its translator yet
+506	macos	method	Notification::id#2	117b9f667804	not-applicable	read			only with the cargo feature preview-macos-un, which the plugin does not choose
+517	macos,windows,linux,ios,android	method	Notification::finalize	153744492648	translated	unit		internal/port/notifyrust/notification.go#Notification.Finalize	not compared by anybody other than its translator yet
+523	macos	method	Notification::schedule	ef6f3e30a45d	not-applicable	read			only with the cargo feature chrono; ScheduleRaw takes the time
+535	macos	method	Notification::schedule_raw	de5ae86e96bc	translated	read		internal/port/notifyrust/platform_darwin.go#Notification.ScheduleRaw	not compared by anybody other than its translator yet
+543	linux,ios,android	method	Notification::show	0fec8a32a494	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+552	linux,ios,android	method	Notification::show_async	28fbbac9ff96	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+562	linux,ios,android	method	Notification::show_async_at_bus	b0fad2b2095b	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+570	macos	method	Notification::show#2	59dbcac3e123	translated	read		internal/port/notifyrust/notification.go#Notification.Show,internal/port/notifyrust/platform_darwin.go#showNotification	not compared by anybody other than its translator yet
+578	macos	method	Notification::show_async#2	aee713ecba55	not-applicable	read			only with the cargo feature preview-macos-un, which the plugin does not choose
+584	windows	method	Notification::show#3	24c42607449e	translated	read		internal/port/notifyrust/notification.go#Notification.Show,internal/port/notifyrust/platform_windows.go#showNotification	not compared by anybody other than its translator yet
+591	linux,ios,android	method	Notification::show_debug	66e6ae19f511	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+604	macos,windows,linux,ios,android	impl	<Notification as Default>	ad18dfaa1580	translated	unit		internal/port/notifyrust/notification.go#New	not compared by anybody other than its translator yet
+606	linux,ios,android	method	<Notification as Default>::default	0d7dfe9d0f22	translated	unit		internal/port/notifyrust/notification.go#New	without hints and the bus; the port has no D-Bus client, so nothing is shown on Linux; not compared by anybody other than its translator yet
+623	macos	method	<Notification as Default>::default#2	adff58d1a70d	translated	unit		internal/port/notifyrust/notification.go#New	not compared by anybody other than its translator yet
+644	windows	method	<Notification as Default>::default#3	16b756065dbd	translated	unit		internal/port/notifyrust/notification.go#New	not compared by anybody other than its translator yet

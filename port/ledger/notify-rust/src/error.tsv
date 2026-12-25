@@ -1,22 +1,22 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-52	macos,windows,linux,ios,android	impl	<Error as fmt::Display>	a7b5733efb80	unreviewed				
-53	macos,windows,linux,ios,android	method	<Error as fmt::Display>::fmt	3dd1e6940f4e	unreviewed				
-80	macos,windows,linux,ios,android	impl	<Error as std::error::Error>	2867febfbed0	unreviewed				
-82	macos,windows,linux,ios,android	impl	<Error as From<&str>>	2d134bfee015	unreviewed				
-83	macos,windows,linux,ios,android	method	<Error as From<&str>>::from	a829d55f9621	unreviewed				
-91	linux,ios,android	impl	<Error as From<dbus::Error>>	40666417b1ad	unreviewed				
-92	linux,ios,android	method	<Error as From<dbus::Error>>::from	3dee66b614a0	unreviewed				
-100	linux,ios,android	impl	<Error as From<zbus::Error>>	fccdc4a4a63e	unreviewed				
-101	linux,ios,android	method	<Error as From<zbus::Error>>::from	a2840fadb39a	unreviewed				
-109	macos	impl	<Error as From<mac_notification_sys::error::Error>>	720bfe6db1c6	unreviewed				
-110	macos	method	<Error as From<mac_notification_sys::error::Error>>::from	71ce8047077b	unreviewed				
-118	linux,ios,android	impl	<Error as From<ImageError>>	440deced597d	unreviewed				
-119	linux,ios,android	method	<Error as From<ImageError>>::from	47e3efa9681d	unreviewed				
-127	macos	impl	<Error as From<mac_usernotifications::Error>>	bc3ec99c98c9	unreviewed				
-128	macos	method	<Error as From<mac_usernotifications::Error>>::from	37be188c4687	unreviewed				
-135	macos,windows,linux,ios,android	impl	<Error as From<num::ParseIntError>>	901b219183ea	unreviewed				
-136	macos,windows,linux,ios,android	method	<Error as From<num::ParseIntError>>::from	ce692a35265a	unreviewed				
-143	macos,windows,linux,ios,android	impl	<Error as From<ErrorKind>>	b28f610097ba	unreviewed				
-144	macos,windows,linux,ios,android	method	<Error as From<ErrorKind>>::from	5bd01cf95e77	unreviewed				
-152	macos,windows,linux,ios,android	macro	bail!	7e78f9bfcce6	unreviewed				
-168	macos,windows,linux,ios,android	macro	ensure!	7617e113a60c	unreviewed				
+52	macos,windows,linux,ios,android	impl	<Error as fmt::Display>	a7b5733efb80	translated	unit		internal/port/notifyrust/error.go#Error.Error	not compared by anybody other than its translator yet
+53	macos,windows,linux,ios,android	method	<Error as fmt::Display>::fmt	3dd1e6940f4e	translated	unit		internal/port/notifyrust/error.go#Error.Error	not compared by anybody other than its translator yet
+80	macos,windows,linux,ios,android	impl	<Error as std::error::Error>	2867febfbed0	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
+82	macos,windows,linux,ios,android	impl	<Error as From<&str>>	2d134bfee015	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
+83	macos,windows,linux,ios,android	method	<Error as From<&str>>::from	a829d55f9621	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
+91	linux,ios,android	impl	<Error as From<dbus::Error>>	40666417b1ad	not-applicable	read			only with the cargo feature dbus, which the plugin does not choose
+92	linux,ios,android	method	<Error as From<dbus::Error>>::from	3dee66b614a0	not-applicable	read			only with the cargo feature dbus, which the plugin does not choose
+100	linux,ios,android	impl	<Error as From<zbus::Error>>	fccdc4a4a63e	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+101	linux,ios,android	method	<Error as From<zbus::Error>>::from	a2840fadb39a	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+109	macos	impl	<Error as From<mac_notification_sys::error::Error>>	720bfe6db1c6	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
+110	macos	method	<Error as From<mac_notification_sys::error::Error>>::from	71ce8047077b	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
+118	linux,ios,android	impl	<Error as From<ImageError>>	440deced597d	not-applicable	read			only with the cargo feature images, which the plugin does not choose
+119	linux,ios,android	method	<Error as From<ImageError>>::from	47e3efa9681d	not-applicable	read			only with the cargo feature images, which the plugin does not choose
+127	macos	impl	<Error as From<mac_usernotifications::Error>>	bc3ec99c98c9	not-applicable	read			only with the cargo feature preview-macos-un, which the plugin does not choose
+128	macos	method	<Error as From<mac_usernotifications::Error>>::from	37be188c4687	not-applicable	read			only with the cargo feature preview-macos-un, which the plugin does not choose
+135	macos,windows,linux,ios,android	impl	<Error as From<num::ParseIntError>>	901b219183ea	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
+136	macos,windows,linux,ios,android	method	<Error as From<num::ParseIntError>>::from	ce692a35265a	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
+143	macos,windows,linux,ios,android	impl	<Error as From<ErrorKind>>	b28f610097ba	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
+144	macos,windows,linux,ios,android	method	<Error as From<ErrorKind>>::from	5bd01cf95e77	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
+152	macos,windows,linux,ios,android	macro	bail!	7e78f9bfcce6	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
+168	macos,windows,linux,ios,android	macro	ensure!	7617e113a60c	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it

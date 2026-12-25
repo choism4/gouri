@@ -1,6 +1,6 @@
 //go:build linux && !android
 
-// Copyright 2019-2023 Tauri Programme within The Commons Conservancy
+// Copyright (c) 2017 Hendrik Sollich
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
@@ -20,7 +20,7 @@ func showNotification(n *Notification) (*NotificationHandle, error) {
 	return &NotificationHandle{notification: *n.Finalize()}, Error{Kind: ErrorKindImplementationMissing}
 }
 
-func (h *NotificationHandle) WaitForAction(fn func(string))                  { fn("__closed") }
+func (h *NotificationHandle) WaitForAction(fn func(string))                    { fn("__closed") }
 func (h *NotificationHandle) WaitForResponse(func(NotificationResponse)) error { return nil }
 func (h *NotificationHandle) OnClose(func(CloseReason))                        {}
 func (h *NotificationHandle) Close()                                           {}

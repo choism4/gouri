@@ -1,6 +1,6 @@
 //go:build darwin && !ios
 
-// Copyright 2019-2023 Tauri Programme within The Commons Conservancy
+// Copyright (c) 2017 Hendrik Sollich
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
@@ -32,8 +32,7 @@ type NotificationHandle struct {
 
 // NewNotificationHandle mirrors NotificationHandle::new.
 func NewNotificationHandle(n Notification) *NotificationHandle {
-	cp := n
-	return &NotificationHandle{notification: &cp}
+	return &NotificationHandle{notification: n.Finalize()}
 }
 
 type macOptions struct {
@@ -128,6 +127,9 @@ func (h *NotificationHandle) OnClose(handler func(CloseReason)) {
 	}
 }
 
+// send is replaced by tests, which must not show anything.
+var send = (*macnotificationsys.Notification).Send
+
 func sendMacNotification(notification *Notification, opts macOptions) (macnotificationsys.NotificationResponse, error) {
 	labels := make([]string, 0, len(notification.Actions)/2)
 	labelToID := make(map[string]string, len(notification.Actions)/2)
@@ -181,7 +183,7 @@ func sendMacNotification(notification *Notification, opts macOptions) (macnotifi
 		n.DeliveryDate(*opts.deliveryDate)
 	}
 
-	resp, err := n.Send()
+	resp, err := send(n)
 	if err != nil {
 		return macnotificationsys.NotificationResponse{Kind: macnotificationsys.ResponseNone},
 			Error{Kind: ErrorKindMacNotificationSys, Cause: err}
@@ -198,4 +200,16 @@ func sendMacNotification(notification *Notification, opts macOptions) (macnotifi
 
 func showNotification(n *Notification) (*NotificationHandle, error) {
 	return NewNotificationHandle(*n), nil
+}
+
+// ScheduleRaw mirrors Notification::schedule_raw. timestamp is in seconds since 1970.
+func (n *Notification) ScheduleRaw(timestamp float64) (*NotificationHandle, error) {
+	return scheduleNotification(n, timestamp)
+}
+
+func scheduleNotification(n *Notification, deliveryDate float64) (*NotificationHandle, error) {
+	if _, err := sendMacNotification(n, macOptions{asynchronous: true, deliveryDate: &deliveryDate}); err != nil {
+		return nil, err
+	}
+	return &NotificationHandle{}, nil
 }

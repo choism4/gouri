@@ -1,4 +1,4 @@
-// Copyright 2019-2023 Tauri Programme within The Commons Conservancy
+// Copyright Felix Döring, Hendrik Sollich
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
@@ -7,6 +7,7 @@
 package macnotificationsys
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -156,5 +157,42 @@ func TestScheduleInThePastRejected(t *testing.T) {
 	_, err := n.Send()
 	if err == nil || !strings.Contains(err.Error(), "Can not schedule notification in the past") {
 		t.Fatalf("expected ScheduleInThePast, got %v", err)
+	}
+}
+
+// Upstream's Once::is_completed is false until the closure has returned.
+func TestOnceIsCompletedAfterTheClosure(t *testing.T) {
+	var o once
+	o.callOnce(func() {
+		if o.completed.Load() {
+			t.Error("completed while the closure still runs")
+		}
+	})
+	if !o.completed.Load() {
+		t.Error("not completed after the closure")
+	}
+	o.callOnce(func() { t.Error("ran twice") })
+}
+
+func TestBuilderSetsEveryField(t *testing.T) {
+	subtitle, sound := "maybe", "Ping"
+	n := NewNotification().Title("t").Message("m").Subtitle("s").AppIconPath("/i").ContentImage("/c").
+		MainButton(SingleAction("Go")).Sound("Blow").MaybeSound(nil).DeliveryDate(4e9)
+	if n.TitleText != "t" || n.MessageText != "m" || *n.SubtitleText != "s" || n.SoundOpt != nil {
+		t.Errorf("%+v", n)
+	}
+	want := map[string]string{
+		"mainButtonLabel": "Go", "actions": "", "closeButtonLabel": "", "appIcon": "/i", "contentImage": "/c",
+		"response": "", "deliveryDate": "4000000000", "asynchronous": "no", "sound": "", "click": "no",
+	}
+	if got := n.toDictionaryMap(); !maps.Equal(got, want) {
+		t.Errorf("dictionary = %v, want %v", got, want)
+	}
+	n.MaybeSubtitle(&subtitle).MaybeSound(&sound)
+	if *n.SubtitleText != "maybe" || n.SoundOpt == nil || n.SoundOpt.Custom != "Ping" {
+		t.Errorf("%+v", n)
+	}
+	if n.MaybeSubtitle(nil).SubtitleText != nil {
+		t.Error("the subtitle stays")
 	}
 }

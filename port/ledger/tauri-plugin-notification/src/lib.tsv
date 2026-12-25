@@ -1,35 +1,35 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-63	linux	impl	<OnClose as fmt::Debug>	a2ca9a9f8b13	unreviewed				
-64	linux	method	<OnClose as fmt::Debug>::fmt	6817927018a5	unreviewed				
-71	macos,windows,linux	method	NotificationBuilder::new	06b3b0ca4849	unreviewed				
-81	ios,android	method	NotificationBuilder::new#2	9a0908a60a29	unreviewed				
-89	macos,windows,linux,ios,android	method	NotificationBuilder::id	bfd3f472b0d9	unreviewed				
-101	macos,windows,linux,ios,android	method	NotificationBuilder::channel_id	870b3247a63e	unreviewed				
-107	macos,windows,linux,ios,android	method	NotificationBuilder::title	bb925f116bb2	unreviewed				
-113	macos,windows,linux,ios,android	method	NotificationBuilder::body	033b435b6775	unreviewed				
-119	macos,windows,linux,ios,android	method	NotificationBuilder::schedule	5990d976baaa	unreviewed				
-127	macos,windows,linux,ios,android	method	NotificationBuilder::large_body	47362cf27d36	unreviewed				
-133	macos,windows,linux,ios,android	method	NotificationBuilder::summary	d1449c4c9e38	unreviewed				
-139	macos,windows,linux,ios,android	method	NotificationBuilder::action_type_id	743cbb0eb8eb	unreviewed				
-147	macos,windows,linux,ios,android	method	NotificationBuilder::group	57c8b7f3c575	unreviewed				
-153	macos,windows,linux,ios,android	method	NotificationBuilder::group_summary	5a5ad6ccee38	unreviewed				
-159	macos,windows,linux,ios,android	method	NotificationBuilder::sound	afc15c6cac40	unreviewed				
-169	macos,windows,linux,ios,android	method	NotificationBuilder::inbox_line	697cfee7a6a8	unreviewed				
-177	macos,windows,linux,ios,android	method	NotificationBuilder::icon	736562105ff5	unreviewed				
-185	macos,windows,linux,ios,android	method	NotificationBuilder::large_icon	7c22da3ce79f	unreviewed				
-191	macos,windows,linux,ios,android	method	NotificationBuilder::icon_color	b7a91d62571d	unreviewed				
-197	macos,windows,linux,ios,android	method	NotificationBuilder::attachment	47f3eca7b8c9	unreviewed				
-203	macos,windows,linux,ios,android	method	NotificationBuilder::extra	dc25c4544e80	unreviewed				
-215	macos,windows,linux,ios,android	method	NotificationBuilder::ongoing	55f845c72da7	unreviewed				
-221	macos,windows,linux,ios,android	method	NotificationBuilder::auto_cancel	b53ca9468816	unreviewed				
-227	macos,windows,linux,ios,android	method	NotificationBuilder::silent	f0d103fc4f97	unreviewed				
-242	linux	method	NotificationBuilder::on_close	bef1fca603aa	unreviewed				
-252	macos,windows,linux,ios,android	method	NotificationBuilder::when	25cf5a91532e	unreviewed				
-262	macos,windows,linux,ios,android	method	NotificationBuilder::uses_chronometer	41327bb4dabe	unreviewed				
-272	macos,windows,linux,ios,android	method	NotificationBuilder::chronometer_count_down	0e05c7b0cd4b	unreviewed				
-296	macos,windows,linux,ios,android	trait-fn	trait NotificationExt::notification	72efe5d8ad9d	unreviewed				
-299	macos,windows,linux,ios,android	impl	<T as crate::NotificationExt<R>>	96fdb7bbb869	unreviewed				
-300	macos,windows,linux,ios,android	method	<T as crate::NotificationExt<R>>::notification	ea8de2336762	unreviewed				
-306	macos,windows,linux,ios,android	fn	init	c20ded0696ed	unreviewed				
-327	macos,windows,linux	handler	init::on_page_load	0add8d0ac34d	unreviewed				
-334	macos,windows,linux	handler	init::on_event	6c237e514dfc	unreviewed				
+63	linux	impl	<OnClose as fmt::Debug>	a2ca9a9f8b13	not-applicable	read			debug output of a closure
+64	linux	method	<OnClose as fmt::Debug>::fmt	6817927018a5	not-applicable	read			debug output of a closure
+71	macos,windows,linux	method	NotificationBuilder::new	06b3b0ca4849	translated	unit		internal/port/tauripluginnotification/desktop.go#Notification.Builder	not compared by anybody other than its translator yet
+81	ios,android	method	NotificationBuilder::new#2	9a0908a60a29	missing	read			the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+89	macos,windows,linux,ios,android	method	NotificationBuilder::id	bfd3f472b0d9	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.ID	not compared by anybody other than its translator yet
+101	macos,windows,linux,ios,android	method	NotificationBuilder::channel_id	870b3247a63e	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.ChannelID	not compared by anybody other than its translator yet
+107	macos,windows,linux,ios,android	method	NotificationBuilder::title	bb925f116bb2	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Title	not compared by anybody other than its translator yet
+113	macos,windows,linux,ios,android	method	NotificationBuilder::body	033b435b6775	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Body	not compared by anybody other than its translator yet
+119	macos,windows,linux,ios,android	method	NotificationBuilder::schedule	5990d976baaa	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Schedule	not compared by anybody other than its translator yet
+127	macos,windows,linux,ios,android	method	NotificationBuilder::large_body	47362cf27d36	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.LargeBody	not compared by anybody other than its translator yet
+133	macos,windows,linux,ios,android	method	NotificationBuilder::summary	d1449c4c9e38	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Summary	not compared by anybody other than its translator yet
+139	macos,windows,linux,ios,android	method	NotificationBuilder::action_type_id	743cbb0eb8eb	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.ActionTypeID	not compared by anybody other than its translator yet
+147	macos,windows,linux,ios,android	method	NotificationBuilder::group	57c8b7f3c575	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Group	not compared by anybody other than its translator yet
+153	macos,windows,linux,ios,android	method	NotificationBuilder::group_summary	5a5ad6ccee38	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.GroupSummary	not compared by anybody other than its translator yet
+159	macos,windows,linux,ios,android	method	NotificationBuilder::sound	afc15c6cac40	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Sound	not compared by anybody other than its translator yet
+169	macos,windows,linux,ios,android	method	NotificationBuilder::inbox_line	697cfee7a6a8	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.InboxLine	not compared by anybody other than its translator yet
+177	macos,windows,linux,ios,android	method	NotificationBuilder::icon	736562105ff5	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Icon	not compared by anybody other than its translator yet
+185	macos,windows,linux,ios,android	method	NotificationBuilder::large_icon	7c22da3ce79f	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.LargeIcon	not compared by anybody other than its translator yet
+191	macos,windows,linux,ios,android	method	NotificationBuilder::icon_color	b7a91d62571d	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.IconColor	not compared by anybody other than its translator yet
+197	macos,windows,linux,ios,android	method	NotificationBuilder::attachment	47f3eca7b8c9	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Attachment	not compared by anybody other than its translator yet
+203	macos,windows,linux,ios,android	method	NotificationBuilder::extra	dc25c4544e80	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Extra	not compared by anybody other than its translator yet
+215	macos,windows,linux,ios,android	method	NotificationBuilder::ongoing	55f845c72da7	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Ongoing	not compared by anybody other than its translator yet
+221	macos,windows,linux,ios,android	method	NotificationBuilder::auto_cancel	b53ca9468816	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.AutoCancel	not compared by anybody other than its translator yet
+227	macos,windows,linux,ios,android	method	NotificationBuilder::silent	f0d103fc4f97	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.Silent	not compared by anybody other than its translator yet
+242	linux	method	NotificationBuilder::on_close	bef1fca603aa	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+252	macos,windows,linux,ios,android	method	NotificationBuilder::when	25cf5a91532e	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.When	not compared by anybody other than its translator yet
+262	macos,windows,linux,ios,android	method	NotificationBuilder::uses_chronometer	41327bb4dabe	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.UsesChronometer	not compared by anybody other than its translator yet
+272	macos,windows,linux,ios,android	method	NotificationBuilder::chronometer_count_down	0e05c7b0cd4b	translated	unit		internal/port/tauripluginnotification/desktop.go#NotificationBuilder.ChronometerCountDown	not compared by anybody other than its translator yet
+296	macos,windows,linux,ios,android	trait-fn	trait NotificationExt::notification	72efe5d8ad9d	translated	unit		internal/port/tauripluginnotification/lib.go#Get	a function instead of a method on every manager; not compared by anybody other than its translator yet
+299	macos,windows,linux,ios,android	impl	<T as crate::NotificationExt<R>>	96fdb7bbb869	translated	unit		internal/port/tauripluginnotification/lib.go#Get	a function instead of a method on every manager; not compared by anybody other than its translator yet
+300	macos,windows,linux,ios,android	method	<T as crate::NotificationExt<R>>::notification	ea8de2336762	translated	unit		internal/port/tauripluginnotification/lib.go#Get	a function instead of a method on every manager; not compared by anybody other than its translator yet
+306	macos,windows,linux,ios,android	fn	init	c20ded0696ed	translated	unit		internal/port/tauripluginnotification/lib.go#Init	the desktop half; not compared by anybody other than its translator yet
+327	macos,windows,linux	handler	init::on_page_load	0add8d0ac34d	translated	unit		internal/port/tauripluginnotification/lib.go#Init	not compared by anybody other than its translator yet
+334	macos,windows,linux	handler	init::on_event	6c237e514dfc	translated	unit		internal/port/tauripluginnotification/lib.go#Init	not compared by anybody other than its translator yet

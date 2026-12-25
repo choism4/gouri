@@ -11,7 +11,7 @@ import "github.com/choism4/gouri/internal/port/notifyrust"
 type platformTracker struct{}
 
 func configurePlatformNotification(*notifyrust.Notification, string, bool) error { return nil }
-func (impNotification) showOrTrack(*shared, int32, any, bool, func()) error {
+func (impNotification) showOrTrack(*shared, func()) error {
 	return nil
 }
 func closeTracked(*shared, []int32) {}
