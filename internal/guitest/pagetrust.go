@@ -49,12 +49,13 @@ const (
 	fromRequests  = "trust_requests"
 	byRequest     = "trust_by_request"
 	byNavigation  = "trust_by_navigation"
+	fromArrived   = "trust_arrived"
 )
 
 // Bind registers the commands with bind, which is App.Bind.
 func (p *PageTrust) Bind(bind func(cmd string, h func(context.Context, json.RawMessage) (any, error))) {
 	p.bindAnswers(bind)
-	for _, cmd := range []string{fromDocument, fromFrame, frameFinished, fromBlank, fromSite, fromSecond, fromLeaving, fromRequests, byRequest, byNavigation} {
+	for _, cmd := range []string{fromDocument, fromFrame, frameFinished, fromBlank, fromSite, fromSecond, fromLeaving, fromRequests, byRequest, byNavigation, fromArrived} {
 		bind(cmd, func(context.Context, json.RawMessage) (any, error) {
 			p.mu.Lock()
 			defer p.mu.Unlock()
@@ -122,6 +123,19 @@ func (p *PageTrust) refuses(cmd string) (refused bool, err error) {
 		return false, fmt.Errorf("%s was not sent", cmd)
 	}
 	return p.runs(cmd) == 0, nil
+}
+
+// arrives waits until w shows the application's own page. Asked for the next page before that, the engine may drop
+// either of the two.
+func (p *PageTrust) arrives(w PageWindow) error {
+	before := p.runs(fromArrived)
+	if !until(func() bool {
+		_ = w.Eval(`if (location.href.startsWith("` + ownOrigin() + `/") && !window.arrived) { window.arrived = true; ` + own(fromArrived) + ` }`)
+		return p.runs(fromArrived) != before
+	}) {
+		return errors.New("the application's own page did not arrive")
+	}
+	return nil
 }
 
 // Check drives w, a window without a page, through the pages.
@@ -217,11 +231,15 @@ setTimeout(function () { ` + own(frameFinished) + ` }, 300);
 	if err := w.LoadURL(ownOrigin() + "/"); err != nil {
 		return err
 	}
-	time.Sleep(time.Second)
+	if err := p.arrives(w); err != nil {
+		return err
+	}
 	if err := w.LoadURL(srv.URL + "/leaves"); err != nil {
 		return err
 	}
-	time.Sleep(time.Second)
+	if err := p.arrives(w); err != nil {
+		return err
+	}
 	if p.runs(fromLeaving) != 0 {
 		return errors.New("a page of another site may call the application while another page is loading")
 	}
