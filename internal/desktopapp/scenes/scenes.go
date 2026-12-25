@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -75,7 +76,12 @@ func RunFor(t *testing.T, limit time.Duration, name string, environment ...strin
 	ctx, cancel := context.WithTimeout(context.Background(), limit+30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^$")
-	cmd.Env = append(append(os.Environ(), env+"="+name), environment...)
+	cmd.Env = append(append(os.Environ(), env+"="+name, "GOTRACEBACK=all"), environment...)
+	if runtime.GOOS != "windows" {
+		// A process that hangs so that its own limit does not end it writes its goroutines.
+		cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGQUIT) }
+		cmd.WaitDelay = 10 * time.Second
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), marker) {
 		t.Fatalf("scene %q: %v\n%s", name, err, out)
