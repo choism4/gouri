@@ -219,7 +219,10 @@ func TestSecureConnection(t *testing.T) {
 			t.Errorf("%v, want %s", err, want)
 		}
 	}
-	plain := answer(t, func(c net.Conn, _ *bufio.Reader) { _, _ = io.WriteString(c, "HTTP/1.1 400 Bad Request\r\n\r\n") })
+	plain := answer(t, func(c net.Conn, r *bufio.Reader) {
+		_, _ = io.WriteString(c, "HTTP/1.1 400 Bad Request\r\n\r\n")
+		_, _ = io.Copy(io.Discard, r) // Windows drops the answer if the connection is closed before the request was read.
+	})
 	if _, err := connect("wss://"+plain, nil, nil); err == nil || err.Error() != "IO error: received corrupt message of type InvalidContentType" {
 		t.Error(err)
 	}

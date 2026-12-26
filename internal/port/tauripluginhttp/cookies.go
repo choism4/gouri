@@ -7,6 +7,7 @@
 package tauripluginhttp
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -30,6 +31,7 @@ type cookieJar struct {
 
 	writing sync.Mutex
 	written int // the last of the saves in the file
+	content []byte
 }
 
 // openCookieJar reads the file. One that is no cookie store counts as empty.
@@ -71,7 +73,8 @@ func (j *cookieJar) Cookies(u *url.URL) string {
 	return j.store.Header(u)
 }
 
-// save writes the file, unless a later save already has.
+// save writes the file, unless a later save already has. It leaves a file with the same cookies alone: the save of the last
+// answer may come after that at the end of the application, and the process could end while the file is empty.
 func (j *cookieJar) save() {
 	j.mu.Lock()
 	data, err := j.store.Save()
@@ -85,6 +88,11 @@ func (j *cookieJar) save() {
 	defer j.writing.Unlock()
 	if number > j.written {
 		j.written = number
-		_ = os.WriteFile(j.path, data, 0o600) // Tauri says nothing about an error either.
+		if j.content == nil || !bytes.Equal(data, j.content) {
+			j.content = nil
+			if os.WriteFile(j.path, data, 0o600) == nil { // Tauri says nothing about an error either.
+				j.content = data
+			}
+		}
 	}
 }

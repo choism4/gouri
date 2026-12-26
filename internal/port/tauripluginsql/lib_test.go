@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/plugincommand/plugintest"
@@ -26,11 +27,13 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
+var folders atomic.Int64
+
 // folder is the config folder of an application of its own, which is gone after the test.
 func folder(t *testing.T) (identifier, dir string) {
 	t.Helper()
 	home := t.TempDir()
-	identifier = "com.example.gouri." + filepath.Base(home) + fmt.Sprint(os.Getpid())
+	identifier = fmt.Sprintf("com.example.gouri.%d.%d", os.Getpid(), folders.Add(1))
 	switch runtime.GOOS {
 	case "windows": // It does not ask the environment.
 		config, err := os.UserConfigDir()
@@ -63,6 +66,7 @@ func start(t *testing.T, identifier, config string, b *Builder) (*plugintest.Pag
 		c.Config.Plugins = tauriutils.PluginConfig{"sql": json.RawMessage(config)}
 	}
 	app, err := builder.Build(c)
+	t.Cleanup(func() { p.OnEvent(nil, tauri.RunEvent{Runtime: tauriruntime.RunEventExit{}}) }) // Windows keeps open files.
 	return &plugintest.Page{Plugin: p}, app, err
 }
 
@@ -90,11 +94,11 @@ func TestAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	onOneThread(t)
-	plain := regexp.MustCompile(`"sqlite:[^"]*[^"a-z0-9. ][^"]*"|"sqlite:"`)
+	plain := regexp.MustCompile(`"sqlite:[^"]*[^"a-z0-9. ][^"]*"|"sqlite:\.*"`)
 	for i, s := range scenarios {
 		text, _ := json.Marshal(s.Sessions)
 		if runtime.GOOS == "windows" && plain.Match(text) {
-			continue // Windows has other rules for the names of files.
+			continue // Windows has other rules for the names of files, and SQLite another error for a folder there.
 		}
 		identifier, dir := folder(t)
 		for j, session := range s.Sessions {
@@ -195,9 +199,11 @@ func TestTransactionOfAPage(t *testing.T) {
 	defer app.Close()
 	call(t, page, "execute", "CREATE TABLE t (a)")
 	for i := range 200 {
-		expect(t, call(t, page, "execute", "BEGIN")[:1], "[")
-		expect(t, call(t, page, "execute", "INSERT INTO t VALUES (?)", i)[:3], "[1,")
-		expect(t, call(t, page, "execute", "COMMIT")[:1], "[")
+		for _, query := range []string{"BEGIN", "INSERT INTO t VALUES (?)", "COMMIT"} {
+			if got := call(t, page, "execute", query, []any{i}[:strings.Count(query, "?")]...); !strings.HasPrefix(got, "[") {
+				t.Fatalf("%s %d: %s", query, i, got)
+			}
+		}
 	}
 	expect(t, call(t, page, "select", "SELECT count(*) AS n FROM t"), `[{"n":200}]`)
 

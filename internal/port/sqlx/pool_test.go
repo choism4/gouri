@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -255,7 +256,11 @@ func TestAddresses(t *testing.T) {
 	if exists, err := DatabaseExists("sqlite::memory:"); !exists || err != nil {
 		t.Error(exists, err)
 	}
-	if _, err := Connect("sqlite:"+t.TempDir(), ""); err == nil || !strings.Contains(err.Error(), "(code: 14) unable to open database file") {
+	code := 14
+	if runtime.GOOS == "windows" {
+		code |= 2 << 8 // SQLITE_CANTOPEN_ISDIR, which SQLite has only there
+	}
+	if _, err := Connect("sqlite:"+t.TempDir(), ""); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("(code: %d) unable to open database file", code)) {
 		t.Error(err)
 	}
 }
