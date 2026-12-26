@@ -138,6 +138,9 @@ func (q *responseQueue) put(d document, e ipc.ResponseEntry) (string, bool) {
 // DocumentEnd runs before the next document can issue requests.
 // Compare view identity so a new view reusing the label keeps its replies.
 func (b *Bindings) DocumentEnd(view *tauri.Webview) {
+	if h, ok := b.handoffs.LoadAndDelete(view); ok {
+		b.inflight.CancelWindow(h.(*handoff).key)
+	}
 	q := b.responses
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -167,28 +170,40 @@ func missingReceipt(method string, headers map[string]string) http.Response[[]by
 	return res
 }
 func (q *responseQueue) read(el *list.Element, now document, method string, headers map[string]string) http.Response[[]byte] {
+	entry, status := q.take(el, now)
+	switch status {
+	case 403:
+		return ipcFailure(403)
+	case 404:
+		return missingReceipt(method, headers)
+	}
+	return schemeResponse(ipc.FormatDirectIPCResponse(method, ipc.RequestHeader(headers, "Origin"), entry))
+}
+
+func (q *responseQueue) take(el *list.Element, now document) (ipc.ResponseEntry, int) {
+	if el == nil {
+		return ipc.ResponseEntry{}, 404
+	}
 	saved := el.Value.(receipt)
 	old := saved.doc
 	// Live generation callbacks are native code. Never call them under mu.
-	if old.view != now.view || old.window != now.window || old.origin != now.origin || now.current == nil || !old.live() || !now.live() {
-		return ipcFailure(403)
+	if old.command != now.command || old.view != now.view || old.window != now.window || old.origin != now.origin || now.current == nil || !old.live() || !now.live() {
+		return ipc.ResponseEntry{}, 403
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.index[saved.token] != el {
-		return missingReceipt(method, headers)
+		return ipc.ResponseEntry{}, 404
 	}
 	entry, found := q.store.Take(saved.token)
 	if !found {
 		q.remove(el)
 		q.prune()
-		return missingReceipt(method, headers)
+		return ipc.ResponseEntry{}, 404
 	}
-	if method == "GET" || method == "HEAD" {
-		q.remove(el)
-	}
+	q.remove(el)
 	q.prune()
-	return schemeResponse(ipc.FormatDirectIPCResponse(method, ipc.RequestHeader(headers, "Origin"), entry))
+	return entry, 200
 }
 
 func publicHeaders(h *http.HeaderMap) (map[string]string, bool) {
@@ -398,7 +413,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			}
 			status, h, data := ipc.FormatDirectIPCOptions(reqOrigin)
 			h = withAllowOrigin(h, b.useTauriOrigin, allowOrigin)
-			h["Access-Control-Allow-Headers"] = "Tauri-Invoke-Key, X-Gouri-Response-Method, X-Gouri-Args, X-Gouri-Document, " + h["Access-Control-Allow-Headers"]
+			h["Access-Control-Allow-Headers"] = "Tauri-Invoke-Key, X-Gouri-Response-Method, X-Gouri-Args, " + port.DocumentHeader + ", " + h["Access-Control-Allow-Headers"]
 			reply(schemeResponse(status, h, data))
 			return
 		}
@@ -511,7 +526,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			d.ctx = ctx
 			var inflightCall *ipc.DirectInflightCall
 			if b.inflight != nil && parsed.ID != "" {
-				inflightCall = b.inflight.Begin(d.window, parsed.ID, cmd, d.origin, cancel)
+				inflightCall = b.beginHandoff(d, parsed.ID, cancel)
 			}
 			b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
 				defer cancel()

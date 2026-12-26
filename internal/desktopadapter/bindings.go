@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"unicode"
 
@@ -42,6 +43,8 @@ type Bindings struct {
 	commands       *ipc.Router
 	responses      *responseQueue
 	inflight       *ipc.DirectInflightTracker
+	handoffs       sync.Map // commandView to *handoff
+	generation     atomic.Uint64
 	useTauriOrigin bool
 	goos           string
 	policy         *policySlot
@@ -311,7 +314,10 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	}
 	d := bindingDocument(w, r)
 	d.envelope = envelope
-	wrapped := envelope && headers["X-Gouri-Args"] == "json"
+	inline := headers["X-Gouri-Inline"] == "1"
+	delete(headers, "X-Gouri-Inline")
+	kind := headers["X-Gouri-Args"]
+	wrapped := envelope && kind == "json"
 	delete(headers, "X-Gouri-Args")
 	delete(headers, ownContract)
 	d.ctx = ipc.WithHeaders(d.ctx, headers)
@@ -342,9 +348,11 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			}
 			return
 		}
-		if token, ok := b.responses.put(d, entry); ok {
-			_ = resolver.ResolveAny(map[string]string{"id": id, "token": token})
-			return
+		if !inline {
+			if token, ok := b.responses.put(d, entry); ok {
+				_ = resolver.ResolveAny(map[string]string{"id": id, "token": token})
+				return
+			}
 		}
 		data, err := envelopeBytes(id, entry)
 		if err != nil {
@@ -352,6 +360,18 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			return
 		}
 		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
+	}
+	// The page could reach the IPC scheme but not the response scheme.
+	// The port has authorized the original command again. Never run it here.
+	if token, fetch := strings.CutPrefix(kind, "receipt:"); fetch && envelope {
+		entry, status := b.responses.take(b.responses.lookup(token), d)
+		if status != 200 {
+			_ = resolver.Reject("ipc response not found")
+			return true
+		}
+		inline = true
+		reply(entry)
+		return true
 	}
 	finish := func(entry ipc.ResponseEntry) {
 		if !envelope {
@@ -589,14 +609,60 @@ func unknown(e ipc.ResponseEntry) bool {
 	return !e.OK && strings.HasPrefix(string(e.Data), ipc.ErrCodeUnknownCommand+":")
 }
 
+// Each document of each view starts numbering its requests at one.
+type handoff struct {
+	key     string
+	current func() bool
+}
+
+func (b *Bindings) beginHandoff(d document, id string, cancel context.CancelFunc) *ipc.DirectInflightCall {
+	next := &handoff{strconv.FormatUint(b.generation.Add(1), 10), d.current}
+	var h *handoff
+	for {
+		actual, _ := b.handoffs.LoadOrStore(d.view, next)
+		h = actual.(*handoff)
+		// An old request may have reached LoadOrStore after DocumentEnd.
+		if h.current == nil || h.current() {
+			break
+		}
+		if b.handoffs.CompareAndDelete(d.view, h) {
+			b.inflight.CancelWindow(h.key)
+		}
+		if !d.live() {
+			return nil
+		}
+	}
+	if !d.live() {
+		return nil
+	}
+	call := b.inflight.Begin(h.key, d.window+"\x00"+id, d.command, d.origin, cancel)
+	// DocumentEnd may have run between the check and Begin.
+	if now, _ := b.handoffs.Load(d.view); now != h {
+		b.inflight.CancelWindow(h.key)
+	}
+	return call
+}
+
+func (b *Bindings) claimHandoff(d document, id string) (*ipc.DirectInflightCall, bool) {
+	if !b.inflight.HasActive() {
+		return nil, false
+	}
+	actual, ok := b.handoffs.Load(d.view)
+	if !ok {
+		return nil, false
+	}
+	h := actual.(*handoff)
+	if h.current != nil && !h.current() || !d.live() {
+		return nil, false
+	}
+	return b.inflight.Claim(h.key, d.window+"\x00"+id, d.command, d.origin)
+}
+
 // secondRoad answers a message that repeats a direct request which still runs, with the result of that. The engine
 // breaks off the requests of a page when a navigation begins, also one that becomes a download, and the bridge then
 // sends the message. The command can take any time, and this is the main thread, so nothing waits here.
 func (b *Bindings) secondRoad(d document, id string, done func(ipc.ResponseEntry), gone func()) bool {
-	if !b.inflight.HasActive() {
-		return false
-	}
-	call, claimed := b.inflight.Claim(d.window, id, d.command, d.origin)
+	call, claimed := b.claimHandoff(d, id)
 	if !claimed {
 		return false
 	}

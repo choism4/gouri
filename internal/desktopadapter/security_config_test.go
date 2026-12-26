@@ -484,7 +484,7 @@ func TestAdapterDirectInflightDeduplicatesFallback(t *testing.T) {
 	}
 
 	// Same window, id, cmd, origin claims the finished answer without re-running.
-	call, claimed := f.inflight.Claim("main", "req_dup", "read", "gouri://localhost")
+	call, claimed := f.claimHandoff(f.d, "req_dup")
 	if !claimed {
 		t.Fatal("same-origin fallback did not claim finished direct IPC call")
 	}
@@ -498,11 +498,23 @@ func TestAdapterDirectInflightDeduplicatesFallback(t *testing.T) {
 	if res2.Status.Uint16() != 200 || runs != 2 {
 		t.Fatalf("second direct call: status=%d runs=%d", res2.Status.Uint16(), runs)
 	}
-	if _, claimed := f.inflight.Claim("main", "req_dup", "read", "https://evil.example"); claimed {
+	foreign := f.d
+	foreign.origin = "https://evil.example"
+	if _, claimed := f.claimHandoff(foreign, "req_dup"); claimed {
 		t.Error("foreign origin claimed another origin's direct IPC answer")
 	}
-	if _, claimed := f.inflight.Claim("main", "req_dup", "other", "gouri://localhost"); claimed {
+	other := f.d
+	other.command = "other"
+	if _, claimed := f.claimHandoff(other, "req_dup"); claimed {
 		t.Error("different command claimed direct IPC answer")
+	}
+	other = f.d
+	other.view = &boundView{policyView: f.v.policyView}
+	if _, claimed := f.claimHandoff(other, "req_dup"); claimed {
+		t.Error("another view claimed direct IPC answer")
+	}
+	if _, claimed := f.claimHandoff(f.d, "req_dup"); !claimed {
+		t.Error("the matching call no longer has its answer")
 	}
 }
 

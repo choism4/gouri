@@ -975,3 +975,22 @@ func mustJSON(v any) []byte {
 	}
 	return b
 }
+
+func TestDroppedStoreFetch(t *testing.T) {
+	h := newTestHarness("darwin")
+	late := newLateRuntimeHandle()
+	h.app.handle = late
+	done := make(chan error, 1)
+	if err := h.app.FetchDataStoreIdentifiers(func(_ [][16]byte, err error) { done <- err }); err != nil {
+		t.Fatal(err)
+	}
+	h.app.core.jobs.end()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("dropped fetch succeeded")
+		}
+	default:
+		t.Fatal("no answer for dropped main thread task")
+	}
+}

@@ -105,3 +105,19 @@ func TestPolicyOfTheRouterDecidesAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalServerReachesRuntimeAuthority(t *testing.T) {
+	const origin = "http://127.0.0.1:8080"
+	const cmd = "plugin:fs|read_file"
+	o := IPCOptions{Policy: allowPolicy(cmd), LocalOrigins: []string{origin}}
+	if got := callOver(t, o, origin+"/ui", cmd); got != "" {
+		t.Fatalf("configured local server refused: %s", got)
+	}
+	if got := callOver(t, o, "http://127.0.0.1:8081/ui", cmd); got == "" {
+		t.Fatal("unlisted server accepted")
+	}
+	o.Policy.LocalOrigins = []string{"gouri://localhost"}
+	if got := callOver(t, o, origin+"/ui", cmd); got == "" {
+		t.Fatal("explicit local origins ignored")
+	}
+}

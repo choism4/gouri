@@ -391,6 +391,14 @@ func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		if ctx == nil || ctx.Err() != nil {
 			return AuthorizedInvoke{}, ""
 		}
+		// The host can name its own servers. Keep the native checks for opaque origins.
+		if local, ok := ctx.Value(Origin{}).(bool); ok && u.Origin().IsTuple() {
+			if local {
+				o = LocalOrigin()
+			} else {
+				o = RemoteOrigin(u.String())
+			}
+		}
 		access = func(cmd, window, webview string, o Origin) []acl.ResolvedCommand {
 			return p.Authority.hostAccess(cmd, window, webview, o, u.String())
 		}
@@ -644,6 +652,10 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 }
 
 func (p Protocol) runMessage(view ProtocolView, req InvokeRequest, blocked bool) {
+	// The host must not send a receipt that needs another fetch either.
+	if _, ok := req.Headers.GetStr("X-Gouri-Req-Id"); blocked && ok {
+		setHeader(req.Headers, "X-Gouri-Inline", "1")
+	}
 	callback, failure, cmd := req.Callback, req.Error, req.Command
 	senderURL := req.URL
 	if req.Sender.URL != "" {

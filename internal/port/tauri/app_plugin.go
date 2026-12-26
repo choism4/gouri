@@ -251,15 +251,11 @@ func appPluginForOS(goos string) (*Plugin, error) {
 						err error
 					}
 					ch := make(chan result, 1)
-					if err := app.RunOnMainThread(func() {
-						if err := app.RuntimeHandle().FetchDataStoreIdentifiers(func(ids [][16]byte) {
-							if ids == nil {
-								ids = [][16]byte{}
-							}
-							ch <- result{ids: ids}
-						}); err != nil {
-							ch <- result{err: err}
+					if err := app.FetchDataStoreIdentifiers(func(ids [][16]byte, err error) {
+						if ids == nil {
+							ids = [][16]byte{}
 						}
+						ch <- result{ids: ids, err: err}
 					}); err != nil {
 						return nil, invokeErrPtr(err)
 					}

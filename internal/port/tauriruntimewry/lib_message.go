@@ -256,7 +256,10 @@ type (
 	// ApplicationMessageHide is for macOS.
 	ApplicationMessageHide struct{}
 	// ApplicationMessageFetchDataStoreIdentifiers is for macOS and iOS.
-	ApplicationMessageFetchDataStoreIdentifiers struct{ Callback func([][16]byte) }
+	ApplicationMessageFetchDataStoreIdentifiers struct {
+		Callback func([][16]byte)
+		reply    Reply[error] // whether WebKit accepted the callback
+	}
 	// ApplicationMessageRemoveDataStore is for macOS and iOS.
 	ApplicationMessageRemoveDataStore struct {
 		UUID     [16]byte
@@ -268,6 +271,12 @@ func (ApplicationMessageShow) applicationMessage()                      {}
 func (ApplicationMessageHide) applicationMessage()                      {}
 func (ApplicationMessageFetchDataStoreIdentifiers) applicationMessage() {}
 func (ApplicationMessageRemoveDataStore) applicationMessage()           {}
+
+func (m ApplicationMessageFetchDataStoreIdentifiers) drop() {
+	if m.reply.answer != nil {
+		m.reply.drop()
+	}
+}
 
 // EventLoopWindowTargetMessage is about the event loop.
 type EventLoopWindowTargetMessage interface{ eventLoopWindowTargetMessage() }

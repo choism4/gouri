@@ -314,6 +314,8 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 		}
 	}
 	ctx = guard.Context(ctx, call)
+	// Carry this snapshot's locality decision to the host ACL lookup.
+	ctx = context.WithValue(ctx, port.Origin{}, policy.IsLocalOrigin(origin, document))
 	if command != port.FetchChannelCommand && d.Policy != nil && d.Policy.ScopedACL && d.Policy.IsActive() {
 		copyScope(scope)
 		ctx = ipc.WithCommandScope(ctx, scope)
@@ -329,6 +331,10 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 	bootstrapPol := ipc.RuntimeGuard{Policy: d.Policy, Origins: d.extraOrigins()}.BootstrapPolicy()
 	if d.useTauriOrigin {
 		bootstrapPol = d.effectivePolicy(window)
+		if d.Policy == nil || len(d.Policy.LocalOrigins) == 0 {
+			// LoadHTML can start at about:blank. The native check still requires OwnDocument.
+			bootstrapPol.LocalOrigins = append(bootstrapPol.LocalOrigins, "about:blank")
+		}
 	}
 	var out []rt.InitializationScript
 	bridge, internals, legacyGlobal := ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript()
