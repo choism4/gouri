@@ -244,7 +244,14 @@ func initStage6(o *options, s scenario, tID string) (stDirs *storageDirs, upd *u
 			return nil, nil, "", nil, err
 		}
 	case "file-drop":
-		o.extraEnv = append(o.extraEnv, "PARITY_PLUGINS=1")
+		// tauri-plugin-persisted-scope would open the file of the last run. The file itself is not in this folder.
+		own, err := newStorageDirs(o.scratch, tID)
+		if err != nil {
+			cleanup()
+			return nil, nil, "", nil, err
+		}
+		cleanups = append(cleanups, func() { _ = os.RemoveAll(own.root) })
+		o.extraEnv = append(append(o.extraEnv, own.env()...), "PARITY_PLUGINS=1")
 	case "window-state":
 		o.extraEnv = append(o.extraEnv, "PARITY_WINDOW_STATE=1")
 	case "single-instance":
