@@ -683,6 +683,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
+| macOS: WebKit asks the user when a page of a Gouri application wants the camera or microphone and the application has given no handler | wry allows both when there is no handler, seen in the source. v0.5.0 of Gouri let WebKit ask | `TestAdapterMediaPrompt` |
 | iOS WithWebview on a worker without a `dropped` function waits for a valid borrow or an error. With one it returns at once, and `dropped` reports a refused borrow | tauri plugin/mobile.rs waits for the closure's reply and unwraps the result. A dropped Rust closure disconnects the sender and leads to a panic. A dropped Go closure would leave the plugin waiting forever. | `TestIOSQueuedBorrow` |
 | iOS rejects an empty WebKit borrow and retains the view controller through the callback | In tauri-runtime-wry lib.rs 3917–3929 Rust borrows the window while calling the handler. Go permits a reentrant close. Passing a zero or released pointer is unsafe. | `TestIOSBorrow` |
 | iOS and macOS require evidence of the sending WebKit view and forward the native frame flag and address to the manager | lib.rs 5281 forwards the request. A URL supplied by the page cannot establish the sender for a privileged command. | `TestWebKitMessageSender` |
