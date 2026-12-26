@@ -76,8 +76,11 @@ func TestQuoteXDG(t *testing.T) {
 }
 
 func TestLaunchAgent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a path of Windows does not begin with a slash")
+	}
 	a, home := newLaunch(t, "darwin")
-	if err := a.Enable(); err == nil || !strings.HasSuffix(err.Error(), "(os error 2)") && runtime.GOOS != "windows" {
+	if err := a.Enable(); err == nil || !strings.HasSuffix(err.Error(), "(os error 2)") {
 		t.Error("only the folder LaunchAgents is made:", err)
 	}
 	if err := os.Mkdir(filepath.Join(home, "Library"), 0o700); err != nil {
@@ -99,7 +102,7 @@ func TestLaunchAgent(t *testing.T) {
   <true/>
   </dict>
 </plist>`
-	if runtime.GOOS != "windows" && got != want { // a path of Windows is not absolute here
+	if got != want {
 		t.Errorf("%s\nwant\n%s", got, want)
 	}
 	if _, err := exec.LookPath("plutil"); err == nil {
