@@ -40,6 +40,8 @@ func TestAuthorityAgreesWithThePolicy(t *testing.T) {
 		return &ipc.IPCPolicy{DefaultDeny: true, Rules: []ipc.CapabilityRule{{ID: "main", Windows: []string{"main"}, Local: true, AllowedCommands: allow, DeniedCommands: deny}}}
 	}
 	remote := &ipc.IPCPolicy{DefaultDeny: true, Rules: []ipc.CapabilityRule{{ID: "far", Windows: []string{"main"}, AllowedOrigins: []string{"https://elsewhere.example"}, AllowedCommands: []string{"plugin:process|*"}}}}
+	// The first rule admits the page, the second applies to every page that is admitted.
+	twoRules := &ipc.IPCPolicy{DefaultDeny: true, Rules: []ipc.CapabilityRule{remote.Rules[0], {ID: "any", Windows: []string{"main"}, AllowedCommands: []string{"greet"}}}}
 	for _, c := range []struct {
 		name, page, cmd string
 		policy          *ipc.IPCPolicy
@@ -59,6 +61,10 @@ func TestAuthorityAgreesWithThePolicy(t *testing.T) {
 		{"a page elsewhere without a rule", foreign, "plugin:process|relaunch", rules([]string{"*"}, nil), false},
 		{"its own address is named", own, "greet", &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{ID: "main", Windows: []string{"main"}, AllowedOrigins: []string{"gouri://localhost"}, AllowedCommands: []string{"greet"}}}}, true},
 		{"another address is named", own, "greet", &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{ID: "main", Windows: []string{"main"}, AllowedOrigins: []string{"https://elsewhere.example"}, AllowedCommands: []string{"greet"}}}}, false},
+		{"every address is named", own, "greet", &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{ID: "main", Windows: []string{"main"}, AllowedOrigins: []string{"*"}, AllowedCommands: []string{"greet"}}}}, true},
+		{"no address is named, here", own, "greet", twoRules, true},
+		{"no address is named, on an admitted page", foreign, "greet", twoRules, true},
+		{"no address is named, on another page", "https://third.example/", "greet", twoRules, false},
 		{"AllowAll", own, "plugin:shell|execute", ipc.AllowAll(), true},
 		{"AllowAll is not for other pages", foreign, "plugin:shell|execute", ipc.AllowAll(), false},
 		{"no policy: a command of the application", own, "greet", nil, true},

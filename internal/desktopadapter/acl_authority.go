@@ -3,6 +3,7 @@ package desktopadapter
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -220,10 +221,14 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		}
 
 		contexts := make([]acl.ExecutionContext, 0, 1+len(rule.AllowedOrigins))
-		if rule.Local || len(rule.AllowedOrigins) == 0 {
+		origins := rule.AllowedOrigins
+		if !rule.Local && len(origins) == 0 {
+			origins = []string{"*"} // the policy says beforehand which pages may call at all
+		}
+		if rule.Local || slices.Contains(origins, "*") {
 			contexts = append(contexts, acl.LocalContext())
 		}
-		for _, rawOrigin := range rule.AllowedOrigins {
+		for _, rawOrigin := range origins {
 			pat, err := acl.ParseRemoteURLPattern(rawOrigin, urlCompiler)
 			if err != nil {
 				return nil, fmt.Errorf("capability %q remote origin %q: %w", capID, rawOrigin, err)

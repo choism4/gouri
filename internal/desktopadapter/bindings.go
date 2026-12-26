@@ -314,8 +314,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	}
 	d := bindingDocument(w, r)
 	d.envelope = envelope
-	inline := headers["X-Gouri-Inline"] == "1"
-	delete(headers, "X-Gouri-Inline")
+	inline := r.Inline
 	kind := headers["X-Gouri-Args"]
 	wrapped := envelope && kind == "json"
 	delete(headers, "X-Gouri-Args")

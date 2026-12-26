@@ -59,6 +59,7 @@ type InvokeRequest struct {
 	Body            ProtocolBody
 	Headers         *http.HeaderMap
 	InvokeKey       string
+	Inline          bool // the page cannot fetch, so the answer has to be in the reply itself
 }
 type ProtocolReply struct {
 	Body  ProtocolBody
@@ -652,10 +653,7 @@ func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
 }
 
 func (p Protocol) runMessage(view ProtocolView, req InvokeRequest, blocked bool) {
-	// The host must not send a receipt that needs another fetch either.
-	if _, ok := req.Headers.GetStr("X-Gouri-Req-Id"); blocked && ok {
-		setHeader(req.Headers, "X-Gouri-Inline", "1")
-	}
+	req.Inline = blocked
 	callback, failure, cmd := req.Callback, req.Error, req.Command
 	senderURL := req.URL
 	if req.Sender.URL != "" {
