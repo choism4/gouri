@@ -152,10 +152,10 @@ func newUpdaterFixture() (*updaterFixture, error) {
 			artURL := srv.URL + "/artifact.bin"
 			entry := map[string]any{"url": artURL, "signature": sig}
 			body := map[string]any{
-				"version":  "9.9.9",
-				"notes":    "Parity test release",
-				"pub_date": "2026-12-01T00:00:00Z",
-				"url":      artURL,
+				"version":   "9.9.9",
+				"notes":     "Parity test release",
+				"pub_date":  "2026-12-01T00:00:00Z",
+				"url":       artURL,
 				"signature": sig,
 				"platforms": map[string]any{
 					"darwin-x86_64":  entry,
@@ -302,7 +302,7 @@ func stage6Scenarios() []scenario {
 		{name: "shell-opener", title: "Shell spawn/kill/scope and opener URL refusal", do: shellOpenerScenario},
 		{name: "clipboard", title: "Clipboard text, HTML, secret and images, with other programs", do: clipboardScenario},
 		{name: "files", title: "Files, their scope and watching them (tauri-plugin-fs)", do: filesScenario},
-		{name: "plugins", title: "Plugins os, store, log, global-shortcut, positioner and autostart", do: pluginsScenario},
+		{name: "plugins", title: "Plugins os, store, log, global-shortcut, positioner, autostart and deep-link", do: pluginsScenario},
 		{name: "process-exit", title: "Process exit code", do: processExitScenario},
 		{name: "process-relaunch", title: "Process relaunch", do: processRelaunchScenario},
 		{name: "updater", title: "Updater check (none, available, bad signature, server error)", do: updaterScenario},
@@ -465,68 +465,82 @@ func windowStateHandoff(r *run, writerBin, readerBin, prefix string) error {
 }
 
 func singleInstanceScenario(r *run) {
-	r.step("second-start", func() error {
-		cwd2 := filepath.Join(r.storage.root, "cwd2")
-		if err := os.MkdirAll(cwd2, 0o755); err != nil {
+	r.step("second-start", func() error { return r.secondStart("--parity-arg", "hello-instance") })
+	// On Windows and Linux the system gives a URL to a new process. The page learns of it from tauri-plugin-deep-link.
+	r.step("second-start-url", func() error {
+		if err := r.secondStart("parity-app://open/a b?q=é"); err != nil {
 			return err
 		}
-		cmd := exec.Command(r.readerBin, "--parity-arg", "hello-instance")
-		cmd.Dir = cwd2
-		cmd.Env = append(append(os.Environ(), "PARITY_WINDOWS="+mainWindowJSON()), r.opts.extraEnv...)
-		if err := cmd.Start(); err != nil {
-			return err
-		}
-		done := make(chan error, 1)
-		go func() { done <- cmd.Wait() }()
-		exited := false
-		exitCode := -999
-		select {
-		case <-done:
-			exited = true
-			if cmd.ProcessState != nil {
-				exitCode = cmd.ProcessState.ExitCode()
-			}
-		case <-time.After(10 * time.Second):
-			_ = cmd.Process.Kill()
-			<-done
-		}
-		time.Sleep(500 * time.Millisecond)
-		r.putFact("second.exited", exited)
-		r.putFact("second.exitCode", float64(exitCode))
-		// Check whether primary received host("single-instance") message.
-		r.app.mu.Lock()
-		var gotArgs []string
-		var gotCwd string
-		gotEvent := false
-		for _, m := range r.app.messages {
-			if m.Kind == "host" && m.Event == "single-instance" {
-				gotEvent = true
-				var p struct {
-					Args []string `json:"args"`
-					Cwd  string   `json:"cwd"`
-				}
-				if json.Unmarshal(m.Data, &p) == nil {
-					for _, a := range p.Args {
-						if a == r.readerBin {
-							gotArgs = append(gotArgs, "<bin>")
-						} else {
-							gotArgs = append(gotArgs, a)
-						}
-					}
-					gotCwd = strings.ReplaceAll(p.Cwd, "\\", "/")
-					cwdNorm := strings.ReplaceAll(cwd2, "\\", "/")
-					if strings.EqualFold(gotCwd, cwdNorm) {
-						gotCwd = "<cwd2>"
-					}
-				}
-			}
-		}
-		r.app.mu.Unlock()
-		r.putFact("primary.gotCallback", gotEvent)
-		r.putFact("primary.args", strings.Join(gotArgs, " "))
-		r.putFact("primary.cwd", gotCwd)
-		return nil
+		_, err := r.ask("link", "plugin", map[string]any{"name": "deepLink.getCurrent", "args": []any{}})
+		return err
 	})
+}
+
+// secondStart starts the application again while it runs.
+func (r *run) secondStart(args ...string) error {
+	r.app.mu.Lock()
+	before := len(r.app.messages)
+	r.app.mu.Unlock()
+	cwd2 := filepath.Join(r.storage.root, "cwd2")
+	if err := os.MkdirAll(cwd2, 0o755); err != nil {
+		return err
+	}
+	cmd := exec.Command(r.readerBin, args...)
+	cmd.Dir = cwd2
+	cmd.Env = append(append(os.Environ(), "PARITY_WINDOWS="+mainWindowJSON()), r.opts.extraEnv...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	exited := false
+	exitCode := -999
+	select {
+	case <-done:
+		exited = true
+		if cmd.ProcessState != nil {
+			exitCode = cmd.ProcessState.ExitCode()
+		}
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		<-done
+	}
+	time.Sleep(500 * time.Millisecond)
+	r.putFact("second.exited", exited)
+	r.putFact("second.exitCode", float64(exitCode))
+	// Check whether primary received host("single-instance") message.
+	r.app.mu.Lock()
+	var gotArgs []string
+	var gotCwd string
+	gotEvent := false
+	for _, m := range r.app.messages[before:] {
+		if m.Kind == "host" && m.Event == "single-instance" {
+			gotEvent = true
+			var p struct {
+				Args []string `json:"args"`
+				Cwd  string   `json:"cwd"`
+			}
+			if json.Unmarshal(m.Data, &p) == nil {
+				for _, a := range p.Args {
+					if a == r.readerBin {
+						gotArgs = append(gotArgs, "<bin>")
+					} else {
+						gotArgs = append(gotArgs, a)
+					}
+				}
+				gotCwd = strings.ReplaceAll(p.Cwd, "\\", "/")
+				cwdNorm := strings.ReplaceAll(cwd2, "\\", "/")
+				if strings.EqualFold(gotCwd, cwdNorm) {
+					gotCwd = "<cwd2>"
+				}
+			}
+		}
+	}
+	r.app.mu.Unlock()
+	r.putFact("primary.gotCallback", gotEvent)
+	r.putFact("primary.args", strings.Join(gotArgs, " "))
+	r.putFact("primary.cwd", gotCwd)
+	return nil
 }
 
 func assetProtocolScenario(r *run) {

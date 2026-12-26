@@ -30,11 +30,11 @@ func TestRegistry(t *testing.T) {
 	n := native{}
 	var found int
 	for _, r := range []root{localMachine, currentUser} {
-		if kind, data, err := n.get(r, runKey, a.Name); err == nil {
+		if err := n.hasString(r, runKey, a.Name); err == nil {
 			found++
 			want := "\"C:\\no such folder\\x.exe\" \"한 국\"\x00"
-			if kind != regSZ || len(data) != 2*len([]rune(want)) {
-				t.Errorf("kind %d, %d bytes", kind, len(data))
+			if data, err := n.bytes(r, runKey, a.Name); err != nil || len(data) != 2*len([]rune(want)) {
+				t.Errorf("%q %v", data, err)
 			}
 		}
 	}

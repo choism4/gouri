@@ -223,7 +223,8 @@
    {"step": "handoff-to-tauri", "facts": {"process.alive": true, "handoff.toTauri.restoreCall.value": null}}
   ],
   "single-instance": [
-   {"step": "second-start", "facts": {"second.exited": true, "primary.gotCallback": true}}
+   {"step": "second-start", "facts": {"second.exited": true, "primary.gotCallback": true}},
+   {"step": "second-start-url", "facts": {"second.exited": true, "primary.gotCallback": true, "link.ok": true}, "windows": {"facts": {"link.value[0]": "parity-app://open/a%20b?q=%C3%A9"}}}
   ],
   "asset-protocol": [
    {"step": "image", "facts": {"asset.status": 200, "asset.acceptRanges": null, "asset.contentRange": null}},
@@ -369,6 +370,12 @@
    {"step": "autostart-on", "facts": {"autostart.ok": true, "autostart.value": true}},
    {"step": "autostart-disable", "facts": {"autostart.ok": true}},
    {"step": "autostart-off-again", "facts": {"autostart.ok": true, "autostart.value": false}},
+   {"step": "link-current", "facts": {"link.ok": true}},
+   {"step": "link-is-registered-before", "windows": {"facts": {"link.ok": true, "link.value": false}}, "darwin": {"facts": {"link.ok": false}}},
+   {"step": "link-register", "windows": {"facts": {"link.ok": true}}, "darwin": {"facts": {"link.ok": false}}},
+   {"step": "link-is-registered", "windows": {"facts": {"link.ok": true, "link.value": true}}, "darwin": {"facts": {"link.ok": false}}},
+   {"step": "link-unregister", "windows": {"facts": {"link.ok": true}}, "darwin": {"facts": {"link.ok": false}}},
+   {"step": "link-is-registered-after", "windows": {"facts": {"link.ok": true, "link.value": false}}, "darwin": {"facts": {"link.ok": false}}},
    {"step": "native-store", "facts": {"native.ok": true}},
    {"step": "native-store-page", "facts": {"store.ok": true, "store.value": 1}},
    {"step": "native-store-set", "facts": {"native.ok": true}, "events": ["runtime:main.plugin:store"]},

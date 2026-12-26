@@ -1,10 +1,8 @@
 package migrate
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -18,7 +16,6 @@ var appPlugins = []struct {
 	hint      string // what has to be carried over by hand
 }{
 	{name: "cli", pkg: "cli", before: "arguments, err := cli.FromAppConfig(cfg)", source: "arguments"},
-	{name: "deep-link", pkg: "deep_link", source: "deepLinks"},
 	{name: "http", pkg: "http", source: "http.New()"},
 	{name: "sql", pkg: "sql", before: `configDir, err := plugin.NewTauriBaseDirResolver(cfg.Identifier, "")(plugin.BaseDirAppConfig)`,
 		source: "sql.New(sql.WithBaseDir(configDir))",
@@ -56,21 +53,6 @@ func detectAppPlugins(crates map[string]crate, cfg core.Config) (names, warnings
 		warnings = append(warnings, fmt.Sprintf("%s has no counterpart in Gouri: its commands answer with an error until there is one in Go", name))
 	}
 	return names, warnings
-}
-
-// deepLinkBlock makes the plugin before the application, because it hears of the URLs that the system opens.
-func deepLinkBlock(cfg core.Config) string {
-	var schemes string
-	var settings tauriDeepLinkRaw
-	_ = json.Unmarshal(cfg.PluginConfig("deep-link"), &settings)
-	for _, s := range extractDeepLinkSchemes(settings.Desktop) {
-		schemes += ", " + strconv.Quote(s)
-	}
-	if schemes != "" {
-		schemes = ", deep_link.WithSchemes(" + schemes[2:] + ")"
-	}
-	return "\n\n\tdeepLinks := deep_link.New(deep_link.WithIdentifier(cfg.Identifier), deep_link.WithAppName(cfg.ProductName)" + schemes +
-		", deep_link.WithStartupArgs(os.Args[1:]))\n\topts = append(opts, gourirt.WithOnOpenURLs(deepLinks.HandleOpenURLs))"
 }
 
 // appPluginBlock is the part of main.go that adds the plugins, and its imports.

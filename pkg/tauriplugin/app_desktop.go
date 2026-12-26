@@ -10,6 +10,7 @@ import (
 	"github.com/choism4/gouri/internal/port/globalhotkey"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
 	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
 	"github.com/choism4/gouri/internal/port/tauripluginpositioner"
 	"github.com/choism4/gouri/internal/port/tauripluginstore"
@@ -51,6 +52,62 @@ func AutostartEnabled(app core.App) (bool, error) {
 		return false, err
 	}
 	return a.IsEnabled()
+}
+
+// OpenedURLs returns the URLs that the application was last opened with, as the plugin DeepLink knows them, or nil.
+func OpenedURLs(app core.App) ([]string, error) {
+	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
+	if err != nil {
+		return nil, err
+	}
+	return d.Current(), nil
+}
+
+// OnOpenURLs calls opened each time that the running application is asked to open URLs of its schemes. A URL that has
+// started the application is in OpenedURLs.
+func OnOpenURLs(app core.App, opened func(urls []string)) error {
+	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
+	if err != nil {
+		return err
+	}
+	return d.OnOpenURL(opened)
+}
+
+// RegisterScheme makes the application the one that opens URLs of the scheme, which is a name without "://". It is an
+// error on macOS, where the schemes of the configuration are in the bundle.
+func RegisterScheme(app core.App, scheme string) error {
+	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
+	if err != nil {
+		return err
+	}
+	return d.Register(scheme)
+}
+
+// RegisterSchemes registers all schemes of the configuration, for an application that no installer has registered.
+func RegisterSchemes(app core.App) error {
+	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
+	if err != nil {
+		return err
+	}
+	return d.RegisterAll()
+}
+
+// UnregisterScheme undoes RegisterScheme.
+func UnregisterScheme(app core.App, scheme string) error {
+	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
+	if err != nil {
+		return err
+	}
+	return d.Unregister(scheme)
+}
+
+// SchemeRegistered reports whether the application is the one that opens URLs of the scheme.
+func SchemeRegistered(app core.App, scheme string) (bool, error) {
+	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
+	if err != nil {
+		return false, err
+	}
+	return d.IsRegistered(scheme)
 }
 
 // OpenStore opens a store of the plugin Store. A path that is not absolute is in the data folder of the application. A

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"syscall"
 )
 
@@ -30,6 +31,9 @@ func Error(err error) error {
 	}
 	if errno := syscall.Errno(0); errors.As(err, &errno) {
 		return osError{errno}
+	}
+	if errors.Is(err, exec.ErrNotFound) { // Rust asks the system for the program
+		return osError{syscall.ENOENT}
 	}
 	var p *fs.PathError
 	if errors.As(err, &p) {

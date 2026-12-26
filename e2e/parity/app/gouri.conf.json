@@ -36,17 +36,36 @@
       "src-tauri/icons/icon.icns",
       "src-tauri/icons/icon.ico"
     ],
+    "macOS": {
+      "infoPlist": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLName": "io.github.choism4.gouri.parity",
+            "CFBundleURLSchemes": [
+              "parity-app"
+            ]
+          }
+        ]
+      }
+    },
     "targets": [
       "app"
     ]
   },
   "identifier": "io.github.choism4.gouri.parity",
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "parity-app"
+        ]
+      }
+    },
     "updater": {
+      "dangerousInsecureTransportProtocol": true,
       "endpoints": [
         "http://127.0.0.1:1/update.json"
       ],
-      "dangerousInsecureTransportProtocol": true,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAxMDIwMzA0MDUwNjA3MDgKUndRQkFnTUVCUVlIQ0w3REdySGRLNjJuVlo2azBtL1NSaGJPMzcyT3RFRWpZaHRqR3FjV1liRHkK"
     }
   },

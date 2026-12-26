@@ -66,8 +66,11 @@ type (
 		handler   func(shortcut string, pressed bool)
 	}
 	openerOptions         struct{ keepLinks bool }
-	singleInstanceOptions struct{ dbusID string }
-	windowStateOptions    struct {
+	singleInstanceOptions struct {
+		dbusID    string
+		deepLinks bool
+	}
+	windowStateOptions struct {
 		flags    *StateFlags
 		filename string
 		denied   []string
@@ -115,6 +118,12 @@ func OpenLinksOnClick(open bool) OpenerOption {
 // DBusID replaces the identifier of the application in the name that SingleInstance takes on the session bus of Linux.
 func DBusID(id string) SingleInstanceOption {
 	return func(o *singleInstanceOptions) { o.dbusID = id }
+}
+
+// ForwardDeepLinks is the feature deep-link of the Rust crate: a URL that the second process was started with goes to the
+// plugin DeepLink, before the callback runs. Windows and Linux start a new process for each URL.
+func ForwardDeepLinks() SingleInstanceOption {
+	return func(o *singleInstanceOptions) { o.deepLinks = true }
 }
 
 // SaveOnly limits what WindowState saves and restores. The default is StateAll.

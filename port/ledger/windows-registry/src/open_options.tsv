@@ -1,0 +1,9 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+14	windows	method	OpenOptions::new	1ef8ac1efd30	translated	read		internal/port/windowsregistry/key_windows.go#Key.Open	Not checked by a second person yet.
+25	windows	method	OpenOptions::read	ab0b4830b5cb	translated	read		internal/port/windowsregistry/key_windows.go#Key.Open	Not checked by a second person yet.
+31	windows	method	OpenOptions::write	1a8a1ea2a146	translated	read		internal/port/windowsregistry/key_windows.go#Key.Open	Not checked by a second person yet.
+37	windows	method	OpenOptions::access	30198b58e5c8	not-applicable	read			The plugins do not use it.
+43	windows	method	OpenOptions::create	0363a05ca099	translated	read		internal/port/windowsregistry/key_windows.go#Key.Open	Not checked by a second person yet.
+49	windows	method	OpenOptions::transaction	35b8fad9858f	not-applicable	read			The plugins do not use it.
+55	windows	method	OpenOptions::volatile	55da9d71ae69	not-applicable	read			The plugins do not use it.
+61	windows	method	OpenOptions::open	ff61b618b8bf	translated	read		internal/port/windowsregistry/key_windows.go#Key.Open	Not checked by a second person yet.

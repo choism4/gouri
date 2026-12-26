@@ -135,10 +135,13 @@ tauri-plugin-upload = "2"
 tauri-plugin-websocket = "2"
 tauri-plugin-stronghold = "2"
 `, "")
-	if want := []string{"cli", "deep-link", "http", "upload", "websocket"}; !slices.Equal(report.Plugins, want) {
+	if want := []string{"cli", "http", "upload", "websocket"}; !slices.Equal(report.Plugins, want) {
 		t.Errorf("%q, want %q", report.Plugins, want)
 	}
-	for _, want := range []string{`deep_link.WithSchemes("one", "t\"wo")`, "gourirt.WithOnOpenURLs(deepLinks.HandleOpenURLs)", "deepLinks.HandleArgs(args)", "cli.FromAppConfig(cfg)", "\t\tdeepLinks,\n", "gourirt.WindowEval(app)", "p.RegisterOnRouter(router)"} {
+	if want := []string{"single-instance", "deep-link", "store", "clipboard-manager"}; !slices.Equal(report.TauriPlugins, want) {
+		t.Errorf("%q, want %q", report.TauriPlugins, want)
+	}
+	for _, want := range []string{"}, tauriplugin.ForwardDeepLinks()),", "tauriplugin.DeepLink(),", "cli.FromAppConfig(cfg)", "gourirt.WindowEval(app)", "p.RegisterOnRouter(router)"} {
 		if !strings.Contains(main, want) {
 			t.Errorf("main.go has no %s", want)
 		}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -199,11 +200,36 @@ func TestAutostart(t *testing.T) {
 	}
 }
 
+func TestDeepLinks(t *testing.T) {
+	app := build(t, DeepLink())
+	var heard [][]string
+	if err := OnOpenURLs(app, func(urls []string) { heard = append(heard, urls) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.(interface{ TauriHandle() any }).TauriHandle().(*tauri.AppHandle).Emit("deep-link://new-url", []string{"my-app://a"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard) != 1 || !slices.Equal(heard[0], []string{"my-app://a"}) {
+		t.Error(heard)
+	}
+	if urls, err := OpenedURLs(app); urls != nil || err != nil {
+		t.Error(urls, err)
+	}
+	if err := RegisterSchemes(app); err != nil { // there are none
+		t.Error(err)
+	}
+}
+
 func TestAppWithoutThePlugin(t *testing.T) {
 	app := build(t)
 	calls := map[string]func(core.App) error{
 		"autostart": func(a core.App) error { _, err := AutostartEnabled(a); return errors.Join(err, SetAutostart(a, true)) },
-		"store":     func(a core.App) error { _, err := OpenStore(a, "x.json"); return err },
+		"deep-link": func(a core.App) error {
+			_, opened := OpenedURLs(a)
+			_, registered := SchemeRegistered(a, "x")
+			return errors.Join(opened, registered, OnOpenURLs(a, nil), RegisterScheme(a, "x"), RegisterSchemes(a), UnregisterScheme(a, "x"))
+		},
+		"store": func(a core.App) error { _, err := OpenStore(a, "x.json"); return err },
 		"global-shortcut": func(a core.App) error {
 			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"))
 		},

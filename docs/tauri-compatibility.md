@@ -41,8 +41,8 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Sixteen official plugins also exist as translations of Tauri's own Rust code,
-in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, clipboard-manager, dialog, fs,
+Seventeen official plugins also exist as translations of Tauri's own Rust code,
+in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, clipboard-manager, deep-link, dialog, fs,
 global-shortcut, log, notification, opener, os, positioner, process, shell,
 single-instance, store, updater and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
@@ -64,7 +64,7 @@ translated plugin has not been added.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. It
-also adds cli, deep-link, http, sql, upload and websocket of `pkg/plugin`, for pages that use
+also adds cli, http, sql, upload and websocket of `pkg/plugin`, for pages that use
 `@gouri-apps/tauri-compat`. The callback of single-instance and the options of
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
@@ -84,7 +84,9 @@ application is built (after its first `CreateWindow`, or while it runs):
 `OpenStore` for `app.store(…)`, `RegisterShortcut` for
 `app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
 `window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and
-`SetAutostart` and `AutostartEnabled` for `app.autolaunch()`.
+`SetAutostart` and `AutostartEnabled` for `app.autolaunch()`. `OpenedURLs`,
+`OnOpenURLs`, `RegisterScheme`, `RegisterSchemes`, `UnregisterScheme` and
+`SchemeRegistered` stand for `app.deep_link()`.
 
 ```go
 store, err := tauriplugin.OpenStore(app, "settings.json")
@@ -115,7 +117,7 @@ server, as Tauri's does; without one it registers nothing and reports no error.
 | `plugin-global-shortcut` | Partial | Built-in. On Linux the keys come from the X server; a Wayland desktop needs a hook of `global_shortcut.SetLinuxHook` |
 | `plugin-autostart` | Partial | `tauriplugin.Autostart()` makes the same entry as Tauri, with the name of the application, so it finds the one of an earlier version made with Tauri. `pkg/plugin/autostart` names its entry after the identifier |
 | `plugin-window-state` | Partial | Built-in; audit saved-state coverage |
-| `plugin-deep-link` | Partial | Built-in incl. unregister; audit scheme registration per OS/installer |
+| `plugin-deep-link` | Partial | `tauriplugin.DeepLink()` makes the same entries in the registry and in `~/.local/share/applications` as Tauri. On Windows and Linux a URL starts a second process; add `tauriplugin.ForwardDeepLinks()` to `SingleInstance` to pass it to the first, as the feature `deep-link` of the crate does. macOS takes the schemes from the bundle |
 | `plugin-single-instance` | Partial | Built-in; audit argv/cwd forwarding semantics. To bring the window forward call show, unminimize and set focus in the callback: as in Tauri, none of them implies the others |
 | `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
 | `plugin-store` | Partial | Built-in store; audit atomicity/options parity |

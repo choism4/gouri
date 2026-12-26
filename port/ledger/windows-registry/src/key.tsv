@@ -1,0 +1,32 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+10	windows	method	Key::create	19d4ae684207	translated	read		internal/port/windowsregistry/key_windows.go#Key.Create	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+15	windows	method	Key::open	232fea8ba6de	translated	read		internal/port/windowsregistry/key_windows.go#Key.Open	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+20	windows	method	Key::options	fe15741f92e0	not-applicable	read			The plugins do not use it.
+30	windows	method	Key::from_raw	c98a95f22517	not-applicable	read			The plugins do not use it.
+35	windows	method	Key::as_raw	866da6f913a6	not-applicable	read			The plugins do not use it.
+40	windows	method	Key::rename	ec05b01cc4e3	not-applicable	read			The plugins do not use it.
+46	windows	method	Key::remove_tree	a4924522e523	translated	read		internal/port/windowsregistry/key_windows.go#Key.RemoveTree	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+52	windows	method	Key::remove_value	8eb0900999e2	translated	read		internal/port/windowsregistry/key_windows.go#Key.RemoveValue	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+58	windows	method	Key::keys	f44562c359c4	not-applicable	read			The plugins do not use it.
+63	windows	method	Key::values	0e8343ab7780	not-applicable	read			The plugins do not use it.
+68	windows	method	Key::set_u32	164972b244fb	not-applicable	read			The plugins do not use it.
+73	windows	method	Key::set_u64	60d18bfba4e5	not-applicable	read			The plugins do not use it.
+78	windows	method	Key::set_string	67b0004788fc	translated	read		internal/port/windowsregistry/key_windows.go#Key.SetString	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+83	windows	method	Key::set_hstring	5936ab5891b9	not-applicable	read			The plugins do not use it.
+92	windows	method	Key::set_expand_string	c6f8841f6d4b	not-applicable	read			The plugins do not use it.
+97	windows	method	Key::set_expand_hstring	1ed0fec45a2e	not-applicable	read			The plugins do not use it.
+106	windows	method	Key::set_multi_string	7cc7008eff33	not-applicable	read			The plugins do not use it.
+112	windows	method	Key::set_value	877a9fc1ec9b	not-applicable	read			The plugins do not use it.
+117	windows	method	Key::set_bytes	ab98ee79e685	translated	read		internal/port/windowsregistry/key_windows.go#Key.set	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+122	windows	method	Key::get_type	0a6742e7e8f9	not-applicable	read			The plugins do not use it.
+128	windows	method	Key::get_value	ef3452a6fd45	translated	read		internal/port/windowsregistry/key_windows.go#Key.Bytes	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+137	windows	method	Key::get_u32	5ccfdcd4b80c	not-applicable	read			The plugins do not use it.
+142	windows	method	Key::get_u64	ba63c4984de2	not-applicable	read			The plugins do not use it.
+149	windows	method	Key::get_string	eec78338e48a	translated	read		internal/port/windowsregistry/key_windows.go#Key.String	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+154	windows	method	Key::get_hstring	b194c5ba55ec	not-applicable	read			The plugins do not use it.
+169	windows	method	Key::get_multi_string	02ab0b064369	not-applicable	read			The plugins do not use it.
+181	windows	method	Key::raw_set_bytes	8acea5745c82	translated	read		internal/port/windowsregistry/key_windows.go#Key.set	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+219	windows	method	Key::raw_get_info	c274c8953e4e	translated	read		internal/port/windowsregistry/key_windows.go#Key.value	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+245	windows	method	Key::raw_get_bytes	4090f4e127c8	translated	read		internal/port/windowsregistry/key_windows.go#Key.value	The tests of Windows use the registry of the machine. Not checked by a second person yet.
+269	windows	impl	<Key as Drop>	2b719992876e	translated	read		internal/port/windowsregistry/key_windows.go#Key.Close	Not checked by a second person yet.
+270	windows	method	<Key as Drop>::drop	742dbc8ec79f	translated	read		internal/port/windowsregistry/key_windows.go#Key.Close	Not checked by a second person yet.

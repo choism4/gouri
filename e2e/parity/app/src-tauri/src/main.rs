@@ -157,6 +157,7 @@ fn main() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|_app, args, cwd| {
             host("single-instance", json!({ "args": args, "cwd": cwd }));
         }));
+        builder = builder.plugin(tauri_plugin_deep_link::init());
     }
     if std::env::var("PARITY_WINDOW_STATE").as_deref() == Ok("1") {
         builder = builder.plugin(tauri_plugin_window_state::Builder::new().build());
@@ -168,6 +169,7 @@ fn main() {
                 tauri_plugin_autostart::MacosLauncher::LaunchAgent,
                 Some(vec!["--quiet", "two words"]),
             ))
+            .plugin(tauri_plugin_deep_link::init())
             .plugin(tauri_plugin_fs::init())
             .plugin(tauri_plugin_os::init())
             .plugin(tauri_plugin_positioner::init())

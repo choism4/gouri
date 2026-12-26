@@ -54,13 +54,13 @@ func tauriPlugins() []tauriplugin.Plugin {
 	if os.Getenv("PARITY_SINGLE_INSTANCE") == "1" {
 		all = append(all, tauriplugin.SingleInstance(func(args []string, cwd string) {
 			host("single-instance", map[string]any{"args": args, "cwd": cwd})
-		}))
+		}, tauriplugin.ForwardDeepLinks()), tauriplugin.DeepLink())
 	}
 	if os.Getenv("PARITY_WINDOW_STATE") == "1" {
 		all = append(all, tauriplugin.WindowState())
 	}
 	if os.Getenv("PARITY_PLUGINS") == "1" {
-		all = append(all, tauriplugin.Autostart(tauriplugin.AutostartArgs("--quiet", "two words")), tauriplugin.FS(), tauriplugin.OS(), tauriplugin.Positioner(), tauriplugin.Store(), tauriplugin.GlobalShortcut(),
+		all = append(all, tauriplugin.Autostart(tauriplugin.AutostartArgs("--quiet", "two words")), tauriplugin.DeepLink(), tauriplugin.FS(), tauriplugin.OS(), tauriplugin.Positioner(), tauriplugin.Store(), tauriplugin.GlobalShortcut(),
 			tauriplugin.Log(tauriplugin.LogFilter(func(_ slog.Level, target string) bool { return strings.HasPrefix(target, "webview") }),
 				tauriplugin.LogTargets(tauriplugin.LogDir(""), tauriplugin.LogWebview())))
 	}

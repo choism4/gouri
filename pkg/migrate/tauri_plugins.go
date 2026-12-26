@@ -25,11 +25,13 @@ type translatedPlugin struct {
 var translatedPlugins = []translatedPlugin{
 	{name: "single-instance", builder: true, source: `tauriplugin.SingleInstance(func(args []string, cwd string) {
 			// What the callback of tauri_plugin_single_instance does has to be written here, for example to show the window.
-			logger.Info("second_instance", "args", args, "cwd", cwd)` + deepLinkArgs + `
+			logger.Info("second_instance", "args", args, "cwd", cwd)
 		})`},
 	{name: "window-state", builder: true, source: "tauriplugin.WindowState()", module: "@tauri-apps/plugin-window-state"},
 	{name: "autostart", builder: true, source: "tauriplugin.Autostart()", module: "@tauri-apps/plugin-autostart", uses: `\bautolaunch\(\)|\btauri_plugin_autostart::init\([^)]*(Some|AppleScript)`,
 		hint: "the arguments of init go to tauriplugin.AutostartArgs, MacosLauncher::AppleScript is tauriplugin.AutostartAppleScript, and Go code uses tauriplugin.SetAutostart for app.autolaunch()"},
+	{name: "deep-link", source: "tauriplugin.DeepLink()", module: "@tauri-apps/plugin-deep-link", uses: `\bdeep_link\(\)`,
+		hint: "app.deep_link() of Rust code is tauriplugin.OpenedURLs, OnOpenURLs, RegisterScheme, RegisterSchemes and UnregisterScheme in Go"},
 	{name: "dialog", source: "tauriplugin.Dialog()", module: "@tauri-apps/plugin-dialog"},
 	{name: "fs", source: "tauriplugin.FS()", module: "@tauri-apps/plugin-fs"},
 	{name: "opener", builder: true, source: "tauriplugin.Opener()", module: "@tauri-apps/plugin-opener"},
@@ -112,9 +114,6 @@ func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config) (
 	return names, warnings
 }
 
-// deepLinkArgs is what the feature deep-link of tauri-plugin-single-instance does: the second process has the URL.
-const deepLinkArgs = "\n\t\t\tdeepLinks.HandleArgs(args)"
-
 func rustText(dir string) string {
 	var all strings.Builder
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -144,14 +143,15 @@ func TranslatedPluginModules(names []string) []string {
 }
 
 // tauriPluginBlock is the part of main.go that adds the plugins.
-func tauriPluginBlock(names []string, deepLinks bool) string {
+// forward says that tauri-plugin-single-instance has its feature deep-link.
+func tauriPluginBlock(names []string, forward bool) string {
 	var calls strings.Builder
 	for _, p := range translatedPlugins {
 		for _, name := range names {
 			if name == p.name {
 				source := p.source
-				if !deepLinks {
-					source = strings.Replace(source, deepLinkArgs, "", 1)
+				if forward && name == "single-instance" {
+					source = strings.TrimSuffix(source, ")") + ", tauriplugin.ForwardDeepLinks())"
 				}
 				calls.WriteString("\t\t" + source + ",\n")
 			}

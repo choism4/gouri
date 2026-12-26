@@ -16,6 +16,9 @@ func Autostart(...AutostartOption) Plugin { return Plugin{Name: "autostart"} }
 // ClipboardManager does nothing on this system.
 func ClipboardManager() Plugin { return Plugin{Name: "clipboard-manager"} }
 
+// DeepLink does nothing on this system.
+func DeepLink() Plugin { return Plugin{Name: "deep-link"} }
+
 // Dialog does nothing on this system.
 func Dialog() Plugin { return Plugin{Name: "dialog"} }
 
@@ -65,6 +68,24 @@ func SetAutostart(core.App, bool) error { return errSystem }
 
 // AutostartEnabled is an error on this system.
 func AutostartEnabled(core.App) (bool, error) { return false, errSystem }
+
+// OpenedURLs is an error on this system.
+func OpenedURLs(core.App) ([]string, error) { return nil, errSystem }
+
+// OnOpenURLs is an error on this system.
+func OnOpenURLs(core.App, func([]string)) error { return errSystem }
+
+// RegisterScheme is an error on this system.
+func RegisterScheme(core.App, string) error { return errSystem }
+
+// RegisterSchemes is an error on this system.
+func RegisterSchemes(core.App) error { return errSystem }
+
+// UnregisterScheme is an error on this system.
+func UnregisterScheme(core.App, string) error { return errSystem }
+
+// SchemeRegistered is an error on this system.
+func SchemeRegistered(core.App, string) (bool, error) { return false, errSystem }
 
 // OpenStore is an error on this system.
 func OpenStore(core.App, string, ...StoreOption) (StoreFile, error) { return nil, errSystem }

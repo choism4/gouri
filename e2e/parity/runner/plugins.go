@@ -45,6 +45,8 @@ func (r *run) shorten(v any) any {
 	var walk func(any) any
 	walk = func(v any) any {
 		switch t := v.(type) {
+		case nil:
+			return "<null>" // a fact that is null is one that could not be read
 		case string:
 			return replacer.Replace(t)
 		case []any:
@@ -215,35 +217,47 @@ func written(d *storageDirs, name string) map[string]any {
 	return found
 }
 
-// startsAtLogin is what the system has about the application that starts at login. The executable of each of the two
-// applications has a name of its own, so it is <exe>. Windows keeps this in the registry, not in a folder of the run.
-func (r *run) startsAtLogin() any {
-	const name = "Parity App"
+// registered is what the system has about the application: values of the registry, or files of this run. The executable of
+// each of the two applications has a name of its own, so it is <exe>.
+func (r *run) registered(keys map[string][]string, files ...string) any {
 	found := map[string]any{}
+	exe := r.app.cmd.Path
+	name := filepath.Base(exe)
 	if runtime.GOOS == "windows" {
-		for _, root := range []string{"HKLM", "HKCU"} {
-			for _, key := range []string{"Run", `Explorer\StartupApproved\Run`} {
-				out, err := exec.Command("reg", "query", root+`\SOFTWARE\Microsoft\Windows\CurrentVersion\`+key, "/v", name).Output()
-				if _, value, ok := strings.Cut(string(out), name); err == nil && ok {
-					found[root+" "+key] = strings.TrimSpace(value)
-				}
+		for key, query := range keys {
+			if out, err := exec.Command("reg", append([]string{"query", key}, query...)...).Output(); err == nil {
+				found[key] = strings.ReplaceAll(strings.TrimSpace(string(out)), "\r\n", "\n")
 			}
 		}
 	} else {
-		for _, file := range []string{name + ".plist", name + ".desktop"} {
-			maps.Copy(found, written(r.storage, file))
+		for _, file := range files {
+			maps.Copy(found, written(r.storage, strings.ReplaceAll(file, "<name>", name)))
 		}
 	}
-	exe := r.app.cmd.Path
 	long, err := filepath.EvalSymlinks(exe)
 	if err != nil {
 		long = exe
 	}
 	path := regexp.MustCompile("(?i)" + regexp.QuoteMeta(long) + "|" + regexp.QuoteMeta(exe))
-	for k, v := range found {
-		found[k] = path.ReplaceAllString(v.(string), "<exe>")
+	short := func(s string) string {
+		return strings.ReplaceAll(path.ReplaceAllString(s, "<exe>"), name+"-handler", "<name>-handler")
 	}
-	return r.shorten(found)
+	out := map[string]any{}
+	for k, v := range found {
+		out[short(k)] = short(v.(string))
+	}
+	return r.shorten(out)
+}
+
+func (r *run) startsAtLogin() any {
+	const name, folder = "Parity App", `SOFTWARE\Microsoft\Windows\CurrentVersion\`
+	keys := map[string][]string{}
+	for _, root := range []string{`HKLM\`, `HKCU\`} {
+		for _, key := range []string{"Run", `Explorer\StartupApproved\Run`} {
+			keys[root+folder+key] = []string{"/v", name}
+		}
+	}
+	return r.registered(keys, name+".plist", name+".desktop")
 }
 
 func pluginsScenario(r *run) {
@@ -342,6 +356,22 @@ func pluginsScenario(r *run) {
 		return err
 	})
 	call("autostart-off-again", "autostart", "autostart.isEnabled")
+
+	// Only a scheme of the configuration counts for the command line, but a page may register any.
+	const scheme = "parity-app-test"
+	link := func(name, function string) {
+		r.step(name, func() error {
+			_, err := r.ask("link", "plugin", map[string]any{"name": "deepLink." + function, "args": []any{scheme}})
+			r.putFactMap("handler", r.registered(map[string][]string{`HKCU\Software\Classes\` + scheme: {"/s"}}, "<name>-handler.desktop", "mimeapps.list"))
+			return err
+		})
+	}
+	call("link-current", "link", "deepLink.getCurrent")
+	link("link-is-registered-before", "isRegistered")
+	link("link-register", "register")
+	link("link-is-registered", "isRegistered")
+	link("link-unregister", "unregister")
+	link("link-is-registered-after", "isRegistered")
 
 	// The same plugins from the native code of the application.
 	native := func(name string) {

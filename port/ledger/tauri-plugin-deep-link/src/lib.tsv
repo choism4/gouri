@@ -1,0 +1,29 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+27	macos,windows,linux,ios,android	fn	init_deep_link	68c303a8a4b9	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.plugin	Not checked by a second person yet.
+127	android	method	imp::DeepLink::get_current	7d5988501cb0	unreviewed				
+141	android	method	imp::DeepLink::register	0dfc9c45da77	unreviewed				
+153	android	method	imp::DeepLink::unregister	c8770d2c04d0	unreviewed				
+164	android	method	imp::DeepLink::is_registered	ee297d907f55	unreviewed				
+204	macos,windows,linux	method	imp::DeepLink::handle_cli_arguments	0f8a0f308b2b	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.HandleCLIArguments	Not checked by a second person yet.
+241	macos,windows,linux,ios	method	imp::DeepLink::get_current#2	b2b28e9f926e	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.Current	Not checked by a second person yet.
+249	macos,windows,linux,ios	method	imp::DeepLink::register_all	1b4e8f1997c8	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.RegisterAll	Not checked by a second person yet.
+269	macos,windows,linux,ios	method	imp::DeepLink::register#2	82d404befe39	translated	unit		internal/port/tauriplugindeeplink/xdg.go#xdg.register,internal/port/tauriplugindeeplink/lib_windows.go#DeepLink.Register,internal/port/tauriplugindeeplink/lib_darwin.go#DeepLink.Register	Not checked by a second person yet.
+375	macos,windows,linux,ios	method	imp::DeepLink::unregister#2	cb29779edb4b	translated	unit		internal/port/tauriplugindeeplink/xdg.go#xdg.unregister,internal/port/tauriplugindeeplink/lib_windows.go#DeepLink.Unregister,internal/port/tauriplugindeeplink/lib_darwin.go#DeepLink.Unregister	Not checked by a second person yet.
+458	macos,windows,linux,ios	method	imp::DeepLink::is_registered#2	28b1b2116256	translated	unit		internal/port/tauriplugindeeplink/xdg.go#xdg.isRegistered,internal/port/tauriplugindeeplink/lib_windows.go#DeepLink.IsRegistered,internal/port/tauriplugindeeplink/lib_darwin.go#DeepLink.IsRegistered	Not checked by a second person yet.
+511	linux	fn	imp::run_command	0f64fff06e2e	translated	unit		internal/port/tauriplugindeeplink/xdg.go#runCommand	Not checked by a second person yet.
+522	linux	fn	imp::update_desktop_database	16c8caaadbad	translated	unit		internal/port/tauriplugindeeplink/xdg.go#updateDesktopDatabase	Not checked by a second person yet.
+539	linux	fn	imp::check_command_status	56ce5f0f4b40	translated	unit		internal/port/tauriplugindeeplink/xdg.go#checkStatus	Not checked by a second person yet.
+555	linux	fn	imp::load_desktop_ini	bcaf4c06f441	translated	unit		internal/port/tauriplugindeeplink/xdg.go#loadDesktop	Not checked by a second person yet.
+570	linux	fn	imp::add_list_entry	222b2b9f7d18	translated	unit		internal/port/tauriplugindeeplink/xdg.go#addListEntry	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+586	linux	fn	imp::remove_list_entry	779395451cf2	translated	unit		internal/port/tauriplugindeeplink/xdg.go#removeListEntry	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+603	linux	fn	imp::remove_from_list	a6e1736a2e65	translated	unit		internal/port/tauriplugindeeplink/xdg.go#removeFromList	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+623	linux	fn	imp::remove_mimeapps_association	97a84f1c0ea2	translated	unit		internal/port/tauriplugindeeplink/xdg.go#removeMimeappsAssociation	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+661	macos,windows,linux,ios,android	trait-fn	trait DeepLinkExt::deep_link	c8ec70909cd7	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.plugin	OpenedURLs, OnOpenURLs, RegisterScheme and the others of pkg/tauriplugin. Not checked by a second person yet.
+664	macos,windows,linux,ios,android	impl	<T as crate::DeepLinkExt<R>>	95fd10e96ea6	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.plugin	OpenedURLs, OnOpenURLs, RegisterScheme and the others of pkg/tauriplugin. Not checked by a second person yet.
+665	macos,windows,linux,ios,android	method	<T as crate::DeepLinkExt<R>>::deep_link	fdb0f07a2753	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.plugin	OpenedURLs, OnOpenURLs, RegisterScheme and the others of pkg/tauriplugin. Not checked by a second person yet.
+680	macos,windows,linux,ios,android	method	OpenUrlEvent::id	3b5caf05bba3	not-applicable	read			Go code cannot stop listening; the callback stays for the life of the application.
+685	macos,windows,linux,ios,android	method	OpenUrlEvent::urls	4c86f8af29f4	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.OnOpenURL	Not checked by a second person yet.
+694	macos,windows,linux,ios,android	method	DeepLink::on_open_url	1272d2ecbe3b	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.OnOpenURL	Not checked by a second person yet.
+695	macos,windows,linux,ios,android	handler	DeepLink::on_open_url::listen	5de43414f0b1	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.OnOpenURL	Not checked by a second person yet.
+707	macos,windows,linux,ios,android	fn	init	57096ac5b971	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.plugin	Not checked by a second person yet.
+719	macos,windows,linux,ios,android	handler	init::on_event	5cf878979799	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.plugin	Not checked by a second person yet.

@@ -6,7 +6,6 @@ import (
 	"html"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -31,12 +30,11 @@ func GenerateMainGoWithMenus(menus []MigratedMenu) ([]byte, error) {
 // entrypoint incorporating discovered Rust menus and migrated plugin configs
 // (such as plugins.updater with Minisign verification and atomic bundle swap).
 func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, error) {
-	return generateMainGo(cfg, menus, nil, nil)
+	return generateMainGo(cfg, menus, nil, nil, false)
 }
 
-func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins, others []string) ([]byte, error) {
-	deepLinks := slices.Contains(others, "deep-link")
-	pluginBlock := tauriPluginBlock(plugins, deepLinks)
+func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins, others []string, forwardDeepLinks bool) ([]byte, error) {
+	pluginBlock := tauriPluginBlock(plugins, forwardDeepLinks)
 	pluginImport := ""
 	if pluginBlock != "" {
 		pluginImport = "\n\t\"github.com/choism4/gouri/pkg/tauriplugin\""
@@ -45,9 +43,6 @@ func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins, others []str
 	errorsImport := ""
 	if otherBlock != "" {
 		errorsImport = "\n\t\"errors\""
-	}
-	if deepLinks {
-		pluginBlock = deepLinkBlock(cfg) + pluginBlock
 	}
 	menuComment := formatMenuGuidanceComments(menus)
 	windowControllerComment := ""
@@ -437,10 +432,10 @@ func EnsureMainGoWithMenus(outDir string, menus []MigratedMenu) (mainGoPath stri
 // EnsureMainGoWithConfig writes <outDir>/main.go if it does not already exist,
 // embedding menu guidance comments and migrated plugin wiring (such as updater).
 func EnsureMainGoWithConfig(outDir string, cfg core.Config, menus []MigratedMenu) (mainGoPath string, written []string, err error) {
-	return ensureMainGo(outDir, cfg, menus, nil, nil)
+	return ensureMainGo(outDir, cfg, menus, nil, nil, false)
 }
 
-func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins, others []string) (mainGoPath string, written []string, err error) {
+func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins, others []string, forwardDeepLinks bool) (mainGoPath string, written []string, err error) {
 	mainGoPath = filepath.Join(outDir, "main.go")
 	if _, statErr := os.Stat(mainGoPath); statErr == nil {
 		return mainGoPath, nil, nil
@@ -448,7 +443,7 @@ func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins,
 		return "", nil, fmt.Errorf("stat %s: %w", mainGoPath, statErr)
 	}
 
-	src, err := generateMainGo(cfg, menus, plugins, others)
+	src, err := generateMainGo(cfg, menus, plugins, others, forwardDeepLinks)
 	if err != nil {
 		return "", nil, err
 	}

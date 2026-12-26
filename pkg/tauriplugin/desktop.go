@@ -7,6 +7,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginautostart"
 	"github.com/choism4/gouri/internal/port/tauripluginclipboardmanager"
+	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
 	"github.com/choism4/gouri/internal/port/tauriplugindialog"
 	"github.com/choism4/gouri/internal/port/tauripluginfs"
 	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
@@ -32,6 +33,10 @@ func Autostart(opts ...AutostartOption) Plugin {
 
 // ClipboardManager is tauri-plugin-clipboard-manager: text, HTML, images and secrets on the clipboard of the system.
 func ClipboardManager() Plugin { return plugin(tauripluginclipboardmanager.Init()) }
+
+// DeepLink is tauri-plugin-deep-link: the application opens URLs with its own scheme. The schemes are in
+// plugins.deep-link.desktop of gouri.conf.json. On Windows and Linux add SingleInstance with ForwardDeepLinks as well.
+func DeepLink() Plugin { return plugin(tauriplugindeeplink.Init()) }
 
 // Dialog is tauri-plugin-dialog: file dialogs and messages of the system. It also makes window.alert and window.confirm
 // of the pages use them, as in Tauri.
@@ -137,9 +142,11 @@ func SingleInstance(started func(args []string, cwd string), opts ...SingleInsta
 	if started != nil {
 		b.Callback(func(_ *tauri.AppHandle, args []string, cwd string) { started(args, cwd) })
 	}
-	if id := collect(opts).dbusID; id != "" {
-		b.DBusID(id)
+	o := collect(opts)
+	if o.dbusID != "" {
+		b.DBusID(o.dbusID)
 	}
+	b.DeepLink = o.deepLinks
 	return plugin(b.Build())
 }
 
