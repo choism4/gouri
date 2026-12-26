@@ -65,7 +65,7 @@ func TestASavedPageLeavesNoCopyBehind(t *testing.T) {
 		build := func(page string) {
 			t.Helper()
 			writeFiles(t, dir, map[string]string{"dist/index.html": page})
-			if err := p.build(bin, io.Discard); err != nil {
+			if _, err := p.build(bin, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 			if tidying != nil {
@@ -97,7 +97,7 @@ func TestBuildAndDevCleanUpAfterEachOther(t *testing.T) {
 	dir := pageApp(t, randomPage(t))
 	dev := func() {
 		t.Helper()
-		if err := (devProject{dir: dir}).build(filepath.Join(t.TempDir(), "app"+hostExeSuffix()), io.Discard); err != nil {
+		if _, err := (devProject{dir: dir}).build(filepath.Join(t.TempDir(), "app"+hostExeSuffix()), io.Discard); err != nil {
 			t.Fatal(err)
 		}
 	}

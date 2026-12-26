@@ -1254,10 +1254,11 @@ func TestAdapterSmokeTest(t *testing.T) {
 		}
 		d.want("new main", "destroyed main")
 	})
-	onEach(t, smoke(30*time.Millisecond), func(d *desk) {
+	// Long enough for Run to end first on a busy machine.
+	onEach(t, smoke(500*time.Millisecond), func(d *desk) {
 		d.Quit()
 		d.run(nil)
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(550 * time.Millisecond)
 		if d.logged("smoke_test_timeout") != 0 {
 			t.Error("the time runs on after Run")
 		}

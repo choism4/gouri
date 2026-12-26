@@ -113,8 +113,10 @@ func (p devProject) tidy() {
 	p.tidying.Go(func() { dropReplacedCopies(p.dir, false) })
 }
 
-// build stages frontend assets and compiles the app with the current config layers.
-func (p devProject) build(binPath string, stderr io.Writer) error {
+// build stages frontend assets and compiles the app with the current config layers. It
+// returns the directories it wrote inside the project (the staged copy of frontendDist),
+// which the watcher must not treat as source changes.
+func (p devProject) build(binPath string, stderr io.Writer) (staged []string, err error) {
 	if p.tidying != nil {
 		p.tidying.Wait()
 	}
@@ -124,15 +126,15 @@ func (p devProject) build(binPath string, stderr io.Writer) error {
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			if err := runGoBuild(p.dir, binPath, false, stderr); err != nil {
-				return err
+				return nil, err
 			}
 			p.tidy()
-			return nil
+			return nil, nil
 		}
-		return err
+		return nil, err
 	}
-	if _, _, err := syncFrontendAssets(p.dir, cfg.Build, p.requireDist); err != nil {
-		return fmt.Errorf("sync frontendDist: %w", err)
+	if staged, err = p.stageFrontend(cfg); err != nil {
+		return nil, err
 	}
 	// Windows resources and --config are files that exist only during the build.
 	passing := targetOS == "windows" || cliPatch != nil
@@ -152,7 +154,7 @@ func (p devProject) build(binPath string, stderr io.Writer) error {
 		}
 	}
 	if err := withCLIOverrideFile(p.dir, cliPatch, build); err != nil {
-		return err
+		return staged, err
 	}
 	if !passing {
 		p.tidy()
@@ -162,15 +164,28 @@ func (p devProject) build(binPath string, stderr io.Writer) error {
 	binDir := filepath.Dir(binPath)
 	claims := outputClaims{}
 	if err := claims.claim(binPath, "the app executable"); err != nil {
-		return err
+		return staged, err
 	}
 	if _, err := bundleResourcesTo(p.dir, cfg, binDir, claims); err != nil {
-		return fmt.Errorf("copy bundle.resources for dev: %w", err)
+		return staged, fmt.Errorf("copy bundle.resources for dev: %w", err)
 	}
 	if _, err := bundleExternalBins(p.dir, cfg, binDir, filepath.Base(binPath), targetOS, targetArch, claims); err != nil {
-		return fmt.Errorf("copy externalBin for dev: %w", err)
+		return staged, fmt.Errorf("copy externalBin for dev: %w", err)
 	}
-	return nil
+	return staged, nil
+}
+
+// stageFrontend copies frontendDist into <app>/dist for //go:embed, returning that
+// directory when it was written.
+func (p devProject) stageFrontend(cfg core.Config) ([]string, error) {
+	synced, _, err := syncFrontendAssets(p.dir, cfg.Build, p.requireDist)
+	if err != nil {
+		return nil, fmt.Errorf("sync frontendDist: %w", err)
+	}
+	if !synced {
+		return nil, nil
+	}
+	return []string{filepath.Join(p.dir, "dist")}, nil
 }
 
 // devFrontendSession tracks the frontend side of `gouri dev`: the beforeDevCommand process
@@ -241,7 +256,7 @@ func runDevSmokeTest(parent context.Context, proj devProject, timeout time.Durat
 	defer os.RemoveAll(tmpDir)
 
 	binPath := filepath.Join(tmpDir, "gouri-smoke"+hostExeSuffix())
-	if err := proj.build(binPath, stderr); err != nil {
+	if _, err := proj.build(binPath, stderr); err != nil {
 		return err
 	}
 
@@ -275,9 +290,17 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 	var child *exec.Cmd
 	var childDone chan error
 
+	// Taken before the first build, so that a change made while it runs is not missed.
+	watch, err := newDevWatcher(absDir)
+	if err != nil {
+		return fmt.Errorf("scan watch files: %w", err)
+	}
 	buildStderr := stderr
 	startApp := func() error {
-		if err := proj.build(binPath, buildStderr); err != nil {
+		staged, err := proj.build(binPath, buildStderr)
+		// What the build wrote is output, not a source change.
+		watch.ignoreOutputs(staged)
+		if err != nil {
 			return err
 		}
 		buildStderr = io.Discard // warn once, not after every change
@@ -318,11 +341,6 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 		return err
 	}
 
-	prevSnap, err := snapshotWatchFiles(absDir)
-	if err != nil {
-		return fmt.Errorf("scan watch files: %w", err)
-	}
-
 	ticker := time.NewTicker(devPollInterval)
 	defer ticker.Stop()
 
@@ -339,14 +357,14 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 				fmt.Fprintln(stdout, "gouri dev: app exited cleanly; waiting for file changes...")
 			}
 		case <-ticker.C:
-			curSnap, snapErr := snapshotWatchFiles(absDir)
-			if snapErr != nil {
+			changed, pollErr := watch.poll()
+			if pollErr != nil {
+				fmt.Fprintf(stderr, "gouri dev: scan watch files: %v\n", pollErr)
 				continue
 			}
-			if snapshotsEqual(prevSnap, curSnap) {
+			if !changed {
 				continue
 			}
-			prevSnap = curSnap
 			fmt.Fprintln(stdout, "gouri dev: change detected, rebuilding...")
 			stopApp()
 			if err := startApp(); err != nil {
@@ -396,15 +414,65 @@ type fileStamp struct {
 	size        int64
 }
 
-func snapshotWatchFiles(root string) (map[string]fileStamp, error) {
+// devWatcher polls the project for source changes. Directories a build stages (the copy
+// of frontendDist in <app>/dist) are excluded, like tauri dev, which never rebuilds for
+// its own output: otherwise every rebuild re-stages them and triggers the next one.
+type devWatcher struct {
+	root   string
+	ignore map[string]bool
+	prev   map[string]fileStamp
+}
+
+func newDevWatcher(root string) (*devWatcher, error) {
+	w := &devWatcher{root: root, ignore: map[string]bool{}}
+	var err error
+	w.prev, err = snapshotWatchFiles(root, w.ignore)
+	return w, err
+}
+
+// ignoreOutputs records the directories a build just staged.
+func (w *devWatcher) ignoreOutputs(staged []string) {
+	for _, dir := range staged {
+		dir = filepath.Clean(dir)
+		if w.ignore[dir] {
+			continue
+		}
+		w.ignore[dir] = true
+		// Forget what was seen there, so that ignoring it is not a change.
+		for p := range w.prev {
+			if rel, err := filepath.Rel(dir, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				delete(w.prev, p)
+			}
+		}
+	}
+}
+
+// poll reports whether a watched source file changed since the last poll that saw one.
+func (w *devWatcher) poll() (bool, error) {
+	cur, err := snapshotWatchFiles(w.root, w.ignore)
+	if err != nil {
+		return false, err
+	}
+	if snapshotsEqual(w.prev, cur) {
+		return false, nil
+	}
+	w.prev = cur
+	return true, nil
+}
+
+func snapshotWatchFiles(root string, ignore map[string]bool) (map[string]fileStamp, error) {
 	stamps := make(map[string]fileStamp)
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
+			if path != root && errors.Is(walkErr, fs.ErrNotExist) {
+				return nil // removed while walking
+			}
 			return walkErr
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if name == ".git" || name == "node_modules" || name == "build" || strings.HasSuffix(name, ".app") {
+			if name == ".git" || name == "node_modules" || name == "build" || strings.HasSuffix(name, ".app") ||
+				strings.HasPrefix(name, ".gouri-dist-sync-") || ignore[filepath.Clean(path)] {
 				return filepath.SkipDir
 			}
 			return nil
@@ -413,8 +481,11 @@ func snapshotWatchFiles(root string) (map[string]fileStamp, error) {
 			return nil
 		}
 		info, err := d.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil // removed while walking
+		}
 		if err != nil {
-			return nil
+			return err
 		}
 		stamps[path] = fileStamp{
 			modUnixNano: info.ModTime().UnixNano(),

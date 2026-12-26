@@ -4,7 +4,7 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
-The installers of `gouri build` are now those of Tauri. The program itself does not change.
+The installers of `gouri build` are now those of Tauri.
 
 ### Added
 - **`.rpm` packages.** `bundle.targets` takes `rpm`, with every option of `bundle.linux.rpm`: dependencies, scripts, files, compression and a signature with `TAURI_SIGNING_RPM_KEY`.
@@ -17,6 +17,13 @@ The installers of `gouri build` are now those of Tauri. The program itself does 
 - **`"all"` builds an `.rpm` on Linux too**, as in Tauri.
 - The Windows installers are made from the templates of tauri-bundler 2.11.1, so their pages are those of Tauri. The `.msi` adds a shortcut to the desktop, and its shortcut in the start menu is in a folder with the name of the product.
 - The desktop entry of a `.deb` and of an AppImage is named after the product, not after the program, as in Tauri.
+
+### Fixed
+- **`gouri dev` no longer rebuilds without end after a change** in a project whose `frontendDist` is another folder than `dist` of the application, which is the usual case after `gouri migrate`. Each build copied the pages, and the copy counted as the next change.
+- `gouri dev` notices a change that is made while the first build runs.
+
+### Security
+- **Windows: `pkg/plugin/updater` starts the installer from a folder that other programs of the same user cannot change.** Before, such a program could replace the installer in the temporary folder after its signature was checked. The translated `tauriplugin.Updater` works as Tauri's does and still uses the temporary folder.
 
 ### Not supported
 - `webviewInstallMode` with `fixedRuntime` stops the build, and `.msm` files next to the program are not picked up.
