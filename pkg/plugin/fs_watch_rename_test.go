@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -553,8 +554,16 @@ func TestWatchDebouncesAcrossAnotherFilesDeadline(t *testing.T) {
 			}
 		}
 		put("config", "old")
+		var mu sync.Mutex
 		var events []FSWatchEvent
+		got := func() []string {
+			mu.Lock()
+			defer mu.Unlock()
+			return describeEvents(events)
+		}
 		p := NewFSPlugin(WithFSAllowedDirs(dir), WithFSEventEmitter(func(_ string, value any) error {
+			mu.Lock()
+			defer mu.Unlock()
 			events = append(events, value.(FSWatchEvent))
 			return nil
 		}))
@@ -574,12 +583,12 @@ func TestWatchDebouncesAcrossAnotherFilesDeadline(t *testing.T) {
 		put("config", "complete")
 		time.Sleep(440 * time.Millisecond)
 		synctest.Wait()
-		if got := describeEvents(events); !reflect.DeepEqual(got, []string{"create file [other]"}) {
+		if got := got(); !reflect.DeepEqual(got, []string{"create file [other]"}) {
 			t.Errorf("before config settled: %v", got)
 		}
 		time.Sleep(200 * time.Millisecond)
 		synctest.Wait()
-		if got := describeEvents(events); !reflect.DeepEqual(got, []string{"create file [other]", "modify data [config]"}) {
+		if got := got(); !reflect.DeepEqual(got, []string{"create file [other]", "modify data [config]"}) {
 			t.Errorf("after config settled: %v", got)
 		}
 	})
