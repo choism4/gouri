@@ -81,6 +81,8 @@ func (r *run) startTyping() {
 	}
 }
 
+var errModeUnavailable = errors.New("the input method does not tell its mode")
+
 // leaveLatin presses the key that changes the mode, only if needed, as a second
 // press would switch back. What is wrong with the input method is a finding: the
 // app under test gives it the focused window, and noKoreanIME has seen it work
@@ -88,6 +90,12 @@ func (r *run) startTyping() {
 func leaveLatin(hangul func() (bool, error), press func() error) error {
 	for try := 0; try < 3; try++ {
 		on, err := hangul()
+		// The IME window may not yet answer after focus or a mode change.
+		// Recheck the focused window without pressing the toggle again.
+		for retry := 0; retry < 2 && errors.Is(err, errModeUnavailable); retry++ {
+			time.Sleep(200 * time.Millisecond)
+			on, err = hangul()
+		}
 		if err != nil {
 			return findingf("%v", err)
 		}

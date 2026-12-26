@@ -228,3 +228,31 @@ func TestARepeatedGestureHasTheSameAllowances(t *testing.T) {
 		}
 	}
 }
+
+func TestHangulModeReadRetriesWithoutToggling(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		modes   string
+		presses int
+		fail    bool
+	}{
+		{"already composing", "??H", 0, false},
+		{"unavailable after switch", "L?H", 1, false},
+		{"never ready", "???", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads, presses := 0, 0
+			err := leaveLatin(func() (bool, error) {
+				mode := tc.modes[reads]
+				reads++
+				if mode == '?' {
+					return false, errModeUnavailable
+				}
+				return mode == 'H', nil
+			}, func() error { presses++; return nil })
+			if (err != nil) != tc.fail || reads != len(tc.modes) || presses != tc.presses {
+				t.Fatalf("reads %d, presses %d, error %v", reads, presses, err)
+			}
+		})
+	}
+}
