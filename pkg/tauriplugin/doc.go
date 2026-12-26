@@ -43,6 +43,8 @@ const (
 )
 
 type (
+	// AutostartOption is an option of Autostart.
+	AutostartOption func(*autostartOptions)
 	// GlobalShortcutOption is an option of GlobalShortcut.
 	GlobalShortcutOption func(*globalShortcutOptions)
 	// LogOption is an option of Log.
@@ -54,6 +56,11 @@ type (
 	// WindowStateOption is an option of WindowState.
 	WindowStateOption func(*windowStateOptions)
 
+	autostartOptions struct {
+		Args        []string
+		AppName     string
+		AppleScript bool
+	}
 	globalShortcutOptions struct {
 		shortcuts []string
 		handler   func(shortcut string, pressed bool)
@@ -69,6 +76,23 @@ type (
 		mapLabel func(label string) string
 	}
 )
+
+// AutostartArgs are arguments that the application gets when it starts at login.
+func AutostartArgs(args ...string) AutostartOption {
+	return func(o *autostartOptions) { o.Args = append(o.Args, args...) }
+}
+
+// AutostartName replaces the name of the application in the list of the system. Keep it: an entry with another name is
+// not found again.
+func AutostartName(name string) AutostartOption {
+	return func(o *autostartOptions) { o.AppName = name }
+}
+
+// AutostartAppleScript makes a login item on macOS, with the program System Events, in the place of a file in
+// ~/Library/LaunchAgents. macOS then asks the person for permission.
+func AutostartAppleScript() AutostartOption {
+	return func(o *autostartOptions) { o.AppleScript = true }
+}
 
 // Shortcuts names shortcuts that the application has from its start, for example "CommandOrControl+Shift+K". The
 // application does not start if one of them is not a shortcut or belongs to another program.

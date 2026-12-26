@@ -1,0 +1,22 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+15	linux	method	AutoLaunch::new	a9cdfb291daa	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+37	linux	method	AutoLaunch::enable	1471c8a8102d	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.Enable	Not checked by a second person yet.
+45	linux	method	AutoLaunch::enable_xdg_autostart	7bef9c5f6ed3	translated	unit		internal/port/autolaunch/linux.go#AutoLaunch.enableXDGAutostart	Not checked by a second person yet.
+69	linux	method	AutoLaunch::enable_systemd	4d7064597715	not-applicable	read			The plugin does not use systemd.
+101	linux	method	AutoLaunch::systemctl_enable	d3d6f85bda8c	not-applicable	read			The plugin does not use systemd.
+127	linux	method	AutoLaunch::disable	5ba4f3d58d35	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.Disable	Not checked by a second person yet.
+135	linux	method	AutoLaunch::disable_xdg_autostart	31489df27882	translated	unit		internal/port/autolaunch/linux.go#AutoLaunch.disableXDGAutostart	Not checked by a second person yet.
+144	linux	method	AutoLaunch::disable_systemd	1e002026e1fe	not-applicable	read			The plugin does not use systemd.
+163	linux	method	AutoLaunch::systemctl_disable	142dd03e27a0	not-applicable	read			The plugin does not use systemd.
+185	linux	method	AutoLaunch::is_enabled	90f05032ea6c	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.IsEnabled	Not checked by a second person yet.
+193	linux	method	AutoLaunch::is_systemd_enabled	54f35f210550	not-applicable	read			The plugin does not use systemd.
+207	linux	method	AutoLaunch::get_xdg_desktop_file	af35cb8d6067	translated	unit		internal/port/autolaunch/linux.go#AutoLaunch.xdgDesktopFile	Not checked by a second person yet.
+212	linux	method	AutoLaunch::get_systemd_service_file	982c7f6ee2d6	not-applicable	read			The plugin does not use systemd.
+217	linux	fn	build_xdg_autostart_data	fe52a4ae7be8	translated	unit		internal/port/autolaunch/linux.go#AutoLaunch.xdgAutostartData	Cases of the upstream tests too. Not checked by a second person yet.
+237	linux	fn	quote_xdg_exec_argument	bedc89f14552	translated	unit		internal/port/autolaunch/linux.go#quoteXDGExecArgument	Cases of the upstream tests too. Not checked by a second person yet.
+264	linux	fn	build_systemd_service_data	99126e0fbaca	not-applicable	read			The plugin does not use systemd.
+289	linux	fn	get_xdg_autostart_dir	b9cf0f92b9bd	translated	unit		internal/port/autolaunch/linux.go#AutoLaunch.xdgDesktopFile	Not checked by a second person yet.
+297	linux	fn	get_systemd_user_dir	d2811f231379	not-applicable	read			The plugin does not use systemd.
+309	linux	test	tests::test_build_xdg_autostart_data	85f1e9e89ea2	not-applicable	read			Upstream test; autolaunch_test.go has the same cases of what the plugin uses.
+325	linux	test	tests::test_xdg_exec_quoting	63144f5d39e4	not-applicable	read			Upstream test; autolaunch_test.go has the same cases of what the plugin uses.
+343	linux	test	tests::test_build_systemd_service_data	ea1e01ba4a7b	not-applicable	read			Upstream test; autolaunch_test.go has the same cases of what the plugin uses.

@@ -57,6 +57,8 @@
    ]},
   {"name": "tauri-plugin-shell", "version": "2.6.0", "sha256": "7375b25f72f70f6168f27f1ba3a413e30eaa0a2098cff53a4046ebfe9e2f142d"},
   {"name": "tauri-plugin-opener", "version": "2.7.3", "sha256": "54592c6718b42ab198bf11bda6a428a3553ca2f2f8e506df56f6a063ec328331"},
+  {"name": "tauri-plugin-autostart", "version": "2.7.0", "sha256": "bce56ceb0a99b8ab5eebc977ba9ffc62391b862648cb9ab76fc8bc7231b8f7e2"},
+  {"name": "auto-launch", "version": "0.6.1", "sha256": "1a513df962bbe3fc1323218cbf6583dd8c004c63ecbbbaaec35b709f660f1c00"},
   {"name": "tauri-plugin-positioner", "version": "2.4.0", "sha256": "bcad1d07c6cd206c249976c3dbb57eda7f1fc62a25b25099c74345ab2d2e3ef6"},
   {"name": "tauri-plugin-process", "version": "2.4.0", "sha256": "74ae3d8549ae564c0397377373e262f340908eb23a5b9fbe03f2a00007dc0038"},
   {"name": "tauri-plugin-updater", "version": "2.14.1", "sha256": "d957abbcb3f9f6c76d22a3a0f012f30880640d0bccb5634d2b12a9937e4c872b"},

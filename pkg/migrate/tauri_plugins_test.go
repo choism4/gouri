@@ -57,6 +57,7 @@ name = "app"
 
 [dependencies]
 tauri = "2"
+tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-global-shortcut = "2"
@@ -72,8 +73,8 @@ version = "2"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
-`, `fn run() { b.plugin(tauri_plugin_window_state::Builder::new().with_denylist(&["x"]).build()); app.global_shortcut().register("F1"); log::info!("x") }`)
-	want := []string{"single-instance", "window-state", "dialog", "fs", "shell", "global-shortcut", "log", "os", "store", "updater"}
+`, `fn run() { b.plugin(tauri_plugin_window_state::Builder::new().with_denylist(&["x"]).build()); app.global_shortcut().register("F1"); log::info!("x"); b.plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--quiet"]))); use tauri_plugin_store::StoreExt; }`)
+	want := []string{"single-instance", "window-state", "autostart", "dialog", "fs", "shell", "global-shortcut", "log", "os", "store", "updater"}
 	if !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
 	}
@@ -81,7 +82,7 @@ tauri-plugin-single-instance = "2"
 		t.Errorf("%q", report.Plugins)
 	}
 	last := -1
-	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", "tauriplugin.WindowState()", "tauriplugin.Dialog()", "tauriplugin.FS()", "tauriplugin.Shell()", "tauriplugin.GlobalShortcut()", "tauriplugin.Log()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
+	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", "tauriplugin.WindowState()", "tauriplugin.Autostart()", "tauriplugin.Dialog()", "tauriplugin.FS()", "tauriplugin.Shell()", "tauriplugin.GlobalShortcut()", "tauriplugin.Log()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
 		at := strings.Index(main, call)
 		if at <= last {
 			t.Errorf("%s is missing or in the wrong place", call)
@@ -94,7 +95,7 @@ tauri-plugin-single-instance = "2"
 		}
 	}
 	all := strings.Join(report.Warnings, "\n")
-	for _, w := range []string{"callback of tauri_plugin_single_instance", "tauri_plugin_window_state with a Builder", "plugins.opener has an effect only when", "tauriplugin.Shortcuts and", "for example slog.Info"} {
+	for _, w := range []string{"callback of tauri_plugin_single_instance", "tauri_plugin_window_state with a Builder", "plugins.opener has an effect only when", "tauriplugin.Shortcuts and", "tauriplugin.AutostartArgs", "tauriplugin.OpenStore", "for example slog.Info"} {
 		if !strings.Contains(all, w) {
 			t.Errorf("no warning about %q in %s", w, all)
 		}
@@ -114,7 +115,7 @@ tauri-plugin-single-instance = "2"
 		t.Error(got)
 	}
 	vetGenerated(t, report.OutputDir)
-	if got := TranslatedPluginModules(report.TauriPlugins); !slices.Equal(got, []string{"@tauri-apps/plugin-window-state", "@tauri-apps/plugin-dialog", "@tauri-apps/plugin-fs", "@tauri-apps/plugin-shell", "@tauri-apps/plugin-global-shortcut", "@tauri-apps/plugin-log", "@tauri-apps/plugin-os", "@tauri-apps/plugin-store", "@tauri-apps/plugin-updater"}) {
+	if got := TranslatedPluginModules(report.TauriPlugins); !slices.Equal(got, []string{"@tauri-apps/plugin-window-state", "@tauri-apps/plugin-autostart", "@tauri-apps/plugin-dialog", "@tauri-apps/plugin-fs", "@tauri-apps/plugin-shell", "@tauri-apps/plugin-global-shortcut", "@tauri-apps/plugin-log", "@tauri-apps/plugin-os", "@tauri-apps/plugin-store", "@tauri-apps/plugin-updater"}) {
 		t.Error(got)
 	}
 }
@@ -125,7 +126,6 @@ func TestMigrateAddsTheOtherPlugins(t *testing.T) {
 [dependencies]
 tauri = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
-tauri-plugin-autostart = "2"
 tauri-plugin-cli = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-deep-link = "2"
@@ -135,7 +135,7 @@ tauri-plugin-upload = "2"
 tauri-plugin-websocket = "2"
 tauri-plugin-stronghold = "2"
 `, "")
-	if want := []string{"autostart", "cli", "deep-link", "http", "upload", "websocket"}; !slices.Equal(report.Plugins, want) {
+	if want := []string{"cli", "deep-link", "http", "upload", "websocket"}; !slices.Equal(report.Plugins, want) {
 		t.Errorf("%q, want %q", report.Plugins, want)
 	}
 	for _, want := range []string{`deep_link.WithSchemes("one", "t\"wo")`, "gourirt.WithOnOpenURLs(deepLinks.HandleOpenURLs)", "deepLinks.HandleArgs(args)", "cli.FromAppConfig(cfg)", "\t\tdeepLinks,\n", "gourirt.WindowEval(app)", "p.RegisterOnRouter(router)"} {

@@ -1,0 +1,20 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+40	macos	method	MacosLauncher::to_auto_launch	e9358654c7ee	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	The fields of Builder; the options of Autostart in pkg/tauriplugin. Not checked by a second person yet.
+60	macos,windows,linux	impl	<Error as Serialize>	fd8d8ff656fa	not-applicable	read			plugincommand answers with the text of an error.
+61	macos,windows,linux	method	<Error as Serialize>::serialize	4f016122e2d3	not-applicable	read			plugincommand answers with the text of an error.
+82	macos,windows,linux	method	AutoLaunchManager::enable	d6415e5809a1	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.Enable	Not checked by a second person yet.
+94	macos,windows,linux	method	AutoLaunchManager::disable	d3f006019d52	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.Disable	Not checked by a second person yet.
+109	macos,windows,linux	method	AutoLaunchManager::is_enabled	727c1cedc583	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.IsEnabled	Not checked by a second person yet.
+121	macos,windows,linux	trait-fn	trait ManagerExt::autolaunch	c0f26e03f6d1	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	SetAutostart and AutostartEnabled of pkg/tauriplugin. Not checked by a second person yet.
+124	macos,windows,linux	impl	<T as ManagerExt<R>>	e886eb1375c9	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	SetAutostart and AutostartEnabled of pkg/tauriplugin. Not checked by a second person yet.
+126	macos,windows,linux	method	<T as ManagerExt<R>>::autolaunch	18fab46d345a	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	SetAutostart and AutostartEnabled of pkg/tauriplugin. Not checked by a second person yet.
+132	macos,windows,linux	fn	enable	ba60ed111bfb	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	Not checked by a second person yet.
+137	macos,windows,linux	fn	disable	c9150fb11316	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	Not checked by a second person yet.
+142	macos,windows,linux	fn	is_enabled	af2292194f86	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	Not checked by a second person yet.
+158	macos,windows,linux	method	Builder::new	3191cc5b95ca	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	The fields of Builder; the options of Autostart in pkg/tauriplugin. Not checked by a second person yet.
+171	macos,windows,linux	method	Builder::arg	94cc3490e46b	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	The fields of Builder; the options of Autostart in pkg/tauriplugin. Not checked by a second person yet.
+183	macos,windows,linux	method	Builder::args	258b9d99d87e	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	The fields of Builder; the options of Autostart in pkg/tauriplugin. Not checked by a second person yet.
+197	macos	method	Builder::macos_launcher	77aab3ecb41f	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	The fields of Builder; the options of Autostart in pkg/tauriplugin. Not checked by a second person yet.
+209	macos,windows,linux	method	Builder::app_name	4393dec6cc53	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	The fields of Builder; the options of Autostart in pkg/tauriplugin. Not checked by a second person yet.
+219	macos,windows,linux	method	Builder::build	9cb977f6fc95	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	The fields of Builder; the options of Autostart in pkg/tauriplugin. Not checked by a second person yet.
+281	macos,windows,linux	fn	init	cda4cd92643d	translated	unit		internal/port/tauripluginautostart/lib.go#Builder.Build	The fields of Builder; the options of Autostart in pkg/tauriplugin. Not checked by a second person yet.

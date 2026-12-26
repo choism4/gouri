@@ -17,6 +17,9 @@ type osError struct{ syscall.Errno }
 func (e osError) Unwrap() error { return e.Errno }
 func (e osError) Error() string { return fmt.Sprintf("%s (os error %d)", text(e.Errno), uint(e.Errno)) }
 
+// Text is what the system says about e, without its number.
+func Text(e syscall.Errno) string { return text(e) }
+
 // ErrNUL is the error for a path with a NUL.
 var ErrNUL = errors.New(nulText)
 

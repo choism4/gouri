@@ -45,6 +45,7 @@
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
     "global-shortcut:allow-unregister-all",
+    "autostart:default",
     "log:default",
     "os:default",
     "os:allow-hostname",

@@ -1,0 +1,23 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+45	macos	method	AutoLaunch::new	7d957f2f7a79	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.macOSName	Not checked by a second person yet.
+98	macos	method	AutoLaunch::enable	62c75372580d	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.enableMacOS	Not checked by a second person yet.
+125	macos	method	AutoLaunch::enable_launch_agent	9a35a719518b	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.enableMacOS	Not checked by a second person yet.
+143	macos	method	AutoLaunch::enable_applescript	6cfb9e0803f3	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.enableMacOS	Not checked by a second person yet.
+177	macos	method	AutoLaunch::disable	d62a0031a85c	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.disableMacOS	Not checked by a second person yet.
+186	macos	method	AutoLaunch::disable_smappservice	a52083b21563	not-applicable	read			The plugin does not use SMAppService.
+195	macos	method	AutoLaunch::disable_launch_agent	ee245607b7b8	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.disableMacOS	Not checked by a second person yet.
+204	macos	method	AutoLaunch::disable_applescript	a0191321bf48	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.disableMacOS	Not checked by a second person yet.
+218	macos	method	AutoLaunch::is_enabled	fc38571f42fe	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.isEnabledMacOS	Not checked by a second person yet.
+227	macos	method	AutoLaunch::is_smappservice_enabled	3c2513a72fb4	not-applicable	read			The plugin does not use SMAppService.
+233	macos	method	AutoLaunch::is_applescript_enabled	39ebd07b1f53	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.isEnabledMacOS	Not checked by a second person yet.
+240	macos	method	AutoLaunch::get_file	2a6bc28fad8b	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.launchAgentFile	Not checked by a second person yet.
+246	macos	fn	get_dir	56f925b23075	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.launchAgentFile	Not checked by a second person yet.
+254	macos	fn	exec_apple_script	0f471d61d268	translated	unit		internal/port/autolaunch/macos.go#system.appleScript	Cases of the upstream tests too. Not checked by a second person yet.
+263	macos	fn	build_launch_agent_plist	58fec6628c12	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.launchAgentPlist	Cases of the upstream tests too. Not checked by a second person yet.
+314	macos	fn	escape_plist_text	d795b098c218	translated	unit		internal/port/autolaunch/macos.go#AutoLaunch.launchAgentPlist	Cases of the upstream tests too. Not checked by a second person yet.
+327	macos	test	tests::test_applescript_preserves_arguments	fa1233a4154a	not-applicable	read			Upstream test; autolaunch_test.go has the same cases of what the plugin uses.
+364	macos	test	tests::test_applescript_login_properties	ca53a5bd9cb0	not-applicable	read			Upstream test; autolaunch_test.go has the same cases of what the plugin uses.
+394	macos	test	tests::test_applescript_login_commands_compile	23e0582ed3a0	not-applicable	read			Upstream test; autolaunch_test.go has the same cases of what the plugin uses.
+445	macos	test	tests::test_launch_agent_preserves_literal_text	c3d767d0e1a0	not-applicable	read			Upstream test; autolaunch_test.go has the same cases of what the plugin uses.
+498	macos	test	tests::test_launch_agent_keeps_extra_config_as_xml	026b526937cb	not-applicable	read			Upstream test; autolaunch_test.go has the same cases of what the plugin uses.
+509	macos	test	tests::test_build_launch_agent_plist	27e42df55198	not-applicable	read			Upstream test; autolaunch_test.go has the same cases of what the plugin uses.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/choism4/gouri/internal/port/autolaunch"
 	"github.com/choism4/gouri/internal/port/globalhotkey"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -29,6 +30,27 @@ func find[T any](app core.App, plugin string) (state T, handle *tauri.AppHandle,
 		return state, nil, fmt.Errorf("tauriplugin: the application does not have the plugin %s; add it with runtime.WithTauriPlugins", plugin)
 	}
 	return *s.Inner(), handle, nil
+}
+
+// SetAutostart says with the plugin Autostart whether the application starts when the person logs in.
+func SetAutostart(app core.App, on bool) error {
+	a, _, err := find[*autolaunch.AutoLaunch](app, "autostart")
+	switch {
+	case err != nil:
+		return err
+	case on:
+		return a.Enable()
+	}
+	return a.Disable()
+}
+
+// AutostartEnabled reports whether the application starts when the person logs in.
+func AutostartEnabled(app core.App) (bool, error) {
+	a, _, err := find[*autolaunch.AutoLaunch](app, "autostart")
+	if err != nil {
+		return false, err
+	}
+	return a.IsEnabled()
 }
 
 // OpenStore opens a store of the plugin Store. A path that is not absolute is in the data folder of the application. A

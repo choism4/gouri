@@ -39,6 +39,7 @@ fn trace_reply(id: u64, ok: bool, data: Value) {
 /// What Rust code of an application does with the plugins. nativePlugins of ../../native_plugins.go does the same.
 #[tauri::command]
 async fn native_plugins(app: tauri::AppHandle, step: String) -> Result<Value, String> {
+    use tauri_plugin_autostart::ManagerExt;
     use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
     use tauri_plugin_positioner::{Position, WindowExt};
     use tauri_plugin_store::StoreExt;
@@ -53,6 +54,16 @@ async fn native_plugins(app: tauri::AppHandle, step: String) -> Result<Value, St
     };
     let window = || app.get_webview_window("main").ok_or("no window");
     match step.as_str() {
+        "autostart" => {
+            let auto = app.autolaunch();
+            let enabled = || auto.is_enabled().map_err(|e| e.to_string());
+            let mut seen = vec![enabled()?];
+            auto.enable().map_err(|e| e.to_string())?;
+            seen.push(enabled()?);
+            auto.disable().map_err(|e| e.to_string())?;
+            seen.push(enabled()?);
+            Ok(json!(seen))
+        }
         "store" => {
             let store = store()?;
             store.set("k", json!({ "a": [1, null, "한국어"] }));
@@ -153,6 +164,10 @@ fn main() {
     if std::env::var("PARITY_PLUGINS").as_deref() == Ok("1") {
         use tauri_plugin_log::{Target, TargetKind};
         builder = builder
+            .plugin(tauri_plugin_autostart::init(
+                tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+                Some(vec!["--quiet", "two words"]),
+            ))
             .plugin(tauri_plugin_fs::init())
             .plugin(tauri_plugin_os::init())
             .plugin(tauri_plugin_positioner::init())

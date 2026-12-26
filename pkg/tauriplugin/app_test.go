@@ -174,10 +174,36 @@ func TestMoveWindow(t *testing.T) {
 	}
 }
 
+func TestAutostart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test of autolaunch uses the registry with a name of its own")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.Mkdir(filepath.Join(home, "Library"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	app := build(t, Autostart(AutostartName("Other"), AutostartArgs("a", "b"), AutostartArgs("c")))
+	for _, on := range []bool{true, false} {
+		if err := SetAutostart(app, on); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := AutostartEnabled(app); got != on || err != nil {
+			t.Error(got, err)
+		}
+		files, _ := filepath.Glob(home + "/Library/LaunchAgents/Other.plist")
+		linux, _ := filepath.Glob(home + "/.config/autostart/Other.desktop")
+		if (len(files)+len(linux) == 1) != on {
+			t.Error(on, files, linux)
+		}
+	}
+}
+
 func TestAppWithoutThePlugin(t *testing.T) {
 	app := build(t)
 	calls := map[string]func(core.App) error{
-		"store": func(a core.App) error { _, err := OpenStore(a, "x.json"); return err },
+		"autostart": func(a core.App) error { _, err := AutostartEnabled(a); return errors.Join(err, SetAutostart(a, true)) },
+		"store":     func(a core.App) error { _, err := OpenStore(a, "x.json"); return err },
 		"global-shortcut": func(a core.App) error {
 			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"))
 		},

@@ -5,6 +5,7 @@ package tauriplugin
 import (
 	"github.com/choism4/gouri/internal/port/fern"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauripluginautostart"
 	"github.com/choism4/gouri/internal/port/tauripluginclipboardmanager"
 	"github.com/choism4/gouri/internal/port/tauriplugindialog"
 	"github.com/choism4/gouri/internal/port/tauripluginfs"
@@ -23,6 +24,11 @@ import (
 )
 
 func plugin(p *tauri.Plugin) Plugin { return Plugin{Name: p.Name, Port: p} }
+
+// Autostart is tauri-plugin-autostart: a page or Go code decides whether the application starts when the person logs in.
+func Autostart(opts ...AutostartOption) Plugin {
+	return plugin(tauripluginautostart.Builder(collect(opts)).Build())
+}
 
 // ClipboardManager is tauri-plugin-clipboard-manager: text, HTML, images and secrets on the clipboard of the system.
 func ClipboardManager() Plugin { return plugin(tauripluginclipboardmanager.Init()) }

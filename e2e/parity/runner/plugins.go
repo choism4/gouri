@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -213,6 +215,37 @@ func written(d *storageDirs, name string) map[string]any {
 	return found
 }
 
+// startsAtLogin is what the system has about the application that starts at login. The executable of each of the two
+// applications has a name of its own, so it is <exe>. Windows keeps this in the registry, not in a folder of the run.
+func (r *run) startsAtLogin() any {
+	const name = "Parity App"
+	found := map[string]any{}
+	if runtime.GOOS == "windows" {
+		for _, root := range []string{"HKLM", "HKCU"} {
+			for _, key := range []string{"Run", `Explorer\StartupApproved\Run`} {
+				out, err := exec.Command("reg", "query", root+`\SOFTWARE\Microsoft\Windows\CurrentVersion\`+key, "/v", name).Output()
+				if _, value, ok := strings.Cut(string(out), name); err == nil && ok {
+					found[root+" "+key] = strings.TrimSpace(value)
+				}
+			}
+		}
+	} else {
+		for _, file := range []string{name + ".plist", name + ".desktop"} {
+			maps.Copy(found, written(r.storage, file))
+		}
+	}
+	exe := r.app.cmd.Path
+	long, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		long = exe
+	}
+	path := regexp.MustCompile("(?i)" + regexp.QuoteMeta(long) + "|" + regexp.QuoteMeta(exe))
+	for k, v := range found {
+		found[k] = path.ReplaceAllString(v.(string), "<exe>")
+	}
+	return r.shorten(found)
+}
+
 func pluginsScenario(r *run) {
 	call := func(name, fact, function string, args ...any) {
 		r.step(name, func() error {
@@ -293,6 +326,23 @@ func pluginsScenario(r *run) {
 	call("move-below-tray", "positioner", "positioner.moveWindow", trayBottomCenter)
 	call("move-to-tray-constrained", "positioner", "positioner.moveWindowConstrained", trayLeft)
 
+	call("autostart-off", "autostart", "autostart.isEnabled")
+	r.step("autostart-enable", func() error {
+		if err := os.MkdirAll(filepath.Join(r.storage.home, "Library"), 0o755); err != nil { // which each Mac has
+			return err
+		}
+		_, err := r.ask("autostart", "plugin", map[string]any{"name": "autostart.enable", "args": []any{}})
+		r.putFactMap("registered", r.startsAtLogin())
+		return err
+	})
+	call("autostart-on", "autostart", "autostart.isEnabled")
+	r.step("autostart-disable", func() error {
+		_, err := r.ask("autostart", "plugin", map[string]any{"name": "autostart.disable", "args": []any{}})
+		r.putFactMap("registered", r.startsAtLogin())
+		return err
+	})
+	call("autostart-off-again", "autostart", "autostart.isEnabled")
+
 	// The same plugins from the native code of the application.
 	native := func(name string) {
 		r.step("native-"+name, func() error {
@@ -315,6 +365,7 @@ func pluginsScenario(r *run) {
 	call("native-shortcut-is-registered", "shortcut", "globalShortcut.isRegistered", keys)
 	r.step("native-shortcut-press", press)
 	native("shortcut-end")
+	native("autostart")
 	native("move")
 	native("tray")
 	native("tray-constrained")

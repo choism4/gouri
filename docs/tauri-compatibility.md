@@ -41,8 +41,8 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Fifteen official plugins also exist as translations of Tauri's own Rust code,
-in `pkg/tauriplugin` (macOS, Windows, Linux): clipboard-manager, dialog, fs,
+Sixteen official plugins also exist as translations of Tauri's own Rust code,
+in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, clipboard-manager, dialog, fs,
 global-shortcut, log, notification, opener, os, positioner, process, shell,
 single-instance, store, updater and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
@@ -64,7 +64,7 @@ translated plugin has not been added.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. It
-also adds autostart, cli, deep-link, http, sql, upload and websocket of `pkg/plugin`, for pages that use
+also adds cli, deep-link, http, sql, upload and websocket of `pkg/plugin`, for pages that use
 `@gouri-apps/tauri-compat`. The callback of single-instance and the options of
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
@@ -83,7 +83,8 @@ Go code uses the same plugins with functions of `pkg/tauriplugin`, once the
 application is built (after its first `CreateWindow`, or while it runs):
 `OpenStore` for `app.store(…)`, `RegisterShortcut` for
 `app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
-`window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`.
+`window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and
+`SetAutostart` and `AutostartEnabled` for `app.autolaunch()`.
 
 ```go
 store, err := tauriplugin.OpenStore(app, "settings.json")
@@ -112,7 +113,7 @@ server, as Tauri's does; without one it registers nothing and reports no error.
 | `plugin-shell` | Partial | `open` plus `execute`/`spawn`/`kill`/`stdin_write` in the compat layer; permission scopes are enforced through the capability ACL, parity depth not yet fully audited |
 | `plugin-notification` | Partial | macOS native, Windows toast, Linux freedesktop; audit scheduling/channels/actions depth |
 | `plugin-global-shortcut` | Partial | Built-in. On Linux the keys come from the X server; a Wayland desktop needs a hook of `global_shortcut.SetLinuxHook` |
-| `plugin-autostart` | Partial | Built-in; audit per-OS registration mechanism |
+| `plugin-autostart` | Partial | `tauriplugin.Autostart()` makes the same entry as Tauri, with the name of the application, so it finds the one of an earlier version made with Tauri. `pkg/plugin/autostart` names its entry after the identifier |
 | `plugin-window-state` | Partial | Built-in; audit saved-state coverage |
 | `plugin-deep-link` | Partial | Built-in incl. unregister; audit scheme registration per OS/installer |
 | `plugin-single-instance` | Partial | Built-in; audit argv/cwd forwarding semantics. To bring the window forward call show, unminimize and set focus in the callback: as in Tauri, none of them implies the others |

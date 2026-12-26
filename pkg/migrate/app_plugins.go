@@ -17,8 +17,6 @@ var appPlugins = []struct {
 	source    string // the element of the list in main.go
 	hint      string // what has to be carried over by hand
 }{
-	{name: "autostart", pkg: "autostart", source: "autostart.New(autostart.WithIdentifier(cfg.Identifier), autostart.WithAppName(cfg.ProductName))",
-		hint: "arguments for the start at login go to autostart.WithArgs in main.go"},
 	{name: "cli", pkg: "cli", before: "arguments, err := cli.FromAppConfig(cfg)", source: "arguments"},
 	{name: "deep-link", pkg: "deep_link", source: "deepLinks"},
 	{name: "http", pkg: "http", source: "http.New()"},

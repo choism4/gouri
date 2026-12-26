@@ -14,6 +14,7 @@ import (
 // crates in port/upstream.json.
 func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 	want := map[string]string{
+		"autostart":         "fe83bd7cf32bc76a196361605dd1b7a78a505105f0091dcd0d5c572bedef3784",
 		"clipboard-manager": "3d710c3270db8d578f84005d9e84a9c64135877dcfece5bc25c34fcd0196a58c",
 		"dialog":            "de776dfd4433e353fc78aa3d7ce67a4f0d9b205245e0e8d507105850636ec85f",
 		"fs":                "7a4e555809b16225748cade61162a2b8cc192c7c9425c27a05d978c168486fda",
@@ -30,7 +31,7 @@ func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 		"window-state":      "53e57416c05b32aa9124ce995134037bba629f5e09e200ffdc1b47f6dc11f576",
 		"single-instance":   "", // It has no page side.
 	}
-	all := []Plugin{ClipboardManager(), Dialog(), FS(), GlobalShortcut(), Log(), Notification(), Opener(), OS(), Positioner(), Process(), Shell(), SingleInstance(nil), Store(), Updater(), WindowState()}
+	all := []Plugin{Autostart(), ClipboardManager(), Dialog(), FS(), GlobalShortcut(), Log(), Notification(), Opener(), OS(), Positioner(), Process(), Shell(), SingleInstance(nil), Store(), Updater(), WindowState()}
 	if len(all) != len(want) {
 		t.Errorf("%d plugins, %d checksums", len(all), len(want))
 	}

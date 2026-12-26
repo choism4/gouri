@@ -10,6 +10,9 @@ import (
 
 var errSystem = errors.New("tauriplugin: this system does not have the plugin")
 
+// Autostart does nothing on this system.
+func Autostart(...AutostartOption) Plugin { return Plugin{Name: "autostart"} }
+
 // ClipboardManager does nothing on this system.
 func ClipboardManager() Plugin { return Plugin{Name: "clipboard-manager"} }
 
@@ -56,6 +59,12 @@ func Updater() Plugin { return Plugin{Name: "updater"} }
 
 // WindowState does nothing on this system.
 func WindowState(...WindowStateOption) Plugin { return Plugin{Name: "window-state"} }
+
+// SetAutostart is an error on this system.
+func SetAutostart(core.App, bool) error { return errSystem }
+
+// AutostartEnabled is an error on this system.
+func AutostartEnabled(core.App) (bool, error) { return false, errSystem }
 
 // OpenStore is an error on this system.
 func OpenStore(core.App, string, ...StoreOption) (StoreFile, error) { return nil, errSystem }

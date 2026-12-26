@@ -12,6 +12,18 @@ import (
 func nativePlugins(app core.App, step string) (any, error) {
 	const keys = "CommandOrControl+Alt+Shift+K"
 	switch step {
+	case "autostart":
+		var seen []bool
+		look := func() error {
+			on, err := tauriplugin.AutostartEnabled(app)
+			seen = append(seen, on)
+			return err
+		}
+		err := look()
+		for _, on := range []bool{true, false} {
+			err = errors.Join(err, tauriplugin.SetAutostart(app, on), look())
+		}
+		return seen, err
 	case "shortcut":
 		return nil, tauriplugin.RegisterShortcut(app, keys, func(pressed bool) {
 			host("native-shortcut", map[string]any{"pressed": pressed})
