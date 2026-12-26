@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/rustio"
@@ -156,10 +157,18 @@ func walk(path string, depth int, above []os.FileInfo, outside func() []os.FileI
 			}
 		}
 	}
-	if err := visit(path, info); err != nil || !info.IsDir() || depth == 0 {
+	if !info.IsDir() || depth == 0 {
+		return visit(path, info)
+	}
+	// It is open before the visit, so a watch does not see that, and is read after it, so nothing new is missed.
+	folder, openErr := os.Open(path)
+	if err := visit(path, info); err != nil || openErr != nil {
+		_ = folder.Close()
 		return err
 	}
-	list, _ := os.ReadDir(path)
+	list, _ := folder.ReadDir(-1)
+	_ = folder.Close()
+	slices.SortFunc(list, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
 	above = append(above[:len(above):len(above)], info)
 	for _, e := range list {
 		if err := walk(filepath.Join(path, e.Name()), depth-1, above, outside, visit); err != nil {

@@ -26,6 +26,8 @@
 package event
 
 import (
+	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 )
@@ -221,8 +223,8 @@ func (l *Listeners) EmitFilter(emitArgs EmitArgs, filter func(EventTarget) bool)
 		func() {
 			defer l.handlersMu.Unlock()
 			if m, ok := l.handlers[emitArgs.Event]; ok {
-				for id, h := range m {
-					if matchAnyOrFilter(h.target, filter) {
+				for _, id := range slices.Sorted(maps.Keys(m)) { // HashMap has no order, but keeps the one it has
+					if h := m[id]; matchAnyOrFilter(h.target, filter) {
 						maybePending = true
 						h.callback(newEvent(id, emitArgs.Payload))
 					}
@@ -346,6 +348,7 @@ func (l *Listeners) EmitJSFilter(webviews []WebviewEmitter, emitArgs EmitArgs, f
 					ids = append(ids, h.id)
 				}
 			}
+			slices.Sort(ids) // HashSet has no order, but it does not change from one event to the next
 			targets = append(targets, delivery{wv: wv, ids: ids})
 		}
 	}()
