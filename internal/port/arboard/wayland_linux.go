@@ -327,6 +327,8 @@ func (w *wlConn) send(object uint32, opcode uint16, args ...any) {
 	w.sendFile(nil, object, opcode, args...)
 }
 
+func pad(n int) int { return (n + 3) &^ 3 }
+
 func (w *wlConn) sendFile(f *os.File, object uint32, opcode uint16, args ...any) {
 	b := le.AppendUint32(nil, object)
 	b = le.AppendUint32(b, 0)

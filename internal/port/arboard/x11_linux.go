@@ -17,6 +17,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/choism4/gouri/internal/port/x11rb"
 )
 
 const (
@@ -37,7 +39,7 @@ type xatoms struct {
 	html, png, secret, property uint32
 }
 
-func newAtoms(x *xconn) (a xatoms, err error) {
+func newAtoms(x *x11rb.Conn) (a xatoms, err error) {
 	for _, n := range []struct {
 		to   *uint32
 		name string
@@ -50,7 +52,7 @@ func newAtoms(x *xconn) (a xatoms, err error) {
 		// Some name for the property on our window into which the owner writes the data we requested.
 		{&a.property, "ARBOARD_CLIPBOARD"},
 	} {
-		if *n.to, err = x.atom(n.name); err != nil {
+		if *n.to, err = x.Atom(n.name); err != nil {
 			return a, err
 		}
 	}
@@ -59,19 +61,19 @@ func newAtoms(x *xconn) (a xatoms, err error) {
 
 // xcontext is a connection with a window that nobody sees.
 type xcontext struct {
-	*xconn
+	*x11rb.Conn
 	window uint32
 }
 
 func newContext() (*xcontext, error) {
-	x, err := dialX()
+	x, err := x11rb.Dial()
 	if err != nil {
 		return nil, unknown("X11 server connection timed out because it was unreachable")
 	}
 	const eventMask, propertyChange, structureNotify = 1 << 11, 1 << 22, 1 << 17
-	w := x.ids | x.mask&-x.mask
-	if err := x.send(xCreateWindow, 0, w, x.root, uint32(0), uint32(1|1<<16), uint32(0), uint32(0), uint32(eventMask), uint32(propertyChange|structureNotify)); err != nil {
-		_ = x.c.Close()
+	w := x.NewID()
+	if err := x.Send(x11rb.CreateWindow, 0, w, x.Root, uint32(0), uint32(1|1<<16), uint32(0), uint32(0), uint32(eventMask), uint32(propertyChange|structureNotify)); err != nil {
+		_ = x.Close()
 		return nil, unknown(err.Error())
 	}
 	return &xcontext{x, w}, nil
@@ -100,9 +102,9 @@ func newX11() (*x11Clipboard, error) {
 	if err != nil {
 		return nil, err
 	}
-	atoms, err := newAtoms(server.xconn)
+	atoms, err := newAtoms(server.Conn)
 	if err != nil {
-		_ = server.c.Close()
+		_ = server.Close()
 		return nil, unknown(err.Error())
 	}
 	c := &x11Clipboard{server: server, atoms: atoms, handover: make(chan struct{}, 1), served: make(chan struct{})}
@@ -113,10 +115,10 @@ func newX11() (*x11Clipboard, error) {
 // own changes the owner of the clipboard. It waits until the server has done so, which arboard does not: a program that
 // looks right after this would find the old content.
 func (c *x11Clipboard) own(window uint32) error {
-	if err := c.server.send(xSetSelectionOwner, 0, window, c.atoms.clipboard, uint32(0)); err != nil {
+	if err := c.server.Send(x11rb.SetSelectionOwner, 0, window, c.atoms.clipboard, uint32(0)); err != nil {
 		return err
 	}
-	return c.server.sync()
+	return c.server.Sync()
 }
 
 func (c *x11Clipboard) Clear() error {
@@ -143,7 +145,7 @@ func (c *x11Clipboard) set(data ...clipboardData) error {
 }
 
 func (c *x11Clipboard) isOwner() (bool, error) {
-	r, err := c.server.call(xGetSelectionOwner, 0, c.atoms.clipboard)
+	r, err := c.server.Call(x11rb.GetSelectionOwner, 0, c.atoms.clipboard)
 	if err != nil {
 		return false, unknown(err.Error())
 	}
@@ -172,7 +174,7 @@ func (c *x11Clipboard) get(formats ...uint32) (clipboardData, error) {
 	if err != nil {
 		return clipboardData{}, err
 	}
-	defer reader.c.Close()
+	defer reader.Close()
 	for _, f := range formats {
 		b, err := c.getSingle(reader, f)
 		if err == ErrContentNotAvailable {
@@ -186,37 +188,37 @@ func (c *x11Clipboard) get(formats ...uint32) (clipboardData, error) {
 func (c *x11Clipboard) getSingle(reader *xcontext, format uint32) ([]byte, error) {
 	fail := func(err error) ([]byte, error) { return nil, unknown(err.Error()) }
 	// Delete the property so that we can detect (using property notify) when the selection owner receives our request.
-	if err := reader.send(xDeleteProperty, 0, reader.window, c.atoms.property); err != nil {
+	if err := reader.Send(x11rb.DeleteProperty, 0, reader.window, c.atoms.property); err != nil {
 		return fail(err)
 	}
-	if err := reader.send(xConvertSelection, 0, reader.window, c.atoms.clipboard, format, c.atoms.property, uint32(0)); err != nil {
+	if err := reader.Send(x11rb.ConvertSelection, 0, reader.window, c.atoms.clipboard, format, c.atoms.property, uint32(0)); err != nil {
 		return fail(err)
 	}
-	if err := reader.sync(); err != nil {
+	if err := reader.Sync(); err != nil {
 		return fail(err)
 	}
 	var pieces []byte
 	incr := false
 	end := time.Now().Add(longTimeout)
 	for {
-		e, err := reader.next(end)
+		e, err := reader.Next(end)
 		if err != nil {
 			return fail(err)
 		}
 		if e == nil {
 			return nil, ErrContentNotAvailable // The time is over.
 		}
-		switch e.kind() {
-		case evSelectionNotify: // the first response after requesting a selection
-			target, property := e.u32(16), e.u32(20)
+		switch e.Kind() {
+		case x11rb.SelectionNotify: // the first response after requesting a selection
+			target, property := e.U32(16), e.U32(20)
 			// The property being set to NONE means that the conversion failed.
 			if property == 0 || target != format {
 				return nil, ErrContentNotAvailable
 			}
-			if e.u32(12) != c.atoms.clipboard || incr {
+			if e.U32(12) != c.atoms.clipboard || incr {
 				continue
 			}
-			typ, value, err := reader.property(true, e.u32(8), property, target)
+			typ, value, err := reader.Property(true, e.U32(8), property, target)
 			if err != nil {
 				return fail(err)
 			}
@@ -225,7 +227,7 @@ func (c *x11Clipboard) getSingle(reader *xcontext, format uint32) ([]byte, error
 				return value, nil
 			case c.atoms.incr:
 				// Deleting the property says that we are ready, and that needs its real type.
-				if _, _, err = reader.property(true, e.u32(8), property, c.atoms.incr); err != nil {
+				if _, _, err = reader.Property(true, e.U32(8), property, c.atoms.incr); err != nil {
 					return fail(err)
 				}
 				incr = true
@@ -233,11 +235,11 @@ func (c *x11Clipboard) getSingle(reader *xcontext, format uint32) ([]byte, error
 			default:
 				return nil, unknown("incorrect type received from clipboard")
 			}
-		case evPropertyNotify: // Each piece comes in one.
-			if !incr || e.u32(8) != c.atoms.property || e[16] != 0 {
+		case x11rb.PropertyNotify: // Each piece comes in one.
+			if !incr || e.U32(8) != c.atoms.property || e[16] != 0 {
 				continue
 			}
-			_, value, err := reader.property(true, e.u32(4), e.u32(8), format)
+			_, value, err := reader.Property(true, e.U32(4), e.U32(8), format)
 			if err != nil {
 				return fail(err)
 			}
@@ -251,8 +253,8 @@ func (c *x11Clipboard) getSingle(reader *xcontext, format uint32) ([]byte, error
 }
 
 // answer is handle_selection_request.
-func (c *x11Clipboard) answer(e *xevent) error {
-	at, requestor, selection, target, property := e.u32(4), e.u32(12), e.u32(16), e.u32(20), e.u32(24)
+func (c *x11Clipboard) answer(e *x11rb.Event) error {
+	at, requestor, selection, target, property := e.U32(4), e.U32(12), e.U32(16), e.U32(20), e.U32(24)
 	if selection != c.atoms.clipboard {
 		return nil
 	}
@@ -283,12 +285,12 @@ func (c *x11Clipboard) answer(e *xevent) error {
 		if !excluded {
 			add(c.atoms.saveTargets)
 		}
-		if err := c.server.changeProperty(requestor, property, c.atoms.atom, 32, targets); err != nil {
+		if err := c.server.SetProperty(requestor, property, c.atoms.atom, 32, targets); err != nil {
 			return err
 		}
 		success = true
 	} else if i := slices.IndexFunc(data, func(d clipboardData) bool { return d.format == target }); i >= 0 {
-		if err := c.server.changeProperty(requestor, property, target, 8, data[i].bytes); err != nil {
+		if err := c.server.SetProperty(requestor, property, target, 8, data[i].bytes); err != nil {
 			return err
 		}
 		success = true
@@ -297,13 +299,13 @@ func (c *x11Clipboard) answer(e *xevent) error {
 		property = 0
 	}
 	// Tell the requestor that we finished sending data.
-	var n xevent
-	n[0] = evSelectionNotify
+	var n x11rb.Event
+	n[0] = x11rb.SelectionNotify
 	copy(n[2:4], e[2:4])
 	for i, v := range []uint32{at, requestor, selection, target, property} {
 		le.PutUint32(n[4+4*i:], v)
 	}
-	return c.server.send(xSendEvent, 0, requestor, uint32(0), n[:])
+	return c.server.Send(x11rb.SendEvent, 0, requestor, uint32(0), n[:])
 }
 
 // serve is serve_requests.
@@ -311,14 +313,14 @@ func (c *x11Clipboard) serve() {
 	defer close(c.served)
 	written, notified := false, false
 	for {
-		e, err := c.server.next(time.Time{})
+		e, err := c.server.Next(time.Time{})
 		if err != nil {
 			return
 		}
-		switch e.kind() {
-		case evDestroyNotify:
+		switch e.Kind() {
+		case x11rb.DestroyNotify:
 			return
-		case evSelectionClear:
+		case x11rb.SelectionClear:
 			// Another program has the clipboard now, unless we took it back before we read this event. arboard does not
 			// ask, and has lost the new content then.
 			c.mu.Lock()
@@ -326,17 +328,17 @@ func (c *x11Clipboard) serve() {
 				c.data = nil
 			}
 			c.mu.Unlock()
-		case evSelectionRequest:
+		case x11rb.SelectionRequest:
 			if c.answer(e) != nil {
 				continue
 			}
-			if c.asked.Load() && e.u32(20) != c.atoms.targets {
+			if c.asked.Load() && e.U32(20) != c.atoms.targets {
 				written = true // the content, and not only the list of formats
 			}
-		case evSelectionNotify:
+		case x11rb.SelectionNotify:
 			// This goroutine does not read the clipboard: it is the answer of the manager. It can say that it failed and
 			// ask for the content after that, as on KDE Plasma 5.18.
-			if e.u32(12) == c.atoms.clipboardManager {
+			if e.U32(12) == c.atoms.clipboardManager {
 				notified = true
 			}
 		}
@@ -367,7 +369,7 @@ func (c *x11Clipboard) giveToManager() {
 		return
 	}
 	c.asked.Store(true)
-	if c.server.send(xConvertSelection, 0, c.server.window, c.atoms.clipboardManager, c.atoms.saveTargets, c.atoms.property, uint32(0)) != nil {
+	if c.server.Send(x11rb.ConvertSelection, 0, c.server.window, c.atoms.clipboardManager, c.atoms.saveTargets, c.atoms.property, uint32(0)) != nil {
 		return
 	}
 	select {
@@ -379,13 +381,13 @@ func (c *x11Clipboard) giveToManager() {
 
 func (c *x11Clipboard) Close() {
 	c.giveToManager()
-	if c.server.send(xDestroyWindow, 0, c.server.window) == nil {
+	if c.server.Send(x11rb.DestroyWindow, 0, c.server.window) == nil {
 		select {
 		case <-c.served:
 		case <-time.After(longTimeout):
 		}
 	}
-	_ = c.server.c.Close()
+	_ = c.server.Close()
 }
 
 func (c *x11Clipboard) Text() (string, error) {

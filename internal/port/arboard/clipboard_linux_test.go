@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/choism4/gouri/internal/port/x11rb"
 )
 
 // start runs a display server that only the test has, so the clipboard of the person stays as it is.
@@ -57,11 +59,11 @@ func startX(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "") // Restores it after the test.
 	_ = os.Unsetenv("WAYLAND_DISPLAY")
 	// A server without clients begins anew. This one stays until the end.
-	x, err := dialX()
+	x, err := x11rb.Dial()
 	if err != nil {
 		t.Fatalf("display %q: %v", os.Getenv("DISPLAY"), err)
 	}
-	t.Cleanup(func() { _ = x.c.Close() })
+	t.Cleanup(func() { _ = x.Close() })
 }
 
 func startWayland(t *testing.T) {
@@ -211,37 +213,37 @@ func TestLinuxClipboardManager(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer manager.c.Close()
-	atoms, err := newAtoms(manager.xconn)
+	defer manager.Close()
+	atoms, err := newAtoms(manager.Conn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.send(xSetSelectionOwner, 0, manager.window, atoms.clipboardManager, uint32(0)); err != nil {
+	if err := manager.Send(x11rb.SetSelectionOwner, 0, manager.window, atoms.clipboardManager, uint32(0)); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.sync(); err != nil {
+	if err := manager.Sync(); err != nil {
 		t.Fatal(err)
 	}
 	reader := connect(t)
 	kept := make(chan string, 2)
 	go func() {
 		for {
-			e, err := manager.next(time.Now().Add(time.Minute))
+			e, err := manager.Next(time.Now().Add(time.Minute))
 			if err != nil || e == nil {
 				close(kept)
 				return
 			}
-			if e.kind() != evSelectionRequest || e.u32(20) != atoms.saveTargets {
+			if e.Kind() != x11rb.SelectionRequest || e.U32(20) != atoms.saveTargets {
 				continue
 			}
 			text, _ := reader.Text()
 			kept <- text
-			var n xevent
-			n[0] = evSelectionNotify
-			for i, v := range []uint32{e.u32(4), e.u32(12), e.u32(16), e.u32(20), e.u32(24)} {
+			var n x11rb.Event
+			n[0] = x11rb.SelectionNotify
+			for i, v := range []uint32{e.U32(4), e.U32(12), e.U32(16), e.U32(20), e.U32(24)} {
 				le.PutUint32(n[4+4*i:], v)
 			}
-			_ = manager.send(xSendEvent, 0, e.u32(12), uint32(0), n[:])
+			_ = manager.Send(x11rb.SendEvent, 0, e.U32(12), uint32(0), n[:])
 		}
 	}()
 	for _, secret := range []bool{true, false} { // The secret first: nothing may arrive before the other text.

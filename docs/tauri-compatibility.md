@@ -41,10 +41,10 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Twelve official plugins also exist as translations of Tauri's own Rust code,
+Fourteen official plugins also exist as translations of Tauri's own Rust code,
 in `pkg/tauriplugin` (macOS, Windows, Linux): clipboard-manager, dialog, fs,
-notification, opener, os, process, shell, single-instance, store, updater and
-window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
+global-shortcut, log, notification, opener, os, process, shell,
+single-instance, store, updater and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
 ```go
 gourirt.WithTauriPlugins(
@@ -64,11 +64,15 @@ translated plugin has not been added.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. It
-also adds autostart, cli, deep-link, global-shortcut, http, log, sql,
-upload and websocket of `pkg/plugin`, for pages that use
+also adds autostart, cli, deep-link, http, sql, upload and websocket of `pkg/plugin`, for pages that use
 `@gouri-apps/tauri-compat`. The callback of single-instance and the options of
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
+
+The address of the pages is `gouri://localhost`, where Tauri has
+`tauri://localhost`. A server that checks the `Origin` of a request has to
+allow it, and what a Tauri application had in `localStorage` or IndexedDB does
+not come along.
 
 Known differences of the translated plugins: on Windows `opener` and `shell`
 pass the target to the chosen program as one quoted argument, and on Linux
@@ -76,7 +80,10 @@ pass the target to the chosen program as one quoted argument, and on Linux
 `clipboard-manager` also reads some images with which Tauri's fails, such as
 bitmaps of Windows that do not repeat their color masks after the header.
 The options that Rust code gives to the `Builder` of `store` (own formats of
-the files) do not exist, and Go code cannot open its stores yet.
+the files) do not exist, and Go code cannot open its stores yet. `log` has the
+default logger of `log/slog` in the place of Rust's `log`, and an attribute
+stands behind the message as `key=value`. On Linux `global-shortcut` needs an X
+server, as Tauri's does; without one it registers nothing and reports no error.
 
 | Plugin | gouri status | Notes |
 |---|---|---|
@@ -86,7 +93,7 @@ the files) do not exist, and Go code cannot open its stores yet.
 | `plugin-clipboard-manager` | Partial | Text, HTML and secrets (NSPasteboard / Win32 / Wayland+X11 tools). Images need the translated plugin, `tauriplugin.ClipboardManager()`, which also needs no tools on Linux |
 | `plugin-shell` | Partial | `open` plus `execute`/`spawn`/`kill`/`stdin_write` in the compat layer; permission scopes are enforced through the capability ACL, parity depth not yet fully audited |
 | `plugin-notification` | Partial | macOS native, Windows toast, Linux freedesktop; audit scheduling/channels/actions depth |
-| `plugin-global-shortcut` | Partial | Built-in; audit Wayland limitations explicitly |
+| `plugin-global-shortcut` | Partial | Built-in. On Linux the keys come from the X server; a Wayland desktop needs a hook of `global_shortcut.SetLinuxHook` |
 | `plugin-autostart` | Partial | Built-in; audit per-OS registration mechanism |
 | `plugin-window-state` | Partial | Built-in; audit saved-state coverage |
 | `plugin-deep-link` | Partial | Built-in incl. unregister; audit scheme registration per OS/installer |

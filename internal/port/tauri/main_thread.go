@@ -51,15 +51,25 @@ func (j *mainThreadJobs) run(post func(func()) error, work, release func()) erro
 // OnMainThread is RunOnMainThread for a caller that waits: lost runs instead of work if the event loop ends first or does
 // not take it.
 func (w *Webview) OnMainThread(work, lost func()) error {
+	return wrapRuntimeErr(w.manager().jobs.runOrLose(w.Dispatcher().RunOnMainThread, work, lost))
+}
+
+// OnMainThread is RunOnMainThread for a caller that waits: lost runs instead of work if the event loop ends first or does
+// not take it.
+func (h *AppHandle) OnMainThread(work, lost func()) error {
+	return h.core.jobs.runOrLose(h.RunOnMainThread, work, lost)
+}
+
+func (j *mainThreadJobs) runOrLose(post func(func()) error, work, lost func()) error {
 	started := false
-	return wrapRuntimeErr(w.manager().jobs.run(w.Dispatcher().RunOnMainThread, func() {
+	return j.run(post, func() {
 		started = true
 		work()
 	}, func() {
 		if !started {
 			lost()
 		}
-	}))
+	})
 }
 
 // take gives the job to one caller. The closure that the runtime may still hold is empty from then on.

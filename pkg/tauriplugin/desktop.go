@@ -3,10 +3,13 @@
 package tauriplugin
 
 import (
+	"github.com/choism4/gouri/internal/port/fern"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginclipboardmanager"
 	"github.com/choism4/gouri/internal/port/tauriplugindialog"
 	"github.com/choism4/gouri/internal/port/tauripluginfs"
+	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
+	"github.com/choism4/gouri/internal/port/tauripluginlog"
 	"github.com/choism4/gouri/internal/port/tauripluginnotification"
 	"github.com/choism4/gouri/internal/port/tauripluginopener"
 	"github.com/choism4/gouri/internal/port/tauripluginos"
@@ -30,6 +33,70 @@ func Dialog() Plugin { return plugin(tauriplugindialog.Init()) }
 // FS is tauri-plugin-fs: a page works with the files that the capabilities name, and with those that the person chose in a
 // dialog of Dialog or dropped on a window. Its settings are in plugins.fs of gouri.conf.json.
 func FS() Plugin { return plugin(tauripluginfs.Init()) }
+
+// GlobalShortcut is tauri-plugin-global-shortcut: keys that reach the application while another program has the keyboard.
+// On Linux they need an X server, as in Tauri. A media key on macOS needs the permission for accessibility.
+func GlobalShortcut(opts ...GlobalShortcutOption) Plugin {
+	o := collect(opts)
+	b := tauripluginglobalshortcut.NewBuilder().WithShortcuts(o.shortcuts...)
+	if o.handler != nil {
+		b.WithHandler(func(_ *tauri.AppHandle, s tauripluginglobalshortcut.Shortcut, e tauripluginglobalshortcut.Event) {
+			o.handler(s.String(), e.Pressed)
+		})
+	}
+	return plugin(b.Build())
+}
+
+// Log is tauri-plugin-log: what the pages log, and what the application writes with the default logger of log/slog, goes
+// to stdout and to a file in the log folder of the application.
+func Log(opts ...LogOption) Plugin {
+	o := collect(opts)
+	format := func(fn func(LogRecord) string) fern.Format {
+		if fn == nil {
+			return nil
+		}
+		return func(r fern.Record) string { return fn(LogRecord(r)) }
+	}
+	b := tauripluginlog.NewBuilder()
+	if o.targets != nil {
+		targets := make([]tauripluginlog.Target, len(*o.targets))
+		for i, t := range *o.targets {
+			targets[i] = tauripluginlog.Target{Path: t.path, FileName: t.file, Handler: t.handler, Format: format(t.formatter), Kind: map[logKind]tauripluginlog.Kind{
+				logStdout: tauripluginlog.Stdout, logStderr: tauripluginlog.Stderr, logFolder: tauripluginlog.Folder,
+				logDir: tauripluginlog.LogDir, logWebview: tauripluginlog.Webview, logHandler: tauripluginlog.Handler,
+			}[t.kind]}
+			for _, f := range t.filters {
+				targets[i].Filters = append(targets[i].Filters, f)
+			}
+		}
+		b.Targets(targets...)
+	}
+	if o.level != nil {
+		b.Level(*o.level)
+	}
+	for _, l := range o.levels {
+		b.LevelFor(l.target, l.level)
+	}
+	for _, f := range o.filters {
+		b.Filter(f)
+	}
+	if o.local {
+		b.LocalTime(true)
+	}
+	if o.formatter != nil {
+		b.Format(format(o.formatter))
+	}
+	if o.keep != nil {
+		b.Rotation(max(*o.keep, tauripluginlog.KeepAll))
+	}
+	if o.maxSize != nil {
+		b.MaxFileSize(*o.maxSize)
+	}
+	if o.skipLogger {
+		b.SkipLogger()
+	}
+	return plugin(b.RotateFirst(o.rotateFirst).Build())
+}
 
 // Notification is tauri-plugin-notification. It also gives the pages window.Notification.
 func Notification() Plugin { return plugin(tauripluginnotification.Init()) }

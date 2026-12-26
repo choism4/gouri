@@ -1,0 +1,129 @@
+// Copyright 2022-2022 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// The table of key_to_vk in global-hotkey 0.8.0, src/platform_impl/windows/mod.rs.
+
+package globalhotkey
+
+import kt "github.com/choism4/gouri/internal/port/keyboardtypes"
+
+var virtualKeys = map[kt.Code]uint16{
+	kt.CodeKeyA:               0x41, // VK_A
+	kt.CodeKeyB:               0x42, // VK_B
+	kt.CodeKeyC:               0x43, // VK_C
+	kt.CodeKeyD:               0x44, // VK_D
+	kt.CodeKeyE:               0x45, // VK_E
+	kt.CodeKeyF:               0x46, // VK_F
+	kt.CodeKeyG:               0x47, // VK_G
+	kt.CodeKeyH:               0x48, // VK_H
+	kt.CodeKeyI:               0x49, // VK_I
+	kt.CodeKeyJ:               0x4a, // VK_J
+	kt.CodeKeyK:               0x4b, // VK_K
+	kt.CodeKeyL:               0x4c, // VK_L
+	kt.CodeKeyM:               0x4d, // VK_M
+	kt.CodeKeyN:               0x4e, // VK_N
+	kt.CodeKeyO:               0x4f, // VK_O
+	kt.CodeKeyP:               0x50, // VK_P
+	kt.CodeKeyQ:               0x51, // VK_Q
+	kt.CodeKeyR:               0x52, // VK_R
+	kt.CodeKeyS:               0x53, // VK_S
+	kt.CodeKeyT:               0x54, // VK_T
+	kt.CodeKeyU:               0x55, // VK_U
+	kt.CodeKeyV:               0x56, // VK_V
+	kt.CodeKeyW:               0x57, // VK_W
+	kt.CodeKeyX:               0x58, // VK_X
+	kt.CodeKeyY:               0x59, // VK_Y
+	kt.CodeKeyZ:               0x5a, // VK_Z
+	kt.CodeDigit0:             0x30, // VK_0
+	kt.CodeDigit1:             0x31, // VK_1
+	kt.CodeDigit2:             0x32, // VK_2
+	kt.CodeDigit3:             0x33, // VK_3
+	kt.CodeDigit4:             0x34, // VK_4
+	kt.CodeDigit5:             0x35, // VK_5
+	kt.CodeDigit6:             0x36, // VK_6
+	kt.CodeDigit7:             0x37, // VK_7
+	kt.CodeDigit8:             0x38, // VK_8
+	kt.CodeDigit9:             0x39, // VK_9
+	kt.CodeEqual:              0xbb, // VK_OEM_PLUS
+	kt.CodeComma:              0xbc, // VK_OEM_COMMA
+	kt.CodeMinus:              0xbd, // VK_OEM_MINUS
+	kt.CodePeriod:             0xbe, // VK_OEM_PERIOD
+	kt.CodeSemicolon:          0xba, // VK_OEM_1
+	kt.CodeSlash:              0xbf, // VK_OEM_2
+	kt.CodeBackquote:          0xc0, // VK_OEM_3
+	kt.CodeBracketLeft:        0xdb, // VK_OEM_4
+	kt.CodeBackslash:          0xdc, // VK_OEM_5
+	kt.CodeBracketRight:       0xdd, // VK_OEM_6
+	kt.CodeQuote:              0xde, // VK_OEM_7
+	kt.CodeBackspace:          0x8,  // VK_BACK
+	kt.CodeTab:                0x9,  // VK_TAB
+	kt.CodeSpace:              0x20, // VK_SPACE
+	kt.CodeEnter:              0xd,  // VK_RETURN
+	kt.CodeCapsLock:           0x14, // VK_CAPITAL
+	kt.CodeEscape:             0x1b, // VK_ESCAPE
+	kt.CodePageUp:             0x21, // VK_PRIOR
+	kt.CodePageDown:           0x22, // VK_NEXT
+	kt.CodeEnd:                0x23, // VK_END
+	kt.CodeHome:               0x24, // VK_HOME
+	kt.CodeArrowLeft:          0x25, // VK_LEFT
+	kt.CodeArrowUp:            0x26, // VK_UP
+	kt.CodeArrowRight:         0x27, // VK_RIGHT
+	kt.CodeArrowDown:          0x28, // VK_DOWN
+	kt.CodePrintScreen:        0x2c, // VK_SNAPSHOT
+	kt.CodeInsert:             0x2d, // VK_INSERT
+	kt.CodeDelete:             0x2e, // VK_DELETE
+	kt.CodeF1:                 0x70, // VK_F1
+	kt.CodeF2:                 0x71, // VK_F2
+	kt.CodeF3:                 0x72, // VK_F3
+	kt.CodeF4:                 0x73, // VK_F4
+	kt.CodeF5:                 0x74, // VK_F5
+	kt.CodeF6:                 0x75, // VK_F6
+	kt.CodeF7:                 0x76, // VK_F7
+	kt.CodeF8:                 0x77, // VK_F8
+	kt.CodeF9:                 0x78, // VK_F9
+	kt.CodeF10:                0x79, // VK_F10
+	kt.CodeF11:                0x7a, // VK_F11
+	kt.CodeF12:                0x7b, // VK_F12
+	kt.CodeF13:                0x7c, // VK_F13
+	kt.CodeF14:                0x7d, // VK_F14
+	kt.CodeF15:                0x7e, // VK_F15
+	kt.CodeF16:                0x7f, // VK_F16
+	kt.CodeF17:                0x80, // VK_F17
+	kt.CodeF18:                0x81, // VK_F18
+	kt.CodeF19:                0x82, // VK_F19
+	kt.CodeF20:                0x83, // VK_F20
+	kt.CodeF21:                0x84, // VK_F21
+	kt.CodeF22:                0x85, // VK_F22
+	kt.CodeF23:                0x86, // VK_F23
+	kt.CodeF24:                0x87, // VK_F24
+	kt.CodeNumLock:            0x90, // VK_NUMLOCK
+	kt.CodeNumpad0:            0x60, // VK_NUMPAD0
+	kt.CodeNumpad1:            0x61, // VK_NUMPAD1
+	kt.CodeNumpad2:            0x62, // VK_NUMPAD2
+	kt.CodeNumpad3:            0x63, // VK_NUMPAD3
+	kt.CodeNumpad4:            0x64, // VK_NUMPAD4
+	kt.CodeNumpad5:            0x65, // VK_NUMPAD5
+	kt.CodeNumpad6:            0x66, // VK_NUMPAD6
+	kt.CodeNumpad7:            0x67, // VK_NUMPAD7
+	kt.CodeNumpad8:            0x68, // VK_NUMPAD8
+	kt.CodeNumpad9:            0x69, // VK_NUMPAD9
+	kt.CodeNumpadAdd:          0x6b, // VK_ADD
+	kt.CodeNumpadDecimal:      0x6e, // VK_DECIMAL
+	kt.CodeNumpadDivide:       0x6f, // VK_DIVIDE
+	kt.CodeNumpadEnter:        0xd,  // VK_RETURN
+	kt.CodeNumpadEqual:        0x45, // VK_E
+	kt.CodeNumpadMultiply:     0x6a, // VK_MULTIPLY
+	kt.CodeNumpadSubtract:     0x6d, // VK_SUBTRACT
+	kt.CodeScrollLock:         0x91, // VK_SCROLL
+	kt.CodeAudioVolumeDown:    0xae, // VK_VOLUME_DOWN
+	kt.CodeAudioVolumeUp:      0xaf, // VK_VOLUME_UP
+	kt.CodeAudioVolumeMute:    0xad, // VK_VOLUME_MUTE
+	kt.CodeMediaPlay:          0xfa, // VK_PLAY
+	kt.CodeMediaPause:         0x13, // VK_PAUSE
+	kt.CodeMediaPlayPause:     0xb3, // VK_MEDIA_PLAY_PAUSE
+	kt.CodeMediaStop:          0xb2, // VK_MEDIA_STOP
+	kt.CodeMediaTrackNext:     0xb0, // VK_MEDIA_NEXT_TRACK
+	kt.CodeMediaTrackPrevious: 0xb1, // VK_MEDIA_PREV_TRACK
+	kt.CodePause:              0x13, // VK_PAUSE
+}

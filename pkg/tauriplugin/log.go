@@ -1,0 +1,142 @@
+// Copyright Gouri contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+package tauriplugin
+
+import "log/slog"
+
+// Tauri has these two levels, and log/slog has no names for them.
+const (
+	LogLevelTrace = slog.LevelDebug - 4
+	LogLevelOff   = slog.LevelError + 4 // for LogLevel and LogLevelFor: nothing is written
+)
+
+// LogRecord is a line of the log. The Target is the package that writes it, or webview for a page, with the place in its
+// script after ::.
+type LogRecord struct {
+	Level   slog.Level
+	Target  string
+	Message string
+}
+
+// LogTarget is a place for the log. LogStdout, LogStderr, LogDir, LogFolder, LogWebview and LogHandler make one.
+type LogTarget struct {
+	kind      logKind
+	path      string
+	file      string
+	handler   slog.Handler
+	formatter func(LogRecord) string
+	filters   []func(level slog.Level, target string) bool
+}
+
+type logKind int
+
+const (
+	logStdout logKind = iota
+	logStderr
+	logFolder
+	logDir
+	logWebview
+	logHandler
+)
+
+func LogStdout() LogTarget { return LogTarget{kind: logStdout} }
+
+func LogStderr() LogTarget { return LogTarget{kind: logStderr} }
+
+// LogDir is a file in the log folder of the application. An empty name is the name of the application.
+func LogDir(file string) LogTarget { return LogTarget{kind: logDir, file: file} }
+
+// LogFolder is a file in another folder, which is made if it does not exist.
+func LogFolder(path, file string) LogTarget {
+	return LogTarget{kind: logFolder, path: path, file: file}
+}
+
+// LogWebview sends the lines to the pages, for attachConsole and attachLogger of @tauri-apps/plugin-log.
+func LogWebview() LogTarget { return LogTarget{kind: logWebview} }
+
+// LogHandler gives the lines to a handler of log/slog.
+func LogHandler(h slog.Handler) LogTarget { return LogTarget{kind: logHandler, handler: h} }
+
+// Filter lets only the lines through for which fn returns true.
+func (t LogTarget) Filter(fn func(level slog.Level, target string) bool) LogTarget {
+	t.filters = append(t.filters[:len(t.filters):len(t.filters)], fn)
+	return t
+}
+
+// Format makes the lines of this place. The message already has the format of LogFormat.
+func (t LogTarget) Format(fn func(LogRecord) string) LogTarget {
+	t.formatter = fn
+	return t
+}
+
+type targetLevel struct {
+	target string
+	level  slog.Level
+}
+
+type logOptions struct {
+	targets     *[]LogTarget
+	level       *slog.Level
+	levels      []targetLevel
+	filters     []func(level slog.Level, target string) bool
+	formatter   func(LogRecord) string
+	local       bool
+	keep        *int
+	maxSize     *uint64
+	rotateFirst bool
+	skipLogger  bool
+}
+
+// LogTargets replaces the places for the log. The default is LogStdout() and LogDir("").
+func LogTargets(targets ...LogTarget) LogOption {
+	return func(o *logOptions) { o.targets = &targets }
+}
+
+// LogLevel leaves out what is less important than level. The default is LogLevelTrace.
+func LogLevel(level slog.Level) LogOption {
+	return func(o *logOptions) { o.level = &level }
+}
+
+// LogLevelFor is LogLevel for a package and those below it, or for webview.
+func LogLevelFor(target string, level slog.Level) LogOption {
+	return func(o *logOptions) { o.levels = append(o.levels, targetLevel{target, level}) }
+}
+
+// LogFilter lets only the lines through for which fn returns true.
+func LogFilter(fn func(level slog.Level, target string) bool) LogOption {
+	return func(o *logOptions) { o.filters = append(o.filters, fn) }
+}
+
+// LogFormat makes the lines. The default is [2026-01-31][12:00:00][target][LEVEL] message, with the time in UTC.
+func LogFormat(fn func(LogRecord) string) LogOption {
+	return func(o *logOptions) { o.formatter = fn }
+}
+
+// LogLocalTime uses the time of the computer in the lines and in the names of old files. Like Tauri it also puts the
+// level before the target.
+func LogLocalTime() LogOption {
+	return func(o *logOptions) { o.local = true }
+}
+
+// LogMaxFileSize is the number of bytes after which a file is full. The default is 40000.
+func LogMaxFileSize(bytes uint64) LogOption {
+	return func(o *logOptions) { o.maxSize = &bytes }
+}
+
+// KeepLogs is the number of full files to keep. With a negative number all of them stay. The default is 0: a new file
+// replaces the full one.
+func KeepLogs(files int) LogOption {
+	return func(o *logOptions) { o.keep = &files }
+}
+
+// NewLogOnStart begins a file at each start of the application.
+func NewLogOnStart() LogOption {
+	return func(o *logOptions) { o.rotateFirst = true }
+}
+
+// KeepDefaultLogger leaves slog.Default() as it is and writes to it what comes from the pages. The other options have no
+// effect then. It is skip_logger of Tauri.
+func KeepDefaultLogger() LogOption {
+	return func(o *logOptions) { o.skipLogger = true }
+}

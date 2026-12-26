@@ -17,6 +17,8 @@ func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 		"clipboard-manager": "3d710c3270db8d578f84005d9e84a9c64135877dcfece5bc25c34fcd0196a58c",
 		"dialog":            "de776dfd4433e353fc78aa3d7ce67a4f0d9b205245e0e8d507105850636ec85f",
 		"fs":                "7a4e555809b16225748cade61162a2b8cc192c7c9425c27a05d978c168486fda",
+		"global-shortcut":   "1637898f029ef22e26f0840b59a0825066c4151a3d1c91a799c59f823edab26f",
+		"log":               "bfa711a2844c0358ab04e47a81022e891b11c77713a0a2b5ba5ee4d3fd08d90f",
 		"notification":      "e49db3a890dd327934fb91c4c38d7d2c23f8ab6f489d9e32ee10311136de7652",
 		"opener":            "51ec09887edf6813c83d51df1c04aeb684fd4bed0043893c9afb35fb26a55997",
 		"os":                "1c9f85f961f637036689c6f467ba442a6ae8ed88f733dbf9d4ee25fcd76947ec",
@@ -27,7 +29,7 @@ func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 		"window-state":      "53e57416c05b32aa9124ce995134037bba629f5e09e200ffdc1b47f6dc11f576",
 		"single-instance":   "", // It has no page side.
 	}
-	all := []Plugin{ClipboardManager(), Dialog(), FS(), Notification(), Opener(), OS(), Process(), Shell(), SingleInstance(nil), Store(), Updater(), WindowState()}
+	all := []Plugin{ClipboardManager(), Dialog(), FS(), GlobalShortcut(), Log(), Notification(), Opener(), OS(), Process(), Shell(), SingleInstance(nil), Store(), Updater(), WindowState()}
 	if len(all) != len(want) {
 		t.Errorf("%d plugins, %d checksums", len(all), len(want))
 	}

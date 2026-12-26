@@ -43,6 +43,10 @@ const (
 )
 
 type (
+	// GlobalShortcutOption is an option of GlobalShortcut.
+	GlobalShortcutOption func(*globalShortcutOptions)
+	// LogOption is an option of Log.
+	LogOption func(*logOptions)
 	// OpenerOption is an option of Opener.
 	OpenerOption func(*openerOptions)
 	// SingleInstanceOption is an option of SingleInstance.
@@ -50,6 +54,10 @@ type (
 	// WindowStateOption is an option of WindowState.
 	WindowStateOption func(*windowStateOptions)
 
+	globalShortcutOptions struct {
+		shortcuts []string
+		handler   func(shortcut string, pressed bool)
+	}
 	openerOptions         struct{ keepLinks bool }
 	singleInstanceOptions struct{ dbusID string }
 	windowStateOptions    struct {
@@ -61,6 +69,18 @@ type (
 		mapLabel func(label string) string
 	}
 )
+
+// Shortcuts names shortcuts that the application has from its start, for example "CommandOrControl+Shift+K". The
+// application does not start if one of them is not a shortcut or belongs to another program.
+func Shortcuts(names ...string) GlobalShortcutOption {
+	return func(o *globalShortcutOptions) { o.shortcuts = append(o.shortcuts, names...) }
+}
+
+// OnShortcut is called when a shortcut is pressed and when it is released, also for those that a page has registered.
+// The name is the one of Tauri, for example shift+control+KeyK.
+func OnShortcut(fn func(shortcut string, pressed bool)) GlobalShortcutOption {
+	return func(o *globalShortcutOptions) { o.handler = fn }
+}
 
 // OpenLinksOnClick says whether a click on a link with target="_blank", or with Ctrl or Shift, opens it in the program
 // of the system. The default is true, as in Tauri.

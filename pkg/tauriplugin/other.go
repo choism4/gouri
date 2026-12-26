@@ -11,6 +11,12 @@ func Dialog() Plugin { return Plugin{Name: "dialog"} }
 // FS does nothing on this system.
 func FS() Plugin { return Plugin{Name: "fs"} }
 
+// GlobalShortcut does nothing on this system.
+func GlobalShortcut(...GlobalShortcutOption) Plugin { return Plugin{Name: "global-shortcut"} }
+
+// Log does nothing on this system.
+func Log(...LogOption) Plugin { return Plugin{Name: "log"} }
+
 // Notification does nothing on this system.
 func Notification() Plugin { return Plugin{Name: "notification"} }
 

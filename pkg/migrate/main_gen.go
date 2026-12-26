@@ -42,12 +42,9 @@ func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins, others []str
 		pluginImport = "\n\t\"github.com/choism4/gouri/pkg/tauriplugin\""
 	}
 	otherBlock, otherImports := appPluginBlock(others)
-	errorsImport, pathImport := "", ""
+	errorsImport := ""
 	if otherBlock != "" {
 		errorsImport = "\n\t\"errors\""
-	}
-	if slices.Contains(others, "log") {
-		pathImport = "\n\t\"path/filepath\""
 	}
 	if deepLinks {
 		pluginBlock = deepLinkBlock(cfg) + pluginBlock
@@ -100,7 +97,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"os"` + pathImport + `
+	"os"
 	"runtime"
 	"strings"
 	"sync/atomic"

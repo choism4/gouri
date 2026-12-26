@@ -16,6 +16,8 @@ type translatedPlugin struct {
 	source  string // the call in main.go
 	module  string // the package of the page, if it has one
 	builder bool   // its Builder has options that Rust code sets
+	uses    string // what in the Rust code asks for the hint, a regular expression
+	hint    string // what has to be carried over by hand
 }
 
 // translatedPlugins are the plugins of pkg/tauriplugin in the order in which an application adds them. The first one is
@@ -30,8 +32,12 @@ var translatedPlugins = []translatedPlugin{
 	{name: "fs", source: "tauriplugin.FS()", module: "@tauri-apps/plugin-fs"},
 	{name: "opener", builder: true, source: "tauriplugin.Opener()", module: "@tauri-apps/plugin-opener"},
 	{name: "shell", source: "tauriplugin.Shell()", module: "@tauri-apps/plugin-shell"},
+	{name: "global-shortcut", builder: true, source: "tauriplugin.GlobalShortcut()", module: "@tauri-apps/plugin-global-shortcut", uses: `\bglobal_shortcut\(\)`,
+		hint: "shortcuts that Rust code registers have to be registered in Go: with tauriplugin.Shortcuts and tauriplugin.OnShortcut at the start, or with pkg/plugin/global_shortcut later"},
 	{name: "process", source: "tauriplugin.Process()", module: "@tauri-apps/plugin-process"},
 	{name: "notification", source: "tauriplugin.Notification()", module: "@tauri-apps/plugin-notification"},
+	{name: "log", builder: true, source: "tauriplugin.Log()", module: "@tauri-apps/plugin-log", uses: `\blog::|\b(trace|debug|info|warn|error)!`,
+		hint: "Go code that writes to the log uses the default logger of log/slog, for example slog.Info"},
 	{name: "os", source: "tauriplugin.OS()", module: "@tauri-apps/plugin-os"},
 	{name: "store", builder: true, source: "tauriplugin.Store()", module: "@tauri-apps/plugin-store"},
 	{name: "clipboard-manager", source: "tauriplugin.ClipboardManager()", module: "@tauri-apps/plugin-clipboard-manager"},
@@ -93,6 +99,9 @@ func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config) (
 			warnings = append(warnings, "the callback of "+crate+" has to be written in main.go, at tauriplugin.SingleInstance")
 		case p.builder && regexp.MustCompile(`\b`+crate+`::Builder\b`).MatchString(rust):
 			warnings = append(warnings, fmt.Sprintf("the Rust code makes %s with a Builder; carry its options over to tauriplugin in main.go", crate))
+		}
+		if p.uses != "" && regexp.MustCompile(p.uses).MatchString(rust) {
+			warnings = append(warnings, "tauri-plugin-"+p.name+": "+p.hint)
 		}
 	}
 	return names, warnings
