@@ -56,7 +56,8 @@ func platformInstaller(p *Plugin) InstallerFunc {
 		if err != nil {
 			return err
 		}
-		if err := installWindows(verified, info, cfg, true, os.Args[1:], cleanup); err != nil {
+		ic, _ := ctx.Value(installContextKey{}).(installContext)
+		if err := installWindows(verified, info, cfg, ic.restartAfterInstall, os.Args[1:], cleanup); err != nil {
 			cleanup()
 			return err
 		}

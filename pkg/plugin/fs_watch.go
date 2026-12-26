@@ -299,6 +299,7 @@ func (p *FSPlugin) runWatchLoop(
 
 	var pending []FSWatchEvent
 	var seen map[string]int
+	var due map[string]time.Time
 	var debounceCh <-chan time.Time
 
 	for {
@@ -306,11 +307,39 @@ func (p *FSPlugin) runWatchLoop(
 		case <-h.stopCh:
 			return
 		case <-debounceCh:
+			now := time.Now()
+			var next time.Time
+			keep := pending[:0]
 			for _, ev := range pending {
+				deadline := due[ev.Paths[0]]
+				// Keep a rename ahead of later events under either name.
+				if len(ev.Paths) == 2 && due[ev.Paths[1]].After(deadline) {
+					deadline = due[ev.Paths[1]]
+				}
+				if deadline.After(now) {
+					for _, path := range ev.Paths {
+						due[path] = deadline
+					}
+					if next.IsZero() || deadline.Before(next) {
+						next = deadline
+					}
+					keep = append(keep, ev)
+					continue
+				}
+				for _, path := range ev.Paths {
+					delete(due, path)
+				}
 				ev.ID = h.id
 				p.deliverWatchEvent(ch, ev)
 			}
-			pending, seen, debounceCh = nil, nil, nil
+			if len(keep) == 0 {
+				pending, seen, due, debounceCh = nil, nil, nil, nil
+			} else {
+				clear(pending[len(keep):])
+				clear(seen)
+				pending = coalesceWatchEvents(pending[:0], seen, keep)
+				debounceCh = time.After(time.Until(next))
+			}
 		case <-ticker.C:
 			curr := p.takeWatchSnapshot(roots, recursive, prev)
 			events := diffWatchSnapshots(prev, curr)
@@ -325,10 +354,17 @@ func (p *FSPlugin) runWatchLoop(
 				}
 				continue
 			}
-			// A busy file must not put off delivery of the whole batch.
+			// New deadlines can only be later than the timer already set.
+			deadline := time.Now().Add(debounce)
 			if debounceCh == nil {
 				debounceCh = time.After(debounce)
 				seen = make(map[string]int)
+				due = make(map[string]time.Time)
+			}
+			for _, ev := range events {
+				for _, path := range ev.Paths {
+					due[path] = deadline
+				}
 			}
 			pending = coalesceWatchEvents(pending, seen, events)
 		}

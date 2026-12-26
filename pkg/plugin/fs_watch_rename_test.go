@@ -542,3 +542,45 @@ func TestBusyWatchDeliversQuietFile(t *testing.T) {
 		}
 	})
 }
+
+func TestWatchDebouncesAcrossAnotherFilesDeadline(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		put := func(name, data string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		put("config", "old")
+		var events []FSWatchEvent
+		p := NewFSPlugin(WithFSAllowedDirs(dir), WithFSEventEmitter(func(_ string, value any) error {
+			events = append(events, value.(FSWatchEvent))
+			return nil
+		}))
+		defer p.Close()
+		raw, err := json.Marshal(fsWatchArgs{Path: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.handleWatch(context.Background(), raw); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		put("other", "once")
+		time.Sleep(410 * time.Millisecond)
+		put("config", "part")
+		time.Sleep(200 * time.Millisecond)
+		put("config", "complete")
+		time.Sleep(440 * time.Millisecond)
+		synctest.Wait()
+		if got := describeEvents(events); !reflect.DeepEqual(got, []string{"create file [other]"}) {
+			t.Errorf("before config settled: %v", got)
+		}
+		time.Sleep(200 * time.Millisecond)
+		synctest.Wait()
+		if got := describeEvents(events); !reflect.DeepEqual(got, []string{"create file [other]", "modify data [config]"}) {
+			t.Errorf("after config settled: %v", got)
+		}
+	})
+}
