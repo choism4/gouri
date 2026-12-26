@@ -11,15 +11,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"strings"
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauripluginshell/program"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
-
-// DefaultOpenRegex is the one of open_scope. The \w of Rust knows the letters of every script, that of Go only ASCII.
-var DefaultOpenRegex = regexp.MustCompile(strings.ReplaceAll(`^((mailto:\w+)|(tel:\w+)|(https?://\w+)).+`, `\w`, `[\p{L}\p{M}\p{Nd}\p{Nl}\p{Pc}\x{200C}\x{200D}]`))
 
 const initIIFE = `!function(){"use strict";async function e(e,t={},n){return window.__TAURI_INTERNALS__.invoke(e,t,n)}function t(){document.querySelector("body")?.addEventListener("click",function(t){let n=t.target;for(;n;){if(n.matches("a")){const r=n;""!==r.href&&["http://","https://","mailto:","tel:"].some(e=>r.href.startsWith(e))&&"_blank"===r.target&&(e("plugin:shell|open",{path:r.href}),t.preventDefault());break}n=n.parentElement}})}"function"==typeof SuppressedError&&SuppressedError,"complete"===document.readyState||"interactive"===document.readyState?t():window.addEventListener("DOMContentLoaded",t,!0)}();`
 
@@ -36,7 +33,7 @@ func openScopeFromConfig(openCfg ShellAllowlistOpen) *OpenScope {
 		if !openCfg.Flag {
 			return &OpenScope{}
 		}
-		return &OpenScope{OpenRegex: DefaultOpenRegex}
+		return &OpenScope{OpenRegex: program.DefaultURL}
 	case OpenValidate:
 		pat := "^" + openCfg.Validate + "$"
 		re, err := regexp.Compile(pat)
@@ -45,7 +42,7 @@ func openScopeFromConfig(openCfg ShellAllowlistOpen) *OpenScope {
 		}
 		return &OpenScope{OpenRegex: re}
 	default:
-		return &OpenScope{OpenRegex: DefaultOpenRegex}
+		return &OpenScope{OpenRegex: program.DefaultURL}
 	}
 }
 

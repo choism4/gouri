@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/choism4/gouri/internal/port/tauripluginshell"
+	"github.com/choism4/gouri/internal/port/tauripluginshell/program"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -110,19 +110,19 @@ func (p *ShellPlugin) handleOpen(ctx context.Context, payload json.RawMessage) (
 		return nil, err
 	}
 	if _, scoped := ipc.CommandScopeFromContext(ctx); scoped {
-		if !tauripluginshell.DefaultOpenRegex.MatchString(opts.Path) {
+		if !program.DefaultURL.MatchString(opts.Path) {
 			u, err := url.Parse(opts.Path)
 			if !p.allowFileScheme || err != nil || u.Scheme != "file" {
 				return nil, codedErr(ErrCodePermissionDenied, "shell open target outside the allowed scope")
 			}
 		}
 		if opts.OpenWith != "" {
-			program, err := tauripluginshell.ParseProgram(opts.OpenWith)
+			with, err := program.Parse(opts.OpenWith)
 			if err != nil {
 				return nil, codedErr(ErrCodePermissionDenied, err.Error())
 			}
-			opts.OpenWith = string(program)
-			if program == tauripluginshell.ProgramChrome {
+			opts.OpenWith = string(with)
+			if with == program.Chrome {
 				opts.OpenWith = "google-chrome"
 				if runtime.GOOS == "darwin" {
 					opts.OpenWith = "Google Chrome"
