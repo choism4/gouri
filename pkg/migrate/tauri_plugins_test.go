@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,7 +24,11 @@ func pluginApp(t *testing.T, conf, cargo, rust string) (Report, string) {
 			t.Fatal(err)
 		}
 	}
-	report, err := Run(Options{SourcePath: dir, OutputDir: filepath.Join(dir, "out")})
+	repo, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := Run(Options{SourcePath: dir, OutputDir: filepath.Join(dir, "out"), GouriRepoReplace: repo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,6 +37,16 @@ func pluginApp(t *testing.T, conf, cargo, rust string) (Report, string) {
 		t.Fatal(err)
 	}
 	return report, string(main)
+}
+
+// vetGenerated compiles what migrate has written.
+func vetGenerated(t *testing.T, dir string) {
+	t.Helper()
+	cmd := exec.Command("go", "vet", ".")
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("go vet: %v\n%s", err, out)
+	}
 }
 
 func TestMigrateAddsTheTranslatedPlugins(t *testing.T) {
@@ -56,6 +71,9 @@ tauri-plugin-single-instance = "2"
 	want := []string{"single-instance", "window-state", "dialog", "shell", "updater"}
 	if !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
+	}
+	if !slices.Equal(report.Plugins, []string{"sql"}) || !strings.Contains(main, "sql.New(") {
+		t.Errorf("%q", report.Plugins)
 	}
 	last := -1
 	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", "tauriplugin.WindowState()", "tauriplugin.Dialog()", "tauriplugin.Shell()", "tauriplugin.Updater()"} {
@@ -90,8 +108,49 @@ tauri-plugin-single-instance = "2"
 	if got := strings.Join(strings.Fields(string(cfg.PluginConfig("shell"))+string(cfg.PluginConfig("opener"))), ""); got != `{"open":"^https://"}{"requireLiteralLeadingDot":false}` {
 		t.Error(got)
 	}
+	vetGenerated(t, report.OutputDir)
 	if got := TranslatedPluginModules(report.TauriPlugins); !slices.Equal(got, []string{"@tauri-apps/plugin-window-state", "@tauri-apps/plugin-dialog", "@tauri-apps/plugin-shell", "@tauri-apps/plugin-updater"}) {
 		t.Error(got)
+	}
+}
+
+func TestMigrateAddsTheOtherPlugins(t *testing.T) {
+	report, main := pluginApp(t, `{"identifier":"com.example.app","productName":"App","plugins":{
+		"deep-link":{"desktop":{"schemes":["one","t\"wo"]}},"cli":{"args":[]}}}`, `
+[dependencies]
+tauri = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-cli = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-http = "2"
+tauri-plugin-log = "2"
+tauri-plugin-store = "2"
+tauri-plugin-upload = "2"
+tauri-plugin-websocket = "2"
+tauri-plugin-positioner = "2"
+`, "")
+	if want := []string{"autostart", "cli", "deep-link", "global-shortcut", "http", "log", "store", "upload", "websocket"}; !slices.Equal(report.Plugins, want) {
+		t.Errorf("%q, want %q", report.Plugins, want)
+	}
+	for _, want := range []string{`deep_link.WithSchemes("one", "t\"wo")`, "gourirt.WithOnOpenURLs(deepLinks.HandleOpenURLs)", "deepLinks.HandleArgs(args)", "cli.FromAppConfig(cfg)", "\t\tdeepLinks,\n", "log.WithFile(", "gourirt.WindowEval(app)", "p.RegisterOnRouter(router)"} {
+		if !strings.Contains(main, want) {
+			t.Errorf("main.go has no %s", want)
+		}
+	}
+	all := strings.Join(report.Warnings, "\n")
+	if !strings.Contains(all, "tauri-plugin-positioner has no counterpart") || strings.Contains(all, "clipboard-manager has no") || strings.Contains(all, "is not supported") {
+		t.Error(all)
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
+func TestMigrateCLINeedsItsSettings(t *testing.T) {
+	report, main := pluginApp(t, `{"identifier":"com.example.app"}`, "[dependencies]\ntauri-plugin-cli = \"2\"\n", "")
+	if len(report.Plugins) != 0 || strings.Contains(main, "cli.") || !strings.Contains(strings.Join(report.Warnings, "\n"), "needs plugins.cli") {
+		t.Error(report.Plugins, report.Warnings)
 	}
 }
 

@@ -265,19 +265,22 @@ func Run(opts Options) (Report, error) {
 	}
 
 	var mainGoPath string
-	var tauriPlugins []string
+	var tauriPlugins, others []string
 	if shouldEmitMain {
-		var pluginWarnings []string
-		tauriPlugins, pluginWarnings = detectTauriPlugins(srcTauriDir, cfg)
+		var pluginWarnings, otherWarnings []string
+		crates := cratesOf(srcTauriDir)
+		tauriPlugins, pluginWarnings = detectTauriPlugins(crates, rustText(filepath.Join(srcTauriDir, "src")), cfg)
+		others, otherWarnings = detectAppPlugins(crates, cfg)
+		pluginWarnings = append(pluginWarnings, otherWarnings...)
 		var mainWritten []string
-		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, tauriPlugins)
+		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, tauriPlugins, others)
 		if err != nil {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
 		if len(mainWritten) == 0 {
 			filesKept = append(filesKept, mainGoPath)
-			tauriPlugins = nil // the file that is there may not add them
+			tauriPlugins, others = nil, nil // the file that is there may not add them
 		} else {
 			warnings = append(warnings, pluginWarnings...)
 		}
@@ -339,6 +342,7 @@ func Run(opts Options) (Report, error) {
 		GouriRepoReplace:    gouriReplace,
 		Config:              cfg,
 		TauriPlugins:        tauriPlugins,
+		Plugins:             others,
 		Commands:            commands,
 		Structs:             structs,
 		Enums:               enums,

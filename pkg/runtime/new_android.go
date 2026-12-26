@@ -7,3 +7,5 @@ import (
 
 // newPlatformApp refuses: on Android the application is made by the mobile package, with the handles of the activity.
 func newPlatformApp(func() AppOptions) (core.App, error) { return desktopowner.Unavailable[core.App]() }
+
+func windowByLabel(core.App, string) core.Window { return nil }

@@ -11,17 +11,19 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 )
 
-// translatedPlugins are the plugins of pkg/tauriplugin in the order in which an application adds them. The first one is
-// the one that Tauri wants before all others.
-var translatedPlugins = []struct {
+type translatedPlugin struct {
 	name    string
 	source  string // the call in main.go
 	module  string // the package of the page, if it has one
 	builder bool   // its Builder has options that Rust code sets
-}{
+}
+
+// translatedPlugins are the plugins of pkg/tauriplugin in the order in which an application adds them. The first one is
+// the one that Tauri wants before all others.
+var translatedPlugins = []translatedPlugin{
 	{name: "single-instance", builder: true, source: `tauriplugin.SingleInstance(func(args []string, cwd string) {
 			// What the callback of tauri_plugin_single_instance does has to be written here, for example to show the window.
-			logger.Info("second_instance", "args", args, "cwd", cwd)
+			logger.Info("second_instance", "args", args, "cwd", cwd)` + deepLinkArgs + `
 		})`},
 	{name: "window-state", builder: true, source: "tauriplugin.WindowState()", module: "@tauri-apps/plugin-window-state"},
 	{name: "dialog", source: "tauriplugin.Dialog()", module: "@tauri-apps/plugin-dialog"},
@@ -32,27 +34,35 @@ var translatedPlugins = []struct {
 	{name: "updater", builder: true, source: "tauriplugin.Updater()", module: "@tauri-apps/plugin-updater"},
 }
 
-// detectTauriPlugins returns the names of the translated plugins that Cargo.toml has. A warning says what of the Rust
-// code does not come along. The updater needs its settings: Tauri does not start without them either.
-func detectTauriPlugins(srcTauriDir string, cfg core.Config) (names, warnings []string) {
+// crate is a dependency of Cargo.toml.
+type crate struct{ features []string }
+
+// cratesOf returns the dependencies by the name that they have on crates.io.
+func cratesOf(srcTauriDir string) map[string]crate {
+	crates := map[string]crate{}
 	data, err := os.ReadFile(filepath.Join(srcTauriDir, "Cargo.toml"))
 	if err != nil {
-		return nil, nil
+		return crates
 	}
 	manifest, err := parseTOML(data)
 	if err != nil {
-		return nil, nil
+		return crates
 	}
-	crates := map[string]bool{}
 	add := func(table map[string]any) {
 		deps, _ := table["dependencies"].(map[string]any)
 		for key, dep := range deps {
-			if fields, ok := dep.(map[string]any); ok {
-				if real, ok := fields["package"].(string); ok {
-					key = real
+			fields, _ := dep.(map[string]any)
+			if real, ok := fields["package"].(string); ok {
+				key = real
+			}
+			c := crates[key]
+			features, _ := fields["features"].([]any)
+			for _, f := range features {
+				if f, ok := f.(string); ok {
+					c.features = append(c.features, f)
 				}
 			}
-			crates[key] = true
+			crates[key] = c
 		}
 	}
 	add(manifest)
@@ -62,9 +72,14 @@ func detectTauriPlugins(srcTauriDir string, cfg core.Config) (names, warnings []
 			add(table)
 		}
 	}
-	rust := rustText(filepath.Join(srcTauriDir, "src"))
+	return crates
+}
+
+// detectTauriPlugins returns the names of the translated plugins that Cargo.toml has. A warning says what of the Rust
+// code does not come along. The updater needs its settings: Tauri does not start without them either.
+func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config) (names, warnings []string) {
 	for _, p := range translatedPlugins {
-		if !crates["tauri-plugin-"+p.name] || p.name == "updater" && (cfg.Plugins == nil || cfg.Plugins.Updater == nil) {
+		if _, ok := crates["tauri-plugin-"+p.name]; !ok || p.name == "updater" && (cfg.Plugins == nil || cfg.Plugins.Updater == nil) {
 			continue
 		}
 		names = append(names, p.name)
@@ -78,6 +93,9 @@ func detectTauriPlugins(srcTauriDir string, cfg core.Config) (names, warnings []
 	}
 	return names, warnings
 }
+
+// deepLinkArgs is what the feature deep-link of tauri-plugin-single-instance does: the second process has the URL.
+const deepLinkArgs = "\n\t\t\tdeepLinks.HandleArgs(args)"
 
 func rustText(dir string) string {
 	var all strings.Builder
@@ -108,12 +126,16 @@ func TranslatedPluginModules(names []string) []string {
 }
 
 // tauriPluginBlock is the part of main.go that adds the plugins.
-func tauriPluginBlock(names []string) string {
+func tauriPluginBlock(names []string, deepLinks bool) string {
 	var calls strings.Builder
 	for _, p := range translatedPlugins {
 		for _, name := range names {
 			if name == p.name {
-				calls.WriteString("\t\t" + p.source + ",\n")
+				source := p.source
+				if !deepLinks {
+					source = strings.Replace(source, deepLinkArgs, "", 1)
+				}
+				calls.WriteString("\t\t" + source + ",\n")
 			}
 		}
 	}

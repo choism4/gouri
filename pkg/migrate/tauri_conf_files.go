@@ -200,6 +200,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 	"plugins": {Children: map[string]*tauriKeySpec{
 		"updater":   tauriUpdaterSpec,
 		"deep-link": {Children: keys("desktop")},
+		"cli":       leafKey,
 		"opener":    leafKey,
 		"shell":     leafKey,
 	}},

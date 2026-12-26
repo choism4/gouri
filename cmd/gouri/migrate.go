@@ -179,6 +179,10 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 		}
 	}
 
+	if len(r.Plugins) > 0 {
+		fmt.Fprintf(w, "  Other plugins in main.go, for pages with tauri-compat: %s\n", strings.Join(r.Plugins, ", "))
+	}
+
 	if len(r.Warnings) > 0 {
 		fmt.Fprintln(w, "  Warnings:")
 		for _, warn := range r.Warnings {

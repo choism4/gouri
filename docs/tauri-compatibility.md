@@ -63,9 +63,12 @@ over `@gouri-apps/*` or `window.__GOURI__`, and all calls when the
 translated plugin has not been added.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
-`main.go` and prints which npm packages have to keep their original name. The
-callback of single-instance and the options of a Rust `Builder` have to be
-carried over by hand; it warns about both.
+`main.go` and prints which npm packages have to keep their original name. It
+also adds autostart, cli, deep-link, global-shortcut, http, log, sql, store,
+upload and websocket of `pkg/plugin`, for pages that use
+`@gouri-apps/tauri-compat`. The callback of single-instance and the options of
+a Rust `Builder` have to be carried over by hand; it warns about them, and
+about plugins that have no counterpart.
 
 Known differences of the translated plugins: on Windows `opener` and `shell`
 pass the target to the chosen program as one quoted argument, and on Linux
