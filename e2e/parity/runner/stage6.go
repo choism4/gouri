@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -703,6 +704,29 @@ func dialogScenario(r *run) {
 	}, osinput.KeyEscape)
 }
 
+// streamsApart puts the lines of stdout before those of stderr. They come through two pipes that are read at the same
+// time, so which line is first differs from run to run, with Tauri too. The lines of one stream keep their order, and so
+// does what comes before and after them.
+func streamsApart(answer any) any {
+	m, _ := answer.(map[string]any)
+	events, _ := m["events"].([]any)
+	name := func(e any) string {
+		event, _ := e.(map[string]any)
+		s, _ := event["event"].(string)
+		return s
+	}
+	line := func(e any) bool { return name(e) == "Stdout" || name(e) == "Stderr" }
+	for i := 0; i < len(events); i++ {
+		end := i
+		for end < len(events) && line(events[end]) {
+			end++
+		}
+		slices.SortStableFunc(events[i:end], func(a, b any) int { return strings.Compare(name(b), name(a)) })
+		i = max(i, end-1)
+	}
+	return answer
+}
+
 func shellOpenerScenario(r *run) {
 	prog, args, exitArgs := "parity-sh", []string{"-c", "echo out-line; echo err-line >&2; sleep 3"}, []string{"-c", "echo bye; exit 7"}
 	if win {
@@ -715,7 +739,7 @@ func shellOpenerScenario(r *run) {
 		if err != nil {
 			return err
 		}
-		r.putFactMap("shell", r.app.tidy(v))
+		r.putFactMap("shell", streamsApart(r.app.tidy(v)))
 		return nil
 	})
 	r.step("execute-exit-code", func() error {
