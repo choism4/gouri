@@ -124,7 +124,25 @@ func (b *linuxBackend) SetIconAsTemplate(handle uintptr, template bool) error {
 }
 
 func (b *linuxBackend) SetMenu(handle uintptr, m *menu.Menu) error {
-	return b.update(handle, func(e *linuxTrayEntry) { e.menu = m })
+	b.mu.RLock()
+	entry, hook := b.entries[handle], b.hook
+	if entry == nil {
+		b.mu.RUnlock()
+		return nil
+	}
+	snap := *entry
+	b.mu.RUnlock()
+
+	if hook != nil {
+		if err := hook.OnUpdate(snap.id, snap.title, snap.tooltip, snap.icon, snap.visible, m); err != nil {
+			return err
+		}
+	}
+	// TrayIcon serializes menu changes. Other fields may have changed during OnUpdate.
+	b.mu.Lock()
+	entry.menu = m
+	b.mu.Unlock()
+	return nil
 }
 
 func (b *linuxBackend) SetVisible(handle uintptr, visible bool) error {

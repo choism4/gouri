@@ -3,6 +3,7 @@
 package tray
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/choism4/gouri/internal/desktopowner"
@@ -17,6 +18,39 @@ func (h *countingHook) OnUpdate(string, string, string, []byte, bool, *menu.Menu
 	return nil
 }
 func (h *countingHook) OnRemove(string) error { h.removed++; return nil }
+
+type rejectingHook struct {
+	countingHook
+	menu *menu.Menu
+	err  error
+}
+
+func (h *rejectingHook) OnUpdate(_, _, _ string, _ []byte, _ bool, m *menu.Menu) error {
+	h.menu = m
+	return h.err
+}
+
+func TestLinuxHookRejectedMenu(t *testing.T) {
+	hook := &rejectingHook{err: errors.New("menu refused")}
+	SetLinuxHook(hook)
+	defer SetLinuxHook(nil)
+	old, next := menu.New(menu.MenuOptions{}), menu.New(menu.MenuOptions{})
+	icon, err := New(Options{Menu: old})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer icon.Remove()
+	if err := icon.SetMenu(next); err != hook.err || hook.menu != next {
+		t.Fatalf("hook did not reject the replacement: %v", err)
+	}
+	hook.err = nil
+	if err := icon.SetTitle("new title"); err != nil {
+		t.Fatal(err)
+	}
+	if hook.menu != old || icon.Menu() != old {
+		t.Error("title update replayed the rejected menu")
+	}
+}
 
 // An icon stays with the backend that made it, also when the hook changes.
 func TestPortTrayHook(t *testing.T) {

@@ -666,6 +666,7 @@ the pinned source only.
 | macOS: `set_icon` of a tray icon shows an icon that is no template, also after `set_icon_as_template(true)`. Hiding and showing the tray icon makes it a template again | tray-icon | `TestScriptsMatchUpstream`, script 3 |
 | macOS: when the event handler closes or hides the tray icon during a click, the click goes on and opens the menu from the status item that was removed | tray-icon | `TestScriptsMatchUpstream` |
 | macOS: a right click on a tray icon without a menu leaves the button highlighted, because only the release of the left button ends that | tray-icon | `TestScriptsMatchUpstream` |
+| macOS 26: a status item made during startup sometimes misses the first click. The click arrives in screen coordinates without a preceding `mouseEntered` | Gouri and Tauri with the same page | Manual counts of first clicks lost in a large application: Gouri 25 of 200 at startup, 0 of 120 when made two seconds later, Tauri 2 of 40 at startup |
 | The first window, web view and event listener have the ID 0, and the map from the IDs of tao to those of the runtime never loses an entry | source | `TestOneWindowFromInitToExit` |
 | Each `run_iteration` ends with `RunEvent::Exit`, and except on macOS each begins with `RunEvent::Ready` | source | `TestRunIteration`, `TestReadyOfEveryIteration` |
 | A window with its own web view gives out that web view with the label of the window, whatever label the web view was given. The events have the right one | source | `runtimetest`, rule `Create` |

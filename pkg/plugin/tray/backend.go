@@ -13,7 +13,7 @@ var errNoApplication = errors.New("tray: there is no application")
 
 // nativeTrays is the backend of the application. It sends the events of an icon itself.
 type nativeTrays interface {
-	Create(icon *TrayIcon, events func(Event)) (uintptr, error)
+	Create(icon *TrayIcon, events func(Event), installed func(*menu.Menu)) (uintptr, error)
 	SetTitle(handle uintptr, title string) error
 	SetTooltip(handle uintptr, tooltip string) error
 	SetIcon(handle uintptr, data []byte, template bool) error
@@ -36,7 +36,11 @@ func with(fn func(nativeTrays) error) error {
 }
 
 func (portBackend) Create(icon *TrayIcon) (handle uintptr, err error) {
-	err = with(func(b nativeTrays) (err error) { handle, err = b.Create(icon, icon.enqueueEvent); return err })
+	icon.menuOnOwner = true
+	err = with(func(b nativeTrays) (err error) {
+		handle, err = b.Create(icon, icon.enqueueEvent, icon.menuInstalled)
+		return err
+	})
 	return handle, err
 }
 func (portBackend) SetTitle(handle uintptr, title string) error {
