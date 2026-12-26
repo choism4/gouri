@@ -3,6 +3,7 @@
 package tauriplugin
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -232,9 +233,37 @@ func TestDeepLinks(t *testing.T) {
 	}
 }
 
+func TestCommandLine(t *testing.T) {
+	config := func(s string) tauriutils.PluginConfig { return tauriutils.PluginConfig{"cli": json.RawMessage(s)} }
+	app, err := buildWith(t, config(`{"args": [{"name": "quiet", "short": "q"}, {"name": "file", "index": 1, "takesValue": true, "multiple": true}],
+		"subcommands": {"run": {"args": [{"name": "mode", "takesValue": true}]}}}`), CLI())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ParseCommandLine(app, []string{"app", "-qq", "a", "b"})
+	if want := (Arguments{Args: map[string]Argument{"quiet": {true, 2}, "file": {[]string{"a", "b"}, 2}}}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	got, err = ParseCommandLine(app, []string{"app", "run", "--mode", "x"})
+	run := &Subcommand{"run", Arguments{Args: map[string]Argument{"mode": {"x", 1}}}}
+	if want := (Arguments{map[string]Argument{"quiet": {false, 0}, "file": {nil, 0}}, run}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if _, err := ParseCommandLine(app, []string{"app", "--what"}); err == nil || !strings.HasPrefix(err.Error(), "failed to parse arguments: error: unexpected argument '--what' found\n") {
+		t.Error(err)
+	}
+	saved := os.Args
+	defer func() { os.Args = saved }()
+	os.Args = []string{"app", "-q"}
+	if got, err := CommandLine(app); err != nil || got.Args["quiet"].Occurrences != 1 {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
 func TestAppWithoutThePlugin(t *testing.T) {
 	app := build(t)
 	calls := map[string]func(core.App) error{
+		"cli":       func(a core.App) error { _, err := CommandLine(a); return err },
 		"autostart": func(a core.App) error { _, err := AutostartEnabled(a); return errors.Join(err, SetAutostart(a, true)) },
 		"deep-link": func(a core.App) error {
 			_, opened := OpenedURLs(a)

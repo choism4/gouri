@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+5	macos,windows,linux,ios,android	macro	bind_string_arg!	8a69761ffb14	translated	unit		internal/port/tauriplugincli/parser.go#newArg	Not checked by anyone but its translator yet.
+16	macos,windows,linux,ios,android	macro	bind_value_arg!	1cc678cc9b34	translated	unit		internal/port/tauriplugincli/parser.go#newArg	Not checked by anyone but its translator yet.
+27	macos,windows,linux,ios,android	macro	bind_string_slice_arg!	5557d6db3b06	translated	unit		internal/port/tauriplugincli/parser.go#newArg	Not checked by anyone but its translator yet.
+38	macos,windows,linux,ios,android	macro	bind_if_arg!	16092132ac95	translated	unit		internal/port/tauriplugincli/parser.go#newArg	Not checked by anyone but its translator yet.

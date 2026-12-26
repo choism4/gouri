@@ -20,6 +20,7 @@ type scenario struct {
 	title string
 	// windows replaces app.windows; nil keeps the centred default.
 	windows []map[string]any
+	args    []string // of the command line
 	// setup changes the machine before the app starts, for each run and for
 	// blocked. What it changes it leaves to undo. A constraint it returns blocks
 	// the scenario.

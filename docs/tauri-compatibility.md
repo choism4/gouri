@@ -41,8 +41,8 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Twenty official plugins also exist as translations of Tauri's own Rust code,
-in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, clipboard-manager, deep-link, dialog, fs,
+Twenty-one official plugins also exist as translations of Tauri's own Rust code,
+in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, cli, clipboard-manager, deep-link, dialog, fs,
 global-shortcut, http, log, notification, opener, os, positioner, process, shell,
 single-instance, store, updater, upload, websocket and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
@@ -64,7 +64,7 @@ translated plugin has not been added.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. It
-also adds cli and sql of `pkg/plugin`, for pages that use
+also adds sql of `pkg/plugin`, for pages that use
 `@gouri-apps/tauri-compat`. The callback of single-instance and the options of
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
@@ -134,7 +134,7 @@ bring a list of their own; `tauriplugin.WebSocketTLS` sets others.
 | `plugin-log` | Partial | Built-in log plugin; audit targets/levels parity |
 | `plugin-os` | Partial | Built-in; audit field coverage |
 | `plugin-process` | Partial | Exit/relaunch; audit per-OS relaunch behavior |
-| `plugin-cli` | Implemented | `getMatches` parses the arguments by `plugins.cli` like the clap version of Tauri (126 recorded cases); register `pkg/plugin/cli` with `cli.FromAppConfig` |
+| `plugin-cli` | Implemented | `tauriplugin.CLI()` for the original npm package: `getMatches`, help and the texts of errors as with clap, compared in 180,000 random command lines. Go code uses `tauriplugin.CommandLine`. `pkg/plugin/cli` with `cli.FromAppConfig` is another parser, for `@gouri-apps/tauri-compat` |
 | `plugin-notification` (mobile channels etc.) | Not yet | Mobile-only surfaces wait for mobile targets |
 | Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`, `plugin-haptics`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
 | Community plugins (Rust crates) | Not yet | Rust plugin code does not run in gouri; the JS API may be shimmed only if a Go equivalent is written. This is the biggest ecosystem gap vs Tauri today. |

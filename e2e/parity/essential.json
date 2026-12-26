@@ -326,6 +326,7 @@
    {"step": "os-eol", "facts": {"os.ok": true}},
    {"step": "os-locale", "facts": {"os.ok": true}},
    {"step": "os-hostname", "facts": {"os.ok": true}},
+   {"step": "cli", "facts": {"cli.ok": true, "cli.value.args.verbose.occurrences": 2, "cli.value.args.file.value[0]": "한국어", "cli.value.subcommand.matches.args.mode.value": "slow"}},
    {"step": "store-open", "facts": {"store.ok": true, "store.value": 1}},
    {"step": "store-set", "facts": {"store.ok": true}, "events": ["runtime:main.plugin:store"]},
    {"step": "store-get", "facts": {"store.ok": true}},

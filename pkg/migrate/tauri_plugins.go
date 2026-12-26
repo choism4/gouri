@@ -50,6 +50,8 @@ var translatedPlugins = []translatedPlugin{
 	{name: "os", source: "tauriplugin.OS()", module: "@tauri-apps/plugin-os"},
 	{name: "store", builder: true, source: "tauriplugin.Store()", module: "@tauri-apps/plugin-store", uses: `\bStoreExt\b`,
 		hint: "app.store(…) of Rust code is tauriplugin.OpenStore in Go"},
+	{name: "cli", source: "tauriplugin.CLI()", module: "@tauri-apps/plugin-cli", uses: `\.cli\(\)`,
+		hint: "app.cli().matches() and matches_from of Rust code are tauriplugin.CommandLine and tauriplugin.ParseCommandLine in Go"},
 	{name: "clipboard-manager", source: "tauriplugin.ClipboardManager()", module: "@tauri-apps/plugin-clipboard-manager"},
 	{name: "updater", builder: true, source: "tauriplugin.Updater()", module: "@tauri-apps/plugin-updater"},
 	{name: "upload", source: "tauriplugin.Upload()", module: "@tauri-apps/plugin-upload"},
@@ -116,10 +118,14 @@ func cratesOf(srcTauriDir string) map[string]crate {
 }
 
 // detectTauriPlugins returns the names of the translated plugins that Cargo.toml has. A warning says what of the Rust
-// code does not come along. The updater needs its settings: Tauri does not start without them either.
+// code does not come along. updater and cli need their settings: Tauri does not start without them either.
 func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config) (names, warnings []string) {
 	for _, p := range translatedPlugins {
-		if _, ok := crates["tauri-plugin-"+p.name]; !ok || p.name == "updater" && (cfg.Plugins == nil || cfg.Plugins.Updater == nil) {
+		if _, ok := crates["tauri-plugin-"+p.name]; !ok {
+			continue
+		}
+		if p.name == "updater" && (cfg.Plugins == nil || cfg.Plugins.Updater == nil) || p.name == "cli" && cfg.PluginConfig("cli") == nil {
+			warnings = append(warnings, fmt.Sprintf("tauri-plugin-%s needs plugins.%[1]s in the configuration; it was not added to main.go", p.name))
 			continue
 		}
 		names = append(names, p.name)

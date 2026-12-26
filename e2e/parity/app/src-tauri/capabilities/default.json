@@ -55,6 +55,7 @@
       "allow": [{ "url": "http://127.0.0.1:*" }, "http://parity.invalid/*"],
       "deny": [{ "url": "http://127.0.0.1:*/denied" }]
     },
+    "cli:default",
     "log:default",
     "os:default",
     "os:allow-hostname",

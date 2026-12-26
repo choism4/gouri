@@ -54,6 +54,41 @@
   },
   "identifier": "io.github.choism4.gouri.parity",
   "plugins": {
+    "cli": {
+      "args": [
+        {
+          "name": "verbose",
+          "short": "v"
+        },
+        {
+          "global": true,
+          "multiple": true,
+          "name": "file",
+          "short": "f",
+          "takesValue": true
+        },
+        {
+          "name": "missing",
+          "takesValue": true
+        }
+      ],
+      "description": "Compares Tauri and Gouri",
+      "subcommands": {
+        "run": {
+          "args": [
+            {
+              "index": 1,
+              "name": "mode",
+              "possibleValues": [
+                "fast",
+                "slow"
+              ],
+              "takesValue": true
+            }
+          ]
+        }
+      }
+    },
     "deep-link": {
       "desktop": {
         "schemes": [

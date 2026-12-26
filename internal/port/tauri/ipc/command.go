@@ -361,7 +361,11 @@ func decodeArg(v any, out reflect.Value) error {
 		out.SetInt(n)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		text, _ := serdejson.Marshal(v)
-		n, err := parseUnsignedInt([]byte(text), typ.Bits(), fmt.Sprintf("u%d", typ.Bits()))
+		name := fmt.Sprintf("u%d", typ.Bits())
+		if typ.Kind() == reflect.Uint {
+			name = "usize"
+		}
+		n, err := parseUnsignedInt([]byte(text), typ.Bits(), name)
 		if err != nil {
 			return err
 		}

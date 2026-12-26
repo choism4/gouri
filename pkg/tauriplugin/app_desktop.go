@@ -5,11 +5,13 @@ package tauriplugin
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 
 	"github.com/choism4/gouri/internal/port/autolaunch"
 	"github.com/choism4/gouri/internal/port/globalhotkey"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriplugincli"
 	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
 	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
 	"github.com/choism4/gouri/internal/port/tauripluginpositioner"
@@ -52,6 +54,34 @@ func AutostartEnabled(app core.App) (bool, error) {
 		return false, err
 	}
 	return a.IsEnabled()
+}
+
+// CommandLine returns the arguments that the application was started with, as the plugin CLI knows them. An error has the
+// text for the person who has written them.
+func CommandLine(app core.App) (Arguments, error) { return ParseCommandLine(app, os.Args) }
+
+// ParseCommandLine is CommandLine for other arguments, for example those of a second instance. The first is the program.
+func ParseCommandLine(app core.App, args []string) (Arguments, error) {
+	c, _, err := find[*tauriplugincli.CLI](app, "cli")
+	if err != nil {
+		return Arguments{}, err
+	}
+	m, err := c.MatchesFrom(args)
+	if err != nil {
+		return Arguments{}, err
+	}
+	return arguments(m), nil
+}
+
+func arguments(m tauriplugincli.Matches) Arguments {
+	a := Arguments{Args: make(map[string]Argument, len(m.Args))}
+	for name, arg := range m.Args {
+		a.Args[name] = Argument{arg.Value, int(arg.Occurrences)}
+	}
+	if m.Subcommand != nil {
+		a.Subcommand = &Subcommand{m.Subcommand.Name, arguments(m.Subcommand.Matches)}
+	}
+	return a
 }
 
 // OpenedURLs returns the URLs that the application was last opened with, as the plugin DeepLink knows them, or nil.

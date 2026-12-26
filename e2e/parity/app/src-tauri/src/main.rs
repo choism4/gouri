@@ -169,6 +169,7 @@ fn main() {
                 tauri_plugin_autostart::MacosLauncher::LaunchAgent,
                 Some(vec!["--quiet", "two words"]),
             ))
+            .plugin(tauri_plugin_cli::init())
             .plugin(tauri_plugin_deep_link::init())
             .plugin(tauri_plugin_fs::init())
             .plugin(tauri_plugin_os::init())

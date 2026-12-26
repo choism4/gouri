@@ -78,7 +78,7 @@ tauri-plugin-single-instance = "2"
 	if !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
 	}
-	if !slices.Equal(report.Plugins, []string{"sql"}) || !strings.Contains(main, "sql.New(") {
+	if !slices.Equal(report.Plugins, []string{"sql"}) || !strings.Contains(main, "sql.New(") || !strings.Contains(main, "p.RegisterOnRouter(router)") {
 		t.Errorf("%q", report.Plugins)
 	}
 	last := -1
@@ -134,20 +134,20 @@ tauri-plugin-store = "2"
 tauri-plugin-upload = "2"
 tauri-plugin-websocket = "2"
 tauri-plugin-stronghold = "2"
-`, "")
-	if want := []string{"cli"}; !slices.Equal(report.Plugins, want) {
-		t.Errorf("%q, want %q", report.Plugins, want)
+`, "let m = app.cli().matches()?;")
+	if len(report.Plugins) != 0 {
+		t.Errorf("%q", report.Plugins)
 	}
-	if want := []string{"single-instance", "deep-link", "store", "clipboard-manager", "upload", "websocket", "http"}; !slices.Equal(report.TauriPlugins, want) {
+	if want := []string{"single-instance", "deep-link", "store", "cli", "clipboard-manager", "upload", "websocket", "http"}; !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
 	}
-	for _, want := range []string{"}, tauriplugin.ForwardDeepLinks()),", "tauriplugin.DeepLink(),", "cli.FromAppConfig(cfg)", "tauriplugin.HTTP(tauriplugin.HTTPUnsafeHeaders(), tauriplugin.HTTPNoCookies()),", "p.RegisterOnRouter(router)"} {
+	for _, want := range []string{"}, tauriplugin.ForwardDeepLinks()),", "tauriplugin.DeepLink(),", "tauriplugin.CLI(),", "tauriplugin.HTTP(tauriplugin.HTTPUnsafeHeaders(), tauriplugin.HTTPNoCookies()),"} {
 		if !strings.Contains(main, want) {
 			t.Errorf("main.go has no %s", want)
 		}
 	}
 	all := strings.Join(report.Warnings, "\n")
-	if !strings.Contains(all, "tauri-plugin-stronghold has no counterpart") || strings.Contains(all, "clipboard-manager has no") || strings.Contains(all, "is not supported") {
+	if !strings.Contains(all, "tauri-plugin-stronghold has no counterpart") || !strings.Contains(all, "tauriplugin.CommandLine") || strings.Contains(all, "clipboard-manager has no") || strings.Contains(all, "is not supported") {
 		t.Error(all)
 	}
 	vetGenerated(t, report.OutputDir)

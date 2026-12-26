@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+152	macos,windows,linux,ios,android	method	Config::args	cbd3a4db414d	not-applicable	read			Getters; the fields of the struct are read in their place.
+157	macos,windows,linux,ios,android	method	Config::subcommands	b6159a31ec3e	not-applicable	read			Getters; the fields of the struct are read in their place.
+162	macos,windows,linux,ios,android	method	Config::description	b24fd29e8e01	not-applicable	read			Getters; the fields of the struct are read in their place.
+167	macos,windows,linux,ios,android	method	Config::long_description	a07d5cba40d2	not-applicable	read			Getters; the fields of the struct are read in their place.
+174	macos,windows,linux,ios,android	method	Config::before_help	d33edc908242	not-applicable	read			Getters; the fields of the struct are read in their place.
+181	macos,windows,linux,ios,android	method	Config::after_help	1e4ce7dab108	not-applicable	read			Getters; the fields of the struct are read in their place.

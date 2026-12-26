@@ -14,6 +14,9 @@ var errSystem = errors.New("tauriplugin: this system does not have the plugin")
 // Autostart does nothing on this system.
 func Autostart(...AutostartOption) Plugin { return Plugin{Name: "autostart"} }
 
+// CLI does nothing on this system.
+func CLI() Plugin { return Plugin{Name: "cli"} }
+
 // ClipboardManager does nothing on this system.
 func ClipboardManager() Plugin { return Plugin{Name: "clipboard-manager"} }
 
@@ -72,6 +75,12 @@ func WebSocket(...WebSocketOption) Plugin { return Plugin{Name: "websocket"} }
 
 // WindowState does nothing on this system.
 func WindowState(...WindowStateOption) Plugin { return Plugin{Name: "window-state"} }
+
+// CommandLine is an error on this system.
+func CommandLine(core.App) (Arguments, error) { return Arguments{}, errSystem }
+
+// ParseCommandLine is an error on this system.
+func ParseCommandLine(core.App, []string) (Arguments, error) { return Arguments{}, errSystem }
 
 // SetAutostart is an error on this system.
 func SetAutostart(core.App, bool) error { return errSystem }

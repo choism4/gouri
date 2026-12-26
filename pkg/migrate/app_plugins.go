@@ -15,7 +15,6 @@ var appPlugins = []struct {
 	source    string // the element of the list in main.go
 	hint      string // what has to be carried over by hand
 }{
-	{name: "cli", pkg: "cli", before: "arguments, err := cli.FromAppConfig(cfg)", source: "arguments"},
 	{name: "sql", pkg: "sql", before: `configDir, err := plugin.NewTauriBaseDirResolver(cfg.Identifier, "")(plugin.BaseDirAppConfig)`,
 		source: "sql.New(sql.WithBaseDir(configDir))",
 		hint:   "main.go has to import a driver of database/sql and name it with sql.WithDriver; migrations have to be run in Go"},
@@ -27,10 +26,6 @@ func detectAppPlugins(crates map[string]crate, cfg core.Config) (names, warnings
 		if _, ok := crates["tauri-plugin-"+p.name]; !ok {
 			continue
 		}
-		if p.name == "cli" && cfg.PluginConfig("cli") == nil {
-			warnings = append(warnings, "tauri-plugin-cli needs plugins.cli in the configuration; it was not added to main.go")
-			continue
-		}
 		names = append(names, p.name)
 		if p.hint != "" {
 			warnings = append(warnings, "tauri-plugin-"+p.name+": "+p.hint)
@@ -39,7 +34,7 @@ func detectAppPlugins(crates map[string]crate, cfg core.Config) (names, warnings
 	var missing []string
 	for name := range crates {
 		plugin, ok := strings.CutPrefix(name, "tauri-plugin-")
-		if !ok || slices.Contains(names, plugin) || plugin == "cli" ||
+		if !ok || slices.Contains(names, plugin) ||
 			slices.ContainsFunc(translatedPlugins, func(p translatedPlugin) bool { return p.name == plugin }) {
 			continue
 		}

@@ -273,6 +273,7 @@ func pluginsScenario(r *run) {
 	for _, f := range []string{"platform", "type", "family", "arch", "version", "exeExtension", "eol", "locale", "hostname"} {
 		call("os-"+f, "os", "os."+f)
 	}
+	call("cli", "cli", "cli.getMatches")
 
 	open := func(name, path string, options map[string]any) {
 		r.step(name, func() error {

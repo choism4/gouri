@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+57	macos,windows,linux,ios,android	method	Matches::set_arg	723f60a6bbaa	translated	unit		internal/port/tauriplugincli/parser.go#convert,internal/port/tauriplugincli/parser.go#argData	Not checked by anyone but its translator yet.
+62	macos,windows,linux,ios,android	method	Matches::set_subcommand	70035d802142	translated	unit		internal/port/tauriplugincli/parser.go#convert,internal/port/tauriplugincli/parser.go#argData	Not checked by anyone but its translator yet.
+82	macos,windows,linux,ios,android	fn	get_matches	70ed641ae11a	translated	unit		internal/port/tauriplugincli/parser.go#getMatches	Not checked by anyone but its translator yet.
+133	macos,windows,linux,ios,android	fn	get_matches_internal	96092037d9f0	translated	unit		internal/port/tauriplugincli/parser.go#convert	Not checked by anyone but its translator yet.
+152	macos,windows,linux,ios,android	fn	map_matches	fbf99c368192	translated	unit		internal/port/tauriplugincli/parser.go#convert,internal/port/tauriplugincli/parser.go#argData	Not checked by anyone but its translator yet.
+183	macos,windows,linux,ios,android	fn	get_app	32de8a7f8e89	translated	unit		internal/port/tauriplugincli/parser.go#newCommand	Not checked by anyone but its translator yet.
+229	macos,windows,linux,ios,android	fn	get_arg	98bb61049c53	translated	unit		internal/port/tauriplugincli/parser.go#newArg	Not checked by anyone but its translator yet.

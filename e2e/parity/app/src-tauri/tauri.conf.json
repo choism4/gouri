@@ -31,6 +31,17 @@
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.icns", "icons/icon.ico"]
   },
   "plugins": {
+    "cli": {
+      "description": "Compares Tauri and Gouri",
+      "args": [
+        { "name": "verbose", "short": "v" },
+        { "name": "file", "short": "f", "takesValue": true, "multiple": true, "global": true },
+        { "name": "missing", "takesValue": true }
+      ],
+      "subcommands": {
+        "run": { "args": [{ "name": "mode", "index": 1, "takesValue": true, "possibleValues": ["fast", "slow"] }] }
+      }
+    },
     "deep-link": {
       "desktop": { "schemes": ["parity-app"] }
     },

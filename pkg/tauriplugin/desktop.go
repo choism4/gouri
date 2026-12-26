@@ -6,6 +6,7 @@ import (
 	"github.com/choism4/gouri/internal/port/fern"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginautostart"
+	"github.com/choism4/gouri/internal/port/tauriplugincli"
 	"github.com/choism4/gouri/internal/port/tauripluginclipboardmanager"
 	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
 	"github.com/choism4/gouri/internal/port/tauriplugindialog"
@@ -32,6 +33,10 @@ func plugin(p *tauri.Plugin) Plugin { return Plugin{Name: p.Name, Port: p} }
 func Autostart(opts ...AutostartOption) Plugin {
 	return plugin(tauripluginautostart.Builder(collect(opts)).Build())
 }
+
+// CLI is tauri-plugin-cli: a page, and Go code with CommandLine, get the arguments that the application was started with.
+// They are described in plugins.cli of gouri.conf.json, which it needs.
+func CLI() Plugin { return plugin(tauriplugincli.Init()) }
 
 // ClipboardManager is tauri-plugin-clipboard-manager: text, HTML, images and secrets on the clipboard of the system.
 func ClipboardManager() Plugin { return plugin(tauripluginclipboardmanager.Init()) }
