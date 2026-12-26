@@ -6,6 +6,7 @@ import (
 	"html"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -30,6 +31,27 @@ func GenerateMainGoWithMenus(menus []MigratedMenu) ([]byte, error) {
 // entrypoint incorporating discovered Rust menus and migrated plugin configs
 // (such as plugins.updater with Minisign verification and atomic bundle swap).
 func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, error) {
+	return generateMainGo(cfg, menus, nil, nil)
+}
+
+func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins, others []string) ([]byte, error) {
+	deepLinks := slices.Contains(others, "deep-link")
+	pluginBlock := tauriPluginBlock(plugins, deepLinks)
+	pluginImport := ""
+	if pluginBlock != "" {
+		pluginImport = "\n\t\"github.com/choism4/gouri/pkg/tauriplugin\""
+	}
+	otherBlock, otherImports := appPluginBlock(others)
+	errorsImport, pathImport := "", ""
+	if otherBlock != "" {
+		errorsImport = "\n\t\"errors\""
+	}
+	if slices.Contains(others, "log") {
+		pathImport = "\n\t\"path/filepath\""
+	}
+	if deepLinks {
+		pluginBlock = deepLinkBlock(cfg) + pluginBlock
+	}
 	menuComment := formatMenuGuidanceComments(menus)
 	windowControllerComment := ""
 	if len(menus) > 0 {
@@ -74,11 +96,11 @@ func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, er
 import (
 	"context"
 	"embed"
-	"encoding/json"
+	"encoding/json"` + errorsImport + `
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"os"
+	"os"` + pathImport + `
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -86,9 +108,9 @@ import (
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
-	"github.com/choism4/gouri/pkg/plugin"` + updaterImport + `
+	"github.com/choism4/gouri/pkg/plugin"` + otherImports + updaterImport + `
 	"github.com/choism4/gouri/pkg/protocol"
-	gourirt "github.com/choism4/gouri/pkg/runtime"
+	gourirt "github.com/choism4/gouri/pkg/runtime"` + pluginImport + `
 )
 
 //go:embed all:dist
@@ -245,7 +267,7 @@ func main() {
 			resp := assetHandler.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}))
-	}` + menuComment + `
+	}` + pluginBlock + menuComment + `
 	// Tauri adds its default menu only on macOS (the app menu every Mac app
 	// has); Linux and Windows windows get a menu bar only when the app sets one.
 	if runtime.GOOS == "darwin" {
@@ -270,7 +292,7 @@ func main() {
 	if err := plugin.RegisterAllOnRouter(router, plugin.WithAppConfig(cfg), plugin.WithWindowController(windowController)); err != nil {
 		logger.Error("register_plugins_failed", "error", err.Error())
 		os.Exit(1)
-	}` + updaterBlock + `
+	}` + otherBlock + updaterBlock + `
 
 	var smokePassed atomic.Bool
 	if smokeMode {
@@ -418,6 +440,10 @@ func EnsureMainGoWithMenus(outDir string, menus []MigratedMenu) (mainGoPath stri
 // EnsureMainGoWithConfig writes <outDir>/main.go if it does not already exist,
 // embedding menu guidance comments and migrated plugin wiring (such as updater).
 func EnsureMainGoWithConfig(outDir string, cfg core.Config, menus []MigratedMenu) (mainGoPath string, written []string, err error) {
+	return ensureMainGo(outDir, cfg, menus, nil, nil)
+}
+
+func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins, others []string) (mainGoPath string, written []string, err error) {
 	mainGoPath = filepath.Join(outDir, "main.go")
 	if _, statErr := os.Stat(mainGoPath); statErr == nil {
 		return mainGoPath, nil, nil
@@ -425,7 +451,7 @@ func EnsureMainGoWithConfig(outDir string, cfg core.Config, menus []MigratedMenu
 		return "", nil, fmt.Errorf("stat %s: %w", mainGoPath, statErr)
 	}
 
-	src, err := GenerateMainGoWithConfig(cfg, menus)
+	src, err := generateMainGo(cfg, menus, plugins, others)
 	if err != nil {
 		return "", nil, err
 	}

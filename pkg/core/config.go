@@ -94,6 +94,11 @@ type UpdaterPluginConfig struct {
 	AllowDowngrades bool `json:"allowDowngrades,omitempty"`
 	// Windows configures the Windows installer run by the updater.
 	Windows *UpdaterWindowsConfig `json:"windows,omitempty"`
+	// The following three are for tauriplugin.Updater, which refuses an endpoint without HTTPS, an invalid certificate
+	// and a wrong host name unless they are set. The updater of pkg/plugin does not read them.
+	DangerousInsecureTransportProtocol bool `json:"dangerousInsecureTransportProtocol,omitempty"`
+	DangerousAcceptInvalidCerts        bool `json:"dangerousAcceptInvalidCerts,omitempty"`
+	DangerousAcceptInvalidHostnames    bool `json:"dangerousAcceptInvalidHostnames,omitempty"`
 }
 
 // UpdaterWindowsConfig mirrors tauri-plugin-updater's plugins.updater.windows.

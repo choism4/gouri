@@ -256,6 +256,27 @@
    {"step": "opener-custom-refused", "facts": {"opener.custom.ok": false}},
    {"step": "opener-standin", "facts": {"opener.standin.ok": false}}
   ],
+  "clipboard": [
+   {"step": "place"},
+   {"step": "activate"},
+   {"step": "write-text", "facts": {"clipboard.ok": true, "clipboard.value": null}},
+   {"step": "read-text", "facts": {"clipboard.ok": true, "clipboard.value": "한국어 😀 \"text\""}},
+   {"step": "read-image-of-text", "facts": {"clipboard.ok": false}},
+   {"step": "write-html", "facts": {"clipboard.ok": true, "clipboard.value": null}},
+   {"step": "read-text-of-html", "facts": {"clipboard.ok": true, "clipboard.value": "bold"}},
+   {"step": "write-html-alone", "facts": {"clipboard.ok": true, "clipboard.value": null}},
+   {"step": "read-text-of-html-alone", "darwin": {"facts": {"clipboard.ok": false}}, "windows": {"facts": {"clipboard.ok": true, "clipboard.value": ""}}},
+   {"step": "write-secret", "facts": {"clipboard.ok": true, "clipboard.value": null}},
+   {"step": "write-image", "facts": {"clipboard.ok": true, "clipboard.value": null}},
+   {"step": "read-image", "facts": {"clipboard.ok": true, "clipboard.value.width": 5, "clipboard.value.height": 3}},
+   {"step": "read-text-of-image", "facts": {"clipboard.ok": false}},
+   {"step": "write-image-refused", "facts": {"clipboard.ok": false}},
+   {"step": "write-text-without-text", "facts": {"clipboard.ok": false}},
+   {"step": "text-of-another-program", "facts": {"clipboard.ok": true, "clipboard.value": "from another program"}},
+   {"step": "image-of-another-program", "facts": {"clipboard.ok": true, "clipboard.value.width": 4, "clipboard.value.height": 2}},
+   {"step": "clear", "facts": {"clipboard.ok": true, "clipboard.value": null}},
+   {"step": "read-text-of-nothing", "facts": {"clipboard.ok": false}}
+  ],
   "process-exit": [
    {"step": "exit-42", "facts": {"process.alive": false, "process.exitCode": 42}}
   ],

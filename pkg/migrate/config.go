@@ -57,8 +57,11 @@ type tauriConfigRaw struct {
 		Windows *core.WindowsBundleConfig `json:"windows"`
 	} `json:"bundle"`
 	Plugins *struct {
-		Updater  *tauriUpdaterRaw  `json:"updater"`
-		DeepLink *tauriDeepLinkRaw `json:"deep-link"`
+		Updater  *tauriUpdaterRaw `json:"updater"`
+		DeepLink json.RawMessage  `json:"deep-link"`
+		CLI      json.RawMessage  `json:"cli"`
+		Opener   json.RawMessage  `json:"opener"`
+		Shell    json.RawMessage  `json:"shell"`
 	} `json:"plugins"`
 	App *struct {
 		Windows         []tauriWindowRaw `json:"windows"`
@@ -101,6 +104,10 @@ type tauriUpdaterRaw struct {
 	RequireSignedVersion bool                       `json:"requireSignedVersion"`
 	AllowDowngrades      bool                       `json:"allowDowngrades"`
 	Windows              *core.UpdaterWindowsConfig `json:"windows"`
+
+	DangerousInsecureTransportProtocol bool `json:"dangerousInsecureTransportProtocol"`
+	DangerousAcceptInvalidCerts        bool `json:"dangerousAcceptInvalidCerts"`
+	DangerousAcceptInvalidHostnames    bool `json:"dangerousAcceptInvalidHostnames"`
 }
 
 type tauriDeepLinkRaw struct {
@@ -623,8 +630,12 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	}
 
 	// Translate plugins.deep-link desktop schemes into macOS CFBundleURLTypes.
-	if raw.Plugins != nil && raw.Plugins.DeepLink != nil {
-		schemes := extractDeepLinkSchemes(raw.Plugins.DeepLink.Desktop)
+	var deepLink tauriDeepLinkRaw
+	if raw.Plugins != nil && len(raw.Plugins.DeepLink) > 0 {
+		if err := json.Unmarshal(raw.Plugins.DeepLink, &deepLink); err != nil {
+			warnings = append(warnings, "plugins.deep-link was not translated: "+err.Error())
+		}
+		schemes := extractDeepLinkSchemes(deepLink.Desktop)
 		if len(schemes) > 0 {
 			m := ensureMacOS()
 			if m.InfoPlist == nil {
@@ -660,8 +671,30 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 					RequireSignedVersion: rawUpdater.RequireSignedVersion,
 					AllowDowngrades:      rawUpdater.AllowDowngrades,
 					Windows:              rawUpdater.Windows,
+
+					DangerousInsecureTransportProtocol: rawUpdater.DangerousInsecureTransportProtocol,
+					DangerousAcceptInvalidCerts:        rawUpdater.DangerousAcceptInvalidCerts,
+					DangerousAcceptInvalidHostnames:    rawUpdater.DangerousAcceptInvalidHostnames,
 				},
 			}
+		}
+	}
+
+	// Plugins read these themselves, as in Tauri.
+	if raw.Plugins != nil {
+		for name, value := range map[string]json.RawMessage{
+			"cli": raw.Plugins.CLI, "deep-link": raw.Plugins.DeepLink, "opener": raw.Plugins.Opener, "shell": raw.Plugins.Shell,
+		} {
+			if len(value) == 0 || string(value) == "null" {
+				continue
+			}
+			if pluginsCfg == nil {
+				pluginsCfg = &core.PluginsConfig{}
+			}
+			if pluginsCfg.Other == nil {
+				pluginsCfg.Other = map[string]json.RawMessage{}
+			}
+			pluginsCfg.Other[name] = value
 		}
 	}
 

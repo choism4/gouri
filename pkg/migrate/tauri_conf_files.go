@@ -170,7 +170,8 @@ var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
 // tauriUpdaterSpec is the updater plugin block, read from plugins.updater (v2) and
 // tauri.updater (v1) alike.
 var tauriUpdaterSpec = &tauriKeySpec{Children: withChildren(
-	keys("pubkey", "endpoints", "requireSignedVersion", "allowDowngrades"),
+	keys("pubkey", "endpoints", "requireSignedVersion", "allowDowngrades", "dangerousInsecureTransportProtocol",
+		"dangerousAcceptInvalidCerts", "dangerousAcceptInvalidHostnames"),
 	map[string]*tauriKeySpec{"windows": {Children: keys("installMode", "installerArgs")}},
 )}
 
@@ -199,6 +200,9 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 	"plugins": {Children: map[string]*tauriKeySpec{
 		"updater":   tauriUpdaterSpec,
 		"deep-link": {Children: keys("desktop")},
+		"cli":       leafKey,
+		"opener":    leafKey,
+		"shell":     leafKey,
 	}},
 	// Tauri v1 fallbacks.
 	"package": {Children: keys("productName", "version")},

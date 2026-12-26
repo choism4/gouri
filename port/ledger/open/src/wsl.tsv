@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+7	linux,android	fn	command	f9f4f6988686	translated	unit		internal/port/open/wsl.go#wslCommand	Not checked by a second person yet.
+11	linux,android	fn	command_with_distro	5bd14cce6428	translated	unit		internal/port/open/wsl.go#wslCommand	Not checked by a second person yet.
+26	linux,android	fn	wslenv_with_target	1673b64a3c46	translated	unit		internal/port/open/wsl.go#wslenvWithTarget	Not checked by a second person yet.
+45	linux,android	fn	interop_path	26b3cfc44747	translated	unit		internal/port/open/wsl.go#interopPath	Not checked by a second person yet.
+77	linux,android	fn	drvfs_path	b4e65357dc6a	translated	unit		internal/port/open/wsl.go#drvfsPath	Not checked by a second person yet.
+113	linux,android	test	tests::command_starts_with_powershell	32599d80d2f2	not-applicable	read			Upstream test; open_test.go has the same cases.
+150	linux,android	test	tests::command_does_not_embed_powershell_metacharacters	fc6c25c5f7b5	not-applicable	read			Upstream test; open_test.go has the same cases.
+172	linux,android	test	tests::interop_path_converts_absolute_linux_paths_to_unc_paths	caaf8a207981	not-applicable	read			Upstream test; open_test.go has the same cases.
+180	linux,android	test	tests::interop_path_converts_drvfs_paths_to_windows_paths	51686c820422	not-applicable	read			Upstream test; open_test.go has the same cases.
+189	linux,android	test	tests::target_is_added_to_existing_wslenv	282bb999ce63	not-applicable	read			Upstream test; open_test.go has the same cases.

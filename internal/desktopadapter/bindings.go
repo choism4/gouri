@@ -48,6 +48,7 @@ type Bindings struct {
 	useTauriOrigin bool
 	goos           string
 	policy         *policySlot
+	itself         sync.Map // names of plugins, see DecidesItself
 }
 
 func NewBindings(o BindingOptions) *Bindings {
@@ -187,6 +188,7 @@ func (b *Bindings) encode(response core.InvokeResponse, envelope bool) ipc.Respo
 type commandView interface {
 	port.ProtocolView
 	RunOnMainThread(func()) error
+	OnMainThread(work, lost func()) error
 }
 
 type document struct {
@@ -222,7 +224,17 @@ var needLoop = []string{
 	"plugin:webview|reparent", "plugin:webview|webview_close",
 }
 
+// DecidesItself is for a plugin of Tauri that the application has added. Its commands wait for the user, a process or a
+// server beside the main thread, whatever Async says, and those that are not async in Tauri go there by themselves.
+func (b *Bindings) DecidesItself(plugin string) { b.itself.Store(plugin, true) }
+
 func (b *Bindings) beside(command string) bool {
+	if name, ok := strings.CutPrefix(command, "plugin:"); ok {
+		name, _, _ = strings.Cut(name, "|")
+		if _, ok := b.itself.Load(name); ok {
+			return true
+		}
+	}
 	return slices.Contains(needLoop, command) || b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(command))
 }
 
@@ -501,7 +513,7 @@ func (b *Bindings) native(ctx context.Context, d document, w *tauri.Webview, com
 	if main {
 		resolver = resolver.AtOnce()
 	}
-	if d.view.RunOnMainThread(func() {
+	_ = d.view.OnMainThread(func() {
 		defer func() {
 			if recover() != nil {
 				say(answer{known: true, err: errors.New("Command handler panicked")})
@@ -514,9 +526,7 @@ func (b *Bindings) native(ctx context.Context, d document, w *tauri.Webview, com
 		} else if !next(args, resolver) {
 			say(answer{})
 		}
-	}) != nil {
-		return nil, true, errGone
-	}
+	}, func() { say(answer{known: true, err: errGone}) })
 	if main {
 		// It waits for the event loop, which would be for ever here.
 		say(answer{known: true, err: fmt.Errorf("%s: %s has begun, but its result cannot be waited for on the main thread", ipc.ErrCodeInternal, command)})
@@ -561,6 +571,17 @@ func twice(command string, args []byte) string {
 		for i := range o.Pairs {
 			if o.Pairs[i].Key == "payload" {
 				o.Pairs[i].Val = nil // data of the page, which the port only passes on
+			}
+		}
+	}
+	if o, ok := tree.(*serdejson.Object); ok && strings.HasPrefix(command, "plugin:shell|") {
+		for _, p := range o.Pairs {
+			if options, ok := p.Val.(*serdejson.Object); ok && p.Key == "options" {
+				for i := range options.Pairs {
+					if options.Pairs[i].Key == "env" {
+						options.Pairs[i].Val = nil // names of variables, of which http_proxy and HTTP_PROXY are two
+					}
+				}
 			}
 		}
 	}

@@ -144,6 +144,27 @@ func FromPath(p string) (Image, error) {
 
 func decodePNG(data []byte) (Image, error) {
 	cleaned := fixAncillaryPNGCRCs(data)
+	// The decoder of the standard library makes room for the image that the header promises, however little follows. The
+	// limit is that of image 0.25.10, 512 MiB.
+	head, err := png.DecodeConfig(bytes.NewReader(cleaned))
+	if err != nil {
+		return Image{}, fmt.Errorf("failed to process image: %w", err)
+	}
+	perPixel := uint64(4)
+	switch head.ColorModel {
+	case color.RGBA64Model, color.NRGBA64Model:
+		perPixel = 8
+	case color.Gray16Model:
+		perPixel = 2
+	case color.GrayModel:
+		perPixel = 1
+	}
+	if _, ok := head.ColorModel.(color.Palette); ok {
+		perPixel = 1
+	}
+	if uint64(head.Width)*uint64(head.Height) > 512<<20/perPixel {
+		return Image{}, errors.New("failed to process image: Memory limit exceeded")
+	}
 	img, err := png.Decode(bytes.NewReader(cleaned))
 	if err != nil {
 		return Image{}, fmt.Errorf("failed to process image: %w", err)
@@ -517,18 +538,30 @@ func decodeICOPNG(payload []byte, entry icoEntry) (Image, error) {
 	return decodePNG(payload)
 }
 
-func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
+// dib is a bitmap without a file header, as in an ICO file and on the clipboard of Windows.
+type dib struct {
+	size          uint32 // of the header
+	width, height int    // height is positive
+	topDown       bool
+	bpp           uint16
+	bitfields     bool
+	fields        bmpBitfields
+	palette       []color.NRGBA
+	data          int // where the pixels start
+}
+
+func readDIB(payload []byte) (dib, error) {
 	if len(payload) < 4 {
-		return Image{}, errors.New("failed to process image: truncated ICO DIB header")
+		return dib{}, errors.New("failed to process image: truncated ICO DIB header")
 	}
 	headerSize := binary.LittleEndian.Uint32(payload[0:4])
 	switch headerSize {
 	case bmpCoreHeaderSize, bmpInfoHeaderSize, bmpV2HeaderSize, bmpV3HeaderSize, bmpV4HeaderSize, bmpV5HeaderSize:
 	default:
-		return Image{}, fmt.Errorf("failed to process image: invalid ICO DIB header size %d", headerSize)
+		return dib{}, fmt.Errorf("failed to process image: invalid ICO DIB header size %d", headerSize)
 	}
 	if uint64(headerSize) > uint64(len(payload)) {
-		return Image{}, fmt.Errorf("failed to process image: truncated ICO DIB header (size=%d)", headerSize)
+		return dib{}, fmt.Errorf("failed to process image: truncated ICO DIB header (size=%d)", headerSize)
 	}
 
 	const (
@@ -544,7 +577,7 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 		planes = binary.LittleEndian.Uint16(payload[8:10])
 		bpp = binary.LittleEndian.Uint16(payload[10:12])
 		if planes != 1 || (bpp != 1 && bpp != 4 && bpp != 8 && bpp != 24) || wSigned <= 0 || hSigned == 0 {
-			return Image{}, fmt.Errorf("failed to process image: unsupported ICO core DIB (planes=%d bpp=%d %dx%d)", planes, bpp, wSigned, hSigned)
+			return dib{}, fmt.Errorf("failed to process image: unsupported ICO core DIB (planes=%d bpp=%d %dx%d)", planes, bpp, wSigned, hSigned)
 		}
 	} else {
 		wSigned = int32(binary.LittleEndian.Uint32(payload[4:8]))
@@ -554,31 +587,23 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 		compression = binary.LittleEndian.Uint32(payload[16:20])
 		clrUsed = binary.LittleEndian.Uint32(payload[32:36])
 		if planes != 1 || (compression != biRGB && !(compression == biBitfields && (bpp == 16 || bpp == 32))) || wSigned <= 0 || hSigned == 0 {
-			return Image{}, fmt.Errorf("failed to process image: unsupported ICO DIB (planes=%d compression=%d bpp=%d %dx%d)", planes, compression, bpp, wSigned, hSigned)
+			return dib{}, fmt.Errorf("failed to process image: unsupported ICO DIB (planes=%d compression=%d bpp=%d %dx%d)", planes, compression, bpp, wSigned, hSigned)
 		}
 	}
-	w := int(wSigned)
-	// Match image 0.25.10 src/codecs/bmp/decoder.rs:637-653,865-873:
-	// unconditionally halve abs(biHeight) for ICO-embedded BMPs so mismatched
-	// entries fail dimension validation.
-	absH := int64(hSigned)
-	if absH < 0 {
-		absH = -absH
+	switch bpp {
+	case 1, 2, 4, 8, 16, 24, 32:
+	default:
+		return dib{}, fmt.Errorf("failed to process image: unsupported ICO bit depth %d", bpp)
 	}
-	h := int(absH / 2)
-	if h <= 0 || !icoMatchesDims(entry, uint32(w), uint32(h)) {
-		return Image{}, fmt.Errorf("failed to process image: Entry(%d, %d) and BMP(%d, %d) dimensions do not match!",
-			entry.width, entry.height, w, h)
+	h := int64(hSigned)
+	if h < 0 {
+		h = -h
 	}
-	if uint64(w)*uint64(h)*4 > 1<<30 {
-		return Image{}, fmt.Errorf("failed to process image: ICO DIB too large (%dx%d)", w, h)
-	}
-
 	pos := int(headerSize)
 	var bf bmpBitfields
 	if compression == biBitfields {
 		if len(payload) < 52 {
-			return Image{}, errors.New("failed to process image: truncated ICO BI_BITFIELDS masks")
+			return dib{}, errors.New("failed to process image: truncated ICO BI_BITFIELDS masks")
 		}
 		rMask := binary.LittleEndian.Uint32(payload[40:44])
 		gMask := binary.LittleEndian.Uint32(payload[44:48])
@@ -590,15 +615,12 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 		var err error
 		bf, err = bmpBitfieldsFromMask(rMask, gMask, bMask, aMask, uint32(bpp))
 		if err != nil {
-			return Image{}, err
+			return dib{}, err
 		}
 		// Match image 0.25.10 src/codecs/bmp/decoder.rs:836-846:
 		// Info (40), V4 (108), and V5 (124) skip 12 bytes after the header.
 		if headerSize == bmpInfoHeaderSize || headerSize == bmpV4HeaderSize || headerSize == bmpV5HeaderSize {
 			pos += 12
-			if pos > len(payload) {
-				return Image{}, errors.New("failed to process image: truncated ICO BI_BITFIELDS masks")
-			}
 		}
 	}
 	var palette []color.NRGBA
@@ -607,7 +629,7 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 		paletteSize := maxPalette
 		if clrUsed != 0 {
 			if clrUsed > maxPalette {
-				return Image{}, fmt.Errorf("failed to process image: palette size %d exceeds max %d for %dbpp", clrUsed, maxPalette, bpp)
+				return dib{}, fmt.Errorf("failed to process image: palette size %d exceeds max %d for %dbpp", clrUsed, maxPalette, bpp)
 			}
 			paletteSize = clrUsed
 		}
@@ -621,7 +643,7 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 			readCount = maxPaletteEntries
 		}
 		if uint64(pos)+uint64(readCount)*uint64(bytesPerColor) > uint64(len(payload)) {
-			return Image{}, errors.New("failed to process image: truncated ICO palette")
+			return dib{}, errors.New("failed to process image: truncated ICO palette")
 		}
 		palette = make([]color.NRGBA, maxPaletteEntries)
 		for i := range palette {
@@ -638,41 +660,30 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 		}
 		pos += int(paletteSize) * bytesPerColor
 		if pos > len(payload) {
-			return Image{}, errors.New("failed to process image: truncated ICO palette")
+			return dib{}, errors.New("failed to process image: truncated ICO palette")
 		}
 	}
 
-	xorRowStride := ((w*int(bpp) + 31) / 32) * 4
-	xorSize := uint64(xorRowStride) * uint64(h)
-	if uint64(pos)+xorSize > uint64(len(payload)) {
-		return Image{}, errors.New("failed to process image: truncated ICO pixel data")
-	}
-	xorData := payload[pos : pos+int(xorSize)]
-	pos += int(xorSize)
+	return dib{headerSize, int(wSigned), int(h), hSigned < 0, bpp, compression == biBitfields, bf, palette, pos}, nil
+}
 
-	andRowStride := ((w + 31) / 32) * 4
-	andSize := uint64(andRowStride) * uint64(h)
-	remaining := uint64(len(payload)) - uint64(pos)
-	var andData []byte
-	if remaining >= andSize {
-		andData = payload[pos : pos+int(andSize)]
-	} else if remaining != 0 {
-		return Image{}, errors.New("failed to process image: ICO image data size did not match expected size")
-	}
+func (d *dib) stride() int { return (d.width*int(d.bpp) + 31) / 32 * 4 }
 
+// rgba converts the rows of the bitmap. alpha says that the fourth byte of a pixel is its alpha when no mask says so.
+func (d *dib) rgba(rows []byte, alpha bool) ([]byte, error) {
+	w, h, bpp, bf, palette := d.width, d.height, d.bpp, d.fields, d.palette
 	out := make([]byte, w*h*4)
-	topDown := hSigned < 0
 	for y := 0; y < h; y++ {
 		srcY := y
-		if !topDown {
+		if !d.topDown {
 			srcY = h - 1 - y
 		}
-		row := xorData[srcY*xorRowStride:]
+		row := rows[srcY*d.stride():]
 		for x := 0; x < w; x++ {
 			do := (y*w + x) * 4
 			switch bpp {
 			case 32:
-				if compression == biBitfields {
+				if d.bitfields {
 					px := binary.LittleEndian.Uint32(row[x*4 : x*4+4])
 					out[do] = bf.r.read(px)
 					out[do+1] = bf.g.read(px)
@@ -686,7 +697,10 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 					out[do] = row[x*4+2]
 					out[do+1] = row[x*4+1]
 					out[do+2] = row[x*4]
-					out[do+3] = row[x*4+3]
+					out[do+3] = 0xff
+					if alpha {
+						out[do+3] = row[x*4+3]
+					}
 				}
 			case 24:
 				out[do] = row[x*3+2]
@@ -695,7 +709,7 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 				out[do+3] = 0xff
 			case 16:
 				px := uint32(binary.LittleEndian.Uint16(row[x*2 : x*2+2]))
-				if compression == biBitfields {
+				if d.bitfields {
 					out[do] = bf.r.read(px)
 					out[do+1] = bf.g.read(px)
 					out[do+2] = bf.b.read(px)
@@ -743,9 +757,79 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 					out[do], out[do+1], out[do+2], out[do+3] = c.R, c.G, c.B, 0xff
 				}
 			default:
-				return Image{}, fmt.Errorf("failed to process image: unsupported ICO bit depth %d", bpp)
+				return nil, fmt.Errorf("failed to process image: unsupported ICO bit depth %d", bpp)
 			}
 		}
+	}
+	return out, nil
+}
+
+// FromDIB reads what the clipboard of Windows has as CF_DIB and CF_DIBV5, as BmpDecoder::new_without_file_header of
+// image 0.25.10 does. It does not read bitmaps with run-length encoding.
+func FromDIB(data []byte) (Image, error) {
+	d, err := readDIB(data)
+	if err != nil {
+		return Image{}, err
+	}
+	size := uint64(d.stride()) * uint64(d.height)
+	if uint64(d.width)*uint64(d.height)*4 > 1<<30 || d.width > 0xffff || d.height > 0xffff {
+		return Image{}, fmt.Errorf("failed to process image: DIB too large (%dx%d)", d.width, d.height)
+	}
+	// The decoder skips the three masks after a header of version 4 or 5, but these headers have the masks inside, and
+	// not every program repeats them. Without this, the image of such a program could not be read.
+	if d.bitfields && (d.size == bmpV4HeaderSize || d.size == bmpV5HeaderSize) && uint64(len(data)) < uint64(d.data)+size {
+		d.data -= 12
+	}
+	if uint64(len(data)) < uint64(d.data)+size {
+		return Image{}, errors.New("failed to process image: truncated DIB pixel data")
+	}
+	out, err := d.rgba(data[d.data:], false)
+	if err != nil {
+		return Image{}, err
+	}
+	return NewOwned(out, uint32(d.width), uint32(d.height)), nil
+}
+
+func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
+	d, err := readDIB(payload)
+	if err != nil {
+		return Image{}, err
+	}
+	w := d.width
+	// Match image 0.25.10 src/codecs/bmp/decoder.rs:637-653,865-873:
+	// unconditionally halve abs(biHeight) for ICO-embedded BMPs so mismatched
+	// entries fail dimension validation.
+	d.height /= 2
+	h := d.height
+	if h <= 0 || !icoMatchesDims(entry, uint32(w), uint32(h)) {
+		return Image{}, fmt.Errorf("failed to process image: Entry(%d, %d) and BMP(%d, %d) dimensions do not match!",
+			entry.width, entry.height, w, h)
+	}
+	if uint64(w)*uint64(h)*4 > 1<<30 {
+		return Image{}, fmt.Errorf("failed to process image: ICO DIB too large (%dx%d)", w, h)
+	}
+
+	pos := d.data
+	xorSize := uint64(d.stride()) * uint64(h)
+	if uint64(pos)+xorSize > uint64(len(payload)) {
+		return Image{}, errors.New("failed to process image: truncated ICO pixel data")
+	}
+	xorData := payload[pos : pos+int(xorSize)]
+	pos += int(xorSize)
+
+	andRowStride := ((w + 31) / 32) * 4
+	andSize := uint64(andRowStride) * uint64(h)
+	remaining := uint64(len(payload)) - uint64(pos)
+	var andData []byte
+	if remaining >= andSize {
+		andData = payload[pos : pos+int(andSize)]
+	} else if remaining != 0 {
+		return Image{}, errors.New("failed to process image: ICO image data size did not match expected size")
+	}
+
+	out, err := d.rgba(xorData, true)
+	if err != nil {
+		return Image{}, err
 	}
 
 	// Apply AND mask at every depth including 32bpp, ALWAYS indexing the mask

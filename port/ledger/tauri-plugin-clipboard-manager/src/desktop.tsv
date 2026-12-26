@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	macos,windows,linux	fn	init	fc8df99ee93b	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Init	Not checked by a second person yet.
+31	macos,windows,linux	method	Clipboard::with_clipboard	fa9e68573f45	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Clipboard.with	Not checked by a second person yet.
+47	macos,windows,linux	method	Clipboard::write_text	7180a3435051	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Clipboard.WriteText	Not checked by a second person yet.
+57	macos,windows,linux	method	Clipboard::write_image	5f65b8616bcf	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Clipboard.WriteImage	Not checked by a second person yet.
+68	macos,windows,linux	method	Clipboard::read_text	4b754078783f	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Clipboard.ReadText	Not checked by a second person yet.
+79	macos,windows,linux	method	Clipboard::write_html	f6dd9b4b1e3d	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Clipboard.WriteHTML	Not checked by a second person yet.
+93	macos,windows,linux	method	Clipboard::clear	8b12a74bcd47	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Clipboard.Clear	Not checked by a second person yet.
+98	macos,windows,linux	method	Clipboard::read_image	443c37c76eb0	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Clipboard.ReadImage	Not checked by a second person yet.
+107	macos,windows,linux	method	Clipboard::cleanup	2833652a0545	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Clipboard.cleanup	Not checked by a second person yet.
+114	macos,windows,linux	method	Clipboard::write_secret	51d1e148069d	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Clipboard.WriteSecret	Not checked by a second person yet.

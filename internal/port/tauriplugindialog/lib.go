@@ -11,11 +11,15 @@
 package tauriplugindialog
 
 import (
+	_ "embed"
 	"encoding/json"
 
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
+
+//go:embed api-iife.js
+var globalAPI string
 
 // initIIFE is src/init-iife.js: window.alert and window.confirm show a message of the plugin.
 const initIIFE = `!function(){"use strict";async function n(n,e={},i){return window.__TAURI_INTERNALS__.invoke(n,e,i)}"function"==typeof SuppressedError&&SuppressedError,window.alert=function(e){n("plugin:dialog|message",{message:e.toString()})},window.confirm=async function(e){return"Ok"===await n("plugin:dialog|message",{message:e.toString(),buttons:"OkCancel"})}}();`
@@ -25,6 +29,7 @@ func Init() *tauri.Plugin {
 	dialog := &Dialog{}
 	return &tauri.Plugin{
 		Name:                 "dialog",
+		GlobalAPI:            globalAPI,
 		InitializationScript: &rt.InitializationScript{Script: initIIFE, ForMainFrameOnly: true},
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
 			*dialog = *newDialog(app)

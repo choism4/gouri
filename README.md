@@ -184,7 +184,7 @@ gouri skill install
 
 `gouri migrate` reads `tauri.conf.json` or `tauri.conf.json5` plus `tauri.<platform>.conf.json` overlays, and prints a warning for every Tauri config key Gouri does not implement. `gouri dev` and `gouri build` run the migrated `beforeDevCommand`/`beforeBuildCommand` (waiting for `devUrl` like `tauri dev`) and accept `--config <json|file>` merge patches.
 
-If wiring frontend aliases manually, point `@tauri-apps/api`, `@tauri-apps/api/core`, `@tauri-apps/api/event`, `@tauri-apps/plugin-opener`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs`, and `@tauri-apps/plugin-clipboard-manager` at `./.gouri/tauri-compat` in `vite.config.ts` and `tsconfig.json`, then run `gouri dev --dir ./gouri-backend --smoke-test` and `gouri build --dir ./gouri-backend`.
+If wiring frontend aliases manually, point `@tauri-apps/api`, `@tauri-apps/api/core`, `@tauri-apps/api/event`, `@tauri-apps/plugin-opener`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs`, and `@tauri-apps/plugin-clipboard-manager` at `./.gouri/tauri-compat` in `vite.config.ts` and `tsconfig.json`. Leave out the packages that `gouri migrate` lists as translated plugins: `main.go` adds those from `pkg/tauriplugin`, and they work with the original npm packages. Then run `gouri dev --dir ./gouri-backend --smoke-test` and `gouri build --dir ./gouri-backend`.
 
 ### 4. Verification gates (repo checkout)
 

@@ -8,6 +8,7 @@
 package tauripluginwindowstate
 
 import (
+	_ "embed"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -19,6 +20,9 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/path"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
+
+//go:embed api-iife.js
+var globalAPI string
 
 // DefaultFilename mirrors DEFAULT_FILENAME.
 const DefaultFilename = ".window-state.json"
@@ -44,7 +48,7 @@ func StateFlagsFromBits(bits uint32) (StateFlags, bool) {
 	return StateFlags(bits), true
 }
 
-func (f StateFlags) contains(other StateFlags) bool { return f&other == other }
+func (f StateFlags) contains(other StateFlags) bool   { return f&other == other }
 func (f StateFlags) intersects(other StateFlags) bool { return f&other != 0 }
 
 // WindowState mirrors struct WindowState (exact JSON field names; no extra "units" field).
@@ -387,7 +391,8 @@ func (b *Builder) Build() *tauri.Plugin {
 	skip := b.skipInitialState
 
 	return &tauri.Plugin{
-		Name: "window-state",
+		Name:      "window-state",
+		GlobalAPI: globalAPI,
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
 			if loaded, err := loadSavedWindowStates(app, filename); err == nil && loaded != nil {
 				cache.mu.Lock()

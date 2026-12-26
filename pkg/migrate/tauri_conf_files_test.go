@@ -129,7 +129,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
     "security": { "csp": null, "capabilities": [{"identifier": "inline"}], "freezePrototype": false, "pattern": {"use": "brownfield"} }
   },
   "bundle": { "active": true, "targets": "all", "externalBin": ["bin/sidecar"], "createUpdaterArtifacts": true },
-  "plugins": { "fs": { "requireLiteralLeadingDot": false }, "shell": { "open": true } }
+  "plugins": { "fs": { "requireLiteralLeadingDot": false }, "shell": { "open": true }, "log": { "level": "info" } }
 }`)
 	_, _, warnings, err := TranslateConfigBytesWithJSON(conf, "keys")
 	if err != nil {
@@ -139,7 +139,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	for _, want := range []string{
 		"mainBinaryName", "build.features", "app.windows[0].tabbingIdentifier",
 		"app.windows[0].create", "app.windows[0].x",
-		"plugins.shell",
+		"plugins.log",
 	} {
 		if !strings.Contains(joined, want+" is not supported") {
 			t.Errorf("missing warning for %s in:\n%s", want, joined)
@@ -147,8 +147,8 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	}
 	// Keys set to Tauri's defaults change nothing and are not reported.
 	// app.withGlobalTauri is translated (window.__TAURI__ is injected), and so
-	// is app.security.capabilities.
-	for _, quiet := range []string{"app.withGlobalTauri", "app.security.capabilities", "bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand"} {
+	// are app.security.capabilities and the settings for pkg/tauriplugin.
+	for _, quiet := range []string{"app.withGlobalTauri", "app.security.capabilities", "bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand", "plugins.shell"} {
 		if strings.Contains(joined, quiet+" is not supported") {
 			t.Errorf("unexpected warning for default-valued %s:\n%s", quiet, joined)
 		}

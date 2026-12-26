@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/buildmode"
+	"github.com/choism4/gouri/internal/tauripluginref"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -101,6 +102,8 @@ type AppOptions struct {
 	DirectComposition            bool
 	IPCPolicy                    *ipc.IPCPolicy
 	LocalOrigins                 []string
+	// TauriPlugins is what WithTauriPlugins adds.
+	TauriPlugins []tauripluginref.Plugin
 }
 
 // AppOption configures a platform-native core.App created via NewApp.
@@ -390,6 +393,15 @@ func IsDevelopment() bool { return buildmode.Development() }
 func WithIPCPolicy(policy *ipc.IPCPolicy) AppOption {
 	return func(o *AppOptions) {
 		o.IPCPolicy = policy.Clone()
+	}
+}
+
+// WithTauriPlugins adds official plugins of Tauri, which are in pkg/tauriplugin, in this order. A plugin replaces an
+// earlier one of the same name. A page needs a permission in the policy of WithIPCPolicy for each of their commands.
+// They decide themselves which of their commands wait for something, so WithMainThreadCommands does not count for them.
+func WithTauriPlugins(plugins ...tauripluginref.Plugin) AppOption {
+	return func(o *AppOptions) {
+		o.TauriPlugins = append(o.TauriPlugins, plugins...)
 	}
 }
 

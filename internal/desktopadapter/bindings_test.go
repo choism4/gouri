@@ -31,6 +31,14 @@ func (v *boundView) RunOnMainThread(f func()) error {
 	return nil
 }
 
+func (v *boundView) OnMainThread(work, lost func()) error {
+	err := v.RunOnMainThread(work)
+	if err != nil {
+		lost()
+	}
+	return err
+}
+
 type bindingFixture struct {
 	*Bindings
 	p   port.Protocol

@@ -1,0 +1,10 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+22	ios,android	fn	init	2f0ba4a91056	not-applicable	read			mobile only
+42	ios,android	method	Clipboard::write_text	4c86483090eb	not-applicable	read			mobile only
+56	ios,android	method	Clipboard::write_text_with_label	13f3903f21ab	not-applicable	read			mobile only
+79	ios,android	method	Clipboard::write_image	713b8b62f6bb	not-applicable	read			mobile only
+90	ios,android	method	Clipboard::read_text	419e13126666	not-applicable	read			mobile only
+104	ios,android	method	Clipboard::read_image	06851f502ee4	not-applicable	read			mobile only
+116	ios,android	method	Clipboard::write_html	7a20f6a24c0b	not-applicable	read			mobile only
+135	ios,android	method	Clipboard::write_secret	086b217acf9c	not-applicable	read			mobile only
+150	ios,android	method	Clipboard::clear	a4a104ec48f9	not-applicable	read			mobile only

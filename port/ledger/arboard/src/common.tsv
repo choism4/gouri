@@ -1,0 +1,16 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+55	macos,windows,linux,ios,android	impl	<Error as std::fmt::Display>	f4100c518ffb	translated	unit		internal/port/arboard/common.go#Error.Error	Not checked by a second person yet.
+56	macos,windows,linux,ios,android	method	<Error as std::fmt::Display>::fmt	ff2e8a609aeb	translated	unit		internal/port/arboard/common.go#Error.Error	Not checked by a second person yet.
+67	macos,windows,linux,ios,android	impl	<Error as std::error::Error>	2867febfbed0	not-applicable	read			an error in Go
+69	macos,windows,linux,ios,android	impl	<Error as std::fmt::Debug>	45e81d447742	not-applicable	read			debug output
+70	macos,windows,linux,ios,android	method	<Error as std::fmt::Debug>::fmt	b2798493c57b	not-applicable	read			debug output
+72	macos,windows,linux,ios,android	macro	<Error as std::fmt::Debug>::fmt::kind_to_str!	ed906903c006	not-applicable	read			debug output
+93	macos,windows,linux,ios,android	method	Error::unknown	22a5380bd83e	translated	unit		internal/port/arboard/common.go#unknown	Not checked by a second person yet.
+137	macos,windows,linux,ios,android	method	ImageData::into_owned_bytes	6dbb1093e690	not-applicable	read			Go slices have no owner
+143	macos,windows,linux,ios,android	method	ImageData::to_owned_img	afef13a98032	not-applicable	read			Go slices have no owner
+160	windows,linux,ios,android	method	ScopeGuard::new	32f83ca314a7	not-applicable	read			defer
+166	windows,linux,ios,android	impl	<ScopeGuard as Drop>	c6748715b564	not-applicable	read			defer
+167	windows,linux,ios,android	method	<ScopeGuard as Drop>::drop	ee9bfbe1b1f0	not-applicable	read			defer
+178	macos,windows,linux,ios,android	impl	private::<crate::Get as Sealed>	2e20f0a2aaa9	not-applicable	read			seals Rust traits
+179	macos,windows,linux,ios,android	impl	private::<crate::Set as Sealed>	b44440f4675d	not-applicable	read			seals Rust traits
+180	macos,windows,linux,ios,android	impl	private::<crate::Clear as Sealed>	3db8e5c5fb45	not-applicable	read			seals Rust traits

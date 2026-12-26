@@ -1,0 +1,45 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package tauriplugin
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"testing"
+
+	"github.com/choism4/gouri/internal/port/tauri"
+)
+
+// The pages of an application with app.withGlobalTauri get the api-iife.js of each plugin, unchanged from the published
+// crates in port/upstream.json.
+func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
+	want := map[string]string{
+		"clipboard-manager": "3d710c3270db8d578f84005d9e84a9c64135877dcfece5bc25c34fcd0196a58c",
+		"dialog":            "de776dfd4433e353fc78aa3d7ce67a4f0d9b205245e0e8d507105850636ec85f",
+		"notification":      "e49db3a890dd327934fb91c4c38d7d2c23f8ab6f489d9e32ee10311136de7652",
+		"opener":            "51ec09887edf6813c83d51df1c04aeb684fd4bed0043893c9afb35fb26a55997",
+		"process":           "47aaf317d82db5501ac310d2a375eca62d840a8fab676a38d3c14dc0b6e9009c",
+		"shell":             "de15f49cb5114656a0817a70504b08866c7b3f3de99a6b98f831d4e18d047c35",
+		"updater":           "2b06134e561371bb2568c6024a90c2cd98362a2f9486d5de682f775abb999f53",
+		"window-state":      "53e57416c05b32aa9124ce995134037bba629f5e09e200ffdc1b47f6dc11f576",
+		"single-instance":   "", // It has no page side.
+	}
+	all := []Plugin{ClipboardManager(), Dialog(), Notification(), Opener(), Process(), Shell(), SingleInstance(nil), Updater(), WindowState()}
+	if len(all) != len(want) {
+		t.Errorf("%d plugins, %d checksums", len(all), len(want))
+	}
+	for _, p := range all {
+		port, ok := p.Port.(*tauri.Plugin)
+		if !ok || port.Name != p.Name {
+			t.Errorf("%s: %T", p.Name, p.Port)
+			continue
+		}
+		got := ""
+		if port.GlobalAPI != "" {
+			got = fmt.Sprintf("%x", sha256.Sum256([]byte(port.GlobalAPI)))
+		}
+		if sum, ok := want[p.Name]; !ok || got != sum {
+			t.Errorf("%s: %q, want %q", p.Name, got, sum)
+		}
+	}
+}

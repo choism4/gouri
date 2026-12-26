@@ -19,3 +19,5 @@ func (a *app) trayPoint() (point, error)                     { return point{}, e
 func captureScreen(string) (image.Image, error)              { return nil, errPlatform }
 func prepareMachine() error                                  { return errPlatform }
 func setClipboard(string) error                              { return errPlatform }
+func setClipboardImage() error                               { return errPlatform }
+func readClipboard() (map[string][]byte, error)              { return nil, errPlatform }

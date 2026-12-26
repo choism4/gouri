@@ -22,6 +22,15 @@ func newPlatformApp(opts func() AppOptions) (core.App, error) {
 	return app, nil
 }
 
+func windowByLabel(app core.App, label string) core.Window {
+	if a, ok := app.(*desktopapp.App); ok {
+		if w, ok := a.WindowByLabel(label); ok {
+			return w
+		}
+	}
+	return nil
+}
+
 func platformOptions(opts AppOptions) []desktopapp.Option {
 	var out []desktopapp.Option
 	if opts.Logger != nil {
@@ -107,6 +116,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	}
 	if opts.IPCPolicy != nil {
 		out = append(out, desktopapp.WithIPCPolicy(opts.IPCPolicy))
+	}
+	if len(opts.TauriPlugins) > 0 {
+		out = append(out, desktopapp.WithTauriPlugins(opts.TauriPlugins...))
 	}
 	return append(out, onlyHere(opts)...)
 }

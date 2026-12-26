@@ -12,3 +12,5 @@ import (
 func newPlatformApp(func() AppOptions) (core.App, error) {
 	return nil, fmt.Errorf("%w: %s", ErrUnsupportedPlatform, goruntime.GOOS)
 }
+
+func windowByLabel(core.App, string) core.Window { return nil }

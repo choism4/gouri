@@ -8,14 +8,19 @@
 package tauripluginprocess
 
 import (
+	_ "embed"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
+
+//go:embed api-iife.js
+var globalAPI string
 
 // Init mirrors tauri_plugin_process::init, exposing commands to exit or restart the current process.
 func Init() *tauri.Plugin {
 	return &tauri.Plugin{
 		Name:      "process",
+		GlobalAPI: globalAPI,
 		ExtendAPI: invoke,
 	}
 }

@@ -172,6 +172,17 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 		}
 	}
 
+	if len(r.TauriPlugins) > 0 {
+		fmt.Fprintf(w, "  Translated plugins of Tauri in main.go: %s\n", strings.Join(r.TauriPlugins, ", "))
+		if modules := migrate.TranslatedPluginModules(r.TauriPlugins); len(modules) > 0 {
+			fmt.Fprintf(w, "    Keep these npm packages, without an alias to tauri-compat: %s\n", strings.Join(modules, ", "))
+		}
+	}
+
+	if len(r.Plugins) > 0 {
+		fmt.Fprintf(w, "  Other plugins in main.go, for pages with tauri-compat: %s\n", strings.Join(r.Plugins, ", "))
+	}
+
 	if len(r.Warnings) > 0 {
 		fmt.Fprintln(w, "  Warnings:")
 		for _, warn := range r.Warnings {

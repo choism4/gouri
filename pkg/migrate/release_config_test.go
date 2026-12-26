@@ -228,6 +228,7 @@ func TestTranslateConfigDetectsSrcTauriInfoPlistAndArrayResources(t *testing.T) 
 // a key it does not translate is still reported.
 func TestTranslateConfigUpdaterKeysAreNotReportedAsUntranslated(t *testing.T) {
 	const updater = `{"pubkey":"a2V5","endpoints":["https://example.com/u"],"requireSignedVersion":true,"allowDowngrades":true,` +
+		`"dangerousInsecureTransportProtocol":true,"dangerousAcceptInvalidCerts":true,"dangerousAcceptInvalidHostnames":true,` +
 		`"windows":{"installMode":"quiet","installerArgs":["/D=C:\\App"],"unknownWindowsKey":true}}`
 	for name, conf := range map[string]struct{ json, prefix string }{
 		"v2": {`{"identifier":"com.example.app","plugins":{"updater":` + updater + `}}`, "plugins.updater."},
@@ -254,7 +255,8 @@ func TestTranslateConfigUpdaterKeysAreNotReportedAsUntranslated(t *testing.T) {
 			}
 			u := parsed.Plugins.Updater
 			if u == nil || !u.RequireSignedVersion || !u.AllowDowngrades || u.Windows == nil ||
-				u.Windows.InstallMode != "quiet" || len(u.Windows.InstallerArgs) != 1 {
+				u.Windows.InstallMode != "quiet" || len(u.Windows.InstallerArgs) != 1 ||
+				!u.DangerousInsecureTransportProtocol || !u.DangerousAcceptInvalidCerts || !u.DangerousAcceptInvalidHostnames {
 				t.Fatalf("updater = %+v, want every key translated", u)
 			}
 		})

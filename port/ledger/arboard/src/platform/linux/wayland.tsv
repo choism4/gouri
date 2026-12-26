@@ -1,0 +1,20 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+30	linux,ios	impl	<LinuxClipboardKind as TryInto<copy::ClipboardType>>	98e4b230577f	not-applicable	read			only the ordinary clipboard is used, not the primary selection
+33	linux,ios	method	<LinuxClipboardKind as TryInto<copy::ClipboardType>>::try_into	1f88ee69f72a	not-applicable	read			only the ordinary clipboard is used, not the primary selection
+42	linux,ios	impl	<LinuxClipboardKind as TryInto<paste::ClipboardType>>	5e05c9aee179	not-applicable	read			only the ordinary clipboard is used, not the primary selection
+45	linux,ios	method	<LinuxClipboardKind as TryInto<paste::ClipboardType>>::try_into	c4c2685afce8	not-applicable	read			only the ordinary clipboard is used, not the primary selection
+54	linux,ios	fn	add_clipboard_exclusions	d8c655563aea	translated	live		internal/port/arboard/wayland_linux.go#waylandClipboard.SetSecret	Not checked by a second person yet.
+63	linux,ios	fn	options	82de2517fee5	not-applicable	read			only the ordinary clipboard is used
+73	linux,ios	fn	handle_copy_error	43e8d0b7c849	translated	live		internal/port/arboard/wayland_linux.go#waylandError	Not checked by a second person yet.
+80	linux,ios	fn	handle_paste_error	45f4e9e97ca5	translated	live		internal/port/arboard/wayland_linux.go#waylandError	Not checked by a second person yet.
+87	linux,ios	fn	handle_clipboard_read	f1da1be4a832	translated	live		internal/port/arboard/wayland_linux.go#pasteWayland	wl-clipboard-rs is replaced by a client of ext-data-control-v1 and wlr-data-control-unstable-v1 in Go. Not checked by a second person yet.
+107	linux,ios	method	Clipboard::new	76cfe4bf4936	translated	live		internal/port/arboard/wayland_linux.go#newWayland	wl-clipboard-rs is replaced by a client of ext-data-control-v1 and wlr-data-control-unstable-v1 in Go. Not checked by a second person yet.
+117	linux,ios	method	Clipboard::clear	30d5315dfa85	translated	live		internal/port/arboard/wayland_linux.go#waylandClipboard.Clear	wl-clipboard-rs is replaced by a client of ext-data-control-v1 and wlr-data-control-unstable-v1 in Go. Not checked by a second person yet.
+122	linux,ios	method	Clipboard::get_text	f20d030f8abc	translated	live		internal/port/arboard/wayland_linux.go#waylandClipboard.Text	wl-clipboard-rs is replaced by a client of ext-data-control-v1 and wlr-data-control-unstable-v1 in Go. Not checked by a second person yet.
+128	linux,ios	method	Clipboard::set_text	493e4fe0bfcc	translated	live		internal/port/arboard/wayland_linux.go#waylandClipboard.SetText	wl-clipboard-rs is replaced by a client of ext-data-control-v1 and wlr-data-control-unstable-v1 in Go. Not checked by a second person yet.
+148	linux,ios	method	Clipboard::get_html	c4a37a4e0c90	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+154	linux,ios	method	Clipboard::set_html	3a48bf067c5f	translated	live		internal/port/arboard/wayland_linux.go#waylandClipboard.SetHTML	wl-clipboard-rs is replaced by a client of ext-data-control-v1 and wlr-data-control-unstable-v1 in Go. Not checked by a second person yet.
+189	linux,ios	method	Clipboard::get_image	ef6ce1d5374c	translated	live		internal/port/arboard/wayland_linux.go#waylandClipboard.Image	wl-clipboard-rs is replaced by a client of ext-data-control-v1 and wlr-data-control-unstable-v1 in Go. Not checked by a second person yet.
+212	linux,ios	method	Clipboard::set_image	5232f8f8cea2	translated	live		internal/port/arboard/wayland_linux.go#waylandClipboard.SetImage	wl-clipboard-rs is replaced by a client of ext-data-control-v1 and wlr-data-control-unstable-v1 in Go. Not checked by a second person yet.
+234	linux,ios	method	Clipboard::get_file_list	4da9308b5752	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+243	linux,ios	method	Clipboard::set_file_list	fff85c07ccd8	not-applicable	read			tauri-plugin-clipboard-manager does not use it

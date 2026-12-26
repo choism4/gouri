@@ -17,6 +17,7 @@ import (
 	wryrt "github.com/choism4/gouri/internal/port/tauriruntimewry"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/tauriplugin"
 )
 
 func made(opts ...Option) *App {
@@ -52,6 +53,8 @@ func TestOptions(t *testing.T) {
 		"WithUserAgent":                    {WithUserAgent("x"), func(a *App) bool { return a.set.settings.UserAgent == "x" }},
 		"WithLocalOrigins":                 {WithLocalOrigins("http://127.0.0.1:8080"), func(a *App) bool { return slices.Equal(a.set.origins, []string{"http://127.0.0.1:8080"}) }},
 		"WithLocalOrigins, a pattern":      {WithLocalOrigins("http://*"), func(a *App) bool { return a.set.err != nil && a.set.origins == nil }},
+		"WithTauriPlugins":                 {WithTauriPlugins(tauriplugin.Dialog(), tauriplugin.Opener()), func(a *App) bool { return len(a.set.plugins) == 2 && a.set.err == nil }},
+		"WithTauriPlugins, another one":    {WithTauriPlugins(tauriplugin.Plugin{Name: "x"}), func(a *App) bool { return a.set.err != nil && a.set.plugins == nil }},
 		"WithIPCPolicy":                    {WithIPCPolicy(&ipc.IPCPolicy{DefaultDeny: true}), func(a *App) bool { return a.policy != nil && a.policy.DefaultDeny }},
 		"WithOnWindowCloseRequested":       {WithOnWindowCloseRequested(func(string) bool { return true }), hook("OnCloseRequested")},
 		"WithOnExitRequested":              {WithOnExitRequested(func() bool { return true }), hook("OnExitRequested")},

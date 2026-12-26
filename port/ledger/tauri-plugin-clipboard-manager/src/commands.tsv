@@ -1,0 +1,9 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	macos,windows,linux	fn	write_text	b875596dc8a0	translated	unit		internal/port/tauripluginclipboardmanager/commands.go#Clipboard.invoke	Not checked by a second person yet.
+22	ios,android	fn	write_text#2	55b7d9300f04	not-applicable	read			mobile only
+35	macos,windows,linux,ios,android	fn	read_text	51b3b85aa878	translated	unit		internal/port/tauripluginclipboardmanager/commands.go#Clipboard.invoke	Not checked by a second person yet.
+43	macos,windows,linux,ios,android	fn	write_image	0806e6f40d02	translated	unit		internal/port/tauripluginclipboardmanager/commands.go#Clipboard.invoke	Not checked by a second person yet.
+54	macos,windows,linux,ios,android	fn	read_image	b4a8898c5f5b	translated	unit		internal/port/tauripluginclipboardmanager/commands.go#Clipboard.invoke	Not checked by a second person yet.
+65	macos,windows,linux,ios,android	fn	write_html	e52f517ed41f	translated	unit		internal/port/tauripluginclipboardmanager/commands.go#Clipboard.invoke	Not checked by a second person yet.
+75	macos,windows,linux,ios,android	fn	clear	28146980031b	translated	unit		internal/port/tauripluginclipboardmanager/commands.go#Clipboard.invoke	Not checked by a second person yet.
+83	macos,windows,linux,ios,android	fn	write_secret	92bd55c7d83c	translated	unit		internal/port/tauripluginclipboardmanager/commands.go#Clipboard.invoke	Not checked by a second person yet.

@@ -56,6 +56,7 @@ type settings struct {
 	router      RouterFunc
 	direct      ipc.DirectIPCHandler
 	mainThread  map[string]bool // commands, see WithMainThreadCommands
+	plugins     []*tauri.Plugin // see WithTauriPlugins
 	settings    desktopadapter.Settings
 	smoke       desktopadapter.Options // SmokeTimeout alone
 	origins     []string
@@ -107,6 +108,12 @@ func New(serve Serve, opts ...Option) (*App, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	for _, p := range a.set.plugins {
+		if err := inner.RegisterPortPlugin(p); err != nil {
+			return nil, err
+		}
+		a.bindings.DecidesItself(p.Name)
 	}
 	a.platform = platform{App: inner}
 	a.mu.Lock()
@@ -192,12 +199,19 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 			a.mu.Lock()
 			policy := a.policy
 			a.mu.Unlock()
+			var globalAPIs []string
+			for _, p := range a.set.plugins {
+				if p.GlobalAPI != "" {
+					globalAPIs = append(globalAPIs, p.GlobalAPI)
+				}
+			}
 			b, err := desktopadapter.ConnectIPC(desktopadapter.IPCOptions{
 				Policy:       policy,
 				Direct:       a.set.direct,
 				Router:       a.set.router,
 				LocalOrigins: a.set.origins,
 				InitScripts:  scripts,
+				GlobalAPIs:   globalAPIs,
 				Disabled:     func(label string) bool { return a.platform.IPCDisabled(label) },
 				Logger:       a.set.logger,
 				DocumentContext: func(_, view string) context.Context {
