@@ -8,7 +8,8 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 )
 
-// appPlugins are the packages of pkg/plugin that plugin.RegisterAllOnRouter does not have, by the name of the plugin.
+// appPlugins are the packages of pkg/plugin that plugin.RegisterAllOnRouter does not have, by the name of the plugin. sql is
+// for MySQL and PostgreSQL; translatedPlugins has the one for SQLite.
 var appPlugins = []struct {
 	name, pkg string
 	before    string // statements before the list, which fail with err
@@ -23,7 +24,7 @@ var appPlugins = []struct {
 // detectAppPlugins returns the names of appPlugins that Cargo.toml has, and warns about plugins that Gouri does not have.
 func detectAppPlugins(crates map[string]crate, cfg core.Config) (names, warnings []string) {
 	for _, p := range appPlugins {
-		if _, ok := crates["tauri-plugin-"+p.name]; !ok {
+		if c, ok := crates["tauri-plugin-"+p.name]; !ok || p.name == "sql" && !c.onlyServers() {
 			continue
 		}
 		names = append(names, p.name)

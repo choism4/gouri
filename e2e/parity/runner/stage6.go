@@ -303,7 +303,7 @@ func stage6Scenarios() []scenario {
 		{name: "shell-opener", title: "Shell spawn/kill/scope and opener URL refusal", do: shellOpenerScenario},
 		{name: "clipboard", title: "Clipboard text, HTML, secret and images, with other programs", do: clipboardScenario},
 		{name: "files", title: "Files, their scope and watching them (tauri-plugin-fs)", do: filesScenario},
-		{name: "plugins", title: "Plugins os, store, log, global-shortcut, positioner, autostart, deep-link, upload, websocket, http and cli", do: pluginsScenario,
+		{name: "plugins", title: "Plugins os, store, log, global-shortcut, positioner, autostart, deep-link, upload, websocket, http, cli and sql", do: pluginsScenario,
 			args: []string{"-vv", "--file=a b", "run", "-f", "한국어", "slow"}},
 		{name: "process-exit", title: "Process exit code", do: processExitScenario},
 		{name: "process-relaunch", title: "Process relaunch", do: processRelaunchScenario},

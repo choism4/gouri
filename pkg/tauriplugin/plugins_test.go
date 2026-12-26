@@ -29,6 +29,7 @@ func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 		"positioner":        "adf6a62bc2403ccdfef2f2572edea80446e46217f558df1c8139f0a88e2160bb",
 		"process":           "47aaf317d82db5501ac310d2a375eca62d840a8fab676a38d3c14dc0b6e9009c",
 		"shell":             "de15f49cb5114656a0817a70504b08866c7b3f3de99a6b98f831d4e18d047c35",
+		"sql":               "a0c2f323f10442ac5656c22f254e532be627a99122a9740460bfb82444cea7b5",
 		"store":             "a7077257933c79e828aac84316f8dda26c2bf4cf50653d3d65e306fb5c23e44b",
 		"updater":           "2b06134e561371bb2568c6024a90c2cd98362a2f9486d5de682f775abb999f53",
 		"upload":            "4784be69ff41afdd5c25d7dbdeca72249f32a053e7a2b41eca7307831dd3d1eb",
@@ -36,7 +37,7 @@ func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 		"window-state":      "53e57416c05b32aa9124ce995134037bba629f5e09e200ffdc1b47f6dc11f576",
 		"single-instance":   "", // It has no page side.
 	}
-	all := []Plugin{Autostart(), CLI(), ClipboardManager(), DeepLink(), Dialog(), FS(), GlobalShortcut(), HTTP(), Log(), Notification(), Opener(), OS(), Positioner(), Process(), Shell(), SingleInstance(nil), Store(), Updater(), Upload(), WebSocket(), WindowState()}
+	all := []Plugin{Autostart(), CLI(), ClipboardManager(), DeepLink(), Dialog(), FS(), GlobalShortcut(), HTTP(), Log(), Notification(), Opener(), OS(), Positioner(), Process(), Shell(), SingleInstance(nil), SQL(), Store(), Updater(), Upload(), WebSocket(), WindowState()}
 	if len(all) != len(want) {
 		t.Errorf("%d plugins, %d checksums", len(all), len(want))
 	}

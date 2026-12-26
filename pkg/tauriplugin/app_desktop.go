@@ -4,17 +4,22 @@ package tauriplugin
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"os"
+	"reflect"
 
 	"github.com/choism4/gouri/internal/port/autolaunch"
 	"github.com/choism4/gouri/internal/port/globalhotkey"
 	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/sqlx"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriplugincli"
 	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
 	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
 	"github.com/choism4/gouri/internal/port/tauripluginpositioner"
+	"github.com/choism4/gouri/internal/port/tauripluginsql"
 	"github.com/choism4/gouri/internal/port/tauripluginstore"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -138,6 +143,98 @@ func SchemeRegistered(app core.App, scheme string) (bool, error) {
 		return false, err
 	}
 	return d.IsRegistered(scheme)
+}
+
+// OpenSQL returns a database of the plugin SQL. It loads it, as Database.load of a page does, if that is not done yet.
+func OpenSQL(app core.App, db string) (SQLDatabase, error) {
+	s, _, err := find[*tauripluginsql.Instances](app, "sql")
+	if err != nil {
+		return nil, err
+	}
+	if !s.Loaded(db) {
+		if err := s.Load(db, true); err != nil {
+			return nil, err
+		}
+	}
+	return sqlDatabase{s, db}, nil
+}
+
+// SQLErrorCode is the extended result code of an error that comes from SQLite itself, for example 2067 for a value that
+// has to be unique and is not. It is 0 for other errors.
+func SQLErrorCode(err error) int {
+	var e *sqlx.SQLiteError
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return 0
+}
+
+type sqlDatabase struct {
+	instances *tauripluginsql.Instances
+	name      string
+}
+
+func (sqlDatabase) sealed() {}
+
+func (d sqlDatabase) Execute(query string, values ...any) (SQLResult, error) {
+	values, err := sqlValues(values)
+	if err != nil {
+		return SQLResult{}, err
+	}
+	r, err := d.instances.Execute(d.name, query, values...)
+	return SQLResult{int64(r.RowsAffected), r.LastInsertID}, err //nolint:gosec // SQLite counts with an int
+}
+
+func (d sqlDatabase) Select(query string, values ...any) ([]map[string]any, error) {
+	values, err := sqlValues(values)
+	if err != nil {
+		return nil, err
+	}
+	rows := []map[string]any{}
+	err = d.instances.Select(d.name, query, values, func(r *sqlx.Row) error {
+		row := make(map[string]any, len(r.Columns()))
+		for i, name := range r.Columns() {
+			row[name] = r.Value(i)
+		}
+		rows = append(rows, row)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// sqlValues makes the types that sqlx.Pool knows.
+func sqlValues(values []any) ([]any, error) {
+	out := make([]any, len(values))
+	for i, value := range values {
+		if value == nil {
+			continue
+		}
+		v := reflect.ValueOf(value)
+		switch {
+		case v.Kind() == reflect.Bool:
+			n := int64(0)
+			if v.Bool() {
+				n = 1
+			}
+			out[i] = n
+		case v.CanInt():
+			out[i] = v.Int()
+		case v.CanUint() && v.Uint() <= math.MaxInt64:
+			out[i] = int64(v.Uint())
+		case v.CanFloat():
+			out[i] = v.Float()
+		case v.Kind() == reflect.String:
+			out[i] = v.String()
+		case v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8:
+			out[i] = v.Bytes()
+		default:
+			return nil, fmt.Errorf("tauriplugin: SQLite has no type for value %d, %T", i+1, value)
+		}
+	}
+	return out, nil
 }
 
 // OpenStore opens a store of the plugin Store. A path that is not absolute is in the data folder of the application. A

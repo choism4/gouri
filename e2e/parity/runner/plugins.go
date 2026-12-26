@@ -305,6 +305,41 @@ func pluginsScenario(r *run) {
 	store("store-close", "close")
 	open("store-open-again", "parity.json", map[string]any{"autoSave": false, "defaults": map[string]any{}})
 
+	// Tauri has a SQLite of its own, and Gouri takes that of the system. These queries mean the same to every version.
+	sql := func(name, function, db string, args ...any) {
+		r.step(name, func() error {
+			_, err := r.ask("sql", "sql", map[string]any{"name": function, "db": db, "args": args})
+			return err
+		})
+	}
+	const db = "sqlite:parity.db"
+	sql("sql-not-loaded", "select", db, "SELECT 1")
+	sql("sql-load", "load", db)
+	sql("sql-load-again", "load", db)
+	sql("sql-migrations", "select", db, "SELECT version, description, success, hex(checksum) AS checksum FROM _sqlx_migrations")
+	sql("sql-insert", "execute", db, "INSERT INTO people (name, size, data) VALUES ($1, $2, x'00ff10'), (?4, ?5, ?6)", []any{"c", 0.1, nil, true, 1 << 53, map[string]any{"b": 1, "a": []any{nil, "😀"}}})
+	sql("sql-select", "select", db, "SELECT *, typeof(size) AS type, typeof(data) FROM people ORDER BY id")
+	sql("sql-several", "select", db, "SELECT ?, 9007199254740993 AS n; UPDATE people SET size = NULL WHERE id > ?; SELECT count(*) AS n FROM people WHERE size IS NULL", []any{"x", 2})
+	sql("sql-unique", "execute", db, "INSERT INTO people (name) VALUES (?)", []any{"한국어"})
+	sql("sql-syntax", "execute", db, "SELEC 1")
+	sql("sql-unnamed-parameter", "select", db, "SELECT :name", []any{1})
+	sql("sql-mysql", "load", "mysql://user@localhost/none")
+	sql("sql-close-other", "close", db, "sqlite:other.db")
+	sql("sql-close", "close", db, db)
+	r.step("sql-closed", func() error {
+		_, err := r.ask("sql", "sql", map[string]any{"name": "select", "db": db, "args": []any{"SELECT 1"}})
+		files := map[string]any{}
+		for _, name := range []string{"parity.db", "parity.db-wal", "parity.db-shm"} {
+			for path := range written(r.storage, name) {
+				files[path] = true
+			}
+		}
+		r.putFactMap("files", files)
+		return err
+	})
+	sql("sql-reopen", "load", db)
+	sql("sql-kept", "select", db, "SELECT count(*) AS n FROM people")
+
 	r.step("log", func() error {
 		_, err := r.ask("log", "log", nil)
 		return err

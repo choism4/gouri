@@ -64,7 +64,7 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-log = "2"
 tauri-plugin-os = "2"
 tauri-plugin-store = "2"
-tauri-plugin-sql = "2"
+tauri-plugin-sql = { version = "2", features = ["mysql"] }
 state = { package = "tauri-plugin-window-state", version = "2" }
 
 [dependencies.tauri-plugin-shell]
@@ -130,23 +130,27 @@ tauri-plugin-cli = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-http = { version = "2", default-features = false, features = ["rustls-tls", "unsafe-headers"] }
+tauri-plugin-sql = { version = "2", features = ["sqlite", "postgres"] }
 tauri-plugin-store = "2"
 tauri-plugin-upload = "2"
 tauri-plugin-websocket = "2"
 tauri-plugin-stronghold = "2"
-`, "let m = app.cli().matches()?;")
+`, "let m = app.cli().matches()?; tauri_plugin_sql::Builder::default().add_migrations(\"sqlite:a.db\", steps).build()")
 	if len(report.Plugins) != 0 {
 		t.Errorf("%q", report.Plugins)
 	}
-	if want := []string{"single-instance", "deep-link", "store", "cli", "clipboard-manager", "upload", "websocket", "http"}; !slices.Equal(report.TauriPlugins, want) {
+	if want := []string{"single-instance", "deep-link", "store", "sql", "cli", "clipboard-manager", "upload", "websocket", "http"}; !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
 	}
-	for _, want := range []string{"}, tauriplugin.ForwardDeepLinks()),", "tauriplugin.DeepLink(),", "tauriplugin.CLI(),", "tauriplugin.HTTP(tauriplugin.HTTPUnsafeHeaders(), tauriplugin.HTTPNoCookies()),"} {
+	for _, want := range []string{"}, tauriplugin.ForwardDeepLinks()),", "tauriplugin.DeepLink(),", "tauriplugin.SQL(),", "tauriplugin.CLI(),", "tauriplugin.HTTP(tauriplugin.HTTPUnsafeHeaders(), tauriplugin.HTTPNoCookies()),"} {
 		if !strings.Contains(main, want) {
 			t.Errorf("main.go has no %s", want)
 		}
 	}
 	all := strings.Join(report.Warnings, "\n")
+	if !strings.Contains(all, "tauriplugin.SQLMigrations") || !strings.Contains(all, "tauriplugin.SQL has SQLite only") {
+		t.Error(all)
+	}
 	if !strings.Contains(all, "tauri-plugin-stronghold has no counterpart") || !strings.Contains(all, "tauriplugin.CommandLine") || strings.Contains(all, "clipboard-manager has no") || strings.Contains(all, "is not supported") {
 		t.Error(all)
 	}

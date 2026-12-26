@@ -1,0 +1,2 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	macos,windows,linux,ios,android	fn	to_json	d6451c68927e	translated	unit		internal/port/tauripluginsql/commands.go#appendJSON	Not checked by anyone but its translator yet.

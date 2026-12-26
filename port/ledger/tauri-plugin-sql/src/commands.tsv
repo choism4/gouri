@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+18	macos,windows,linux,ios,android	impl	<LoadOptions as Default>	df2d0c8d8aad	translated	unit		internal/port/tauripluginsql/commands.go#loadOptions.UnmarshalJSON	Not checked by anyone but its translator yet.
+19	macos,windows,linux,ios,android	method	<LoadOptions as Default>::default	80f7eb5e436a	translated	unit		internal/port/tauripluginsql/commands.go#loadOptions.UnmarshalJSON	Not checked by anyone but its translator yet.
+25	macos,windows,linux,ios,android	fn	load	f1547564e535	translated	unit		internal/port/tauripluginsql/commands.go#Instances.Load,internal/port/tauripluginsql/commands.go#Instances.migrate	Not checked by anyone but its translator yet.
+49	macos,windows,linux,ios,android	fn	close	79dc977470d0	translated	unit		internal/port/tauripluginsql/commands.go#Instances.Close	Not checked by anyone but its translator yet.
+71	macos,windows,linux,ios,android	fn	execute	b29fd51faed0	translated	unit		internal/port/tauripluginsql/commands.go#Instances.Execute	Not checked by anyone but its translator yet.
+84	macos,windows,linux,ios,android	fn	select	b9fbd8b49019	translated	unit		internal/port/tauripluginsql/commands.go#Instances.selectJSON	Not checked by anyone but its translator yet.

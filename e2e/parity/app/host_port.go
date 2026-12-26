@@ -60,7 +60,12 @@ func tauriPlugins() []tauriplugin.Plugin {
 		all = append(all, tauriplugin.WindowState())
 	}
 	if os.Getenv("PARITY_PLUGINS") == "1" {
-		all = append(all, tauriplugin.Autostart(tauriplugin.AutostartArgs("--quiet", "two words")), tauriplugin.CLI(), tauriplugin.DeepLink(), tauriplugin.FS(), tauriplugin.HTTP(), tauriplugin.OS(), tauriplugin.Positioner(), tauriplugin.Store(), tauriplugin.Upload(), tauriplugin.WebSocket(), tauriplugin.GlobalShortcut(),
+		all = append(all, tauriplugin.Autostart(tauriplugin.AutostartArgs("--quiet", "two words")), tauriplugin.CLI(), tauriplugin.DeepLink(), tauriplugin.FS(), tauriplugin.HTTP(), tauriplugin.OS(), tauriplugin.Positioner(), tauriplugin.Store(),
+			tauriplugin.SQL(tauriplugin.SQLMigrations("sqlite:parity.db",
+				tauriplugin.SQLMigration{Version: 1, Description: "people", SQL: "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT UNIQUE, size REAL, data)"},
+				tauriplugin.SQLMigration{Version: 2, Description: "the first two", SQL: "INSERT INTO people (name) VALUES ('한국어');\nINSERT INTO people (name, size) VALUES ('b', 2)"},
+				tauriplugin.SQLMigration{Version: 3, Description: "back", SQL: "DROP TABLE people", Down: true})),
+			tauriplugin.Upload(), tauriplugin.WebSocket(), tauriplugin.GlobalShortcut(),
 			tauriplugin.Log(tauriplugin.LogFilter(func(_ slog.Level, target string) bool { return strings.HasPrefix(target, "webview") }),
 				tauriplugin.LogTargets(tauriplugin.LogDir(""), tauriplugin.LogWebview())))
 	}

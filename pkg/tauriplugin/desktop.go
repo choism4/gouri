@@ -21,6 +21,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauripluginprocess"
 	"github.com/choism4/gouri/internal/port/tauripluginshell"
 	"github.com/choism4/gouri/internal/port/tauripluginsingleinstance"
+	"github.com/choism4/gouri/internal/port/tauripluginsql"
 	"github.com/choism4/gouri/internal/port/tauripluginstore"
 	"github.com/choism4/gouri/internal/port/tauripluginupload"
 	"github.com/choism4/gouri/internal/port/tauripluginwebsocket"
@@ -161,6 +162,23 @@ func SingleInstance(started func(args []string, cwd string), opts ...SingleInsta
 		b.DBusID(o.dbusID)
 	}
 	b.DeepLink = o.deepLinks
+	return plugin(b.Build())
+}
+
+// SQL is tauri-plugin-sql with its feature sqlite: databases of SQLite for pages, and for Go code with OpenSQL. A name
+// such as "sqlite:app.db" is a file in the config folder of the application. MySQL and PostgreSQL are not there. It needs
+// no driver, because it uses the SQLite of the system, or that of SQLLibrary.
+func SQL(opts ...SQLOption) Plugin {
+	o := collect(opts)
+	b := &tauripluginsql.Builder{}
+	b.Library(o.library)
+	for db, steps := range o.migrations {
+		migrations := make([]tauripluginsql.Migration, len(steps))
+		for i, step := range steps {
+			migrations[i] = tauripluginsql.Migration(step)
+		}
+		b.AddMigrations(db, migrations)
+	}
 	return plugin(b.Build())
 }
 

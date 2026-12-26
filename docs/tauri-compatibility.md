@@ -41,10 +41,10 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Twenty-one official plugins also exist as translations of Tauri's own Rust code,
+Twenty-two official plugins also exist as translations of Tauri's own Rust code,
 in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, cli, clipboard-manager, deep-link, dialog, fs,
 global-shortcut, http, log, notification, opener, os, positioner, process, shell,
-single-instance, store, updater, upload, websocket and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
+single-instance, sql, store, updater, upload, websocket and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
 ```go
 gourirt.WithTauriPlugins(
@@ -64,8 +64,8 @@ translated plugin has not been added.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. It
-also adds sql of `pkg/plugin`, for pages that use
-`@gouri-apps/tauri-compat`. The callback of single-instance and the options of
+also adds sql of `pkg/plugin` for an application that has tauri-plugin-sql for
+MySQL or PostgreSQL only; its pages use `@gouri-apps/tauri-compat`. The callback of single-instance and the options of
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
 
@@ -127,7 +127,7 @@ bring a list of their own; `tauriplugin.WebSocketTLS` sets others.
 | `plugin-single-instance` | Partial | Built-in; audit argv/cwd forwarding semantics. To bring the window forward call show, unminimize and set focus in the callback: as in Tauri, none of them implies the others |
 | `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
 | `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
-| `plugin-sql` | Partial | Zero-Cgo over Go `database/sql`; the only bundled driver is a built-in in-memory driver (`gouri_memory`) — real databases are bring-your-own `database/sql` driver |
+| `plugin-sql` | Partial | `tauriplugin.SQL()` for the original npm package: SQLite, with the migrations, addresses and errors of sqlx 0.8.6, compared with the plugin in 104,701 random calls. It uses the SQLite of the system, so functions that SQLite got later may be missing on an older one; `tauriplugin.SQLLibrary` names one that comes with the application. Go code uses `tauriplugin.OpenSQL`. MySQL and PostgreSQL are not there: for them, `pkg/plugin/sql` takes a driver of `database/sql`, for `@gouri-apps/tauri-compat` |
 | `plugin-http` | Implemented | `tauriplugin.HTTP()` for the original npm package: streams, redirects, proxies, `data:` addresses, and cookies in the same file as Tauri, so an application that was made with Tauri keeps them. The features `dangerous-settings`, `unsafe-headers` and `cookies` are options; `gzip`, `brotli`, `deflate` and `zstd` do not exist. `pkg/plugin/http` has its own client |
 | `plugin-websocket` | Implemented | `connect`, `send`, `disconnect` and listeners over an RFC 6455 client in Go; `tauriplugin.WebSocket()` for the original npm package, or `pkg/plugin/websocket` with `WithWindowEval`, where a capability can limit the URLs |
 | `plugin-upload` | Implemented | Upload and download with progress. As in Tauri, `tauriplugin.Upload()` has no scope: a page with the permission can send and write every file that the application can |

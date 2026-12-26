@@ -60,6 +60,8 @@
     "os:default",
     "os:allow-hostname",
     "positioner:default",
+    "sql:default",
+    "sql:allow-execute",
     "store:default",
     "upload:default",
     "websocket:default",

@@ -61,6 +61,9 @@ func SingleInstance(func(args []string, cwd string), ...SingleInstanceOption) Pl
 	return Plugin{Name: "single-instance"}
 }
 
+// SQL does nothing on this system.
+func SQL(...SQLOption) Plugin { return Plugin{Name: "sql"} }
+
 // Store does nothing on this system.
 func Store() Plugin { return Plugin{Name: "store"} }
 
@@ -105,6 +108,12 @@ func UnregisterScheme(core.App, string) error { return errSystem }
 
 // SchemeRegistered is an error on this system.
 func SchemeRegistered(core.App, string) (bool, error) { return false, errSystem }
+
+// OpenSQL is an error on this system.
+func OpenSQL(core.App, string) (SQLDatabase, error) { return nil, errSystem }
+
+// SQLErrorCode is 0 on this system.
+func SQLErrorCode(error) int { return 0 }
 
 // OpenStore is an error on this system.
 func OpenStore(core.App, string, ...StoreOption) (StoreFile, error) { return nil, errSystem }

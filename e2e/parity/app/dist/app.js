@@ -418,6 +418,10 @@
       });
     },
     store: function (a) { return outcome(function () { return store[a.name].apply(store, a.args || []); }); },
+    // sql calls a function of the database a.db: load, execute, select or close.
+    sql: function (a) {
+      return outcome(function () { return a.name === "load" ? T.sql.load(a.db) : T.sql.get(a.db)[a.name].apply(T.sql.get(a.db), a.args || []); });
+    },
     nativePlugins: function (a) { return outcome(function () { return T.core.invoke("native_plugins", { step: a.step }); }); },
     // transfer is upload or download. How a download is cut into parts depends on the network.
     transfer: function (a) {

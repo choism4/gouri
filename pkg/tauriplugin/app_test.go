@@ -133,6 +133,65 @@ func TestOpenStore(t *testing.T) {
 	}
 }
 
+func TestOpenSQL(t *testing.T) {
+	home := t.TempDir() // Loading a database makes the config folder.
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	if runtime.GOOS == "windows" {
+		if config, err := os.UserConfigDir(); err == nil {
+			defer os.Remove(filepath.Join(config, "com.example.app")) // if it is empty
+		}
+	}
+	const db = "sqlite:file:app?mode=memory&cache=shared"
+	steps := []SQLMigration{{Version: 1, Description: "people", SQL: "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT UNIQUE, data BLOB, size REAL)"},
+		{Version: 2, Description: "undo", SQL: "DROP TABLE people", Down: true}}
+	app := build(t, SQL(SQLMigrations(db, steps...)))
+	people, err := OpenSQL(app, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type name string
+	r, err := people.Execute("INSERT INTO people (name, data, size) VALUES ($1, $2, $3), (?4, ?5, ?6)", name("한국어"), []byte{1, 0}, float32(1.5), true, nil, uint8(7))
+	if err != nil || r != (SQLResult{RowsAffected: 2, LastInsertID: 2}) {
+		t.Errorf("%+v %v", r, err)
+	}
+	got, err := people.Select("SELECT * FROM people ORDER BY id")
+	if want := []map[string]any{{"id": int64(1), "name": "한국어", "data": []byte{1, 0}, "size": 1.5}, {"id": int64(2), "name": "1", "data": nil, "size": 7.0}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%#v %v", got, err)
+	}
+	// It is the same database as before, and no rows are no error.
+	again, err := OpenSQL(app, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := again.Select("SELECT * FROM people WHERE id > 2"); got == nil || len(got) != 0 || err != nil {
+		t.Errorf("%#v %v", got, err)
+	}
+	if _, err := again.Execute("INSERT INTO people (name) VALUES (1)"); SQLErrorCode(err) != 2067 || SQLErrorCode(errors.New("x")) != 0 {
+		t.Errorf("%d %v", SQLErrorCode(err), err)
+	}
+	for _, bad := range []any{struct{}{}, uint64(1 << 63), []int{1}, &r} {
+		if _, err := again.Execute("SELECT ?", bad); err == nil {
+			t.Errorf("%T was taken", bad)
+		}
+		if _, err := again.Select("SELECT ?", bad); err == nil {
+			t.Errorf("%T was taken", bad)
+		}
+	}
+	if _, err := again.Select("SELECT"); SQLErrorCode(err) != 1 {
+		t.Error(err)
+	}
+	if _, err := OpenSQL(app, "postgres://localhost/a"); err == nil || err.Error() != "invalid connection url: postgres://localhost/a" {
+		t.Error(err)
+	}
+	if _, err := OpenSQL(build(t), db); err == nil || !strings.Contains(err.Error(), "does not have the plugin sql") {
+		t.Error(err)
+	}
+	if _, err := OpenSQL(build(t, SQL(SQLLibrary("/no/sqlite3"))), "sqlite::memory:"); err == nil || !strings.Contains(err.Error(), "SQLite cannot be loaded") {
+		t.Error(err)
+	}
+}
+
 func TestStoreOptions(t *testing.T) {
 	app := build(t, Store())
 	for name, c := range map[string]struct {

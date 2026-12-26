@@ -50,6 +50,8 @@ var translatedPlugins = []translatedPlugin{
 	{name: "os", source: "tauriplugin.OS()", module: "@tauri-apps/plugin-os"},
 	{name: "store", builder: true, source: "tauriplugin.Store()", module: "@tauri-apps/plugin-store", uses: `\bStoreExt\b`,
 		hint: "app.store(…) of Rust code is tauriplugin.OpenStore in Go"},
+	{name: "sql", source: "tauriplugin.SQL()", module: "@tauri-apps/plugin-sql", uses: `\badd_migrations\(|\bDbInstances\b`,
+		hint: "the migrations of Rust code go to tauriplugin.SQLMigrations, with the same versions and the same text; Go code uses a database with tauriplugin.OpenSQL"},
 	{name: "cli", source: "tauriplugin.CLI()", module: "@tauri-apps/plugin-cli", uses: `\.cli\(\)`,
 		hint: "app.cli().matches() and matches_from of Rust code are tauriplugin.CommandLine and tauriplugin.ParseCommandLine in Go"},
 	{name: "clipboard-manager", source: "tauriplugin.ClipboardManager()", module: "@tauri-apps/plugin-clipboard-manager"},
@@ -75,6 +77,11 @@ func (c crate) has(feature string) bool {
 		return c.noDefaults && !slices.Contains(c.features, name) && !slices.Contains(c.features, "default")
 	}
 	return slices.Contains(c.features, feature)
+}
+
+// onlyServers reports whether tauri-plugin-sql is there for MySQL or PostgreSQL alone, which its translation does not have.
+func (c crate) onlyServers() bool {
+	return !c.has("sqlite") && (c.has("mysql") || c.has("postgres"))
 }
 
 // cratesOf returns the dependencies by the name that they have on crates.io.
@@ -121,8 +128,12 @@ func cratesOf(srcTauriDir string) map[string]crate {
 // code does not come along. updater and cli need their settings: Tauri does not start without them either.
 func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config) (names, warnings []string) {
 	for _, p := range translatedPlugins {
-		if _, ok := crates["tauri-plugin-"+p.name]; !ok {
+		c, ok := crates["tauri-plugin-"+p.name]
+		if !ok || p.name == "sql" && c.onlyServers() {
 			continue
+		}
+		if p.name == "sql" && (c.has("mysql") || c.has("postgres")) {
+			warnings = append(warnings, "tauri-plugin-sql: tauriplugin.SQL has SQLite only; for MySQL and PostgreSQL there is pkg/plugin/sql with a driver of database/sql")
 		}
 		if p.name == "updater" && (cfg.Plugins == nil || cfg.Plugins.Updater == nil) || p.name == "cli" && cfg.PluginConfig("cli") == nil {
 			warnings = append(warnings, fmt.Sprintf("tauri-plugin-%s needs plugins.%[1]s in the configuration; it was not added to main.go", p.name))

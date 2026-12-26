@@ -81,6 +81,47 @@ type Subcommand struct {
 	Arguments
 }
 
+// SQLMigration is a step in the history of a database, see SQLMigrations. A step that is Down is only for the reader:
+// Tauri never runs it either.
+type SQLMigration struct {
+	Version          int64
+	Description, SQL string
+	Down             bool
+}
+
+// SQLMigrations are the steps that the plugin SQL runs when a page or Go code loads this database, each of them once in
+// the life of the database file. db is the name with which it is loaded, for example "sqlite:app.db". The text of a step
+// that an application has shipped must not change any more. The database notes them as Tauri does, so an application that
+// was written with Tauri goes on with the steps that it has.
+func SQLMigrations(db string, migrations ...SQLMigration) SQLOption {
+	return func(o *sqlOptions) {
+		if o.migrations == nil {
+			o.migrations = map[string][]SQLMigration{}
+		}
+		o.migrations[db] = migrations
+	}
+}
+
+// SQLLibrary is the path of a SQLite that comes with the application, for example a sqlite3.dll. Without it the plugin
+// uses that of the system, whose version is what the system has.
+func SQLLibrary(path string) SQLOption {
+	return func(o *sqlOptions) { o.library = path }
+}
+
+// SQLDatabase is a database of the plugin SQL, see OpenSQL. Values for a query are nil, a bool, a number, a string or a
+// []byte, and stand for ? or $1 in it.
+type SQLDatabase interface {
+	// Execute runs a query that gives no rows.
+	Execute(query string, values ...any) (SQLResult, error)
+	// Select returns the rows. Their values are nil, int64, float64, string or []byte.
+	Select(query string, values ...any) ([]map[string]any, error)
+
+	sealed()
+}
+
+// SQLResult says how many rows a query has changed, and the rowid of the row that was inserted last.
+type SQLResult struct{ RowsAffected, LastInsertID int64 }
+
 // Position is a place for a window, see MoveWindow.
 type Position uint16
 

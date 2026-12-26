@@ -164,6 +164,7 @@ fn main() {
     }
     if std::env::var("PARITY_PLUGINS").as_deref() == Ok("1") {
         use tauri_plugin_log::{Target, TargetKind};
+        use tauri_plugin_sql::{Migration, MigrationKind};
         builder = builder
             .plugin(tauri_plugin_autostart::init(
                 tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -175,6 +176,18 @@ fn main() {
             .plugin(tauri_plugin_os::init())
             .plugin(tauri_plugin_positioner::init())
             .plugin(tauri_plugin_store::Builder::new().build())
+            .plugin(
+                tauri_plugin_sql::Builder::default()
+                    .add_migrations(
+                        "sqlite:parity.db",
+                        vec![
+                            Migration { version: 1, description: "people", sql: "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT UNIQUE, size REAL, data)", kind: MigrationKind::Up },
+                            Migration { version: 2, description: "the first two", sql: "INSERT INTO people (name) VALUES ('한국어');\nINSERT INTO people (name, size) VALUES ('b', 2)", kind: MigrationKind::Up },
+                            Migration { version: 3, description: "back", sql: "DROP TABLE people", kind: MigrationKind::Down },
+                        ],
+                    )
+                    .build(),
+            )
             .plugin(tauri_plugin_upload::init())
             .plugin(tauri_plugin_websocket::init())
             .plugin(tauri_plugin_http::init())

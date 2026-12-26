@@ -59,6 +59,8 @@ type (
 	OpenerOption func(*openerOptions)
 	// SingleInstanceOption is an option of SingleInstance.
 	SingleInstanceOption func(*singleInstanceOptions)
+	// SQLOption is an option of SQL.
+	SQLOption func(*sqlOptions)
 	// WebSocketOption is an option of WebSocket.
 	WebSocketOption func(*webSocketOptions)
 	// WindowStateOption is an option of WindowState.
@@ -78,6 +80,10 @@ type (
 	singleInstanceOptions struct {
 		dbusID    string
 		deepLinks bool
+	}
+	sqlOptions struct {
+		migrations map[string][]SQLMigration
+		library    string
 	}
 	webSocketOptions   struct{ TLS *tls.Config }
 	windowStateOptions struct {
