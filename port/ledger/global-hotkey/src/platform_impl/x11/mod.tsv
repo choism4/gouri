@@ -9,7 +9,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 96	linux	method	<GlobalHotKeyManager as Drop>::drop	0a07ccca04d4	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.Close	Not checked by a second person yet.
 104	linux	fn	ignored_mods	d58712642580	translated	live		internal/port/globalhotkey/manager_linux.go#x11.register	The table of the keys is in keysyms_linux.go, which is generated from upstream. Not checked by a second person yet.
 114	linux	fn	register_hotkey	b32acee412ff	translated	live		internal/port/globalhotkey/manager_linux.go#x11.register	The table of the keys is in keysyms_linux.go, which is generated from upstream. Not checked by a second person yet.
-189	linux	fn	unregister_hotkey	8951e7a37d43	translated	live		internal/port/globalhotkey/manager_linux.go#x11.unregister	Not checked by a second person yet.
+189	linux	fn	unregister_hotkey	8951e7a37d43	divergent	live		internal/port/globalhotkey/manager_linux.go#x11.unregister	The key is given back at once. Upstream leaves the request in its buffer, so nobody gets the key until the next request.
 227	linux	fn	events_processor	27d29094a609	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.run	It waits for the events; upstream asks every 50 ms. Not checked by a second person yet.
 259	linux	branch	events_processor::on Event::KeyPress	e29ebd01c65e	translated	live		internal/port/globalhotkey/manager_linux.go#x11.event	Not checked by a second person yet.
 277	linux	branch	events_processor::on Event::KeyRelease	7c4dc0d9905b	translated	live		internal/port/globalhotkey/manager_linux.go#x11.event	Not checked by a second person yet.
