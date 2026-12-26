@@ -78,6 +78,24 @@ fn main() {
     if std::env::var("PARITY_WINDOW_STATE").as_deref() == Ok("1") {
         builder = builder.plugin(tauri_plugin_window_state::Builder::new().build());
     }
+    if std::env::var("PARITY_PLUGINS").as_deref() == Ok("1") {
+        use tauri_plugin_log::{Target, TargetKind};
+        builder = builder
+            .plugin(tauri_plugin_fs::init())
+            .plugin(tauri_plugin_os::init())
+            .plugin(tauri_plugin_store::Builder::new().build())
+            .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+            .plugin(
+                // The libraries of the two halves write lines of their own.
+                tauri_plugin_log::Builder::new()
+                    .filter(|m| m.target().starts_with("webview"))
+                    .targets([
+                        Target::new(TargetKind::LogDir { file_name: None }),
+                        Target::new(TargetKind::Webview),
+                    ])
+                    .build(),
+            );
+    }
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())

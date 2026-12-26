@@ -3,7 +3,9 @@
 package main
 
 import (
+	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
@@ -56,6 +58,11 @@ func tauriPlugins() []tauriplugin.Plugin {
 	}
 	if os.Getenv("PARITY_WINDOW_STATE") == "1" {
 		all = append(all, tauriplugin.WindowState())
+	}
+	if os.Getenv("PARITY_PLUGINS") == "1" {
+		all = append(all, tauriplugin.FS(), tauriplugin.OS(), tauriplugin.Store(), tauriplugin.GlobalShortcut(),
+			tauriplugin.Log(tauriplugin.LogFilter(func(_ slog.Level, target string) bool { return strings.HasPrefix(target, "webview") }),
+				tauriplugin.LogTargets(tauriplugin.LogDir(""), tauriplugin.LogWebview())))
 	}
 	return append(all, tauriplugin.Dialog(), tauriplugin.Shell(), tauriplugin.Opener(), tauriplugin.Process(),
 		tauriplugin.Notification(), tauriplugin.ClipboardManager(), tauriplugin.Updater())

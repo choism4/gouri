@@ -1,0 +1,278 @@
+package main
+
+import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/choism4/gouri/e2e/gate4/osinput"
+	"github.com/choism4/gouri/e2e/parity/oracle"
+)
+
+// filesFolder is the folder that the capability of the page opens: $TEMP/parity-files.
+func filesFolder(d *storageDirs) string { return filepath.Join(d.root, "tmp", "parity-files") }
+
+// ask calls op of the page and records the answer as the fact name.
+func (r *run) ask(name, op string, args map[string]any) (any, error) {
+	v, err := r.app.ask("main", op, args, 20*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	v = r.shorten(v)
+	r.putFactMap(name, v)
+	return v, nil
+}
+
+// shorten names the folders of this run, whose names are other ones in the next.
+func (r *run) shorten(v any) any {
+	names := []string{r.storage.root, "<root>"}
+	if long, err := filepath.EvalSymlinks(r.storage.root); err == nil && !strings.Contains(long, r.storage.root) {
+		names = append([]string{long, "<resolved root>"}, names...)
+	}
+	replacer := strings.NewReplacer(names...)
+	var walk func(any) any
+	walk = func(v any) any {
+		switch t := v.(type) {
+		case string:
+			return replacer.Replace(t)
+		case []any:
+			for i := range t {
+				t[i] = walk(t[i])
+			}
+		case map[string]any:
+			for k := range t {
+				t[k] = walk(t[k])
+			}
+		}
+		return v
+	}
+	return r.app.tidy(walk(v))
+}
+
+func bytesOf(s string) map[string]any {
+	var list []int
+	for _, b := range []byte(s) {
+		list = append(list, int(b))
+	}
+	return map[string]any{"$bytes": list}
+}
+
+func filesScenario(r *run) {
+	at := func(name string) string { return filepath.Join(filesFolder(r.storage), filepath.FromSlash(name)) }
+	// call uses a function of the plugin. An argument that is a path begins with a slash.
+	call := func(name, function string, args ...any) {
+		r.step(name, func() error {
+			for i, a := range args {
+				if p, ok := a.(string); ok && strings.HasPrefix(p, "/") {
+					args[i] = at(p[1:])
+				}
+			}
+			_, err := r.ask("files", "plugin", map[string]any{"name": "fs." + function, "args": args})
+			return err
+		})
+	}
+	file := func(name, op, path string) {
+		r.step(name, func() error {
+			_, err := r.ask("files", op, map[string]any{"path": at(path)})
+			return err
+		})
+	}
+	// stat leaves out the times and the numbers of the file, which are other ones for each file.
+	stat := func(name, function, path string) {
+		r.step(name, func() error {
+			v, err := r.app.ask("main", "plugin", map[string]any{"name": "fs." + function, "args": []any{at(path)}}, 20*time.Second)
+			if err != nil {
+				return err
+			}
+			if m, ok := v.(map[string]any); ok {
+				if info, ok := m["value"].(map[string]any); ok {
+					for _, k := range []string{"mtime", "atime", "birthtime"} {
+						if s, ok := info[k].(string); ok && s > "2020" {
+							info[k] = "a time"
+						}
+					}
+					for _, k := range []string{"dev", "ino"} {
+						if info[k] != nil {
+							info[k] = "a number"
+						}
+					}
+				}
+			}
+			r.putFactMap("files", r.shorten(v))
+			return nil
+		})
+	}
+	watch := func(name, function, path string) {
+		r.step(name, func() error {
+			_, err := r.ask("files", "watch", map[string]any{"name": function, "dir": at("a"), "file": path})
+			return err
+		})
+	}
+	options := func(kv ...any) map[string]any {
+		m := map[string]any{}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i].(string)] = kv[i+1]
+		}
+		return m
+	}
+	call("mkdir-recursive", "mkdir", "/a/b", options("recursive", true))
+	call("mkdir-again", "mkdir", "/a")
+	call("mkdir-without-parent", "mkdir", "/no/b")
+	call("write-text", "writeTextFile", "/a/한글.txt", "한국어 😀\r\nsecond\n\nlast")
+	call("read-text", "readTextFile", "/a/한글.txt")
+	file("read-lines", "fileLines", "a/한글.txt")
+	call("append", "writeTextFile", "/a/한글.txt", "+", options("append", true))
+	call("write-not-there", "writeTextFile", "/a/none.txt", "x", options("create", false))
+	call("write-new-again", "writeTextFile", "/a/한글.txt", "x", options("createNew", true))
+	call("write-bytes", "writeFile", "/a/bytes", bytesOf("\x00\xff\x80abc"))
+	call("read-bytes", "readFile", "/a/bytes")
+	call("read-text-of-bytes", "readTextFile", "/a/bytes")
+	stat("stat", "stat", "a/bytes")
+	stat("stat-folder", "stat", "a")
+	stat("lstat", "lstat", "a/bytes")
+	call("size-of-folder", "size", "/a")
+	file("handle", "fileHandle", "a/handle")
+	call("copy", "copyFile", "/a/bytes", "/a/b/copy")
+	call("rename", "rename", "/a/b/copy", "/a/b/moved")
+	call("truncate", "truncate", "/a/b/moved", 2)
+	call("read-truncated", "readFile", "/a/b/moved")
+	r.step("read-dir", func() error {
+		v, err := r.app.ask("main", "plugin", map[string]any{"name": "fs.readDir", "args": []any{at("a")}}, 20*time.Second)
+		if err != nil {
+			return err
+		}
+		if m, ok := v.(map[string]any); ok {
+			if list, ok := m["value"].([]any); ok { // in no order
+				slices.SortFunc(list, func(a, b any) int { return strings.Compare(jsonText(a), jsonText(b)) })
+			}
+		}
+		r.putFactMap("files", r.shorten(v))
+		return nil
+	})
+	watch("watch", "watch", "watched")
+	watch("watch-immediate", "watchImmediate", "watched-too")
+	call("exists", "exists", "/a/b/moved")
+	call("exists-not", "exists", "/a/b/copy")
+	call("read-missing", "readTextFile", "/a/none.txt")
+	call("open-folder", "readTextFile", "/a")
+	call("remove-full-folder", "remove", "/a")
+	call("remove-missing", "remove", "/a/none.txt")
+	call("remove-all", "remove", "/a", options("recursive", true))
+	call("denied", "writeTextFile", "/secret/x", "x")
+	call("outside", "readTextFile", "/../outside.txt")
+	r.step("outside-by-link", func() error {
+		// A link in the open folder to a file outside of it. Windows asks for a right to make one.
+		outside := filepath.Join(r.storage.root, "outside.txt")
+		if err := os.WriteFile(outside, []byte("outside"), 0o600); err != nil {
+			return err
+		}
+		if err := os.Symlink(outside, at("link")); err != nil && runtime.GOOS != "windows" {
+			return err
+		}
+		_, err := r.ask("files", "plugin", map[string]any{"name": "fs.readTextFile", "args": []any{at("link")}})
+		return err
+	})
+}
+
+func jsonText(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+var lineTime = regexp.MustCompile(`(?m)^\[[\d-]+\]\[[\d:]+\]`)
+
+// written finds the files of the plugins in the folders of the application.
+func written(d *storageDirs, name string) map[string]any {
+	found := map[string]any{}
+	_ = filepath.WalkDir(d.root, func(path string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() || e.Name() != name {
+			return nil //nolint:nilerr // a folder that the web view just removed
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		text := lineTime.ReplaceAllString(string(data), "[time]")
+		var v any
+		if oracle.Decode(data, &v) == nil {
+			text = jsonText(v) // the members have no order in Tauri
+		}
+		found[normalizeStoragePath(path, d.home, d.localAppData, d.appData)] = text
+		return nil
+	})
+	return found
+}
+
+func pluginsScenario(r *run) {
+	call := func(name, fact, function string, args ...any) {
+		r.step(name, func() error {
+			_, err := r.ask(fact, "plugin", map[string]any{"name": function, "args": args})
+			return err
+		})
+	}
+	for _, f := range []string{"platform", "type", "family", "arch", "version", "exeExtension", "eol", "locale", "hostname"} {
+		call("os-"+f, "os", "os."+f)
+	}
+
+	open := func(name, path string, options map[string]any) {
+		r.step(name, func() error {
+			_, err := r.ask("store", "openStore", map[string]any{"path": path, "options": options})
+			return err
+		})
+	}
+	store := func(name, function string, args ...any) {
+		r.step(name, func() error {
+			_, err := r.ask("store", "store", map[string]any{"name": function, "args": args})
+			return err
+		})
+	}
+	open("store-open", "parity.json", map[string]any{"autoSave": false, "defaults": map[string]any{"d": 1}})
+	store("store-set", "set", "k", map[string]any{"a": []any{1, nil, "한국어"}})
+	store("store-get", "get", "k")
+	store("store-get-missing", "get", "none")
+	r.step("store-save", func() error {
+		_, err := r.ask("store", "store", map[string]any{"name": "save"})
+		r.putFactMap("written", written(r.storage, "parity.json"))
+		return err
+	})
+	store("store-delete", "delete", "k")
+	store("store-delete-missing", "delete", "none")
+	store("store-reload", "reload")
+	store("store-has", "has", "k")
+	store("store-reset", "reset")
+	store("store-entries", "entries")
+	store("store-close", "close")
+	open("store-open-again", "parity.json", map[string]any{"autoSave": false, "defaults": map[string]any{}})
+
+	r.step("log", func() error {
+		_, err := r.ask("log", "log", nil)
+		return err
+	})
+	r.step("log-file", func() error {
+		r.putFactMap("written", written(r.storage, "Parity App.log"))
+		return nil
+	})
+
+	const keys = "CommandOrControl+Alt+Shift+K"
+	r.activate()
+	press := r.chord('k', osinput.Primary()|osinput.Alt|osinput.Shift)
+	register := func(name, keys string) {
+		r.step(name, func() error {
+			_, err := r.ask("shortcut", "shortcuts", map[string]any{"keys": keys})
+			return err
+		})
+	}
+	register("shortcut-register", keys)
+	call("shortcut-is-registered", "shortcut", "globalShortcut.isRegistered", keys)
+	r.step("shortcut-press", press)
+	register("shortcut-register-again", keys)
+	register("shortcut-unknown", "Ctrl+Nokey")
+	call("shortcut-unregister", "shortcut", "globalShortcut.unregister", keys)
+	r.step("shortcut-press-after", press)
+}

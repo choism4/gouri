@@ -164,8 +164,8 @@ func TestParityAppStartupAndACLHeadless(t *testing.T) {
 			if gotAuth.ResolveAccess("plugin:event|listen", "main", "main", tauriipc.LocalOrigin()) == nil {
 				t.Fatal("expected plugin:event|listen allowed by default.json")
 			}
-			if gotAuth.ResolveAccess("plugin:fs|read_file", "main", "main", tauriipc.LocalOrigin()) != nil {
-				t.Fatal("expected plugin:fs|read_file refused by default.json")
+			if gotAuth.ResolveAccess("plugin:http|fetch", "main", "main", tauriipc.LocalOrigin()) != nil {
+				t.Fatal("expected plugin:http|fetch refused by default.json")
 			}
 			if gotAuth.ResolveAccess("plugin:event|listen", "main", "main", tauriipc.RemoteOrigin("https://evil.example/")) != nil {
 				t.Fatal("expected foreign origin refused by RuntimeAuthority")
@@ -273,7 +273,7 @@ func TestParityAppStartupAndACLHeadless(t *testing.T) {
 				t.Errorf("traceSeen = %v, want 1 entry", traceSeen)
 			}
 
-			// 4. Test real ipc:// protocol dispatch for allowed (plugin:event|listen) and refused (plugin:fs|read_file) calls.
+			// 4. Test real ipc:// protocol dispatch for allowed (plugin:event|listen) and refused (plugin:http|fetch) calls.
 			callIPC := func(cmd, body string) http.Response[[]byte] {
 				b := http.NewRequestBuilder().
 					Method("POST").
@@ -301,17 +301,17 @@ func TestParityAppStartupAndACLHeadless(t *testing.T) {
 			if sameOriginOS && strings.Contains(string(listenRes.Body), "not allowed by ACL") {
 				t.Errorf("plugin:event|listen unexpectedly refused: %s", string(listenRes.Body))
 			}
-			refusedRes := callIPC("plugin:fs|read_file", `{"path":"/etc/passwd"}`)
+			refusedRes := callIPC("plugin:http|fetch", `{"path":"/etc/passwd"}`)
 			refusedBody := string(refusedRes.Body)
 			respKind, _ := refusedRes.Headers.GetStr("Tauri-Response")
 			if string(respKind.Bytes()) != "error" || (!strings.Contains(refusedBody, "ERR_PERMISSION_DENIED") && !strings.Contains(refusedBody, "not allowed by ACL")) {
-				t.Errorf("plugin:fs|read_file Tauri-Response=%q body=%q; want error refusal", string(respKind.Bytes()), refusedBody)
+				t.Errorf("plugin:http|fetch Tauri-Response=%q body=%q; want error refusal", string(respKind.Bytes()), refusedBody)
 			}
 			// Direct RuntimeAuthority refusal message matches Tauri release text.
 			msgProto := tauriipc.Protocol{Authority: gotAuth, InvokeKey: invokeKey}
 			_ = msgProto
-			if gotAuth.ResolveAccess("plugin:fs|read_file", "main", "main", tauriipc.LocalOrigin()) != nil {
-				t.Error("RuntimeAuthority allowed plugin:fs|read_file")
+			if gotAuth.ResolveAccess("plugin:http|fetch", "main", "main", tauriipc.LocalOrigin()) != nil {
+				t.Error("RuntimeAuthority allowed plugin:http|fetch")
 			}
 			t.Logf("trace=%d listen=%d(%s) refused=%d/%s(%s)", res.Status.Uint16(), listenRes.Status.Uint16(), string(listenRes.Body), refusedRes.Status.Uint16(), string(respKind.Bytes()), refusedBody)
 		})

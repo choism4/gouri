@@ -214,7 +214,7 @@ func initStage6(o *options, s scenario, tID string) (stDirs *storageDirs, upd *u
 			cleanups[i]()
 		}
 	}
-	needStorage := s.name == "storage" || s.name == "window-state" || s.name == "single-instance" || s.name == "asset-protocol"
+	needStorage := s.name == "storage" || s.name == "window-state" || s.name == "single-instance" || s.name == "asset-protocol" || s.name == "files" || s.name == "plugins"
 	if needStorage {
 		stDirs, err = newStorageDirs(o.scratch, tID)
 		if err != nil {
@@ -224,6 +224,13 @@ func initStage6(o *options, s scenario, tID string) (stDirs *storageDirs, upd *u
 		o.extraEnv = append(o.extraEnv, stDirs.env()...)
 	}
 	switch s.name {
+	case "files", "plugins":
+		if err := os.MkdirAll(filesFolder(stDirs), 0o755); err != nil {
+			cleanup()
+			return nil, nil, "", nil, err
+		}
+		tmp := filepath.Dir(filesFolder(stDirs))
+		o.extraEnv = append(o.extraEnv, "PARITY_PLUGINS=1", "TMPDIR="+tmp, "TEMP="+tmp, "TMP="+tmp)
 	case "window-state":
 		o.extraEnv = append(o.extraEnv, "PARITY_WINDOW_STATE=1")
 	case "single-instance":
@@ -292,6 +299,8 @@ func stage6Scenarios() []scenario {
 		{name: "dialog", title: "Native dialogs (message, ask, confirm, open, save)", do: dialogScenario},
 		{name: "shell-opener", title: "Shell spawn/kill/scope and opener URL refusal", do: shellOpenerScenario},
 		{name: "clipboard", title: "Clipboard text, HTML, secret and images, with other programs", do: clipboardScenario},
+		{name: "files", title: "Files, their scope and watching them (tauri-plugin-fs)", do: filesScenario},
+		{name: "plugins", title: "Plugins os, store, log and global-shortcut", do: pluginsScenario},
 		{name: "process-exit", title: "Process exit code", do: processExitScenario},
 		{name: "process-relaunch", title: "Process relaunch", do: processRelaunchScenario},
 		{name: "updater", title: "Updater check (none, available, bad signature, server error)", do: updaterScenario},
