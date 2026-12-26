@@ -23,6 +23,7 @@ type fsTestRouter struct {
 func newFSTestRouter(t *testing.T, opts ...FSOption) fsTestRouter {
 	t.Helper()
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if err := NewFSPlugin(opts...).RegisterOnRouter(r); err != nil {
 		t.Fatal(err)
 	}

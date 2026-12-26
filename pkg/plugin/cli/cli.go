@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -105,7 +106,7 @@ func (p *Plugin) Register(app core.App) error {
 	if app == nil {
 		return fmt.Errorf("%s: app must not be nil", plugin.ErrCodeInvalidArgs)
 	}
-	app.Bind(CmdCliMatches, p.handleMatches)
+	portcommand.Plugin{To: app}.Bind(CmdCliMatches, p.handleMatches)
 	return nil
 }
 
@@ -114,7 +115,7 @@ func (p *Plugin) RegisterOnRouter(r *ipc.Router) error {
 	if r == nil {
 		return fmt.Errorf("%s: router must not be nil", plugin.ErrCodeInvalidArgs)
 	}
-	r.Bind(CmdCliMatches, p.handleMatches)
+	portcommand.Plugin{To: r}.Bind(CmdCliMatches, p.handleMatches)
 	return nil
 }
 

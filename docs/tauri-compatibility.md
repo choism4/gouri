@@ -44,7 +44,7 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 | Plugin | gouri status | Notes |
 |---|---|---|
 | `plugin-opener` | Implemented | `openUrl`/`openPath`/`revealItemInDir` with scheme validation |
-| `plugin-fs` | Partial | Scoped fs, recursive/debounced/immediate watch; audit full fs API surface |
+| `plugin-fs` | Partial | Scoped fs, recursive/debounced/immediate watch, `create`/`truncate`/`size`/`readTextFileLines`; no security-scoped bookmarks of macOS |
 | `plugin-dialog` | Partial | Built-in dialog plugin; audit message/ask/confirm/open/save option parity per OS |
 | `plugin-clipboard-manager` | Partial | Real 3-OS clipboard (NSPasteboard / Win32 / Wayland+X11 tools); audit image/secret variants |
 | `plugin-shell` | Partial | `open` plus `execute`/`spawn`/`kill`/`stdin_write` in the compat layer; permission scopes are enforced through the capability ACL, parity depth not yet fully audited |
@@ -58,12 +58,12 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 | `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
 | `plugin-sql` | Partial | Zero-Cgo over Go `database/sql`; the only bundled driver is a built-in in-memory driver (`gouri_memory`) — real databases are bring-your-own `database/sql` driver |
 | `plugin-http` | Partial | Fetch-compatible client with URLPattern scopes; audit streaming/redirect/cookie behavior |
-| `plugin-websocket` | Not yet | No Gouri backend plugin (listed in `conformance/unsupported.json`; imports fail at build time instead of resolving to a stub) |
+| `plugin-websocket` | Implemented | `connect`, `send`, `disconnect` and listeners over an RFC 6455 client in Go; register `pkg/plugin/websocket` and give it the way to the page with `WithWindowEval`. A capability can limit the URLs |
 | `plugin-upload` | Partial | Upload/download with progress; audit resume/cancel behavior |
 | `plugin-log` | Partial | Built-in log plugin; audit targets/levels parity |
 | `plugin-os` | Partial | Built-in; audit field coverage |
 | `plugin-process` | Partial | Exit/relaunch; audit per-OS relaunch behavior |
-| `plugin-cli` | Not yet | No Gouri backend plugin (listed in `conformance/unsupported.json`; imports fail at build time instead of resolving to a stub) |
+| `plugin-cli` | Implemented | `getMatches` parses the arguments by `plugins.cli` like the clap version of Tauri (126 recorded cases); register `pkg/plugin/cli` with `cli.FromAppConfig` |
 | `plugin-notification` (mobile channels etc.) | Not yet | Mobile-only surfaces wait for mobile targets |
 | Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`, `plugin-haptics`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
 | Community plugins (Rust crates) | Not yet | Rust plugin code does not run in gouri; the JS API may be shimmed only if a Go equivalent is written. This is the biggest ecosystem gap vs Tauri today. |

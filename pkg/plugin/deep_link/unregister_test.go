@@ -38,6 +38,7 @@ func TestUnregisterCommand(t *testing.T) {
 	b := &unregisteringBackend{mockBackend: newMockBackend()}
 	p := New(WithBackend(b), WithIdentifier("com.example.app"), WithExecutablePath("/opt/app"))
 	r := ipc.NewRouter()
+	r.SetPolicy(ipc.AllowAll())
 	if err := p.RegisterOnRouter(r); err != nil {
 		t.Fatal(err)
 	}

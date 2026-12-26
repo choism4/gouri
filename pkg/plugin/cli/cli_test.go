@@ -35,6 +35,8 @@ func router(t *testing.T, p *Plugin, capability string) *ipc.Router {
 			t.Fatal(err)
 		}
 		r.SetPolicy(pol)
+	} else {
+		r.SetPolicy(ipc.AllowAll())
 	}
 	if err := p.RegisterOnRouter(r); err != nil {
 		t.Fatal(err)

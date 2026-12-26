@@ -2350,11 +2350,24 @@ async function register(protocol) {
 async function isRegistered(protocol) {
   return Boolean(await invoke('plugin:deep-link|is_registered', { protocol }));
 }
+
+/**
+ * Unregisters the application as the OS handler for the given URL scheme
+ * (Windows and Linux; on macOS it rejects with "unsupported platform", as
+ * upstream does).
+ *
+ * @param {string} protocol
+ * @returns {Promise<null>}
+ */
+async function unregister(protocol) {
+  return await invoke('plugin:deep-link|unregister', { protocol });
+}
     return __ns({
       "getCurrent": function () { return getCurrent; },
       "isRegistered": function () { return isRegistered; },
       "onOpenUrl": function () { return onOpenUrl; },
       "register": function () { return register; },
+      "unregister": function () { return unregister; },
     });
   })();
   __m["plugin-dialog.js"] = (function () {
@@ -2503,15 +2516,7 @@ function normalizeFileInfo(raw) {
   };
 }
 
-/**
- * Reads a file as raw binary bytes via Gouri's filesystem plugin.
- *
- * @param {string} path
- * @param {Record<string, unknown>} [options]
- * @returns {Promise<Uint8Array>}
- */
-async function readFile(path, options) {
-  const res = await invoke('plugin:fs|read_file', { path, ...(options ?? {}) });
+function binaryResult(res) {
   if (res instanceof ArrayBuffer) return new Uint8Array(res);
   if (res instanceof Uint8Array) return res;
   if (ArrayBuffer.isView(res)) return new Uint8Array(res.buffer, res.byteOffset, res.byteLength);
@@ -2520,6 +2525,26 @@ async function readFile(path, options) {
   }
   if (Array.isArray(res)) return new Uint8Array(res);
   return new Uint8Array(0);
+}
+
+/**
+ * Reads a file as raw binary bytes via Gouri's filesystem plugin.
+ *
+ * @param {string} path
+ * @param {Record<string, unknown>} [options]
+ * @returns {Promise<Uint8Array>}
+ */
+async function readFile(path, options) {
+  return binaryResult(await invoke('plugin:fs|read_file', { path, ...(options ?? {}) }));
+}
+
+// Upstream accepts a file: URL wherever it takes a path.
+function pathArg(path) {
+  if (typeof URL !== 'undefined' && path instanceof URL) {
+    if (path.protocol !== 'file:') throw new TypeError('Must be a file URL.');
+    return path.toString();
+  }
+  return path;
 }
 
 /**
@@ -2595,9 +2620,74 @@ class FileHandle {
     return normalizeFileInfo(await invoke('plugin:fs|fstat', { rid: this.rid }));
   }
 
+  async truncate(len) {
+    await invoke('plugin:fs|ftruncate', { rid: this.rid, len });
+  }
+
   async close() {
     await invoke('plugin:fs|close', { rid: this.rid });
   }
+}
+
+async function create(path, options) {
+  const rid = await invoke('plugin:fs|create', { path: pathArg(path), ...(options ?? {}) });
+  return new FileHandle(rid);
+}
+
+async function truncate(path, len, options) {
+  await invoke('plugin:fs|truncate', { path: pathArg(path), len, ...(options ?? {}) });
+}
+
+async function size(path, options) {
+  return invoke('plugin:fs|size', { path: pathArg(path), ...(options ?? {}) });
+}
+
+// Lines are read lazily: the first next() opens a reader on the backend and
+// each next() fetches one line as its bytes plus a trailing done flag
+// (1 = iteration over). return() closes a reader left open by an early exit.
+async function readTextFileLines(path, options) {
+  const pathStr = pathArg(path);
+  return {
+    path: pathStr,
+    rid: null,
+
+    async next() {
+      const decoder = new TextDecoder(options?.encoding ?? 'utf-8');
+      if (this.rid === null) {
+        this.rid = await invoke('plugin:fs|read_text_file_lines', {
+          path: pathStr,
+          ...(options ?? {}),
+          encoding: decoder.encoding,
+        });
+      }
+      let bytes;
+      try {
+        bytes = binaryResult(await invoke('plugin:fs|read_text_file_lines_next', { rid: this.rid }));
+      } catch (error) {
+        // the backend closes the reader on errors; the next call starts over
+        this.rid = null;
+        throw error;
+      }
+      if (bytes.byteLength === 0 || bytes[bytes.byteLength - 1] === 1) {
+        this.rid = null;
+        return { value: null, done: true };
+      }
+      return { value: decoder.decode(bytes.subarray(0, bytes.byteLength - 1)), done: false };
+    },
+
+    async return() {
+      if (this.rid !== null) {
+        const rid = this.rid;
+        this.rid = null;
+        await invoke('plugin:fs|close', { rid });
+      }
+      return { value: null, done: true };
+    },
+
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+  };
 }
 
 /**
@@ -2758,6 +2848,7 @@ async function watchImmediate(paths, cb, options) {
       "FileHandle": function () { return FileHandle; },
       "SeekMode": function () { return SeekMode; },
       "copyFile": function () { return copyFile; },
+      "create": function () { return create; },
       "exists": function () { return exists; },
       "lstat": function () { return lstat; },
       "mkdir": function () { return mkdir; },
@@ -2765,9 +2856,12 @@ async function watchImmediate(paths, cb, options) {
       "readDir": function () { return readDir; },
       "readFile": function () { return readFile; },
       "readTextFile": function () { return readTextFile; },
+      "readTextFileLines": function () { return readTextFileLines; },
       "remove": function () { return remove; },
       "rename": function () { return rename; },
+      "size": function () { return size; },
       "stat": function () { return stat; },
+      "truncate": function () { return truncate; },
       "watch": function () { return watch; },
       "watchImmediate": function () { return watchImmediate; },
       "writeFile": function () { return writeFile; },
