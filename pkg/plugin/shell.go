@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"regexp"
 	"runtime"
 	"strings"
 
@@ -102,9 +101,6 @@ func (p *ShellPlugin) registerOn(b CommandBinder) error {
 	return nil
 }
 
-// Same default as tauri-plugin-shell's open_scope.
-var shellOpenURL = regexp.MustCompile(`^((mailto:\w+)|(tel:\w+)|(https?://\w+)).+`)
-
 func (p *ShellPlugin) handleOpen(ctx context.Context, payload json.RawMessage) (any, error) {
 	opts, err := decodeShellOpenPayload(payload)
 	if err != nil {
@@ -114,7 +110,7 @@ func (p *ShellPlugin) handleOpen(ctx context.Context, payload json.RawMessage) (
 		return nil, err
 	}
 	if _, scoped := ipc.CommandScopeFromContext(ctx); scoped {
-		if !shellOpenURL.MatchString(opts.Path) {
+		if !tauripluginshell.DefaultOpenRegex.MatchString(opts.Path) {
 			u, err := url.Parse(opts.Path)
 			if !p.allowFileScheme || err != nil || u.Scheme != "file" {
 				return nil, codedErr(ErrCodePermissionDenied, "shell open target outside the allowed scope")

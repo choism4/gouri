@@ -1603,6 +1603,9 @@ func TestShellDefaultRestrictsTargets(t *testing.T) {
 	if got := open(`{"path":"https://example.com","with":"firefox"}`); !got.OK || b.lastOpenWith != "firefox" {
 		t.Errorf("open with firefox: %+v, program %q", got, b.lastOpenWith)
 	}
+	if got := open(`{"path":"https://한국.example/"}`); !got.OK {
+		t.Errorf("a host in another script: %+v", got)
+	}
 
 	r = routerWithPermission(t, "shell:default")
 	if err := plugin.RegisterAllOnRouter(r, plugin.WithShellBackend(b), plugin.WithShellAllowFileScheme(true)); err != nil {

@@ -118,6 +118,11 @@ func TestOpenScopeAndProgramValidation(t *testing.T) {
 			t.Fatalf("default open accepted %q (err=%v)", bad, err)
 		}
 	}
+	for _, good := range []string{"https://한국.example/", "https://example.com", "mailto:ü@example.com"} {
+		if !def.OpenRegex.MatchString(good) {
+			t.Errorf("default open refuses %q", good)
+		}
+	}
 }
 
 func TestScopeEntryDecodeAndAnchoredValidator(t *testing.T) {
