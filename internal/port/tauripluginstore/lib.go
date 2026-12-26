@@ -1,0 +1,309 @@
+// Copyright 2019-2023 Tauri Programme within The Commons Conservancy
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
+//
+// Translated from tauri-plugin-store 2.5.1, src/lib.rs and src/error.rs.
+
+// Package tauripluginstore translates tauri-plugin-store 2.5.1.
+package tauripluginstore
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/path"
+	"github.com/choism4/gouri/internal/port/tauri/resources"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+)
+
+//go:embed api-iife.js
+var globalAPI string
+
+type changePayload struct {
+	Path       string                `json:"path"`
+	ResourceID *resources.ResourceId `json:"resourceId"`
+	Key        string                `json:"key"`
+	Value      any                   `json:"value"`
+	Exists     bool                  `json:"exists"`
+}
+
+// SerializeFn makes the content of the file.
+type SerializeFn func(map[string]any) ([]byte, error)
+
+// DeserializeFn reads the content of the file.
+type DeserializeFn func([]byte) (map[string]any, error)
+
+// host is what the plugin uses of the application.
+type host interface {
+	Path() *path.PathResolver
+	Emit(name string, payload any) error
+	ResourcesTable() *resources.ResourceTable
+}
+
+// state is StoreState. The lock of a Store comes before mu.
+type state struct {
+	app                host
+	mu                 sync.RWMutex
+	stores             map[string]resources.ResourceId
+	serializeFns       map[string]SerializeFn
+	deserializeFns     map[string]DeserializeFn
+	defaultSerialize   SerializeFn
+	defaultDeserialize DeserializeFn
+}
+
+func (s *state) rid(path string) *resources.ResourceId {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if rid, ok := s.stores[path]; ok {
+		return &rid
+	}
+	return nil
+}
+
+// autoSave is a time in milliseconds or a bool.
+type autoSave struct {
+	after *uint64
+	on    bool
+}
+
+func (a *autoSave) UnmarshalJSON(data []byte) error {
+	if json.Unmarshal(data, &a.after) == nil && a.after != nil {
+		return nil
+	}
+	a.after = nil
+	if json.Unmarshal(data, &a.on) == nil {
+		return nil
+	}
+	return errors.New("data did not match any variant of untagged enum AutoSave")
+}
+
+type loadStoreOptions struct {
+	Defaults          *map[string]any `json:"defaults"`
+	AutoSave          *autoSave       `json:"autoSave"`
+	SerializeFnName   *string         `json:"serializeFnName"`
+	DeserializeFnName *string         `json:"deserializeFnName"`
+	CreateNew         *bool           `json:"createNew"`
+	OverrideDefaults  *bool           `json:"overrideDefaults"`
+}
+
+func (s *state) builder(path string, o *loadStoreOptions) (*StoreBuilder, error) {
+	b := newStoreBuilder(s, path)
+	if o == nil {
+		return b, nil
+	}
+	if o.Defaults != nil {
+		b.defaults = *o.Defaults
+	}
+	if a := o.AutoSave; a != nil {
+		if a.after != nil {
+			b.AutoSave(time.Duration(min(*a.after, 1<<40)) * time.Millisecond)
+		} else if !a.on {
+			b.DisableAutoSave()
+		}
+	}
+	if n := o.SerializeFnName; n != nil {
+		if b.serialize = s.serializeFns[*n]; b.serialize == nil {
+			return nil, fmt.Errorf("Serialize Function %q not found", *n)
+		}
+	}
+	if n := o.DeserializeFnName; n != nil {
+		if b.deserialize = s.deserializeFns[*n]; b.deserialize == nil {
+			return nil, fmt.Errorf("Deserialize Function %q not found", *n)
+		}
+	}
+	b.createNew = o.CreateNew != nil && *o.CreateNew
+	b.overrideDefaults = o.OverrideDefaults != nil && *o.OverrideDefaults
+	return b, nil
+}
+
+func (s *state) commands() map[string]plugincommand.Command {
+	type call = plugincommand.Call
+	// on is a command for a store that a page has loaded.
+	on := func(run func(*Store, *call) (any, error)) plugincommand.Command {
+		return func(c *call) (any, error) {
+			var rid resources.ResourceId
+			if err := c.Args("rid", &rid); err != nil {
+				return nil, err
+			}
+			// A wrong argument is an error before a wrong id.
+			store, err := resources.Get[*Store](s.app.ResourcesTable(), rid)
+			if err != nil {
+				store = nil
+			}
+			v, argErr := run(store, c)
+			if store == nil && argErr == errNoStore {
+				return nil, err
+			}
+			return v, argErr
+		}
+	}
+	key := func(run func(*Store, string) (any, error)) plugincommand.Command {
+		return on(func(store *Store, c *call) (any, error) {
+			var key string
+			if err := c.Args("key", &key); err != nil {
+				return nil, err
+			}
+			if store == nil {
+				return nil, errNoStore
+			}
+			return run(store, key)
+		})
+	}
+	plain := func(run func(*Store) (any, error)) plugincommand.Command {
+		return on(func(store *Store, _ *call) (any, error) {
+			if store == nil {
+				return nil, errNoStore
+			}
+			return run(store)
+		})
+	}
+	return map[string]plugincommand.Command{
+		"load": func(c *call) (any, error) {
+			var path string
+			var options *loadStoreOptions
+			if err := c.Args("path", &path, "options", &options); err != nil {
+				return nil, err
+			}
+			b, err := s.builder(path, options)
+			if err != nil {
+				return nil, err
+			}
+			_, rid, err := b.build()
+			if err != nil {
+				return nil, err
+			}
+			return rid, nil
+		},
+		"get_store": func(c *call) (any, error) {
+			var path string
+			if err := c.Args("path", &path); err != nil {
+				return nil, err
+			}
+			path, err := resolveStorePath(s.app, path)
+			if err != nil {
+				return nil, err
+			}
+			return s.rid(path), nil
+		},
+		"set": on(func(store *Store, c *call) (any, error) {
+			var key string
+			var value any
+			if err := c.Args("key", &key, "value", &value); err != nil {
+				return nil, err
+			}
+			if store == nil {
+				return nil, errNoStore
+			}
+			store.Set(key, value)
+			return nil, nil
+		}),
+		"get": key(func(store *Store, key string) (any, error) {
+			v, ok := store.Get(key)
+			return []any{v, ok}, nil
+		}),
+		"has": key(func(store *Store, key string) (any, error) {
+			_, ok := store.Get(key)
+			return ok, nil
+		}),
+		"delete": key(func(store *Store, key string) (any, error) { return store.Delete(key), nil }),
+		"clear":  plain(func(store *Store) (any, error) { store.Clear(); return nil, nil }),
+		"reset":  plain(func(store *Store) (any, error) { store.Reset(); return nil, nil }),
+		"keys":   plain(func(store *Store) (any, error) { return store.Keys(), nil }),
+		"values": plain(func(store *Store) (any, error) {
+			values := []any{}
+			for _, e := range store.Entries() {
+				values = append(values, e[1])
+			}
+			return values, nil
+		}),
+		"entries": plain(func(store *Store) (any, error) { return store.Entries(), nil }),
+		"length":  plain(func(store *Store) (any, error) { return store.Length(), nil }),
+		"reload": on(func(store *Store, c *call) (any, error) {
+			var ignoreDefaults *bool
+			if err := c.Args("ignoreDefaults", &ignoreDefaults); err != nil {
+				return nil, err
+			}
+			if store == nil {
+				return nil, errNoStore
+			}
+			return nil, store.reload(ignoreDefaults != nil && *ignoreDefaults)
+		}),
+		"save": plain(func(store *Store) (any, error) { return nil, store.Save() }),
+	}
+}
+
+var errNoStore = errors.New("no store")
+
+// Builder mirrors crate::Builder.
+type Builder struct{ s state }
+
+// NewBuilder makes a Builder for stores in JSON.
+func NewBuilder() *Builder {
+	return &Builder{s: state{
+		stores:             map[string]resources.ResourceId{},
+		serializeFns:       map[string]SerializeFn{},
+		deserializeFns:     map[string]DeserializeFn{},
+		defaultSerialize:   defaultSerialize,
+		defaultDeserialize: defaultDeserialize,
+	}}
+}
+
+// RegisterSerializeFn lets pages choose f by its name.
+func (b *Builder) RegisterSerializeFn(name string, f SerializeFn) *Builder {
+	b.s.serializeFns[name] = f
+	return b
+}
+
+// RegisterDeserializeFn lets pages choose f by its name.
+func (b *Builder) RegisterDeserializeFn(name string, f DeserializeFn) *Builder {
+	b.s.deserializeFns[name] = f
+	return b
+}
+
+// DefaultSerializeFn replaces JSON.
+func (b *Builder) DefaultSerializeFn(f SerializeFn) *Builder { b.s.defaultSerialize = f; return b }
+
+// DefaultDeserializeFn replaces JSON.
+func (b *Builder) DefaultDeserializeFn(f DeserializeFn) *Builder {
+	b.s.defaultDeserialize = f
+	return b
+}
+
+// Build makes the plugin. Use the Builder once.
+func (b *Builder) Build() *tauri.Plugin {
+	s := &b.s
+	return &tauri.Plugin{
+		Name:      "store",
+		GlobalAPI: globalAPI,
+		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
+			s.app = app
+			return nil
+		},
+		ExtendAPI: plugincommand.Handler(s.commands()),
+		OnEvent: func(_ *tauri.AppHandle, event tauri.RunEvent) {
+			if _, ok := event.Runtime.(rt.RunEventExit); !ok {
+				return
+			}
+			s.mu.RLock()
+			stores := map[string]*Store{}
+			for path, rid := range s.stores {
+				if store, err := resources.Get[*Store](s.app.ResourcesTable(), rid); err == nil {
+					stores[path] = store
+				}
+			}
+			s.mu.RUnlock()
+			for path, store := range stores {
+				if err := store.Save(); err != nil {
+					slog.Error("failed to save store", "path", path, "error", err)
+				}
+			}
+		},
+	}
+}

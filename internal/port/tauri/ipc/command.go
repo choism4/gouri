@@ -299,7 +299,14 @@ func decodeArg(v any, out reflect.Value) error {
 		} else if len(seq) != out.Len() {
 			return fmt.Errorf("invalid length %d, expected %d", len(seq), out.Len())
 		}
+		bytes := typ.Elem().Kind() == reflect.Uint8 && out.Kind() == reflect.Slice
 		for i, x := range seq {
+			if bytes { // a page writes large files this way
+				if n, ok := x.(uint64); ok && n < 256 {
+					out.Index(i).SetUint(n)
+					continue
+				}
+			}
 			if err := decodeArg(x, out.Index(i)); err != nil {
 				return err
 			}
