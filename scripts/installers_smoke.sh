@@ -187,7 +187,7 @@ linux)
 
   echo "==> AppImage: extract, run extracted, extract-and-run"
   (cd "$WORK" && "$APPIMAGE" --appimage-extract >/dev/null)
-  for f in AppRun "$BIN.desktop" "usr/bin/$BIN" "usr/lib/$PRODUCT/data/hello.txt" usr/share/inst-demo/extra.txt \
+  for f in AppRun "$PRODUCT.desktop" "usr/bin/$BIN" "usr/lib/$PRODUCT/data/hello.txt" usr/share/inst-demo/extra.txt \
     usr/lib/libgtk-3.so.0 usr/lib/libwebkit2gtk-4.1.so.0 usr/lib/gtk-3.0 usr/share/glib-2.0/schemas; do
     [ -e "$WORK/squashfs-root/$f" ] || fail "AppImage lacks $f"
   done
@@ -255,7 +255,15 @@ windows)
   echo "==> NSIS: silent install, probe, registry, silent uninstall"
   nsis_cycle "" "$(winenv LOCALAPPDATA)/$PRODUCT" HKCU "$(winenv APPDATA)"
 
+  # The NSIS uninstaller keeps the folder of the application in the registry, and the MSI installs there again: both
+  # templates are tauri-bundler's.
+  forget_install_dir() {
+    for root in HKCU HKLM; do
+      MSYS_NO_PATHCONV=1 reg delete "$root\\Software\\Example Co\\$PRODUCT" /f /reg:64 >/dev/null 2>&1 || true
+    done
+  }
   echo "==> MSI: quiet install, probe, quiet uninstall"
+  forget_install_dir
   MSIW="$(cygpath -w "$MSI")"
   MSYS_NO_PATHCONV=1 msiexec /i "$MSIW" /qn /l*v "$(cygpath -w "$WORK/msi-install.log")" || { cat "$WORK/msi-install.log"; fail "msiexec /i"; }
   PF="$(winenv ProgramFiles)/$PRODUCT"
@@ -286,6 +294,7 @@ PYEOF
     fi
   done
 
+  forget_install_dir
   echo "==> MSI bundle.windows.wix.language [en-US, ko-KR]: one MSI per language (ICE-validated), install ko-KR"
   python3 - "$WORK/app/gouri.conf.json" <<'PYEOF'
 import json, sys
