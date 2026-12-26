@@ -4,6 +4,10 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **`gouri dev` no longer rebuilds without end after a change** in a project whose `frontendDist` is another folder than `dist` of the application, which is the usual case after `gouri migrate`. Each build copied the pages, and the copy counted as the next change.
+- `gouri dev` notices a change that is made while the first build runs.
+
 ## [v0.7.0] - 2026-12-26
 
 An application made with v0.6.0 or v0.6.1 needs no change. The plugins of `pkg/plugin` behave as before; the translated plugins below are used only by an application that adds them.
