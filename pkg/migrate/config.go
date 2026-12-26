@@ -1591,8 +1591,18 @@ func (c translateContext) windowsBundleOrNil(w *core.WindowsBundleConfig) *core.
 		}
 		out.WebviewInstallMode = &cp
 	}
-	if w.Wix != nil && w.Wix.UpgradeCode != "" {
-		out.Wix = &core.WixConfig{UpgradeCode: w.Wix.UpgradeCode}
+	if w.Wix != nil {
+		x := *w.Wix
+		for _, p := range []*string{&x.Template, &x.BannerPath, &x.DialogImagePath} {
+			*p = c.rebase(*p)
+		}
+		if len(x.FragmentPaths) > 0 {
+			x.FragmentPaths = c.rebaseList(x.FragmentPaths)
+		}
+		x.Language = x.Language.WithLocalePaths(c.rebase)
+		if !reflect.ValueOf(x).IsZero() {
+			out.Wix = &x
+		}
 	}
 	if w.NSIS != nil {
 		n := *w.NSIS

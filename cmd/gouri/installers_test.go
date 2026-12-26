@@ -7,7 +7,6 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/xml"
 	"io"
 	"os"
 	"os/exec"
@@ -394,65 +393,6 @@ func TestNSISVersionAndEscape(t *testing.T) {
 	}
 }
 
-func TestRenderWXSAndMSIVersion(t *testing.T) {
-	_, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
-	payload, err := windowsPayload(app)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := installerTestConfig()
-	cfg.ProductName = `Demo & "Co"`
-	src, err := renderWXS(cfg, app, payload, "1.2.3", "x64", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Product struct {
-			Name        string `xml:"Name,attr"`
-			UpgradeCode string `xml:"UpgradeCode,attr"`
-			Version     string `xml:"Version,attr"`
-		} `xml:"Product"`
-	}
-	if err := xml.Unmarshal([]byte(src), &doc); err != nil {
-		t.Fatalf("WiX source is not XML: %v\n%s", err, src)
-	}
-	if doc.Product.Name != cfg.ProductName || doc.Product.Version != "1.2.3" ||
-		doc.Product.UpgradeCode != uuidV5(uuidNamespaceDNS, cfg.ProductName+".exe.app.x64") {
-		t.Fatalf("product = %+v", doc.Product)
-	}
-	// bundle.windows.wix.upgradeCode replaces the derived GUID; braces are accepted like WiX.
-	cfg.Bundle.Windows = &core.WindowsBundleConfig{Wix: &core.WixConfig{UpgradeCode: "{2F5C1A9E-0B1D-4C7E-9F3A-6D8E2B4C1A70}"}}
-	custom, err := renderWXS(cfg, app, payload, "1.2.3", "x64", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(custom, `UpgradeCode="2F5C1A9E-0B1D-4C7E-9F3A-6D8E2B4C1A70"`) {
-		t.Error("wix.upgradeCode was not used")
-	}
-	cfg.Bundle.Windows.Wix.UpgradeCode = "not-a-guid"
-	if _, err := renderWXS(cfg, app, payload, "1.2.3", "x64", ""); err == nil {
-		t.Error("an invalid wix.upgradeCode was accepted")
-	}
-	cfg.Bundle.Windows = nil
-	if !strings.Contains(src, `Name="a$b.txt"`) {
-		t.Errorf("WiX File elements must carry the installed name:\n%s", src)
-	}
-	if n := strings.Count(src, "<File "); n != len(payload) {
-		t.Fatalf("%d File elements for %d payload files", n, len(payload))
-	}
-
-	for in, want := range map[string]string{"1.2.3": "1.2.3", "1.2.3-4": "1.2.3.4", "1.2.3+7": "1.2.3.7", "255.255.65535": "255.255.65535"} {
-		if got, err := msiVersion(in); err != nil || got != want {
-			t.Errorf("msiVersion(%q) = %q, %v", in, got, err)
-		}
-	}
-	for _, bad := range []string{"1.2.3-beta", "256.0.0", "1.2.3+70000", "1.2"} {
-		if _, err := msiVersion(bad); err == nil {
-			t.Errorf("msiVersion(%q) accepted", bad)
-		}
-	}
-}
-
 func TestUUIDv5(t *testing.T) {
 	// RFC 4122 v5 vector (Python's uuid docs): uuid5(NAMESPACE_DNS, "python.org").
 	if got := uuidV5(uuidNamespaceDNS, "python.org"); got != "886313e1-3b8a-5372-9b90-0c9aee199e5d" {
@@ -656,42 +596,5 @@ func TestStagePayloadUsesNeutralSourceNames(t *testing.T) {
 		if !bytes.Equal(a, b) {
 			t.Fatalf("staged %s differs", f.rel)
 		}
-	}
-}
-
-func TestMSIConsumesUpdaterRelaunchProperties(t *testing.T) {
-	_, app := newInstallerFixture(t, "z Demo.exe", "x.dll")
-	payload, err := windowsPayload(app)
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, err := renderWXS(installerTestConfig(), app, payload, "1.2.3", "x64", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Launch struct {
-			ID          string `xml:"Id,attr"`
-			File        string `xml:"FileKey,attr"`
-			Args        string `xml:"ExeCommand,attr"`
-			Return      string `xml:"Return,attr"`
-			Impersonate string `xml:"Impersonate,attr"`
-		} `xml:"Product>CustomAction"`
-		Step struct {
-			Action    string `xml:"Action,attr"`
-			After     string `xml:"After,attr"`
-			Condition string `xml:",chardata"`
-		} `xml:"Product>InstallExecuteSequence>Custom"`
-	}
-	if err := xml.Unmarshal([]byte(src), &doc); err != nil {
-		t.Fatal(err)
-	}
-	a, s := doc.Launch, doc.Step
-	if a.ID == "" || !strings.Contains(src, `<File Id="`+a.File+`" Name="z Demo.exe"`) ||
-		a.Args != "[LAUNCHAPPARGS]" || a.Return != "asyncNoWait" || a.Impersonate != "yes" {
-		t.Errorf("MSI launch action = %+v", a)
-	}
-	if s.Action != a.ID || s.After != "InstallFinalize" || s.Condition != `AUTOLAUNCHAPP = "True" AND NOT REMOVE` {
-		t.Errorf("MSI launch step = %+v", s)
 	}
 }

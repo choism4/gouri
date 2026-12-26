@@ -196,7 +196,9 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 			"appimage": {Children: keys("bundleMediaFramework", "files")},
 		}},
 		"windows": {Children: withChildren(keys("webviewInstallMode", "minimumWebview2Version", "allowDowngrades"), map[string]*tauriKeySpec{
-			"wix": {Children: keys("upgradeCode")},
+			"wix": {Children: keys("upgradeCode", "version", "language", "template", "fragmentPaths", "componentGroupRefs",
+				"componentRefs", "featureGroupRefs", "featureRefs", "mergeRefs", "enableElevatedUpdateTask", "bannerPath",
+				"dialogImagePath", "fipsCompliant")},
 			"nsis": {Children: keys("template", "installerTarget", "headerImage", "sidebarImage", "installerIcon", "uninstallerIcon",
 				"uninstallerHeaderImage", "installMode", "languages", "customLanguageFiles", "displayLanguageSelector", "compression",
 				"startMenuFolder", "installerHooks", "minimumWebview2Version")},

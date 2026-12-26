@@ -242,6 +242,12 @@ jobs:
         env:
           GOURI_REQUIRE_MAKENSIS: "1"
         run: go test ./cmd/gouri -run 'TestBuildNSISAllOptions|TestRenderNSIS' -count=1 -v
+      - name: WiX template with every option and two languages builds with ICE validation (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GOURI_REQUIRE_WIX: "1"
+        run: go test ./cmd/gouri -run 'TestBuildMSIAllOptions|TestRenderMSITemplate' -count=1 -v
       - name: Build, install, probe and remove the installers
         shell: bash
         run: bash scripts/installers_smoke.sh

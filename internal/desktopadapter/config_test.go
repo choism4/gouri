@@ -339,6 +339,9 @@ var notConverted = []string{
 	"Bundle.Linux.Rpm.Obsoletes", "Bundle.Linux.Rpm.Release", "Bundle.Linux.Rpm.Epoch", "Bundle.Linux.Rpm.Files",
 	"Bundle.Linux.Rpm.DesktopTemplate", "Bundle.Linux.Rpm.PreInstallScript", "Bundle.Linux.Rpm.PostInstallScript", "Bundle.Linux.Rpm.PreRemoveScript",
 	"Bundle.Linux.Rpm.PostRemoveScript", "Bundle.Linux.Rpm.Compression.Type", "Bundle.Linux.Rpm.Compression.Level",
+	"Bundle.Windows.Wix.Version", "Bundle.Windows.Wix.Language", "Bundle.Windows.Wix.Template", "Bundle.Windows.Wix.FragmentPaths", "Bundle.Windows.Wix.ComponentGroupRefs",
+	"Bundle.Windows.Wix.ComponentRefs", "Bundle.Windows.Wix.FeatureGroupRefs", "Bundle.Windows.Wix.FeatureRefs", "Bundle.Windows.Wix.MergeRefs", "Bundle.Windows.Wix.EnableElevatedUpdateTask",
+	"Bundle.Windows.Wix.BannerPath", "Bundle.Windows.Wix.DialogImagePath", "Bundle.Windows.Wix.FipsCompliant",
 	"Bundle.Windows.Wix.UpgradeCode", "Bundle.Windows.AllowDowngrades", "Bundle.Windows.MinimumWebview2Version",
 	"Bundle.Windows.WebviewInstallMode.Type", "Bundle.Windows.WebviewInstallMode.Silent", "Bundle.Windows.WebviewInstallMode.Path",
 	"Bundle.Windows.NSIS.Template", "Bundle.Windows.NSIS.InstallerTarget", "Bundle.Windows.NSIS.HeaderImage",
@@ -378,6 +381,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"Build.DevURL": "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
 		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
 		"App.Windows[].BackgroundThrottling": "disabled",
+		"Bundle.Windows.Wix.Language":        core.NewWixLanguage(core.WixLanguageEntry{Language: "ko-KR"}),
 	}
 	result := func(cfg core.Config) string {
 		app, err := ConvertConfig(cfg, Settings{GOOS: "darwin"})
@@ -394,7 +398,9 @@ func TestEveryFieldIsConverted(t *testing.T) {
 	walk = func(path string, at func(*core.Config) reflect.Value) {
 		probe := base()
 		v := at(&probe)
+		_, one := special[path]
 		switch {
+		case one:
 		case v.Kind() == reflect.Struct:
 			for i := range v.NumField() {
 				walk(strings.TrimPrefix(path+"."+v.Type().Field(i).Name, "."), func(c *core.Config) reflect.Value { return at(c).Field(i) })
