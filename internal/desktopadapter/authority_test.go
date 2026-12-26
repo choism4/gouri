@@ -631,3 +631,20 @@ func TestRegisteredSchemePublicPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestTauriOriginBootstrapIncludesLoadHTML(t *testing.T) {
+	d := &documentPolicy{IPCOptions: IPCOptions{Policy: allowPolicy("read")}, useTauriOrigin: true, goos: "darwin"}
+	for _, override := range [][]string{nil, {"tauri://localhost"}} {
+		d.Policy.LocalOrigins = override
+		scripts := d.Scripts("main", "main", []rt.InitializationScript{{Script: "installKey()", InvokeKeyScript: true}}, nil)
+		var key string
+		for _, s := range scripts {
+			if s.InvokeKeyScript {
+				key = s.Script
+			}
+		}
+		if key == "" || strings.Contains(key, `"about:blank"`) != (override == nil) {
+			t.Fatalf("wrong LoadHTML bootstrap for LocalOrigins %v: %s", override, key)
+		}
+	}
+}

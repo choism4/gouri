@@ -160,6 +160,16 @@ func bundledACLManifests() (map[string]acl.Manifest, error) {
 // The policy allows them with cmd, so the authority has to know them too.
 func withGated(cmd string) []string { return append([]string{cmd}, ipc.GatedCommands(cmd)...) }
 
+// The bare wildcard belongs to Gouri. Leave it to the host matcher below.
+type originCompiler struct{}
+
+func (originCompiler) CompileURLPattern(raw string) (acl.URLPatternMatcher, error) {
+	if raw == "*" {
+		return acl.RemoteURLPattern{}, nil
+	}
+	return acl.DefaultURLPatternCompiler{}.CompileURLPattern(raw)
+}
+
 // BuildRuntimeAuthority translates an application's ipc.IPCPolicy into a
 // fail-closed Tauri RuntimeAuthority populated with the bundled upstream ACL
 // manifests (for accurate debug ResolveAccessMessage diagnostics).
@@ -188,7 +198,7 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 	resolved.HasAppACL = !policy.AllowLocalAppCommands
 
 	globCompiler := acl.DefaultGlobCompiler{}
-	urlCompiler := acl.DefaultURLPatternCompiler{}
+	urlCompiler := originCompiler{}
 	var nextScopeID acl.ScopeKey
 
 	for _, rule := range policy.Rules {
@@ -317,6 +327,9 @@ func hostAuthority(manifests map[string]acl.Manifest, resolved *acl.Resolved, ta
 	a, err := tauriipc.NewRuntimeAuthority(manifests, resolved, target)
 	if err == nil {
 		a.ReadLikeHost(ipc.CommandCovers, func(origin, page string) bool {
+			if origin == "*" {
+				return tauriipc.RemoteOrigin(page) != (tauriipc.Origin{})
+			}
 			return ipc.MatchOrigin(origin, ipc.OriginFromURL(page), page)
 		}, decides)
 	}

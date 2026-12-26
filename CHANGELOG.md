@@ -93,6 +93,14 @@ There is no switch back to the old window code. If something does not work, stay
 - Closing a webview clears its page and navigation state so a replacement with the same label starts fresh.
 - Gouri page listeners again receive `true` for `tauri://focus` and `false` for `tauri://blur`.
 - `WithDevMode(true)` enables the web inspector even in a production build, which still ignores development URLs.
+- Servers listed in `WithLocalOrigins` can use commands granted by local capabilities.
+- After a reload, the first command can no longer pick up the previous page’s answer.
+- `window.__GOURI__.invoke` delivers large and binary replies when the page’s content security policy blocks the fetch, without running the command twice.
+- A capability with `"*"` in `AllowedOrigins` no longer prevents the application from starting.
+- With `useTauriOrigin`, `LoadHTML` installs the bridge for local capabilities when the document starts at `about:blank`.
+- Preflight responses for direct commands and stored replies now allow the `Gouri-Document` header.
+- When a page blocks fetch, `window.__GOURI__.invoke` sends the exact bytes of a `DataView` or typed array.
+- On macOS, `plugin:app|fetch_data_store_identifiers` reports an error when WebKit lacks the required methods instead of waiting forever.
 - Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
 
 ## [v0.5.0] - 2026-12-24

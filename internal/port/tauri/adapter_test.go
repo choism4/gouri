@@ -1468,3 +1468,36 @@ func TestConfigureDuringWindowConversion(t *testing.T) {
 		d.run(nil)
 	})
 }
+
+func TestUnsupportedStoreFetch(t *testing.T) {
+	s := newMemorySystem(wryrt.OSMacOS)
+	r, err := (wryrt.Type{System: s}).New(tauriruntime.RuntimeInitArgs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	h := r.Handle()
+	fetch := func() error {
+		return h.FetchDataStoreIdentifiers(func([][16]byte) {
+			t.Error("unexpected successful fetch")
+		})
+	}
+	if err := fetch(); err == nil {
+		t.Error("backend rejected the fetch but the caller received success")
+	}
+	done := make(chan error, 1)
+	go func() { done <- fetch() }()
+	s.next(true) // queued, but the loop ends before the request runs
+	r.Close()
+	select {
+	case err := <-done:
+		if !errors.Is(err, tauriruntime.FailedToReceiveMessageError{}) {
+			t.Errorf("dropped fetch returned %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("dropped fetch still waiting")
+	}
+	if err := fetch(); !errors.Is(err, tauriruntime.FailedToSendMessageError{}) {
+		t.Errorf("fetch after close returned %v", err)
+	}
+}

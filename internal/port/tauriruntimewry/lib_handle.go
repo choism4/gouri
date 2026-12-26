@@ -162,7 +162,10 @@ func (c *Context) handleApplicationMessage(eventLoop tao.EventLoopWindowTarget, 
 			c.system.HideApplication(eventLoop)
 		}
 	case ApplicationMessageFetchDataStoreIdentifiers:
-		if err := wry.FetchDataStoreIdentifiersWith(c.system.Webviews(), m.Callback); err != nil {
+		err := wry.FetchDataStoreIdentifiersWith(c.system.Webviews(), m.Callback)
+		if m.reply.answer != nil {
+			m.reply.Send(err)
+		} else if err != nil {
 			slog.Error("failed to fetch data store identifiers", "err", err)
 		}
 	case ApplicationMessageRemoveDataStore:

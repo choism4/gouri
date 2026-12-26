@@ -56,13 +56,86 @@ const (
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
 // for LiveResize and Stores.
-var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Elsewhere, Menu, Before, Geometry, Commands, Asked, Both, TwoHTML}
+var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Elsewhere, Menu, Before, Geometry, Commands, Asked, Both, TwoHTML, "blocked-large", "blocked-receipt", "blocked-view"}
 
 var all = map[string]func() error{
 	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Dialogs: dialogs, EarlyDialog: earlyDialog, Hooks: hooks,
 	Gone: gone, Requests: requests, QuitEarly: quitEarly, WrongThread: wrongThread, Elsewhere: elsewhere, Menu: menu, Before: before, Geometry: geometry,
-	TwoHTML: twoHTML, Commands: commands, Asked: asked, Both: both, LiveResize: liveResize, Stores: stores,
+	"blocked-view":    blockedView,
+	"blocked-large":   func() error { return blockedLarge("'none'") },
+	"blocked-receipt": func() error { return blockedLarge("ipc: http://ipc.localhost https://ipc.localhost") },
+	TwoHTML:           twoHTML, Commands: commands, Asked: asked, Both: both, LiveResize: liveResize, Stores: stores,
 	"CancelLoad": cancelLoad,
+}
+
+func blockedLarge(connect string) error {
+	var calls atomic.Int32
+	got := make(chan string, 1)
+	return Play(func(a *desktopapp.App) error {
+		a.Bind("large", func(context.Context, json.RawMessage) (any, error) {
+			calls.Add(1)
+			return strings.Repeat("x", 40000), nil
+		})
+		a.Bind("done", func(_ context.Context, b json.RawMessage) (any, error) {
+			got <- string(b)
+			return nil, nil
+		})
+		return nil
+	}, func(a *desktopapp.App) error {
+		_, err := a.CreateWindow(core.WindowOptions{Label: "probe", URL: "gouri://localhost/index.html", Visible: Hidden()})
+		if err != nil {
+			return err
+		}
+		select {
+		case s := <-got:
+			if s != `{"n":40000}` || calls.Load() != 1 {
+				return fmt.Errorf("reply = %s after %d calls", s, calls.Load())
+			}
+			return nil
+		case <-time.After(10 * time.Second):
+			return errors.New("no reply")
+		}
+	}, desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><meta http-equiv="Content-Security-Policy" content="connect-src ` + connect + `"><script>
+const call = window.__GOURI__.invoke
+call('large', {}).then(s => s.length, () => -1).then(n => call('done', {n}))
+</script>`}))
+}
+
+func blockedView() error {
+	got := make(chan string, 2)
+	return Play(func(a *desktopapp.App) error {
+		a.Bind("view", func(_ context.Context, b json.RawMessage) (any, error) {
+			data, ok := ipc.DecodeRawBody(b)
+			if !ok {
+				got <- string(b)
+			} else {
+				got <- string(data)
+			}
+			return nil, nil
+		})
+		return nil
+	}, func(a *desktopapp.App) error {
+		_, err := a.CreateWindow(core.WindowOptions{Label: "probe", URL: "gouri://localhost/index.html", Visible: Hidden()})
+		if err != nil {
+			return err
+		}
+		var failures []error
+		for _, want := range []string{"AB", "CD"} {
+			select {
+			case data := <-got:
+				if data != want {
+					failures = append(failures, fmt.Errorf("received %q, want %q", data, want))
+				}
+			case <-time.After(10 * time.Second):
+				return errors.New("command did not arrive")
+			}
+		}
+		return errors.Join(failures...)
+	}, desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><meta http-equiv="Content-Security-Policy" content="connect-src 'none'"><script>
+const call = window.__GOURI__.invoke
+const buf = Uint8Array.of(0,65,66,0,67,68,0,0).buffer
+call('view', new DataView(buf,1,2)).then(() => call('view', new Uint16Array(buf,4,1)))
+</script>`}))
 }
 
 func pages() error {
