@@ -15,6 +15,7 @@ import (
 	"github.com/choism4/gouri/internal/port/rfd"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauripluginfs"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
@@ -194,6 +195,37 @@ func TestOpenAndSave(t *testing.T) {
 	} {
 		if got, _ := f.invoke(t, "open", args); !strings.Contains(got, want) {
 			t.Errorf("%s = %s, want %s", args, got, want)
+		}
+	}
+}
+
+// What the person chose is opened for pages in tauri-plugin-fs too, and a folder with all below only if the page asks for it.
+func TestScopeOfFS(t *testing.T) {
+	f := newFake(t)
+	if err := tauripluginfs.Init().Initialize(f.app, nil); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(name string) string { return filepath.Join(dir, name) }
+	for _, name := range []string{"flat/x", "deep/x", "file", "saved"} {
+		_ = os.MkdirAll(filepath.Dir(at(name)), 0o755)
+		if err := os.WriteFile(at(name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range [][3]string{{"open", `{}`, "file"}, {"save", `{}`, "saved"}, {"open", `{"directory":true}`, "flat"}, {"open", `{"directory":true,"recursive":true}`, "deep"}} {
+		f.picked = []string{at(c[2])}
+		if got, ok := f.invoke(t, c[0], `{"options":`+c[1]+`}`); !ok || strings.HasPrefix(got, "error") {
+			t.Fatal(got)
+		}
+	}
+	scope := tauripluginfs.Scope(f.app)
+	for name, want := range map[string]bool{"file": true, "saved": true, "flat/x": true, "flat/a/b": false, "deep/x": true, "deep/a/b": true, "other": false} {
+		if got := scope.IsAllowed(at(name)); got != want {
+			t.Errorf("%s: %v", name, got)
 		}
 	}
 }
