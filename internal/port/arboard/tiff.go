@@ -14,6 +14,7 @@ import (
 	"encoding/binary"
 	"io"
 	"math"
+	"slices"
 )
 
 // The tags of TIFF 6.0 that matter for the pixels.
@@ -43,6 +44,10 @@ const (
 	photoRGB    = 2
 	photoCMYK   = 5
 )
+
+var usedTags = []uint16{tagWidth, tagHeight, tagBitsPerSample, tagCompression, tagPhotometric, tagStripOffsets, tagSamplesPerPixel,
+	tagRowsPerStrip, tagStripByteCounts, tagPlanarConfig, tagPredictor, tagTileWidth, tagTileLength, tagTileOffsets, tagTileByteCounts,
+	tagExtraSamples, tagSampleFormat}
 
 type tiffReader struct {
 	data  []byte
@@ -93,6 +98,10 @@ func (t *tiffReader) directory() bool {
 	}
 	t.tags = map[uint16][]uint32{}
 	for e := entries; len(e) >= 12; e = e[12:] {
+		tag := t.order.Uint16(e)
+		if !slices.Contains(usedTags, tag) {
+			continue
+		}
 		size := map[uint16]uint32{1: 1, 3: 2, 4: 4}[t.order.Uint16(e[2:])] // BYTE, SHORT and LONG
 		n := t.order.Uint32(e[4:])
 		if size == 0 || n > math.MaxUint32/4 {
@@ -115,7 +124,7 @@ func (t *tiffReader) directory() bool {
 				values[i] = t.order.Uint32(b[4*i:])
 			}
 		}
-		t.tags[t.order.Uint16(e)] = values
+		t.tags[tag] = values
 	}
 	return true
 }
@@ -241,7 +250,11 @@ func (t *tiffReader) pixels(width, height, bits, samples, colours int, invert bo
 		return nil, false
 	}
 	size := bits / 8 // of a sample; zero for single bits
+	// Without limits, large tiles of a small image would take all memory.
 	chunkStride := (chunkWidth*inChunk*bits + 7) / 8
+	if chunkStride > 128<<20 || chunkStride*min(chunkHeight, height) > 512<<20 || chunkStride*height > (1<<30)/(across*planes) {
+		return nil, false
+	}
 	outStride := (width*colours*bits + 7) / 8
 	out := make([]byte, outStride*height)
 	for i := range offsets {
@@ -250,9 +263,10 @@ func (t *tiffReader) pixels(width, height, bits, samples, colours int, invert bo
 			break // samples that do not count
 		}
 		rows := min(chunkHeight, height-down*chunkHeight)
-		data := t.at(offsets[i], counts[i])
-		if data == nil {
-			return nil, false
+		// Some programs write a wrong count. What is missing shows when the data is read.
+		data := t.data[min(uint64(offsets[i]), uint64(len(t.data))):]
+		if t.one(tagCompression, 1) != 1 {
+			data = data[:min(uint64(counts[i]), uint64(len(data)))]
 		}
 		chunk, ok := t.unpack(data, chunkStride*rows)
 		if !ok {

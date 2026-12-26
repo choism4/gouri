@@ -119,3 +119,21 @@ func TestPasteboardImage(t *testing.T) {
 		_ = os.WriteFile(filepath.Join(dir, "png.rgba"), got.Bytes, 0o600)
 	}
 }
+
+// Cocoa has no string for such text. The clipboard must not be empty after it.
+func TestPasteboardInvalidText(t *testing.T) {
+	c := own(t)
+	bad := "caf\xe9"
+	if err := c.SetText(bad); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := c.Text(); s != "caf\uFFFD" || err != nil {
+		t.Errorf("%q %v", s, err)
+	}
+	if err := c.SetHTML(bad, &bad); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := c.Text(); s != "caf\uFFFD" || err != nil {
+		t.Errorf("%q %v", s, err)
+	}
+}

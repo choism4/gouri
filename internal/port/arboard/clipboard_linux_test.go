@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -268,5 +269,53 @@ func TestLinuxClipboardManager(t *testing.T) {
 	}
 	if _, err := reader.Text(); err != ErrContentNotAvailable {
 		t.Error(err)
+	}
+}
+
+// A program that offers text and never writes it must not hold the clipboard for ever, and one that never reads must not
+// hold a goroutine and a file.
+func TestSilentPrograms(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	start := time.Now()
+	if _, err := readAll(r, 50*time.Millisecond, time.Second); err == nil || time.Since(start) > 5*time.Second {
+		t.Errorf("after %v: %v", time.Since(start), err)
+	}
+	stop := make(chan bool)
+	go func() { // one that writes a little again and again
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(10 * time.Millisecond):
+				_, _ = w.Write([]byte("a"))
+			}
+		}
+	}()
+	start = time.Now()
+	if _, err := readAll(r, 200*time.Millisecond, 500*time.Millisecond); err == nil || time.Since(start) > 5*time.Second {
+		t.Errorf("drops: after %v: %v", time.Since(start), err)
+	}
+	close(stop)
+	r2, w2, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r2.Close()
+	fd, err := syscall.Dup(int(w2.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = w2.Close()
+	done := make(chan bool)
+	go func() { writeTo(fd, make([]byte, 1<<20), 50*time.Millisecond); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("the writer still waits")
 	}
 }

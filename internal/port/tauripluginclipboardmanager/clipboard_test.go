@@ -149,3 +149,15 @@ func TestEnd(t *testing.T) {
 		t.Error(f.calls)
 	}
 }
+
+func TestReadImage(t *testing.T) {
+	c := &Clipboard{system: &fake{}}
+	img, err := c.ReadImage()
+	if err != nil || img.Width() != 1 || img.Height() != 2 || !reflect.DeepEqual(img.RGBA(), []byte{1, 2, 3, 4, 5, 6, 7, 8}) {
+		t.Errorf("%v %v", img, err)
+	}
+	c.system = &fake{err: arboard.ErrContentNotAvailable}
+	if _, err := c.ReadImage(); err != arboard.ErrContentNotAvailable {
+		t.Error(err)
+	}
+}

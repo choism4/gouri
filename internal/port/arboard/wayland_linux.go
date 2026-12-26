@@ -13,6 +13,7 @@
 package arboard
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net"
@@ -21,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
 
 type waylandClipboard struct{}
@@ -147,11 +149,31 @@ func pasteWayland(choose func(offered []string) string) ([]byte, error) {
 	if err := w.roundtrip(); err != nil {
 		return nil, err
 	}
-	b, err := io.ReadAll(r)
-	if err != nil {
-		return nil, unknown(err.Error())
+	return readAll(r, 4*time.Second, time.Minute)
+}
+
+// readAll reads what another program writes. In Rust it can take for ever, and with it every later command.
+func readAll(r *os.File, idle, total time.Duration) ([]byte, error) {
+	var b bytes.Buffer
+	for end := time.Now().Add(total); ; {
+		next := time.Now().Add(idle)
+		if end.Before(next) {
+			next = end
+		}
+		if err := r.SetReadDeadline(next); err != nil {
+			return nil, unknown(err.Error())
+		}
+		switch n, err := io.CopyN(&b, r, 64<<10); {
+		case err == io.EOF:
+			return b.Bytes(), nil
+		case errors.Is(err, os.ErrDeadlineExceeded) && n > 0 && time.Now().Before(end):
+		case err != nil:
+			return nil, unknown(err.Error())
+		}
+		if b.Len() > 1<<30 {
+			return nil, unknown("The clipboard is too large")
+		}
 	}
-	return b, nil
 }
 
 // copyWayland is copy_multi for all seats: it returns when the compositor has the new content, and a goroutine goes on to
@@ -219,6 +241,7 @@ type wlConn struct {
 	offers  map[uint32][]string
 	sources []mimeSource
 	serving []uint32 // our sources that are on the clipboard
+	writers chan struct{}
 }
 
 type wlGlobal struct {
@@ -243,7 +266,7 @@ func dialWayland() (*wlConn, error) {
 	if err != nil {
 		return nil, waylandError("Couldn't connect to the Wayland compositor")
 	}
-	w := &wlConn{c: c, last: 1, offers: map[uint32][]string{}}
+	w := &wlConn{c: c, last: 1, offers: map[uint32][]string{}, writers: make(chan struct{}, 256)}
 	w.registry = w.newID()
 	w.send(1, 1, w.registry) // wl_display.get_registry
 	if err := w.roundtrip(); err != nil {
@@ -420,7 +443,15 @@ func (w *wlConn) event(object, opcode uint32, args *wlArgs) error {
 			mime := args.string()
 			for _, s := range w.sources {
 				if s.mime == mime {
-					go writeTo(to, s.data)
+					select {
+					case w.writers <- struct{}{}:
+						go func() {
+							writeTo(to, s.data, 30*time.Second)
+							<-w.writers
+						}()
+					default: // Nobody needs so many at once.
+						_ = syscall.Close(to)
+					}
 					return nil
 				}
 			}
@@ -454,9 +485,17 @@ func (w *wlConn) event(object, opcode uint32, args *wlArgs) error {
 	return nil
 }
 
-func writeTo(fd int, data []byte) {
-	_ = syscall.SetNonblock(fd, false)
+// writeTo ends when the program closes the file or reads nothing for the time idle.
+func writeTo(fd int, data []byte, idle time.Duration) {
+	_ = syscall.SetNonblock(fd, true) // so that no thread waits and the deadline works
 	f := os.NewFile(uintptr(fd), "clipboard")
-	_, _ = f.Write(data) // The program may close it before the end.
-	_ = f.Close()
+	defer f.Close()
+	for len(data) > 0 {
+		_ = f.SetWriteDeadline(time.Now().Add(idle)) // not for a file on a disk
+		n, err := f.Write(data[:min(len(data), 64<<10)])
+		if err != nil {
+			return
+		}
+		data = data[n:]
+	}
 }

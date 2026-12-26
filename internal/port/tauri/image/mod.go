@@ -144,6 +144,27 @@ func FromPath(p string) (Image, error) {
 
 func decodePNG(data []byte) (Image, error) {
 	cleaned := fixAncillaryPNGCRCs(data)
+	// The decoder of the standard library makes room for the image that the header promises, however little follows. The
+	// limit is that of image 0.25.10, 512 MiB.
+	head, err := png.DecodeConfig(bytes.NewReader(cleaned))
+	if err != nil {
+		return Image{}, fmt.Errorf("failed to process image: %w", err)
+	}
+	perPixel := uint64(4)
+	switch head.ColorModel {
+	case color.RGBA64Model, color.NRGBA64Model:
+		perPixel = 8
+	case color.Gray16Model:
+		perPixel = 2
+	case color.GrayModel:
+		perPixel = 1
+	}
+	if _, ok := head.ColorModel.(color.Palette); ok {
+		perPixel = 1
+	}
+	if uint64(head.Width)*uint64(head.Height) > 512<<20/perPixel {
+		return Image{}, errors.New("failed to process image: Memory limit exceeded")
+	}
 	img, err := png.Decode(bytes.NewReader(cleaned))
 	if err != nil {
 		return Image{}, fmt.Errorf("failed to process image: %w", err)
@@ -568,6 +589,11 @@ func readDIB(payload []byte) (dib, error) {
 		if planes != 1 || (compression != biRGB && !(compression == biBitfields && (bpp == 16 || bpp == 32))) || wSigned <= 0 || hSigned == 0 {
 			return dib{}, fmt.Errorf("failed to process image: unsupported ICO DIB (planes=%d compression=%d bpp=%d %dx%d)", planes, compression, bpp, wSigned, hSigned)
 		}
+	}
+	switch bpp {
+	case 1, 2, 4, 8, 16, 24, 32:
+	default:
+		return dib{}, fmt.Errorf("failed to process image: unsupported ICO bit depth %d", bpp)
 	}
 	h := int64(hSigned)
 	if h < 0 {

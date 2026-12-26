@@ -7,7 +7,7 @@
 package arboard
 
 import (
-	"bytes"
+	"slices"
 
 	"github.com/choism4/gouri/internal/port/tauri/image"
 )
@@ -48,7 +48,8 @@ func decodeDIBV5(data []byte) (ImageData, error) {
 	// such headers with the transparency in that byte all the same, and with a mask for it.
 	u32 := func(at int) uint32 { return le.Uint32(data[at:]) }
 	if le.Uint16(data[14:]) == 32 && u32(16) == 0 && u32(52) == 0xff000000 {
-		data = bytes.Clone(data)
+		// Such a header has no masks behind it, but the decoder skips the place of three.
+		data = slices.Concat(data[:dibV5Size], make([]byte, 12), data[dibV5Size:])
 		le.PutUint32(data[16:], 3)
 		if u32(40) == 0 && u32(44) == 0 && u32(48) == 0 {
 			le.PutUint32(data[40:], 0xff0000)

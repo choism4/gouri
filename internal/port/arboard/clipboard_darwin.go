@@ -10,6 +10,7 @@ package arboard
 
 import (
 	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/ebitengine/purego"
@@ -106,7 +107,7 @@ func (c *Clipboard) SetSecret(text string) error { return c.setText(text, true) 
 func (c *Clipboard) setText(text string, secret bool) (err error) {
 	objc.AutoreleasePool(func() {
 		c.clear()
-		if !yes(c.pasteboard.Send(objc.Sel("writeObjects:"), objc.NSArray(objc.NSString(text)))) {
+		if !yes(c.pasteboard.Send(objc.Sel("writeObjects:"), objc.NSArray(objc.NSString(strings.ToValidUTF8(text, "\uFFFD"))))) {
 			err = unknown("NSPasteboard#writeObjects: returned false")
 		}
 		if secret {
@@ -120,7 +121,8 @@ func (c *Clipboard) setText(text string, secret bool) (err error) {
 func (c *Clipboard) SetHTML(html string, alt *string) (err error) {
 	objc.AutoreleasePool(func() {
 		c.clear()
-		if !c.setString(appleHTML(html), typeHTML) || alt != nil && !c.setString(*alt, typeString) {
+		html := strings.ToValidUTF8(html, "\uFFFD")
+		if !c.setString(appleHTML(html), typeHTML) || alt != nil && !c.setString(strings.ToValidUTF8(*alt, "\uFFFD"), typeString) {
 			err = unknown("NSPasteboard#writeObjects: returned false")
 		}
 	})
