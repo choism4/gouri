@@ -15,7 +15,7 @@ The installers of `gouri build` are now those of Tauri. The program itself does 
 ### Changed
 - **The AppImage contains GTK 3 and WebKitGTK of the computer that builds it**, as Tauri's does. It starts on systems without them, is about 86 MB for the example application, and needs a glibc that is as new as the one of that computer. Build it on the oldest system that you support. GTK 3 and WebKitGTK have to be installed there.
 - **`"all"` builds an `.rpm` on Linux too**, as in Tauri.
-- The Windows installers are made from the templates of tauri-bundler 2.11.0, so their pages are those of Tauri. The `.msi` adds a shortcut to the desktop.
+- The Windows installers are made from the templates of tauri-bundler 2.11.1, so their pages are those of Tauri. The `.msi` adds a shortcut to the desktop, and its shortcut in the start menu is in a folder with the name of the product.
 - The desktop entry of a `.deb` and of an AppImage is named after the product, not after the program, as in Tauri.
 
 ### Not supported
