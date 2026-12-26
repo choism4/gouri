@@ -36,40 +36,49 @@ type nativeMenuList interface {
 }
 
 // menuList has the methods that menu.rs and submenu.rs both have.
-type menuList[N nativeMenuList] struct{ menuHandle[N] }
+type menuList struct{ menuHandle }
 
 // HPopupMenu returns the HMENU for this context menu, and errors.ErrUnsupported except on Windows.
-func (m *menuList[N]) HPopupMenu() (popup uintptr, err error) {
-	err = doMain(&m.menuHandle, func(i *menuInner[N]) error {
+func (m *menuList) HPopupMenu() (popup uintptr, err error) {
+	err = doMain(&m.menuHandle, func(i *menuInner) error {
 		system, ok := i.system.(windowMenuSystem)
 		if !ok || i.system.targetOS() != muda.TargetOSWindows {
 			return errors.ErrUnsupported
 		}
-		popup = system.hpopupmenu(i.native)
+		popup = system.hpopupmenu(i.native.(nativeMenuList))
 		return nil
 	})
 	return popup, err
 }
 
 // Popup shows this menu as a context menu at the cursor position. It returns when the menu is gone.
-func (m *menuList[N]) Popup(w *Window) error { return m.popupInner(w, nil) }
+func (m *menuList) Popup(w *Window) error { return m.popupInner(w, nil) }
 
 // PopupAt shows this menu as a context menu at a position relative to the window's top-left corner.
-func (m *menuList[N]) PopupAt(w *Window, position dpi.Position) error {
+func (m *menuList) PopupAt(w *Window, position dpi.Position) error {
 	return m.popupInner(w, position)
 }
 
-func (m *menuList[N]) popupInner(w *Window, position dpi.Position) error {
-	return doMain(&m.menuHandle, func(i *menuInner[N]) error { return i.system.popup(i.native, w, position) })
+func (m *menuList) popupInner(w *Window, position dpi.Position) error {
+	return doMain(&m.menuHandle, func(i *menuInner) error {
+		return i.system.(menuSystem).popup(i.native.(nativeMenuList), w, position)
+	})
 }
 
-func (m *menuList[N]) innerContextOwned() (muda.ContextMenu, error) {
-	var hold menuHandle[N]
+func (m *menuList) innerContextOwned() (nativeObject, error) {
+	var hold menuHandle
 	if !m.retain(&hold) {
 		return nil, menuError(muda.ErrClosed)
 	}
 	defer hold.Close()
-	return ownedContextMenu{hold.inner.native.CloneContextMenu(), hold.inner.app}, nil
+	return ownedContextMenu{hold.inner.native.(nativeMenuList).CloneContextMenu(), hold.inner.app}, nil
+}
+
+func nativeContextMenu(owner nativeObject) muda.ContextMenu {
+	if owner == nil {
+		return nil
+	}
+	return owner.(muda.ContextMenu)
 }
 
 // ownedContextMenu is another owner of a native menu. It can be the last one, so Close does it on the main
@@ -81,15 +90,15 @@ type ownedContextMenu struct {
 
 func (m ownedContextMenu) Close() { releaseOnMain(m.app, m.ContextMenu.Close) }
 
-// add calls native with the item and keeps it at position, the end for -1.
-func (m *menuList[N]) add(item IsMenuItem, position int, native func(N, muda.IsMenuItem) error) error {
+// addMenuItem calls native with the item and keeps it at position, the end for -1.
+func addMenuItem(m *menuList, item IsMenuItem, position int, native func(nativeMenuList, muda.IsMenuItem) error) error {
 	kind, err := kindOf(item)
 	if err != nil {
 		return err
 	}
 	added := false
-	err = doMain(&m.menuHandle, func(i *menuInner[N]) error {
-		if err := native(i.native, kind.innerMuda()); err != nil {
+	err = doMain(&m.menuHandle, func(i *menuInner) error {
+		if err := native(i.native.(nativeMenuList), nativeItem(kind)); err != nil {
 			return err
 		}
 		added = true
@@ -109,10 +118,12 @@ func (m *menuList[N]) add(item IsMenuItem, position int, native func(N, muda.IsM
 }
 
 // Append adds a menu item to the end of this menu.
-func (m *menuList[N]) Append(item IsMenuItem) error { return m.add(item, -1, N.Append) }
+func (m *menuList) Append(item IsMenuItem) error {
+	return addMenuItem(m, item, -1, nativeMenuList.Append)
+}
 
 // AppendItems adds menu items to the end of this menu. It stops at the first error.
-func (m *menuList[N]) AppendItems(items ...IsMenuItem) error {
+func (m *menuList) AppendItems(items ...IsMenuItem) error {
 	for _, item := range items {
 		if err := m.Append(item); err != nil {
 			return err
@@ -122,22 +133,24 @@ func (m *menuList[N]) AppendItems(items ...IsMenuItem) error {
 }
 
 // Prepend adds a menu item to the beginning of this menu.
-func (m *menuList[N]) Prepend(item IsMenuItem) error { return m.add(item, 0, N.Prepend) }
+func (m *menuList) Prepend(item IsMenuItem) error {
+	return addMenuItem(m, item, 0, nativeMenuList.Prepend)
+}
 
 // PrependItems adds menu items to the beginning of this menu. It stops at the first error.
-func (m *menuList[N]) PrependItems(items ...IsMenuItem) error { return m.InsertItems(items, 0) }
+func (m *menuList) PrependItems(items ...IsMenuItem) error { return m.InsertItems(items, 0) }
 
 // Insert inserts a menu item at the specified position. A position past the end is
 // muda.ErrInvalidPosition, where upstream panics.
-func (m *menuList[N]) Insert(item IsMenuItem, position int) error {
+func (m *menuList) Insert(item IsMenuItem, position int) error {
 	if position < 0 {
 		return menuError(muda.ErrInvalidPosition)
 	}
-	return m.add(item, position, func(n N, i muda.IsMenuItem) error { return n.Insert(i, position) })
+	return addMenuItem(m, item, position, func(n nativeMenuList, i muda.IsMenuItem) error { return n.Insert(i, position) })
 }
 
 // InsertItems inserts menu items at the specified position. It stops at the first error.
-func (m *menuList[N]) InsertItems(items []IsMenuItem, position int) error {
+func (m *menuList) InsertItems(items []IsMenuItem, position int) error {
 	for i, item := range items {
 		if err := m.Insert(item, position+i); err != nil {
 			return err
@@ -147,22 +160,23 @@ func (m *menuList[N]) InsertItems(items []IsMenuItem, position int) error {
 }
 
 // Remove removes a menu item, and every other one with the same id.
-func (m *menuList[N]) Remove(item IsMenuItem) error {
+func (m *menuList) Remove(item IsMenuItem) error {
 	kind, err := kindOf(item)
 	if err != nil {
 		return err
 	}
 	defer kind.Close()
 	var gone []MenuItemKind
-	err = doMain(&m.menuHandle, func(i *menuInner[N]) error {
-		if err := i.native.Remove(kind.innerMuda()); err != nil {
+	err = doMain(&m.menuHandle, func(i *menuInner) error {
+		if err := i.native.(nativeMenuList).Remove(nativeItem(kind)); err != nil {
 			return err
 		}
 		i.mu.Lock()
 		defer i.mu.Unlock()
 		var kept []MenuItemKind
 		for _, item := range i.items {
-			if item.ID() == kind.ID() {
+			// Match the ids muda removed, even if two items look the same to the page.
+			if item.innerMuda().ID() == kind.innerMuda().ID() {
 				gone = append(gone, item)
 			} else {
 				kept = append(kept, item)
@@ -178,12 +192,12 @@ func (m *menuList[N]) Remove(item IsMenuItem) error {
 }
 
 // RemoveAt removes the menu item at the specified position and returns it. It is false if there is none.
-func (m *menuList[N]) RemoveAt(position int) (removed MenuItemKind, ok bool, err error) {
+func (m *menuList) RemoveAt(position int) (removed MenuItemKind, ok bool, err error) {
 	if position < 0 {
 		return MenuItemKind{}, false, nil
 	}
-	err = doMain(&m.menuHandle, func(i *menuInner[N]) error {
-		native, err := i.native.RemoveAt(position)
+	err = doMain(&m.menuHandle, func(i *menuInner) error {
+		native, err := i.native.(nativeMenuList).RemoveAt(position)
 		if err != nil || native == nil {
 			return err
 		}
@@ -198,7 +212,7 @@ func (m *menuList[N]) RemoveAt(position int) (removed MenuItemKind, ok bool, err
 }
 
 // Get retrieves the menu item matching the given identifier. It is false if there is none.
-func (m *menuList[N]) Get(id string) (MenuItemKind, bool) {
+func (m *menuList) Get(id string) (MenuItemKind, bool) {
 	items, _ := m.Items()
 	var found MenuItemKind
 	ok := false
@@ -213,8 +227,8 @@ func (m *menuList[N]) Get(id string) (MenuItemKind, bool) {
 }
 
 // Items returns a list of menu items that has been added to this menu.
-func (m *menuList[N]) Items() ([]MenuItemKind, error) {
-	var hold menuHandle[N]
+func (m *menuList) Items() ([]MenuItemKind, error) {
+	var hold menuHandle
 	if !m.retain(&hold) {
 		return nil, menuError(muda.ErrClosed)
 	}
@@ -398,28 +412,28 @@ func (m *Menu) SetAsWindowMenu(w *Window) (*Menu, error) {
 // What follows is called by the window and the application on the main thread, where upstream calls muda
 // through Menu::inner.
 
-// native calls f with the native menu.
-func (m *Menu) native(f func(*menuInner[*muda.Menu]) error) error {
+// withNativeMenu calls f with the native menu.
+func withNativeMenu(m *Menu, f func(*muda.Menu, menuTarget) error) error {
 	hold := m.Clone()
 	if hold == nil {
 		return menuError(muda.ErrClosed)
 	}
 	defer hold.Close()
-	return menuError(f(hold.inner))
+	return menuError(f(hold.inner.native.(*muda.Menu), hold.inner.system))
 }
 
-func (m *Menu) nativeBar(f func(*muda.Menu, windowMenuSystem) error) error {
-	return m.native(func(i *menuInner[*muda.Menu]) error {
-		system, ok := i.system.(windowMenuSystem)
+func withMenuBar(m *Menu, f func(*muda.Menu, windowMenuSystem) error) error {
+	return withNativeMenu(m, func(n *muda.Menu, target menuTarget) error {
+		system, ok := target.(windowMenuSystem)
 		if !ok {
 			return errors.ErrUnsupported
 		}
-		return f(i.native, system)
+		return f(n, system)
 	})
 }
 
 func (m *Menu) initForWindow(raw rt.RawWindow, theme *tauriutils.Theme) error {
-	return m.nativeBar(func(n *muda.Menu, s windowMenuSystem) error {
+	return withMenuBar(m, func(n *muda.Menu, s windowMenuSystem) error {
 		return s.initForWindow(n, raw, mapToMenuTheme(theme))
 	})
 }
@@ -435,25 +449,25 @@ func logMenuError(call string, err error) {
 }
 
 func (m *Menu) initForWindowNative(w *Window, theme *tauriutils.Theme) {
-	logMenuError("init_for_window", m.nativeBar(func(n *muda.Menu, s windowMenuSystem) error {
+	logMenuError("init_for_window", withMenuBar(m, func(n *muda.Menu, s windowMenuSystem) error {
 		return s.withWindow(w, func(raw rt.RawWindow) error { return s.initForWindow(n, raw, mapToMenuTheme(theme)) })
 	}))
 }
 
 func (m *Menu) removeForWindowNative(w *Window) {
-	logMenuError("remove_for_window", m.nativeBar(func(n *muda.Menu, s windowMenuSystem) error { return s.removeForWindow(n, w) }))
+	logMenuError("remove_for_window", withMenuBar(m, func(n *muda.Menu, s windowMenuSystem) error { return s.removeForWindow(n, w) }))
 }
 
 func (m *Menu) hideForWindowNative(w *Window) {
-	logMenuError("hide_for_window", m.nativeBar(func(n *muda.Menu, s windowMenuSystem) error { return s.hideForWindow(n, w) }))
+	logMenuError("hide_for_window", withMenuBar(m, func(n *muda.Menu, s windowMenuSystem) error { return s.hideForWindow(n, w) }))
 }
 
 func (m *Menu) showForWindowNative(w *Window) {
-	logMenuError("show_for_window", m.nativeBar(func(n *muda.Menu, s windowMenuSystem) error { return s.showForWindow(n, w) }))
+	logMenuError("show_for_window", withMenuBar(m, func(n *muda.Menu, s windowMenuSystem) error { return s.showForWindow(n, w) }))
 }
 
 func (m *Menu) isVisibleOnWindowNative(w *Window) (visible bool) {
-	_ = m.nativeBar(func(n *muda.Menu, s windowMenuSystem) error {
+	_ = withMenuBar(m, func(n *muda.Menu, s windowMenuSystem) error {
 		visible = s.isVisibleOnWindow(n, w)
 		return nil
 	})
@@ -461,33 +475,33 @@ func (m *Menu) isVisibleOnWindowNative(w *Window) (visible bool) {
 }
 
 func (m *Menu) setThemeForWindowNative(w *Window, theme *tauriutils.Theme) {
-	logMenuError("set_theme_for_window", m.nativeBar(func(n *muda.Menu, s windowMenuSystem) error {
+	logMenuError("set_theme_for_window", withMenuBar(m, func(n *muda.Menu, s windowMenuSystem) error {
 		return s.setThemeForWindow(n, w, mapToMenuTheme(theme))
 	}))
 }
 
 // haccel returns the HACCEL of the menu, 0 if there is none.
 func (m *Menu) haccel() (table uintptr) {
-	_ = m.nativeBar(func(n *muda.Menu, s windowMenuSystem) error {
+	_ = withMenuBar(m, func(n *muda.Menu, s windowMenuSystem) error {
 		table = s.haccel(n)
 		return nil
 	})
 	return table
 }
 
-func (m *Menu) nativeApp(f func(*muda.Menu, appMenuSystem) error) error {
-	return m.native(func(i *menuInner[*muda.Menu]) error {
-		system, ok := i.system.(appMenuSystem)
+func withAppMenu(m *Menu, f func(*muda.Menu, appMenuSystem) error) error {
+	return withNativeMenu(m, func(n *muda.Menu, target menuTarget) error {
+		system, ok := target.(appMenuSystem)
 		if !ok {
 			return errors.ErrUnsupported
 		}
-		return f(i.native, system)
+		return f(n, system)
 	})
 }
 
 // initForApp is init_app_menu in src/app.rs: the menu bar, and in it the menus that AppKit fills.
 func (m *Menu) initForApp() error {
-	if err := m.nativeApp(func(n *muda.Menu, s appMenuSystem) error { return s.initForApp(n) }); err != nil {
+	if err := withAppMenu(m, func(n *muda.Menu, s appMenuSystem) error { return s.initForApp(n) }); err != nil {
 		return err
 	}
 	for _, x := range []struct {
@@ -511,5 +525,5 @@ func (m *Menu) initForApp() error {
 }
 
 func (m *Menu) removeForApp() error {
-	return m.nativeApp(func(n *muda.Menu, s appMenuSystem) error { return s.removeForApp(n) })
+	return withAppMenu(m, func(n *muda.Menu, s appMenuSystem) error { return s.removeForApp(n) })
 }

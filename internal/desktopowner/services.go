@@ -15,6 +15,7 @@ type Process interface {
 type Dialog interface {
 	Call(fn func()) error
 	Parent(label string) uintptr
+	OnOwnerThread() bool
 }
 
 var (
@@ -31,7 +32,7 @@ func SetProcess(p Process) {
 	processSvc.Store(&p)
 }
 
-// ProcessService returns the registered Process accessor, or nil when running on a legacy backend.
+// ProcessService returns the registered Process accessor, or nil without an application.
 func ProcessService() Process {
 	if p := processSvc.Load(); p != nil {
 		return *p
@@ -48,7 +49,7 @@ func SetDialog(d Dialog) {
 	dialogSvc.Store(&d)
 }
 
-// DialogService returns the registered Dialog accessor, or nil when running on a legacy backend.
+// DialogService returns the registered Dialog accessor, or nil without an application.
 func DialogService() Dialog {
 	if d := dialogSvc.Load(); d != nil {
 		return *d

@@ -213,6 +213,14 @@ func TestKnownDifferencesAreTyped(t *testing.T) {
 	}
 }
 
+func TestFlattenIgnoresTheLastDigits(t *testing.T) {
+	out := facts{}
+	Flatten("", facts{"tauri": 450.2000122070313, "gouri": 450.20001220703125, "less": 450.2000122, "one": 1.0}, out)
+	if out["tauri"] != out["gouri"] || out["less"] == out["gouri"] || out["one"] != 1.0 {
+		t.Fatal(out)
+	}
+}
+
 func TestFlattenKeepsTypes(t *testing.T) {
 	out := facts{}
 	Flatten("a", facts{"b": []any{1.0, facts{"c": "x"}}, "d": facts{}, "e": []any{}, "f.g": nil}, out)
@@ -1369,21 +1377,5 @@ func TestCascadeRule(t *testing.T) {
 	sizedB.facts["native.main.outer[2]"] = float64(917)
 	if got := rules.dropObserved("launch/launch", sizedA, sizedB, allDiffs()); len(got) != 6 {
 		t.Fatalf("expected cascade step with mismatched window size to stay flagged, got %d diffs", len(got))
-	}
-}
-
-func TestKnownDifferencesPortIsEmptyAndValid(t *testing.T) {
-	data, err := os.ReadFile("../known_differences_port.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, goos := range []string{"darwin", "windows"} {
-		list, err := ParseKnown(data, goos)
-		if err != nil {
-			t.Fatalf("%s: %v", goos, err)
-		}
-		if len(list) != 0 {
-			t.Fatalf("%s: expected empty gouri_port known differences list, got %d", goos, len(list))
-		}
 	}
 }

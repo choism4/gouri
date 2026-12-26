@@ -86,7 +86,7 @@ Map the symptom to its package(s) and apply the corresponding `area/*` label:
 
 | Symptom / Subsystem | Repository Path | Label |
 | --- | --- | --- |
-| macOS window, `WKWebView`, `purego`, autorelease pool, main-thread dispatch | `pkg/runtime/darwin/`, `internal/port/sys/objc/`, `pkg/runtime/` | `area/darwin` |
+| macOS window, `WKWebView`, `purego`, autorelease pool, main-thread dispatch | `internal/port/tao/`, `internal/port/wry/`, `internal/port/sys/objc/`, `internal/desktopapp/`, `pkg/runtime/` | `area/darwin` |
 | Command invocation, `BindStruct`, `Emit`, `BinaryRegistry`, `bridge.js`, TS codegen | `pkg/ipc/` | `area/ipc` |
 | `gouri://` scheme, embedded assets, dev server proxy, binary URL routing | `pkg/protocol/` | `area/protocol` |
 | Built-in `dialog`, `fs`, `clipboard` plugins | `pkg/plugin/` | `area/plugin` |
@@ -105,7 +105,7 @@ Map the symptom to its package(s) and apply the corresponding `area/*` label:
      ```sh
      node --test js/@gouri-apps/tauri-compat/test.mjs
      ```
-   - **End-to-end runtime / WebView:** Reproduce cleanly via a targeted test in `pkg/runtime/darwin/smoke_test.go`, `pkg/protocol/darwin_protocol_test.go`, or `examples/smoke-app` before touching runtime code.
+   - **End-to-end runtime / WebView:** Reproduce cleanly via a targeted test in `internal/desktopapp/scenes` (played by `pkg/runtime/darwin`, `linux` and `windows`), or `examples/smoke-app` before touching runtime code.
 3. Record the exact failing test name and error output; only proceed to fixing once the red state is verified.
 
 ---
@@ -197,7 +197,7 @@ Inspect `gh pr diff <pr-number>` against every item:
 1. **Zero Cgo check:** No `import "C"`, `#cgo` comments, `.c`/`.m`/`.mm`/`.h` files, or Cgo-dependent packages added to `go.mod`.
 2. **Core contract lock:** If `pkg/core/interfaces.go` or `pkg/core/interfaces.sha256` is modified, confirm an approved RFC and `core-contract` label exist; otherwise request changes immediately.
 3. **Scope & anti-bloat:** Changes stay minimal and focused; no unrequested heavy widget/plugin bloat in `pkg/plugin` (only `dialog`, `fs`, `clipboard`, and `tray` OS primitive scope belong in core).
-4. **Main-thread ObjC safety (`pkg/runtime/darwin`, `pkg/plugin`):** UI/AppKit/WebKit selectors run on the macOS main thread (`runtime.LockOSThread()`, `objc.DispatchMainSync`), never from arbitrary goroutines.
+4. **Main-thread ObjC safety (`internal/port`, `internal/desktopadapter`, `pkg/plugin`):** UI/AppKit/WebKit selectors run on the macOS main thread (`runtime.LockOSThread()`, `objc.DispatchMainSync`), never from arbitrary goroutines.
 5. **ObjC memory & leak hygiene:** New `purego`/ObjC calls run inside `objc.AutoreleasePool(...)`, retained references (`objc.Retain`) have matching `objc.Release` calls, and resources clean up on `Close()`/`Quit()`.
 6. **Binary fast-path integrity (`pkg/ipc`, `pkg/protocol`):** Binary payloads (`BinaryRegistry`, `gouri://*/binary/*`) are not routed through JSON/base64 or copied unnecessarily.
 7. **Regression tests present:** Bug fixes and features include deterministic unit/integration tests.

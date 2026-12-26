@@ -3,6 +3,7 @@ package desktopadapter
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -160,12 +161,24 @@ func bundledACLManifests() (map[string]acl.Manifest, error) {
 // The policy allows them with cmd, so the authority has to know them too.
 func withGated(cmd string) []string { return append([]string{cmd}, ipc.GatedCommands(cmd)...) }
 
+// The bare wildcard belongs to Gouri. Leave it to the host matcher below.
+type originCompiler struct{}
+
+func (originCompiler) CompileURLPattern(raw string) (acl.URLPatternMatcher, error) {
+	if raw == "*" {
+		return acl.RemoteURLPattern{}, nil
+	}
+	return acl.DefaultURLPatternCompiler{}.CompileURLPattern(raw)
+}
+
 // BuildRuntimeAuthority translates an application's ipc.IPCPolicy into a
 // fail-closed Tauri RuntimeAuthority populated with the bundled upstream ACL
 // manifests (for accurate debug ResolveAccessMessage diagnostics).
 //
-// When policy is nil or policy.AllowAllCommands is true, this returns an empty
-// operational authority: no plugin or remote-origin command is granted.
+// The authority reads the entries as the policy does. A policy without rules is
+// nil, AllowAll or a plain DefaultDeny: then the public checks decide alone,
+// which refuse every command of a plugin unless the policy or the one on the
+// application's own router allows it.
 func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.RuntimeAuthority, error) {
 	manifests, err := bundledACLManifests()
 	if err != nil {
@@ -179,14 +192,14 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		CommandScope:    map[acl.ScopeKey]acl.ResolvedScope{},
 		GlobalScope:     map[string]acl.ResolvedScope{},
 	}
-	if policy == nil || policy.AllowAllCommands {
-		return tauriipc.NewRuntimeAuthority(manifests, resolved, target)
+	if policy == nil || policy.AllowAllCommands || len(policy.Rules) == 0 {
+		return hostAuthority(manifests, resolved, target, true)
 	}
 
 	resolved.HasAppACL = !policy.AllowLocalAppCommands
 
 	globCompiler := acl.DefaultGlobCompiler{}
-	urlCompiler := acl.DefaultURLPatternCompiler{}
+	urlCompiler := originCompiler{}
 	var nextScopeID acl.ScopeKey
 
 	for _, rule := range policy.Rules {
@@ -208,10 +221,14 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		}
 
 		contexts := make([]acl.ExecutionContext, 0, 1+len(rule.AllowedOrigins))
-		if rule.Local || len(rule.AllowedOrigins) == 0 {
+		origins := rule.AllowedOrigins
+		if !rule.Local && len(origins) == 0 {
+			origins = []string{"*"} // the policy says beforehand which pages may call at all
+		}
+		if rule.Local || slices.Contains(origins, "*") {
 			contexts = append(contexts, acl.LocalContext())
 		}
-		for _, rawOrigin := range rule.AllowedOrigins {
+		for _, rawOrigin := range origins {
 			pat, err := acl.ParseRemoteURLPattern(rawOrigin, urlCompiler)
 			if err != nil {
 				return nil, fmt.Errorf("capability %q remote origin %q: %w", capID, rawOrigin, err)
@@ -308,5 +325,18 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		}
 	}
 
-	return tauriipc.NewRuntimeAuthority(manifests, resolved, target)
+	return hostAuthority(manifests, resolved, target, false)
+}
+
+func hostAuthority(manifests map[string]acl.Manifest, resolved *acl.Resolved, target acl.Target, decides bool) (*tauriipc.RuntimeAuthority, error) {
+	a, err := tauriipc.NewRuntimeAuthority(manifests, resolved, target)
+	if err == nil {
+		a.ReadLikeHost(ipc.CommandCovers, func(origin, page string) bool {
+			if origin == "*" {
+				return tauriipc.RemoteOrigin(page) != (tauriipc.Origin{})
+			}
+			return ipc.MatchOrigin(origin, ipc.OriginFromURL(page), page)
+		}, decides)
+	}
+	return a, err
 }

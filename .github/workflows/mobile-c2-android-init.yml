@@ -171,7 +171,7 @@ jobs:
             cmandroid "github.com/choism4/gouri/internal/port/cargomobile2/android"
             "github.com/choism4/gouri/internal/port/cargomobile2/config/app"
             "github.com/choism4/gouri/internal/port/cargomobile2/util"
-            "github.com/choism4/gouri/internal/port/tauri"
+            "github.com/choism4/gouri/internal/port/tauri/mobile"
             "github.com/choism4/gouri/internal/port/tauribuild"
             taurimobile "github.com/choism4/gouri/internal/port/tauricli/mobile"
             tcandroid "github.com/choism4/gouri/internal/port/tauricli/mobile/android"
@@ -213,19 +213,19 @@ jobs:
             if _, err := wry.RenderAndroidKotlin(genDir, escapedPkg, libName, nil); err != nil {
               fmt.Fprintln(os.Stderr, err); os.Exit(1)
             }
-            if _, err := tauri.RenderAndroidCodegen(genDir, escapedPkg, libName); err != nil {
+            if _, err := mobile.RenderAndroidCodegen(genDir, escapedPkg, libName); err != nil {
               fmt.Fprintln(os.Stderr, err); os.Exit(1)
             }
-            if _, err := tauri.RenderProguard(proj, unescapedPkg); err != nil {
+            if _, err := mobile.RenderProguard(proj, unescapedPkg); err != nil {
               fmt.Fprintln(os.Stderr, err); os.Exit(1)
             }
             libOut := filepath.Join(proj, "tauri-android")
-            if err := fs.WalkDir(tauri.AndroidFiles, "mobile/android", func(p string, d fs.DirEntry, err error) error {
+            if err := fs.WalkDir(mobile.AndroidFiles, "android", func(p string, d fs.DirEntry, err error) error {
               if err != nil { return err }
-              rel := p[len("mobile/android"):]
+              rel := p[len("android"):]
               dst := filepath.Join(libOut, rel)
               if d.IsDir() { return os.MkdirAll(dst, 0o755) }
-              b, err := fs.ReadFile(tauri.AndroidFiles, p)
+              b, err := fs.ReadFile(mobile.AndroidFiles, p)
               if err != nil { return err }
               return os.WriteFile(dst, b, 0o644)
             }); err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }

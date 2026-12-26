@@ -48,10 +48,15 @@ func down(key uintptr) bool {
 	return int16(state) < 0
 }
 
-func pressed(bar *tauri.Menu, key uint16) (command uint32, ok bool) {
+func pressed(w *tauri.Window, key uint16) (command uint32, ok bool) {
+	if w == nil {
+		return 0, false
+	}
+	bar := w.Menu()
 	if bar == nil {
 		return 0, false
 	}
+	defer bar.Close()
 	return bar.KeyCommand(key, down(vkControl), down(vkShift), down(vkMenu))
 }
 
@@ -68,7 +73,7 @@ func (m *Menus) connectKeys(context *tauri.Context) {
 		}
 		asked, at = v.LParam, v.Time
 		root, _, _ := getAncestor.Call(v.HWnd, gaRoot)
-		command, ok := pressed(m.barOf(root), uint16(v.WParam))
+		command, ok := pressed(m.windowOf(root), uint16(v.WParam))
 		if ok {
 			_, _, _ = win32.ProcSendMessageW.Call(root, wmCommand, uintptr(command&0xFFFF)|fromAccelerator, 0)
 		}
@@ -76,22 +81,20 @@ func (m *Menus) connectKeys(context *tauri.Context) {
 	}
 }
 
-func (m *Menus) barOf(hwnd uintptr) *tauri.Menu {
-	for w, n := range m.bars {
+func (m *Menus) windowOf(hwnd uintptr) *tauri.Window {
+	if m.handle == nil {
+		return nil
+	}
+	for _, w := range m.handle.Windows() {
 		if h, err := w.HWND(); err == nil && h == hwnd {
-			return n.port
+			return w
 		}
 	}
 	return nil
 }
 
 func (m *Menus) attachKeys(w *tauri.Webview) {
-	err := attachMenuKeys(w, func() *tauri.Menu {
-		if n := m.bars[w.Window()]; n != nil {
-			return n.port
-		}
-		return nil
-	})
+	err := attachMenuKeys(w)
 	if err != nil {
 		m.app.opts.Logger.Error("menu_keys_attach_failed", "webview", w.Label(), "error", err)
 	}
@@ -100,7 +103,7 @@ func (m *Menus) attachKeys(w *tauri.Webview) {
 // attachMenuKeys reports the items of the menu bar whose key is pressed in the page. It is the only
 // place that departs from Tauri here, see port/ARCHITECTURE.md. The page does not get a key that
 // belongs to an item.
-func attachMenuKeys(w *tauri.Webview, bar func() *tauri.Menu) error {
+func attachMenuKeys(w *tauri.Webview) error {
 	var failed error
 	err := w.WithWebview(func(v tauri.PlatformWebview) {
 		windows, _ := v.Inner.(tauriruntimewry.WebviewWindows)
@@ -122,7 +125,7 @@ func attachMenuKeys(w *tauri.Webview, bar func() *tauri.Menu) error {
 				!win32.SucceededHRESULT(slot(args, slotVirtualKey, uintptr(unsafe.Pointer(&key)))) {
 				return win32.HRESULT_S_OK
 			}
-			command, ok := pressed(bar(), uint16(key))
+			command, ok := pressed(w.Window(), uint16(key))
 			if !ok {
 				return win32.HRESULT_S_OK
 			}

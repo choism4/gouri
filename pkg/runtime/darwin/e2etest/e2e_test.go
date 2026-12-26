@@ -27,12 +27,12 @@ import (
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/invokekey"
+	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/protocol"
 	"github.com/choism4/gouri/pkg/runtime/darwin"
-	"github.com/choism4/gouri/internal/port/sys/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
 
@@ -251,7 +251,7 @@ func runE2EIPCStressChild() int {
     assert(rSpecial && rSpecial.a === null && rSpecial.b === null && rSpecial.c === null && !("d" in rSpecial),
       "special float serialization mismatch: " + JSON.stringify(rSpecial));
     // Raw object postMessage with NaN must not crash WebKit/NSJSONSerialization:
-    window.webkit.messageHandlers.gouri.postMessage({ id: "raw_nan_probe", cmd: "echoRaw", args: { bad: NaN }, __GOURI_INVOKE_KEY__: "__GOURI_INVOKE_KEY_VALUE__" });
+    window.webkit.messageHandlers.ipc.postMessage({ cmd: "echoRaw", callback: 1, error: 2, payload: { bad: NaN } });
     const postNanOk = await invoke("echoNum", { n: 7 });
     assert(postNanOk.double === 14, "post-NaN invoke failed");
 
@@ -306,7 +306,7 @@ func runE2EIPCStressChild() int {
     await invoke("reportIPC", { ok: true, error: "" });
   } catch (err) {
     try {
-      await window.__GOURI__.invoke("reportIPC", { ok: false, error: String(err && err.stack ? err.stack : err) });
+      await window.__GOURI__.invoke("reportIPC", { ok: false, error: String(err) + " " + (err && err.stack) });
     } catch (_) {}
   }
 })();
@@ -588,7 +588,7 @@ func runE2EProtocolMediaSecurityChild() int {
     await window.__GOURI__.invoke("reportMedia", { ok: true, error: "" });
   } catch (err) {
     try {
-      await window.__GOURI__.invoke("reportMedia", { ok: false, error: (err && err.message ? err.message + " @ " : "") + String(err && err.stack ? err.stack : err) });
+      await window.__GOURI__.invoke("reportMedia", { ok: false, error: (err && err.message ? err.message + " @ " : "") + String(err) + " " + (err && err.stack) });
     } catch (_) {}
   }
 })();
@@ -875,14 +875,14 @@ func runE2EMultiWindowPluginsChild() int {
       await invoke("plugin:window|close", { label: "tertiary" });
       assert(await invoke("plugin:window|exists", { label: "tertiary" }) === false, "tertiary closed");
 
-      // 9. plugin:webview|* & plugin:updater|* graceful compat check
-      await expectReject(invoke("plugin:webview|clear_all_browsing_data", { label: "main" }), "ERR_UNKNOWN_COMMAND", "webview unreg");
+      // 9. a command of Tauri's own plugins, and one of a plugin that the application does not have
+      assert(await invoke("plugin:webview|clear_all_browsing_data", { label: "main" }) === null, "clear_all_browsing_data");
       await expectReject(invoke("plugin:updater|check", {}), "ERR_UNKNOWN_COMMAND", "updater unreg");
 
       // 10. Ask Go to run EmitTo(secondary) + Emit(broadcast) and verify both windows' event logs
       await invoke("runEventChecks", {});
     } catch (err) {
-      await window.__GOURI__.invoke("reportMulti", { ok: false, error: String(err && err.stack ? err.stack : err) });
+      await window.__GOURI__.invoke("reportMulti", { ok: false, error: String(err) + " " + (err && err.stack) });
     }
   })();
 })();

@@ -1,29 +1,40 @@
-package linux
+//go:build !android
+
+package linux_test
 
 import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	linuxrt "github.com/choism4/gouri/pkg/runtime/linux"
 )
 
+type page string
+
+func (p page) ServeAsset(name string) ([]byte, string, error) {
+	if name != "index.html" {
+		return nil, "", os.ErrNotExist
+	}
+	return []byte(p), "text/html; charset=utf-8", nil
+}
+
 // assetSchemeUnder serves Tauri's asset protocol for files under dir, the way
-// protocol.AssetHandler does (which this package cannot import): the URL
+// protocol.AssetHandler does: the URL
 // path minus its leading slash is the percent-decoded absolute path, and
 // anything outside the scope is 403.
-func assetSchemeUnder(dir string) SchemeHandlerFunc {
-	return func(task SchemeTask) {
+func assetSchemeUnder(dir string) linuxrt.SchemeHandlerFunc {
+	return func(task linuxrt.SchemeTask) {
 		u, err := url.Parse(task.URL())
 		if err != nil {
 			_ = task.Respond(400, nil, nil)
@@ -76,29 +87,23 @@ type mediaProbe struct {
 	Duration float64 `json:"duration"`
 }
 
-// RunMediaLoopbackChild is a child-process scenario for the external
-// TestMain. A page served from gouri:// loads <audio> elements from
-// convertFileSrc(<file>) (Tauri's asset:// protocol, served in scope), from an asset:// src, from a gouri:// src
+// media is a scene. A page served from gouri:// loads <audio> elements from
+// convertFileSrc(<file>), from an asset:// src, from a gouri:// src
 // under a local root, and from gouri:// markup, and reports whether each
 // loaded. WebKitGTK cannot play any of these custom-scheme URLs by itself;
 // the loopback is what makes them work.
-func RunMediaLoopbackChild() int {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-
+func media() error {
 	dir, err := os.MkdirTemp("", "media-loopback-")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 2
+		return err
 	}
 	defer os.RemoveAll(dir)
 	wav := filepath.Join(dir, "tone.wav")
 	if err := writeTestWAV(wav); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 2
+		return err
 	}
 	wavJSON, _ := json.Marshal(wav)
-	page := `<!doctype html>
+	html := `<!doctype html>
 <audio id="markup" preload="auto" src="gouri://localhost` + wav + `"></audio>
 <script>
 function probe(a, url) {
@@ -132,35 +137,28 @@ try {
 }
 </script>`
 
-	var report atomic.Value
-	app, err := NewApp(
-		WithSchemeHandler("asset", assetSchemeUnder(dir)),
-		WithSmokeTest(30*time.Second),
-		WithInitScript(ipc.BridgeScript()),
-		WithAssetProvider("gouri", testAssets{"index.html": page}),
-		WithLocalFileRoot(dir),
+	var raw string // Run returns after the command
+	app, err := linuxrt.NewApp(
+		linuxrt.WithSchemeHandler("asset", assetSchemeUnder(dir)),
+		linuxrt.WithSmokeTest(30*time.Second),
+		linuxrt.WithInitScript(ipc.BridgeScript()),
+		linuxrt.WithAssetProvider("gouri", page(html)),
+		linuxrt.WithLocalFileRoot(dir),
 	)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "new app:", err)
-		return 2
+		return err
 	}
-	app.Bind("report", func(_ context.Context, raw json.RawMessage) (any, error) {
-		report.Store(string(raw))
-		go func() {
-			time.Sleep(200 * time.Millisecond)
-			app.Quit()
-		}()
+	app.Bind("report", func(_ context.Context, args json.RawMessage) (any, error) {
+		raw = string(args)
+		app.Quit()
 		return nil, nil
 	})
 	if _, err := app.CreateWindow(core.WindowOptions{Label: "media", Width: 240, Height: 160, URL: "gouri://localhost/index.html"}); err != nil {
-		fmt.Fprintln(os.Stderr, "create window:", err)
-		return 2
+		return err
 	}
 	if err := app.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "run:", err)
-		return 2
+		return err
 	}
-	raw, _ := report.Load().(string)
 	fmt.Println("MEDIA_REPORT", raw)
 	var r struct {
 		URL       string     `json:"url"`
@@ -172,27 +170,21 @@ try {
 		OutScope  mediaProbe `json:"outOfScope"`
 	}
 	if err := json.Unmarshal([]byte(raw), &r); err != nil {
-		fmt.Fprintln(os.Stderr, "report:", err)
-		return 1
+		return err
 	}
-	if !strings.HasPrefix(r.URL, "http://127.0.0.1:") || !strings.Contains(r.URL, "/asset/") {
-		fmt.Println("FAIL convertFileSrc did not return the asset loopback URL:", r.URL)
-		return 1
+	if !strings.HasPrefix(r.URL, "asset://localhost/") { // as in Tauri; the element gets the loopback address
+		return fmt.Errorf("convertFileSrc returned %q", r.URL)
 	}
 	if r.OutScope.OK {
-		fmt.Println("FAIL an asset:// file outside the scope loaded through the loopback")
-		return 1
+		return errors.New("a file outside the scope was loaded")
 	}
 	for name, p := range map[string]mediaProbe{"convertFileSrc": r.Convert, "gouri:// src property": r.Scheme, "gouri:// src in markup": r.Markup, "asset:// src property": r.Asset} {
 		if !p.OK || p.Duration < 0.9 || p.Duration > 1.1 {
-			fmt.Println("FAIL audio did not load via", name)
-			return 1
+			return fmt.Errorf("the sound did not load by its %s", name)
 		}
 	}
 	if !strings.HasPrefix(r.MarkupSrc, "http://127.0.0.1:") {
-		fmt.Println("FAIL markup src was not pointed at the loopback:", r.MarkupSrc)
-		return 1
+		return fmt.Errorf("the page still has the source %q", r.MarkupSrc)
 	}
-	fmt.Println("MEDIA_LOOPBACK_OK")
-	return 0
+	return nil
 }

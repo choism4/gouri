@@ -3,9 +3,13 @@
 package webview2
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"syscall"
 	"testing"
 	"unsafe"
+
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
 )
 
@@ -298,5 +302,21 @@ func TestCompositionControllerSendMouseInputAndCursorABI(t *testing.T) {
 	cc.RemoveCursorChanged(tok)
 	if gotRemoved != fakeTokenValue {
 		t.Fatalf("RemoveCursorChanged token = %d, want %d", gotRemoved, fakeTokenValue)
+	}
+}
+
+func TestFixedRuntimeDiscovery(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", dir)
+	arch := map[string]string{"386": "x86", "amd64": "x64", "arm64": "arm64"}[runtime.GOARCH]
+	path := filepath.Join(dir, "EBWebView", arch, "EmbeddedBrowserWebView.dll")
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if got := discoverEmbeddedWebViewDLLs(os.Getenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER")); len(got) != 1 || got[0] != path {
+		t.Fatalf("got %v, want %s", got, path)
 	}
 }

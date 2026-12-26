@@ -235,7 +235,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				return true
 
 			case "fetch_data_store_identifiers":
-				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+				invoke.Resolver.RespondBeside(func() (ipc.IpcResponse, *ipc.InvokeError) {
 					app, err := appHandleOrErr(invoke)
 					if err != nil {
 						return nil, invokeErrPtr(err)
@@ -251,15 +251,11 @@ func appPluginForOS(goos string) (*Plugin, error) {
 						err error
 					}
 					ch := make(chan result, 1)
-					if err := app.RunOnMainThread(func() {
-						if err := app.RuntimeHandle().FetchDataStoreIdentifiers(func(ids [][16]byte) {
-							if ids == nil {
-								ids = [][16]byte{}
-							}
-							ch <- result{ids: ids}
-						}); err != nil {
-							ch <- result{err: err}
+					if err := app.FetchDataStoreIdentifiers(func(ids [][16]byte, err error) {
+						if ids == nil {
+							ids = [][16]byte{}
 						}
+						ch <- result{ids: ids, err: err}
 					}); err != nil {
 						return nil, invokeErrPtr(err)
 					}
@@ -272,7 +268,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				return true
 
 			case "remove_data_store":
-				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
+				invoke.Resolver.RespondBeside(func() (ipc.IpcResponse, *ipc.InvokeError) {
 					uuid, ie := decodeArgAsync[wireUUID16](invoke, plugin, "uuid")
 					if ie != nil {
 						return nil, ie

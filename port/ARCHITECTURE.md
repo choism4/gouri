@@ -40,7 +40,8 @@ Upstream paths are kept, including `platform_impl`, so the Go path follows from 
 One Rust file is one Go file with the same name (`window_state.rs` → `window_state.go`). A Rust
 file too long for one Go file is split as `window.go`, `window_create.go`, never merged with
 another. `internal/` keeps the translation out of the public API; `pkg/runtime/{darwin,windows,linux}`
-stay the public packages and end up as adapters.
+stay the public packages. They are thin: the App of all three is `internal/desktopapp.App`, which stands on
+`internal/desktopadapter`.
 
 Every translated file starts with the upstream copyright and SPDX lines and
 `Translated from <crate> <version>, src/<file>.`, and says what part is missing. Each crate
@@ -61,8 +62,7 @@ machine check the exact order of the native calls, without opening a window.
 
 `GOOS=ios` also satisfies `darwin`, and `GOOS=android` also satisfies `linux`, both in build tags
 and in `_darwin.go` / `_linux.go` file names. So new files use neither suffix without the explicit
-exclusion. The existing `pkg/runtime/{darwin,linux}` files do not exclude mobile yet; the split
-slices below add it. Code that iOS and macOS share upstream (much of `wkwebview`) goes into files
+exclusion. Code that iOS and macOS share upstream (much of `wkwebview`) goes into files
 tagged `darwin`, with the AppKit half in separate `darwin && !ios` files, as upstream does with
 `cfg(target_os = "macos")`.
 
@@ -118,11 +118,11 @@ Native calls can call back into the window procedure or a delegate before they r
 
 The application runs in there too: a focus or resize handler may close the window whose method is
 still on the stack. In tao this cannot happen, because events are buffered while a handler or a
-window operation runs; in Gouri it can until the event loop slices are in. So after every native
+window operation runs; here it can. So after every native
 call that can send a message, call a delegate or run a nested loop:
 
 - Do not use a native object read before it. Hold a reference of your own for as long as you use the
-  object (`hold` in `com_hold_windows.go`, `withRetained` in `pkg/runtime/darwin`), and get it from
+  object, and get it from
   the owner under its lock.
 - Look again whether the window is still open before a call that would create, attach or show
   something. A held reference is safe to call but may belong to a closed window.
@@ -167,7 +167,7 @@ that is moved. The one lock that is left, of the message queue, is never held ov
   return a result.
 - **A rejected function is an error, not a success.** The loop can end before a function is handed over
   or while it is queued; then it never runs, not even later. The dispatcher returns an error
-  (`errWindowThreadGone` in `pkg/runtime/windows/dispatcher.go`, tao's `ErrThreadGone`), and every method that can return an error returns that one.
+  (tao's `ErrThreadGone`), and every method that can return an error returns that one.
   Nothing the function should have set may be used, a window it should have made above all.
   Getters without an error return the zero value, and commands without one do nothing.
 - Translated code never starts a goroutine that touches native objects.
@@ -469,7 +469,6 @@ through SetupError. Keep unimplemented calls distinct from successful optional h
   clone adds one, dropping releases. Each `clone()` in Rust is one `AddRef` in Go.
 - A Go object implementing a COM interface starts with a pointer to a static vtable, keeps its own
   count, and is pinned and in a live map together with its `Pinner` until the count reaches zero.
-  The COM objects in today's `pkg/runtime/windows` are only in a map; W3 pins them.
 - A vtable slot has its own Go function even if another slot has the same signature.
 - `QueryInterface` answers exactly the interfaces upstream implements.
 
@@ -667,6 +666,7 @@ the pinned source only.
 | macOS: `set_icon` of a tray icon shows an icon that is no template, also after `set_icon_as_template(true)`. Hiding and showing the tray icon makes it a template again | tray-icon | `TestScriptsMatchUpstream`, script 3 |
 | macOS: when the event handler closes or hides the tray icon during a click, the click goes on and opens the menu from the status item that was removed | tray-icon | `TestScriptsMatchUpstream` |
 | macOS: a right click on a tray icon without a menu leaves the button highlighted, because only the release of the left button ends that | tray-icon | `TestScriptsMatchUpstream` |
+| macOS 26: a status item made during startup sometimes misses the first click. The click arrives in screen coordinates without a preceding `mouseEntered` | Gouri and Tauri with the same page | Manual counts of first clicks lost in a large application: Gouri 25 of 200 at startup, 0 of 120 when made two seconds later, Tauri 2 of 40 at startup |
 | The first window, web view and event listener have the ID 0, and the map from the IDs of tao to those of the runtime never loses an entry | source | `TestOneWindowFromInitToExit` |
 | Each `run_iteration` ends with `RunEvent::Exit`, and except on macOS each begins with `RunEvent::Ready` | source | `TestRunIteration`, `TestReadyOfEveryIteration` |
 | A window with its own web view gives out that web view with the label of the window, whatever label the web view was given. The events have the right one | source | `runtimetest`, rule `Create` |
@@ -683,6 +683,7 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 
 | Departure | What Tauri does, and how it was seen | Test |
 |---|---|---|
+| macOS: WebKit asks the user when a page of a Gouri application wants the camera or microphone and the application has given no handler | wry allows both when there is no handler, seen in the source. v0.5.0 of Gouri let WebKit ask | `TestAdapterMediaPrompt` |
 | iOS WithWebview on a worker without a `dropped` function waits for a valid borrow or an error. With one it returns at once, and `dropped` reports a refused borrow | tauri plugin/mobile.rs waits for the closure's reply and unwraps the result. A dropped Rust closure disconnects the sender and leads to a panic. A dropped Go closure would leave the plugin waiting forever. | `TestIOSQueuedBorrow` |
 | iOS rejects an empty WebKit borrow and retains the view controller through the callback | In tauri-runtime-wry lib.rs 3917–3929 Rust borrows the window while calling the handler. Go permits a reentrant close. Passing a zero or released pointer is unsafe. | `TestIOSBorrow` |
 | iOS and macOS require evidence of the sending WebKit view and forward the native frame flag and address to the manager | lib.rs 5281 forwards the request. A URL supplied by the page cannot establish the sender for a privileged command. | `TestWebKitMessageSender` |
@@ -694,9 +695,12 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | The app takes a snapshot of plugins and checks membership before each callback. A callback may remove a plugin or request that the app close after this iteration. | Rust holds the plugin lock across callbacks and borrows the app during a turn. Reentry can deadlock or release a runtime that is still executing in Go. | `TestIterationCloseAndPluginRemoval` |
 | The app forwards device filtering through the handle during setup. | Rust unwraps a runtime already taken by the event loop and panics. | `TestAppRuntimeDuringSetup` |
 | The development asset reader confines paths to the configured directory. | Upstream joins the supplied path and reads the result, which can expose unrelated files. | `TestDevAssetsStayInsideRoot` |
+| macOS: a drag without files belongs to the page in the windows of a Gouri application, also while `dragDropEnabled` is true, and is not reported (`Extension.PageDrags`). The translated layers without that option do as Tauri | The handler of tauri-runtime-wry takes every drag, so drag and drop inside a page does not work until `dragDropEnabled` is false, as on Windows. `WindowOptions.DragDropEnabled` names only Windows for that, and v0.5.0 kept it. Seen in Gate 4, `TestDragBetweenLists` | `TestDeparturePageDrags` |
+| A page can call the names that Gouri has beside those of Tauri, such as `plugin:dialog\|ask`, `plugin:dialog\|confirm` and `plugin:process\|relaunch`, with the permission of the command of Tauri that does the same (`compatCommandGates` in `pkg/ipc/policy.go`) | Tauri has no such command and answers `not allowed by ACL`. Seen in the scenario `dialog`, steps `ask-cmd` and `confirm-cmd`. Pages that were written for Gouri v0.5.0 call them | `TestBuildRuntimeAuthorityOfTheCompatCommands`; the comparison lists the differences as a decision |
 | macOS: a fullscreen toggle, a zoom or the delayed second try to start in fullscreen does nothing if its window is closed by the time it runs. Nothing changes for an open window, or in the order of events | The messages go to the closed window. AppKit brings it back on the screen in fullscreen, while Tauri says that it is closed; a zoomed one stays invisible. Seen with a real Tauri app on two hosted runners, with macOS 26.7.3 and macOS 15, scenarios `close-queued-fullscreen` and `close-queued-maximize`. The delayed second try was only read in the source | `TestDepartureQueuedCallsAfterClose`; the comparison with Tauri accepts exactly these lines, `TestDepartures` |
-| macOS: a closed window keeps its address, which is its id, until the application has its `Destroyed` | The loop runs queued user events before `Destroyed`. If one of them makes a window, it can get the address of the closed one, and `Destroyed` then ends the new window: it is open and no longer found by its label. Read in the source of tao and tauri-runtime-wry, not seen with a Tauri app | `TestLoopDestroyedIsOfTheClosedWindow` |
+| macOS: a closed window keeps its address, which is its id, until the application has its `Destroyed` | The loop runs queued user events before `Destroyed`. If one of them makes a window, it can get the address of the closed one, and `Destroyed` then ends the new window: it is open and no longer found by its label. Read in the source of tao and tauri-runtime-wry, not seen with a Tauri app. The views leave the window as in tao, before `Destroyed` | `TestLoopDestroyedIsOfTheClosedWindow` |
 | macOS: a reopen, opened addresses or an activity that come while the handler of the event loop runs wait until it returns, and the loop delivers them without waiting for something else | tao locks its handler a second time on the same thread and hangs. Read in the source | `TestLoopDelegateWakesTheLoop` |
+| macOS: `applicationShouldTerminate:` asks a function of the application, if it has one | tao does not implement the method, so nobody can refuse Command-Q, the Dock or a logout. The public contract of `OnExitRequested` does. Without a function the answer is that of AppKit | `TestShouldTerminate`, `TestDarwinTerminateHonoursExitRequested` |
 | macOS: the handler can ask AppKit to terminate the process. It does not get `LoopDestroyed` then | tao hangs, for the same reason. Read in the source | `TestLoopTerminateInsideTheHandler` |
 | macOS: a panic in the event loop, after which AppKit terminates the process, gives the exit code 2 | For a panic that an observer has caught, the process ends with 0. Read in the source. A panic inside `LoopDestroyed` itself goes through AppKit in tao, and what comes of it is not known yet | `TestLoopPanicWhileTerminating` |
 | macOS: after a panic the loop can run again | The lock of the handler is poisoned, so tao cannot. Read in the source | `TestLoopPanicAndRestart` |
@@ -733,18 +737,20 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | Linux: a cookie that expires outside of the years 1 to 9999 is `ErrCookieDateNotValid`, and a web view without a cookie manager `ErrNoCookieManager` | It panics for the first and waits for ever for the second. Read in the source | `TestCookies` |
 | Linux: a handler of a web view that panics is logged and answered with a refusal: no navigation, no permission, no new window, no download, an error for a scheme request | The panic ends the process at the C boundary | `TestPanicIsARefusal`, `TestCloseInHandlers`, `TestSchemeHandlerPanics`, `TestDownloads` |
 
-## What stays and what goes
+## What stayed and what went
 
-| Gouri today | Decision |
+The swap is done: the public packages run on the port, see [ADOPTION.md](ADOPTION.md).
+
+| Gouri v0.5.0 | Decision |
 |---|---|
 | `pkg/core`, `pkg/ipc`, `pkg/plugin` command names and payloads | stay; they are the public API |
 | `pkg/runtime/darwin/objc` (moved to `internal/port/sys/objc`); COM and WebView2 bindings (moved from `com_layout.go`, `com_windows.go`) | stay in `internal/port/sys` (`internal/port/sys/objc`, `internal/port/sys/win32`, `internal/port/sys/webview2`) |
 | `pkg/runtime/<os>` `App` and `Window` types and exported methods | stay as adapters |
-| window, event loop and frame code inside them | replaced file by file by the tao slices |
-| web view creation, handlers and custom schemes | replaced by the wry slices |
+| window, event loop and frame code inside them | replaced by the tao port |
+| web view creation, handlers and custom schemes | replaced by the wry port |
 | menus and tray in `pkg/runtime` and `pkg/plugin/{menu,tray}` | replaced by one muda and one tray-icon port behind the same plugins |
 | direct IPC and binary responses | stay; upstream has no equivalent |
-| Linux web view media loopback and similar Gouri-only workarounds | stay until their slice shows whether they are still needed |
+| Linux web view media loopback | stays, in `internal/desktopapp`: WebKitGTK plays no media from a custom scheme |
 
 ### Swapping one module
 
@@ -785,6 +791,8 @@ Copy it into the pull request and answer every line.
 
 ## Slices
 
+All of these are done. The list says in which order, and which pull requests belong together.
+
 `T` translates, `S` also swaps. One row is one pull request.
 
 | # | Slice | Upstream | Needs |
@@ -810,45 +818,6 @@ Copy it into the pull request and answer every line.
 | R1 | Runtime messages and window events (S) | runtime-wry `lib` | W2, M2, W4, M4 |
 | R2 | App and manager: exit requests, more than one web view per window, on-page-load order (S) | tauri | R1 |
 | L… | Linux in the same order | tao, wry `linux` / `webkitgtk`, muda and tray-icon `gtk` / `ksni` | R1 for the shared part, nothing for translation |
-
-Four workers without shared files:
-
-| | Lane A: Windows window | Lane B: Windows web view | Lane C: macOS window | Lane D: macOS web view |
-|---|---|---|---|---|
-| Round 1 | 1 | 4 | 2 | 3 |
-| Round 2 | W1 | W3 | M1 | M3 |
-| Round 3 | W2 | W4 | M2 | M4 |
-| Round 4 | W6 | W5 | M5 | U1 shared |
-| Round 5 | U1 Windows | R1 | U1 macOS | L translation |
-
-After slices 1 and 2, lanes A and B edit different files of `pkg/runtime/windows`, and C and D of
-`pkg/runtime/darwin`, except for the explicitly shared adapter points below. Ledger rows live in one
-file per upstream file, so lanes do not meet there.
-
-Windows shared files and owning lanes after slice 1:
-
-| File / symbol | Owner | Why it is shared |
-|---|---|---|
-| `window_windows.go` (`type Window`, `SetBackgroundColor`, `Window.Close`, `cleanupFromDestroy`, `SetTheme`, `refreshAutoThemeOnMain`) | Lane A (window) | `Window` holds web view controller/token/handler fields alongside window state; `SetBackgroundColor` updates both native erase backdrop and WebView2 background color; `Window.Close` and `cleanupFromDestroy` tear down both HWND and COM resources; `SetTheme` and `refreshAutoThemeOnMain` coordinate DWM theme with backdrop/redraw state |
-| `event_loop_windows.go` (`gouriWindowProc`, `gouriDispatchProc` with `winMainDispatcher`, `App.cleanupOnExit`) | Lane A (window) | `gouriWindowProc` calls into web view helpers (`resizeWebViewToClient`, `notifyControllerMoved`, `moveFocusToWebView`, `handleCompositionSetCursor`, `handleCompositionMouseMessage`); `gouriDispatchProc` and `winMainDispatcher` dispatch both window and web view UI-thread closures; `App.cleanupOnExit` tears down windows, `env`, dispatch HWND, and COM |
-| `window_create_windows.go` (`createWindowOnMain`) | Lane A (window) | Ends by starting the web view environment/controller |
-| `window_helpers.go` (`WebView2ColorFromRGBA`, `WebView2ColorFromHex`) | Lane B (web view) | Color conversion helpers sit next to window helpers to keep `pkg/core` out of `internal/port/sys` |
-| `app_windows.go` (`type App`, `env*` fields, forwarding methods `WindowWebViewHWND`, `AttachNativeChildView`, `DetachNativeChildView`, `WindowComposition*`, `AttachCompositionVisual`, `CommitComposition`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds WebView2 environment state and forwards both window and web view operations |
-| `accel_windows.go` (accelerator hook) | Shared adapter | Connects Win32 window accelerator tables with WebView2 `AcceleratorKeyPressed` forwarding |
-| `options_windows.go` | Shared adapter | Public `Option` constructors configure both window and WebView2 fields on `App` |
-| `aliases.go` | Shared adapter | Re-exports moved `internal/port/sys/{win32,webview2}` names for backwards compatibility |
-
-macOS shared files and owning lanes after slice 2:
-
-| File / symbol | Owner | Why it is shared |
-|---|---|---|
-| `window.go` (`type Window`, `ID`, `ErrWindowClosed`, `onMainSync`, `onMainAsync`, `onMainNextTurn`, `liveHandlesOnMain`, `withLiveHandlesOnMain`, `noteEffectiveAppearanceOnMain`, `emitEvent`, `SetBackgroundColor`, `SetTrafficLightPosition`, `Close`, `cleanupFromDelegate`, `cleanupWindowObjects`) | Lane C (window) | `Window` holds `webView`/`ucc`/`msgHandler`/`navDelegate`/`uiDelegate` fields alongside `NSWindow` state; handle/dispatch helpers and `ErrWindowClosed` serve both lanes; `noteEffectiveAppearanceOnMain` is called by `GouriWKWebView` (`dragdrop.go`); `emitEvent` calls `Window.Eval` (`webview.go`); `SetBackgroundColor` and `SetTrafficLightPosition` appear in both wry and tao ledger rows; `Close`, `cleanupFromDelegate`, and `cleanupWindowObjects` tear down both window and web view objects and registries together (calling `unregisterDragView` in `dragdrop.go` and emptying `msgHandlerWindows`, `navDelegateWindows`, `uiDelegateWindows`, and `delegateWindows`) |
-| `window_native.go` (`App.createWindowOnMain`, `applyTrafficLightPositionOnMain`, `computeTrafficLightLayout`, `reapplyTrafficLightPositionOnMain`) | Lane C (window) | `createWindowOnMain` creates both `NSWindow` and `WKWebView`, builds `ipcResponseSchemeHandler`, fills `msgHandlerWindows`/`navDelegateWindows`/`uiDelegateWindows`, and calls `buildWindowInitScripts`, `disableWebKit60FPSCapOnMain`, `disableWebKitBackgroundThrottlingOnMain`, `enableWebInspectorOnMain`, `ensureDragWebViewClass`, `ensureMsgHandlerClass`, `ensureNavDelegateClass`, `ensureUIDelegateClass`, `newObjCSchemeHandler`, and `registerDragView`; the three traffic-light helpers appear in both wry and tao ledger rows |
-| `app_delegate.go` (`App.cleanupOnExit`) | Lane C (window) | Tears down windows, app delegate, menu target, and registered scheme handlers via `releaseObjCSchemeHandler` (`scheme.go`) |
-| `dragdrop.go` (`GouriWKWebView`: `viewDidChangeEffectiveAppearance`, `acceptsFirstMouse:`; `extractPasteboardFilePaths`) | Lane D (web view) | `WKWebView` subclass handles file drag-and-drop and also forwards effective-appearance theme changes (`Window.noteEffectiveAppearanceOnMain`) and `acceptsFirstMouse:`; `extractPasteboardFilePaths` appears in both wry and tao ledger rows |
-| `app.go` (`type App`, `schemeHandlers`/`objcSchemeHandlers`/`ownedSchemeIDs` fields, `Logger`, `WindowByLabel`, `getIPCPolicy`, `callBoolCallbackSafe`, `callVoidCallbackSafe`, `WindowWKWebView`, `WindowWebViewHandle`, `SetWebviewZoom`, `AttachNativeChildView`, `DetachNativeChildView`, `ReloadWindow`) | Shared adapter | Thin public `App` struct holds scheme handler state, shared helpers, and forwarding methods for both window and web view operations |
-| `options.go` (`SchemeTask`, `SchemeHandler`, `SchemeHandlerFunc`, `Option` constructors, `isTruthy`) | Shared adapter | Public `Option` constructors configure both window and web view fields on `App`; `isTruthy` is read by `createWindowOnMain` (`window_native.go`) |
-| `menu.go` | Shared adapter | Builds `NSMenu` and routes menu actions through `App` |
 
 ## Open pull requests
 

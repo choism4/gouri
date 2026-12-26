@@ -178,7 +178,7 @@ func SocketPathFor(dir, identifier string) string {
 //
 // If this process is the primary instance, Acquire returns (guard, true, nil) and
 // starts listening for secondary instances in the background until guard.Close() is called.
-// In a build with the tag gouri_port the runtime also closes it when the application ends, after the
+// The runtime also closes it when the application ends, after the
 // last event and before a restart starts the new process, as Tauri does.
 //
 // If another instance already holds the lock, Acquire forwards this process's arguments

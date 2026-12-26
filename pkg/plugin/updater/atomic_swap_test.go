@@ -381,3 +381,20 @@ func TestInstallBundleRejectsWritesThroughSymlinkedParents(t *testing.T) {
 		t.Fatalf("target bundle must not be installed from a rejected archive (stat err %v)", statErr)
 	}
 }
+
+func TestBundleInstallerLeavesRelaunchToApp(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "DemoApp.app")
+	writeExistingAppBundle(t, target, "v1.0.0")
+	archive := filepath.Join(t.TempDir(), "update.tar.gz")
+	createTestAppTarGz(t, archive, "DemoApp.app", "v2.0.0")
+	install := NewBundleInstaller(target, false, WithRelaunchRunner(func(string, int) error {
+		t.Error("installer requested a relaunch")
+		return nil
+	}))
+	if err := install(context.Background(), archive, UpdateInfo{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(target, "Contents", "Info.plist")); err != nil || string(got) != "v2.0.0" {
+		t.Fatalf("updated Info.plist = %q, %v", got, err)
+	}
+}

@@ -558,3 +558,40 @@ func TestStagePayloadUsesNeutralSourceNames(t *testing.T) {
 		}
 	}
 }
+
+func TestMSIConsumesUpdaterRelaunchProperties(t *testing.T) {
+	_, app := newInstallerFixture(t, "z Demo.exe", "x.dll")
+	payload, err := windowsPayload(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := renderWXS(installerTestConfig(), app, payload, "1.2.3", "x64", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Launch struct {
+			ID          string `xml:"Id,attr"`
+			File        string `xml:"FileKey,attr"`
+			Args        string `xml:"ExeCommand,attr"`
+			Return      string `xml:"Return,attr"`
+			Impersonate string `xml:"Impersonate,attr"`
+		} `xml:"Product>CustomAction"`
+		Step struct {
+			Action    string `xml:"Action,attr"`
+			After     string `xml:"After,attr"`
+			Condition string `xml:",chardata"`
+		} `xml:"Product>InstallExecuteSequence>Custom"`
+	}
+	if err := xml.Unmarshal([]byte(src), &doc); err != nil {
+		t.Fatal(err)
+	}
+	a, s := doc.Launch, doc.Step
+	if a.ID == "" || !strings.Contains(src, `<File Id="`+a.File+`" Name="z Demo.exe"`) ||
+		a.Args != "[LAUNCHAPPARGS]" || a.Return != "asyncNoWait" || a.Impersonate != "yes" {
+		t.Errorf("MSI launch action = %+v", a)
+	}
+	if s.Action != a.ID || s.After != "InstallFinalize" || s.Condition != `AUTOLAUNCHAPP = "True" AND NOT REMOVE` {
+		t.Errorf("MSI launch step = %+v", s)
+	}
+}

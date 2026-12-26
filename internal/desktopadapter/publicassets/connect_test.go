@@ -15,7 +15,7 @@ func TestAdapterOptions(t *testing.T) {
 		t.Fatal("nil reply")
 	}
 	opts := Options{RouterOptions: []protocol.RouterOption{protocol.WithStaticBinary("fixture", []byte("yes"), "application/octet-stream")}}
-	s, err := opts.schemes(desktopadapter.Application{})
+	s, _, err := opts.schemes(desktopadapter.Application{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestAdapterOptions(t *testing.T) {
 		t.Fatalf("router options %d", code)
 	}
 	opts.Provider = protocol.NewRouter()
-	if _, e := opts.schemes(desktopadapter.Application{}); e == nil {
+	if _, _, e := opts.schemes(desktopadapter.Application{}); e == nil {
 		t.Fatal("options applied to existing router")
 	}
 }
@@ -35,7 +35,7 @@ func TestAdapterDefaultRouterRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := Options{Range: protocol.RangeConfig{MaxChunkBytes: 2}, RouterOptions: []protocol.RouterOption{protocol.WithLocalFileRoot(dir)}}
-	s, e := opts.schemes(desktopadapter.Application{})
+	s, _, e := opts.schemes(desktopadapter.Application{})
 	if e != nil {
 		t.Fatal(e)
 	}

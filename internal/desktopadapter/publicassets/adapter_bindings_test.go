@@ -3,7 +3,6 @@ package publicassets_test
 import (
 	"context"
 	"encoding/json"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -80,9 +79,6 @@ func TestAdapterBoundApp(t *testing.T) {
 		t.Fatal("missing transport")
 	}
 	origin := "gouri://localhost"
-	if runtime.GOOS == "windows" {
-		origin = "http://gouri.localhost"
-	}
 	u, _ := url.Parse(origin)
 	key := tauri.AdapterManagerForTest(a).InvokeKey()
 	generation := 1
@@ -91,6 +87,35 @@ func TestAdapterBoundApp(t *testing.T) {
 		return rt.CommittedSender{Label: "view", URL: origin + "/page", MainFrame: true, IsCurrent: func() bool { return n == generation }}
 	}
 	document := announce(t, pending, sender())
+	// A blocked message must get the bytes inline. Stay on the fake runtime’s main thread.
+	{
+		called := false
+		bindings.Bind("echo", func(context.Context, json.RawMessage) (any, error) {
+			called = true
+			return ipc.NewRawBinary([]byte{1, 2}, ""), nil
+		})
+		raw, err := json.Marshal(map[string]any{
+			"cmd": "echo", "callback": 1, "error": 2, "payload": map[string]any{},
+			"__TAURI_INVOKE_KEY__": key, "__TAURI_DOCUMENT__": document,
+			"options": map[string]any{"customProtocolIpcBlocked": true,
+				"headers": map[string]string{"X-Gouri-Req-Id": "req_1", "X-Gouri-Args": "json"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.BuildRequest(http.NewRequestBuilder().URI(sender().URL).Extension(sender()), string(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fake.TakeLog()
+		pending.IpcHandler(rt.DetachedWebview{Label: "view"}, req)
+		if !called {
+			t.Fatalf("command missing: %v", fake.TakeLog())
+		}
+		if got := strings.Join(fake.TakeLog(), "\n"); !strings.Contains(got, "AQI=") {
+			t.Fatalf("blocked transport did not receive the bytes inline: %s", got)
+		}
+	}
 	var none http.StatusCode // of a request that has no answer yet
 	ask := func(path, method string, body ...string) http.Response[[]byte] {
 		t.Helper()

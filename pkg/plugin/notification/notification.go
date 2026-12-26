@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -138,6 +139,7 @@ func (p *Plugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *Plugin) registerOn(b plugin.CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	b.Bind(CmdNotify, p.handleNotify)
 	b.Bind(CmdIsPermissionGranted, p.handleIsPermissionGranted)
 	b.Bind(CmdRequestPermission, p.handleRequestPermission)

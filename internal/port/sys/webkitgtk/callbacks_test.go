@@ -47,6 +47,10 @@ func TestTrampolines(t *testing.T) {
 	}{
 		"load-changed": {loadChangedFunc(func(e int) { check(e == 2) }), loadChangedFunc(func(int) { panic(1) }),
 			func(k uintptr) uintptr { onLoadChanged(1, 2, k); return 0 }},
+		"load-failed": {loadFailedFunc(func(uri string, e *Error) { check(uri == "u" && *e == Error{Domain: 1, Code: 2, Message: "m"}) }), loadFailedFunc(func(string, *Error) { panic(1) }),
+			func(k uintptr) uintptr {
+				return uintptr(onLoadFailed(1, 2, &[]byte("u\x00")[0], &gError{1, 2, &[]byte("m\x00")[0]}, k))
+			}},
 		"create": {createFunc(func(a ID) ID { check(a == 2); return 1 }), createFunc(func(ID) ID { panic(1) }),
 			func(k uintptr) uintptr { return onCreate(1, 2, k) }},
 		"decide-policy": {decidePolicyFunc(func(d ID, kind int) bool { check(d == 2 && kind == 3); return true }), decidePolicyFunc(func(ID, int) bool { panic(1) }),

@@ -204,3 +204,41 @@ func TestInstallTimeComparatorGetsFullUpdateInfo(t *testing.T) {
 		t.Fatalf("Info.plist = %q, want v2.1.0", got)
 	}
 }
+
+func TestCloseDuringDownloadRemovesStagingFile(t *testing.T) {
+	data := []byte("signed update")
+	kp := generateTestMinisignKeypair(t, [8]byte{1})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(data)
+	}))
+	defer srv.Close()
+	for _, name := range []string{"close", "reuse RID"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			p := New(WithCurrentVersion("1.0.0"), WithPublicKey(kp.tauriBase64PubKey()), WithDownloadDir(dir))
+			defer p.CloseAll()
+			rid := p.AddPending(UpdateInfo{Version: "2.0.0", DownloadURL: srv.URL, Signature: signedWith(kp, data, "2.0.0")})
+			path, err := p.Download(context.Background(), rid, nil, func(ev DownloadEvent) {
+				if ev.Event == "Started" {
+					_ = p.Close(rid)
+					if name == "reuse RID" {
+						p.AddPending(UpdateInfo{RID: rid, Version: "3.0.0"})
+					}
+				}
+			})
+			if err == nil || !strings.Contains(err.Error(), "ERR_NOT_FOUND") || path != "" {
+				t.Errorf("download of closed resource = %q, %v", path, err)
+			}
+			if got := p.ArtifactPath(rid); got != "" {
+				t.Errorf("replacement inherited %q", got)
+			}
+			files, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(files) != 0 {
+				t.Errorf("orphaned update: %v", files)
+			}
+		})
+	}
+}

@@ -14,8 +14,13 @@ func NewCheckMenuItem(manager Manager, text string, enabled, checked bool, accel
 }
 
 // NewCheckMenuItemWithID creates a new menu item with the specified id.
-func NewCheckMenuItemWithID(manager Manager, id, text string, enabled, checked bool, accelerator *string) (*CheckMenuItem, error) {
-	return newCheckMenuItem(manager, &id, text, enabled, checked, accelerator)
+// The adapter can release its click handler when the last owner closes the item.
+func NewCheckMenuItemWithID(manager Manager, id, text string, enabled, checked bool, accelerator *string, dropped ...func(string)) (*CheckMenuItem, error) {
+	item, err := newCheckMenuItem(manager, &id, text, enabled, checked, accelerator)
+	if err == nil {
+		item.inner.dropped = dropped
+	}
+	return item, err
 }
 
 func newCheckMenuItem(manager Manager, id *string, text string, enabled, checked bool, accelerator *string) (*CheckMenuItem, error) {
@@ -35,10 +40,10 @@ func newCheckMenuItem(manager Manager, id *string, text string, enabled, checked
 
 // IsChecked gets whether this check menu item is checked or not.
 func (m *CheckMenuItem) IsChecked() (bool, error) {
-	return onMain(&m.menuHandle, func(i *menuInner[*muda.CheckMenuItem]) bool { return i.native.IsChecked() })
+	return onMain(&m.menuHandle, func(i *menuInner) bool { return i.native.(*muda.CheckMenuItem).IsChecked() })
 }
 
 // SetChecked checks or unchecks this check menu item.
 func (m *CheckMenuItem) SetChecked(checked bool) error {
-	return doMain(&m.menuHandle, func(i *menuInner[*muda.CheckMenuItem]) error { return i.native.SetChecked(checked) })
+	return doMain(&m.menuHandle, func(i *menuInner) error { return i.native.(*muda.CheckMenuItem).SetChecked(checked) })
 }

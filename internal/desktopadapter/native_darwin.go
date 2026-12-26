@@ -4,16 +4,29 @@ package desktopadapter
 
 import (
 	"errors"
+	"sync"
+	"unsafe"
 
+	"github.com/ebitengine/purego"
 	pureobjc "github.com/ebitengine/purego/objc"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
+	"github.com/choism4/gouri/internal/port/tao/platform_impl/macos"
+	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/core"
 )
+
+var loadingKey byte // its address is the key
+
+var setAssociatedObject = sync.OnceValue(func() (set func(object pureobjc.ID, key uintptr, value pureobjc.ID, policy uintptr)) {
+	purego.RegisterLibFunc(&set, purego.RTLD_DEFAULT, "objc_setAssociatedObject")
+	return set
+})
 
 // SystemNative is the Native of this system.
 func SystemNative() Native {
 	return Native{
+		Application: macos.MakeApplication,
 		AttachChild: func(window, webview, child uintptr, order core.NativeZOrder) error {
 			if window == 0 || webview == 0 {
 				return ErrWindowClosed
@@ -53,6 +66,27 @@ func SystemNative() Native {
 			})
 			return err
 		},
+		LoadHTML: func(view tauri.PlatformWebview, html, base string) (navigation uint64, err error) {
+			webview := pureobjc.ID(address(view.Inner))
+			if webview == 0 {
+				return 0, ErrWindowClosed
+			}
+			objc.AutoreleasePool(func() {
+				var url pureobjc.ID
+				if base != "" {
+					url = objc.NSURL(base)
+				}
+				loading := webview.Send(objc.Sel("loadHTMLString:baseURL:"), objc.NSString(html), url)
+				if loading == 0 {
+					err = ErrWindowClosed
+					return
+				}
+				// The web view keeps it until the next one, so that no other navigation gets its address.
+				setAssociatedObject()(webview, uintptr(unsafe.Pointer(&loadingKey)), loading, 1) // OBJC_ASSOCIATION_RETAIN_NONATOMIC
+				navigation = uint64(loading)
+			})
+			return navigation, err
+		},
 		ActivationPolicy: func() int {
 			app := sharedApplication()
 			if app == 0 {
@@ -60,7 +94,35 @@ func SystemNative() Native {
 			}
 			return int(objc.SendUintptr(app, objc.Sel("activationPolicy")))
 		},
+		LiveResize: watchLiveResize,
 	}
+}
+
+// watchLiveResize observes all windows of the process. The observer stays until the process ends, as the application does.
+func watchLiveResize(tell func(window uintptr, resizing bool)) error {
+	told := func(resizing bool) func(pureobjc.ID, pureobjc.SEL, pureobjc.ID) {
+		return func(_ pureobjc.ID, _ pureobjc.SEL, notification pureobjc.ID) {
+			tell(uintptr(notification.Send(objc.Sel("object"))), resizing)
+		}
+	}
+	class, err := pureobjc.RegisterClass("GouriLiveResizeObserver", pureobjc.GetClass("NSObject"), nil, nil, []pureobjc.MethodDef{
+		{Cmd: objc.Sel("began:"), Fn: told(true)},
+		{Cmd: objc.Sel("ended:"), Fn: told(false)},
+	})
+	if err != nil {
+		return err
+	}
+	observer := pureobjc.ID(class).Send(objc.Sel("new"))
+	center := pureobjc.ID(objc.Class("NSNotificationCenter")).Send(objc.Sel("defaultCenter"))
+	objc.AutoreleasePool(func() {
+		for selector, name := range map[string]string{
+			"began:": "NSWindowWillStartLiveResizeNotification",
+			"ended:": "NSWindowDidEndLiveResizeNotification",
+		} {
+			center.Send(objc.Sel("addObserver:selector:name:object:"), observer, objc.Sel(selector), objc.NSString(name), pureobjc.ID(0))
+		}
+	})
+	return nil
 }
 
 func sharedApplication() pureobjc.ID {

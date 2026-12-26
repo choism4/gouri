@@ -8,7 +8,6 @@ package guitest
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -22,44 +21,25 @@ const answersReport = "answers_report"
 // that is fetched from the response store on the message route, and bytes.
 var answerSizes = map[string]int{"answers_small": 2, "answers_large": 40000, "answers_bytes": 3}
 
-// answersPage calls every command twice: with direct requests, and in messages
-// whose large answers are fetched.
-const answersPage = `<!doctype html><script>
+// answersPage calls every command. A page whose content policy blocks requests to the application gets the same answers
+// in messages, where bytes are an array of numbers, as in Tauri.
+const answersPage = `<!doctype html>%s<script>
 (async function () {
-  var requests = [], realFetch = window.fetch;
-  window.fetch = function (url) {
-    return realFetch.apply(window, arguments).then(function (res) {
-      requests.push(new URL(url).pathname.split("/")[1] + " " + res.status);
-      return res;
-    }, function (e) { requests.push("failed: " + e); throw e; });
-  };
   async function ask(cmd) {
     try {
       var v = await window.__TAURI_INTERNALS__.invoke(cmd);
-      return v instanceof ArrayBuffer ? "bytes " + v.byteLength : "text " + v.length;
+      return v instanceof ArrayBuffer ? "bytes " + v.byteLength : Array.isArray(v) ? "numbers " + v.length : "text " + v.length;
     } catch (e) { return "failed: " + e; }
   }
   var out = [];
-  for (var direct of [true, false]) {
-    window.__GOURI_INTERNALS__.directIPC = direct;
-    for (var cmd of ["answers_small", "answers_large", "answers_bytes"]) {
-      requests = [];
-      var got = await ask(cmd);
-      out.push(cmd + (direct ? " direct" : " message") + ": " + got + " [" + requests.join(", ") + "]");
-    }
+  for (var cmd of ["answers_small", "answers_large", "answers_bytes"]) {
+    out.push(cmd + ": " + await ask(cmd));
   }
   window.__TAURI_INTERNALS__.invoke("` + answersReport + `", { out: out });
 })();
 </script>`
 
-var wantAnswers = []string{
-	"answers_small direct: text 2 [__ipc__ 200]",
-	"answers_large direct: text 40000 [__ipc__ 200]",
-	"answers_bytes direct: bytes 3 [__ipc__ 200]",
-	"answers_small message: text 2 []",
-	"answers_large message: text 40000 [__ipc_res__ 200]",
-	"answers_bytes message: bytes 3 [__ipc_res__ 200]",
-}
+var wantAnswers = []string{"answers_small: text 2", "answers_large: text 40000", "answers_bytes: bytes 3"}
 
 // Assets serves the page that checkAnswers opens. Pass it to WithAssetProvider
 // for the scheme gouri.
@@ -68,8 +48,11 @@ func (p *PageTrust) Assets() core.AssetProvider { return answersAssets{} }
 type answersAssets struct{}
 
 func (answersAssets) ServeAsset(path string) ([]byte, string, error) {
-	if strings.HasSuffix(path, "answers.html") {
-		return []byte(answersPage), "text/html; charset=utf-8", nil
+	switch {
+	case strings.HasSuffix(path, "answers.html"):
+		return fmt.Appendf(nil, answersPage, ""), "text/html; charset=utf-8", nil
+	case strings.HasSuffix(path, "blocked.html"):
+		return fmt.Appendf(nil, answersPage, `<meta http-equiv="Content-Security-Policy" content="connect-src 'none'">`), "text/html; charset=utf-8", nil
 	}
 	return []byte("<!doctype html>"), "text/html; charset=utf-8", nil
 }
@@ -105,25 +88,30 @@ func (p *PageTrust) bindAnswers(bind func(cmd string, h func(context.Context, js
 	})
 }
 
-// checkAnswers opens a page at the address a packaged application uses and
-// checks that every kind of answer reaches it by the direct route and that each
-// command runs once per call. A development server cannot show a fault here: its
-// pages have another origin than the routes, so their requests always name it.
+// checkAnswers opens pages at the address of a packaged application and checks that every kind of answer reaches them
+// and that each command runs once per call.
 func (p *PageTrust) checkAnswers(w PageWindow) error {
-	if err := w.LoadURL(ownOrigin() + "/answers.html"); err != nil {
-		return err
-	}
-	if !until(func() bool { return p.runs(answersReport) != 0 }) {
-		return errors.New("the packaged page did not report its answers")
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if got, want := strings.Join(p.answers, "\n"), strings.Join(wantAnswers, "\n"); got != want {
-		return fmt.Errorf("answers of the packaged page:\n%s\nwant:\n%s", got, want)
-	}
-	for cmd := range answerSizes {
-		if p.ran[cmd] != 2 {
-			return fmt.Errorf("%s ran %d times for two calls", cmd, p.ran[cmd])
+	for i, page := range []string{"/answers.html", "/blocked.html"} {
+		want := strings.Join(wantAnswers, "\n")
+		if i == 1 {
+			want = strings.Replace(want, "bytes 3", "numbers 3", 1)
+		}
+		if err := w.LoadURL(ownOrigin() + page); err != nil {
+			return err
+		}
+		if !until(func() bool { return p.runs(answersReport) == i+1 }) {
+			return fmt.Errorf("%s did not report its answers", page)
+		}
+		p.mu.Lock()
+		got := strings.Join(p.answers, "\n")
+		p.mu.Unlock()
+		if got != want {
+			return fmt.Errorf("answers of %s:\n%s\nwant:\n%s", page, got, want)
+		}
+		for cmd := range answerSizes {
+			if n := p.runs(cmd); n != i+1 {
+				return fmt.Errorf("%s ran %d times for %d calls", cmd, n, i+1)
+			}
 		}
 	}
 	return nil

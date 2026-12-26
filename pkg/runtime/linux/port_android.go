@@ -1,4 +1,4 @@
-//go:build android && gouri_port
+//go:build android
 
 package linux
 

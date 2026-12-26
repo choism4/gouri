@@ -13,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	porthttp "github.com/choism4/gouri/internal/port/http"
@@ -77,10 +78,27 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 				return nil
 			}
 		}
-		if err := webview.AddContentLoading(report(wry.PageLoadStarted)); err != nil {
+		started := report(wry.PageLoadStarted)
+		if err := webview.AddContentLoading(func(webview WebView2, args ContentLoadingEventArgs) error {
+			if tell := attributes.Extension.NavigationCommitted; tell != nil && args != nil {
+				id, _ := args.NavigationId()
+				tell(id)
+			}
+			return started(webview)
+		}); err != nil {
 			return err
 		}
-		if err := webview.AddNavigationCompleted(report(wry.PageLoadFinished)); err != nil {
+		finished := report(wry.PageLoadFinished)
+		if err := webview.AddNavigationCompleted(func(webview WebView2, args NavigationCompletedEventArgs) error {
+			tellFailure(attributes.Extension.PageLoadFailed, webview, args)
+			return finished(webview)
+		}); err != nil {
+			return err
+		}
+	}
+
+	if tell := attributes.Extension.ProcessTerminated; tell != nil {
+		if err := webview.AddProcessFailed(func(args ProcessFailedEventArgs) error { return processFailed(args, tell) }); err != nil {
 			return err
 		}
 	}
@@ -97,6 +115,10 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 			if err != nil {
 				return err
 			}
+			if tell := attributes.Extension.NavigationStarted; tell != nil {
+				id, _ := args.NavigationId()
+				tell(id, uri)
+			}
 			return args.SetCancel(!handler(uri))
 		}); err != nil {
 			return err
@@ -106,6 +128,14 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 	// New window handler
 	handler := attributes.NewWindowReqHandler
 	attributes.NewWindowReqHandler = nil
+	if tell := attributes.Extension.Navigating; tell != nil && handler != nil {
+		// Gouri reports the click when the deferred handler runs.
+		open := handler
+		handler = func(uri string, features wry.NewWindowFeatures) wry.NewWindowResponse {
+			tell(wry.Navigation{NewWindow: true, Type: wry.NavigationLinkClicked})
+			return open(uri, features)
+		}
+	}
 	if err := attachNewWindowHandler(webview, handler, Retain(env), dispatcher); err != nil {
 		return err
 	}
@@ -113,7 +143,7 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 
 	// Download handler
 	if attributes.DownloadStartedHandler != nil || attributes.DownloadCompletedHandler != nil {
-		started, completed := attributes.DownloadStartedHandler, attributes.DownloadCompletedHandler
+		started, completed := attributes.DownloadStartedHandler, withReason(attributes.DownloadCompletedHandler, attributes.Extension.DownloadFailed)
 		attributes.DownloadStartedHandler, attributes.DownloadCompletedHandler = nil, nil
 
 		webview4, err := webview.AsWebView4()
@@ -236,7 +266,7 @@ func (r *newWindowRequest) run(handler func(string, wry.NewWindowFeatures) wry.N
 
 // --- Downloads (905-989) ---
 
-func downloadStarting(args DownloadStartingEventArgs, started func(string, *string) bool, completed func(string, *string, bool)) error {
+func downloadStarting(args DownloadStartingEventArgs, started func(string, *string) bool, completed downloadCompleted) error {
 	operation, err := args.DownloadOperation()
 	if err != nil {
 		return err
@@ -280,7 +310,7 @@ func downloadStarting(args DownloadStartingEventArgs, started func(string, *stri
 	return nil
 }
 
-func downloadStateChanged(operation DownloadOperation, completed func(string, *string, bool)) error {
+func downloadStateChanged(operation DownloadOperation, completed downloadCompleted) error {
 	state, err := operation.State()
 	if err != nil || state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
 		return err
@@ -298,7 +328,7 @@ func downloadStateChanged(operation DownloadOperation, completed func(string, *s
 		}
 		path = &result
 	}
-	completed(uri, path, success)
+	completed(operation, uri, path, success)
 	return nil
 }
 
@@ -364,11 +394,17 @@ func (h handlers) AttachCustomProtocolHandler(webview WebView2, env Environment,
 	if dispatcher == nil {
 		return ErrWebViewClosed
 	}
+	filters := make([]string, 0, len(attributes.CustomProtocols))
+	schemes := attributes.Extension.Schemes
 	for name := range attributes.CustomProtocols {
 		// WebView2 supports non-standard protocols only on Windows 10+, so we have to use this workaround
 		// See https://github.com/MicrosoftEdge/WebView2Feedback/issues/73
-		filter := wry.WorkAroundURIPrefix(httpOrHTTPS, name) + "*"
-
+		filters = append(filters, wry.WorkAroundURIPrefix(httpOrHTTPS, name)+"*")
+		if slices.Contains(schemes, name) {
+			filters = append(filters, wry.OriginalURIPrefix(name)+"*")
+		}
+	}
+	for _, filter := range filters {
 		// If WebView2 version is high enough, use the new API to add the filter to allow Shared Workers and
 		// iframes to work with custom protocols
 		// See https://github.com/MicrosoftEdge/WebView2Feedback/issues/1114
@@ -397,7 +433,7 @@ func (h handlers) AttachCustomProtocolHandler(webview WebView2, env Environment,
 		defer Retain(args).Release()
 		env := owned.Clone()
 		defer env.Release()
-		return h.webResourceRequested(args, env.Get(), dispatcher, mainThread, webviewID, httpOrHTTPS, protocols)
+		return h.webResourceRequested(args, env.Get(), dispatcher, mainThread, webviewID, httpOrHTTPS, protocols, schemes)
 	}, owned.Release); err != nil {
 		return err
 	}
@@ -406,7 +442,7 @@ func (h handlers) AttachCustomProtocolHandler(webview WebView2, env Environment,
 }
 
 func (h handlers) webResourceRequested(args WebResourceRequestedEventArgs, env Environment, dispatcher *dispatcher, mainThread uint32,
-	webviewID, httpOrHTTPS string, protocols map[string]wry.CustomProtocolHandler) error {
+	webviewID, httpOrHTTPS string, protocols map[string]wry.CustomProtocolHandler, schemes []string) error {
 	webviewRequest, err := args.Request()
 	if err != nil {
 		return err
@@ -417,7 +453,8 @@ func (h handlers) webResourceRequested(args WebResourceRequestedEventArgs, env E
 		return err
 	}
 	for protocol, handler := range protocols {
-		if !wry.IsWorkAroundURI(uri, httpOrHTTPS, protocol) {
+		own := slices.Contains(schemes, protocol) && strings.HasPrefix(uri, wry.OriginalURIPrefix(protocol))
+		if !own && !wry.IsWorkAroundURI(uri, httpOrHTTPS, protocol) {
 			continue
 		}
 		request, err := prepareRequest(httpOrHTTPS, protocol, webviewRequest, uri)
@@ -506,7 +543,10 @@ func prepareRequest(httpOrHTTPS, protocol string, webviewRequest WebResourceRequ
 	}
 
 	// Undo the protocol workaround when giving path to resolver
-	path := wry.RevertURIWorkAround(uri, httpOrHTTPS, protocol)
+	path := uri
+	if wry.IsWorkAroundURI(uri, httpOrHTTPS, protocol) { // not one of wry.Extension.Schemes
+		path = wry.RevertURIWorkAround(uri, httpOrHTTPS, protocol)
+	}
 
 	result, err := porthttp.BuildRequest(request.URI(path), body)
 	if err != nil {

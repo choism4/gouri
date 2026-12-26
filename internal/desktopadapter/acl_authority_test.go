@@ -341,3 +341,23 @@ func TestBundledACLManifestsValid(t *testing.T) {
 		t.Fatal("missing core:window manifest")
 	}
 }
+
+func TestPublicWildcardOriginBuilds(t *testing.T) {
+	p := &ipc.IPCPolicy{DefaultDeny: true, Rules: []ipc.CapabilityRule{{
+		ID: "public", Windows: []string{"main"},
+		AllowedOrigins: []string{"*"}, AllowedCommands: []string{"version"},
+	}}}
+	if _, err := BuildRuntimeAuthority(p, "darwin"); err != nil {
+		t.Fatalf("documented Gouri origin pattern refused: %v", err)
+	}
+	if got := callOver(t, IPCOptions{Policy: p}, "https://example.com:8181/path", "version"); got != "" {
+		t.Fatal(got)
+	}
+	if got := callOver(t, IPCOptions{Policy: p}, "about:blank", "version"); got == "" {
+		t.Fatal("opaque origin accepted")
+	}
+	p.Rules[0].AllowedOrigins = []string{"no scheme"}
+	if _, err := BuildRuntimeAuthority(p, "darwin"); err == nil {
+		t.Fatal("relative origin accepted")
+	}
+}

@@ -376,7 +376,7 @@ func TestAdapterBindings(t *testing.T) {
 
 func TestAdapterCommandSchedule(t *testing.T) {
 	for _, mode := range []string{"sync", "async", "cancel before", "cancel during", "navigate", "closed"} {
-		f := fixture8(t, BindingOptions{Async: map[string]bool{"read": mode == "async"}})
+		f := fixture8(t, BindingOptions{Async: func(string) bool { return mode == "async" }})
 		ctx, cancel := context.WithCancel(f.d.ctx)
 		f.d.ctx = ctx
 		count := 0
@@ -444,7 +444,7 @@ func TestAdapterLegacyRouter(t *testing.T) {
 }
 
 func TestAdapterReceiptAtTake(t *testing.T) {
-	for _, name := range []string{"view", "reparented", "context", "registration", "generation", "changed origin", "stale receipt"} {
+	for _, name := range []string{"view", "reparented", "context", "registration", "generation", "changed origin", "command", "stale receipt"} {
 		t.Run(name, func(t *testing.T) {
 			f := fixture8(t, BindingOptions{})
 			q := f.responses
@@ -463,6 +463,8 @@ func TestAdapterReceiptAtTake(t *testing.T) {
 				now.ctx = ctx
 			case "registration":
 				f.v.closed = true
+			case "command":
+				now.command = "other"
 			case "changed origin":
 				now.origin = "https://different.example"
 			case "generation":
@@ -707,7 +709,7 @@ func TestAdapterDirectErrors(t *testing.T) {
 }
 func TestAdapterAsyncAlias(t *testing.T) {
 	for _, names := range [][2]string{{"plugin:fs|read_file", "plugin:fs|readFile"}, {"plugin:fs|readFile", "plugin:fs|read_file"}} {
-		f := fixture8(t, BindingOptions{Async: map[string]bool{names[0]: true}, Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{OK: true} }})
+		f := fixture8(t, BindingOptions{Async: func(cmd string) bool { return cmd == ipc.CanonicalCommand(names[0]) }, Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{OK: true} }})
 		f.v.run = func(func()) error { t.Error("alias used owner thread"); return errors.New("unexpected") }
 		done := make(chan bool, 1)
 		f.dispatch(f.d, core.InvokeRequest{Cmd: names[1]}, func(e ipc.ResponseEntry) { done <- e.OK }, func() { done <- false })
@@ -761,7 +763,14 @@ func TestAdapterDocumentEnd(t *testing.T) {
 		r.doc.view = view
 		el.Value = r
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.handoffs.Store(one, &handoff{key: "first"})
+	f.inflight.Begin("first", "req_1", "read", f.d.origin, cancel)
 	f.DocumentEnd(one)
+	if f.inflight.HasActive() || ctx.Err() == nil {
+		t.Error("the direct call survived the document")
+	}
 	if q.index[first] != nil || q.index[second] == nil || q.store.Len() != 1 || q.store.TotalBytes() != 4 {
 		t.Error("the end of a document drops the wrong replies, or keeps their data")
 	}
@@ -834,5 +843,118 @@ func TestAdapterTwoPoliciesIntersect(t *testing.T) {
 	}
 	if !gotOK || gotScope == nil || len(gotScope.Allow) != 0 {
 		t.Fatalf("expected empty intersected scope (ok=%v), got %+v", gotOK, gotScope)
+	}
+}
+
+func TestOpenEnvelope(t *testing.T) {
+	for _, c := range []struct {
+		in   core.InvokeResponse
+		want string
+		ok   bool
+		raw  bool
+	}{
+		{core.NewInvokeResponse("1", "pong"), `"pong"`, true, false},
+		{core.NewInvokeResponse("1", json.RawMessage(`{"n":12345678901234567890}`)), `{"n":12345678901234567890}`, true, false},
+		{core.NewInvokeResponse("1", nil), "null", true, false},
+		{core.NewInvokeResponse("1", ipc.BinaryResponse([]byte{1, 2})), "\x01\x02", true, true},
+		{core.InvokeResponse{ID: "1", Error: "no"}, "no", false, false},
+	} {
+		js, err := ipc.FormatResolveJS(c.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry, ok := ipc.DecodeEvalJSResponse(js, nil)
+		if !ok || !entry.IsEnvelope {
+			t.Fatalf("%q is no envelope", js)
+		}
+		if got := openEnvelope(entry); string(got.Data) != c.want || got.OK != c.ok || got.IsBinary != c.raw || got.IsEnvelope {
+			t.Errorf("%s becomes %+v %q", entry.Data, got, got.Data)
+		}
+	}
+	if got := openEnvelope(ipc.ResponseEntry{IsEnvelope: true, OK: true, Data: []byte("{")}); got.OK {
+		t.Error("a broken envelope is an answer")
+	}
+	plain := ipc.ResponseEntry{OK: true, Data: []byte(`{"ok":false}`)}
+	if got := openEnvelope(plain); string(got.Data) != string(plain.Data) || !got.OK {
+		t.Error("an answer that is no envelope was opened")
+	}
+}
+
+// The message that repeats a broken off direct request comes on the main thread, which must not wait for the command.
+func TestAdapterSecondRoadDoesNotWait(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	call := f.beginHandoff(f.d, "slow", func() {})
+	answer := make(chan string, 1)
+	asked := make(chan bool, 1)
+	go func() {
+		asked <- f.secondRoad(f.d, "slow", func(e ipc.ResponseEntry) { answer <- string(e.Data) }, func() { answer <- "gone" })
+	}()
+	select {
+	case ok := <-asked:
+		if !ok {
+			t.Fatal("the message did not find its request")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the message waits for the command")
+	}
+	if f.secondRoad(f.d, "other", nil, nil) {
+		t.Error("a message found the request of another")
+	}
+	select {
+	case got := <-answer:
+		t.Fatalf("answered with %q before the command has ended", got)
+	default:
+	}
+	f.inflight.Complete(call, ipc.ResponseEntry{OK: true, Data: []byte("1")})
+	if got := <-answer; got != "1" {
+		t.Errorf("answered with %q", got)
+	}
+}
+
+func TestHandoffEndsWithDocument(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	f.inflight = ipc.NewDirectInflightTracker(time.Minute)
+	f.Bind("read", func(context.Context, json.RawMessage) (any, error) { return "old", nil })
+	if got := f.request(t, "POST", "__ipc__/read?id=req_1"); string(got.Body) != `"old"` {
+		t.Fatalf("first reply: %s", got.Body)
+	}
+	next := f.req.Sender
+	next.URL = "gouri://localhost/next"
+	u, err := url.Parse(next.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.docs.Commit(u)
+	value := strings.Repeat("b", 32)
+	f.docs.Announce(next, f.docs.Prefix()+value+":"+next.URL)
+	var sender port.CommittedSender
+	f.docs.Sender(value, func(s port.CommittedSender) { sender = s })
+	if sender.Label == "" {
+		t.Fatal("new document missing")
+	}
+	d := f.d
+	d.current = sender.IsCurrent
+	if f.secondRoad(d, "req_1", func(ipc.ResponseEntry) {}, func() {}) {
+		t.Fatal("new document claimed an earlier document's answer")
+	}
+}
+
+func TestDirectPreflightAllowsDocumentHeader(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	for _, path := range []string{"__ipc__/read", "__ipc_res__/ticket"} {
+		r := f.request(t, "OPTIONS", path)
+		h, ok := r.Headers.GetStr("access-control-allow-headers")
+		if !ok {
+			t.Fatal("missing preflight headers")
+		}
+		found := false
+		for _, name := range strings.Split(string(h.Bytes()), ",") {
+			if strings.EqualFold(strings.TrimSpace(name), port.DocumentHeader) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s excludes %s: %s", path, port.DocumentHeader, h.Bytes())
+		}
 	}
 }

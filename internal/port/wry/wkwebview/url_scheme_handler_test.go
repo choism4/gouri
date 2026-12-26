@@ -1,12 +1,14 @@
 package wkwebview
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/wry"
@@ -342,6 +344,38 @@ func TestStoppedWhileQueued(t *testing.T) {
 	f.drop(kept)
 }
 
+// TestTheMainLoopGoesOnDuringAnAnswer has an answer of another thread, with work that comes to the main thread after
+// it. The work is done before the answer ends, as upstream, where WebKit takes each message to the main thread.
+func TestTheMainLoopGoesOnDuringAnAnswer(t *testing.T) {
+	f := newFake(t)
+	var got []request
+	v, _ := f.webview(asynchronous(&got))
+	tasks := []ID{f.start(v.webview, "tauri://localhost/1"), f.start(v.webview, "tauri://localhost/2"), f.start(v.webview, "tauri://localhost/3")}
+	var during string
+	f.threads = true
+	var wait sync.WaitGroup
+	wait.Go(func() {
+		got[0].r.Respond(response(t, 200, "x"))
+		_ = f.ExecAsync(func() { during = f.o(tasks[0]).state })
+		got[1].r.Respond(response(t, 200, "x"))
+		_ = f.ExecAsync(func() { f.stop(tasks[1]) })
+		got[2].r.Respond(response(t, 200, "x"))
+		_ = f.ExecAsync(func() { f.fail["ExecAsync"] = true })
+	})
+	wait.Wait()
+	f.threads = false
+	f.drain()
+	if during == "" || during == "finished" {
+		t.Errorf("the task is %q when the main thread does what came after the answer", during)
+	}
+	if f.o(tasks[1]).state != "stopped" || len(schemeTasks) != 0 {
+		t.Errorf("stopped between the messages: %q, and %d tasks are held", f.o(tasks[1]).state, len(schemeTasks))
+	}
+	for _, task := range tasks {
+		f.drop(task)
+	}
+}
+
 // TestAddressUsedAgain gives a new task the address of a stopped one. The old responder must not
 // answer the new task.
 func TestAddressUsedAgain(t *testing.T) {
@@ -496,4 +530,33 @@ func TestNoURL(t *testing.T) {
 		t.Error("a request without a URL is passed on")
 	}
 	f.drop(task)
+}
+
+func TestStopCancelsOnlyItsRequest(t *testing.T) {
+	f := newFake(t)
+	var got []request
+	v, _ := f.webview(asynchronous(&got))
+	var contexts []context.Context
+	var tasks []ID
+	for i := 0; i < 2; i++ {
+		task := f.start(v.webview, "tauri://localhost/")
+		defer f.drop(task)
+		tasks = append(tasks, task)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		contexts = append(contexts, ctx)
+		if onStop, ok := http.GetExtension[func(context.CancelFunc) func() bool](got[i].Extensions); ok {
+			onStop(cancel)
+		}
+	}
+	f.stop(tasks[0])
+	select {
+	case <-contexts[0].Done():
+	case <-time.After(time.Second):
+		t.Error("stopped request still active")
+	}
+	if contexts[1].Err() != nil {
+		t.Error("other request stopped")
+	}
+	got[1].r.Respond(response(t, 200, "ok"))
 }

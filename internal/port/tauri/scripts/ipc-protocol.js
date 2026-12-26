@@ -15,7 +15,9 @@
   const processIpcMessage = __RAW_process_ipc_message_fn__
   const osName = __TEMPLATE_os_name__
   const fetchChannelDataCommand = __TEMPLATE_fetch_channel_data_command__
-  let customProtocolIpcFailed = false
+  // Not in Tauri: a document without an origin of its own, such as about:blank,
+  // sends "Origin: null", which the protocol refuses. A message names its sender.
+  let customProtocolIpcFailed = window.origin === 'null'
   const ipcBases = [
     'ipc://localhost/',
     'http://ipc.localhost/',

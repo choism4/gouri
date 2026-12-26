@@ -12,7 +12,7 @@ import (
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
-func didCommitNavigation(this *wryNavigationDelegateIvars, webview ID) {
+func didCommitNavigation(this *wryNavigationDelegateIvars, webview, navigation ID) {
 	// Inject scripts. This happens after the handler and also if it panics: upstream ends there, but here the
 	// panic is caught, and without this every later script would wait for ever.
 	defer func() {
@@ -21,6 +21,9 @@ func didCommitNavigation(this *wryNavigationDelegateIvars, webview ID) {
 		}
 	}()
 
+	if tell := this.extension.NavigationCommitted; tell != nil {
+		tell(uint64(navigation))
+	}
 	// Call on_load_handler
 	if this.onPageLoadHandler != nil {
 		this.onPageLoadHandler(wry.PageLoadStarted)
@@ -53,6 +56,7 @@ func navigationPolicy(this *wryNavigationDelegateIvars, action ID) int {
 		}
 		return wkNavigationActionPolicyCancel
 	}
+	tellNavigation(this.extension.Navigating, action, false)
 	if this.navigationPolicyFunction(url) {
 		return wkNavigationActionPolicyAllow
 	}

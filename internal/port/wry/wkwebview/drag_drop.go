@@ -48,6 +48,9 @@ func asI32(v float64) int32 {
 
 func draggingEntered(this ID, ivars *wryWebViewIvars, dragInfo ID) uint {
 	paths := collectPaths(dragInfo)
+	if ivars.pageDrag = ivars.pageDrags && len(paths) == 0; ivars.pageDrag {
+		return mac.WebViewSuperDraggingEntered(this, dragInfo)
+	}
 	position := dragPosition(this, dragInfo)
 	if !ivars.dragDropHandler(wry.DragDropEnter{Paths: paths, Position: position}) {
 		// Reject the Wry file drop (invoke the OS default behaviour)
@@ -57,6 +60,9 @@ func draggingEntered(this ID, ivars *wryWebViewIvars, dragInfo ID) uint {
 }
 
 func draggingUpdated(this ID, ivars *wryWebViewIvars, dragInfo ID) uint {
+	if ivars.pageDrag {
+		return mac.WebViewSuperDraggingUpdated(this, dragInfo)
+	}
 	position := dragPosition(this, dragInfo)
 	if !ivars.dragDropHandler(wry.DragDropOver{Position: position}) {
 		osOperation := mac.WebViewSuperDraggingUpdated(this, dragInfo)
@@ -73,6 +79,9 @@ func draggingUpdated(this ID, ivars *wryWebViewIvars, dragInfo ID) uint {
 }
 
 func performDragOperation(this ID, ivars *wryWebViewIvars, dragInfo ID) bool {
+	if ivars.pageDrag {
+		return mac.WebViewSuperPerformDragOperation(this, dragInfo)
+	}
 	paths := collectPaths(dragInfo)
 	position := dragPosition(this, dragInfo)
 	if !ivars.dragDropHandler(wry.DragDropDrop{Paths: paths, Position: position}) {
@@ -83,7 +92,7 @@ func performDragOperation(this ID, ivars *wryWebViewIvars, dragInfo ID) bool {
 }
 
 func draggingExited(this ID, ivars *wryWebViewIvars, dragInfo ID) {
-	if !ivars.dragDropHandler(wry.DragDropLeave{}) {
+	if ivars.pageDrag || !ivars.dragDropHandler(wry.DragDropLeave{}) {
 		// Reject the Wry drop (invoke the OS default behaviour)
 		mac.WebViewSuperDraggingExited(this, dragInfo)
 	}

@@ -15,7 +15,7 @@ import (
 type LateConfigureError struct{ Fields []string }
 
 func (e LateConfigureError) Error() string {
-	return fmt.Sprintf("runtime: Configure cannot change %s any more; call it before the first CreateWindow and before Run", strings.Join(e.Fields, ", "))
+	return fmt.Sprintf("runtime: Configure cannot change %s any more; call it right after NewApp", strings.Join(e.Fields, ", "))
 }
 
 // lateUse says what becomes of a setting that changes when the application is built already.
@@ -98,4 +98,25 @@ func (a *App) configureLate(cfg core.Config, next Application) (ignored []string
 	}
 	a.config, a.configured, a.converted = cfg, true, next
 	return ignored, nil
+}
+
+// SetAppScheme says that something answers for gouri:// now, see Settings.AppScheme. After the build it is too late,
+// and the answer is false.
+func (a *App) SetAppScheme() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.phase != collecting {
+		return false
+	}
+	if a.opts.Settings.AppScheme {
+		return true
+	}
+	a.opts.Settings.AppScheme = true
+	if a.configured {
+		// It was converted before, so it can be converted.
+		if converted, err := ConvertConfig(a.config, a.opts.Settings); err == nil {
+			a.converted = converted
+		}
+	}
+	return true
 }

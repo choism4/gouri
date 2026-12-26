@@ -10,18 +10,29 @@ import rt "github.com/choism4/gouri/internal/port/tauriruntime"
 
 // extensionHooks are part of appHooks.
 type extensionHooks struct {
-	prepare func(p *rt.PendingWebview, view func() *Webview)
-	closing func(*Window) CloseDecision
+	prepare    func(p *rt.PendingWebview, view func() *Webview)
+	closing    func(*Window) CloseDecision
+	closeEvent func(*Window, any)
 }
 
-// PrepareWebviews sets f to change every webview before it is made, also one that a page makes through a
+// PrepareWebviews adds f to change every webview before it is made, also one that a page makes through a
 // command. It runs on the goroutine that makes the webview. In Tauri the handlers for downloads and
 // new windows belong to the builder of a single webview.
 //
 // view is nil until the webview is attached, and again once it is closed. It never is a later webview
 // with the same label.
 func (b *Builder) PrepareWebviews(f func(p *rt.PendingWebview, view func() *Webview)) (*Builder, error) {
-	return b.with(func(o *applicationOptions) { o.hooks.prepare = f })
+	return b.with(func(o *applicationOptions) {
+		previous := o.hooks.prepare
+		if previous == nil || f == nil {
+			o.hooks.prepare = f
+			return
+		}
+		o.hooks.prepare = func(p *rt.PendingWebview, view func() *Webview) {
+			previous(p, view)
+			f(p, view)
+		}
+	})
 }
 
 // CloseDecision is what happens with a window that is asked to close.
@@ -38,7 +49,10 @@ const (
 )
 
 // BeforeCloseRequested sets f to decide about a request to close a window before the page hears of it.
-// OnWindowEvent comes only after the page.
-func (b *Builder) BeforeCloseRequested(f func(*Window) CloseDecision) (*Builder, error) {
-	return b.with(func(o *applicationOptions) { o.hooks.closing = f })
+// notify gets the same payload after the listeners of the port.
+func (b *Builder) BeforeCloseRequested(f func(*Window) CloseDecision, notify func(*Window, any)) (*Builder, error) {
+	return b.with(func(o *applicationOptions) {
+		o.hooks.closing = f
+		o.hooks.closeEvent = notify
+	})
 }

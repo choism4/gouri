@@ -1,11 +1,11 @@
-//go:build linux
+//go:build linux && !android
 
 package protocol
 
 import (
 	"errors"
 
-	linuxrt "github.com/choism4/gouri/pkg/runtime/linux"
+	linuxrt "github.com/choism4/gouri/internal/desktopapp" // pkg/runtime/linux has its types, and imports this package
 )
 
 // AttachLinux registers r as the "gouri" custom scheme handler on app.

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/buildmode"
+	gouricsp "github.com/choism4/gouri/internal/csp"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -424,7 +425,7 @@ func convertBuild(b core.BuildConfig) tauriutils.BuildConfig {
 func convertSecurity(c core.SecurityConfig) (tauriutils.SecurityConfig, error) {
 	out := tauriutils.DefaultSecurityConfig()
 	if csp := strings.TrimSpace(c.CSP); csp != "" {
-		out.Csp = &tauriutils.Csp{IsPolicy: true, Policy: csp}
+		out.Csp = &tauriutils.Csp{IsPolicy: true, Policy: gouricsp.AllowCommands(csp)}
 	}
 	if p := c.AssetProtocol; p != nil {
 		out.AssetProtocol.Enable = p.Enable

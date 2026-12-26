@@ -297,46 +297,49 @@ func (p *FSPlugin) runWatchLoop(
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 
-	var (
-		pending     []FSWatchEvent
-		debounceTmr *time.Timer
-		debounceCh  <-chan time.Time
-	)
-
-	stopDebounce := func() {
-		if debounceTmr != nil {
-			if !debounceTmr.Stop() {
-				select {
-				case <-debounceTmr.C:
-				default:
-				}
-			}
-			debounceTmr = nil
-			debounceCh = nil
-		}
-	}
-	defer stopDebounce()
-
-	flushPending := func() {
-		if len(pending) == 0 {
-			return
-		}
-		coalesced := coalesceWatchEvents(pending)
-		pending = nil
-		for _, ev := range coalesced {
-			ev.ID = h.id
-			p.deliverWatchEvent(ch, ev)
-		}
-	}
+	var pending []FSWatchEvent
+	var seen map[string]int
+	var due map[string]time.Time
+	var debounceCh <-chan time.Time
 
 	for {
 		select {
 		case <-h.stopCh:
 			return
 		case <-debounceCh:
-			debounceTmr = nil
-			debounceCh = nil
-			flushPending()
+			now := time.Now()
+			var next time.Time
+			keep := pending[:0]
+			for _, ev := range pending {
+				deadline := due[ev.Paths[0]]
+				// Keep a rename ahead of later events under either name.
+				if len(ev.Paths) == 2 && due[ev.Paths[1]].After(deadline) {
+					deadline = due[ev.Paths[1]]
+				}
+				if deadline.After(now) {
+					for _, path := range ev.Paths {
+						due[path] = deadline
+					}
+					if next.IsZero() || deadline.Before(next) {
+						next = deadline
+					}
+					keep = append(keep, ev)
+					continue
+				}
+				for _, path := range ev.Paths {
+					delete(due, path)
+				}
+				ev.ID = h.id
+				p.deliverWatchEvent(ch, ev)
+			}
+			if len(keep) == 0 {
+				pending, seen, due, debounceCh = nil, nil, nil, nil
+			} else {
+				clear(pending[len(keep):])
+				clear(seen)
+				pending = coalesceWatchEvents(pending[:0], seen, keep)
+				debounceCh = time.After(time.Until(next))
+			}
 		case <-ticker.C:
 			curr := p.takeWatchSnapshot(roots, recursive, prev)
 			events := diffWatchSnapshots(prev, curr)
@@ -351,19 +354,19 @@ func (p *FSPlugin) runWatchLoop(
 				}
 				continue
 			}
-			pending = append(pending, events...)
-			if debounceTmr == nil {
-				debounceTmr = time.NewTimer(debounce)
-				debounceCh = debounceTmr.C
-			} else {
-				if !debounceTmr.Stop() {
-					select {
-					case <-debounceTmr.C:
-					default:
-					}
-				}
-				debounceTmr.Reset(debounce)
+			// New deadlines can only be later than the timer already set.
+			deadline := time.Now().Add(debounce)
+			if debounceCh == nil {
+				debounceCh = time.After(debounce)
+				seen = make(map[string]int)
+				due = make(map[string]time.Time)
 			}
+			for _, ev := range events {
+				for _, path := range ev.Paths {
+					due[path] = deadline
+				}
+			}
+			pending = coalesceWatchEvents(pending, seen, events)
 		}
 	}
 }
@@ -644,12 +647,7 @@ func diffWatchSnapshots(prev, curr map[string]fsSnapshotEntry) []FSWatchEvent {
 	return events
 }
 
-func coalesceWatchEvents(events []FSWatchEvent) []FSWatchEvent {
-	if len(events) <= 1 {
-		return events
-	}
-	seen := make(map[string]int, len(events))
-	out := make([]FSWatchEvent, 0, len(events))
+func coalesceWatchEvents(out []FSWatchEvent, seen map[string]int, events []FSWatchEvent) []FSWatchEvent {
 	for _, ev := range events {
 		typeBytes, _ := json.Marshal(ev.Type)
 		key := string(typeBytes) + "|" + strings.Join(ev.Paths, "\x00")

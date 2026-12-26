@@ -64,7 +64,7 @@ func (s *nativeScene) until(what string, done func() bool) {
 	s.t.Helper()
 	for end := time.Now().Add(30 * time.Second); !done(); s.pump(5 * time.Millisecond) {
 		if time.Now().After(end) {
-			s.t.Fatalf("waited too long for %s", what)
+			s.t.Fatalf("waited too long for %s, in front is %s", what, guitest.ForegroundWindow())
 		}
 	}
 }
@@ -418,6 +418,7 @@ func TestNativeNewWindow(t *testing.T) {
 	var popup InnerWebView
 	var features wry.NewWindowFeatures
 	var address string
+	var story []string // of the popup
 	s.attributes.NewWindowReqHandler = func(url string, f wry.NewWindowFeatures) wry.NewWindowResponse {
 		address, features = url, f
 		next := *s
@@ -425,6 +426,8 @@ func TestNativeNewWindow(t *testing.T) {
 			attributes: wry.DefaultWebViewAttributes(), platform: wry.DefaultPlatformSpecificWebViewAttributes()}
 		next.platform.Environment = Retain(f.Opener.Environment.(Environment))
 		next.attributes.CustomProtocols = map[string]wry.CustomProtocolHandler{"app": s.serve}
+		next.attributes.OnPageLoadHandler = func(e wry.PageLoadEvent, url string) { story = append(story, fmt.Sprint(e, " ", url)) }
+		next.attributes.Extension.PageLoadFailed = func(f wry.PageLoadFailure) { story = append(story, fmt.Sprint(f)) }
 		w, err := next.open(true)
 		if err != nil {
 			t.Error(err)
@@ -445,7 +448,7 @@ func TestNativeNewWindow(t *testing.T) {
 				paths = append(paths, p)
 			}
 			slices.Sort(paths)
-			t.Fatalf("waited too long for message 1 (requests: %v, address: %q, popup: %v)", paths, address, popup.HWND() != 0)
+			t.Fatalf("waited too long for message 1 (requests: %v, address: %q, popup: %v %q), in front is %s", paths, address, popup.HWND() != 0, story, guitest.ForegroundWindow())
 		}
 	}
 	equal(t, "message", s.messages[1].Body, "from the popup: http://app.localhost/popup")

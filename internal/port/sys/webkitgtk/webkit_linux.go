@@ -113,9 +113,12 @@ func (a *API) OnDecideDestination(download ID, fn func(suggested string) bool) {
 	})
 }
 
-func (a *API) OnDownloadFailed(download ID, fn func()) {
-	a.g.ConnectPointer(download, "failed", func(uintptr, unsafe.Pointer) { fn() })
+func (a *API) OnDownloadFailed(download ID, fn func(*Error)) {
+	a.g.ConnectPointer(download, "failed", func(_ uintptr, e unsafe.Pointer) { fn(readError((*gError)(e))) })
 }
+
+// DownloadWebView is the web view that a download comes from, or 0.
+func (a *API) DownloadWebView(download ID) ID { return a.downloadView(download) }
 
 func (a *API) OnDownloadFinished(download ID, fn func()) {
 	a.g.Connect(download, "finished", func(uintptr) { fn() })
@@ -272,10 +275,15 @@ func (a *API) ViewSetBackgroundColor(view ID, red, green, blue, alpha float64) {
 	a.viewBackground(view, &gdkRGBA{red, green, blue, alpha})
 }
 
-func (a *API) ViewURI(view ID) (string, bool)      { return str(a.viewURI(view)) }
-func (a *API) ViewTitle(view ID) (string, bool)    { return str(a.viewTitle(view)) }
-func (a *API) ViewLoadURI(view ID, uri string)     { a.viewLoadURI(view, uri) }
-func (a *API) ViewLoadHTML(view ID, html string)   { a.viewLoadHTML(view, html, 0) }
+func (a *API) ViewURI(view ID) (string, bool)    { return str(a.viewURI(view)) }
+func (a *API) ViewTitle(view ID) (string, bool)  { return str(a.viewTitle(view)) }
+func (a *API) ViewLoadURI(view ID, uri string)   { a.viewLoadURI(view, uri) }
+func (a *API) ViewLoadHTML(view ID, html string) { a.viewLoadHTML(view, html, nil) }
+
+// ViewLoadHTMLAt gives the document an address. wry has no use for it.
+func (a *API) ViewLoadHTMLAt(view ID, html, base string) {
+	a.viewLoadHTML(view, html, &append([]byte(base), 0)[0])
+}
 func (a *API) ViewReload(view ID)                  { a.viewReload(view) }
 func (a *API) ViewGoBack(view ID)                  { a.viewBack(view) }
 func (a *API) ViewGoForward(view ID)               { a.viewForward(view) }
@@ -335,6 +343,16 @@ func (a *API) OnLoadChanged(view ID, fn func(event int)) {
 	a.connect(view, "load-changed", a.trampolines.loadChanged, loadChangedFunc(fn))
 }
 
+// OnLoadFailed does not count as an answer to the signal.
+func (a *API) OnLoadFailed(view ID, fn func(uri string, e *Error)) {
+	a.connect(view, "load-failed", a.trampolines.loadFailed, loadFailedFunc(fn))
+}
+
+// OnWebProcessTerminated has the WebKitWebProcessTerminationReason.
+func (a *API) OnWebProcessTerminated(view ID, fn func(reason int)) {
+	a.connect(view, "web-process-terminated", a.trampolines.loadChanged, loadChangedFunc(fn)) // the same signature
+}
+
 // OnCreate takes over the reference that fn returns.
 func (a *API) OnCreate(view ID, fn func(action ID) ID) {
 	a.connect(view, "create", a.trampolines.create, createFunc(fn))
@@ -343,6 +361,9 @@ func (a *API) OnCreate(view ID, fn func(action ID) ID) {
 func (a *API) ActionURI(action ID) (string, bool) {
 	return a.requestAddress(a.navigationRequest(action))
 }
+
+// ActionType is the WebKitNavigationType.
+func (a *API) ActionType(action ID) int { return int(a.navigationType(action)) }
 
 func (a *API) OnDecidePolicy(view ID, fn func(decision ID, kind int) bool) {
 	a.connect(view, "decide-policy", a.trampolines.decidePolicy, decidePolicyFunc(fn))
@@ -360,8 +381,19 @@ func (a *API) NavigationDecisionURI(decision ID) (string, bool) {
 	return a.ActionURI(action)
 }
 
-func (a *API) DecisionUse(decision ID)    { a.decisionUse(decision) }
-func (a *API) DecisionIgnore(decision ID) { a.decisionIgnore(decision) }
+// NavigationDecisionType is the ActionType of a decision for which NavigationDecisionURI was true.
+func (a *API) NavigationDecisionType(decision ID) int {
+	return a.ActionType(a.decisionAction(decision))
+}
+
+// ResponseDecisionSupported is true if the web view can show the response, or this is not a decision about one.
+func (a *API) ResponseDecisionSupported(decision ID) bool {
+	return a.isA(decision, a.responseDecisionType()) == 0 || a.responseSupported(decision) != 0
+}
+
+func (a *API) DecisionUse(decision ID)      { a.decisionUse(decision) }
+func (a *API) DecisionIgnore(decision ID)   { a.decisionIgnore(decision) }
+func (a *API) DecisionDownload(decision ID) { a.decisionDownload(decision) }
 
 func (a *API) OnPermissionRequest(view ID, fn func(request ID) bool) {
 	a.g.ConnectEvent(view, "permission-request", func(_ uintptr, request unsafe.Pointer) int32 {
@@ -514,8 +546,7 @@ func (a *API) cookieDone(finish func(manager, result ID, e **gError) int32, done
 
 func (a *API) takeError(e *gError) error {
 	defer a.errorFree(e)
-	message, _ := str(e.message)
-	return &Error{Domain: e.domain, Code: e.code, Message: message}
+	return readError(e)
 }
 
 func (a *API) readCookie(c ID) Cookie {

@@ -108,11 +108,16 @@ type MenuEvent struct {
 	ID string `json:"id"`
 }
 
+// AppHandle reaches menus and trays through the managers. Keep the native backends
+// and their generic owners out of that type graph, including private method signatures.
+// Helpers that need the concrete types are package functions.
+type menuTarget interface{ targetOS() muda.TargetOS }
+
 // menuSystem is what the target system adds to muda. The tests put their own into the state.
 type menuSystem interface {
 	muda.PlatformBackend
 	muda.IconBackend
-	targetOS() muda.TargetOS
+	menuTarget
 	// popup is show_context_menu_for_*. It runs on the main thread and does nothing for a window without
 	// the native handle. position may be nil.
 	popup(menu muda.ContextMenu, w *Window, position dpi.Position) error
@@ -158,36 +163,52 @@ func menuSystemOf(h *AppHandle) (menuSystem, error) {
 type nativeObject interface{ Close() }
 
 type nativeMenuObject interface {
-	comparable
 	nativeObject
 	ID() muda.MenuId
 }
 
-// menuInner is what the handles share, MenuInner and the like.
-type menuInner[N nativeMenuObject] struct {
-	native N
+// Check the capabilities used by the shared handle methods at compile time.
+var (
+	_ nativeMenuList = (*muda.Menu)(nil)
+	_ nativeMenuList = (*muda.Submenu)(nil)
+	_ nativeText     = (*muda.Submenu)(nil)
+	_ nativeIconItem = (*muda.Submenu)(nil)
+	_ nativeLabel    = (*muda.PredefinedMenuItem)(nil)
+	_ nativeTextItem = (*muda.MenuItem)(nil)
+	_ nativeTextItem = (*muda.CheckMenuItem)(nil)
+	_ nativeTextItem = (*muda.IconMenuItem)(nil)
+	_ nativeIconItem = (*muda.IconMenuItem)(nil)
+)
+
+// menuInner is what the handles share, MenuInner and the like. Each constructor
+// supplies the matching muda object. Clones share the same immutable native reference.
+type menuInner struct {
+	native nativeMenuObject
 	id     string
 	app    *AppHandle
-	system menuSystem
+	system menuTarget
 	refs   atomic.Int64
+
+	// desktopadapter releases the click handler with the last owner.
+	dropped []func(string)
 
 	mu    sync.Mutex
 	items []MenuItemKind // of a menu or submenu; changed on the main thread only
 }
 
 // menuHandle is one owner.
-type menuHandle[N nativeMenuObject] struct {
-	inner  *menuInner[N]
+type menuHandle struct {
+	inner  *menuInner
 	closed atomic.Bool
 }
 
-func (h *menuHandle[N]) init(app *AppHandle, system menuSystem, native N) {
-	h.inner = &menuInner[N]{native: native, id: native.ID().Value, app: app, system: system}
+func initMenuHandle(h *menuHandle, app *AppHandle, system menuSystem, native nativeMenuObject) {
+	h.inner = &menuInner{native: native, id: native.ID().Value, app: app, system: system}
 	h.inner.refs.Store(1)
 }
 
 // retain makes to another owner. It is false if this one is closed.
-func (h *menuHandle[N]) retain(to *menuHandle[N]) bool {
+func (h *menuHandle) retain(to *menuHandle) bool {
 	if h.inner == nil || h.closed.Load() {
 		return false
 	}
@@ -204,12 +225,15 @@ func (h *menuHandle[N]) retain(to *menuHandle[N]) bool {
 }
 
 // Close gives up this owner. Later calls do nothing.
-func (h *menuHandle[N]) Close() {
+func (h *menuHandle) Close() {
 	if h.inner == nil || h.closed.Swap(true) || h.inner.refs.Add(-1) != 0 {
 		return
 	}
 	inner := h.inner
 	removeMenuChannel(inner.app, inner.id)
+	for _, drop := range inner.dropped {
+		drop(inner.id)
+	}
 	releaseOnMain(inner.app, inner.native.Close)
 	inner.mu.Lock()
 	items := inner.items
@@ -221,15 +245,23 @@ func (h *menuHandle[N]) Close() {
 }
 
 // ID returns the identifier. It works on a closed handle too.
-func (h *menuHandle[N]) ID() string {
+func (h *menuHandle) ID() string {
 	if h.inner == nil {
 		return ""
 	}
-	return h.inner.id
+	// The manager uses the native menu id for the bar and its accelerators.
+	if _, bar := h.inner.native.(*muda.Menu); bar {
+		return h.inner.id
+	}
+	return menuPageID(h.inner.id)
 }
 
+// The adapter marks native ids with a byte a page cannot send. Keep it for
+// clicks and channel cleanup, but never put it in a JSON string.
+func menuPageID(id string) string { return strings.TrimPrefix(id, "\xff") }
+
 // AppHandle returns the application this belongs to.
-func (h *menuHandle[N]) AppHandle() *AppHandle {
+func (h *menuHandle) AppHandle() *AppHandle {
 	if h.inner == nil {
 		return nil
 	}
@@ -237,8 +269,8 @@ func (h *menuHandle[N]) AppHandle() *AppHandle {
 }
 
 // onMain runs f on the main thread with the native object, which stays alive meanwhile.
-func onMain[N nativeMenuObject, T any](h *menuHandle[N], f func(*menuInner[N]) T) (T, error) {
-	var hold menuHandle[N]
+func onMain[T any](h *menuHandle, f func(*menuInner) T) (T, error) {
+	var hold menuHandle
 	if !h.retain(&hold) {
 		var none T
 		return none, menuError(muda.ErrClosed)
@@ -248,7 +280,7 @@ func onMain[N nativeMenuObject, T any](h *menuHandle[N], f func(*menuInner[N]) T
 }
 
 // doMain is onMain for a function that can fail with an error of muda.
-func doMain[N nativeMenuObject](h *menuHandle[N], f func(*menuInner[N]) error) error {
+func doMain(h *menuHandle, f func(*menuInner) error) error {
 	failed, err := onMain(h, f)
 	if err != nil {
 		return err
@@ -257,14 +289,14 @@ func doMain[N nativeMenuObject](h *menuHandle[N], f func(*menuInner[N]) error) e
 }
 
 // newOnMain makes a native object on the main thread and gives it to h.
-func newOnMain[N nativeMenuObject](h *menuHandle[N], m Manager, f func(menuSystem) (N, error)) error {
+func newOnMain[N nativeMenuObject](h *menuHandle, m Manager, f func(menuSystem) (N, error)) error {
 	app := m.AppHandle()
 	system, err := menuSystemOf(app)
 	if err != nil {
 		return err
 	}
 	type result struct {
-		native N
+		native nativeMenuObject
 		err    error
 	}
 	r, err := runMainThread(app, func() result {
@@ -275,7 +307,7 @@ func newOnMain[N nativeMenuObject](h *menuHandle[N], m Manager, f func(menuSyste
 		err = menuError(r.err)
 	}
 	if err == nil {
-		h.init(app, system, r.native)
+		initMenuHandle(h, app, system, r.native)
 	}
 	return err
 }
@@ -313,7 +345,7 @@ func closeMenuIcon(icon *muda.Icon) {
 	}
 }
 
-func parseAccelerator(system menuSystem, accelerator *string) *muda.Accelerator {
+func parseAccelerator(system menuTarget, accelerator *string) *muda.Accelerator {
 	if accelerator == nil {
 		return nil
 	}
@@ -326,26 +358,26 @@ func parseAccelerator(system menuSystem, accelerator *string) *muda.Accelerator 
 
 // Menu is a menu bar on the window on Windows and Linux or the global menu in the menubar on macOS, and a
 // context menu.
-type Menu struct{ menuList[*muda.Menu] }
+type Menu struct{ menuList }
 
 // MenuItem is a menu item inside a Menu or Submenu that contains only text.
-type MenuItem struct{ textItem[*muda.MenuItem] }
+type MenuItem struct{ textItem }
 
 // Submenu is a type that is a submenu inside a Menu or Submenu.
-type Submenu struct{ menuList[*muda.Submenu] }
+type Submenu struct{ menuList }
 
 // PredefinedMenuItem is a predefined (native) menu item which has a predefined behavior by the OS or by
 // this crate.
 type PredefinedMenuItem struct {
-	menuHandle[*muda.PredefinedMenuItem]
+	menuHandle
 }
 
 // CheckMenuItem is a menu item inside a Menu or Submenu that contains text and a check mark or a similar
 // toggle that corresponds to a checked and unchecked states.
-type CheckMenuItem struct{ textItem[*muda.CheckMenuItem] }
+type CheckMenuItem struct{ textItem }
 
 // IconMenuItem is a menu item inside a Menu or Submenu that contains an icon and optionally text.
-type IconMenuItem struct{ textItem[*muda.IconMenuItem] }
+type IconMenuItem struct{ textItem }
 
 // ResourceName implements resources.Resource.
 func (m *Menu) ResourceName() string { return "tauri::menu::Menu" }
@@ -426,10 +458,12 @@ type IsMenuItem interface {
 	// Kind returns another owner of the item. It is empty if this one is closed.
 	Kind() MenuItemKind
 	Close()
-	innerMuda() muda.IsMenuItem
+	innerMuda() nativeMenuObject
 }
 
-func (m *MenuItem) innerMuda() muda.IsMenuItem { return m.inner.native }
+func (h *menuHandle) innerMuda() nativeMenuObject { return h.inner.native }
+
+func nativeItem(item IsMenuItem) muda.IsMenuItem { return item.innerMuda().(muda.IsMenuItem) }
 
 // Kind returns another owner of the item, MenuItemKind::MenuItem.
 func (m *MenuItem) Kind() MenuItemKind {
@@ -439,8 +473,6 @@ func (m *MenuItem) Kind() MenuItemKind {
 	return MenuItemKind{}
 }
 
-func (m *Submenu) innerMuda() muda.IsMenuItem { return m.inner.native }
-
 // Kind returns another owner of the item, MenuItemKind::Submenu.
 func (m *Submenu) Kind() MenuItemKind {
 	if c := m.Clone(); c != nil {
@@ -448,8 +480,6 @@ func (m *Submenu) Kind() MenuItemKind {
 	}
 	return MenuItemKind{}
 }
-
-func (m *PredefinedMenuItem) innerMuda() muda.IsMenuItem { return m.inner.native }
 
 // Kind returns another owner of the item, MenuItemKind::Predefined.
 func (m *PredefinedMenuItem) Kind() MenuItemKind {
@@ -459,8 +489,6 @@ func (m *PredefinedMenuItem) Kind() MenuItemKind {
 	return MenuItemKind{}
 }
 
-func (m *CheckMenuItem) innerMuda() muda.IsMenuItem { return m.inner.native }
-
 // Kind returns another owner of the item, MenuItemKind::Check.
 func (m *CheckMenuItem) Kind() MenuItemKind {
 	if c := m.Clone(); c != nil {
@@ -468,8 +496,6 @@ func (m *CheckMenuItem) Kind() MenuItemKind {
 	}
 	return MenuItemKind{}
 }
-
-func (m *IconMenuItem) innerMuda() muda.IsMenuItem { return m.inner.native }
 
 // Kind returns another owner of the item, MenuItemKind::Icon.
 func (m *IconMenuItem) Kind() MenuItemKind {
@@ -509,7 +535,7 @@ func (k MenuItemKind) Close() {
 	}
 }
 
-func (k MenuItemKind) innerMuda() muda.IsMenuItem { return k.item.innerMuda() }
+func (k MenuItemKind) innerMuda() nativeMenuObject { return k.item.innerMuda() }
 
 // kindOf is item.kind() where the item is used.
 func kindOf(item IsMenuItem) (MenuItemKind, error) {
@@ -589,7 +615,7 @@ type ContextMenu interface {
 
 	popupInner(w *Window, position dpi.Position) error
 	// innerContextOwned returns another owner of the native menu.
-	innerContextOwned() (muda.ContextMenu, error)
+	innerContextOwned() (nativeObject, error)
 }
 
 var (
@@ -633,8 +659,8 @@ type AboutMetadata struct {
 	Icon *image.Image
 }
 
-// inner is TryFrom<AboutMetadata> for muda::AboutMetadata. Close its icon.
-func (a *AboutMetadata) inner(m Manager) (*muda.AboutMetadata, error) {
+// nativeAbout is TryFrom<AboutMetadata> for muda::AboutMetadata. Close its icon.
+func nativeAbout(a *AboutMetadata, m Manager) (*muda.AboutMetadata, error) {
 	if a == nil {
 		return nil, nil
 	}

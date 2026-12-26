@@ -18,6 +18,7 @@ import (
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
+	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -35,7 +36,6 @@ func newSecurityTestApp(t *testing.T, pol *ipc.IPCPolicy, s Settings) (*App, *by
 	return app, &buf
 }
 
-// Mirrors pkg/runtime/darwin/policy_routes_test.go: TestConfigurationWithAnUnusedCapabilityList.
 func TestAdapterConfigurationWithAnUnusedCapabilityList(t *testing.T) {
 	files := fstest.MapFS{
 		"main.json": {Data: []byte(`{"identifier":"main","windows":["main"],"permissions":["fs:allow-remove"]}`)},
@@ -115,8 +115,6 @@ func TestAdapterCapabilitiesAndDeclaredCommandsConverted(t *testing.T) {
 	}
 }
 
-// Mirrors the production-mark checks of pkg/runtime/darwin/policy_routes_test.go:
-// TestDevelopmentServerIsOwnOnlyDuringDevelopment.
 func TestAdapterProductionMarkIgnoresDevSignals(t *testing.T) {
 	cfg := core.Config{Build: core.BuildConfig{DevURL: "http://192.168.0.10:1420"}}
 	devSettings := Settings{GOOS: "darwin", DevMode: true, EnvDev: "1", EnvDevURL: "http://localhost:5173"}
@@ -149,8 +147,6 @@ func TestAdapterProductionMarkIgnoresDevSignals(t *testing.T) {
 	}
 }
 
-// Mirrors pkg/runtime/darwin/policy_routes_test.go:
-// TestDevelopmentServerIsOwnOnlyDuringDevelopment.
 func TestAdapterDevelopmentServerAndLocalOrigins(t *testing.T) {
 	const devPage = "http://192.168.0.10:1420/"
 	const removeCmd = "plugin:fs|remove"
@@ -233,10 +229,6 @@ func TestAdapterDevelopmentServerAndLocalOrigins(t *testing.T) {
 	}
 }
 
-// Mirrors pkg/runtime/darwin/policy_routes_test.go:
-// TestCustomProtocolRequestsCarryTheRuntimeSettings,
-// TestThePageShownDecidesAboutEventsAndContent, and
-// TestThePageShownIsTheCommittedOne.
 func TestAdapterSchemeContextAndEvents(t *testing.T) {
 	files := fstest.MapFS{
 		"d.json": {Data: []byte(`{"identifier":"d","windows":["main"],"permissions":["fs:allow-remove"]}`)},
@@ -492,7 +484,7 @@ func TestAdapterDirectInflightDeduplicatesFallback(t *testing.T) {
 	}
 
 	// Same window, id, cmd, origin claims the finished answer without re-running.
-	call, claimed := f.inflight.Claim("main", "req_dup", "read", "gouri://localhost")
+	call, claimed := f.claimHandoff(f.d, "req_dup")
 	if !claimed {
 		t.Fatal("same-origin fallback did not claim finished direct IPC call")
 	}
@@ -506,15 +498,26 @@ func TestAdapterDirectInflightDeduplicatesFallback(t *testing.T) {
 	if res2.Status.Uint16() != 200 || runs != 2 {
 		t.Fatalf("second direct call: status=%d runs=%d", res2.Status.Uint16(), runs)
 	}
-	if _, claimed := f.inflight.Claim("main", "req_dup", "read", "https://evil.example"); claimed {
+	foreign := f.d
+	foreign.origin = "https://evil.example"
+	if _, claimed := f.claimHandoff(foreign, "req_dup"); claimed {
 		t.Error("foreign origin claimed another origin's direct IPC answer")
 	}
-	if _, claimed := f.inflight.Claim("main", "req_dup", "other", "gouri://localhost"); claimed {
+	other := f.d
+	other.command = "other"
+	if _, claimed := f.claimHandoff(other, "req_dup"); claimed {
 		t.Error("different command claimed direct IPC answer")
+	}
+	other = f.d
+	other.view = &boundView{policyView: f.v.policyView}
+	if _, claimed := f.claimHandoff(other, "req_dup"); claimed {
+		t.Error("another view claimed direct IPC answer")
+	}
+	if _, claimed := f.claimHandoff(f.d, "req_dup"); !claimed {
+		t.Error("the matching call no longer has its answer")
 	}
 }
 
-// Mirrors pkg/runtime/darwin/policy_routes_test.go: TestOwnHTMLDocument.
 func TestAdapterOwnHTMLDocument(t *testing.T) {
 	const removeCmd = "plugin:fs|remove"
 	files := fstest.MapFS{"d.json": {Data: []byte(`{"identifier":"d","windows":["main"],"permissions":["fs:allow-remove"]}`)}}
@@ -533,23 +536,23 @@ func TestAdapterOwnHTMLDocument(t *testing.T) {
 	}
 	// data: URL never counts as an announced app HTML document.
 	app.expectHTMLDocument("main")
-	dataTok := app.noteNavigationStarted("main", false)
-	app.noteNavigationCommitted("main", dataTok)
+	app.navigationStarted("main", 1, false)
+	app.navigationCommitted("main", 1)
 	if app.isAppHTMLDocument("main") {
 		t.Error("data: URL counted as app HTML document")
 	}
 	// Cancelled LoadHTML before start cannot authorize about:blank.
 	app.cancelHTMLDocument("main")
-	cancelTok := app.noteNavigationStarted("main", true)
-	app.noteNavigationCommitted("main", cancelTok)
+	app.navigationStarted("main", 2, true)
+	app.navigationCommitted("main", 2)
 	if app.isAppHTMLDocument("main") {
 		t.Error("cancelled LoadHTML counted as app HTML document")
 	}
 
 	// Announced LoadHTML without base that starts and commits as about:blank is allowed.
 	app.expectHTMLDocument("main")
-	tok := app.noteNavigationStarted("main", true)
-	app.noteNavigationCommitted("main", tok)
+	app.navigationStarted("main", 3, true)
+	app.navigationCommitted("main", 3)
 	if !app.isAppHTMLDocument("main") {
 		t.Fatal("committed LoadHTML was not marked as app document")
 	}
@@ -610,9 +613,91 @@ func TestAdapterOwnHTMLDocument(t *testing.T) {
 	}
 
 	// Navigating away clears AppDocument.
-	nextTok := app.noteNavigationStarted("main", false)
-	app.noteNavigationCommitted("main", nextTok)
+	app.navigationStarted("main", 4, false)
+	app.navigationCommitted("main", 4)
 	if app.isAppHTMLDocument("main") {
 		t.Error("AppDocument survived navigation to another page")
+	}
+}
+
+// A page gets events and resources as soon as it is there, not when its last image is.
+func TestPageIsShownFromItsCommit(t *testing.T) {
+	app, _ := newSecurityTestApp(t, nil, Settings{GOOS: "linux"})
+	v := &browser{app: app, label: "main", view: func() *tauri.Webview { return nil }}
+	var p rt.PendingWebview
+	v.connect(&p)
+	load := func(address string, e rt.PageLoadEvent) {
+		u, err := url.Parse(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.OnPageLoadHandler(u, e)
+	}
+	receives := func() bool { return app.ipcGuard("main").MayReceiveEvents(app.shownPage("main")) }
+
+	load("gouri://localhost/", rt.PageLoadEventStarted)
+	if !receives() {
+		t.Error("the page of the application gets no events while it loads")
+	}
+	load("https://elsewhere.example/", rt.PageLoadEventStarted)
+	if receives() {
+		t.Error("another page gets events")
+	}
+	// WebKitGTK reports the address that the application asked for when the other page comes in after that.
+	app.askLoad("main", true)
+	load("gouri://localhost/", rt.PageLoadEventStarted)
+	if receives() {
+		t.Error("a page gets events under the address of the next one")
+	}
+	u, _ := url.Parse("gouri://localhost/")
+	p.NavigationHandler(u)
+	load("gouri://localhost/", rt.PageLoadEventStarted)
+	if !receives() {
+		t.Error("the page that the application asked for gets no events")
+	}
+
+	app.expectHTMLDocument("main")
+	p.Extension.NavigationStarted(0, "")
+	p.Extension.NavigationCommitted(0)
+	load("about:blank", rt.PageLoadEventStarted)
+	if !receives() {
+		t.Error("a document of LoadHTML gets no events")
+	}
+	p.Extension.NavigationStarted(0, "about:blank")
+	p.Extension.NavigationCommitted(0)
+	load("about:blank", rt.PageLoadEventStarted)
+	if receives() {
+		t.Error("another blank document counts as the application's")
+	}
+}
+
+// The engine can tell of the first document after LoadHTML has announced the second.
+func TestSecondDocumentOfLoadHTML(t *testing.T) {
+	app, _ := newSecurityTestApp(t, nil, Settings{GOOS: "linux"})
+	v := &browser{app: app, label: "main", view: func() *tauri.Webview { return nil }}
+	var p rt.PendingWebview
+	v.connect(&p)
+	blank, _ := url.Parse("about:blank")
+	commit := func(id uint64) {
+		p.Extension.NavigationCommitted(id)
+		p.OnPageLoadHandler(blank, rt.PageLoadEventStarted)
+	}
+
+	app.expectHTMLDocument("main")
+	p.Extension.NavigationStarted(1, "data:text/html;charset=utf-8;base64,")
+	app.expectHTMLDocument("main")
+	commit(1)
+	if !app.isAppHTMLDocument("main") {
+		t.Error("the first document is not the application's")
+	}
+	p.Extension.NavigationStarted(2, "data:text/html;charset=utf-8;base64,")
+	commit(2)
+	if !app.isAppHTMLDocument("main") {
+		t.Error("the second document is not the application's")
+	}
+	p.Extension.NavigationStarted(3, "about:blank")
+	commit(3)
+	if app.isAppHTMLDocument("main") {
+		t.Error("a blank document that nobody loaded with LoadHTML is the application's")
 	}
 }

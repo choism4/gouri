@@ -31,7 +31,7 @@ type WryWebviewDispatcher struct {
 var _ tauriruntime.WebviewDispatch = WryWebviewDispatcher{}
 
 func (d WryWebviewDispatcher) message(message WebviewMessage) Message {
-	return MessageWebview{d.windowID.get(), d.webviewID, message}
+	return MessageWebview{d.windowID.get(), d.webviewID, message, d.windowID}
 }
 
 func (d WryWebviewDispatcher) send(message WebviewMessage) error {

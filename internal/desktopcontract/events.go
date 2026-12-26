@@ -22,11 +22,12 @@ import (
 // engines tell differently, which is the loading of what turns out to be a file or was refused.
 type Browser struct {
 	Lifecycle
-	server     *httptest.Server
-	gone       string // nobody listens there
-	dir        string
+	server      *httptest.Server
+	gone        string // nobody listens there
+	dir         string
 	closing     atomic.Bool
 	unexpected  atomic.Bool  // the server was asked for what the application refused
+	seen        []string     // all navigations and page loads with their time, for a trace that is not as wanted
 	refusedHits atomic.Int32 // Windows WebView2 sends one speculative GET before NavigationStarting cancel applies
 }
 
@@ -95,9 +96,16 @@ func (b *Browser) path(url string) string {
 	return url
 }
 
+func (b *Browser) see(format string, args ...any) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.seen = append(b.seen, time.Now().Format("05.000 ")+fmt.Sprintf(format, args...))
+}
+
 // Navigation is the hook OnNavigation.
 func (b *Browser) Navigation(r core.NavigationRequest) bool {
 	path := b.path(r.URL)
+	b.see("ask %s", path)
 	b.note("ask %s %s", r.WindowLabel, path)
 	return path != "/refused"
 }
@@ -105,6 +113,7 @@ func (b *Browser) Navigation(r core.NavigationRequest) bool {
 // PageLoad is the hook OnPageLoad.
 func (b *Browser) PageLoad(e core.PageLoadEvent) {
 	path := b.path(e.URL)
+	b.see("%s %s %q", e.Event, path, e.Error)
 	if path == "/first" || path == "/gone" && e.Event == core.PageLoadFailed {
 		b.note("%s %s %s", e.Event, e.WindowLabel, path)
 		if e.Event == core.PageLoadFailed && e.Error == "" {
@@ -119,6 +128,9 @@ func (b *Browser) Download(e core.DownloadEvent) core.DownloadDecision {
 	if e.Kind == core.DownloadRequested {
 		b.note("download %s %s as %s", e.WindowLabel, path, e.SuggestedFilename)
 		return core.DownloadDecision{Cancel: path == "/unwanted", DestinationPath: b.saved()}
+	}
+	if path == "/unwanted" && !e.Success {
+		return core.DownloadDecision{} // the engines of Windows and Linux end a refused one too, as in Tauri
 	}
 	contents, err := os.ReadFile(b.saved())
 	if err != nil || !e.Success {
@@ -196,7 +208,7 @@ func (b *Browser) Play(a BrowserApp) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err = errors.Join(err, failed); err != nil || !slices.Equal(b.trace, BrowserTrace) {
-		return fmt.Errorf("%v\ngot  %q\nwant %q", err, b.trace, BrowserTrace)
+		return fmt.Errorf("%v\ngot  %q\nwant %q\nall navigations and page loads %q", err, b.trace, BrowserTrace, b.seen)
 	}
 	if b.unexpected.Load() {
 		return errors.New("the server was asked for a refused page")

@@ -319,3 +319,43 @@ func TestCommandsFollowUpstreamCapabilities(t *testing.T) {
 		t.Fatal("upload allowed without an upload permission")
 	}
 }
+
+// Another port of the same host is another origin, which net/http does not see as one.
+func TestRedirectKeepsSecretsAtTheirOrigin(t *testing.T) {
+	var got nethttp.Header
+	other := httptest.NewServer(nethttp.HandlerFunc(func(_ nethttp.ResponseWriter, r *nethttp.Request) { got = r.Header.Clone() }))
+	defer other.Close()
+	first := httptest.NewServer(nethttp.RedirectHandler(other.URL, nethttp.StatusFound))
+	defer first.Close()
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{CmdDownload, CmdUpload} {
+		got = nil
+		extra := map[string]any{"headers": map[string]string{"Authorization": "secret", "Cookie": "secret", "X-Other": "1"}}
+		if resp := call(newRouter(t, New(), ""), cmd, args(first.URL, file, extra)); !resp.OK {
+			t.Fatal(cmd, resp.Error)
+		}
+		if got.Get("Authorization") != "" || got.Get("Cookie") != "" || got.Get("X-Other") != "1" {
+			t.Errorf("%s: %v", cmd, got)
+		}
+	}
+}
+
+// The page and the log of the application get these texts. A password in an address stays out of them.
+func TestErrorsHideThePasswordOfAnAddress(t *testing.T) {
+	r := newRouter(t, New(), "")
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{CmdDownload, CmdUpload} {
+		for _, address := range []string{"http://user:hunter2@127.0.0.1:1/x", "http://user:hunter2/@127.0.0.1:1/x"} {
+			answer := call(r, command, args(address, file, nil))
+			if answer.OK || strings.Contains(answer.Error, "hunter2") || strings.Contains(answer.Error, "user") {
+				t.Errorf("%s of %s: %s", command, address, answer.Error)
+			}
+		}
+	}
+}

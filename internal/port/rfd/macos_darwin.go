@@ -92,8 +92,9 @@ func (m *modal) drop() {
 	m.policy.drop()
 }
 
-// newModalFuture is ModalFuture::new. win is retained and released here.
-func newModalFuture[R any](win pureobjc.ID, buildModal func() *modal, cb func(*modal, int) R) DialogFutureType[R] {
+// newModalFuture is ModalFuture::new, or with blocking the run of Alert and Panel, without their sheet. win is retained
+// and released here.
+func newModalFuture[R any](blocking bool, win pureobjc.ID, buildModal func() *modal, cb func(*modal, int) R) DialogFutureType[R] {
 	answer := make(chan R, 1)
 	// run_on_main of dispatch2, around all of it.
 	objc.DispatchMainSync(func() {
@@ -124,7 +125,7 @@ func newModalFuture[R any](win pureobjc.ID, buildModal func() *modal, cb func(*m
 		// if async exec is possible start sheet modal
 		// otherwise fallback to sync
 		m = buildModal()
-		if pureobjc.Send[bool](app, objc.Sel("isRunning")) && win != 0 {
+		if !blocking && pureobjc.Send[bool](app, objc.Sel("isRunning")) && win != 0 {
 			completion := pureobjc.NewBlock(func(_ pureobjc.Block, result int) {
 				objc.AutoreleasePool(func() { dialogCallback(result) })
 			})
@@ -154,10 +155,10 @@ func newAlert(opt AsyncMessageDialog) *modal {
 
 // showAsync is AsyncMessageDialogImpl::show_async.
 func showAsync(opt AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
-	if opt.parent == nil {
+	if opt.parent == nil && !opt.blocking {
 		return asyncPopDialog(opt)
 	}
-	return newModalFuture(windowFromRawWindowHandle(opt.parent),
+	return newModalFuture(opt.blocking, windowFromRawWindowHandle(opt.parent),
 		func() *modal { return newAlert(opt) },
 		func(_ *modal, ret int) MessageDialogResult {
 			return alertResult(opt.buttons, ret-alertFirstButtonReturn)
@@ -279,7 +280,7 @@ func panelPath(path string, fileName *string) string {
 func urlPath(url pureobjc.ID) string { return objc.GoString(send(url, "path")) }
 
 func panelFuture[R any](opt AsyncFileDialog, kind panelKind, result func(*modal) R) DialogFutureType[R] {
-	return newModalFuture(windowFromRawWindowHandle(opt.parent),
+	return newModalFuture(opt.blocking, windowFromRawWindowHandle(opt.parent),
 		func() *modal { return newPanel(&opt, kind) },
 		func(m *modal, ret int) (none R) {
 			if ret == modalResponseOK {

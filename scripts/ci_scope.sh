@@ -14,7 +14,8 @@ set -euo pipefail
 #     .github/workflows/mobile*.yml, standalone .github/workflows/*-compare.yml
 #     workflows not referenced by ci.yml or bundles.yml, mobile/** (when not
 #     imported), and internal/port/** packages not imported by ./pkg/... or ./cmd/...,
-#     neither in the default build nor in the opt-in one (-tags gouri_port)
+#     neither in the default build nor in that of the mobile commands
+#     (-tags gouri_mobile)
 #   - determining the changed files or imported packages fails
 #
 # Outputs (key=value lines on stdout, and appended to $GITHUB_OUTPUT if set):
@@ -24,9 +25,9 @@ set -euo pipefail
 #
 # With --macos it decides instead what a port request (base other than main) needs from
 # the few macOS runners. It needs BASE_SHA and HEAD_SHA and writes:
-#   mac=full  the old backend or the CI itself changed: Go on the Intel runner, Gate 2 and
+#   mac=full  the public runtime or the CI itself changed: Go on the Intel runner, Gate 2 and
 #             both Gate 4 jobs
-#   mac=go    Darwin code, code below the old backend, translated code that macOS builds,
+#   mac=go    Darwin code, code below the runtime, translated code that macOS builds,
 #             or code whose tests run only in the macOS job: Go on the arm64 runner
 #   mac=none  no macOS job
 #   why=<the first path that decided, or why there is none>
@@ -96,7 +97,7 @@ decide_macos() {
   # The jobs themselves: only a run of all of them shows that they still work.
   ci="$(changed .github/workflows/ci.yml scripts/ci_scope.sh scripts/ci_scope_test.sh)"
 
-  # The old backend, its Objective-C bindings and its live tests.
+  # The public runtime, the Objective-C bindings and the live tests.
   backend="$(changed pkg/runtime internal/port/sys/objc \
     'pkg/plugin/*darwin*' examples/smoke-app e2e/gate4 scripts/gate2.sh scripts/gate4.sh go.mod go.sum \
     ':!pkg/runtime/linux' ':!pkg/runtime/windows' ':!*_linux.go' ':!*_windows.go' \
@@ -107,7 +108,7 @@ decide_macos() {
   port="$(changed internal/port ':(glob)internal/desktop*/**' "${others[@]}" "${docs[@]}")"
 
   # Tested by the macOS job only (Linux and Windows skip these or run a part of them),
-  # and the packages below the old backend.
+  # and the packages below the runtime.
   only="$(changed pkg/core pkg/ipc pkg/protocol cmd/gouri pkg/migrate pkg/minisign tools/portledger ':(glob)mobile/*.go' \
     skills .claude/skills scripts/lint_skill_pr.sh scripts/gate1.sh ':!*_android.go' \
     ':!*_linux.go' ':!*_windows.go' ':!pkg/*.md' ':!cmd/*.md')"
@@ -203,8 +204,7 @@ fi
 
 # Gather internal/port packages transitively imported by ./pkg/... or ./cmd/...
 # across all desktop OSes (darwin, linux, windows) and architectures (amd64, arm64). The
-# opt-in build counts: with -tags gouri_port, pkg/runtime runs on wry and tauri, and
-# only the full suite opens their windows.
+# tag of the mobile commands counts too.
 TMP_IMPORTS="${TMP_DIR}/imports.txt"
 if [ -n "$IMPORTS_FILE" ]; then
   if [ ! -f "$IMPORTS_FILE" ]; then
@@ -222,7 +222,7 @@ else
   for spec in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
     os="${spec%/*}"
     arch="${spec#*/}"
-    for tags in "" gouri_port; do
+    for tags in "" gouri_mobile; do
       CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
         go list -tags "$tags" -deps -test -f '{{.ImportPath}}' ./pkg/... ./cmd/... >> "${TMP_DIR}/raw_imports.txt"
     done

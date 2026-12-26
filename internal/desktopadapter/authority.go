@@ -1,10 +1,12 @@
 package desktopadapter
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -21,11 +23,16 @@ import (
 // supplies the live registry for programmatic windows and document lifetimes.
 // Neither lookup may wait on the event loop.
 type IPCOptions struct {
-	Policy          *ipc.IPCPolicy
+	Policy *ipc.IPCPolicy
+	// Direct and Router are WithDirectIPCHandler and WithRouter. Without rules in Policy, the policy of the router
+	// behind them decides, see ipc.RuntimeGuard.
+	Direct          ipc.DirectIPCHandler
+	Router          func(context.Context, []byte) (string, error)
 	LocalOrigins    []string
 	InitScripts     []string
 	WindowHTTPS     func(label string) bool
 	Disabled        func(label string) bool
+	Logger          *slog.Logger // nil is slog.Default
 	DocumentContext func(window, view string) context.Context
 }
 
@@ -74,6 +81,11 @@ type documentPolicy struct {
 	goos           string
 	devURL         string
 	windowHTTPS    map[string]bool
+}
+
+// decides says whether Policy has an answer for every command of its own.
+func (d *documentPolicy) decides() bool {
+	return d.Policy != nil && (d.Policy.AllowAllCommands || d.Policy.DefaultDeny || len(d.Policy.Rules) > 0)
 }
 
 func (d *documentPolicy) usesHTTPS(window string) bool {
@@ -130,10 +142,7 @@ func (d *documentPolicy) guard(window string) ipc.RuntimeGuard {
 			origins = d.tauriLocalOrigins(window)
 		}
 	}
-	return ipc.RuntimeGuard{
-		Policy:  pol,
-		Origins: origins,
-	}
+	return ipc.RuntimeGuard{Policy: pol, Origins: origins, Direct: d.Direct, Raw: d.Router}
 }
 
 func rawOriginOfURL(raw string) string {
@@ -152,6 +161,8 @@ func rawOriginOfURL(raw string) string {
 type policySlot struct {
 	current atomic.Pointer[documentPolicy]
 	owner   atomic.Pointer[App]
+	// bindings has the same policy for the commands of Bind. It is set before the first window.
+	bindings *Bindings
 }
 
 var _ port.DocumentPolicy = (*policySlot)(nil)
@@ -160,11 +171,14 @@ func (s *policySlot) Scripts(w, v string, generated, user []rt.InitializationScr
 	return s.current.Load().Scripts(w, v, generated, user)
 }
 func (s *policySlot) Authorize(w, v, doc, cmd string) (context.Context, string, error) {
-	appDoc := false
-	if owner := s.owner.Load(); owner != nil {
-		appDoc = owner.isAppHTMLDocument(v)
-	}
-	return s.current.Load().authorizeWithDoc(w, v, doc, cmd, appDoc)
+	return s.current.Load().authorizeWithDoc(w, v, doc, cmd, s.OwnDocument(v))
+}
+func (s *policySlot) OwnDocument(v string) bool {
+	owner := s.owner.Load()
+	return owner != nil && owner.isAppHTMLDocument(v)
+}
+func (s *policySlot) Refused(w, v, doc, cmd, reason string) {
+	s.current.Load().Refused(w, v, doc, cmd, reason)
 }
 
 // SetIPCPolicy replaces the policy for new calls and future script installations.
@@ -177,10 +191,15 @@ func SetIPCPolicy(c *tauri.Context, p *ipc.IPCPolicy) error {
 	if !ok {
 		return errors.New("desktop IPC policy is not installed")
 	}
+	s.bindings, _ = c.DesktopIPC.(*Bindings)
+	return s.replace(p)
+}
+
+func (s *policySlot) replace(p *ipc.IPCPolicy) error {
 	next := *s.current.Load()
 	next.Policy = copyPolicy(p)
-	if b, ok := c.DesktopIPC.(*Bindings); ok {
-		b.commands.SetPolicy(copyPolicy(next.Policy))
+	if s.bindings != nil {
+		s.bindings.commands.SetPolicy(copyPolicy(next.Policy))
 	}
 	s.current.Store(&next)
 	return nil
@@ -221,6 +240,12 @@ func (d *documentPolicy) Authorize(window, view, document, command string) (cont
 	return d.authorizeWithDoc(window, view, document, command, false)
 }
 
+// Refused writes the line that a developer looks for when a command does nothing. Without the arguments, which may be
+// private.
+func (d *documentPolicy) Refused(window, view, document, command, reason string) {
+	cmp.Or(d.Logger, slog.Default()).Warn("ipc_permission_denied", "window", window, "webview", view, "origin", ipc.OriginFromURL(document), "cmd", command, "error", reason)
+}
+
 func (d *documentPolicy) authorizeWithDoc(window, view, document, command string, appDoc bool) (context.Context, string, error) {
 	deny := func(err error) (context.Context, string, error) {
 		return nil, "", fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
@@ -245,7 +270,11 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 	guard := d.guard(window)
 	call := ipc.PageCall{Window: window, Origin: origin, PageURL: document, AppDocument: ownBlank}
 	var scope *ipc.CommandScope
-	if ownBlank {
+	if command != port.FetchChannelCommand && !d.decides() && (d.Direct != nil || d.Router != nil) {
+		if err := guard.Authorize(call, command); err != nil {
+			return deny(err)
+		}
+	} else if ownBlank {
 		if d.useTauriOrigin && (d.Policy == nil || len(d.Policy.LocalOrigins) == 0) {
 			eff := *copyPolicy(guard.Policy)
 			eff.LocalOrigins = append(eff.LocalOrigins, "about:blank")
@@ -285,6 +314,8 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 		}
 	}
 	ctx = guard.Context(ctx, call)
+	// Carry this snapshot's locality decision to the host ACL lookup.
+	ctx = context.WithValue(ctx, port.Origin{}, policy.IsLocalOrigin(origin, document))
 	if command != port.FetchChannelCommand && d.Policy != nil && d.Policy.ScopedACL && d.Policy.IsActive() {
 		copyScope(scope)
 		ctx = ipc.WithCommandScope(ctx, scope)
@@ -300,6 +331,10 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 	bootstrapPol := ipc.RuntimeGuard{Policy: d.Policy, Origins: d.extraOrigins()}.BootstrapPolicy()
 	if d.useTauriOrigin {
 		bootstrapPol = d.effectivePolicy(window)
+		if d.Policy == nil || len(d.Policy.LocalOrigins) == 0 {
+			// LoadHTML can start at about:blank. The native check still requires OwnDocument.
+			bootstrapPol.LocalOrigins = append(bootstrapPol.LocalOrigins, "about:blank")
+		}
 	}
 	var out []rt.InitializationScript
 	bridge, internals, legacyGlobal := ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript()
@@ -321,16 +356,27 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		// modifying any upstream function.
 		if d.global {
 			addBridge(rt.InitializationScript{Script: upstreamGlobal})
+			// In Tauri each plugin adds its part, as fs or dialog. Here one script of pkg/ipc has them all.
+			addBridge(rt.InitializationScript{Script: "(function () {\nconst tauri = window.__TAURI__;\n" + legacyGlobal + `
+const own = window.__TAURI__;
+window.__TAURI__ = tauri;
+for (const name of Object.getOwnPropertyNames(own)) {
+  if (!(name in tauri)) Object.defineProperty(tauri, name, Object.getOwnPropertyDescriptor(own, name));
+}
+})();`})
 		}
 		addBridge(rt.InitializationScript{Script: `window.__GOURI_INTERNALS__ = {invoke: window.__GOURI_INVOKE__ || window.__TAURI_INTERNALS__.invoke};` + "\n" + strings.TrimSuffix(bridge, internals)})
 	}
 	addUser := func(s rt.InitializationScript) {
-		if s.InvokeKeyScript || strings.TrimSpace(s.Script) == "" {
+		if s.InvokeKeyScript {
 			return
 		}
-		switch s.Script {
-		case bridge, internals, legacyGlobal, upstreamGlobal: // framework scripts are installed above
-		default:
+		// Framework scripts are installed above. An application may have put its own code behind one, and a second bridge
+		// would take the place of the first.
+		for _, framework := range []string{bridge, internals, legacyGlobal, upstreamGlobal} {
+			s.Script = strings.ReplaceAll(s.Script, framework, "")
+		}
+		if strings.TrimSpace(s.Script) != "" {
 			out = append(out, s)
 		}
 	}

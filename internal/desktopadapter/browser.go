@@ -41,9 +41,9 @@ type browser struct {
 	label  string        // of the webview
 	making *NativeWindow // nil if a page or a command makes the window
 
-	attached        bool            // view has given a webview
-	pendingNavToken uint64          // htmldoc navigation token for the current load
-	next            *wry.Navigation // what the engine says about the next question
+	attached  bool            // view has given a webview
+	loading   bool            // a page has started and did not end
+	next      *wry.Navigation // what the engine says about the next question
 	downloads []*download     // allowed downloads awaiting DownloadEventFinished
 }
 
@@ -75,10 +75,17 @@ func (v *browser) window() (label string, ok bool) {
 }
 
 func (v *browser) connect(p *tauriruntime.PendingWebview) {
+	// Without a handler wry grants media capture. Let WebKit ask the user.
+	if v.app.effectiveGOOS() == "darwin" && p.PermissionRequestHandler == nil {
+		p.PermissionRequestHandler = func(tauriruntime.PermissionKind) tauriruntime.PermissionResponse {
+			return tauriruntime.PermissionResponseDefault
+		}
+	}
 	hooks := v.app.opts.Hooks
 
 	navigation := p.NavigationHandler
 	p.NavigationHandler = func(u *url.URL) bool {
+		v.app.askLoad(v.label, false)
 		n := v.details()
 		if n.NewWindow { // NewWindowHandler asks about it
 			return navigation == nil || navigation(u)
@@ -111,24 +118,28 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 		}
 		if label, ok := v.window(); ok && u != nil {
 			addr := u.String()
-			if e == tauriruntime.PageLoadEventFinished {
-				v.app.noteNavigationCommitted(v.label, v.pendingNavToken)
-				v.app.setShownPage(v.label, &ipc.PageCall{
-					Window:      label,
-					Origin:      ipc.OriginFromURL(addr),
-					PageURL:     addr,
-					AppDocument: v.app.isAppHTMLDocument(v.label),
-				})
+			// Started comes when the engine has replaced the old document: didCommit, ContentLoading, LOAD_COMMITTED.
+			// From here on the page runs, asks for resources and listens to events.
+			if page := (&ipc.PageCall{Window: label}); v.app.loadAsked(v.label) {
+				// The application wants another page already, and WebKitGTK gives us the address of that one.
+				v.app.setShownPage(v.label, page)
 			} else {
-				// Only about:blank can match an announced LoadHTML without base.
-				v.pendingNavToken = v.app.noteNavigationStarted(v.label, strings.EqualFold(addr, "about:blank"))
-				// A page that is still loading is not yet committed (fail-closed).
-				v.app.setShownPage(v.label, &ipc.PageCall{Window: label})
+				page.Origin, page.PageURL, page.AppDocument = ipc.OriginFromURL(addr), addr, v.app.isAppHTMLDocument(v.label)
+				v.app.setShownPage(v.label, page)
 			}
 		}
 		kind := core.PageLoadStarted
 		if e == tauriruntime.PageLoadEventFinished {
 			kind = core.PageLoadFinished
+		}
+		// The engines also end what has not started: a refused navigation, what became a download, and a load that
+		// failed, which has been told.
+		if started := v.loading; e == tauriruntime.PageLoadEventFinished {
+			if v.loading = false; !started {
+				return
+			}
+		} else {
+			v.loading = true
 		}
 		v.loaded(core.PageLoadEvent{URL: u.String(), Event: kind})
 	}
@@ -145,8 +156,13 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 
 	p.Extension = wry.Extension{
 		Navigating: func(n wry.Navigation) { v.next = &n },
-		Unreadable: func(address string) bool { return v.navigate(address, v.details()) },
+		// Which document is that of LoadHTML. The adapter cannot do this in the OnPageLoadHandler: the first of two
+		// can come after LoadHTML has announced the second, and there it would look like that one.
+		NavigationStarted:   func(id uint64, address string) { v.app.navigationStarted(v.label, id, canBeOwnHTML(address)) },
+		NavigationCommitted: func(id uint64) { v.app.navigationCommitted(v.label, id) },
+		Unreadable:          func(address string) bool { return v.navigate(address, v.details()) },
 		PageLoadFailed: func(f wry.PageLoadFailure) {
+			v.loading = false
 			v.loaded(core.PageLoadEvent{URL: f.URL, Event: core.PageLoadFailed, Error: f.Message, ErrorCode: f.Code})
 		},
 		DownloadFailed: func(url, message string) {
@@ -154,8 +170,18 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 				d.message = message
 			}
 		},
+		OwnDownloads:      true,
+		PageDrags:         true,
 		ProcessTerminated: v.terminated,
+		Schemes:           v.app.schemes,
 	}
+}
+
+// canBeOwnHTML tells whether LoadHTML can have started a navigation, by its address. WebView2 gives such a document a
+// data: address until it is there, WebKitGTK none or about:blank.
+func canBeOwnHTML(address string) bool {
+	address = strings.ToLower(address)
+	return address == "" || address == "about:blank" || strings.HasPrefix(address, "data:text/html")
 }
 
 // details takes what the engine said about this navigation, once.
@@ -274,7 +300,7 @@ func (v *browser) requested(e tauriruntime.DownloadEventRequested) bool {
 	}
 	cancelled := false
 	if f := v.app.opts.Hooks.get().OnDownload; f != nil {
-		var answer core.DownloadDecision
+		answer := core.DownloadDecision{Cancel: true} // if it panics
 		v.app.tell("on_download_panic", func() {
 			answer = f(core.DownloadEvent{Kind: core.DownloadRequested, WindowLabel: label, URL: d.url, SuggestedFilename: d.suggested, DestinationPath: d.path})
 		})

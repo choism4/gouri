@@ -367,7 +367,7 @@ func TestAdapterRecordedAuthority(t *testing.T) {
 }
 
 func TestAdapterBootstrap(t *testing.T) {
-	p, v, _ := policyFixture(t, IPCOptions{Policy: allowPolicy("read"), InitScripts: []string{"first", ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript(), " "}})
+	p, v, _ := policyFixture(t, IPCOptions{Policy: allowPolicy("read"), InitScripts: []string{"first", ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript(), " ", ipc.BridgeScript() + "\nown()"}})
 	d := p.Policy.(*policySlot).current.Load()
 	d.global = true
 	d.Policy.Rules[0].Local = false
@@ -375,11 +375,11 @@ func TestAdapterBootstrap(t *testing.T) {
 	generated := []rt.InitializationScript{{Script: "marker"}, {Script: "transport", InvokeKeyScript: true}, {Script: "plugin"}}
 	user := []rt.InitializationScript{{Script: "second"}, {Script: "bogus", InvokeKeyScript: true}}
 	out := d.Scripts(v.window, v.label, generated, user)
-	if len(out) != 8 || !strings.Contains(out[4].Script, tauri.GlobalTauriScript()) || !strings.Contains(out[5].Script, "window.__TAURI_INTERNALS__.invoke") || !out[2].InvokeKeyScript || !out[6].ForMainFrameOnly || out[6].Script != "first" || out[7].Script != "second" || out[7].ForMainFrameOnly {
+	if len(out) != 10 || !strings.Contains(out[4].Script, tauri.GlobalTauriScript()) || !strings.Contains(out[5].Script, ipc.GlobalTauriScript()) || !strings.Contains(out[6].Script, "window.__TAURI_INTERNALS__.invoke") || !out[2].InvokeKeyScript || !out[7].ForMainFrameOnly || out[7].Script != "first" || strings.TrimSpace(out[8].Script) != "own()" || out[9].Script != "second" || out[9].ForMainFrameOnly {
 		t.Fatal("bootstrap order")
 	}
 	for i, s := range out {
-		if i == 6 || i == 7 {
+		if i >= 7 {
 			continue
 		}
 		if !s.ForMainFrameOnly || !strings.Contains(s.Script, "example.org") || s.InvokeKeyScript != (i == 2) {
@@ -389,7 +389,7 @@ func TestAdapterBootstrap(t *testing.T) {
 	for _, label := range []string{"main", "view"} {
 		d.disabled = map[string]bool{label: true}
 		out = d.Scripts(v.window, v.label, generated, user)
-		if len(out) != 2 || out[0].Script != "first" || out[1].Script != "second" {
+		if len(out) != 3 || out[0].Script != "first" || out[2].Script != "second" {
 			t.Fatal("disabled view")
 		}
 	}
@@ -490,6 +490,9 @@ type invalidPolicy struct {
 	port.DocumentPolicy
 	ctx context.Context
 }
+
+func (invalidPolicy) Refused(_, _, _, _, _ string) {}
+func (invalidPolicy) OwnDocument(string) bool      { return false }
 
 func (p invalidPolicy) Authorize(string, string, string, string) (context.Context, string, error) {
 	return p.ctx, "read", nil
@@ -625,6 +628,23 @@ func TestRegisteredSchemePublicPolicy(t *testing.T) {
 		a, msg := p.Authorize(v, r)
 		if _, _, ok := a.For(v); ok != listed {
 			t.Errorf("listed %t grant %t: %s", listed, ok, msg)
+		}
+	}
+}
+
+func TestTauriOriginBootstrapIncludesLoadHTML(t *testing.T) {
+	d := &documentPolicy{IPCOptions: IPCOptions{Policy: allowPolicy("read")}, useTauriOrigin: true, goos: "darwin"}
+	for _, override := range [][]string{nil, {"tauri://localhost"}} {
+		d.Policy.LocalOrigins = override
+		scripts := d.Scripts("main", "main", []rt.InitializationScript{{Script: "installKey()", InvokeKeyScript: true}}, nil)
+		var key string
+		for _, s := range scripts {
+			if s.InvokeKeyScript {
+				key = s.Script
+			}
+		}
+		if key == "" || strings.Contains(key, `"about:blank"`) != (override == nil) {
+			t.Fatalf("wrong LoadHTML bootstrap for LocalOrigins %v: %s", override, key)
 		}
 	}
 }

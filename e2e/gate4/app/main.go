@@ -28,7 +28,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -64,10 +63,6 @@ type harness struct {
 
 	plugins pluginFixtures
 }
-
-// bridgeKey finds the invoke key in the bridge script. Older pkg/ trees have
-// none; the result is then empty.
-var bridgeKey = regexp.MustCompile(`\b[0-9a-f]{32}\b`)
 
 func (h *harness) write(v any) {
 	line, err := json.Marshal(v)
@@ -147,7 +142,8 @@ func (h *harness) pageCall(id int64, label, op string, args json.RawMessage) (js
 // handleCommand executes one driver command. Ops:
 //
 //	locate        page rect of args.selector in OS input coordinates
-//	content-rect  window content area in OS input coordinates
+//	content-rect  the part of the window that the page fills, in OS input coordinates
+//	view-rect     the content view; on macOS it reaches under the title bar
 //	page        forwards args.op/args.args to the page command handler
 //	geometry    native inner/outer position and size, scale, window state flags
 //	minimize / unminimize / focus / fullscreen(args.on)  native window state control
@@ -178,7 +174,9 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 	case "geometry":
 		return h.geometry(label)
 	case "content-rect":
-		return h.contentRectReply(label)
+		return rectReply(h.contentRect(label))
+	case "view-rect":
+		return rectReply(h.viewRect(label))
 	case "close-button":
 		x, y, err := h.closeButton(label)
 		if err != nil {
@@ -367,8 +365,7 @@ func (h *harness) locate(id int64, label string, args json.RawMessage) (any, err
 	}, nil
 }
 
-func (h *harness) contentRectReply(label string) (any, error) {
-	x, y, w, hgt, err := h.contentRect(label)
+func rectReply(x, y, w, hgt float64, err error) (any, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -496,7 +493,7 @@ func run(workDir string, dragDropDisabled, withGlobalTauri bool, logger *slog.Lo
 			AllowedOrigins:  []string{"gouri://localhost", "http://gouri.localhost", "https://gouri.localhost"},
 			AllowedCommands: []string{"*"},
 		}}}),
-		gourirt.WithInitScript(ipc.BridgeScript() + "\nwindow.gate4InvokeKey = \"" + bridgeKey.FindString(ipc.BridgeScript()) + "\";"),
+		gourirt.WithInitScript(ipc.BridgeScript()),
 		gourirt.WithMenu(menu),
 		gourirt.WithMenuHandler(func(id string) {
 			h.native("menu", map[string]any{"id": id})

@@ -23,9 +23,9 @@ type API struct {
 	thread int
 
 	trampolines struct {
-		loadChanged, create, decidePolicy, createWebView, bringToFront uintptr
-		dragData, dragMotion, dragDrop, dragLeave                      uintptr
-		scheme, disposed, async, dropped                               uintptr
+		loadChanged, loadFailed, create, decidePolicy, createWebView, bringToFront uintptr
+		dragData, dragMotion, dragDrop, dragLeave                                  uintptr
+		scheme, disposed, async, dropped                                           uintptr
 	}
 
 	functions
@@ -55,6 +55,7 @@ var load = sync.OnceValues(func() (*API, error) {
 	}
 	t := &a.trampolines
 	t.loadChanged = purego.NewCallback(onLoadChanged)
+	t.loadFailed = purego.NewCallback(onLoadFailed)
 	t.create = purego.NewCallback(onCreate)
 	t.decidePolicy = purego.NewCallback(onDecidePolicy)
 	t.createWebView = purego.NewCallback(onCreateWebView)
@@ -76,11 +77,6 @@ type library struct {
 }
 
 type (
-	gError struct {
-		domain  uint32
-		code    int32
-		message *byte
-	}
 	gList struct {
 		data       ID
 		next, prev *gList
@@ -258,7 +254,7 @@ type functions struct {
 	viewRun                                                 func(view ID, script string, cancellable, callback, key uintptr)
 	viewRunFinish                                           func(view, result ID, e **gError) ID
 	viewLoadURI                                             func(view ID, uri string)
-	viewLoadHTML                                            func(view ID, html string, base uintptr)
+	viewLoadHTML                                            func(view ID, html string, base *byte)
 	viewLoadRequest                                         func(view, request ID)
 	viewReload, viewBack, viewForward                       func(ID)
 	viewCanBack, viewCanForward                             func(ID) int32
@@ -271,7 +267,11 @@ type functions struct {
 	navigationDecisionType, mediaType, geolocationType      func() uintptr
 	notificationType, pointerLockType                       func() uintptr
 	decisionAction                                          func(decision ID) ID
-	decisionUse, decisionIgnore                             func(decision ID)
+	decisionUse, decisionIgnore, decisionDownload           func(decision ID)
+	navigationType                                          func(action ID) int32
+	responseSupported                                       func(decision ID) int32
+	responseDecisionType                                    func() uintptr
+	downloadView                                            func(download ID) ID
 	mediaAudio, mediaVideo                                  func(request ID) int32
 	permissionAllow, permissionDeny                         func(request ID)
 }
@@ -417,6 +417,7 @@ func (f *functions) libraries() []library {
 			"webkit_application_info_set_version":                         &f.appInfoVersion,
 			"webkit_automation_session_set_application_info":              &f.sessionInfo,
 			"webkit_download_get_request":                                 &f.downloadRequest,
+			"webkit_download_get_web_view":                                &f.downloadView,
 			"webkit_download_cancel":                                      &f.downloadCancel,
 			"webkit_download_get_destination":                             &f.downloadDestination,
 			"webkit_download_set_destination":                             &f.downloadSetPath,
@@ -477,7 +478,10 @@ func (f *functions) libraries() []library {
 			"webkit_print_operation_new":                                  &f.printNew,
 			"webkit_print_operation_run_dialog":                           &f.printRun,
 			"webkit_navigation_action_get_request":                        &f.navigationRequest,
+			"webkit_navigation_action_get_navigation_type":                &f.navigationType,
 			"webkit_navigation_policy_decision_get_type":                  &f.navigationDecisionType,
+			"webkit_response_policy_decision_get_type":                    &f.responseDecisionType,
+			"webkit_response_policy_decision_is_mime_type_supported":      &f.responseSupported,
 			"webkit_user_media_permission_request_get_type":               &f.mediaType,
 			"webkit_geolocation_permission_request_get_type":              &f.geolocationType,
 			"webkit_notification_permission_request_get_type":             &f.notificationType,
@@ -485,6 +489,7 @@ func (f *functions) libraries() []library {
 			"webkit_navigation_policy_decision_get_navigation_action":     &f.decisionAction,
 			"webkit_policy_decision_use":                                  &f.decisionUse,
 			"webkit_policy_decision_ignore":                               &f.decisionIgnore,
+			"webkit_policy_decision_download":                             &f.decisionDownload,
 			"webkit_user_media_permission_is_for_audio_device":            &f.mediaAudio,
 			"webkit_user_media_permission_is_for_video_device":            &f.mediaVideo,
 			"webkit_permission_request_allow":                             &f.permissionAllow,

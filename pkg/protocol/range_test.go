@@ -121,3 +121,14 @@ func TestServeLocalFileRangeCapsAndFullBodyFallback(t *testing.T) {
 		t.Fatalf("asset handler ranged response: status=%d headers=%+v len=%d", aResp.StatusCode, aResp.Headers, len(aResp.Data))
 	}
 }
+
+func TestServeLocalFileRangeRelativePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("media.bin", []byte("abcdef"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := protocol.ServeLocalFileRange("media.bin", 6, http.MethodGet, map[string]string{"Range": "bytes=1-3"}, protocol.DefaultRangeConfig())
+	if got.StatusCode != 206 || string(got.Data) != "bcd" {
+		t.Fatalf("got %d %q", got.StatusCode, got.Data)
+	}
+}

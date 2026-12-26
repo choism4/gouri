@@ -7,6 +7,7 @@ import (
 	stdhttp "net/http"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -21,14 +22,29 @@ import (
 // importing the constructors that use this package.
 type SchemeHandler func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte)
 
+// AsyncSchemeHandler calls respond once, now or later and from any goroutine. Another call does nothing. The context
+// ends with the window. On macOS the value at (*AsyncSchemeHandler)(nil) is the context of the pending
+// request, for StopURLSchemeTask. The handler runs on the owner thread.
+type AsyncSchemeHandler func(ctx context.Context, method, uri string, headers map[string]string, body []byte, respond func(int, map[string]string, []byte))
+
+// Later makes a handler that answers when it returns.
+func (h SchemeHandler) Later() AsyncSchemeHandler {
+	return func(ctx context.Context, method, uri string, headers map[string]string, body []byte, respond func(int, map[string]string, []byte)) {
+		respond(h(ctx, method, uri, headers, body))
+	}
+}
+
 // Schemes is one connection for Options.Connect. Public routing is supplied
 // by publicassets so desktopadapter does not import a native runtime.
 type Schemes struct {
 	DevMode  bool
 	Handlers map[string]SchemeHandler
-	Static   core.FSAssetProvider
-	Parser   scope.PathParser
-	Asset    func(interface{ IsAllowed(string) bool }) SchemeHandler
+	Async    map[string]AsyncSchemeHandler
+	// Wrap changes the handlers of all schemes, before any window exists.
+	Wrap   func(handlers map[string]AsyncSchemeHandler) error
+	Static core.FSAssetProvider
+	Parser scope.PathParser
+	Asset  func(interface{ IsAllowed(string) bool }) SchemeHandler
 	// RequestContext supplies the live window and committed page, if available.
 	// The runtime argument identifies a webview, not necessarily its window.
 	RequestContext func(webview string) (context.Context, error)
@@ -42,16 +58,32 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 	if err := configureFiles(&next, app, s.Parser); err != nil {
 		return nil, err
 	}
-	handlers := map[string]SchemeHandler{}
-	for _, raw := range slices.Sorted(maps.Keys(s.Handlers)) {
+	later := map[string]bool{} // always on the owner thread
+	for raw := range s.Async {
+		later[strings.ToLower(strings.TrimSpace(raw))] = true
+	}
+	handlers, all := map[string]AsyncSchemeHandler{}, maps.Clone(s.Async)
+	if all == nil {
+		all = map[string]AsyncSchemeHandler{}
+	}
+	for raw, h := range s.Handlers {
+		if all[raw] != nil {
+			return nil, fmt.Errorf("duplicate or missing URI handler for %q", raw)
+		}
+		all[raw] = nil
+		if h != nil {
+			all[raw] = h.Later()
+		}
+	}
+	for _, raw := range slices.Sorted(maps.Keys(all)) {
 		name := strings.ToLower(strings.TrimSpace(raw))
 		if !validScheme(name) || name == "tauri" || name == "ipc" || name == "http" || name == "https" || name == "file" || name == "data" || name == "about" || strings.EqualFold(name, c.Pattern.Schema) {
 			return nil, fmt.Errorf("invalid or reserved URI scheme %q", raw)
 		}
-		if handlers[name] != nil || s.Handlers[raw] == nil {
+		if handlers[name] != nil || all[raw] == nil {
 			return nil, fmt.Errorf("duplicate or missing URI handler for %q", name)
 		}
-		handlers[name] = s.Handlers[raw]
+		handlers[name] = all[raw]
 	}
 	enrich := func(label string, r http.Request[[]byte], base context.Context) (context.Context, error) {
 		slot, _ := c.DocumentPolicy.(*policySlot)
@@ -69,28 +101,29 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 			// (EvalSymlinks + scope.IsAllowed + scopedfile.Open).
 			assetOpts := *next.AssetProtocol
 			var err error
-			if s.DevMode {
-				b, err = b.RegisterURISchemeProtocol("asset", adaptPortAsset(assetOpts, app, s.RequestContext, enrich))
-			} else {
-				b, err = b.RegisterAsynchronousURISchemeProtocol("asset", func(owner tauri.URISchemeContext, r http.Request[[]byte], reply tauri.URISchemeResponder) {
-					dispatch := adaptPortAsset(assetOpts, app, s.RequestContext, enrich)
-					dispatch(owner.WebviewLabel(), r, func(res http.Response[[]byte]) { _ = reply.Respond(res) })
-				})
-			}
+			b, err = b.PrepareWebviews(func(p *rt.PendingWebview, _ func() *tauri.Webview) {
+				p.RegisterUriSchemeProtocol("asset", adaptPortAsset(assetOpts, app, p.WebviewAttributes.UseHTTPSScheme, s.RequestContext, enrich))
+			})
 			if err != nil {
 				return nil, err
 			}
 		} else if s.Asset != nil {
-			handlers["asset"] = s.Asset(next.AssetProtocol.Scope)
-			if handlers["asset"] == nil {
+			h := s.Asset(next.AssetProtocol.Scope)
+			if h == nil {
 				return nil, fmt.Errorf("missing asset handler")
 			}
+			handlers["asset"] = h.Later()
+		}
+	}
+	if s.Wrap != nil {
+		if err := s.Wrap(handlers); err != nil {
+			return nil, err
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(handlers)) {
 		var err error
 		handler := handlers[name]
-		if s.DevMode {
+		if s.DevMode && !later[name] {
 			b, err = b.RegisterURISchemeProtocol(name, adaptSchemeWithRequest(handler, s.RequestContext, enrich, func(f func()) error { go f(); return nil }))
 		} else {
 			b, err = b.RegisterAsynchronousURISchemeProtocol(name, func(owner tauri.URISchemeContext, r http.Request[[]byte], reply tauri.URISchemeResponder) {
@@ -101,6 +134,9 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 		if err != nil {
 			return nil, err
 		}
+	}
+	if app.effectiveGOOS() == "windows" && !app.UseTauriOrigin {
+		next.Schemes = slices.Sorted(maps.Keys(handlers))
 	}
 	*c = next
 	return b, nil
@@ -129,11 +165,11 @@ func AdaptScheme(h SchemeHandler, lookup func(string) (context.Context, error)) 
 
 // Bind before scheduling, and check again when the owner receives the task.
 func adaptScheme(h SchemeHandler, lookup func(string) (context.Context, error), schedule func(func()) error) rt.UriSchemeProtocolHandler {
-	return adaptSchemeWithRequest(h, lookup, nil, schedule)
+	return adaptSchemeWithRequest(h.Later(), lookup, nil, schedule)
 }
 
 func adaptSchemeWithRequest(
-	h SchemeHandler,
+	h AsyncSchemeHandler,
 	lookup func(string) (context.Context, error),
 	enrich func(string, http.Request[[]byte], context.Context) (context.Context, error),
 	schedule func(func()) error,
@@ -167,31 +203,54 @@ func adaptSchemeWithRequest(
 			headers[name] = string(v.Value.Bytes())
 		}
 		method, uri, data := r.Method.String(), r.URI.String(), slices.Clone(r.Body)
-		run := func() {
-			out := failure(500)
-			defer func() { _ = recover(); reply(out) }()
-			if ctx.Err() != nil {
-				out = failure(403)
-				return
+		pending := ctx
+		if onStop, ok := http.GetExtension[func(context.CancelFunc) func() bool](r.Extensions); ok {
+			var cancel context.CancelFunc
+			pending, cancel = context.WithCancel(ctx)
+			ctx = context.WithValue(ctx, (*AsyncSchemeHandler)(nil), pending)
+			unregister := onStop(cancel)
+			send := reply
+			reply = func(out http.Response[[]byte]) {
+				unregister()
+				cancel()
+				send(out)
 			}
-			status, fields, body := h(ctx, method, uri, headers, data)
-			if ctx.Err() != nil {
-				out = failure(403)
+		}
+		var answered sync.Once
+		answer := func(out http.Response[[]byte]) { answered.Do(func() { reply(out) }) }
+		respond := func(status int, fields map[string]string, body []byte) {
+			switch {
+			case pending.Err() != nil:
+				answer(failure(403))
 				return
-			}
-			if status < 100 || status > 999 {
+			case status < 100 || status > 999:
+				answer(failure(500))
 				return
 			}
 			b := http.NewResponseBuilder().Status(uint16(status))
 			for _, k := range slices.Sorted(maps.Keys(fields)) {
 				b.Header(k, fields[k])
 			}
-			if res, err := http.BuildResponse(b, slices.Clone(body)); err == nil {
-				out = res
+			res, err := http.BuildResponse(b, slices.Clone(body))
+			if err != nil {
+				res = failure(500)
 			}
+			answer(res)
+		}
+		run := func() {
+			defer func() {
+				if recover() != nil {
+					answer(failure(500))
+				}
+			}()
+			if pending.Err() != nil {
+				answer(failure(403))
+				return
+			}
+			h(ctx, method, uri, headers, data, respond)
 		}
 		if err := schedule(run); err != nil {
-			reply(failure(500))
+			answer(failure(500))
 		}
 	}
 }
@@ -199,9 +258,11 @@ func adaptSchemeWithRequest(
 func adaptPortAsset(
 	opts portproto.AssetOptions,
 	app Application,
+	https bool,
 	lookup func(string) (context.Context, error),
 	enrich func(string, http.Request[[]byte], context.Context) (context.Context, error),
 ) rt.UriSchemeProtocolHandler {
+	opts.WindowOrigin = portproto.Origin("tauri", https, app.effectiveGOOS() == "windows")
 	return func(label string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
 		var ctx context.Context
 		if lookup != nil {
@@ -236,8 +297,6 @@ func adaptPortAsset(
 				Value: string(v.Value.Bytes()),
 			})
 		}
-		reqOpts := opts
-		reqOpts.WindowOrigin = portproto.Origin("tauri", app.WindowHTTPS[label], app.effectiveGOOS() == "windows")
 		go func() {
 			out := failure(500)
 			defer func() { _ = recover(); reply(out) }()
@@ -245,7 +304,7 @@ func adaptPortAsset(
 				out = failure(403)
 				return
 			}
-			resp := portproto.GetAssetResponse(q, reqOpts)
+			resp := portproto.GetAssetResponse(q, opts)
 			if ctx != nil && ctx.Err() != nil {
 				out = failure(403)
 				return

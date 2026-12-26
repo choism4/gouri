@@ -86,6 +86,8 @@ func (t Type) newRuntime(args tauriruntime.RuntimeInitArgs, anyThread bool) (tau
 		options.MsgHook = args.MsgHook
 	case OSLinux:
 		options.AppID = args.AppID
+	case OSMacOS:
+		options.ShouldTerminate = args.ShouldTerminate
 	}
 	runtime.LockOSThread()
 	eventLoop, err := t.System.NewEventLoop(options)
@@ -489,7 +491,14 @@ func (h WryHandle) FetchDataStoreIdentifiers(cb func([][16]byte)) error {
 	if !h.hasDataStores() {
 		return tauriruntime.UnsupportedError{}
 	}
-	return h.context.sendUserMessage(MessageApplication{ApplicationMessageFetchDataStoreIdentifiers{cb}})
+	// Wait only for registration. WebKit answers later on the main thread.
+	fetchErr, err := getter(h.context, func(tx Reply[error]) Message {
+		return MessageApplication{ApplicationMessageFetchDataStoreIdentifiers{cb, tx}}
+	})
+	if err != nil {
+		return err
+	}
+	return fetchErr
 }
 
 func (h WryHandle) RemoveDataStore(uuid [16]byte, cb func(error)) error {

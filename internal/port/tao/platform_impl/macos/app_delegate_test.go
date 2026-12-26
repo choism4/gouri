@@ -134,3 +134,20 @@ func TestOpenedComponents(t *testing.T) {
 		}
 	}
 }
+
+func TestShouldTerminate(t *testing.T) {
+	var l EventLoop
+	l.loopState = &loopState{}
+	if !l.shouldTerminate() {
+		t.Error("nobody is asked, and the process does not end")
+	}
+	answer := false
+	l.SetShouldTerminate(func() bool { return answer })
+	if l.shouldTerminate() {
+		t.Error("the answer no ends the process")
+	}
+	answer = true
+	if !l.shouldTerminate() {
+		t.Error("the answer yes does not end the process")
+	}
+}

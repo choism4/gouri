@@ -1,11 +1,11 @@
 // Package linux implements Gouri's Pure Go (CGO_ENABLED=0) Linux desktop
-// runtime over native GTK3 and WebKitGTK (4.1 and 4.0) using
+// runtime over native GTK3 and WebKitGTK 4.1 using
 // github.com/ebitengine/purego.
 //
 // No gcc, pkg-config, GTK development headers, or Cgo toolchain is required at
 // build time. At runtime, the package resolves system libgtk-3 and
-// libwebkit2gtk-4.1 (falling back to 4.0) via dynamic loading ([CoreLibrarySpecs],
-// [WebKitCandidateGroups]).
+// libwebkit2gtk-4.1 via dynamic loading. WebKitGTK 4.0 is not used any more; the tables of
+// [CoreLibrarySpecs] and [WebKitCandidateGroups] still name it.
 //
 // # Features
 //

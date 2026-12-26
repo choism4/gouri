@@ -19,6 +19,7 @@ import (
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri"
+	tauriipc "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -68,6 +69,9 @@ func withMenus(t *testing.T, test func(*menuDesk)) {
 		test(d)
 		if n := d.native.Left(); n != 0 {
 			k.t.Errorf("%d native objects are left", n)
+		}
+		if k.logged("main_thread_work_dropped") != 0 {
+			k.t.Error("the menus have lost work, says the log")
 		}
 		for i, icon := range d.native.Trays {
 			if !icon.Closed {
@@ -164,7 +168,9 @@ func TestAdapterMenuItems(t *testing.T) {
 			t.Error("keys:", d.bar("main"))
 		}
 		tail := " " + cmd + ", <Separator>, (Gray), <Copy>Copy it"
-		if key := d.bar("main").Rows[0].Rows[3].Key; key != "" {
+		if d.native.Os == muda.TargetOSWindows {
+			tail = " " + cmd + ", <Separator>, (Gray), Copy it"
+		} else if key := d.bar("main").Rows[0].Rows[3].Key; key != "" {
 			tail += " " + key
 		}
 		d.shows("main", "[File["+text+tail+"], Wrap "+alt+"]")
@@ -205,9 +211,6 @@ func TestAdapterMenuSameID(t *testing.T) {
 		p.RegisterMenu(b)
 		d.native.Shown = func(m *tauri.MemoryMenu, _, _ string) { m.Click("quit") }
 		d.ok(a.SetAsAppMenu())
-		if tauri.HasPlugin(d.handle, "menu") {
-			t.Error("the port has a second registry")
-		}
 		d.in(func() {
 			d.ok(b.PopupAt("main", nil))
 			d.events(2)
@@ -238,7 +241,11 @@ func TestAdapterMenuChanges(t *testing.T) {
 		copy := menu.Copy("Copy")
 		d.ok(m.Append(copy))
 		rows := func() []*tauri.MemoryMenu { return d.bar("main").Rows }
-		if r := rows()[6]; r.Role != "Copy" || !r.Enabled {
+		role := "Copy"
+		if d.native.Os == muda.TargetOSWindows {
+			role = ""
+		}
+		if r := rows()[6]; r.Role != role || !r.Enabled || r.Label != "Copy" {
 			t.Error("Copy", r)
 		}
 		d.ok(copy.SetEnabled(false))
@@ -246,7 +253,7 @@ func TestAdapterMenuChanges(t *testing.T) {
 			t.Error("disabled Copy", r)
 		}
 		d.ok(copy.SetEnabled(true))
-		if r := rows()[6]; r.Role != "Copy" || !r.Enabled || len(rows()) != 7 {
+		if r := rows()[6]; r.Role != role || !r.Enabled || r.Label != "Copy" || len(rows()) != 7 {
 			t.Error("Copy again", r)
 		}
 		// An error of the system leaves what is shown and what is known the same.
@@ -580,4 +587,167 @@ func TestAdapterMenuWithoutAnApplication(t *testing.T) {
 	if err := errors.Join(m.Destroy(), (&desktopadapter.Menus{}).DestroyMenu(3)); err != nil {
 		t.Error(err)
 	}
+}
+
+func TestPublicWindowsQuitStillDispatches(t *testing.T) {
+	guitest.Headless(t, "menu routing in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		q := menu.Quit("Quit")
+		copy := menu.Copy("Copy")
+		if d.native.Os == muda.TargetOSWindows {
+			d.ok(d.menus.SetAsAppMenu(d.menu("core", menu.Copy("Copy"))))
+			if d.bar("main").Rows[0].Role != "Copy" {
+				d.t.Error("core Copy lost its native action")
+			}
+		}
+		m := d.menu("bar", q, copy)
+		d.ok(m.SetAsAppMenu())
+		d.in(func() {
+			if d.native.Os != muda.TargetOSWindows {
+				return
+			}
+			d.Call(func() { d.bar("main").Click("Quit") })
+			d.events(1)
+			d.want("bar " + q.ID())
+			d.Call(func() {
+				d.shows("main", "[Quit, Copy]")
+				d.bar("main").Click("Copy")
+			})
+			d.events(1)
+			d.want("bar " + copy.ID())
+			full := menu.NewPredefinedMenuItem(menu.PredefinedFullscreen, "Full Screen")
+			d.ok(full.SetEnabled(false), m.Append(full))
+			d.Call(func() { d.shows("main", "[Quit, Copy, (Full Screen)]") })
+		})
+	})
+}
+
+func TestReinstallAfterPageMenu(t *testing.T) {
+	guitest.Headless(t, "menu replacement in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		own := d.menu("own", item("Go"))
+		d.ok(own.SetAsWindowMenu("main"))
+		page, err := tauri.NewMenu(d.handle)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		defer page.Close()
+		var previous *tauri.Menu
+		if d.macOS {
+			previous, err = page.SetAsAppMenu()
+		} else {
+			previous, err = page.SetAsWindowMenu(d.handle.GetWindow("main"))
+		}
+		d.ok(err)
+		if previous != nil {
+			previous.Close()
+		}
+		d.shows("main", "[]")
+		d.ok(own.SetAsWindowMenu("main"))
+		d.shows("main", "[Go]")
+		d.in(func() {})
+	})
+}
+
+func TestCoreMenuReplacementReleasesOldTree(t *testing.T) {
+	guitest.Headless(t, "native menu ownership in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		if d.macOS {
+			install := func() {
+				sub := menu.NewSubmenu(menu.SubmenuOptions{Text: "File", Items: []menu.Item{item("Open")}})
+				d.ok(d.menus.SetAsAppMenu(d.menu("core", sub)))
+			}
+			popup := d.menu("popup", item("Save"))
+			d.ok(popup.SetAsAppMenu())
+			bar := d.bar("main")
+			install()
+			baseline := d.native.Left()
+			for i := 0; i < 20; i++ {
+				install()
+			}
+			if got := d.native.Left(); got != baseline {
+				d.t.Errorf("live native objects grew from %d to %d", baseline, got)
+			}
+			d.ok(popup.SetAsAppMenu())
+			if d.bar("main") != bar {
+				d.t.Error("the public menu lost its native handle")
+			}
+		}
+		d.in(func() {})
+	})
+}
+
+func TestPageRestoresCoreMenu(t *testing.T) {
+	guitest.Headless(t, "menu ownership and clicks in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		if !d.macOS {
+			d.in(func() {})
+			return
+		}
+		file := menu.NewSubmenu(menu.SubmenuOptions{Text: "File", Items: []menu.Item{item("Open")}})
+		d.ok(d.menus.SetAsAppMenu(d.menu("core", file)))
+		page, err := tauri.NewMenu(d.handle)
+		d.ok(err)
+		saved, err := page.SetAsAppMenu()
+		d.ok(err)
+		page.Close()
+		d.ok(d.menus.SetAsAppMenu(d.menu("next", item("Save"))))
+		d.in(func() {
+			old, err := saved.SetAsAppMenu()
+			d.ok(err)
+			old.Close()
+			saved.Close()
+			d.Call(func() {
+				d.shows("main", "[File[Open]]")
+				d.bar("main").Click("Open")
+			})
+			d.events(1)
+			d.want("core Open")
+		})
+	})
+}
+
+func TestPageLooksUpGoMenuItem(t *testing.T) {
+	guitest.Headless(t, "menu items in memory and Tauri IPC serialization")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		d.ok(d.menus.SetAsAppMenu(d.menu("core", item("Open"))))
+		page, err := tauri.NewMenu(d.handle)
+		d.ok(err)
+		var saved *tauri.Menu
+		if d.macOS {
+			saved, err = page.SetAsAppMenu()
+		} else {
+			saved, err = page.SetAsWindowMenu(d.handle.GetWindow("main"))
+		}
+		d.ok(err)
+		page.Close()
+		items, err := saved.Items()
+		d.ok(err)
+		if len(items) != 1 {
+			d.t.Fatalf("got %d items, want one", len(items))
+		}
+		row := items[0]
+		body, err := tauriipc.MarshalIpcResponse(row.ID())
+		d.ok(err)
+		var id string
+		d.ok(body.DeserializeInto(&id))
+		// Removing a page item with the same visible id must leave the Go item.
+		other, err := tauri.NewMenuItemWithID(d.handle, id, "Page", true, nil)
+		d.ok(err)
+		d.ok(saved.Append(other), saved.Remove(other))
+		other.Close()
+		found, ok := saved.Get(id)
+		if !ok || found.ID() != row.ID() {
+			d.t.Errorf("get(%q) did not find %q", id, row.ID())
+		}
+		found.Close()
+		row.Close()
+		saved.Close()
+		d.in(func() {})
+	})
 }

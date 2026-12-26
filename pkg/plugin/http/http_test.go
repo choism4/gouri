@@ -446,3 +446,65 @@ func TestFetchRIDsArePerWebview(t *testing.T) {
 		t.Fatalf("rid survived navigation: %+v", got)
 	}
 }
+
+// Another port of the same host is another origin, which net/http does not see as one.
+func TestFetchRedirectKeepsSecretsAtTheirOrigin(t *testing.T) {
+	var got []nethttp.Header
+	note := func(w nethttp.ResponseWriter, r *nethttp.Request) { got = append(got, r.Header.Clone()) }
+	other := httptest.NewServer(nethttp.HandlerFunc(note))
+	defer other.Close()
+	first := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		switch r.URL.Path {
+		case "/same":
+			nethttp.Redirect(w, r, "/end", nethttp.StatusFound)
+		case "/other":
+			nethttp.Redirect(w, r, other.URL, nethttp.StatusFound)
+		default:
+			note(w, r)
+		}
+	}))
+	defer first.Close()
+	r := router(t, httpplugin.New(), capability(`{"identifier": "http:default", "allow": [{"url": "http://127.0.0.1:*/*"}]}`))
+	for _, path := range []string{"/same", "/other"} {
+		if _, _, err := doFetch(t, r, clientConfig{Method: "GET", URL: first.URL + path, Headers: [][2]string{{"Authorization", "secret"}, {"X-Other", "1"}}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("%d requests", len(got))
+	}
+	for i, want := range []string{"secret", ""} {
+		if h := got[i]; h.Get("Authorization") != want || h.Get("X-Other") != "1" {
+			t.Errorf("redirect %d has %v", i, h)
+		}
+	}
+}
+
+// The page and the log of the application get these texts. A password in an address stays out of them.
+func TestErrorsHideThePasswordOfAnAddress(t *testing.T) {
+	r := router(t, httpplugin.New(), capability(`{"identifier": "http:default", "allow": [{"url": "http://127.0.0.1:*/*"}]}`))
+	for _, address := range []string{"http://user:hunter2@127.0.0.1:1/x", "http://user:hunter2@example.com/x", "http://user:hunter2/@127.0.0.1:1/x", "//user:hunter2@127.0.0.1/x"} {
+		_, _, err := doFetch(t, r, clientConfig{Method: "GET", URL: address}, nil)
+		if err == nil || strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "user") {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+}
+
+// An error text goes to the page and into logs, so it has no password of an address.
+func TestNoPasswordInErrors(t *testing.T) {
+	r := router(t, httpplugin.New(), "")
+	for _, address := range []string{"http://user:hidden@/x", "http://user:hidden@a:port/", "http://user:hidden@a b/", "http://user:hidden@[::1/", "http://user:hid%zzden@a/", "http://user:hidden@a/\t", "//user:hidden@a/", "http://user:hidden@a%20b/"} {
+		_, _, err := doFetch(t, r, clientConfig{Method: "GET", URL: address}, nil)
+		if err == nil || strings.Contains(err.Error(), "hid") || strings.Contains(err.Error(), "den@") {
+			t.Errorf("%q: %v", address, err)
+		}
+	}
+	scoped := router(t, httpplugin.New(), capability(`{"identifier": "http:default", "allow": [{"url": "http://127.0.0.1:*/*"}]}`))
+	for _, proxy := range []string{"http://user:hid%zzden@proxy:80", "http://user:hidden@"} {
+		_, _, err := doFetch(t, scoped, clientConfig{Method: "GET", URL: "http://127.0.0.1:1/", Proxy: &httpplugin.Proxy{All: &httpplugin.ProxyEntry{URL: proxy}}}, nil)
+		if err == nil || !strings.Contains(err.Error(), "proxy") || strings.Contains(err.Error(), "hid") || strings.Contains(err.Error(), "den@") {
+			t.Errorf("proxy %q: %v", proxy, err)
+		}
+	}
+}

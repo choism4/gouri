@@ -405,11 +405,15 @@ func TestMenuBuilderAndJSON(t *testing.T) {
 	}
 
 	def := core.DefaultMenu("AcmeApp")
-	if len(def) != 3 || def[0].Label != "AcmeApp" || def[1].Label != "Edit" || def[2].Label != "Window" {
+	var labels []string
+	for _, m := range def {
+		labels = append(labels, m.Label)
+	}
+	if strings.Join(labels, " ") != "AcmeApp File Edit View Window Help" || def[5].Submenu == nil {
 		t.Fatalf("unexpected DefaultMenu(AcmeApp): %+v", def)
 	}
 	defEmpty := core.DefaultMenu("")
-	if len(defEmpty) != 3 || defEmpty[0].Label != "Gouri" {
+	if len(defEmpty) != 6 || defEmpty[0].Label != "Gouri" {
 		t.Fatalf("unexpected DefaultMenu(\"\"): %+v", defEmpty)
 	}
 }

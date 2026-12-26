@@ -1,0 +1,402 @@
+type App struct
+method App.AppIdentifier() string
+method App.AvailableMonitors() ([]github.com/choism4/gouri/pkg/core.MonitorInfo, error)
+method App.Bind(string, github.com/choism4/gouri/pkg/core.InvokeHandler)
+method App.BindStruct(any) error
+method App.CenterWindow(string) error
+method App.CloseWindow(string) error
+method App.Configure(github.com/choism4/gouri/pkg/core.Config) error
+method App.CreateWindow(github.com/choism4/gouri/pkg/core.WindowOptions) (github.com/choism4/gouri/pkg/core.Window, error)
+method App.CurrentMonitor(string) (*github.com/choism4/gouri/pkg/core.MonitorInfo, error)
+method App.CursorPosition() (float64, float64, error)
+method App.DestroyWindow(string) error
+method App.DispatchMainAsync(func())
+method App.DispatchMainSync(func())
+method App.DispatchOpenURLs([]string)
+method App.Emit(string, any) error
+method App.EmitTo(string, string, any) error
+method App.FocusWindow(string) error
+method App.GetWindow(string) (*Window, bool)
+method App.HandleReopen(bool) bool
+method App.HideWindow(string) error
+method App.IsWindowFocused(string) (bool, error)
+method App.IsWindowFullscreen(string) (bool, error)
+method App.IsWindowMaximized(string) (bool, error)
+method App.IsWindowMinimized(string) (bool, error)
+method App.IsWindowVisible(string) (bool, error)
+method App.ListWindows() []string
+method App.Logger() *log/slog.Logger
+method App.MaximizeWindow(string) error
+method App.MinimizeWindow(string) error
+method App.MonitorFromPoint(float64, float64) (*github.com/choism4/gouri/pkg/core.MonitorInfo, error)
+method App.NewWindow(github.com/choism4/gouri/pkg/core.WindowOptions) (github.com/choism4/gouri/pkg/core.Window, error)
+method App.OpenDialog(context.Context, OpenDialogOptions) ([]string, bool, error)
+method App.PrimaryMonitor() (*github.com/choism4/gouri/pkg/core.MonitorInfo, error)
+method App.Quit()
+method App.RegisterSchemeHandler(string, SchemeHandler)
+method App.ReloadWindow(string) error
+method App.RequestExit() bool
+method App.Run() error
+method App.SaveDialog(context.Context, SaveDialogOptions) (string, bool, error)
+method App.SetAppIcon([]byte) error
+method App.SetCloseRequestedListener(string, bool) error
+method App.SetIPCPolicy(*github.com/choism4/gouri/pkg/ipc.IPCPolicy)
+method App.SetMenu([]github.com/choism4/gouri/pkg/core.MenuItem) error
+method App.SetOnExitRequested(func() bool)
+method App.SetOnOpenURLs(func([]string))
+method App.SetOnReopen(func(bool) bool)
+method App.SetOnWebContentProcessTerminate(func(string))
+method App.SetOnWindowCloseRequested(func(string) bool)
+method App.SetOnWindowDPIChanged(func(string, float64))
+method App.SetOnWindowDestroyed(func(string))
+method App.SetOnWindowFocusChanged(func(string, bool))
+method App.SetOnWindowLiveResize(func(string, bool))
+method App.SetOnWindowResized(func(string, int, int))
+method App.SetWindowAlwaysOnTop(string, bool) error
+method App.SetWindowDecorations(string, bool) error
+method App.SetWindowFlag(string, string, bool) error
+method App.SetWindowFullscreen(string, bool) error
+method App.SetWindowIcon(string, []byte, int, int) error
+method App.SetWindowIconBytes(string, []byte) error
+method App.SetWindowLifecycleHooks(github.com/choism4/gouri/pkg/core.WindowLifecycleHooks)
+method App.SetWindowMinSize(string, int, int) error
+method App.SetWindowPosition(string, int, int) error
+method App.SetWindowResizable(string, bool) error
+method App.SetWindowSize(string, int, int) error
+method App.SetWindowTheme(string, string) error
+method App.SetWindowTitle(string, string) error
+method App.ShowWindow(string) error
+method App.StartDragging(string) error
+method App.ToggleMaximize(string) error
+method App.UnmaximizeWindow(string) error
+method App.UnminimizeWindow(string) error
+method App.WebKitABI() WebKitABI
+method App.WindowBackingScale(string) float64
+method App.WindowByLabel(string) (*Window, bool)
+method App.WindowExists(string) bool
+method App.WindowFlag(string, string) (bool, error)
+method App.WindowInnerPosition(string) (int, int, error)
+method App.WindowInnerSize(string) (int, int, error)
+method App.WindowIsVisible(string) bool
+method App.WindowNativeHandle(string) uintptr
+method App.WindowOuterPosition(string) (int, int, error)
+method App.WindowOuterSize(string) (int, int, error)
+method App.WindowScaleFactor(string) (float64, error)
+method App.WindowTitle(string) (string, error)
+method App.WindowToplevelHandle(string) uintptr
+method App.WindowWebViewHandle(string) uintptr
+method App.WindowWebViewOffset(string) (int, int, float64)
+method App.WindowXID(string) uintptr
+method App.Windows() []*Window
+func AskDialog(context.Context, AskDialogOptions) (bool, error)
+type AskDialogOptions struct
+field AskDialogOptions.Message string
+field AskDialogOptions.Title string
+field AskDialogOptions.Kind string
+field AskDialogOptions.OKLabel string
+field AskDialogOptions.CancelLabel string
+func CoreLibrarySpecs() []LibrarySpec
+func DecodeGDKWindowState(uint32) (bool, bool, bool)
+func DispatchMainAsync(func())
+func DispatchMainSync(func())
+type DownloadDecision = github.com/choism4/gouri/pkg/core.DownloadDecision
+type DownloadEvent = github.com/choism4/gouri/pkg/core.DownloadEvent
+const DownloadFinished github.com/choism4/gouri/pkg/core.DownloadKind = "finished"
+type DownloadHandler = github.com/choism4/gouri/pkg/core.DownloadHandler
+type DownloadKind = github.com/choism4/gouri/pkg/core.DownloadKind
+const DownloadRequested github.com/choism4/gouri/pkg/core.DownloadKind = "requested"
+type DragDropPayload struct
+field DragDropPayload.Paths []string
+field DragDropPayload.Position DragDropPosition
+type DragDropPosition struct
+field DragDropPosition.X float64
+field DragDropPosition.Y float64
+type DragOverPayload struct
+field DragOverPayload.Position DragDropPosition
+func EncodeIconRGBAToPNG([]byte, int, int) ([]byte, error)
+var ErrLibraryMissing error
+var ErrWindowClosed error
+type FileFilter struct
+field FileFilter.Name string
+field FileFilter.Extensions []string
+func IsMainThread() bool
+type LibrarySpec struct
+field LibrarySpec.Name string
+field LibrarySpec.Candidates []string
+field LibrarySpec.Optional bool
+func LoadLibraries() (*ResolvedLibraries, error)
+func MessageDialog(context.Context, MessageDialogOptions) error
+type MessageDialogOptions struct
+field MessageDialogOptions.Message string
+field MessageDialogOptions.Title string
+field MessageDialogOptions.Kind string
+field MessageDialogOptions.OKLabel string
+const NavigationBackForward github.com/choism4/gouri/pkg/core.NavigationType = "back_forward"
+const NavigationFormResubmit github.com/choism4/gouri/pkg/core.NavigationType = "form_resubmitted"
+const NavigationFormSubmitted github.com/choism4/gouri/pkg/core.NavigationType = "form_submitted"
+type NavigationHandler = github.com/choism4/gouri/pkg/core.NavigationHandler
+const NavigationLinkClicked github.com/choism4/gouri/pkg/core.NavigationType = "link_clicked"
+const NavigationOther github.com/choism4/gouri/pkg/core.NavigationType = "other"
+const NavigationReload github.com/choism4/gouri/pkg/core.NavigationType = "reload"
+type NavigationRequest = github.com/choism4/gouri/pkg/core.NavigationRequest
+type NavigationType = github.com/choism4/gouri/pkg/core.NavigationType
+func NewApp(...Option) (*App, error)
+func NormalizeWindowTheme(string) (bool, bool, error)
+type OpenDialogOptions struct
+field OpenDialogOptions.Title string
+field OpenDialogOptions.DefaultPath string
+field OpenDialogOptions.Directory bool
+field OpenDialogOptions.Multiple bool
+field OpenDialogOptions.Recursive bool
+field OpenDialogOptions.CanCreateDirectories *bool
+field OpenDialogOptions.Filters []FileFilter
+func OpenFileDialog(context.Context, uintptr, OpenDialogOptions) ([]string, bool, error)
+type Option func(*App)
+type PageLoadEvent = github.com/choism4/gouri/pkg/core.PageLoadEvent
+type PageLoadEventType = github.com/choism4/gouri/pkg/core.PageLoadEventType
+const PageLoadFailed github.com/choism4/gouri/pkg/core.PageLoadEventType = "failed"
+const PageLoadFinished github.com/choism4/gouri/pkg/core.PageLoadEventType = "finished"
+type PageLoadHandler = github.com/choism4/gouri/pkg/core.PageLoadHandler
+const PageLoadStarted github.com/choism4/gouri/pkg/core.PageLoadEventType = "started"
+func ParseTextURIList([]byte) []string
+func ResolveLinuxAppIdentity(github.com/choism4/gouri/pkg/core.Config) (string, string)
+type ResolvedLibraries struct
+field ResolvedLibraries.GLib uintptr
+field ResolvedLibraries.GLibName string
+field ResolvedLibraries.GObject uintptr
+field ResolvedLibraries.GObjectName string
+field ResolvedLibraries.GIO uintptr
+field ResolvedLibraries.GIOName string
+field ResolvedLibraries.GDK uintptr
+field ResolvedLibraries.GDKName string
+field ResolvedLibraries.GdkPixbuf uintptr
+field ResolvedLibraries.GdkPixbufName string
+field ResolvedLibraries.GTK uintptr
+field ResolvedLibraries.GTKName string
+field ResolvedLibraries.WebKit uintptr
+field ResolvedLibraries.WebKitName string
+field ResolvedLibraries.WebKitABI WebKitABI
+field ResolvedLibraries.JSC uintptr
+field ResolvedLibraries.JSCName string
+field ResolvedLibraries.Soup uintptr
+field ResolvedLibraries.SoupName string
+type RouterFunc func(context.Context, []byte) (string, error)
+type SaveDialogOptions struct
+field SaveDialogOptions.Title string
+field SaveDialogOptions.DefaultPath string
+field SaveDialogOptions.CanCreateDirectories *bool
+field SaveDialogOptions.Filters []FileFilter
+func SaveFileDialog(context.Context, uintptr, SaveDialogOptions) (string, bool, error)
+type SchemeHandler interface
+method SchemeHandler.StartURLSchemeTask(SchemeTask)
+method SchemeHandler.StopURLSchemeTask(SchemeTask)
+type SchemeHandlerFunc func(SchemeTask)
+method SchemeHandlerFunc.StartURLSchemeTask(SchemeTask)
+method SchemeHandlerFunc.StopURLSchemeTask(SchemeTask)
+type SchemeTask interface
+method SchemeTask.Body() []byte
+method SchemeTask.Fail(error)
+method SchemeTask.Headers() map[string]string
+method SchemeTask.Method() string
+method SchemeTask.Raw() uintptr
+method SchemeTask.Respond(int, map[string]string, []byte) error
+method SchemeTask.URL() string
+method SchemeTask.WindowLabel() string
+func SchemeTaskContext(SchemeTask) context.Context
+func SmokeTestOptionsFromEnv() []Option
+type WebKitABI string
+const WebKitABI40 WebKitABI = "4.0"
+const WebKitABI41 WebKitABI = "4.1"
+type WebKitCandidateGroup struct
+field WebKitCandidateGroup.ABI WebKitABI
+field WebKitCandidateGroup.WebKitCandidates []string
+field WebKitCandidateGroup.JSCCandidates []string
+field WebKitCandidateGroup.SoupCandidates []string
+func WebKitCandidateGroups() []WebKitCandidateGroup
+type Window struct
+method Window.Center() error
+method Window.Close() error
+method Window.Eval(string) error
+method Window.Flag(string) (bool, error)
+method Window.Focus() error
+method Window.Hide() error
+method Window.ID() string
+method Window.InnerPosition() (int, int)
+method Window.InnerSize() (int, int)
+method Window.IsFocused() bool
+method Window.IsFullscreen() bool
+method Window.IsMaximized() bool
+method Window.IsMinimized() bool
+method Window.IsVisible() bool
+method Window.LoadHTML(string, string) error
+method Window.LoadURL(string) error
+method Window.Maximize() error
+method Window.Minimize() error
+method Window.NativeHandle() uintptr
+method Window.OuterPosition() (int, int)
+method Window.OuterSize() (int, int)
+method Window.Reload() error
+method Window.RequestClose() error
+method Window.ScaleFactor() float64
+method Window.SetAlwaysOnTop(bool) error
+method Window.SetDecorations(bool) error
+method Window.SetFlag(string, bool) error
+method Window.SetFullscreen(bool) error
+method Window.SetIcon([]byte, int, int) error
+method Window.SetIconBytes([]byte) error
+method Window.SetMinSize(int, int) error
+method Window.SetPosition(int, int) error
+method Window.SetResizable(bool) error
+method Window.SetSize(int, int)
+method Window.SetTheme(string) error
+method Window.SetTitle(string)
+method Window.Show() error
+method Window.StartDragging() error
+method Window.Title() (string, error)
+method Window.ToggleMaximize() error
+method Window.Unmaximize() error
+method Window.Unminimize() error
+method Window.WebViewHandle() uintptr
+method Window.WebViewOffset() (int, int, float64)
+method Window.XID() uintptr
+func WithAssetProvider(string, github.com/choism4/gouri/pkg/core.AssetProvider) Option
+func WithBinaryRegistry(*github.com/choism4/gouri/pkg/ipc.BinaryRegistry) Option
+func WithDevMode(bool) Option
+func WithDirectIPCHandler(github.com/choism4/gouri/pkg/ipc.DirectIPCHandler) Option
+func WithIPCPolicy(*github.com/choism4/gouri/pkg/ipc.IPCPolicy) Option
+func WithIcon([]byte) Option
+func WithInitScript(string) Option
+func WithLocalFileRoot(...string) Option
+func WithLocalOrigins(...string) Option
+func WithLogger(*log/slog.Logger) Option
+func WithMenu([]github.com/choism4/gouri/pkg/core.MenuItem) Option
+func WithMenuHandler(func(string)) Option
+func WithOnDownload(github.com/choism4/gouri/pkg/core.DownloadHandler) Option
+func WithOnExitRequested(func() bool) Option
+func WithOnNavigation(github.com/choism4/gouri/pkg/core.NavigationHandler) Option
+func WithOnOpenURLs(func([]string)) Option
+func WithOnPageLoad(github.com/choism4/gouri/pkg/core.PageLoadHandler) Option
+func WithOnReopen(func(bool) bool) Option
+func WithOnWebContentProcessTerminate(func(string)) Option
+func WithOnWindowCloseRequested(func(string) bool) Option
+func WithOnWindowDPIChanged(func(string, float64)) Option
+func WithOnWindowDestroyed(func(string)) Option
+func WithOnWindowFocusChanged(func(string, bool)) Option
+func WithOnWindowLiveResize(func(string, bool)) Option
+func WithOnWindowResized(func(string, int, int)) Option
+func WithRawIPCHandler(github.com/choism4/gouri/pkg/ipc.RawIPCHandler) Option
+func WithRouter(func(context.Context, []byte) (string, error)) Option
+func WithSchemeHandler(string, SchemeHandler) Option
+func WithSmokeTest(time.Duration) Option
+func WithUserAgent(string) Option
+func WithWindowLifecycleHooks(github.com/choism4/gouri/pkg/core.WindowLifecycleHooks) Option
+type AppOption func(*AppOptions)
+type AppOptions struct
+field AppOptions.Logger *log/slog.Logger
+field AppOptions.InitScripts []string
+field AppOptions.Router func(context.Context, []byte) (string, error)
+field AppOptions.DirectIPCHandler github.com/choism4/gouri/pkg/ipc.DirectIPCHandler
+field AppOptions.Scheme string
+field AppOptions.AssetProvider github.com/choism4/gouri/pkg/core.AssetProvider
+field AppOptions.ProtocolHandler ProtocolHandlerFunc
+field AppOptions.ExtraProtocolHandlers map[string]ProtocolHandlerFunc
+field AppOptions.SmokeTest bool
+field AppOptions.SmokeTimeout time.Duration
+field AppOptions.DevMode bool
+field AppOptions.MenuItems []github.com/choism4/gouri/pkg/core.MenuItem
+field AppOptions.MenuHandler func(string)
+field AppOptions.OnWindowCloseRequested func(string) bool
+field AppOptions.OnExitRequested func() bool
+field AppOptions.OnOpenURLs func([]string)
+field AppOptions.OnReopen func(bool) bool
+field AppOptions.UserAgent string
+field AppOptions.OnNavigation github.com/choism4/gouri/pkg/core.NavigationHandler
+field AppOptions.OnPageLoad github.com/choism4/gouri/pkg/core.PageLoadHandler
+field AppOptions.OnDownload github.com/choism4/gouri/pkg/core.DownloadHandler
+field AppOptions.OnWindowFocusChanged func(string, bool)
+field AppOptions.OnWindowResized func(string, int, int)
+field AppOptions.OnWindowDestroyed func(string)
+field AppOptions.OnWindowLiveResize func(string, bool)
+field AppOptions.OnWindowDPIChanged func(string, float64)
+field AppOptions.OnWebContentProcessTerminate func(string)
+field AppOptions.DirectComposition bool
+field AppOptions.IPCPolicy *github.com/choism4/gouri/pkg/ipc.IPCPolicy
+field AppOptions.LocalOrigins []string
+func DefaultDispatcher() *MainThreadDispatcher
+type DownloadDecision = github.com/choism4/gouri/pkg/core.DownloadDecision
+type DownloadEvent = github.com/choism4/gouri/pkg/core.DownloadEvent
+const DownloadFinished github.com/choism4/gouri/pkg/core.DownloadKind = "finished"
+type DownloadHandler = github.com/choism4/gouri/pkg/core.DownloadHandler
+type DownloadKind = github.com/choism4/gouri/pkg/core.DownloadKind
+const DownloadRequested github.com/choism4/gouri/pkg/core.DownloadKind = "requested"
+var ErrUnsupportedPlatform error
+func IsDevelopment() bool
+func LockMainThread()
+func MainThreadDispatch(func())
+func MainThreadDispatchSync(func())
+type MainThreadDispatcher struct
+method MainThreadDispatcher.Close()
+method MainThreadDispatcher.Dispatch(func())
+method MainThreadDispatcher.DispatchSync(func())
+method MainThreadDispatcher.Drain() int
+method MainThreadDispatcher.Pending() int
+method MainThreadDispatcher.Run(context.Context) error
+method MainThreadDispatcher.SetWakeup(WakeupFunc)
+type MonitorInfo = github.com/choism4/gouri/pkg/core.MonitorInfo
+type MonitorPosition = github.com/choism4/gouri/pkg/core.MonitorPosition
+type MonitorSize = github.com/choism4/gouri/pkg/core.MonitorSize
+type MonitorWorkArea = github.com/choism4/gouri/pkg/core.MonitorWorkArea
+type NativeZOrder = github.com/choism4/gouri/pkg/core.NativeZOrder
+const NativeZOrderAbove github.com/choism4/gouri/pkg/core.NativeZOrder = 0
+const NativeZOrderBelow github.com/choism4/gouri/pkg/core.NativeZOrder = 1
+const NavigationBackForward github.com/choism4/gouri/pkg/core.NavigationType = "back_forward"
+const NavigationFormResubmit github.com/choism4/gouri/pkg/core.NavigationType = "form_resubmitted"
+const NavigationFormSubmitted github.com/choism4/gouri/pkg/core.NavigationType = "form_submitted"
+type NavigationHandler = github.com/choism4/gouri/pkg/core.NavigationHandler
+const NavigationLinkClicked github.com/choism4/gouri/pkg/core.NavigationType = "link_clicked"
+const NavigationOther github.com/choism4/gouri/pkg/core.NavigationType = "other"
+const NavigationReload github.com/choism4/gouri/pkg/core.NavigationType = "reload"
+type NavigationRequest = github.com/choism4/gouri/pkg/core.NavigationRequest
+type NavigationType = github.com/choism4/gouri/pkg/core.NavigationType
+func NewApp(...AppOption) (github.com/choism4/gouri/pkg/core.App, error)
+func NewMainThreadDispatcher(WakeupFunc) *MainThreadDispatcher
+type PageLoadEvent = github.com/choism4/gouri/pkg/core.PageLoadEvent
+type PageLoadEventType = github.com/choism4/gouri/pkg/core.PageLoadEventType
+const PageLoadFailed github.com/choism4/gouri/pkg/core.PageLoadEventType = "failed"
+const PageLoadFinished github.com/choism4/gouri/pkg/core.PageLoadEventType = "finished"
+type PageLoadHandler = github.com/choism4/gouri/pkg/core.PageLoadHandler
+const PageLoadStarted github.com/choism4/gouri/pkg/core.PageLoadEventType = "started"
+type ProtocolHandlerFunc func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte)
+func RaiseFileDescriptorLimit(uint64) error
+func SetDefaultDispatcher(*MainThreadDispatcher)
+type WakeupFunc func()
+type WindowLifecycleHooks = github.com/choism4/gouri/pkg/core.WindowLifecycleHooks
+func WithAssetProvider(string, github.com/choism4/gouri/pkg/core.AssetProvider) AppOption
+func WithDevMode(bool) AppOption
+func WithDirectComposition(bool) AppOption
+func WithDirectIPCHandler(github.com/choism4/gouri/pkg/ipc.DirectIPCHandler) AppOption
+func WithIPCPolicy(*github.com/choism4/gouri/pkg/ipc.IPCPolicy) AppOption
+func WithInitScript(string) AppOption
+func WithLocalOrigins(...string) AppOption
+func WithLogger(*log/slog.Logger) AppOption
+func WithMenu([]github.com/choism4/gouri/pkg/core.MenuItem) AppOption
+func WithMenuHandler(func(string)) AppOption
+func WithOnDownload(github.com/choism4/gouri/pkg/core.DownloadHandler) AppOption
+func WithOnExitRequested(func() bool) AppOption
+func WithOnNavigation(github.com/choism4/gouri/pkg/core.NavigationHandler) AppOption
+func WithOnOpenURLs(func([]string)) AppOption
+func WithOnPageLoad(github.com/choism4/gouri/pkg/core.PageLoadHandler) AppOption
+func WithOnReopen(func(bool) bool) AppOption
+func WithOnWebContentProcessTerminate(func(string)) AppOption
+func WithOnWindowCloseRequested(func(string) bool) AppOption
+func WithOnWindowDPIChanged(func(string, float64)) AppOption
+func WithOnWindowDestroyed(func(string)) AppOption
+func WithOnWindowFocusChanged(func(string, bool)) AppOption
+func WithOnWindowLiveResize(func(string, bool)) AppOption
+func WithOnWindowResized(func(string, int, int)) AppOption
+func WithProtocolHandler(string, ProtocolHandlerFunc) AppOption
+func WithRawIPCHandler(github.com/choism4/gouri/pkg/ipc.RawIPCHandler) AppOption
+func WithRouter(func(context.Context, []byte) (string, error)) AppOption
+func WithSmokeTest(time.Duration) AppOption
+func WithUserAgent(string) AppOption
+func WithWindowLifecycleHooks(github.com/choism4/gouri/pkg/core.WindowLifecycleHooks) AppOption

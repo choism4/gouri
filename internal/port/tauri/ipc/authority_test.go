@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -354,5 +355,48 @@ func TestScopeRequiresDecoder(t *testing.T) {
 			t.Fatal(err)
 		}
 		check()
+	}
+}
+
+// What applies to a command is looked up once, and again after each change of the rules.
+func TestHostEntriesAreKept(t *testing.T) {
+	all, _ := acl.DefaultGlobCompiler{}.CompileGlob("*")
+	rules := func(allowed string) *RuntimeAuthority {
+		a, err := NewRuntimeAuthority(nil, &acl.Resolved{AllowedCommands: map[string][]acl.ResolvedCommand{
+			allowed: {{Context: acl.LocalContext(), Windows: []acl.GlobPattern{all}}},
+		}}, acl.TargetLinux)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	asked := 0
+	like := func(a *RuntimeAuthority) *RuntimeAuthority {
+		a.ReadLikeHost(func(entry, cmd string) bool { asked++; return strings.HasPrefix(cmd, entry) }, nil, false)
+		return a
+	}
+	a := like(rules("read"))
+	may := func(cmd string) bool { return a.ResolveAccess(cmd, "main", "main", LocalOrigin()) != nil }
+	for range 3 {
+		if !may("read_file") || may("write_file") {
+			t.Fatal("the rules are not those of the host")
+		}
+	}
+	if asked != 2 {
+		t.Errorf("the rules were read %d times for two commands", asked)
+	}
+	a.AllowCommand("write", acl.LocalContext())
+	if !may("write_file") {
+		t.Error("a new rule has no effect")
+	}
+	a.Replace(like(rules("write")))
+	if may("read_file") || !may("write_file") {
+		t.Error("the old rules are still there")
+	}
+	for i := range 3000 {
+		may(strconv.Itoa(i))
+	}
+	if n := len(a.covered.found[0]); n > 1024 {
+		t.Errorf("%d names are kept", n)
 	}
 }

@@ -40,9 +40,6 @@ func TestParseConfigUseTauriOriginAndHTTPSScheme(t *testing.T) {
 	if defCfg.App.Windows[0].UseHTTPSScheme {
 		t.Fatal("window.useHttpsScheme must default to false")
 	}
-	if err := defCfg.ValidateLegacyOriginConfig(); err != nil {
-		t.Fatalf("default config must pass legacy origin validation: %v", err)
-	}
 	defJSON, err := json.Marshal(defCfg)
 	if err != nil {
 		t.Fatal(err)
@@ -72,16 +69,6 @@ func TestParseConfigUseTauriOriginAndHTTPSScheme(t *testing.T) {
 	}
 	if !reparsed.App.UseTauriOrigin || !reparsed.App.Windows[0].UseHTTPSScheme {
 		t.Fatalf("round-trip lost origin flags: app=%v win=%v", reparsed.App.UseTauriOrigin, reparsed.App.Windows[0].UseHTTPSScheme)
-	}
-
-	// Legacy validation rejects both independently.
-	if err := cfg.ValidateLegacyOriginConfig(); err == nil || !strings.Contains(err.Error(), "useTauriOrigin") {
-		t.Fatalf("expected clear useTauriOrigin legacy error, got %v", err)
-	}
-	winOnly := defCfg
-	winOnly.App.Windows = []WindowOptions{{Label: "prefs", UseHTTPSScheme: true}}
-	if err := winOnly.ValidateLegacyOriginConfig(); err == nil || !strings.Contains(err.Error(), "useHttpsScheme") || !strings.Contains(err.Error(), "prefs") {
-		t.Fatalf("expected clear useHttpsScheme legacy error naming window, got %v", err)
 	}
 }
 

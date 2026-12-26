@@ -161,6 +161,9 @@ type webkit interface {
 	CallBlockID(block, value ID)
 
 	ActionRequest(action ID) ID
+	ActionNavigationType(action ID) int                                 // a WKNavigationType
+	ActionTarget(action ID) (mainFrame, ok bool)                        // not ok for a new window
+	ErrorDetails(err ID) (domain string, code int, message, url string) // url is what did not load, or ""
 	ActionRespondsToShouldPerformDownload(action ID) bool
 	ActionShouldPerformDownload(action ID) bool
 	NavigationResponseCanShowMIMEType(response ID) bool

@@ -334,18 +334,24 @@ func decodeProgress(v any) (ProgressBarState, error) {
 // is reported before a window that is missing.
 type windowCommand func(inv ipc.Invoke) (func(*Window) (any, error), error)
 
+// These four factories run when the command table is initialized. Inlining them
+// emits a separate copy of the nested closures for every entry in the table.
+//
+//go:noinline
 func getter[T any](get func(*Window) (T, error)) windowCommand {
 	return func(ipc.Invoke) (func(*Window) (any, error), error) {
 		return func(w *Window) (any, error) { return get(w) }, nil
 	}
 }
 
+//go:noinline
 func action(do func(*Window) error) windowCommand {
 	return func(ipc.Invoke) (func(*Window) (any, error), error) {
 		return func(w *Window) (any, error) { return nil, do(w) }, nil
 	}
 }
 
+//go:noinline
 func setter[T any](decode func(any) (T, error), set func(*Window, T) error) windowCommand {
 	return func(inv ipc.Invoke) (func(*Window) (any, error), error) {
 		value, err := decodeArgument(inv, "value", false, decode)
@@ -356,6 +362,7 @@ func setter[T any](decode func(any) (T, error), set func(*Window, T) error) wind
 	}
 }
 
+//go:noinline
 func optionSetter[T any](decode func(any) (T, error), set func(*Window, *T) error) windowCommand {
 	return func(inv ipc.Invoke) (func(*Window) (any, error), error) {
 		value, err := decodeArgument(inv, "value", true, decode)

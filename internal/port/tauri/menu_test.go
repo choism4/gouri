@@ -134,7 +134,7 @@ func TestReleaseAtTheEnd(t *testing.T) {
 			s := newMenuApp(t, muda.TargetOSMacOS)
 			a := newAllItems(t, s.app)
 			tray := need[*TrayIcon](t)(NewTrayIconBuilderWithID("t").Build(s.app))
-			context := need[muda.ContextMenu](t)(a.menu.innerContextOwned())
+			context := need[nativeObject](t)(a.menu.innerContextOwned())
 			release := func() {
 				a.close()
 				context.Close()
@@ -395,7 +395,7 @@ func TestMenuBuilders(t *testing.T) {
 
 // textOfNative is aboutText of the native item.
 func textOfNative(item IsMenuItem) string {
-	k := item.innerMuda().Kind()
+	k := nativeItem(item).Kind()
 	defer k.Close()
 	return aboutText(k)
 }

@@ -31,6 +31,7 @@ const (
 	slotWebViewContentLoading         = 9
 	slotWebViewNavigationCompleted    = 15
 	slotWebViewPermissionRequested    = 23
+	slotWebViewProcessFailed          = 25
 	slotWebViewAddScript              = 27
 	slotWebViewExecuteScript          = 29
 	slotWebViewReload                 = 31
@@ -59,6 +60,14 @@ const (
 
 	slotNavigationStartingUri       = 3
 	slotNavigationStartingSetCancel = 8
+	slotNavigationStartingId        = 9
+
+	slotContentLoadingNavigationId = 4
+
+	slotNavigationCompletedIsSuccess      = 3
+	slotNavigationCompletedWebErrorStatus = 4
+
+	slotProcessFailedKind = 3
 
 	slotNewWindowUri            = 3
 	slotNewWindowSetNewWindow   = 4
@@ -84,10 +93,11 @@ const (
 	slotDownloadStartingSetResultFilePath = 7
 	slotDownloadStartingSetHandled        = 9
 
-	slotDownloadStateChanged   = 7
-	slotDownloadUri            = 9
-	slotDownloadResultFilePath = 15
-	slotDownloadState          = 16
+	slotDownloadStateChanged    = 7
+	slotDownloadUri             = 9
+	slotDownloadResultFilePath  = 15
+	slotDownloadState           = 16
+	slotDownloadInterruptReason = 17
 
 	slotMessageSource   = 3
 	slotMessageAsString = 5
@@ -175,6 +185,12 @@ func (o comObject) uint32(slot uintptr) (uint32, error) {
 	return value, err
 }
 
+func (o comObject) uint64(slot uintptr) (uint64, error) {
+	var value uint64
+	err := o.call(slot, uintptr(unsafe.Pointer(&value)))
+	return value, err
+}
+
 // widePath is HSTRING::from(&Path): a path can have units that are not valid UTF-16.
 func widePath(path string) *uint16 {
 	if !utf8.ValidString(path) {
@@ -223,7 +239,10 @@ func borrowed[T any](pointer unsafe.Pointer, wrap func(comObject) T) T {
 
 func wrapWebView(o comObject) WebView2 { return webView2{o} }
 
-// withHandler calls a method whose last argument is a completion handler.
+// withHandler calls a method whose last argument is a completion handler. For the rest see call.
+//
+//go:uintptrescapes
+//go:noinline
 func (o comObject) withHandler(slot uintptr, handler unsafe.Pointer, args ...uintptr) error {
 	defer win32.ComRelease(handler)
 	return o.call(slot, append(args, uintptr(handler))...)
@@ -314,12 +333,24 @@ func (w webView2) AddDocumentTitleChanged(handler func(WebView2) error) error {
 	return w.senderEvent(slotWebViewDocumentTitleChanged, iidTitleChangedHandler, handler)
 }
 
-func (w webView2) AddContentLoading(handler func(WebView2) error) error {
-	return w.senderEvent(slotWebViewContentLoading, iidContentLoadingHandler, handler)
+func (w webView2) AddContentLoading(handler func(WebView2, ContentLoadingEventArgs) error) error {
+	return w.addEvent(slotWebViewContentLoading, iidContentLoadingHandler, func(sender, args unsafe.Pointer) error {
+		return handler(borrowed(sender, wrapWebView),
+			borrowed(args, func(o comObject) ContentLoadingEventArgs { return contentLoadingEventArgs{o} }))
+	}, nil)
 }
 
-func (w webView2) AddNavigationCompleted(handler func(WebView2) error) error {
-	return w.senderEvent(slotWebViewNavigationCompleted, webview2sys.IIDCoreWebView2NavigationCompletedEventHandler, handler)
+func (w webView2) AddNavigationCompleted(handler func(WebView2, NavigationCompletedEventArgs) error) error {
+	return w.addEvent(slotWebViewNavigationCompleted, webview2sys.IIDCoreWebView2NavigationCompletedEventHandler, func(sender, args unsafe.Pointer) error {
+		return handler(borrowed(sender, wrapWebView),
+			borrowed(args, func(o comObject) NavigationCompletedEventArgs { return navigationCompletedEventArgs{o} }))
+	}, nil)
+}
+
+func (w webView2) AddProcessFailed(handler func(ProcessFailedEventArgs) error) error {
+	return w.addEvent(slotWebViewProcessFailed, webview2sys.IIDCoreWebView2ProcessFailedEventHandler, func(_, args unsafe.Pointer) error {
+		return handler(borrowed(args, func(o comObject) ProcessFailedEventArgs { return processFailedEventArgs{o} }))
+	}, nil)
 }
 
 func (w webView2) AddNavigationStarting(handler func(NavigationStartingEventArgs) error) error {
@@ -453,6 +484,30 @@ func (a navigationStartingEventArgs) Uri() (string, error) {
 func (a navigationStartingEventArgs) SetCancel(cancel bool) error {
 	return a.setBool(slotNavigationStartingSetCancel, cancel)
 }
+func (a navigationStartingEventArgs) NavigationId() (uint64, error) {
+	return a.uint64(slotNavigationStartingId)
+}
+
+type contentLoadingEventArgs struct{ comObject }
+
+func (a contentLoadingEventArgs) NavigationId() (uint64, error) {
+	return a.uint64(slotContentLoadingNavigationId)
+}
+
+type navigationCompletedEventArgs struct{ comObject }
+
+func (a navigationCompletedEventArgs) IsSuccess() (bool, error) {
+	return a.bool(slotNavigationCompletedIsSuccess)
+}
+func (a navigationCompletedEventArgs) WebErrorStatus() (int32, error) {
+	return a.int32(slotNavigationCompletedWebErrorStatus)
+}
+
+type processFailedEventArgs struct{ comObject }
+
+func (a processFailedEventArgs) ProcessFailedKind() (int32, error) {
+	return a.int32(slotProcessFailedKind)
+}
 
 type newWindowRequestedEventArgs struct{ comObject }
 
@@ -525,6 +580,9 @@ func (d downloadOperation) ResultFilePath() (string, error) {
 	return d.string(slotDownloadResultFilePath)
 }
 func (d downloadOperation) State() (int32, error) { return d.int32(slotDownloadState) }
+func (d downloadOperation) InterruptReason() (int32, error) {
+	return d.int32(slotDownloadInterruptReason)
+}
 
 type webMessageReceivedEventArgs struct{ comObject }
 

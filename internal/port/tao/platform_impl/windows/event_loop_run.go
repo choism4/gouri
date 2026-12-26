@@ -292,6 +292,26 @@ func (l *EventLoop) Close() {
 		return
 	}
 	l.closed = true
+	// Gouri returns to the caller. There is no pump left for the windows
+	// dropped after RunReturn, and their drop targets still need OLE.
+	for hwnd, w := range l.target.runner.windows {
+		if w == nil {
+			continue
+		}
+		w.life.mu.Lock()
+		ready := w.life.postDone && !w.life.destroyed
+		w.life.mu.Unlock()
+		if !ready {
+			continue
+		}
+		// Remove the request before the handle can be reused. PeekMessage
+		// can itself run window procedures, so check the owner again.
+		var msg MSG
+		sys.PeekMessage(&msg, hwnd, DestroyMsgID(), DestroyMsgID(), PM_REMOVE)
+		if data := windowDataOf(hwnd); data != nil && data.window == w {
+			w.OnDestroyMsg()
+		}
+	}
 	sys.DestroyWindow(l.target.thread.hwnd)
 	// WM_NCDESTROY has done this, unless the window could not be destroyed or a panic was
 	// waiting to be raised again.

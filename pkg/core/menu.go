@@ -7,7 +7,7 @@ type MenuItem struct {
 	ID          string     `json:"id,omitempty"`
 	Label       string     `json:"label,omitempty"`
 	Accelerator string     `json:"accelerator,omitempty"` // e.g. "CmdOrCtrl+S", "Shift+Cmd+Z", "Alt+Cmd+I"
-	Role        string     `json:"role,omitempty"`        // "about", "hide", "hideOthers", "showAll", "quit", "undo", "redo", "cut", "copy", "paste", "selectAll", "minimize", "zoom", "close", "toggleFullscreen", "separator"
+	Role        string     `json:"role,omitempty"`        // "about", "services", "hide", "hideOthers", "showAll", "quit", "undo", "redo", "cut", "copy", "paste", "selectAll", "minimize", "zoom", "close", "toggleFullscreen", "separator"
 	Enabled     *bool      `json:"enabled,omitempty"`
 	Checked     *bool      `json:"checked,omitempty"`
 	Submenu     []MenuItem `json:"submenu,omitempty"`
@@ -91,7 +91,8 @@ func (b *MenuBuilder) Build() []MenuItem {
 	return out
 }
 
-// DefaultMenu returns the standard macOS-friendly App / Edit / Window menu tree.
+// DefaultMenu returns the menu that an application of Tauri without a menu of its own has on macOS:
+// App, File, Edit, View, Window and Help. AppKit adds its own items to some of them.
 func DefaultMenu(appName string) []MenuItem {
 	name := strings.TrimSpace(appName)
 	if name == "" {
@@ -102,11 +103,15 @@ func DefaultMenu(appName string) []MenuItem {
 		Submenu(name,
 			MenuItem{Role: "about", Label: "About " + name},
 			MenuItem{Role: "separator"},
+			MenuItem{Role: "services", Label: "Services"},
+			MenuItem{Role: "separator"},
 			MenuItem{Role: "hide", Label: "Hide " + name, Accelerator: "Cmd+H"},
 			MenuItem{Role: "hideOthers", Label: "Hide Others", Accelerator: "Alt+Cmd+H"},
-			MenuItem{Role: "showAll", Label: "Show All"},
 			MenuItem{Role: "separator"},
 			MenuItem{Role: "quit", Label: "Quit " + name, Accelerator: "Cmd+Q"},
+		).
+		Submenu("File",
+			MenuItem{Role: "close", Label: "Close Window", Accelerator: "Cmd+W"},
 		).
 		Submenu("Edit",
 			MenuItem{Role: "undo", Label: "Undo", Accelerator: "Cmd+Z"},
@@ -117,10 +122,15 @@ func DefaultMenu(appName string) []MenuItem {
 			MenuItem{Role: "paste", Label: "Paste", Accelerator: "Cmd+V"},
 			MenuItem{Role: "selectAll", Label: "Select All", Accelerator: "Cmd+A"},
 		).
+		Submenu("View",
+			MenuItem{Role: "toggleFullscreen", Label: "Toggle Full Screen"},
+		).
 		Submenu("Window",
 			MenuItem{Role: "minimize", Label: "Minimize", Accelerator: "Cmd+M"},
 			MenuItem{Role: "zoom", Label: "Zoom"},
+			MenuItem{Role: "separator"},
 			MenuItem{Role: "close", Label: "Close Window", Accelerator: "Cmd+W"},
 		).
+		Submenu("Help").
 		Build()
 }

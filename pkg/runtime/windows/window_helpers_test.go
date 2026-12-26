@@ -235,21 +235,6 @@ func TestBackgroundColorAndEraseHelpers(t *testing.T) {
 	}
 }
 
-func TestCallBoolCallbackSafeRecoversPanic(t *testing.T) {
-	got := callBoolCallbackSafe(nil, "test_panic", true, func() bool {
-		panic("boom")
-	})
-	if !got {
-		t.Fatalf("callBoolCallbackSafe did not return fallback on panic")
-	}
-	got = callBoolCallbackSafe(nil, "test_ok", true, func() bool {
-		return false
-	})
-	if got {
-		t.Fatalf("callBoolCallbackSafe = true, want false")
-	}
-}
-
 func TestNormalizeAppUserModelID(t *testing.T) {
 	if got := NormalizeAppUserModelID(""); got != "" {
 		t.Fatalf("NormalizeAppUserModelID(\"\") = %q, want empty", got)

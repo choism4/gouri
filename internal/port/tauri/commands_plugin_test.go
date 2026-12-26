@@ -154,6 +154,34 @@ func (m *lateRuntimeHandle) RemoveDataStore(uuid [16]byte, cb func(error)) error
 	return nil
 }
 
+// onMainHandle is the runtime for a caller on the main thread, where RunOnMainThread runs f at once.
+type onMainHandle struct{ lateRuntimeHandle }
+
+func (*onMainHandle) RunOnMainThread(f func()) error { f(); return nil }
+
+// TestDataStoreCommandsNeverHoldTheMainThread: WebKit answers when the loop turns, so not even AtOnce may wait for it.
+func TestDataStoreCommandsNeverHoldTheMainThread(t *testing.T) {
+	for cmd, body := range map[string]string{"fetch_data_store_identifiers": `{}`, "remove_data_store": `{"uuid":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}`} {
+		h := newTestHarness("darwin")
+		h.app.handle = &onMainHandle{}
+		p, err := appPluginForOS("darwin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		none := func(ipc.Webview, string, ipc.InvokeResponse, ipc.CallbackFn, ipc.CallbackFn) {}
+		back := make(chan bool, 1)
+		go func() { // the main thread
+			p.ExtendAPI(ipc.Invoke{Message: ipc.NewInvokeMessage(h.webview, cmd, ipc.NewInvokeBodyJSON([]byte(body)), nil), Resolver: ipc.NewInvokeResolver(h.webview, none, cmd, 0, 1).AtOnce()})
+			back <- true
+		}()
+		select {
+		case <-back:
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s holds the main thread", cmd)
+		}
+	}
+}
+
 type mockWindowDispatch struct {
 	rt.WindowDispatch
 	focused   bool
@@ -946,4 +974,23 @@ func mustJSON(v any) []byte {
 		panic(err)
 	}
 	return b
+}
+
+func TestDroppedStoreFetch(t *testing.T) {
+	h := newTestHarness("darwin")
+	late := newLateRuntimeHandle()
+	h.app.handle = late
+	done := make(chan error, 1)
+	if err := h.app.FetchDataStoreIdentifiers(func(_ [][16]byte, err error) { done <- err }); err != nil {
+		t.Fatal(err)
+	}
+	h.app.core.jobs.end()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("dropped fetch succeeded")
+		}
+	default:
+		t.Fatal("no answer for dropped main thread task")
+	}
 }

@@ -279,7 +279,7 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 			} else {
 				message = WebviewMessageWebviewEvent{Event: tauriruntime.WebviewEventDragDrop{Event: event}}
 			}
-			_ = c.Proxy.send(MessageWebview{windowID.get(), id, message})
+			_ = c.Proxy.send(MessageWebview{WindowID: windowID.get(), WebviewID: id, Message: message})
 			return true
 		})
 	}
@@ -590,7 +590,7 @@ func (c *Context) reloadWebview(windowID tauriruntime.WindowID, id WebviewID) {
 // focus twice, and remembers which webview had it.
 func (c *Context) addFocusChangeListeners(webview *wry.WebView, windowID *windowIDCell, id WebviewID, focused *focusCell, label string) {
 	send := func(hasFocus bool) {
-		_ = c.Proxy.send(MessageWebview{windowID.get(), id, WebviewMessageSynthesizedWindowEvent{Event: SynthesizedWindowEventFocused{hasFocus}}})
+		_ = c.Proxy.send(MessageWebview{WindowID: windowID.get(), WebviewID: id, Message: WebviewMessageSynthesizedWindowEvent{Event: SynthesizedWindowEventFocused{hasFocus}}})
 	}
 	gotErr, lostErr := c.system.AddFocusListeners(webview, func() {
 		// The focus can also go from one webview of the window to another, which is no event of the window.

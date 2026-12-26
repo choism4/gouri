@@ -984,7 +984,7 @@ func addMenu(w *Webview, m *Menu, err error) (any, error) {
 		m.Close()
 		return nil, err
 	}
-	id := m.ID()
+	id := menuPageID(m.ID())
 	return []any{w.ResourcesTable().Add(m), id}, nil
 }
 

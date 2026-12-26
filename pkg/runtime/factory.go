@@ -51,6 +51,13 @@ const (
 	NativeZOrderBelow = core.NativeZOrderBelow
 )
 
+// NewApp makes the application of this process on macOS, Windows or Linux. Its first CreateWindow or Run starts the
+// native part, on the main goroutine. What another goroutine calls before Run, such as CreateWindow, waits for Run. A
+// second application in the same process is refused with ErrPortOwnerExists.
+func NewApp(opts ...AppOption) (core.App, error) {
+	return newPlatformApp(func() AppOptions { return collectOptions(opts...) })
+}
+
 // ErrUnsupportedPlatform is returned by NewApp on operating systems without a native runtime backend.
 var ErrUnsupportedPlatform = errors.New("runtime: unsupported platform")
 
@@ -64,9 +71,11 @@ type AppOptions struct {
 	InitScripts      []string
 	Router           func(ctx context.Context, raw []byte) (evalJS string, err error)
 	DirectIPCHandler ipc.DirectIPCHandler
-	Scheme           string
-	AssetProvider    core.AssetProvider
-	ProtocolHandler  ProtocolHandlerFunc
+	// MainThreadCommands is what WithMainThreadCommands names.
+	MainThreadCommands []string
+	Scheme             string
+	AssetProvider      core.AssetProvider
+	ProtocolHandler    ProtocolHandlerFunc
 	// ExtraProtocolHandlers holds handlers for additional URI schemes (for
 	// example Tauri's "asset" protocol) registered next to Scheme.
 	ExtraProtocolHandlers        map[string]ProtocolHandlerFunc
@@ -128,6 +137,16 @@ func WithRouter(fn func(ctx context.Context, raw []byte) (evalJS string, err err
 func WithDirectIPCHandler(fn ipc.DirectIPCHandler) AppOption {
 	return func(o *AppOptions) {
 		o.DirectIPCHandler = fn
+	}
+}
+
+// WithMainThreadCommands names commands that run on the main thread, one after the other in the order in which the pages
+// call them, as a command of Tauri that is not async. The windows stand still meanwhile. Every other command runs on a
+// goroutine of its own, and always those of Tauri's core that make a window, make, move or close a webview, or ask for the
+// data stores of WebKit, because they wait for the main thread or must not run inside a callback of the webview.
+func WithMainThreadCommands(names ...string) AppOption {
+	return func(o *AppOptions) {
+		o.MainThreadCommands = append(o.MainThreadCommands, names...)
 	}
 }
 
@@ -338,9 +357,9 @@ func WithOnWebContentProcessTerminate(fn func(label string)) AppOption {
 	}
 }
 
-// WithDirectComposition enables DirectComposition visual hosting on Windows so
-// callers can layer native swapchain visuals behind or above the WebView2 visual
-// tree. On macOS and Linux this option is a no-op.
+// WithDirectComposition is refused by NewApp on Windows with ErrPortUnavailable:
+// WebView2 is hosted in a window, as in Tauri. On macOS and Linux this option is
+// a no-op.
 func WithDirectComposition(enabled bool) AppOption {
 	return func(o *AppOptions) {
 		o.DirectComposition = enabled

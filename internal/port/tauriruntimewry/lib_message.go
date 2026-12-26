@@ -145,13 +145,13 @@ func eventLoopWindowGetter[T any](h WryHandle, message func(tx Reply[T]) EventLo
 
 func webviewGetter[T any](d WryWebviewDispatcher, message func(tx Reply[T]) WebviewMessage) (T, error) {
 	return getter(d.context, func(tx Reply[T]) Message {
-		return MessageWebview{d.windowID.get(), d.webviewID, message(tx)}
+		return d.message(message(tx))
 	})
 }
 
 func webviewGetterResult[T any](d WryWebviewDispatcher, message func(tx Reply[result[T]]) WebviewMessage) (T, error) {
 	return getterResult(d.context, func(tx Reply[result[T]]) Message {
-		return MessageWebview{d.windowID.get(), d.webviewID, message(tx)}
+		return d.message(message(tx))
 	})
 }
 
@@ -184,6 +184,7 @@ type (
 		WindowID  tauriruntime.WindowID
 		WebviewID WebviewID
 		Message   WebviewMessage
+		parent    *windowIDCell // dispatcher commands follow the view across a move
 	}
 	// MessageEventLoopWindowTarget is about the event loop.
 	MessageEventLoopWindowTarget struct {
@@ -256,7 +257,10 @@ type (
 	// ApplicationMessageHide is for macOS.
 	ApplicationMessageHide struct{}
 	// ApplicationMessageFetchDataStoreIdentifiers is for macOS and iOS.
-	ApplicationMessageFetchDataStoreIdentifiers struct{ Callback func([][16]byte) }
+	ApplicationMessageFetchDataStoreIdentifiers struct {
+		Callback func([][16]byte)
+		reply    Reply[error] // whether WebKit accepted the callback
+	}
 	// ApplicationMessageRemoveDataStore is for macOS and iOS.
 	ApplicationMessageRemoveDataStore struct {
 		UUID     [16]byte
@@ -268,6 +272,12 @@ func (ApplicationMessageShow) applicationMessage()                      {}
 func (ApplicationMessageHide) applicationMessage()                      {}
 func (ApplicationMessageFetchDataStoreIdentifiers) applicationMessage() {}
 func (ApplicationMessageRemoveDataStore) applicationMessage()           {}
+
+func (m ApplicationMessageFetchDataStoreIdentifiers) drop() {
+	if m.reply.answer != nil {
+		m.reply.drop()
+	}
+}
 
 // EventLoopWindowTargetMessage is about the event loop.
 type EventLoopWindowTargetMessage interface{ eventLoopWindowTargetMessage() }

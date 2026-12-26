@@ -13,7 +13,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -41,7 +40,11 @@ func connected(t *testing.T, cfg core.Config, opts publicassets.Options) (map[st
 }
 func connectedApp(t *testing.T, cfg core.Config, opts publicassets.Options) (map[string]rt.UriSchemeProtocolHandler, *tauri.Context, *tauri.App) {
 	t.Helper()
-	app, e := d.ConvertConfig(cfg, d.Settings{})
+	return connectedFor(t, cfg, opts, d.Settings{})
+}
+func connectedFor(t *testing.T, cfg core.Config, opts publicassets.Options, settings d.Settings) (map[string]rt.UriSchemeProtocolHandler, *tauri.Context, *tauri.App) {
+	t.Helper()
+	app, e := d.ConvertConfig(cfg, settings)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -49,6 +52,13 @@ func connectedApp(t *testing.T, cfg core.Config, opts publicassets.Options) (map
 	b, e := publicassets.Connect(opts)(tauri.AdapterBuilderForTest(&runtimetest.Fake{}), ctx, app)
 	if e != nil {
 		t.Fatal(e)
+	}
+	if settings.GOOS == "windows" {
+		// The desktop app adds its browser callbacks after connecting the schemes.
+		b, e = b.PrepareWebviews(func(*rt.PendingWebview, func() *tauri.Webview) {})
+		if e != nil {
+			t.Fatal(e)
+		}
 	}
 	a, e := b.Build(ctx)
 	if e != nil {
@@ -141,7 +151,7 @@ func TestAdapterAssets(t *testing.T) {
 			t.Errorf("%s %s public %d %q", r.Method, r.Path, old.StatusCode, old.Data)
 		}
 		inner := request(t, handlers["tauri"], r.Method, "tauri://localhost"+r.Path, r.Headers)
-		direct := port.GetTauriResponse(manager, port.Origin("gouri", false, runtime.GOOS == "windows"), false, nil, port.Request{Method: r.Method, Scheme: "tauri", URI: "tauri://localhost" + r.Path})
+		direct := port.GetTauriResponse(manager, "gouri://localhost", false, nil, port.Request{Method: r.Method, Scheme: "tauri", URI: "tauri://localhost" + r.Path})
 		want := &protocol.SchemeResponse{StatusCode: direct.Status, Headers: map[string]string{}, Data: direct.Body}
 		for _, item := range direct.Headers {
 			want.Headers[item.Name] = item.Value
@@ -170,7 +180,7 @@ func TestAdapterScopedAssets(t *testing.T) {
 	limit := protocol.RangeConfig{MaxChunkBytes: 3, ReadBufferBytes: 2}
 	handlers, c, _ := connected(t, cfg, publicassets.Options{Range: limit})
 	opt := *c.AssetProtocol
-	opt.WindowOrigin = port.Origin("gouri", false, runtime.GOOS == "windows")
+	opt.WindowOrigin = "gouri://localhost"
 	old := protocol.NewAssetHandler(opt.Scope).WithRangeConfig(limit)
 	for _, row := range []struct {
 		file, method, span string
@@ -481,5 +491,85 @@ func TestAdapterBinaryDirectory(t *testing.T) {
 		if r := request(t, h["gouri"], "GET", "gouri://binary/y", nil); r.Status.Uint16() != 404 {
 			t.Fatal("reserved host fell through")
 		}
+	}
+}
+
+func TestTauriOriginKeepsNamedProviderSeparate(t *testing.T) {
+	cfg := core.Config{Assets: fstest.MapFS{"index.html": {Data: []byte("application")}}}
+	cfg.App.UseTauriOrigin = true
+	docs := protocol.NewFSAssetProvider(fstest.MapFS{"index.html": {Data: []byte("documentation")}})
+	handlers, _, _ := connected(t, cfg, publicassets.Options{Scheme: "docs", Provider: docs})
+	got := request(t, handlers["tauri"], "GET", "tauri://localhost/", nil)
+	if got.Status.Uint16() != 200 || string(got.Body) != "application" {
+		t.Errorf("application page = %d %q", got.Status.Uint16(), got.Body)
+	}
+	got = request(t, handlers["docs"], "GET", "docs://localhost/", nil)
+	if got.Status.Uint16() != 200 || string(got.Body) != "documentation" {
+		t.Errorf("docs page = %d %q", got.Status.Uint16(), got.Body)
+	}
+}
+
+func TestExistingRouterInheritsApplicationCSP(t *testing.T) {
+	cfg := core.Config{}
+	cfg.App.Security.CSP = "default-src 'self'"
+	files := protocol.NewFSAssetProvider(fstest.MapFS{"index.html": {Data: []byte("<html>home</html>")}})
+	router := protocol.NewRouter(protocol.WithAssetProvider(files))
+	other := protocol.NewRouter(protocol.WithAssetProvider(files), protocol.WithCSP("default-src 'none'"))
+	handlers, _, _ := connected(t, cfg, publicassets.Options{Provider: router, Providers: map[string]core.AssetProvider{"docs": router, "other": other}})
+	for name, want := range map[string]string{"gouri": cfg.App.Security.CSP, "docs": cfg.App.Security.CSP, "other": "default-src 'none'"} {
+		got := request(t, handlers[name], "GET", name+"://localhost/index.html", nil)
+		v, ok := got.Headers.GetStr("content-security-policy")
+		if got.Status.Uint16() != 200 || !ok || string(v.Bytes()) != want {
+			t.Errorf("%s HTML status %d, CSP %q, want %q", name, got.Status.Uint16(), v.Bytes(), want)
+		}
+	}
+	got := router.Handle(context.Background(), "GET", "gouri://localhost/index.html", nil, nil)
+	if got.Headers["Content-Security-Policy"] != "" {
+		t.Fatal("application policy changed the shared router")
+	}
+}
+
+func TestConfiguredAssetWinsOverLocalRoot(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.js"), []byte("local"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := core.Config{Assets: fstest.MapFS{"asset/app.js": {Data: []byte("bundled")}}}
+	opts := publicassets.Options{RouterOptions: []protocol.RouterOption{protocol.WithLocalFileRoot(dir)}}
+	handlers, _, _ := connected(t, cfg, opts)
+	got := request(t, handlers["gouri"], "GET", "gouri://localhost/asset/app.js", map[string]string{"Origin": "gouri://localhost"})
+	if got.Status.Uint16() != 200 || string(got.Body) != "bundled" {
+		t.Fatalf("got %d %q", got.Status.Uint16(), got.Body)
+	}
+}
+
+func TestDynamicHTTPSAssetOrigin(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(file, []byte("ok"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := core.Config{}
+	cfg.App.UseTauriOrigin = true
+	cfg.App.Security.AssetProtocol = &core.AssetProtocolConfig{Enable: true, Scope: core.FsScopeConfig{Allow: []string{file}}}
+	_, _, a := connectedFor(t, cfg, publicassets.Options{}, d.Settings{GOOS: "windows"})
+	page := tauriutils.WebviewUrl{Kind: tauriutils.WebviewUrlApp, Value: "index.html"}
+	attrs := rt.NewWebviewAttributes(page).WithUseHTTPSScheme(true)
+	attrs.DataDirectory = &dir
+	p, err := rt.NewPendingWebview(attrs, "popup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if err := tauri.AdapterManagerForTest(a).PrepareWebview(a, p, "popup"); err != nil {
+		t.Fatal(err)
+	}
+	h := func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
+		p.UriSchemeProtocols["asset"]("popup", r, reply)
+	}
+	got := request(t, h, "GET", "asset://localhost/"+url.PathEscape(file), nil)
+	v, ok := got.Headers.GetStr("access-control-allow-origin")
+	if got.Status.Uint16() != 200 || !ok || string(v.Bytes()) != "https://tauri.localhost" {
+		t.Fatalf("asset status %d, origin %q", got.Status.Uint16(), v.Bytes())
 	}
 }

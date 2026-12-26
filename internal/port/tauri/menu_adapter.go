@@ -25,12 +25,12 @@ type commandMenuSystem interface {
 // NativeHandle returns the NSMenu or HMENU that is shown as a context menu, and errors.ErrUnsupported
 // where there is none. It is valid as long as the menu.
 func (m *Menu) NativeHandle() (handle uintptr, err error) {
-	err = m.native(func(i *menuInner[*muda.Menu]) (err error) {
-		system, ok := i.system.(nativeMenuSystem)
+	err = withNativeMenu(m, func(n *muda.Menu, target menuTarget) (err error) {
+		system, ok := target.(nativeMenuSystem)
 		if !ok {
 			return errors.ErrUnsupported
 		}
-		handle, err = system.contextHandle(i.native)
+		handle, err = system.contextHandle(n)
 		return err
 	})
 	if errors.Is(err, errors.ErrUnsupported) {
@@ -39,10 +39,10 @@ func (m *Menu) NativeHandle() (handle uintptr, err error) {
 	return handle, err
 }
 
-func (m *Menu) commands(f func(*muda.Menu, commandMenuSystem) bool) (ok bool) {
-	_ = m.native(func(i *menuInner[*muda.Menu]) error {
-		if system, is := i.system.(commandMenuSystem); is {
-			ok = f(i.native, system)
+func withMenuCommands(m *Menu, f func(*muda.Menu, commandMenuSystem) bool) (ok bool) {
+	_ = withNativeMenu(m, func(n *muda.Menu, target menuTarget) error {
+		if system, is := target.(commandMenuSystem); is {
+			ok = f(n, system)
 		}
 		return nil
 	})
@@ -51,7 +51,7 @@ func (m *Menu) commands(f func(*muda.Menu, commandMenuSystem) bool) (ok bool) {
 
 // KeyCommand returns the command of the enabled item that a virtual key belongs to. Only Windows has it.
 func (m *Menu) KeyCommand(key uint16, ctrl, shift, alt bool) (id uint32, ok bool) {
-	ok = m.commands(func(n *muda.Menu, s commandMenuSystem) (ok bool) {
+	ok = withMenuCommands(m, func(n *muda.Menu, s commandMenuSystem) (ok bool) {
 		id, ok = s.keyCommand(n, key, ctrl, shift, alt)
 		return ok
 	})
@@ -60,7 +60,7 @@ func (m *Menu) KeyCommand(key uint16, ctrl, shift, alt bool) (id uint32, ok bool
 
 // RunCommand does what a click on the item with this command does. Only Windows has it.
 func (m *Menu) RunCommand(w *Window, id uint32) bool {
-	return m.commands(func(n *muda.Menu, s commandMenuSystem) bool { return s.runCommand(n, w, id) })
+	return withMenuCommands(m, func(n *muda.Menu, s commandMenuSystem) bool { return s.runCommand(n, w, id) })
 }
 
 // Forget takes the menu off the list that App keeps for the accelerators, unless a window or the

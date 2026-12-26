@@ -55,6 +55,9 @@ func replace[F any](old *F, f F, set bool) {
 	}
 }
 
+// Get returns the current callbacks.
+func (h *Hooks) Get() Callbacks { return h.get() }
+
 func (h *Hooks) get() Callbacks {
 	if h == nil {
 		return Callbacks{}

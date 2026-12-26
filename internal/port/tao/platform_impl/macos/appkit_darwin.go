@@ -30,8 +30,9 @@ func native() appkit { return cocoa{} }
 func obj(id ID) pureobjc.ID { return pureobjc.ID(id) }
 
 // send sends a message whose result, if it has one, is an object that is not owned.
+// Send of the library, unlike its method, makes a new function each time and takes more than twice as long.
 func send(to ID, sel string, args ...any) pureobjc.ID {
-	return pureobjc.Send[pureobjc.ID](obj(to), objc.Sel(sel), args...)
+	return obj(to).Send(objc.Sel(sel), args...)
 }
 
 func get[T any](to ID, sel string, args ...any) T {

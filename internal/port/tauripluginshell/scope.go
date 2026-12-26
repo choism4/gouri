@@ -161,7 +161,7 @@ func (s *OpenScope) Open(target string, with *Program) error {
 	}
 	prog := ""
 	if with != nil {
-		prog = with.name()
+		prog = with.Name()
 	}
 	return openDetached(target, prog)
 }

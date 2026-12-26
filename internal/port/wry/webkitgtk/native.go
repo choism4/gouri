@@ -63,7 +63,8 @@ type webkit interface {
 
 	OnDownloadStarted(ctx ID, fn func(download ID))
 	OnDecideDestination(download ID, fn func(suggested string) bool)
-	OnDownloadFailed(download ID, fn func())
+	OnDownloadFailed(download ID, fn func(*native.Error))
+	DownloadWebView(download ID) ID
 	OnDownloadFinished(download ID, fn func())
 	DownloadURI(download ID) (string, bool)
 	DownloadCancel(download ID)
@@ -101,12 +102,18 @@ type webkit interface {
 	OnClose(view ID, fn func())
 	OnTitle(view ID, fn func())
 	OnLoadChanged(view ID, fn func(event int))
+	OnLoadFailed(view ID, fn func(uri string, e *native.Error))
+	OnWebProcessTerminated(view ID, fn func(reason int))
 	OnCreate(view ID, fn func(action ID) ID) // takes over the reference
 	ActionURI(action ID) (string, bool)
+	ActionType(action ID) int
 	OnDecidePolicy(view ID, fn func(decision ID, kind int) bool)
 	NavigationDecisionURI(decision ID) (string, bool)
+	NavigationDecisionType(decision ID) int
+	ResponseDecisionSupported(decision ID) bool
 	DecisionUse(decision ID)
 	DecisionIgnore(decision ID)
+	DecisionDownload(decision ID)
 	OnPermissionRequest(view ID, fn func(request ID) bool)
 	PermissionKind(request ID) native.PermissionRequest
 	PermissionMedia(request ID) (audio, video bool)

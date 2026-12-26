@@ -450,11 +450,15 @@ func TestLoopDestroyedIsOfTheClosedWindow(t *testing.T) {
 	p.SendEvent("open")
 	f.script = func() { l.launched(); l.observe(beforeWaiting); l.observe(beforeWaiting) }
 	var destroyed []tao.WindowId
+	content := kit.objects[ID(first.Id().(Id))].content
 	l.RunReturn(func(e tao.Event, _ *tao.EventLoopWindowTarget, _ *tao.ControlFlow) {
 		switch v := e.(type) {
 		case tao.EventUser:
 			if v.Event == "close" {
 				first.Close()
+				if o := kit.objects[ID(first.Id().(Id))]; o.refs == 0 || o.content != 0 || kit.objects[content].refs != 0 {
+					t.Errorf("the closed window has %d references and the view %v, want its address alone", o.refs, o.content)
+				}
 			} else {
 				second = kit.window()
 			}

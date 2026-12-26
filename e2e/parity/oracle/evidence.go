@@ -117,6 +117,8 @@ type Expected struct {
 	OS string
 	// Runs of each runtime.
 	Runs int
+	// Rates judges by how often each value came in many runs, see repeat.go.
+	Rates bool
 	// Builds are the hashes of the two apps, from the job that built them.
 	Builds map[string]string
 	// Shards is the number of recordings the scenarios were divided into.
@@ -133,6 +135,8 @@ func (ex *Expected) check() error {
 		return fmt.Errorf("unknown system %q", ex.OS)
 	case ex.Runs < 1:
 		return fmt.Errorf("at least one run is needed, not %d", ex.Runs)
+	case ex.Rates && (ex.Runs < fewestRepeated || ex.Runs > mostRepeated):
+		return fmt.Errorf("rates need %d to %d runs, not %d", fewestRepeated, mostRepeated, ex.Runs)
 	case ex.Shards < 1:
 		return fmt.Errorf("at least one shard is needed, not %d", ex.Shards)
 	case ex.Builds["tauri"] == "" || ex.Builds["gouri"] == "" || ex.Builds["tauri"] == ex.Builds["gouri"]:
@@ -180,8 +184,10 @@ func recordings(order []Info, traces map[string]map[string][]*Trace) (problems m
 // evidence returns why the traces of a scenario do not allow a verdict, or the
 // machine constraint that blocks it. Everything a comparison relies on is
 // checked here: which runs exist, that they are of the expected builds, and
-// that each one went through the whole plan and was observed on the way.
-func evidence(ex *Expected, info Info, tauri, gouri []*Trace) (blocked string, problems []string) {
+// that each one went through the whole plan and was observed on the way. bad has
+// the runs of which only the last is not true, and why.
+func evidence(ex *Expected, info Info, tauri, gouri []*Trace) (blocked string, problems []string, bad map[*Trace][]string) {
+	bad = map[*Trace][]string{}
 	problem := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 	ids := map[string]string{}
 	identify := func(t *Trace, runtime string) (name string) {
@@ -210,13 +216,13 @@ func evidence(ex *Expected, info Info, tauri, gouri []*Trace) (blocked string, p
 			problem("blocked (%s), but there are other traces as well", blocked)
 		}
 		identify(tauri[0], "tauri")
-		return blocked, problems
+		return blocked, problems, nil
 	}
 
 	effects := ex.Essential[info.Name]
 	if p := effects.differ(info.Plan); p != "" {
 		problem("%s", p)
-		return "", problems
+		return "", problems, nil
 	}
 	for _, side := range []struct {
 		runtime string
@@ -236,11 +242,11 @@ func evidence(ex *Expected, info Info, tauri, gouri []*Trace) (blocked string, p
 				problem("%s claims a machine constraint Tauri does not have: %s", name, t.Blocked)
 			}
 			for _, p := range checkSteps(ex, info.Plan, effects, t, side.runtime == "tauri") {
-				problem("%s: %s", name, p)
+				bad[t] = append(bad[t], name+": "+p)
 			}
 		}
 	}
-	return "", problems
+	return "", problems, bad
 }
 
 // checkSteps compares one trace with the plan. Only the subject may end early,

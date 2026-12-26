@@ -102,6 +102,13 @@ func TestWebviewOrigins(t *testing.T) {
 			t.Error(c.u)
 		}
 	}
+	// WebView2 knows this protocol as a scheme.
+	v.manager().context.Schemes = []string{"notes"}
+	for address, want := range map[string]bool{"notes://localhost/": true, "http://notes.localhost/": true, "tauri://localhost/": false, "other://localhost/": false} {
+		if v.localURL(viewURL(t, address), true) != want {
+			t.Error(address)
+		}
+	}
 }
 
 type countedViewRef struct{ released int }

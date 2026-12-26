@@ -121,11 +121,6 @@ func checkJSON(t *testing.T, v any, want string) {
 func TestDesktopValue(t *testing.T) {
 	guitest.Require(t)
 	app, err := runtime.NewApp()
-	// During step 2 there is no tagged app value. As soon as the adapter
-	// returns one, exercise the same plugin assertions on both builds.
-	if app == nil && awaitingAdapter(err) {
-		return
-	}
 	if err != nil {
 		t.Fatal(err)
 	}

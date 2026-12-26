@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -48,6 +49,7 @@ type NativeWindow struct {
 	gone       chan struct{} // closed when the port has forgotten the window
 
 	closeListener atomic.Bool // see SetCloseListener
+	facade        func() any  // see Facade
 
 	// Under the lock of app.
 	window   *tauri.Window // nil until the window exists
@@ -66,6 +68,20 @@ func (a *App) entry(label string, disableIPC bool) *NativeWindow {
 	w := &NativeWindow{app: a, label: label, disableIPC: disableIPC, gone: make(chan struct{})}
 	w.ctx, w.cancel = context.WithCancel(ipc.WithNativeWindowLabel(context.Background(), label))
 	return w
+}
+
+// IPCDisabled says whether a window that is there was made without the bridge.
+func (a *App) IPCDisabled(label string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, list := range [][]*NativeWindow{a.windows, a.leaving} {
+		for _, w := range list {
+			if w.label == label && w.disableIPC {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ID is the label, also after the window is closed.
@@ -142,7 +158,52 @@ func (w *NativeWindow) LoadURL(rawURL string) error {
 		return ErrWindowClosed
 	}
 	w.app.cancelHTMLDocument(w.label)
+	w.app.askLoad(w.label, true)
 	return view.Navigate(address)
+}
+
+// LoadHTML shows html as a document of the application. Without a base it is about:blank, and then it may call commands
+// as the pages of the application do. A base gives it that address and its rights. Windows ignores the base.
+func (w *NativeWindow) LoadHTML(html, base string) error {
+	load := w.app.opts.Native.LoadHTML
+	if load == nil {
+		return missing("LoadHTML")
+	}
+	return w.do(func(*tauri.Window) error {
+		view := w.view()
+		if view == nil {
+			return ErrWindowClosed
+		}
+		var err error
+		own := base == "" || w.app.effectiveGOOS() == "windows"
+		if own {
+			w.app.expectHTMLDocument(w.label)
+		}
+		w.app.askLoad(w.label, true)
+		if e := view.WithWebview(func(p tauri.PlatformWebview) {
+			var navigation uint64
+			if navigation, err = load(p, html, base); navigation != 0 && own {
+				w.app.navigationStarted(w.label, navigation, true)
+			}
+		}); e != nil {
+			err = e
+		}
+		if err != nil && own {
+			w.app.failHTMLDocument(w.label)
+		}
+		return err
+	})
+}
+
+// Facade is what wrap makes of the window the first time, and the same thing ever after.
+func (w *NativeWindow) Facade(wrap func() any) any {
+	w.app.mu.Lock()
+	if w.facade == nil {
+		w.facade = sync.OnceValue(wrap)
+	}
+	facade := w.facade
+	w.app.mu.Unlock()
+	return facade()
 }
 
 // Close destroys the window without asking, from any goroutine and any number of times.
@@ -181,12 +242,21 @@ func (a *App) connectWindows(b *tauri.Builder) (*tauri.Builder, error) {
 		if _, ok := e.(tauriruntime.WindowEventDestroyed); ok {
 			a.destroyed(window)
 		}
-		a.tellPage(window, e)
+		if name, payload := pageEvent(e); name != "" {
+			a.tellPage(window, name, payload)
+		}
 	})
 	if err != nil {
 		return nil, err
 	}
-	return b.Plugin(&tauri.Plugin{Name: "gouri-windows", WindowCreated: func(window *tauri.Window) { a.adopt(window) }})
+	return b.Plugin(&tauri.Plugin{
+		Name:          "gouri-windows",
+		WindowCreated: func(window *tauri.Window) { a.adoptWindow(window, true) },
+		WebviewCreated: func(v *tauri.Webview) {
+			v.OnDocumentEnd(func() { a.documentEnded(v) })
+			a.trackPage(v)
+		},
+	})
 }
 
 // CreateWindow makes a window on the owner thread and waits for it. The first call builds the
@@ -214,27 +284,29 @@ func (a *App) CreateWindow(o core.WindowOptions) (*NativeWindow, error) {
 }
 
 func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
+	id, _ := a.opts.Thread()
 	a.mu.Lock()
-	a.making++
 	var cfg *core.Config
 	if a.configured {
 		cfg = &a.config
 	}
-	a.mu.Unlock()
+	// Keep Configure out until build has taken the same settings for the page.
+	config, err := ConvertWindow(cfg, o, a.opts.Settings)
+	if err != nil {
+		a.mu.Unlock()
+		return nil, err
+	}
+	if config.DisableIPC && a.opts.IPC == nil {
+		a.mu.Unlock()
+		return nil, errNoIPCGate
+	}
+	a.making++
 	defer func() {
 		a.mu.Lock()
 		a.making--
 		a.mu.Unlock()
 	}()
-	// Before build, so that options which are refused leave nothing native behind.
-	config, err := ConvertWindow(cfg, o, a.opts.Settings)
-	if err != nil {
-		return nil, err
-	}
-	if config.DisableIPC && a.opts.IPC == nil {
-		return nil, errNoIPCGate
-	}
-	if err := a.build(); err != nil {
+	if err := a.buildLocked(id); err != nil {
 		return nil, err
 	}
 	a.adoptAll()
@@ -276,10 +348,6 @@ func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 		return nil, errors.New("runtime: the window factory returned no window")
 	}
 	made = window
-	if config.Config.WindowEffects != nil {
-		// The port has the effects, but nothing below them that calls AppKit yet.
-		a.opts.Logger.Warn("vibrancy_not_available", "label", label)
-	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if w.closed {
@@ -338,9 +406,19 @@ func (a *App) find(window *tauri.Window) *NativeWindow {
 // entry here, so it counts for the end of the application, is reported when it goes, and has the
 // IPC policy.
 func (a *App) adopt(window *tauri.Window) *NativeWindow {
+	return a.adoptWindow(window, false)
+}
+
+func (a *App) adoptWindow(window *tauri.Window, created bool) *NativeWindow {
 	a.mu.Lock()
 	w := a.find(window)
 	if w == nil {
+		// A snapshot can outlive the window. Only WindowCreated must report
+		// the end of a window that was already gone when we first saw it.
+		if !created && window.GetWindow(window.Label()) != window {
+			a.mu.Unlock()
+			return nil
+		}
 		for _, o := range slices.Concat(a.windows, a.leaving) {
 			if o.window == nil && o.label == window.Label() {
 				o.window, w = window, o
@@ -427,6 +505,7 @@ func (a *App) forget(w *NativeWindow) bool {
 		return false
 	}
 	w.closed = true
+	a.gone = a.gone || a.phase == running // see RunEventExitRequested in event
 	a.mu.Unlock()
 	w.cancel()
 
@@ -441,7 +520,6 @@ func (a *App) forget(w *NativeWindow) bool {
 	} else if !w.released { // else its last event came while it was reported
 		a.leaving = append(a.leaving, w)
 	}
-	a.gone = a.gone || a.phase == running // see RunEventExitRequested in event
 	a.mu.Unlock()
 	return true
 }

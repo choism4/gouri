@@ -1,4 +1,4 @@
-//go:build !gouri_port && ((darwin && !ios) || windows || linux)
+//go:build (darwin && !ios) || windows || (linux && !android)
 
 package runtime
 
@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/desktopapp"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -20,7 +21,7 @@ type fixtureAssetProvider struct{}
 func (fixtureAssetProvider) ServeAsset(string) ([]byte, string, error) { return nil, "", nil }
 
 type fixtureTask struct {
-	fixtureTaskBase
+	desktopapp.SchemeTask
 	status int
 }
 
@@ -69,17 +70,6 @@ func TestPortableOptions(t *testing.T) {
 		}
 	}
 	calls = nil
-	var a fixtureDesktop
-	for _, apply := range platformOptions(o) {
-		apply(&a)
-	}
-	v := reflect.ValueOf(&a).Elem()
-	if v.FieldByName("userAgent").String() != "fixture" {
-		t.Error("user agent")
-	}
-	if v.FieldByName("onReopen").IsNil() {
-		t.Error("reopen callback")
-	}
 	protocols := collectOptions(WithProtocolHandler("", handler), WithProtocolHandler(" Asset ", handler))
 	if protocols.ProtocolHandler == nil || protocols.ExtraProtocolHandlers["asset"] == nil || protocols.Scheme != "gouri" {
 		t.Error("protocol registration")
@@ -100,6 +90,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		InitScripts:                  []string{"s1", "s2"},
 		Router:                       func(context.Context, []byte) (string, error) { return "", nil },
 		DirectIPCHandler:             func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{} },
+		MainThreadCommands:           []string{"now"},
 		Scheme:                       "custom",
 		AssetProvider:                fixtureAssetProvider{},
 		ProtocolHandler:              noopProto,
@@ -128,87 +119,31 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		IPCPolicy:                    &ipc.IPCPolicy{DefaultDeny: true},
 	}
 
-	newFixture := func() *fixtureDesktop {
-		var d fixtureDesktop
-		sf := reflect.ValueOf(&d).Elem().FieldByName("schemeHandlers")
-		reflect.NewAt(sf.Type(), sf.Addr().UnsafePointer()).Elem().Set(reflect.MakeMap(sf.Type()))
-		return &d
+	// Every field alone makes an option more. internal/desktopapp has the tests of what each does.
+	needs := map[string]AppOptions{
+		"SmokeTimeout":    {SmokeTest: true},
+		"Scheme":          {ProtocolHandler: noopProto},
+		"AssetProvider":   {Scheme: "custom"},
+		"ProtocolHandler": {Scheme: "custom"},
 	}
-	a := newFixture()
-	for _, apply := range platformOptions(full) {
-		apply(a)
-	}
-	v := reflect.ValueOf(a).Elem()
-	schemes := v.FieldByName("schemeHandlers")
-
-	// Fields with no desktop counterpart on the current OS, with reason.
-	noCounterpart := map[string]string{}
-	if runtime.GOOS != "windows" {
-		noCounterpart["DirectComposition"] = "Windows-only DirectComposition hosting; no-op on darwin and linux"
-	}
-
-	checks := map[string]func() bool{
-		"Logger":                       func() bool { return !v.FieldByName("logger").IsNil() },
-		"InitScripts":                  func() bool { return v.FieldByName("initScripts").Len() == 2 },
-		"Router":                       func() bool { return !v.FieldByName("router").IsNil() },
-		"DirectIPCHandler":             func() bool { return !v.FieldByName("directIPC").IsNil() },
-		"Scheme":                       func() bool { return schemes.MapIndex(reflect.ValueOf("custom")).IsValid() },
-		"AssetProvider":                func() bool { return schemes.MapIndex(reflect.ValueOf("custom")).IsValid() },
-		"ProtocolHandler":              func() bool { return schemes.MapIndex(reflect.ValueOf("custom")).IsValid() },
-		"ExtraProtocolHandlers":        func() bool { return schemes.MapIndex(reflect.ValueOf("asset")).IsValid() },
-		"SmokeTest":                    func() bool { return v.FieldByName("smokeTest").Bool() },
-		"SmokeTimeout":                 func() bool { return v.FieldByName("smokeTimeout").Int() == int64(5*time.Second) },
-		"DevMode":                      func() bool { return v.FieldByName("devMode").Bool() },
-		"MenuItems":                    func() bool { return v.FieldByName("menuItems").Len() == 1 },
-		"MenuHandler":                  func() bool { return !v.FieldByName("menuHandler").IsNil() },
-		"OnWindowCloseRequested":       func() bool { return !v.FieldByName("onWindowCloseRequested").IsNil() },
-		"OnExitRequested":              func() bool { return !v.FieldByName("onExitRequested").IsNil() },
-		"OnOpenURLs":                   func() bool { return !v.FieldByName("onOpenURLs").IsNil() },
-		"OnReopen":                     func() bool { return !v.FieldByName("onReopen").IsNil() },
-		"UserAgent":                    func() bool { return v.FieldByName("userAgent").String() == "ua-fixture" },
-		"OnNavigation":                 func() bool { return !v.FieldByName("onNavigation").IsNil() },
-		"OnPageLoad":                   func() bool { return !v.FieldByName("onPageLoad").IsNil() },
-		"OnDownload":                   func() bool { return !v.FieldByName("onDownload").IsNil() },
-		"OnWindowFocusChanged":         func() bool { return !v.FieldByName("onWindowFocusChanged").IsNil() },
-		"OnWindowResized":              func() bool { return !v.FieldByName("onWindowResized").IsNil() },
-		"OnWindowDestroyed":            func() bool { return !v.FieldByName("onWindowDestroyed").IsNil() },
-		"OnWindowLiveResize":           func() bool { return !v.FieldByName("onWindowLiveResize").IsNil() },
-		"OnWindowDPIChanged":           func() bool { return !v.FieldByName("onWindowDPIChanged").IsNil() },
-		"OnWebContentProcessTerminate": func() bool { return !v.FieldByName("onWebContentProcessTerminate").IsNil() },
-		"DirectComposition":            func() bool { return v.FieldByName("useDirectComposition").Bool() },
-		"LocalOrigins":                 func() bool { return v.FieldByName("localOrigins").Len() == 1 },
-		"IPCPolicy":                    func() bool { return !v.FieldByName("ipcPolicy").IsNil() },
-	}
-
-	optType := reflect.TypeOf(AppOptions{})
-	for i := 0; i < optType.NumField(); i++ {
-		name := optType.Field(i).Name
-		if reason, ok := noCounterpart[name]; ok {
-			t.Logf("skipping %s: %s", name, reason)
-			continue
-		}
-		check, ok := checks[name]
-		if !ok {
-			t.Errorf("AppOptions.%s has no forwarding assertion and no no-counterpart reason", name)
-			continue
-		}
-		if !check() {
-			t.Errorf("AppOptions.%s was not forwarded to desktop App", name)
+	fields := reflect.TypeFor[AppOptions]()
+	for i := range fields.NumField() {
+		name := fields.Field(i).Name
+		o := needs[name]
+		bare := len(platformOptions(o))
+		reflect.ValueOf(&o).Elem().Field(i).Set(reflect.ValueOf(full).Field(i))
+		more := len(platformOptions(o)) - bare
+		switch {
+		case name == "SmokeTimeout" || name == "Scheme": // an argument of another option
+		case name == "DirectComposition" && runtime.GOOS != "windows":
+			if more != 0 {
+				t.Errorf("%s is documented to do nothing on %s", name, runtime.GOOS)
+			}
+		case more < 1:
+			t.Errorf("AppOptions.%s does not reach the application", name)
 		}
 	}
-	// Verify AssetProvider and ProtocolHandler independently register Scheme.
-	a2 := newFixture()
-	for _, apply := range platformOptions(AppOptions{Scheme: "onlyasset", AssetProvider: fixtureAssetProvider{}}) {
-		apply(a2)
-	}
-	if !reflect.ValueOf(a2).Elem().FieldByName("schemeHandlers").MapIndex(reflect.ValueOf("onlyasset")).IsValid() {
-		t.Error("AppOptions.AssetProvider alone was not forwarded")
-	}
-	a3 := newFixture()
-	for _, apply := range platformOptions(AppOptions{Scheme: "onlyproto", ProtocolHandler: noopProto}) {
-		apply(a3)
-	}
-	if !reflect.ValueOf(a3).Elem().FieldByName("schemeHandlers").MapIndex(reflect.ValueOf("onlyproto")).IsValid() {
-		t.Error("AppOptions.ProtocolHandler alone was not forwarded")
+	if platformOptions(AppOptions{}) != nil {
+		t.Error("no option at all makes some")
 	}
 }

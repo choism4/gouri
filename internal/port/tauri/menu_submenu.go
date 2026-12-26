@@ -103,13 +103,13 @@ func (m *Submenu) IsEnabled() (bool, error) { return itemEnabled(&m.menuHandle) 
 // SetEnabled enables or disables this submenu.
 func (m *Submenu) SetEnabled(enabled bool) error { return setItemEnabled(&m.menuHandle, enabled) }
 
-func (m *Submenu) nativeApp(f func(appMenuSystem, *muda.Submenu) error) error {
-	return doMain(&m.menuHandle, func(i *menuInner[*muda.Submenu]) error {
+func withAppSubmenu(m *Submenu, f func(appMenuSystem, *muda.Submenu) error) error {
+	return doMain(&m.menuHandle, func(i *menuInner) error {
 		system, ok := i.system.(appMenuSystem)
 		if !ok {
 			return errors.ErrUnsupported
 		}
-		return f(system, i.native)
+		return f(system, i.native.(*muda.Submenu))
 	})
 }
 
@@ -117,12 +117,14 @@ func (m *Submenu) nativeApp(f func(appMenuSystem, *muda.Submenu) error) error {
 // cause macOS to automatically add window-switching items and certain other items to the menu. Elsewhere
 // it returns errors.ErrUnsupported.
 func (m *Submenu) SetAsWindowsMenuForNSApp() error {
-	return m.nativeApp(appMenuSystem.setAsWindowsMenu)
+	return withAppSubmenu(m, appMenuSystem.setAsWindowsMenu)
 }
 
 // SetAsHelpMenuForNSApp sets this submenu as the Help menu for the application on macOS. This will cause
 // macOS to automatically add a search box to the menu. Elsewhere it returns errors.ErrUnsupported.
-func (m *Submenu) SetAsHelpMenuForNSApp() error { return m.nativeApp(appMenuSystem.setAsHelpMenu) }
+func (m *Submenu) SetAsHelpMenuForNSApp() error {
+	return withAppSubmenu(m, appMenuSystem.setAsHelpMenu)
+}
 
 // SetIcon changes this submenu icon or removes it.
 func (m *Submenu) SetIcon(icon *image.Image) error { return setItemIcon(&m.menuHandle, icon) }

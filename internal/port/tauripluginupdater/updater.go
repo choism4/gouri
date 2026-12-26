@@ -19,6 +19,7 @@ import (
 	"maps"
 	"net/http"
 	neturl "net/url"
+	"os"
 	"runtime"
 	"slices"
 	"strconv"
@@ -26,6 +27,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/choism4/gouri/internal/httpsecret"
 	porthttp "github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/minisignverify"
 	"github.com/choism4/gouri/internal/port/serdejson"
@@ -56,8 +58,11 @@ func installerName(bundle tauriutils.BundleType) string {
 }
 
 // bundleType is tauri::utils::platform::bundle_type. The bundler of Tauri writes the type into the executable
-// and that of gouri does not, so it is only known on macOS.
+// and that of gouri does not. The AppImage runtime sets APPIMAGE.
 func bundleType() tauriutils.BundleType {
+	if runtime.GOOS == "linux" && os.Getenv("APPIMAGE") != "" {
+		return tauriutils.BundleTypeAppImage
+	}
 	bundle, _ := tauriutils.BundleTypeFromMarker("", runtime.GOOS)
 	return bundle
 }
@@ -372,6 +377,15 @@ func (u *Updater) getURLs(release *RemoteRelease, installer string) (ReleaseMani
 		return ReleaseManifestPlatform{}, ErrUnsupportedOs
 	}
 	target := system + "-" + u.arch
+	// Gouri's combined manifest defaults to the AppImage even for a deb install.
+	if system == "linux" && installer == "" {
+		_, appImage := release.Platforms[target+"-appimage"]
+		_, deb := release.Platforms[target+"-deb"]
+		_, rpm := release.Platforms[target+"-rpm"]
+		if appImage && deb && !rpm {
+			installer = "deb"
+		}
+	}
 	targets := TargetsNotFoundError{target}
 	if installer != "" {
 		targets = TargetsNotFoundError{target + "-" + installer, target}
@@ -494,15 +508,6 @@ type tooManyRedirects struct{ url string }
 
 func (tooManyRedirects) Error() string { return "too many redirects" }
 
-// origin is what remove_sensitive_headers of reqwest compares: scheme, host, and port or its default.
-func origin(u *neturl.URL) string {
-	port := u.Port()
-	if port == "" {
-		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
-	}
-	return u.Scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port
-}
-
 // send does the request. The caller calls done when it is finished with the body.
 //
 // Without a proxy of its own a request uses that of the environment, which net/http does not do for the own
@@ -535,13 +540,8 @@ func (r request) send(ctx context.Context) (response *http.Response, done func()
 		if len(via) > 10 {
 			return tooManyRedirects{next.URL.String()}
 		}
-		// Go copies the headers of the first request to every hop, so all hops count, not only the last one.
-		// reqwest looks at the last hop only and sends them again on the next one; here they stay away.
-		if slices.ContainsFunc(append(via[1:len(via):len(via)], next), func(hop *http.Request) bool { return origin(hop.URL) != origin(via[0].URL) }) {
-			for _, name := range []string{"Authorization", "Cookie", "Cookie2", "Proxy-Authorization", "Www-Authenticate"} {
-				next.Header.Del(name)
-			}
-		}
+		// reqwest looks at the last hop only and sends the headers again on the next one; here they stay away.
+		httpsecret.Strip(next, via)
 		return nil
 	}}
 	if r.context.configureClient != nil {

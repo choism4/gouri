@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -130,7 +131,10 @@ type TrayIcon struct {
 	tooltip         string
 	iconBytes       []byte
 	iconAsTemplate  bool
+	menuMu          sync.Mutex
+	menuOnOwner     bool
 	menu            *menu.Menu
+	forwarder       *atomic.Pointer[TrayIcon]
 	menuOnLeftClick bool
 	visible         bool
 	removed         bool
@@ -150,6 +154,7 @@ type TrayIcon struct {
 }
 
 // New creates and registers a new native TrayIcon configured with opts.
+// On macOS 26, make the icon once the application is up to reduce the chance of losing the first click.
 func New(opts Options) (*TrayIcon, error) {
 	rid := nextTrayRID.Add(1)
 	id := strings.TrimSpace(opts.ID)
@@ -182,16 +187,13 @@ func New(opts Options) (*TrayIcon, error) {
 		backend:         b,
 	}
 
-	if opts.Menu != nil {
-		t.attachMenuForwarder(opts.Menu)
-	}
-
 	h, err := b.Create(t)
 	if err != nil {
 		return nil, err
 	}
 	t.mu.Lock()
 	t.handle = h
+	t.attachMenuForwarder(opts.Menu)
 	t.mu.Unlock()
 	return t, nil
 }
@@ -328,22 +330,38 @@ func (t *TrayIcon) Menu() *menu.Menu {
 
 // SetMenu attaches (or clears, when m is nil) a native menu on the tray icon.
 func (t *TrayIcon) SetMenu(m *menu.Menu) error {
-	t.mu.Lock()
+	// The port publishes the menu on the owner thread. Other backends need
+	// installation and publication to run together here.
+	if !t.menuOnOwner {
+		t.menuMu.Lock()
+		defer t.menuMu.Unlock()
+	}
+	t.mu.RLock()
 	if t.removed {
-		t.mu.Unlock()
+		t.mu.RUnlock()
 		return fmt.Errorf("%s: tray icon %q has been removed", plugin.ErrCodeNotFound, t.id)
 	}
-	t.menu = m
 	h, b := t.handle, t.backend
-	t.mu.Unlock()
+	t.mu.RUnlock()
 
-	if m != nil {
-		t.attachMenuForwarder(m)
-	}
 	if b != nil {
-		return b.SetMenu(h, m)
+		if err := b.SetMenu(h, m); err != nil {
+			return err
+		}
+	}
+	if !t.menuOnOwner {
+		t.menuInstalled(m)
 	}
 	return nil
+}
+
+func (t *TrayIcon) menuInstalled(m *menu.Menu) {
+	t.mu.Lock()
+	if !t.removed && t.menu != m {
+		t.menu = m
+		t.attachMenuForwarder(m)
+	}
+	t.mu.Unlock()
 }
 
 // IsVisible reports whether the tray icon is currently visible.
@@ -377,6 +395,7 @@ func (t *TrayIcon) Remove() error {
 		return nil
 	}
 	t.removed = true
+	t.attachMenuForwarder(nil)
 	t.visible = false
 	h, b := t.handle, t.backend
 	t.handle = 0
@@ -493,12 +512,29 @@ func (t *TrayIcon) dispatchEvent(ev Event) {
 	}
 }
 
+// Called with t.mu held. OnEvent keeps the callback for the life of the menu.
+// Let it hold the icon only while this attachment is current.
 func (t *TrayIcon) attachMenuForwarder(m *menu.Menu) {
+	if t.forwarder != nil {
+		t.forwarder.Store(nil)
+		t.forwarder = nil
+	}
 	if m == nil {
 		return
 	}
+	link := new(atomic.Pointer[TrayIcon])
+	link.Store(t)
+	t.forwarder = link
 	m.OnEvent(func(ev menu.Event) {
+		t := link.Load()
+		if t == nil {
+			return
+		}
 		t.mu.RLock()
+		if t.forwarder != link {
+			t.mu.RUnlock()
+			return
+		}
 		handlers := append([]MenuItemClickHandler(nil), t.menuItemHandlers...)
 		t.mu.RUnlock()
 		for _, h := range handlers {
@@ -609,6 +645,7 @@ func (p *Plugin) RemoveByID(id string) error {
 }
 
 func (p *Plugin) registerOn(b plugin.CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	b.Bind(CmdNew, p.handleNew)
 	b.Bind(CmdSetIcon, p.handleSetIcon)
 	b.Bind(CmdSetTooltip, p.handleSetTooltip)

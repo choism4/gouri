@@ -201,13 +201,47 @@ func TestTauriMustFitItsRecord(t *testing.T) {
 		why   string
 	}{
 		"Tauri and Gouri stopped sending it": {sending("tauri", scenario, "00 00 00"), "00 00 00", "how often Tauri sent dom:main.resize does not fit the 33 recorded runs of V17 (windows-"},
-		"only Tauri did":                     {sending("tauri", scenario, "00 00 00"), "11 10 01", "Record it anew, see the README"},
+		"only Tauri did":                     {sending("tauri", scenario, "00 00 00"), "11 10 01", "record it anew, see the README"},
 		"Tauri has a third form":             {odd, "11 11 11 11", "1 Tauri run(s) have another sequence of dom:main.resize than the 33 recorded runs of V17"},
 	} {
 		res := Result{Name: scenario}
 		res.compare(committedRules(t), nil, c.tauri, sending("gouri", scenario, c.gouri), map[string]bool{})
-		if res.Status != Inconclusive || !strings.Contains(strings.Join(res.Reasons, "\n"), c.why) {
-			t.Errorf("%s: %s, %v, %v", name, res.Status, res.Reasons, res.Diffs)
+		// A repetition finds the form that no rule describes again.
+		if again := name != "Tauri has a third form"; res.Status != Inconclusive || res.Again != again || !strings.Contains(strings.Join(res.Reasons, "\n"), c.why) {
+			t.Errorf("%s: %s, again %v, %v, %v", name, res.Status, res.Again, res.Reasons, res.Diffs)
+		}
+	}
+}
+
+// TestALostRunSentNothing: it does not count for the rate of an event either.
+func TestALostRunSentNothing(t *testing.T) {
+	const scenario = "native-view-dpi"
+	tauri, gouri := sending("tauri", scenario, times(12, "11")+times(4, "00")), sending("gouri", scenario, times(16, "11"))
+	bad := map[*Trace][]string{}
+	for _, r := range tauri[12:] {
+		bad[r] = []string{"lost"}
+	}
+	res := Result{Name: scenario}
+	res.compareRates(committedRules(t), nil, tauri, gouri, bad, map[string]bool{})
+	if len(res.Rates) != 1 || len(res.Rates[0].Tauri) != 12 {
+		t.Errorf("%+v", res.Rates)
+	}
+}
+
+// TestARepetitionJudgesWhatTheRecordCannot, but not a rate that is judged already.
+func TestARepetitionJudgesWhatTheRecordCannot(t *testing.T) {
+	const scenario = "native-view-dpi"
+	for name, c := range map[string]struct{ tauri, gouri, status string }{
+		"another machine":  {"00 00 00", "00 00 00", Inconclusive},
+		"another rate":     {"11 10 01", "00 00 00", Different},
+		"nothing of these": {"11 10 01", "11 10 01", Inconclusive},
+	} {
+		gouri := sending("gouri", scenario, c.gouri)
+		gouri[1].Steps[0].Facts["value"] = 1. // which alone would be repeated
+		res := Result{Name: scenario}
+		res.compare(committedRules(t), nil, sending("tauri", scenario, c.tauri), gouri, map[string]bool{})
+		if want := name != "another rate"; res.Again != want || res.Status != c.status {
+			t.Errorf("%s: %s, again %v, %v", name, res.Status, res.Again, res.Reasons)
 		}
 	}
 }
@@ -462,5 +496,74 @@ func TestSkippedRulesNameThreeEvents(t *testing.T) {
 	at = `["s/a","s/b"]`
 	if err := parse(`["page.resize"]`, `[`+row+`,`+row+`]`); err != nil {
 		t.Error(err)
+	}
+}
+
+// TestTheTauriRunsBesideJudge: on some machines Tauri sends the event less often than in the record. The words of the
+// first case are those of https://github.com/choism4/gouri/actions/runs/51838567334.
+func TestTheTauriRunsBesideJudge(t *testing.T) {
+	const (
+		scenario = "native-view-dpi"
+		seldom   = "00 00 00 01 10 01 00 10 00 00 00 10 10 00 01 00"
+	)
+	for _, c := range []struct{ tauri, gouri, status, often string }{
+		{seldom, "11 00 10 00 11 00 00 01 01 10 11 00 00 11 01 00", Same, ""},
+		{seldom, seldom, Same, ""},
+		{seldom, times(16, "00"), Different, "less often"},
+		{seldom, times(16, "11"), Different, "more often"},
+		{seldom, times(16, "10"), Different, "more often"},
+		{times(16, "11"), times(16, "11"), Same, ""},
+		{times(16, "11"), times(16, "01"), Different, "less often"},
+		// Too seldom to notice a Gouri that never sends it.
+		{times(15, "00") + "10", times(16, "00"), Inconclusive, ""},
+		{times(16, "00"), times(16, "00"), Inconclusive, ""},
+		{times(11, "00") + times(5, "10"), times(16, "00"), Inconclusive, ""},       // 4 %
+		{times(7, "00") + times(5, "10"), times(16, "00"), Different, "less often"}, // four Tauri runs were lost
+		{times(5, "11 10 01"), times(5, "11 10 01"), Same, ""},                      // as in the record
+	} {
+		res := Result{Name: scenario}
+		res.compareRates(committedRules(t), nil, sending("tauri", scenario, c.tauri), sending("gouri", scenario, c.gouri), map[*Trace][]string{}, map[string]bool{})
+		var often string
+		if len(res.Diffs) == 1 {
+			often = res.Diffs[0].Gouri
+		}
+		if res.Status != c.status || often != c.often || res.Again {
+			t.Errorf("Tauri %s, Gouri %s: %s, %v, %v", c.tauri, c.gouri, res.Status, res.Diffs, res.Reasons)
+		}
+		if said := strings.Contains((&Report{OS: "windows", Results: []Result{res}}).Markdown(), "So the Tauri runs of this job judge Gouri"); said != (c.status != Inconclusive && !strings.HasPrefix(c.tauri, "11 10")) {
+			t.Errorf("Tauri %s, Gouri %s: the report says so: %v", c.tauri, c.gouri, said)
+		}
+	}
+}
+
+// TestAFirstJobAsksForARepetition, also if it had as many runs as for a new record.
+func TestAFirstJobAsksForARepetition(t *testing.T) {
+	const scenario = "native-view-dpi"
+	for _, gouri := range []string{"11 10 01 11 10 01 11 11", "11 10 01 11 10 01 11 11 10 01"} {
+		res := Result{Name: scenario}
+		res.compare(committedRules(t), nil, sending("tauri", scenario, times(len(strings.Fields(gouri)), "11")), sending("gouri", scenario, gouri), map[string]bool{})
+		if res.Status != Inconclusive || !res.Again || strings.Contains((&Report{OS: "windows", Results: []Result{res}}).Markdown(), "of this job judge Gouri") {
+			t.Errorf("Gouri %s: %s, again %v, %v", gouri, res.Status, res.Again, res.Reasons)
+		}
+	}
+}
+
+// TestNoRepetitionHelps where the runs show enough already, or a form that no rule describes.
+func TestNoRepetitionHelps(t *testing.T) {
+	const scenario = "native-view-dpi"
+	gouri := sending("gouri", scenario, "00 00 00")
+	for _, r := range gouri {
+		r.Steps[0].Facts["value"] = 1.
+	}
+	res := Result{Name: scenario}
+	if res.compare(committedRules(t), nil, sending("tauri", scenario, "00 00 00"), gouri, map[string]bool{}); res.Status != Different || res.Again {
+		t.Errorf("a certain difference: %s, again %v, %v", res.Status, res.Again, res.Reasons)
+	}
+	odd := sending("tauri", scenario, times(16, "01"))
+	odd[2].Steps[0].Streams["dom:main"] = []Event{resized(762, 536)}
+	res = Result{Name: scenario}
+	res.compareRates(committedRules(t), nil, odd, sending("gouri", scenario, times(16, "01")), map[*Trace][]string{}, map[string]bool{})
+	if len(res.Rates) != 1 || res.Rates[0].Beside != nil || res.Status != Inconclusive || res.Again {
+		t.Errorf("another form: %s, again %v, %v", res.Status, res.Again, res.Reasons)
 	}
 }

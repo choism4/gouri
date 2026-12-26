@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -25,7 +26,9 @@ import (
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/event"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	wryrt "github.com/choism4/gouri/internal/port/tauriruntimewry"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
 	"github.com/choism4/gouri/pkg/core"
@@ -177,6 +180,52 @@ func TestAdapterCloseVeto(t *testing.T) {
 	})
 }
 
+func TestAdapterLiveResize(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	var tell func(uintptr, bool)
+	onGlass(t, func(d *desk, o *desktopadapter.Options) {
+		o.Native.LiveResize = func(f func(uintptr, bool)) error { tell = f; return nil }
+		d.hooks.OnLiveResize = func(label string, resizing bool) { d.note("live %s %t", label, resizing) }
+	}, func(d *desk, _ *glass) {
+		// The windows in memory have a handle only in a build for macOS.
+		if d.system.os != wryrt.OSMacOS || goruntime.GOOS != "darwin" {
+			return
+		}
+		d.create("a")
+		b := d.create("b")
+		d.inLoop(func() {
+			d.on(func() {
+				handle := b.ToplevelHandle()
+				tell(handle, true)
+				tell(handle, false)
+				tell(handle+1000, true) // of another part of the process
+			})
+		})
+		d.want("live b true", "live b false", "destroyed a", "destroyed b", "returned")
+	})
+}
+
+// The public IsFocused asks the system where it can, as v0.5.0 did on Windows. The page of @tauri-apps/api gets the
+// answer of Tauri, which is no there while WebView2 has the keyboard.
+func TestAdapterForeground(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	var active uintptr
+	onGlass(t, func(_ *desk, o *desktopadapter.Options) {
+		o.Native.Foreground = func(window uintptr) bool { return window == active }
+	}, func(d *desk, _ *glass) {
+		if d.system.os != wryrt.OSMacOS || goruntime.GOOS != "darwin" { // as above
+			return
+		}
+		a, b := d.create("a"), d.create("b")
+		active = b.ToplevelHandle()
+		for i, w := range []*desktopadapter.NativeWindow{a, b} {
+			if on, err := w.IsFocused(); on != (i == 1) || err != nil {
+				t.Errorf("window %d is focused: %t %v", i, on, err)
+			}
+		}
+	})
+}
+
 // Tauri has these events only on macOS.
 func TestAdapterOpenAndReopen(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
@@ -189,6 +238,9 @@ func TestAdapterOpenAndReopen(t *testing.T) {
 			return
 		}
 		d.create("a")
+		if _, err := d.handle.ListenAny("gouri://open-urls", func(e event.Event) { d.note("page %s", e.Payload()) }); err != nil {
+			t.Fatal(err)
+		}
 		d.inLoop(func() {
 			_ = d.system.push(addresses(t, "demo://b/2", "file:///x%20y", "demo://a/1"))
 			_ = d.system.push(addresses(t))
@@ -199,7 +251,7 @@ func TestAdapterOpenAndReopen(t *testing.T) {
 				t.Error("the window is hidden")
 			}
 		})
-		d.want(`open ["demo://b/2" "file:///x%20y" "demo://a/1"]`, "reopen true", "reopen false", "destroyed a", "returned")
+		d.want(`open ["demo://b/2" "file:///x%20y" "demo://a/1"]`, `page ["demo://b/2","file:///x%20y","demo://a/1"]`, "reopen true", "reopen false", "destroyed a", "returned")
 	})
 	// What the system gives before the loop turns comes after the windows of the configuration.
 	onGlass(t, func(d *desk, o *desktopadapter.Options) {
@@ -410,11 +462,13 @@ func TestAdapterPageLoad(t *testing.T) {
 				p.attrs.OnPageLoadHandler(wry.PageLoadFinished, "https://example.org/")
 				p.attrs.OnPageLoadHandler(wry.PageLoadStarted, "https://example.net/")
 				p.attrs.Extension.PageLoadFailed(wry.PageLoadFailure{URL: "https://example.net/", Message: "no host", Code: -1003})
+				p.attrs.OnPageLoadHandler(wry.PageLoadFinished, "https://example.net/")
+				p.attrs.OnPageLoadHandler(wry.PageLoadFinished, "https://example.org/") // a download, or a refused address
 				p.attrs.Extension.ProcessTerminated()
 			})
 			d.want(`a started https://example.org/ "" 0`, `a finished https://example.org/ "" 0`, `a started https://example.net/ "" 0`,
 				`a failed https://example.net/ "no host" -1003`, "a process")
-			if !slices.Equal(port, []string{"a", "a"}) {
+			if !slices.Equal(port, []string{"a", "a", "a", "a"}) {
 				t.Errorf("the port heard of %q", port)
 			}
 			a.Close()
@@ -961,4 +1015,132 @@ func TestAdapterCallbacksDoAnything(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestCloseVetoDOM(t *testing.T) {
+	guitest.Headless(t, "in-memory window")
+	var allow bool
+	onGlass(t, func(d *desk, _ *desktopadapter.Options) {
+		allow = false
+		d.hooks.OnCloseRequested = func(string) bool { d.note("asked"); return allow }
+	}, func(d *desk, g *glass) {
+		d.create("a").SetCloseListener(true)
+		p := g.pages[0]
+		showOwn(p)
+		d.inLoop(func() {
+			for _, payload := range []string{`{"blocked":true}`, "null"} {
+				d.on(func() {
+					allow = payload == "null"
+					p.log = nil
+					g.panes[0].event(tao.WindowEventCloseRequested{})
+				})
+				d.running()
+				d.running()
+				d.want("asked")
+				d.on(func() {
+					if got := dom(p); !slices.Equal(got, []string{"tauri://close-requested " + payload}) {
+						d.t.Errorf("DOM close event = %q, want payload %s", got, payload)
+					}
+				})
+			}
+		})
+	})
+}
+
+func TestCloseListenerAfterNavigation(t *testing.T) {
+	guitest.Headless(t, "in-memory window")
+	onGlass(t, nil, func(d *desk, g *glass) {
+		d.create("first")
+		d.create("keep")
+		p := g.pages[0]
+		showOwn(p)
+		v := d.handle.GetWebview("first")
+		if _, err := v.ListenJS(event.EventNameFromStatic("tauri://close-requested"), event.TargetOfWindow("first"), 7); err != nil {
+			d.t.Fatal(err)
+		}
+		p.attrs.OnPageLoadHandler(wry.PageLoadStarted, "gouri://localhost/next")
+		p.attrs.OnPageLoadHandler(wry.PageLoadFinished, "gouri://localhost/next")
+		d.inLoop(func() {
+			g.panes[0].event(tao.WindowEventCloseRequested{})
+			d.running()
+			d.running()
+			d.on(func() {
+				if !g.panes[0].closed {
+					d.t.Error("old document vetoed close")
+				}
+			})
+		})
+	})
+}
+
+func TestAdapterMediaPrompt(t *testing.T) {
+	guitest.Headless(t, "permission callbacks of memory webviews")
+	controls(t, nil, func(d *desk, g *glass, goos string) {
+		d.create("main")
+		handler := g.pages[0].attrs.PermissionHandler
+		if goos == "darwin" {
+			for _, kind := range []wry.PermissionKind{wry.PermissionKindCamera, wry.PermissionKindMicrophone} {
+				if handler == nil || handler(kind) != wry.PermissionResponseDefault {
+					d.t.Error("no WebKit prompt for", kind)
+				}
+			}
+			_, err := tauri.NewWebviewWindowBuilder(d.handle, "other", tauriutils.DefaultWebviewUrl()).
+				DataDirectory(d.t.TempDir()).
+				OnPermissionRequest(func(*tauri.Webview, rt.PermissionKind) rt.PermissionResponse {
+					return rt.PermissionResponseDeny
+				}).Build()
+			if err != nil {
+				d.t.Fatal(err)
+			}
+			if deny := g.pages[1].attrs.PermissionHandler; deny == nil || deny(wry.PermissionKindCamera) != wry.PermissionResponseDeny {
+				d.t.Error("lost explicit permission handler")
+			}
+		} else if handler != nil {
+			d.t.Error("unexpected permission handler")
+		}
+		d.inLoop(func() {})
+	})
+}
+
+func TestReplacementViewHasNoCommittedPage(t *testing.T) {
+	guitest.Headless(t, "events of memory windows")
+	onGlass(t, nil, func(d *desk, g *glass) {
+		d.create("keep")
+		old := d.create("child")
+		g.pages[1].attrs.OnPageLoadHandler(wry.PageLoadStarted, "gouri://localhost/old")
+		d.inLoop(func() {
+			if err := old.Close(); err != nil {
+				d.t.Error(err)
+				return
+			}
+			d.create("child")
+			if err := d.EmitTo("child", "probe", nil); err != nil {
+				d.t.Error(err)
+			}
+			d.on(func() {
+				got := strings.Join(g.pages[2].log, "\n")
+				if strings.Contains(got, "gouri://probe") {
+					d.t.Error("replacement inherited the old committed page")
+				}
+			})
+		})
+	})
+}
+
+func TestNavigationDisarmsClose(t *testing.T) {
+	guitest.Headless(t, "in-memory window")
+	onGlass(t, nil, func(d *desk, g *glass) {
+		w := d.create("main")
+		load := g.pages[0].attrs.OnPageLoadHandler
+		load(wry.PageLoadStarted, "gouri://localhost/a")
+		if err := d.SetCloseRequestedListener("main", true); err != nil {
+			d.t.Fatal(err)
+		}
+		load(wry.PageLoadStarted, "gouri://localhost/b")
+		if w.HasCloseListener() {
+			d.t.Error("previous document still owns the close decision")
+		}
+		d.Quit()
+		d.run(nil)
+	})
 }

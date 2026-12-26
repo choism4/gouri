@@ -87,13 +87,17 @@ func (n native) trayState() (state string) {
 		for i := range objc.Send[int](windows, sel("count")) {
 			w := windows.Send(sel("objectAtIndex:"), i)
 			if class := objc.Send[string](w.Send(sel("className")), sel("UTF8String")); strings.Contains(class, "StatusBarWindow") {
-				state += fmt.Sprintf("%s visible %t, alpha %g, frame %v, %d references; ", class, objc.Send[bool](w, sel("isVisible")),
+				last := sharedApplication().Send(sel("currentEvent")).Send(sel("window")) == w
+				state += fmt.Sprintf("%s visible %t, of the last event %t, alpha %g, frame %v, %d references; ", class, objc.Send[bool](w, sel("isVisible")), last,
 					objc.Send[float64](w, sel("alphaValue")), objc.Send[rect](w, sel("frame")), objc.Send[uint](w, sel("retainCount")))
 			}
 		}
 	})
 	return state
 }
+
+// trayShown says whether a status item is on the screen.
+func (n native) trayShown() bool { return strings.Contains(n.trayState(), "visible true") }
 
 // trayPlace is the middle of the status item, from the top left of the screen.
 func (n native) trayPlace() (x, y float64, ok bool) {

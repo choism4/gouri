@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -496,7 +497,7 @@ func (w *Webview) localURL(u *url.URL, windowsOrAndroid bool) bool {
 			return true
 		}
 	}
-	if !windowsOrAndroid {
+	if !windowsOrAndroid || slices.Contains(m.context.Schemes, u.Scheme()) {
 		return m.HasProtocol(u.Scheme())
 	}
 	name, ok := strings.CutSuffix(host.Domain, ".localhost")
@@ -615,17 +616,35 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 	}
 	cmd := req.Command
 	raw, isPlugin := strings.CutPrefix(cmd, "plugin:")
+	host := w.manager().context.DesktopIPC
 	var plugin string
 	if isPlugin {
+		var more bool
 		plugin, cmd, _ = strings.Cut(raw, "|")
-		cmd, _, _ = strings.Cut(cmd, "|")
+		cmd, _, more = strings.Cut(cmd, "|")
+		if more && host != nil {
+			// Whoever allowed the request has judged the whole name. The permissions of tauri name each command, but a
+			// policy of the host can have a pattern that matches "plugin:window|destroy|x" although it denies "destroy".
+			// So only the host gets a name with more parts, and no plugin here.
+			if !host.Invoke(w, req, resolver, nil) {
+				_ = resolver.Reject("Command " + req.Command + " not found")
+			}
+			return
+		}
 	}
 	call := ipc.Invoke{Context: req.Context, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
-	// A translated plugin registered in the manager always wins over a router command of the same name.
-	if isPlugin && w.manager().HasPlugin(plugin) && w.manager().ExtendAPI(plugin, call) {
-		return
+	var next func([]byte, ipc.InvokeResolver) bool
+	if isPlugin && w.manager().HasPlugin(plugin) {
+		next = func(args []byte, resolver ipc.InvokeResolver) bool {
+			call := call
+			call.Resolver = resolver
+			if args != nil {
+				call.Message = ipc.NewInvokeMessage(w, cmd, ipc.InvokeBody{JSON: args}, headers)
+			}
+			return w.manager().ExtendAPI(plugin, call)
+		}
 	}
-	if host := w.manager().context.DesktopIPC; host != nil && host.Invoke(w, req, resolver) {
+	if host != nil && host.Invoke(w, req, resolver, next) {
 		return
 	}
 	if isPlugin {

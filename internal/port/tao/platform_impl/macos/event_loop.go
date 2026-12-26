@@ -31,6 +31,7 @@ type loopState struct {
 	aux                      auxiliary
 	running, closing, closed bool
 	firstPanic               any
+	mayTerminate             func() bool // see SetShouldTerminate
 	queue                    *userQueue
 	previous                 AppState
 }

@@ -25,6 +25,7 @@ var (
 	setFocus        = user32.NewProc("SetFocus")
 	getForeground   = user32.NewProc("GetForegroundWindow")
 	setForeground   = user32.NewProc("SetForegroundWindow")
+	setWindowPos    = user32.NewProc("SetWindowPos")
 	getWindowRect   = user32.NewProc("GetWindowRect")
 	isWindowVisible = user32.NewProc("IsWindowVisible")
 	findWindowEx    = user32.NewProc("FindWindowExW")
@@ -41,14 +42,14 @@ var (
 type native struct{ app application }
 
 func window(class, title string) uintptr {
-	pointer := func(s string) uintptr {
+	pointer := func(s string) *uint16 {
 		if s == "" {
-			return 0
+			return nil
 		}
 		p, _ := syscall.UTF16PtrFromString(s)
-		return uintptr(unsafe.Pointer(p))
+		return p
 	}
-	h, _, _ := findWindow.Call(pointer(class), pointer(title))
+	h, _, _ := findWindow.Call(uintptr(unsafe.Pointer(pointer(class))), uintptr(unsafe.Pointer(pointer(title))))
 	return h
 }
 
@@ -120,9 +121,8 @@ func front() string {
 	return s
 }
 
-// toFront brings the window in front for the first time. Windows can refuse that to a program that a script has
-// started, and a menu or a flyout of the taskbar takes the first click away. It clicks again so that the later
-// steps say something, but the first refusal stays an error: nobody has proven yet whose fault it is.
+// toFront brings the window in front for the first time. A menu or a flyout of the taskbar can take the first click
+// away. It clicks again so that the later steps say something, but the first refusal stays an error.
 func (n native) toFront(title string, in osinput.Injector) error {
 	var refused error
 	for range 3 {
@@ -144,7 +144,13 @@ func (n native) toFront(title string, in osinput.Injector) error {
 // focusPage clicks into the page, as a person does.
 func (native) focusPage(title string, in osinput.Injector) error {
 	hwnd := window("", title)
-	setForeground.Call(hwnd)
+	if ok, _, _ := setForeground.Call(hwnd); ok == 0 {
+		// Windows can refuse it to a program that a script has started, and then opens its window behind the one in
+		// front. On Server 2022 that is the console of the runner, which got the click. The order needs no right.
+		for _, after := range []uintptr{^uintptr(0) /* HWND_TOPMOST */, ^uintptr(1) /* HWND_NOTOPMOST */} {
+			setWindowPos.Call(hwnd, after, 0, 0, 0, 0, 0x13) // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+		}
+	}
 	var r [4]int32
 	getWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
 	x, y := (r[0]+r[2])/2, (r[1]+3*r[3])/4
@@ -169,6 +175,8 @@ func (native) popupOpen() bool {
 	visible, _, _ := isWindowVisible.Call(window("#32768", ""))
 	return visible != 0
 }
+
+func (n native) trayShown() bool { _, _, ok := n.trayPlace(); return ok }
 
 func (n native) trayState() string {
 	x, y, ok := n.trayPlace()

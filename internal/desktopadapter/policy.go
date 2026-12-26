@@ -50,6 +50,28 @@ func (a *App) holder(webview string) *NativeWindow {
 	return nil
 }
 
+// trackPage forgets a view on removal, including a child closed without
+// its window. OnDocumentEnd also runs on navigation, while the view is
+// still registered. A replacement may already have taken the label.
+func (a *App) trackPage(view *tauri.Webview) {
+	label := view.Label()
+	forget := func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if view.GetWebview(label) != nil {
+			return
+		}
+		delete(a.htmlDocs, label)
+		delete(a.asked, label)
+		delete(a.shown, label)
+		delete(a.warnedPage, label)
+	}
+	view.OnDocumentEnd(forget)
+	if !view.IsRegistered() {
+		forget()
+	}
+}
+
 // htmlTrackerLocked returns the htmldoc.Tracker for viewLabel. Caller holds a.mu.
 func (a *App) htmlTrackerLocked(viewLabel string) *htmldoc.Tracker {
 	if a.htmlDocs == nil {
@@ -81,19 +103,17 @@ func (a *App) cancelHTMLDocument(viewLabel string) {
 	a.mu.Unlock()
 }
 
-func (a *App) noteNavigationStarted(viewLabel string, blank bool) uint64 {
+// navigationStarted and navigationCommitted have the id that the engine gives the navigation.
+func (a *App) navigationStarted(viewLabel string, id uint64, canBeOwn bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.htmlSeq++
-	tok := a.htmlSeq
-	a.htmlTrackerLocked(viewLabel).Started(tok, blank)
-	return tok
+	a.htmlTrackerLocked(viewLabel).Started(id, canBeOwn)
 }
 
-func (a *App) noteNavigationCommitted(viewLabel string, token uint64) {
+func (a *App) navigationCommitted(viewLabel string, id uint64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.htmlTrackerLocked(viewLabel).Committed(token)
+	a.htmlTrackerLocked(viewLabel).Committed(id)
 }
 
 func (a *App) isAppHTMLDocument(viewLabel string) bool {
@@ -107,6 +127,27 @@ func (a *App) isAppHTMLDocument(viewLabel string) bool {
 	}
 	t := a.htmlDocs[viewLabel]
 	return t != nil && t.Current()
+}
+
+// askLoad notes that the application has asked for a page (on) or that the engine has begun with it. In between, the
+// address that the engine gives need not be the one of the document that it shows.
+func (a *App) askLoad(viewLabel string, on bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !on {
+		delete(a.asked, viewLabel)
+		return
+	}
+	if a.asked == nil {
+		a.asked = map[string]bool{}
+	}
+	a.asked[viewLabel] = true
+}
+
+func (a *App) loadAsked(viewLabel string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.asked[viewLabel]
 }
 
 // setShownPage records the committed page of a webview (nil clears it).
@@ -151,10 +192,13 @@ func (a *App) shouldWarnEvents(viewLabel string, page *ipc.PageCall) bool {
 // configuration, policy, devUrl (obeying buildmode), and LocalOrigins.
 func (a *App) ipcGuard(windowLabel string) ipc.RuntimeGuard {
 	a.mu.Lock()
-	cfg := a.built
+	cfg, slot := a.built, a.ipc
 	a.mu.Unlock()
+	if slot != nil {
+		return slot.current.Load().guard(windowLabel)
+	}
 	dp := &documentPolicy{
-		IPCOptions:     IPCOptions{Policy: a.opts.Policy, LocalOrigins: a.opts.LocalOrigins},
+		IPCOptions:     IPCOptions{Policy: a.policy(), LocalOrigins: a.opts.LocalOrigins},
 		useTauriOrigin: cfg.UseTauriOrigin,
 		goos:           cfg.effectiveGOOS(),
 		devURL:         cfg.DevURL,
@@ -179,9 +223,9 @@ func (a *App) schemeRequestContext(ctx context.Context, viewLabel string, r http
 			return nil, ErrWindowClosed
 		}
 		a.mu.Lock()
-		configured := a.converted.DisableIPC
+		configured, policy := a.converted.DisableIPC, a.opts.Policy
 		a.mu.Unlock()
-		blocked = w.disableIPC || configured[w.label] || configured[viewLabel] || !a.opts.Policy.ShouldInjectBridge(w.label) || a.opts.Policy.IsWindowDisabled(viewLabel)
+		blocked = w.disableIPC || configured[w.label] || configured[viewLabel] || !policy.ShouldInjectBridge(w.label) || policy.IsWindowDisabled(viewLabel)
 	}
 	if ctx == nil {
 		ctx = ipc.WithWindowLabel(context.Background(), winLabel)
@@ -280,12 +324,48 @@ func (a *App) IPCAccess(webview string) (IPCAccess, error) {
 	if w == nil || w.ctx.Err() != nil {
 		return IPCAccess{}, ErrWindowClosed
 	}
-	policy := a.opts.Policy
 	a.mu.Lock()
-	configured := a.converted.DisableIPC
+	configured, policy := a.converted.DisableIPC, a.opts.Policy
 	a.mu.Unlock()
 	// A second webview in a window has a label of its own. Neither may be excluded. A late Configure
 	// can exclude the label of an open window; to let one in again takes a new window.
 	blocked := w.disableIPC || configured[w.label] || configured[webview] || !policy.ShouldInjectBridge(w.label) || policy.IsWindowDisabled(webview)
 	return IPCAccess{Window: w.label, Policy: policy, Blocked: blocked}, nil
+}
+
+// policy is the one of the application now. Nobody changes it.
+func (a *App) policy() *ipc.IPCPolicy {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.opts.Policy
+}
+
+// SetIPCPolicy replaces the policy for every call from now on, and for the scripts of new documents. A document that
+// is open keeps the bridge it has. A policy that cannot be used is in the log, and the old one stays.
+func (a *App) SetIPCPolicy(policy *ipc.IPCPolicy) {
+	if err := a.replacePolicy(policy); err != nil {
+		a.opts.Logger.Error("ipc_policy_refused", "error", err)
+	}
+}
+
+func (a *App) replacePolicy(policy *ipc.IPCPolicy) error {
+	if policy != nil && a.opts.IPC == nil {
+		return errNoIPCGate
+	}
+	policy = copyPolicy(policy)
+	next, err := BuildRuntimeAuthority(policy, a.effectiveGOOS())
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.opts.Policy = policy
+	if a.ipc == nil {
+		return nil // build and connect take it from the options
+	}
+	if err := a.ipc.replace(policy); err != nil {
+		return err
+	}
+	a.authority.Replace(next)
+	return nil
 }

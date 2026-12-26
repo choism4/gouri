@@ -33,18 +33,25 @@ func (e MissingSliceError) Error() string {
 type DesktopIPC interface {
 	DocumentEnd(*Webview)
 	Scheme(ipc.Protocol, rt.UriSchemeProtocolHandler) rt.UriSchemeProtocolHandler
-	Invoke(*Webview, ipc.InvokeRequest, ipc.InvokeResolver) bool
+	// Invoke answers a request, or says false. next gives it to the plugin of the manager that has its name, with other
+	// arguments if they are not nil, and says false if that does not know the command. The answer goes to the resolver
+	// of the call. next is nil if there is no plugin.
+	Invoke(w *Webview, r ipc.InvokeRequest, resolver ipc.InvokeResolver, next func(args []byte, resolver ipc.InvokeResolver) bool) bool
 	KeyScript(string, bool) (string, error)
 }
 
 type Context struct {
 	DesktopIPC DesktopIPC
+	// Schemes is that of wry.Extension, from desktop adoption, for the addresses of pages on Windows.
+	Schemes []string
 	// DocumentPolicy is supplied by desktop adoption before building the app.
 	DocumentPolicy ipc.DocumentPolicy
-	IOS            IOSBridge
-	AppIcon        []byte
-	SetAppIcon     func([]byte) error
-	AssetProtocol  *protocol.AssetOptions
+	// ShouldTerminate is that of runtime.RuntimeInitArgs, also from desktop adoption.
+	ShouldTerminate func() bool
+	IOS             IOSBridge
+	AppIcon         []byte
+	SetAppIcon      func([]byte) error
+	AssetProtocol   *protocol.AssetOptions
 
 	AndroidSDK             func() int
 	SupportsMultipleScenes func() bool

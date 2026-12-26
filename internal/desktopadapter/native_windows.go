@@ -2,10 +2,15 @@ package desktopadapter
 
 import (
 	"fmt"
+	"os"
 	"runtime"
+	"syscall"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/sys/win32"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriruntimewry"
+	"github.com/choism4/gouri/internal/port/wry/webview2"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -38,11 +43,51 @@ func SystemNative() Native {
 			}
 			return 0
 		},
+		Foreground: func(window uintptr) bool {
+			active, _, _ := win32.ProcGetForegroundWindow.Call()
+			return active == window
+		},
+		LoadHTML: func(view tauri.PlatformWebview, html, _ string) (uint64, error) {
+			h, _ := view.Inner.(tauriruntimewry.WebviewWindows)
+			owned, ok := h.Controller.(webview2.Owned[webview2.Controller])
+			if !ok {
+				return 0, fmt.Errorf("windows: no controller in %T", view.Inner)
+			}
+			if owned.IsEmpty() {
+				return 0, ErrWindowClosed
+			}
+			controller := owned.Get()
+			webview, err := controller.CoreWebView2()
+			if err != nil {
+				return 0, err
+			}
+			defer webview.Release()
+			return 0, webview.NavigateToString(html)
+		},
 		ClearIcon: func(window uintptr) error {
 			win32.SetWindowIconHandlesOnMain(window, 0)
 			return nil
 		},
+		LiveResize: watchLiveResize,
 	}
+}
+
+// watchLiveResize hears of the loop in which Windows moves or resizes a window of this thread for the user. It cannot
+// tell a move from a resize before the end, so it tells about both, as v0.5.0 did. The hook ends with the thread.
+func watchLiveResize(tell func(window uintptr, resizing bool)) error {
+	const started, ended = 0x000A, 0x000B // EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND
+	event := syscall.NewCallback(func(_, event, window, object, _, _, _ uintptr) uintptr {
+		if int32(object) == 0 { // OBJID_WINDOW
+			tell(window, uint32(event) == started)
+		}
+		return 0
+	})
+	thread, _, _ := win32.Kernel32DLL.NewProc("GetCurrentThreadId").Call()
+	hook, _, err := win32.User32DLL.NewProc("SetWinEventHook").Call(started, ended, 0, event, uintptr(os.Getpid()), thread, 0)
+	if hook == 0 {
+		return fmt.Errorf("windows: SetWinEventHook: %w", err)
+	}
+	return nil
 }
 
 func findChild(parent uintptr, class string) uintptr {

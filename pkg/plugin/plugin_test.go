@@ -1557,3 +1557,101 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+func routerWithPermission(t *testing.T, permission string) *ipc.Router {
+	t.Helper()
+	dir := t.TempDir()
+	cap := mustJSON(t, map[string]any{
+		"identifier": "main", "windows": []string{"main"}, "permissions": []string{permission},
+	})
+	if err := os.WriteFile(filepath.Join(dir, "main.json"), cap, 0600); err != nil {
+		t.Fatal(err)
+	}
+	pol, err := ipc.ParseTauriCapabilitiesDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := ipc.NewRouter()
+	r.SetPolicy(pol)
+	return r
+}
+
+func TestShellDefaultRestrictsTargets(t *testing.T) {
+	b := &mockShellBackend{}
+	r := routerWithPermission(t, "shell:default")
+	if err := plugin.RegisterAllOnRouter(r, plugin.WithShellBackend(b)); err != nil {
+		t.Fatal(err)
+	}
+	open := func(raw string) core.InvokeResponse {
+		return r.HandleWithOrigin(context.Background(), "main", "gouri://localhost", core.InvokeRequest{
+			ID: "1", Cmd: plugin.CmdShellOpen, Args: json.RawMessage(raw),
+		})
+	}
+	for _, raw := range []string{
+		`{"path":"notes.txt"}`,
+		`{"path":"file:///tmp/notes.txt"}`,
+		`{"path":"https://example.com","openWith":"unlisted-viewer"}`,
+		`{"path":"https://example.com","with":"unlisted-viewer"}`,
+	} {
+		if got := open(raw); got.OK {
+			t.Errorf("unexpected permission for %s", raw)
+		}
+	}
+	if b.calls != 0 {
+		t.Errorf("backend called %d times", b.calls)
+	}
+	if got := open(`{"path":"https://example.com","with":"firefox"}`); !got.OK || b.lastOpenWith != "firefox" {
+		t.Errorf("open with firefox: %+v, program %q", got, b.lastOpenWith)
+	}
+	if got := open(`{"path":"https://한국.example/"}`); !got.OK {
+		t.Errorf("a host in another script: %+v", got)
+	}
+
+	r = routerWithPermission(t, "shell:default")
+	if err := plugin.RegisterAllOnRouter(r, plugin.WithShellBackend(b), plugin.WithShellAllowFileScheme(true)); err != nil {
+		t.Fatal(err)
+	}
+	if got := open(`{"path":"file:///tmp/notes.txt"}`); !got.OK {
+		t.Errorf("file URL with opt-in: %+v", got)
+	}
+	if got := open(`{"path":"file:///tmp/notes.txt","openWith":"unlisted-viewer"}`); got.OK {
+		t.Error("file URL opt-in allowed an unknown program")
+	}
+}
+
+func TestOfficialDialogOptionsEnvelope(t *testing.T) {
+	b := &mockDialogBackend{openOK: true, openPaths: []string{"a", "b"}, saveOK: true, savePath: "report.txt"}
+	r := ipc.NewRouter()
+	if err := plugin.RegisterAllOnRouter(r, plugin.WithDialogBackend(b)); err != nil {
+		t.Fatal(err)
+	}
+	got := r.Handle(t.Context(), core.InvokeRequest{
+		ID: "1", Cmd: plugin.CmdDialogOpen, Args: json.RawMessage(`{"options":{"directory":true,"multiple":true}}`),
+	})
+	paths, ok := got.Data.([]string)
+	if !got.OK || !ok || len(paths) != 2 || !b.lastOpenOpts.Directory {
+		t.Errorf("open: %+v, %+v", got, b.lastOpenOpts)
+	}
+	got = r.Handle(t.Context(), core.InvokeRequest{
+		ID: "2", Cmd: plugin.CmdDialogSave,
+		Args: json.RawMessage(`{"options":{"defaultPath":"report.txt","title":"Save report","filters":[{"name":"Text","extensions":["txt"]}]}}`),
+	})
+	opts := b.lastSaveOpts
+	if !got.OK || opts.DefaultPath != "report.txt" || opts.Title != "Save report" || len(opts.Filters) != 1 {
+		t.Errorf("save: %+v, %+v", got, opts)
+	}
+}
+
+func TestOfficialProcessRestart(t *testing.T) {
+	b := &mockProcessBackend{}
+	r := routerWithPermission(t, "process:allow-restart")
+	if err := plugin.RegisterAllOnRouter(r, plugin.WithProcessBackend(b)); err != nil {
+		t.Fatal(err)
+	}
+	got := r.HandleWithOrigin(t.Context(), "main", "gouri://localhost", core.InvokeRequest{
+		ID: "1", Cmd: "plugin:process|restart", Args: json.RawMessage(`{}`),
+	})
+	if !got.OK || b.relaunchCalls != 1 {
+		t.Fatalf("restart: %+v, calls=%d", got, b.relaunchCalls)
+	}
+}

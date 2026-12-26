@@ -13,7 +13,6 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	neturl "net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -577,26 +576,6 @@ func TestLoginInTheAddress(t *testing.T) {
 	}
 }
 
-func TestOrigin(t *testing.T) {
-	for _, c := range []struct {
-		a, b string
-		same bool
-	}{
-		{"https://a.test/x", "https://A.test:443/y", true},
-		{"http://a.test", "http://a.test:80", true},
-		{"http://a.test", "https://a.test", false},
-		{"http://a.test:8443", "https://a.test:8443", false},
-		{"https://a.test", "https://a.test:8443", false},
-		{"https://a.test", "https://b.a.test", false},
-	} {
-		a, _ := neturl.Parse(c.a)
-		b, _ := neturl.Parse(c.b)
-		if (origin(a) == origin(b)) != c.same {
-			t.Errorf("%s and %s: same %v", c.a, c.b, !c.same)
-		}
-	}
-}
-
 func TestExtractPathFromExecutable(t *testing.T) {
 	for _, tc := range [][3]string{
 		{"darwin", "/Applications/Test App.app/Contents/MacOS/test", "/Applications/Test App.app"},
@@ -746,5 +725,27 @@ func TestTimeout(t *testing.T) {
 	}
 	if _, err := u.Download(context.Background(), func(int, *uint64) {}, func() { t.Error("finished") }); err == nil || err.Error() != "error decoding response body" {
 		t.Errorf("a server that stops: %v", err)
+	}
+}
+
+func TestLinuxCombinedManifest(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux packages")
+	}
+	key := ownTarget()
+	u := Updater{arch: updaterArch(runtime.GOARCH)}
+	r := &RemoteRelease{Platforms: map[string]ReleaseManifestPlatform{
+		key:               {Signature: "appimage"},
+		key + "-appimage": {Signature: "appimage"},
+		key + "-deb":      {Signature: "deb"},
+	}}
+	t.Setenv("APPIMAGE", "")
+	if got, err := u.getURLs(r, installerName(bundleType())); err != nil || got.Signature != "deb" {
+		t.Errorf("Debian update = %v, %v", got, err)
+	}
+	t.Setenv("APPIMAGE", "/tmp/app.AppImage")
+	delete(r.Platforms, key)
+	if got, err := u.getURLs(r, installerName(bundleType())); err != nil || got.Signature != "appimage" {
+		t.Errorf("AppImage update = %v, %v", got, err)
 	}
 }

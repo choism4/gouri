@@ -5,6 +5,9 @@ name: Parity
 on:
   pull_request:
     paths:
+      # scripts/parity.sh builds both Go apps through this CLI. A CLI
+      # change paired with a test edit must still trigger the comparison.
+      - cmd/gouri/**
       - pkg/**
       - internal/**
       - go.mod
@@ -14,8 +17,21 @@ on:
       - e2e/gate4/dragsource/**
       - e2e/gate4/ci/macos-grant-input.sh
       - scripts/parity.sh
+      - .github/actions/parity-tauri/**
       - .github/workflows/parity.yml
       - .github/workflows/parity-system.yml
+      # Only exclude tests directly in Go package directories. A recursive
+      # exclusion could drop embedded templates, dist or src-tauri inputs.
+      - '!cmd/gouri/*_test.go'
+      - '!pkg/*/*_test.go'
+      - '!pkg/plugin/*/*_test.go'
+      - '!pkg/runtime/*/*_test.go'
+      - '!internal/*/*_test.go'
+      - '!internal/port/*/*_test.go'
+      - '!e2e/parity/README.md'
+      - '!e2e/parity/runner/*_test.go'
+      - '!e2e/parity/oracle/*_test.go'
+      - '!e2e/parity/app/*_test.go'
   schedule:
     - cron: '17 3 * * 1' # runner images change without a commit here
   workflow_dispatch:
@@ -29,7 +45,7 @@ on:
         type: string
         default: '3'
       gouri_goflags:
-        description: 'GOFLAGS for the Gouri app build (e.g. -tags=gouri_port)'
+        description: 'GOFLAGS for the Gouri app build (e.g. -race=false)'
         type: string
         default: ''
 
@@ -103,3 +119,9 @@ jobs:
             fi
           done
           exit $status
+      # The one check that says it all, also what the repetitions found.
+      - name: Both systems must be green
+        if: always()
+        run: |
+          echo "macOS: ${{ needs.macos.result }}, Windows: ${{ needs.windows.result }}"
+          [ "${{ needs.macos.result }}" = success ] && [ "${{ needs.windows.result }}" = success ]

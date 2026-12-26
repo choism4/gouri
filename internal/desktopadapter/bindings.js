@@ -37,7 +37,13 @@ async function gouriRequest(path, body, id, stored, fallback) {
 Object.defineProperty(window, '__GOURI_INVOKE__', {
   value: async function (cmd, args, options) {
     if (typeof cmd !== 'string' || !cmd) throw new Error('ERR_INVALID_ARGS: command must be a non-empty string')
-    if (cmd.startsWith('plugin:')) return window.__TAURI_INTERNALS__.invoke(cmd, args, options)
+    if (ArrayBuffer.isView(args)) args = new Uint8Array(args.buffer, args.byteOffset, args.byteLength)
+    if (cmd.startsWith('plugin:')) {
+      const headers = new Headers(options && options.headers)
+      headers.set('X-Gouri-Contract', '1')
+      return window.__TAURI_INTERNALS__.invoke(cmd, args, { ...options, headers: Object.fromEntries(headers) })
+        .catch(error => { throw error instanceof Error ? error : new Error(String(error)) })
+    }
     const id = 'req_' + (++gouriSequence)
     const binary = args instanceof ArrayBuffer || ArrayBuffer.isView(args)
     const body = binary ? undefined : JSON.stringify(args)
@@ -56,7 +62,10 @@ Object.defineProperty(window, '__GOURI_INVOKE__', {
         throw error instanceof Error ? error : new Error(String(error))
       }
       if (result && result.id === id && typeof result.token === 'string') {
-        return gouriRequest('/__ipc_res__/' + encodeURIComponent(result.token), undefined, id, true)
+        return gouriRequest('/__ipc_res__/' + encodeURIComponent(result.token), undefined, id, true, async () => {
+          const headers = { 'X-Gouri-Req-Id': id, 'X-Gouri-Args': 'receipt:' + result.token }
+          return gouriUnwrap(await window.__TAURI_INTERNALS__.invoke(cmd, {}, { headers }), id)
+        })
       }
       return gouriUnwrap(result, id)
     }

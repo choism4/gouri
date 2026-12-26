@@ -5,19 +5,26 @@ package desktopadapter
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/ebitengine/purego"
+
+	"github.com/choism4/gouri/internal/port/sys/webkitgtk"
+	"github.com/choism4/gouri/internal/port/tauri"
 )
 
 // gtk has the functions that the port does not bind. One that is missing stays nil, as in the
 // current backend: what needs it is then not available.
 type gtk struct {
+	setProgram   func(string)
+	setAppName   func(string)
 	getWindow    func(widget uintptr) uintptr
 	realize      func(widget uintptr)
 	translate    func(from, to uintptr, x, y int32, toX, toY *int32) int32
 	setIcon      func(window, pixbuf uintptr)
 	setFunctions func(window uintptr, functions int32)
+	setDeletable func(window uintptr, on int32)
 	display      func(window uintptr) uintptr
 	wayland      func() uintptr
 	x11          func() uintptr
@@ -31,9 +38,12 @@ var loadGTK = sync.OnceValue(func() *gtk {
 		names []string
 		funcs map[string]any
 	}{
+		{[]string{"libglib-2.0.so.0", "libglib-2.0.so"}, map[string]any{
+			"g_set_prgname": &g.setProgram, "g_set_application_name": &g.setAppName}},
 		{[]string{"libgtk-3.so.0", "libgtk-3.so"}, map[string]any{
 			"gtk_widget_get_window": &g.getWindow, "gtk_widget_realize": &g.realize,
-			"gtk_widget_translate_coordinates": &g.translate, "gtk_window_set_icon": &g.setIcon}},
+			"gtk_widget_translate_coordinates": &g.translate, "gtk_window_set_icon": &g.setIcon,
+			"gtk_window_set_deletable": &g.setDeletable}},
 		{[]string{"libgdk-3.so.0", "libgdk-3.so"}, map[string]any{
 			"gdk_window_set_functions": &g.setFunctions, "gdk_window_get_display": &g.display,
 			"gdk_wayland_display_get_type": &g.wayland, "gdk_x11_window_get_type": &g.x11, "gdk_x11_window_get_xid": &g.xid}},
@@ -79,6 +89,15 @@ const (
 )
 
 func (g *gtk) setButtons(widget uintptr, maximize, minimize, closable bool) error {
+	// This writes the hint too, with the close button alone. tao does it later, and then GTK sees no change and leaves
+	// the hint of the other buttons as it is.
+	if g.setDeletable != nil {
+		on := int32(0)
+		if closable {
+			on = 1
+		}
+		g.setDeletable(widget, on)
+	}
 	if g.setFunctions == nil || g.getWindow == nil {
 		if maximize && minimize {
 			return nil
@@ -132,11 +151,36 @@ func (g *gtk) clearIcon(widget uintptr) error {
 // SystemNative is the Native of this system. GTK has no child views of other toolkits.
 func SystemNative() Native {
 	return Native{
+		identity: func(identifier, name string) {
+			g := loadGTK()
+			if identifier != "" && g.setProgram != nil {
+				g.setProgram(identifier)
+			}
+			if name = strings.TrimSpace(name); name != "" && g.setAppName != nil {
+				g.setAppName(name)
+			}
+		},
 		XID:           func(window uintptr) uintptr { return loadGTK().windowID(window) },
 		WebviewOffset: func(window, webview uintptr) (x, y int) { return loadGTK().offset(window, webview) },
 		SetButtons: func(window uintptr, maximize, minimize, closable bool) error {
 			return loadGTK().setButtons(window, maximize, minimize, closable)
 		},
 		ClearIcon: func(window uintptr) error { return loadGTK().clearIcon(window) },
+		LoadHTML: func(view tauri.PlatformWebview, html, base string) (uint64, error) {
+			api, err := webkitgtk.Load()
+			if err != nil {
+				return 0, err
+			}
+			webview := webkitgtk.ID(address(view.Inner))
+			if webview == 0 {
+				return 0, ErrWindowClosed
+			}
+			if base == "" {
+				api.ViewLoadHTML(webview, html)
+			} else {
+				api.ViewLoadHTMLAt(webview, html, base)
+			}
+			return 0, nil
+		},
 	}
 }

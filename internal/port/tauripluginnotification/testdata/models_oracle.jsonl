@@ -1,0 +1,271 @@
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{}}
+{"error":"invalid type: null, expected struct NotificationData","type":"NotificationData","value":null}
+{"error":"invalid type: string \"x\", expected struct NotificationData","type":"NotificationData","value":"x"}
+{"error":"invalid type: integer `7`, expected struct NotificationData","type":"NotificationData","value":7}
+{"error":"invalid type: boolean `true`, expected struct NotificationData","type":"NotificationData","value":true}
+{"error":"invalid type: floating point `1.5`, expected struct NotificationData","type":"NotificationData","value":1.5}
+{"error":"invalid length 1, expected struct NotificationData with 23 elements","type":"NotificationData","value":[]}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":\"Hello\",\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"title":"Hello"}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":\"\",\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"title":""}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"body":null,"title":null}}
+{"error":"invalid type: integer `5`, expected a string","type":"NotificationData","value":{"title":5}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"Title":"x"}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"TITLE":"y","unknown":[1]}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":7,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"id":7}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":-2147483648,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"id":-2147483648}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":2147483647,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"id":2147483647}}
+{"error":"invalid value: integer `2147483648`, expected i32","type":"NotificationData","value":{"id":2147483648}}
+{"error":"invalid value: integer `-2147483649`, expected i32","type":"NotificationData","value":{"id":-2147483649}}
+{"error":"invalid type: floating point `1.0`, expected i32","type":"NotificationData","value":{"id":1.0}}
+{"error":"invalid type: floating point `1.5`, expected i32","type":"NotificationData","value":{"id":1.5}}
+{"error":"invalid type: string \"1\", expected i32","type":"NotificationData","value":{"id":"1"}}
+{"error":"invalid type: null, expected i32","type":"NotificationData","value":{"id":null}}
+{"error":"invalid value: integer `18446744073709551615`, expected i32","type":"NotificationData","value":{"id":18446744073709551615}}
+{"error":"invalid type: null, expected a boolean","type":"NotificationData","value":{"groupSummary":null}}
+{"error":"invalid type: string \"true\", expected a boolean","type":"NotificationData","value":{"groupSummary":"true"}}
+{"error":"invalid type: integer `1`, expected a boolean","type":"NotificationData","value":{"groupSummary":1}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":true,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":true,\"schedule\":null,\"silent\":true,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"autoCancel":true,"ongoing":true,"silent":true}}
+{"error":"invalid type: null, expected a boolean","type":"NotificationData","value":{"silent":null}}
+{"error":"invalid type: null, expected a sequence","type":"NotificationData","value":{"inboxLines":null}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[\"a\",\"b\"],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"inboxLines":["a","b"]}}
+{"error":"invalid type: integer `1`, expected a string","type":"NotificationData","value":{"inboxLines":[1]}}
+{"error":"invalid type: map, expected a sequence","type":"NotificationData","value":{"inboxLines":{}}}
+{"error":"invalid type: string \"a\", expected a sequence","type":"NotificationData","value":{"inboxLines":"a"}}
+{"error":"invalid type: null, expected a map","type":"NotificationData","value":{"extra":null}}
+{"error":"invalid type: sequence, expected a map","type":"NotificationData","value":{"extra":[]}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{\"a\":{\"y\":[null,12345678901234567890],\"z\":1.0},\"b\":1},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"extra":{"a":{"y":[null,12345678901234567890],"z":1.0},"b":1}}}
+{"error":"invalid type: null, expected a sequence","type":"NotificationData","value":{"attachments":null}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[{\"id\":\"a\",\"url\":\"https://example.com/\"}],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"attachments":[{"id":"a","url":"https://EXAMPLE.com"}]}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[{\"id\":\"a\",\"url\":\"file:///a%20b/%C3%BC.png\"}],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"attachments":[{"id":"a","url":"file:///a b/ü.png"}]}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[{\"id\":\"a\",\"url\":\"asset://localhost/x?y#z\"}],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"attachments":[{"id":"a","url":"asset://localhost/x?y#z"}]}}
+{"error":"relative URL without a base: \"a.png\"","type":"NotificationData","value":{"attachments":[{"id":"a","url":"a.png"}]}}
+{"error":"relative URL without a base: \"\"","type":"NotificationData","value":{"attachments":[{"id":"a","url":""}]}}
+{"error":"invalid IPv6 address: \"http://[\"","type":"NotificationData","value":{"attachments":[{"id":"a","url":"http://["}]}}
+{"error":"invalid port number: \"http://a:99999/\"","type":"NotificationData","value":{"attachments":[{"id":"a","url":"http://a:99999/"}]}}
+{"error":"invalid type: integer `5`, expected a string representing an URL","type":"NotificationData","value":{"attachments":[{"id":"a","url":5}]}}
+{"error":"missing field `url`","type":"NotificationData","value":{"attachments":[{"id":"a"}]}}
+{"error":"missing field `id`","type":"NotificationData","value":{"attachments":[{"url":"a:b"}]}}
+{"error":"missing field `id`","type":"NotificationData","value":{"attachments":[{}]}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[{\"id\":\"a\",\"url\":\"a:b\"}],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"attachments":[["a","a:b"]]}}
+{"error":"invalid length 1, expected struct Attachment with 2 elements","type":"NotificationData","value":{"attachments":[["a"]]}}
+{"error":"invalid length 3, expected fewer elements in array","type":"NotificationData","value":{"attachments":[["a","a:b",1]]}}
+{"error":"invalid type: string \"a\", expected struct Attachment","type":"NotificationData","value":{"attachments":["a"]}}
+{"error":"relative URL without a base: \"a\\\"\\n\\0é\\u{200d}\"","type":"NotificationData","value":{"attachments":[{"id":"a","url":"a\"\n\u0000é‍"}]}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":9223372036854775807}","type":"NotificationData","value":{"when":9223372036854775807}}
+{"error":"invalid value: integer `9223372036854775808`, expected i64","type":"NotificationData","value":{"when":9223372036854775808}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":-1}","type":"NotificationData","value":{"when":-1}}
+{"error":"invalid type: floating point `1.5`, expected i64","type":"NotificationData","value":{"when":1.5}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"when":null}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":true,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":true,\"when\":null}","type":"NotificationData","value":{"chronometerCountDown":true,"usesChronometer":true}}
+{"error":"invalid type: integer `0`, expected a boolean","type":"NotificationData","value":{"chronometerCountDown":0}}
+{"ok":"{\"actionTypeId\":\"t\",\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":\"c\",\"chronometerCountDown\":false,\"extra\":{},\"group\":\"g\",\"groupSummary\":false,\"icon\":\"i\",\"iconColor\":\"#fff\",\"id\":0,\"inboxLines\":[],\"largeBody\":\"l\",\"largeIcon\":\"j\",\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":\"o\",\"summary\":\"s\",\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"actionTypeId":"t","channelId":"c","group":"g","icon":"i","iconColor":"#fff","largeBody":"l","largeIcon":"j","sound":"o","summary":"s"}}
+{"error":"invalid length 3, expected struct NotificationData with 23 elements","type":"NotificationData","value":[1,null,"t"]}
+{"error":"invalid length 10, expected struct NotificationData with 23 elements","type":"NotificationData","value":[1,null,null,null,null,null,null,null,null]}
+{"error":"invalid length 10, expected struct NotificationData with 23 elements","type":"NotificationData","value":[1,null,null,null,null,null,null,null,null,false]}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":[1,null,null,null,null,null,null,null,null,false,null,[],null,null,null,[],{},false,false,false,null,false,false]}
+{"error":"invalid length 24, expected fewer elements in array","type":"NotificationData","value":[1,null,null,null,null,null,null,null,null,false,null,[],null,null,null,[],{},false,false,false,null,false,false,5]}
+{"error":"invalid type: string \"x\", expected i32","type":"NotificationData","value":["x"]}
+{"error":"invalid type: integer `2`, expected a string","type":"NotificationData","value":{"body":2,"title":1}}
+{"error":"invalid type: integer `3`, expected a string","type":"NotificationData","value":{"body":3,"id":"a","zz":1}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"schedule":null}}
+{"ok":"null","type":"NotificationData","value":{"schedule":{"at":{"date":"-000001-01-01T00:00:00Z"}}}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":true}},\"silent\":false,\"sound\":null,\"summary\":null,\"title\":null,\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"schedule":{"at":{"date":"2026-07-25T10:00:00Z","repeating":true}}}}
+{"error":"invalid type: unit variant, expected struct variant","type":"NotificationData","value":{"schedule":"at"}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"autoCancel\":false,\"body\":null,\"channelId\":null,\"chronometerCountDown\":false,\"extra\":{},\"group\":null,\"groupSummary\":false,\"icon\":null,\"iconColor\":null,\"id\":0,\"inboxLines\":[],\"largeBody\":null,\"largeIcon\":null,\"ongoing\":false,\"schedule\":null,\"silent\":false,\"sound\":null,\"summary\":null,\"title\":\"é😀 </script>\\u0007\",\"usesChronometer\":false,\"when\":null}","type":"NotificationData","value":{"title":"é😀 </script>\u0007"}}
+{"error":"invalid type: null, expected string or map","type":"Schedule","value":null}
+{"error":"invalid type: integer `5`, expected string or map","type":"Schedule","value":5}
+{"error":"invalid type: unit variant, expected struct variant","type":"Schedule","value":"at"}
+{"error":"unknown variant `nope`, expected one of `at`, `interval`, `every`","type":"Schedule","value":"nope"}
+{"error":"unknown variant ``, expected one of `at`, `interval`, `every`","type":"Schedule","value":""}
+{"error":"invalid type: sequence, expected string or map","type":"Schedule","value":[]}
+{"error":"invalid value: map, expected map with a single key","type":"Schedule","value":{}}
+{"error":"invalid type: integer `1`, expected struct variant","type":"Schedule","value":{"at":1}}
+{"error":"invalid type: null, expected struct variant","type":"Schedule","value":{"at":null}}
+{"error":"invalid type: sequence, expected struct variant","type":"Schedule","value":{"at":[]}}
+{"error":"invalid type: string \"x\", expected struct variant","type":"Schedule","value":{"at":"x"}}
+{"error":"missing field `date`","type":"Schedule","value":{"at":{}}}
+{"error":"unknown variant `nope`, expected one of `at`, `interval`, `every`","type":"Schedule","value":{"nope":{}}}
+{"error":"unknown variant `At`, expected one of `at`, `interval`, `every`","type":"Schedule","value":{"At":{}}}
+{"error":"invalid value: map, expected map with a single key","type":"Schedule","value":{"at":{},"every":{}}}
+{"error":"missing field `date`","type":"Schedule","value":{"at":{"repeating":true}}}
+{"error":"invalid type: integer `5`, expected an ISO 8601-formatted `OffsetDateTime`","type":"Schedule","value":{"at":{"date":5}}}
+{"error":"invalid type: null, expected an ISO 8601-formatted `OffsetDateTime`","type":"Schedule","value":{"at":{"date":null}}}
+{"error":"invalid type: null, expected a boolean","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00Z","repeating":null}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":true,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"allowWhileIdle":true,"date":"2026-07-25T10:00:00Z","x":1}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"allow_while_idle":true,"date":"2026-07-25T10:00:00Z"}}}
+{"error":"missing field `interval`","type":"Schedule","value":{"interval":{}}}
+{"ok":"{\"interval\":{\"allowWhileIdle\":false,\"interval\":{\"day\":null,\"hour\":null,\"minute\":null,\"month\":null,\"second\":null,\"weekday\":null,\"year\":null}}}","type":"Schedule","value":{"interval":{"interval":{}}}}
+{"error":"invalid type: null, expected struct ScheduleInterval","type":"Schedule","value":{"interval":{"interval":null}}}
+{"ok":"{\"interval\":{\"allowWhileIdle\":true,\"interval\":{\"day\":1,\"hour\":23,\"minute\":59,\"month\":0,\"second\":60,\"weekday\":7,\"year\":255}}}","type":"Schedule","value":{"interval":{"allowWhileIdle":true,"interval":{"day":1,"hour":23,"minute":59,"month":0,"second":60,"weekday":7,"year":255}}}}
+{"error":"invalid value: integer `256`, expected u8","type":"Schedule","value":{"interval":{"interval":{"year":256}}}}
+{"error":"invalid value: integer `-1`, expected u8","type":"Schedule","value":{"interval":{"interval":{"year":-1}}}}
+{"error":"invalid type: string \"1\", expected u8","type":"Schedule","value":{"interval":{"interval":{"year":"1"}}}}
+{"ok":"{\"interval\":{\"allowWhileIdle\":false,\"interval\":{\"day\":3,\"hour\":5,\"minute\":6,\"month\":2,\"second\":7,\"weekday\":4,\"year\":1}}}","type":"Schedule","value":{"interval":{"interval":[1,2,3,4,5,6,7]}}}
+{"error":"invalid length 2, expected struct ScheduleInterval with 7 elements","type":"Schedule","value":{"interval":{"interval":[1,2]}}}
+{"error":"invalid length 8, expected fewer elements in array","type":"Schedule","value":{"interval":{"interval":[1,null,3,4,5,6,7,8]}}}
+{"error":"invalid type: string \"day\", expected struct ScheduleInterval","type":"Schedule","value":{"interval":{"interval":"day"}}}
+{"error":"missing field `interval`","type":"Schedule","value":{"every":{}}}
+{"error":"missing field `count`","type":"Schedule","value":{"every":{"interval":"day"}}}
+{"error":"missing field `interval`","type":"Schedule","value":{"every":{"count":1}}}
+{"ok":"{\"every\":{\"allowWhileIdle\":false,\"count\":1,\"interval\":\"day\"}}","type":"Schedule","value":{"every":{"count":1,"interval":"DAY"}}}
+{"ok":"{\"every\":{\"allowWhileIdle\":true,\"count\":255,\"interval\":\"twoWeeks\"}}","type":"Schedule","value":{"every":{"allowWhileIdle":true,"count":255,"interval":"TwoWeeks"}}}
+{"error":"unknown every kind 'two_weeks'","type":"Schedule","value":{"every":{"count":1,"interval":"two_weeks"}}}
+{"error":"unknown every kind 'Fort'night'","type":"Schedule","value":{"every":{"count":1,"interval":"Fort'night"}}}
+{"error":"invalid type: integer `1`, expected a string","type":"Schedule","value":{"every":{"count":1,"interval":1}}}
+{"error":"invalid type: null, expected a string","type":"Schedule","value":{"every":{"count":1,"interval":null}}}
+{"error":"invalid value: integer `256`, expected u8","type":"Schedule","value":{"every":{"count":256,"interval":"day"}}}
+{"error":"invalid type: null, expected u8","type":"Schedule","value":{"every":{"count":null,"interval":"day"}}}
+{"error":"unknown every kind 'Kay'","type":"Schedule","value":{"every":{"count":1,"interval":"Kay"}}}
+{"ok":"{\"every\":{\"allowWhileIdle\":false,\"count\":2,\"interval\":\"year\"}}","type":"Schedule","value":{"every":{"count":2,"interval":"year"}}}
+{"ok":"{\"every\":{\"allowWhileIdle\":false,\"count\":2,\"interval\":\"month\"}}","type":"Schedule","value":{"every":{"count":2,"interval":"month"}}}
+{"ok":"{\"every\":{\"allowWhileIdle\":false,\"count\":2,\"interval\":\"week\"}}","type":"Schedule","value":{"every":{"count":2,"interval":"week"}}}
+{"ok":"{\"every\":{\"allowWhileIdle\":false,\"count\":2,\"interval\":\"hour\"}}","type":"Schedule","value":{"every":{"count":2,"interval":"hour"}}}
+{"ok":"{\"every\":{\"allowWhileIdle\":false,\"count\":2,\"interval\":\"minute\"}}","type":"Schedule","value":{"every":{"count":2,"interval":"minute"}}}
+{"ok":"{\"every\":{\"allowWhileIdle\":false,\"count\":2,\"interval\":\"second\"}}","type":"Schedule","value":{"every":{"count":2,"interval":"second"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.123000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00.123Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.500000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00,5Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.123456789Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00.1234567891234Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00.9999999999Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000+09:00\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00+09:00"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000-03:30\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00-03:30"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000-00:30\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00-00:30"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00+00:00"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00-00:00"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000+09:00\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00+09"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000+09:00\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00+0900"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000+25:59\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00+25:59"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00+26:00"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00+09:60"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000+09:00\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00+09:"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00+9:00"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25t10:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25 10:00:00Z"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"2026-07-25"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25Z"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"10:00:00Z"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"T10:00:00Z"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"T10Z"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"Z"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"+09:00"}}}
+{"error":"the 'year' component could not be parsed","type":"Schedule","value":{"at":{"date":""}}}
+{"error":"the 'year' component could not be parsed","type":"Schedule","value":{"at":{"date":"x"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"2026"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"2026-07"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"20260725"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"20260725T100000Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.250000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"20260725T100000.25Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"20260725T1000Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"20260725T10Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"20260725T10:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"20260725T10:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T100000Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T1000Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:30:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10.5Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:45:00.000000000+01:00\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10,75+01:00"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:07:24.444440400Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10.123456789Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:30:30.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:30.5Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:30:07.407360000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:30.123456Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:30:30.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T1030.5Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10.Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00.Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"20260725T100000+09:00"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000+09:30\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"20260725T100000+0930"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T24:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:60:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:61Z"}}}
+{"error":"second was not in range","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:60Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-31T23:59:59.999999999Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-31T23:59:60Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-08-01T08:59:59.999999999+09:00\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-08-01T08:59:60+09:00"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-12-31T23:59:59.999999999Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-12-31T23:59:60.5Z"}}}
+{"error":"second was not in range","type":"Schedule","value":{"at":{"date":"2026-07-30T23:59:60Z"}}}
+{"error":"day was not in range","type":"Schedule","value":{"at":{"date":"2026-02-29T00:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2024-02-29T00:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2024-02-29T00:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-02-28T00:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-02-28T00:00:00Z"}}}
+{"error":"day was not in range","type":"Schedule","value":{"at":{"date":"2026-04-31T00:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-13-01T00:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-00-01T00:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-01-00T00:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-01-32T00:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-206T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026206T100000Z"}}}
+{"error":"ordinal was not in range","type":"Schedule","value":{"at":{"date":"2026-366T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2024-12-31T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2024-366T10:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-367T10:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-000T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-W30-6T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026W306T100000Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-W306T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2027-01-03T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-W53-7T10:00:00Z"}}}
+{"error":"week was not in range","type":"Schedule","value":{"at":{"date":"2025-W53-1T10:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-W54-1T10:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-W00-1T10:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-W01-0T10:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-W01-8T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2025-12-29T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-W01-1T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2021-01-03T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2020-W53-7T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2021-01-04T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2021-W01-1T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"+002026-07-25T10:00:00Z"}}}
+{"ok":"null","type":"Schedule","value":{"at":{"date":"-000001-07-25T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"9999-12-31T23:59:59.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"+009999-12-31T23:59:59Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"+010000-01-01T00:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"0000-01-01T00:00:00.000000000Z\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"0000-01-01T00:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00Zx"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00Z "}}}
+{"error":"the 'year' component could not be parsed","type":"Schedule","value":{"at":{"date":"  2026-07-25T10:00:00Z"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.123456789+05:45\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00.123456789+05:45"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-7-25T10:00:00Z"}}}
+{"error":"the 'year' component could not be parsed","type":"Schedule","value":{"at":{"date":"26-07-25T10:00:00Z"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"1234T10Z"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"1200+09"}}}
+{"error":"the `Parsed` struct did not include enough information to construct the type","type":"Schedule","value":{"at":{"date":"12:00+09"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00:00+0"}}}
+{"ok":"{\"at\":{\"allowWhileIdle\":false,\"date\":\"2026-07-25T10:00:00.000000000+09:00\",\"repeating\":false}}","type":"Schedule","value":{"at":{"date":"2026-07-25T10:00+09:00"}}}
+{"error":"unexpected trailing characters; the end of input was expected","type":"Schedule","value":{"at":{"date":"2026-07-25T10+09:00"}}}
+{"error":"missing field `id`","type":"ActionType","value":{}}
+{"error":"invalid type: null, expected struct ActionType","type":"ActionType","value":null}
+{"ok":"{\"actions\":[],\"allowInCarPlay\":false,\"customDismissAction\":false,\"hiddenPreviewsBodyPlaceholder\":null,\"hiddenPreviewsShowSubtitle\":false,\"hiddenPreviewsShowTitle\":false,\"id\":\"a\"}","type":"ActionType","value":{"id":"a"}}
+{"ok":"{\"actions\":[],\"allowInCarPlay\":false,\"customDismissAction\":false,\"hiddenPreviewsBodyPlaceholder\":null,\"hiddenPreviewsShowSubtitle\":false,\"hiddenPreviewsShowTitle\":false,\"id\":\"\"}","type":"ActionType","value":{"actions":[],"id":""}}
+{"error":"invalid type: null, expected a sequence","type":"ActionType","value":{"actions":null,"id":"a"}}
+{"error":"invalid type: map, expected a sequence","type":"ActionType","value":{"actions":{},"id":"a"}}
+{"error":"missing field `id`","type":"ActionType","value":{"actions":[{}],"id":"a"}}
+{"error":"missing field `title`","type":"ActionType","value":{"actions":[{"id":""}],"id":"a"}}
+{"ok":"{\"actions\":[{\"destructive\":false,\"foreground\":false,\"id\":\"\",\"input\":false,\"inputButtonTitle\":null,\"inputPlaceholder\":null,\"requiresAuthentication\":false,\"title\":\"\"}],\"allowInCarPlay\":false,\"customDismissAction\":false,\"hiddenPreviewsBodyPlaceholder\":null,\"hiddenPreviewsShowSubtitle\":false,\"hiddenPreviewsShowTitle\":false,\"id\":\"a\"}","type":"ActionType","value":{"actions":[{"id":"","title":""}],"id":"a"}}
+{"error":"missing field `id`","type":"ActionType","value":{"actions":[{"title":"x"}]}}
+{"error":"invalid type: null, expected a string","type":"ActionType","value":{"actions":[],"id":null}}
+{"ok":"{\"actions\":[{\"destructive\":true,\"foreground\":true,\"id\":\"b\",\"input\":true,\"inputButtonTitle\":\"i\",\"inputPlaceholder\":null,\"requiresAuthentication\":true,\"title\":\"B\"}],\"allowInCarPlay\":true,\"customDismissAction\":true,\"hiddenPreviewsBodyPlaceholder\":\"p\",\"hiddenPreviewsShowSubtitle\":true,\"hiddenPreviewsShowTitle\":true,\"id\":\"a\"}","type":"ActionType","value":{"actions":[{"destructive":true,"foreground":true,"id":"b","input":true,"inputButtonTitle":"i","inputPlaceholder":null,"requiresAuthentication":true,"title":"B"}],"allowInCarPlay":true,"customDismissAction":true,"hiddenPreviewsBodyPlaceholder":"p","hiddenPreviewsShowSubtitle":true,"hiddenPreviewsShowTitle":true,"id":"a"}}
+{"error":"invalid type: null, expected a boolean","type":"ActionType","value":{"actions":[{"id":"b","input":null,"title":"B"}],"id":"a"}}
+{"error":"invalid type: string \"b\", expected struct Action","type":"ActionType","value":{"actions":["b"],"id":"a"}}
+{"error":"invalid length 6, expected struct Action with 8 elements","type":"ActionType","value":{"actions":[["b","B"]],"id":"a"}}
+{"error":"invalid length 1, expected struct Action with 8 elements","type":"ActionType","value":{"actions":[["b"]],"id":"a"}}
+{"error":"invalid length 2, expected struct ActionType with 7 elements","type":"ActionType","value":["a",[]]}
+{"error":"invalid length 2, expected struct ActionType with 7 elements","type":"ActionType","value":["a"]}
+{"ok":"{\"actions\":[],\"allowInCarPlay\":false,\"customDismissAction\":false,\"hiddenPreviewsBodyPlaceholder\":null,\"hiddenPreviewsShowSubtitle\":false,\"hiddenPreviewsShowTitle\":false,\"id\":\"a\"}","type":"ActionType","value":["a",[],null]}
+{"error":"missing field `id`","type":"ActionType","value":{"ID":"a","actions":[]}}
+{"error":"missing field `id`","type":"ActiveNotification","value":{}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"body\":null,\"data\":{},\"extra\":{},\"group\":null,\"groupSummary\":false,\"id\":1,\"schedule\":null,\"sound\":null,\"tag\":null,\"title\":null}","type":"ActiveNotification","value":{"id":1}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[],\"body\":null,\"data\":{\"a\":\"b\"},\"extra\":{\"a\":1},\"group\":null,\"groupSummary\":true,\"id\":1,\"schedule\":null,\"sound\":null,\"tag\":\"t\",\"title\":null}","type":"ActiveNotification","value":{"data":{"a":"b"},"extra":{"a":1},"groupSummary":true,"id":1,"tag":"t"}}
+{"error":"invalid type: integer `1`, expected a string","type":"ActiveNotification","value":{"data":{"a":1},"id":1}}
+{"error":"invalid type: null, expected a map","type":"ActiveNotification","value":{"data":null,"id":1}}
+{"ok":"{\"actionTypeId\":null,\"attachments\":[{\"id\":\"a\",\"url\":\"a:b\"}],\"body\":null,\"data\":{},\"extra\":{},\"group\":null,\"groupSummary\":false,\"id\":1,\"schedule\":{\"every\":{\"allowWhileIdle\":false,\"count\":1,\"interval\":\"day\"}},\"sound\":null,\"tag\":null,\"title\":null}","type":"ActiveNotification","value":{"attachments":[{"id":"a","url":"a:b"}],"id":1,"schedule":{"every":{"count":1,"interval":"day"}}}}
+{"error":"invalid length 1, expected struct ActiveNotification with 12 elements","type":"ActiveNotification","value":[1]}
+{"error":"missing field `actionId`","type":"ActionPerformed","value":{}}
+{"ok":"{\"actionId\":\"tap\",\"inputValue\":null,\"notification\":null}","type":"ActionPerformed","value":{"actionId":"tap"}}
+{"ok":"{\"actionId\":\"tap\",\"inputValue\":null,\"notification\":null}","type":"ActionPerformed","value":{"actionId":"tap","inputValue":null,"notification":null}}
+{"ok":"{\"actionId\":\"tap\",\"inputValue\":null,\"notification\":null}","type":"ActionPerformed","value":{"actionId":"tap","notification":{"id":"not a number"}}}
+{"ok":"{\"actionId\":\"tap\",\"inputValue\":null,\"notification\":{\"actionTypeId\":null,\"attachments\":[],\"body\":null,\"data\":{},\"extra\":{},\"group\":null,\"groupSummary\":false,\"id\":7,\"schedule\":null,\"sound\":null,\"tag\":null,\"title\":\"Standup\"}}","type":"ActionPerformed","value":{"actionId":"tap","notification":{"id":7,"title":"Standup"}}}
+{"ok":"{\"actionId\":\"tap\",\"inputValue\":\"typed\",\"notification\":null}","type":"ActionPerformed","value":{"actionId":"tap","inputValue":"typed","notification":5}}
+{"error":"invalid type: null, expected a string","type":"ActionPerformed","value":{"actionId":null}}
+{"error":"invalid type: integer `1`, expected a string","type":"ActionPerformed","value":{"actionId":1}}
+{"error":"invalid type: integer `1`, expected a string","type":"ActionPerformed","value":{"actionId":"tap","inputValue":1}}
+{"error":"invalid length 1, expected struct ActionPerformed with 3 elements","type":"ActionPerformed","value":["tap"]}
+{"ok":"{\"actionId\":\"tap\",\"inputValue\":\"x\",\"notification\":null}","type":"ActionPerformed","value":["tap","x"]}
+{"ok":"{\"actionId\":\"tap\",\"inputValue\":null,\"notification\":{\"actionTypeId\":null,\"attachments\":[],\"body\":null,\"data\":{},\"extra\":{},\"group\":null,\"groupSummary\":false,\"id\":3,\"schedule\":null,\"sound\":null,\"tag\":null,\"title\":null}}","type":"ActionPerformed","value":["tap",null,{"id":3}]}
+{"error":"invalid type: string \"tap\", expected struct ActionPerformed","type":"ActionPerformed","value":"tap"}

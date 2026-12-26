@@ -33,6 +33,13 @@ func (l *EventLoop) SetDockVisibility(v bool) { l.aux.visible = v }
 
 func (l *EventLoop) SetActivateIgnoringOtherApps(v bool) { l.aux.ignore = v }
 
+// SetShouldTerminate sets the function that answers applicationShouldTerminate:, which AppKit asks for Command-Q, the
+// Quit entries of the application menu and the Dock, and a logout. It runs on the main thread. tao has no such method,
+// and nobody can refuse there. Without a function the process ends too.
+func (l *EventLoop) SetShouldTerminate(f func() bool) { l.mayTerminate = f }
+
+func (s *loopState) shouldTerminate() bool { return s.mayTerminate == nil || s.mayTerminate() }
+
 func (s *loopState) notify(event tao.Event) {
 	// A synchronous delegate call can arrive during a nested AppKit run loop.
 	// Do not recursively borrow the application callback.

@@ -95,3 +95,18 @@ func TestAlertButton(t *testing.T) {
 		t.Errorf("no alert, but a button at %v", p)
 	}
 }
+
+func TestWaitDialogResult(t *testing.T) {
+	a := &app{}
+	a.receive([]byte(`{"kind":"page","event":"dialog:result","data":{"tag":"ask","ok":true}}`))
+	a.cutMessages = 1
+	a.receive([]byte(`{"kind":"page","event":"dialog:result","data":{"tag":"other","ok":true}}`))
+	a.receive([]byte(`{"kind":"host","event":"dialog:result","data":{"tag":"ask","ok":true}}`))
+	if got := a.waitDialogResult("ask", 0); got != nil {
+		t.Fatalf("unrelated message ended the wait: %v", got)
+	}
+	a.receive([]byte(`{"kind":"page","event":"dialog:result","data":{"tag":"ask","ok":false}}`))
+	if got := a.waitDialogResult("ask", 0); got["ok"] != false || len(a.messages) != 4 || a.cutMessages != 1 {
+		t.Errorf("rejection lost or trace consumed: %v", got)
+	}
+}

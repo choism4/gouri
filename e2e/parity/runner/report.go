@@ -22,6 +22,7 @@ const (
 	noReport         = 2
 	exitInconclusive = 4
 	exitBlocked      = 8
+	exitAgain        = 16 // only a repetition with many runs can judge a scenario
 )
 
 // manifest says which binaries were built from which commit. The job that builds
@@ -102,8 +103,8 @@ func readManifest(path, commit, goos, subject string) (map[string]string, error)
 func report(args []string) (int, error) {
 	fs := flag.NewFlagSet("report", flag.ExitOnError)
 	dir := fs.String("in", "", "directory written by record")
-	lists := fs.String("lists", "e2e/parity", "directory of allowed.json, recorded.json, known_differences*.json, required.json and essential.json")
-	knownFile := fs.String("known", "known_differences.json", "known-differences file inside -lists (use known_differences_port.json for gouri_port)")
+	lists := fs.String("lists", "e2e/parity", "directory of allowed.json, recorded.json, known_differences.json, required.json and essential.json")
+	knownFile := fs.String("known", "known_differences.json", "known-differences file inside -lists")
 	builds := fs.String("builds", "", "manifest of the job that built the apps")
 	commit := fs.String("commit", "", "commit the apps must be built from")
 	subject := fs.String("subject", "gouri", "build in the manifest that was compared with Tauri")
@@ -112,11 +113,13 @@ func report(args []string) (int, error) {
 	only := fs.String("only", "", "regular expression of scenario names")
 	runs := fs.Int("runs", 3, "runs per scenario and runtime that record was asked for")
 	shards := fs.Int("shards", 1, "number of parts record was divided into")
+	rates := fs.Bool("rates", false, "judge a repetition with many runs by how often each value came")
+	again := fs.String("again", "", "write the names of the scenarios that need such a repetition here, as JSON, and leave them out of the exit code")
 	expect := fs.String("expect", "", "comma-separated keys that must be reported as untracked differences; nothing else is a finding")
 	_ = fs.Parse(args)
 	mac, win = *goos == "darwin", *goos == "windows"
 
-	ex := &oracle.Expected{OS: *goos, Runs: *runs, Shards: *shards, Screenshot: func(name string) error {
+	ex := &oracle.Expected{OS: *goos, Runs: *runs, Rates: *rates, Shards: *shards, Screenshot: func(name string) error {
 		f, err := os.Open(filepath.Join(*dir, name))
 		if err != nil {
 			return err
@@ -150,7 +153,26 @@ func report(args []string) (int, error) {
 	if *expect != "" {
 		findings = missed(rep, strings.Split(*expect, ","))
 	}
-	return verdict(rep, findings)
+	code, reason := verdict(rep, findings)
+	if *again != "" {
+		names := []string{}
+		for _, res := range rep.Results {
+			if res.Again {
+				names = append(names, res.Name)
+			}
+		}
+		list, err := json.Marshal(names)
+		if err != nil {
+			return noReport, err
+		}
+		if err := os.WriteFile(*again, append(list, '\n'), 0o644); err != nil {
+			return noReport, err
+		}
+		if len(names) > 0 {
+			code &^= exitAgain // whoever has the list repeats them
+		}
+	}
+	return code, reason
 }
 
 func compare(ex *oracle.Expected, dir, lists, knownFile, only string) (*oracle.Report, error) {
@@ -194,7 +216,7 @@ func compare(ex *oracle.Expected, dir, lists, knownFile, only string) (*oracle.R
 	for i, s := range scenarios() {
 		all[s.name] = true
 		if selected.MatchString(s.name) {
-			order = append(order, oracle.Info{Name: s.name, Title: s.title, Plan: plan(s), Shard: i%max(ex.Shards, 1) + 1})
+			order = append(order, oracle.Info{Name: s.name, Title: s.title, Plan: plan(s), Shard: scenarioShard(ex.OS, s.name, i, ex.Shards)})
 		}
 	}
 	for name := range traces {
@@ -234,6 +256,8 @@ func verdict(rep *oracle.Report, findings []string) (code int, err error) {
 	for _, res := range rep.Results {
 		if res.Status == oracle.Blocked {
 			code |= exitBlocked
+		} else if res.Again {
+			code |= exitAgain
 		} else if len(res.Reasons) > 0 {
 			code |= exitInconclusive
 		}

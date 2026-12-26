@@ -97,6 +97,11 @@ type WindowDelegate struct {
 // drop releases what the state owns, in upstream's order.
 func (d *WindowDelegate) drop() {
 	d.endPresentation()
+	if d.nsWindow != 0 && d.closed() {
+		// Upstream this is the last reference, and the end of the window lets go of its views. Here a Destroyed that
+		// waits has one more, for the address alone.
+		sys.WindowSetContentView(d.nsWindow, 0)
+	}
 	for _, id := range []*ID{&d.nsWindow, &d.nsView, &d.inputContext} {
 		sys.Release(*id)
 		*id = 0

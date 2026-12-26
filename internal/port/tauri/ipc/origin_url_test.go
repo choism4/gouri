@@ -15,6 +15,9 @@ type allowAllDocPolicy struct{}
 func (allowAllDocPolicy) Scripts(_, _ string, gen, user []rt.InitializationScript) []rt.InitializationScript {
 	return append(gen, user...)
 }
+func (allowAllDocPolicy) Refused(_, _, _, _, _ string) {}
+func (allowAllDocPolicy) OwnDocument(string) bool      { return false }
+
 func (allowAllDocPolicy) Authorize(_, _, _, cmd string) (context.Context, string, error) {
 	return context.Background(), cmd, nil
 }
@@ -25,11 +28,11 @@ func (allowAllDocPolicy) Authorize(_, _, _, cmd string) (context.Context, string
 // src/ipc/protocol.rs:487-495).
 func TestOriginParsingMatchesTauriURLCrate(t *testing.T) {
 	tests := []struct {
-		raw          string
-		ok           bool
-		wantNorm     string
-		wantHasHost  bool
-		wantOpaque   bool
+		raw         string
+		ok          bool
+		wantNorm    string
+		wantHasHost bool
+		wantOpaque  bool
 	}{
 		{"tauri://localhost", true, "tauri://localhost", true, false},
 		{"http://tauri.localhost", true, "http://tauri.localhost/", true, false},

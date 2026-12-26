@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -110,9 +109,6 @@ func TestAdapterManagerPolicy(t *testing.T) {
 		t.Fatal("missing bootstrap")
 	}
 	origin := "gouri://localhost"
-	if runtime.GOOS == "windows" {
-		origin = "http://gouri.localhost"
-	}
 	u, _ := url.Parse(origin)
 	sender := rt.CommittedSender{MainFrame: true, Label: "view", URL: origin + "/page", IsCurrent: func() bool { return true }}
 	r := port.InvokeRequest{Sender: sender, URL: u, InvokeKey: key, Command: "read", Headers: http.NewHeaderMap()}

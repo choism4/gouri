@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -498,4 +500,96 @@ func TestFSWatchDoesNotFollowExchangedSubdir(t *testing.T) {
 	if entry, ok := snap[inside]; ok && entry.size == int64(len(outsideContent)) {
 		t.Fatalf("snapshot leaked outside metadata for %s: size=%d", inside, entry.size)
 	}
+}
+
+func TestBusyWatchDeliversQuietFile(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		seen := make(chan struct{}, 1)
+		p := NewFSPlugin(WithFSAllowedDirs(dir), WithFSEventEmitter(func(_ string, value any) error {
+			for _, path := range value.(FSWatchEvent).Paths {
+				if filepath.Base(path) == "quiet" {
+					select {
+					case seen <- struct{}{}:
+					default:
+					}
+				}
+			}
+			return nil
+		}))
+		defer p.Close()
+		raw, err := json.Marshal(fsWatchArgs{Path: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.handleWatch(context.Background(), raw); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := os.WriteFile(filepath.Join(dir, "quiet"), []byte("once"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for i := 1; i <= 30; i++ {
+			if err := os.WriteFile(filepath.Join(dir, "busy"), make([]byte, i), 0600); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(100 * time.Millisecond)
+			synctest.Wait()
+		}
+		select {
+		case <-seen:
+		default:
+			t.Fatal("quiet file starved by unrelated writes")
+		}
+	})
+}
+
+func TestWatchDebouncesAcrossAnotherFilesDeadline(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		put := func(name, data string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		put("config", "old")
+		var mu sync.Mutex
+		var events []FSWatchEvent
+		got := func() []string {
+			mu.Lock()
+			defer mu.Unlock()
+			return describeEvents(events)
+		}
+		p := NewFSPlugin(WithFSAllowedDirs(dir), WithFSEventEmitter(func(_ string, value any) error {
+			mu.Lock()
+			defer mu.Unlock()
+			events = append(events, value.(FSWatchEvent))
+			return nil
+		}))
+		defer p.Close()
+		raw, err := json.Marshal(fsWatchArgs{Path: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.handleWatch(context.Background(), raw); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		put("other", "once")
+		time.Sleep(410 * time.Millisecond)
+		put("config", "part")
+		time.Sleep(200 * time.Millisecond)
+		put("config", "complete")
+		time.Sleep(440 * time.Millisecond)
+		synctest.Wait()
+		if got := got(); !reflect.DeepEqual(got, []string{"create file [other]"}) {
+			t.Errorf("before config settled: %v", got)
+		}
+		time.Sleep(200 * time.Millisecond)
+		synctest.Wait()
+		if got := got(); !reflect.DeepEqual(got, []string{"create file [other]", "modify data [config]"}) {
+			t.Errorf("after config settled: %v", got)
+		}
+	})
 }

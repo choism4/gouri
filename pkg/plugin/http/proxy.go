@@ -7,6 +7,8 @@ import (
 	nethttp "net/http"
 	"net/url"
 	"strings"
+
+	"github.com/choism4/gouri/internal/httpsecret"
 )
 
 func newTLSConfig() *tls.Config { return &tls.Config{} }
@@ -31,7 +33,7 @@ func proxyFunc(p *Proxy) (func(*nethttp.Request) (*url.URL, error), error) {
 			// reqwest accepts "host:port" without a scheme as http.
 			u, err = url.Parse("http://" + e.URL)
 			if err != nil || u.Host == "" {
-				return fmt.Errorf("builder error: invalid proxy URL %q", e.URL)
+				return fmt.Errorf("builder error: invalid proxy URL %q", httpsecret.Address(e.URL))
 			}
 		}
 		if e.BasicAuth != nil {

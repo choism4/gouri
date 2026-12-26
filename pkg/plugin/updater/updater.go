@@ -23,6 +23,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/choism4/gouri/internal/httpsecret"
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -399,6 +401,7 @@ func (p *Plugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *Plugin) registerOn(b plugin.CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	b.Bind(CmdCheck, p.handleCheck)
 	b.Bind(CmdDownload, p.handleDownload)
 	b.Bind(CmdInstall, p.handleInstall)
@@ -447,7 +450,7 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 		return nil, fmt.Errorf("%s: running version is not valid SemVer (set updater.WithCurrentVersion): %v", ErrCodeVersionRejected, err)
 	}
 	var cmp VersionComparator
-	if opts.AllowDowngrades || p.allowDowngrades {
+	if p.comparator == nil && opts.AllowDowngrades {
 		cmp = differentVersion
 	}
 
@@ -465,11 +468,11 @@ func (p *Plugin) Check(ctx context.Context, opts CheckOptions) (*UpdateInfo, err
 			continue
 		}
 		if strings.TrimSpace(manifest.Version) == "" {
-			lastErr = fmt.Errorf("manifest from %q missing version", endpoint)
+			lastErr = fmt.Errorf("manifest from %q missing version", httpsecret.Address(endpoint))
 			continue
 		}
 		if err := ValidateVersion(manifest.Version); err != nil {
-			lastErr = fmt.Errorf("manifest from %q: %v", endpoint, err)
+			lastErr = fmt.Errorf("manifest from %q: %v", httpsecret.Address(endpoint), err)
 			continue
 		}
 		var rawMap map[string]any
@@ -600,7 +603,7 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	entry, err := p.getPending(rid)
+	entry, original, err := p.getPending(rid)
 	if err != nil {
 		return "", err
 	}
@@ -622,13 +625,13 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, entry.info.DownloadURL, nil)
 	if err != nil {
-		return "", fmt.Errorf("%s: build download request: %w", plugin.ErrCodeInternal, err)
+		return "", fmt.Errorf("%s: build download request: %w", plugin.ErrCodeInternal, httpsecret.Error(err))
 	}
 	p.applyHeaders(req, headers)
 
-	resp, err := p.httpClient.Do(req)
+	resp, err := httpsecret.Client(p.httpClient).Do(req)
 	if err != nil {
-		return "", fmt.Errorf("%s: download request failed: %w", plugin.ErrCodeInternal, err)
+		return "", fmt.Errorf("%s: download request failed: %w", plugin.ErrCodeInternal, httpsecret.Error(err))
 	}
 	defer resp.Body.Close()
 
@@ -719,16 +722,18 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 		}
 	}
 
-	keepArtifact = true
 	p.mu.Lock()
-	if cur, ok := p.pending[rid]; ok {
-		if cur.artifactPath != "" && cur.artifactPath != artifactPath {
-			_ = os.Remove(cur.artifactPath)
-		}
-		cur.artifactPath = artifactPath
-		cur.downloaded = true
-		cur.verified = pubKey != ""
+	if p.pending[rid] != original {
+		p.mu.Unlock()
+		return "", fmt.Errorf("%s: update resource %d closed during download", plugin.ErrCodeNotFound, rid)
 	}
+	if original.artifactPath != "" && original.artifactPath != artifactPath {
+		_ = os.Remove(original.artifactPath)
+	}
+	original.artifactPath = artifactPath
+	original.downloaded = true
+	original.verified = pubKey != ""
+	keepArtifact = true
 	p.mu.Unlock()
 
 	p.emitProgress(onEvent, DownloadEvent{Event: "Finished"})
@@ -737,6 +742,10 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 
 // Install executes the configured InstallerFunc on the downloaded artifact for rid.
 func (p *Plugin) Install(ctx context.Context, rid uint64) error {
+	return p.install(ctx, rid, nil)
+}
+
+func (p *Plugin) install(ctx context.Context, rid uint64, restartAfterInstall *bool) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -755,6 +764,7 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	ic := installContext{
 		currentVersion:       p.currentVersion,
 		requireSignedVersion: p.requireSignedVersion || entry.requireSignedVersion,
+		restartAfterInstall:  restartAfterInstall == nil || *restartAfterInstall,
 	}
 	if verified {
 		ic.publicKey = firstNonEmpty(entry.publicKeyOverride, p.publicKey)
@@ -816,10 +826,14 @@ func (p *Plugin) defaultInstaller() InstallerFunc {
 
 // DownloadAndInstall performs Download followed by Install for rid.
 func (p *Plugin) DownloadAndInstall(ctx context.Context, rid uint64, headers map[string]string, onEvent ProgressCallback) error {
+	return p.downloadAndInstall(ctx, rid, headers, onEvent, nil)
+}
+
+func (p *Plugin) downloadAndInstall(ctx context.Context, rid uint64, headers map[string]string, onEvent ProgressCallback, restartAfterInstall *bool) error {
 	if _, err := p.Download(ctx, rid, headers, onEvent); err != nil {
 		return err
 	}
-	return p.Install(ctx, rid)
+	return p.install(ctx, rid, restartAfterInstall)
 }
 
 // Close releases the pending update resource for rid and removes any temporary downloaded file.
@@ -862,21 +876,18 @@ func (p *Plugin) ArtifactPath(rid uint64) string {
 	return ""
 }
 
-func (p *Plugin) getPending(rid uint64) (pendingUpdate, error) {
+// Download reads the copy and uses the original only under the lock to publish the file.
+func (p *Plugin) getPending(rid uint64) (pendingUpdate, *pendingUpdate, error) {
 	if rid == 0 {
-		return pendingUpdate{}, fmt.Errorf("%s: rid must be positive", plugin.ErrCodeInvalidArgs)
+		return pendingUpdate{}, nil, fmt.Errorf("%s: rid must be positive", plugin.ErrCodeInvalidArgs)
 	}
 	p.mu.Lock()
-	entry, ok := p.pending[rid]
-	var cp pendingUpdate
-	if ok && entry != nil {
-		cp = *entry
+	defer p.mu.Unlock()
+	entry := p.pending[rid]
+	if entry == nil {
+		return pendingUpdate{}, nil, fmt.Errorf("%s: update resource %d not found", plugin.ErrCodeNotFound, rid)
 	}
-	p.mu.Unlock()
-	if !ok {
-		return pendingUpdate{}, fmt.Errorf("%s: update resource %d not found", plugin.ErrCodeNotFound, rid)
-	}
-	return cp, nil
+	return *entry, entry, nil
 }
 
 // errNoUpdate reports that an endpoint answered 204 No Content, which means the
@@ -886,14 +897,14 @@ var errNoUpdate = errors.New("update endpoint returned 204 No Content")
 func (p *Plugin) fetchManifest(ctx context.Context, endpoint string, extraHeaders map[string]string) ([]byte, Manifest, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, Manifest{}, err
+		return nil, Manifest{}, httpsecret.Error(err)
 	}
 	req.Header.Set("Accept", "application/json")
 	p.applyHeaders(req, extraHeaders)
 
-	resp, err := p.httpClient.Do(req)
+	resp, err := httpsecret.Client(p.httpClient).Do(req)
 	if err != nil {
-		return nil, Manifest{}, err
+		return nil, Manifest{}, httpsecret.Error(err)
 	}
 	defer resp.Body.Close()
 
@@ -901,7 +912,7 @@ func (p *Plugin) fetchManifest(ctx context.Context, endpoint string, extraHeader
 		return nil, Manifest{}, errNoUpdate
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, Manifest{}, fmt.Errorf("endpoint %q returned HTTP %d", endpoint, resp.StatusCode)
+		return nil, Manifest{}, fmt.Errorf("endpoint %q returned HTTP %d", httpsecret.Address(endpoint), resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
 	if err != nil {
@@ -909,7 +920,7 @@ func (p *Plugin) fetchManifest(ctx context.Context, endpoint string, extraHeader
 	}
 	var m Manifest
 	if err := json.Unmarshal(body, &m); err != nil {
-		return nil, Manifest{}, fmt.Errorf("parse manifest from %q: %w", endpoint, err)
+		return nil, Manifest{}, fmt.Errorf("parse manifest from %q: %w", httpsecret.Address(endpoint), err)
 	}
 	return body, m, nil
 }
@@ -945,9 +956,10 @@ func (p *Plugin) emitProgress(callCb ProgressCallback, ev DownloadEvent) {
 }
 
 type ridArgs struct {
-	RID     uint64                      `json:"rid"`
-	Headers map[string]string           `json:"headers,omitempty"`
-	OnEvent *ipc.Channel[DownloadEvent] `json:"onEvent,omitempty"`
+	RID                 uint64                      `json:"rid"`
+	Headers             map[string]string           `json:"headers,omitempty"`
+	OnEvent             *ipc.Channel[DownloadEvent] `json:"onEvent,omitempty"`
+	RestartAfterInstall *bool                       `json:"restartAfterInstall,omitempty"`
 }
 
 func (p *Plugin) handleCheck(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -1010,7 +1022,7 @@ func (p *Plugin) handleInstall(ctx context.Context, payload json.RawMessage) (an
 	if err := decodeRequiredJSON(payload, &args, "updater install"); err != nil {
 		return nil, err
 	}
-	if err := p.Install(ctx, args.RID); err != nil {
+	if err := p.install(ctx, args.RID, args.RestartAfterInstall); err != nil {
 		return nil, err
 	}
 	return nil, nil
@@ -1023,7 +1035,7 @@ func (p *Plugin) handleDownloadAndInstall(ctx context.Context, payload json.RawM
 	}
 	cb, closeChannel := p.buildChannelCallback(ctx, args.OnEvent)
 	defer closeChannel()
-	if err := p.DownloadAndInstall(ctx, args.RID, args.Headers, cb); err != nil {
+	if err := p.downloadAndInstall(ctx, args.RID, args.Headers, cb, args.RestartAfterInstall); err != nil {
 		return nil, err
 	}
 	return nil, nil
@@ -1072,7 +1084,17 @@ func resolvePlatformArtifact(m Manifest, overrideTarget string) (url string, sha
 		if overrideTarget != "" {
 			candidates = append(candidates, overrideTarget)
 		} else {
-			candidates = append(candidates, DefaultTarget(), runtime.GOOS+"-"+runtime.GOARCH, runtime.GOOS)
+			key := DefaultTarget()
+			if runtime.GOOS == "linux" {
+				// Gouri lists the AppImage under the plain key too. Outside an
+				// AppImage, prefer the deb only when no rpm competes with it.
+				if os.Getenv("APPIMAGE") != "" {
+					candidates = append(candidates, key+"-appimage")
+				} else if m.Platforms[key+"-appimage"].URL != "" && m.Platforms[key+"-rpm"].URL == "" {
+					candidates = append(candidates, key+"-deb")
+				}
+			}
+			candidates = append(candidates, key, runtime.GOOS+"-"+runtime.GOARCH, runtime.GOOS)
 		}
 		for _, key := range candidates {
 			if art, ok := m.Platforms[key]; ok && strings.TrimSpace(art.URL) != "" {
@@ -1175,18 +1197,19 @@ func comparePreRelease(a, b string) int {
 		if pa[i] == pb[i] {
 			continue
 		}
-		ai, aErr := strconv.Atoi(pa[i])
-		bi, bErr := strconv.Atoi(pb[i])
-		if aErr == nil && bErr == nil {
-			if ai < bi {
-				return -1
-			}
+		// Numeric identifiers come first and can be larger than an int.
+		an, bn := isNumericIdentifier(pa[i]), isNumericIdentifier(pb[i])
+		switch {
+		case an && !bn:
+			return -1
+		case !an && bn:
+			return 1
+		case an && len(pa[i]) < len(pb[i]):
+			return -1
+		case an && len(pa[i]) > len(pb[i]):
 			return 1
 		}
-		if pa[i] < pb[i] {
-			return -1
-		}
-		return 1
+		return strings.Compare(pa[i], pb[i])
 	}
 	if len(pa) < len(pb) {
 		return -1

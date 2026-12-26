@@ -16,8 +16,8 @@ func TestTheBrokenBuildStillBreaksSomething(t *testing.T) {
 		t.Skip("no bash")
 	}
 	for goos, files := range map[string][]string{
-		"Darwin":  {"darwin/window_delegate.go", "darwin/window_native.go"},
-		"Windows": {"windows/event_loop_windows.go", "windows/window_state.go"},
+		"Darwin":  {"tauri/manager_window.go", "macos/window_create.go"},
+		"Windows": {"tauri/manager_window.go", "windows/window_state.go"},
 	} {
 		cmd := exec.Command(bash, "../ci/build-mutant.sh", filepath.ToSlash(t.TempDir()), "--check")
 		cmd.Env = append(os.Environ(), "PARITY_MUTANT_OS="+goos)

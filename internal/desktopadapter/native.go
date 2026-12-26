@@ -13,11 +13,16 @@ import (
 // run on the owner thread. They borrow the handles, which are those of the window at that moment. A
 // nil function says that this system has no such thing.
 type Native struct {
+	identity func(identifier, name string) // before GTK initializes
+	// Application makes what the system has only one of, before a function runs ahead of the loop.
+	Application func() error
 	// AttachChild puts a child view into the window, over or below its webview.
 	AttachChild func(window, webview, child uintptr, order core.NativeZOrder) error
 	DetachChild func(child uintptr) error
 	// WebviewHWND is the window of WebView2 inside window, or 0.
 	WebviewHWND func(window uintptr) uintptr
+	// Foreground says whether the user works with the window. With nil the port says so.
+	Foreground func(window uintptr) bool
 	// XID is the X11 window of a GtkWindow, or 0 with Wayland.
 	XID func(window uintptr) uintptr
 	// WebviewOffset is where the webview begins in its GtkWindow, in logical pixels.
@@ -28,8 +33,13 @@ type Native struct {
 	ClearIcon func(window uintptr) error
 	// SetDockIcon changes the icon of the application, nil for that of its bundle.
 	SetDockIcon func(image []byte) error
+	// LoadHTML shows a document, which has the address base, or about:blank if that is empty. It gives the id that
+	// wry.Extension.NavigationCommitted will have for it, or 0 where NavigationStarted tells of the load.
+	LoadHTML func(view tauri.PlatformWebview, html, base string) (navigation uint64, err error)
 	// ActivationPolicy is NSApplicationActivationPolicy.
 	ActivationPolicy func() int
+	// LiveResize tells from then on when the user begins and ends to resize a window, by its toplevel handle.
+	LiveResize func(tell func(window uintptr, resizing bool)) error
 }
 
 func missing(what string) error {
@@ -170,6 +180,14 @@ func (w *NativeWindow) xid() uintptr {
 
 // setButtons remembers what the window manager was told, as GTK has no way to ask.
 func (w *NativeWindow) setButtons(window *tauri.Window, noMaximize, noMinimize bool) error {
+	closable, err := window.IsClosable()
+	if err != nil {
+		return err
+	}
+	return w.setAllButtons(window, noMaximize, noMinimize, closable)
+}
+
+func (w *NativeWindow) setAllButtons(window *tauri.Window, noMaximize, noMinimize, closable bool) error {
 	set := w.app.opts.Native.SetButtons
 	if set == nil {
 		if noMaximize || noMinimize {
@@ -179,10 +197,6 @@ func (w *NativeWindow) setButtons(window *tauri.Window, noMaximize, noMinimize b
 		return nil
 	}
 	top, err := w.toplevel(window)
-	if err != nil {
-		return err
-	}
-	closable, err := window.IsClosable()
 	if err != nil {
 		return err
 	}

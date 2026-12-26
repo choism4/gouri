@@ -13,14 +13,20 @@ type Filter struct {
 // AsyncFileDialog is file_dialog::AsyncFileDialog with the FileDialog inside it.
 type AsyncFileDialog struct {
 	filters              []Filter
+	gtkAllFiles          bool
 	startingDirectory    *string
 	fileName             *string
 	title                *string
 	parent               *RawWindowHandle
 	canCreateDirectories *bool
+	blocking             bool
 }
 
-func NewAsyncFileDialog() AsyncFileDialog { return AsyncFileDialog{} }
+// Gouri's public dialogs take "*" to mean every file on GTK, including
+// files without an extension. The Tauri plugin uses rfd's "*.*".
+func NewAsyncFileDialog(gtkAllFiles bool) AsyncFileDialog {
+	return AsyncFileDialog{gtkAllFiles: gtkAllFiles}
+}
 
 // AddFilter adds a group of extensions, without their dots.
 func (d AsyncFileDialog) AddFilter(name string, extensions []string) AsyncFileDialog {
@@ -55,6 +61,12 @@ func (d AsyncFileDialog) SetParent(parent RawWindowHandle) AsyncFileDialog {
 // SetCanCreateDirectories only matters on macOS.
 func (d AsyncFileDialog) SetCanCreateDirectories(can bool) AsyncFileDialog {
 	d.canCreateDirectories = &can
+	return d
+}
+
+// Blocking is that of AsyncMessageDialog.
+func (d AsyncFileDialog) Blocking(blocking bool) AsyncFileDialog {
+	d.blocking = blocking
 	return d
 }
 

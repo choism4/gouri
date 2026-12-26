@@ -164,7 +164,7 @@ func TestWinFilters(t *testing.T) {
 }
 
 func TestFileDialogOptions(t *testing.T) {
-	first := NewAsyncFileDialog().AddFilter("a", []string{"a"})
+	first := NewAsyncFileDialog(false).AddFilter("a", []string{"a"})
 	second, third := first.AddFilter("b", nil), first.AddFilter("c", nil)
 	if second.filters[1].Name != "b" || third.filters[1].Name != "c" {
 		t.Errorf("dialogs share their filters: %v and %v", second.filters, third.filters)

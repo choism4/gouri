@@ -8,21 +8,7 @@ on:
     paths:
       - 'cmd/gouri/**'
       - 'pkg/**'
-      - 'internal/buildmode/**'
-      - 'internal/desktopowner/**'
-      - 'internal/htmldoc/**'
-      - 'internal/invokekey/**'
-      - 'internal/json5/**'
-      - 'internal/port/dpi/**'
-      - 'internal/port/sys/objc/**'
-      - 'internal/port/sys/webview2/**'
-      - 'internal/port/sys/win32/**'
-      - 'internal/port/tao/*.go'
-      - 'internal/port/tao/platform_impl/windows/**'
-      - 'internal/port/unicodeseg/**'
-      - 'internal/port/url/**'
-      - 'internal/proctree/**'
-      - 'internal/scopedfile/**'
+      - 'internal/**'
       - 'go.mod'
       - 'go.sum'
       - 'scripts/updater_interop.sh'
@@ -76,34 +62,17 @@ jobs:
         with:
           go-version: '1.26'
 
-      - name: Check public internal/port allowlist
+      - name: Check that cmd and pkg do not need mobile/
         run: |
           set -euo pipefail
-          allowed=$'internal/buildmode\ninternal/desktopowner\ninternal/htmldoc\ninternal/invokekey\ninternal/json5\ninternal/port/dpi\ninternal/port/sys/objc\ninternal/port/sys/webview2\ninternal/port/sys/win32\ninternal/port/tao\ninternal/port/tao/platform_impl/windows\ninternal/port/unicodeseg\ninternal/port/url\ninternal/proctree\ninternal/scopedfile'
-          module="$(CGO_ENABLED=0 go list -m)"
-          tmp="$(mktemp)"
-          trap 'rm -f "$tmp"' EXIT
+          module="$(go list -m)"
           for spec in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
-            os="${spec%/*}"
-            arch="${spec#*/}"
-            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-              go list -deps -f '{{.ImportPath}}' ./cmd/gouri ./pkg/... >> "$tmp"
+            deps="$(CGO_ENABLED=0 GOOS="${spec%/*}" GOARCH="${spec#*/}" go list -deps -f '{{.ImportPath}}' ./cmd/gouri ./pkg/...)"
+            if grep "^$module/mobile" <<<"$deps"; then
+              echo "::error::cmd/gouri or pkg/... needs mobile/, which on.pull_request.paths of bundles.yml does not have"
+              exit 1
+            fi
           done
-          found="$(awk -v pfx="${module}/" '
-            {
-              if ($0 == pfx "internal" || index($0, pfx "internal/") == 1 ||
-                  $0 == pfx "mobile" || index($0, pfx "mobile/") == 1) {
-                print substr($0, length(pfx) + 1)
-              }
-            }
-          ' "$tmp" | sort -u)"
-          unexpected="$(comm -23 <(printf '%s\n' "$found" | sed '/^$/d' | sort -u) <(printf '%s\n' "$allowed" | sort -u))"
-          if [ -n "$unexpected" ]; then
-            echo "::error::cmd/gouri or pkg/... imports internal/ or mobile/ packages not listed in bundles.yml paths:"
-            echo "$unexpected"
-            echo "Update on.pull_request.paths and the allowed list in .github/workflows/bundles.yml."
-            exit 1
-          fi
 
       - name: Decide CI scope
         id: scope

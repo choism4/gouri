@@ -52,6 +52,7 @@ type wryWebViewUIDelegateIvars struct {
 	newWindowReqHandler func(string, wry.NewWindowFeatures) wry.NewWindowResponse // nil on iOS
 	newWindows          *newWindows
 	permissionHandler   func(wry.PermissionKind) wry.PermissionResponse
+	navigating          func(wry.Navigation) // of wry.Extension, can be nil
 }
 
 // uiRunOpenPanel is webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:. The panel
@@ -169,6 +170,7 @@ func (d *wryWebViewUIDelegateIvars) createWebView(webview, configuration, action
 		request.Position = &tao.LogicalPosition{X: *features.X, Y: *features.Y}
 	}
 
+	tellNavigation(d.navigating, action, true)
 	switch response := d.newWindowReqHandler(url, request).(type) {
 	case wry.NewWindowResponseAllow:
 		features.AllowsResizing = mac.WindowFeaturesAllowsResizing(wkFeatures)

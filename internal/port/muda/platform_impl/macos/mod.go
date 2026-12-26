@@ -341,7 +341,8 @@ func (p *PlatformMenuItem) SetAccelerator(_ string, accelerator *muda.MenuAccele
 		return nil
 	}
 	key, err := keyEquivalent(accelerator)
-	if err != nil {
+	// Gouri uses the zero value to check a shortcut before attaching the item.
+	if err != nil || p.b == nil {
 		return err
 	}
 	mask := uint64(modifierMask(accelerator))

@@ -336,7 +336,13 @@ func (l *EventLoop) RunReturn(f tao.EventHandler) int32 {
 	}
 }
 
-func (l *EventLoop) pending() bool { l.mu.Lock(); defer l.mu.Unlock(); return len(l.events) > 0 }
+func (l *EventLoop) pending() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	// GTK can keep drawing without any other event to end the wait.
+	return len(l.events) > 0 || len(l.draws) > 0
+}
+
 func (l *EventLoop) Close() {
 	if !l.onThread() || l.app == 0 {
 		return

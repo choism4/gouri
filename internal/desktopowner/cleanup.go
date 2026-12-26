@@ -9,8 +9,7 @@ import (
 
 // What the process holds and has to let go of before it ends or starts itself again. In Tauri these are
 // entries of resources_table, which cleanup_before_exit drops. Here it is a list of the process, because
-// an application can take its lock before it makes the application. With the current backends nobody
-// calls Cleanup.
+// an application can take its lock before it makes the application.
 var cleanups struct {
 	mu   sync.Mutex
 	list []io.Closer

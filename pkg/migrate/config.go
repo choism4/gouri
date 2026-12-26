@@ -514,8 +514,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		capabilities = raw.App.Security.Capabilities
 	}
 
-	// Keep the default backend origin so migrated projects run without
-	// -tags gouri_port; users can opt into app.useTauriOrigin explicitly.
+	// A migrated project has the origin of Gouri. app.useTauriOrigin keeps the one of Tauri, and with it
+	// what the pages stored there.
 	useTauriOrigin := false
 	csp, cspWarnings := normalizeCSP(rawCSP, useTauriOrigin)
 	warnings = append(warnings, cspWarnings...)

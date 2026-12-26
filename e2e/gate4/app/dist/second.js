@@ -57,7 +57,7 @@
       // Window flags through Tauri's is_* commands, read in one round trip.
       var names = ["resizable", "decorated", "always_on_top", "maximizable", "minimizable", "closable"];
       Promise.all(names.map(function (n) {
-        return T.invoke("plugin:window|is_" + n, { label: label });
+        return G.invoke("plugin:window|is_" + n, { label: label });
       })).then(function (vals) {
         var out = {};
         names.forEach(function (n, i) { out[n] = vals[i]; });
@@ -66,7 +66,7 @@
       return;
     } else if (p.op === "setWindowFlag") {
       // set_* with upstream's {label, value}.
-      T.invoke("plugin:window|set_" + p.args.flag, { label: label, value: p.args.value })
+      G.invoke("plugin:window|set_" + p.args.flag, { label: label, value: p.args.value })
         .then(function () { reply(p.id, { ok: true }); })
         .catch(function (err) { reply(p.id, { ok: false, error: String(err) }); });
       return;

@@ -1,4 +1,4 @@
-//go:build gouri_port && ((darwin && !ios) || windows || (linux && !android))
+//go:build (darwin && !ios) || windows || (linux && !android)
 
 package main
 
@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauripluginnotification"
 	"github.com/choism4/gouri/internal/port/tauripluginopener"
 	"github.com/choism4/gouri/internal/port/tauripluginprocess"
 	"github.com/choism4/gouri/internal/port/tauripluginshell"
@@ -15,7 +16,7 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 )
 
-// attachHostObserver connects directly to raw tauri.RunEvent on gouri_port so
+// attachHostObserver takes the raw tauri.RunEvent, so that
 // host events match src-tauri/src/main.rs verbatim (including exit-requested
 // with code:null on last close / Alt+F4 / Cmd+W, exit inside
 // applicationWillTerminate: on macOS Cmd+Q, and no synthetic destroyed events
@@ -66,6 +67,9 @@ func attachPortPlugins(app core.App) (bool, error) {
 		return false, err
 	}
 	if err := reg.RegisterPortPlugin(tauripluginopener.Init()); err != nil {
+		return false, err
+	}
+	if err := reg.RegisterPortPlugin(tauripluginnotification.Init()); err != nil {
 		return false, err
 	}
 	if os.Getenv("PARITY_WINDOW_STATE") == "1" {

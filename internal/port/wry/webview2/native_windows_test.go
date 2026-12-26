@@ -67,6 +67,7 @@ func TestSlotsMatchTheBinding(t *testing.T) {
 func TestEnvironmentOptionsObject(t *testing.T) {
 	native := newEnvironmentOptions(EnvironmentOptions{
 		AdditionalBrowserArguments: "--one --two", AreBrowserExtensionsEnabled: true, Language: "ko-KR", ScrollBarStyle: 1,
+		Schemes: []string{"app", "other"},
 	})
 	object := comObject{native}
 	for i, want := range [][]any{
@@ -102,7 +103,16 @@ func TestEnvironmentOptionsObject(t *testing.T) {
 		if want == nil {
 			count, schemes := uint32(9), uintptr(9)
 			equal(t, "result", face.call(3, uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&schemes))), nil)
-			equal(t, "schemes", [2]uintptr{uintptr(count), schemes}, [2]uintptr{})
+			var names []string
+			for _, address := range unsafe.Slice((*uintptr)(win32.PtrFromUintptr(schemes)), count) {
+				scheme := comObject{win32.PtrFromUintptr(address)}
+				var name *uint16
+				equal(t, "result", scheme.call(3, uintptr(unsafe.Pointer(&name))), nil)
+				names = append(names, win32.TakeCOMString(name))
+				equal(t, "references", win32.ComRelease(scheme.pointer), 0)
+			}
+			win32.CoTaskMemFree(win32.PtrFromUintptr(schemes))
+			equal(t, "schemes", names, []string{"app", "other"})
 		}
 		face.Release()
 	}
@@ -980,5 +990,21 @@ func TestNativeParentOfAnotherThread(t *testing.T) {
 	equal(t, "container gone", w.container.gone, true)
 	equal(t, "FocusParent", w.FocusParent(), ErrWebViewClosed)
 	_ = w.Close()
+	if !w.container.gone {
+		_ = s.sys.DestroyWindow(w.container.hwnd)
+	}
 	s.checkTables()
+}
+
+// Run alone in a fresh process without Evergreen or WebView2Loader.dll.
+func TestFixedOnlyRuntime(t *testing.T) {
+	dir, want := os.Getenv("GOURI_TEST_FIXED_DIR"), os.Getenv("GOURI_TEST_FIXED_VERSION")
+	if dir == "" || want == "" {
+		t.Skip("requires a fixed WebView2 distribution")
+	}
+	t.Setenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", dir)
+	got, err := PlatformWebViewVersion(NativeSys{})
+	if err != nil || got != want {
+		t.Fatalf("got %q, %v, want %q", got, err, want)
+	}
 }

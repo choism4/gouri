@@ -10,7 +10,7 @@
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
-Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `AppKit`/`WKWebView` via [`ebitengine/purego`](https://github.com/ebitengine/purego), Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`/`4.0`) via `purego`. It pulls in one external Go module and needs no Rust, Xcode, MSVC, MinGW, or gcc compiler at build time. Incremental rebuilds run in `0.240 s` on the starter app (`examples/smoke-app`) and `1.44 s` on a 756-command app (both Apple M4 Pro, warm `GOCACHE`; starter measured on `v0.1.0-bootstrap`, 2026-12-06 — see Benchmarks), and a full `vet` + `test` + live WebView IPC check finishes in under a second (`0.960 s` on macOS, `0.80 s` live smoke test on Windows).
+Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `AppKit`/`WKWebView` via [`ebitengine/purego`](https://github.com/ebitengine/purego), Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego`. It pulls in one external Go module and needs no Rust, Xcode, MSVC, MinGW, or gcc compiler at build time. Incremental rebuilds run in `0.240 s` on the starter app (`examples/smoke-app`) and `1.44 s` on a 756-command app (both Apple M4 Pro, warm `GOCACHE`; starter measured on `v0.1.0-bootstrap`, 2026-12-06 — see Benchmarks), and a full `vet` + `test` + live WebView IPC check finishes in under a second (`0.960 s` on macOS, `0.80 s` live smoke test on Windows).
 
 > **Status (`v0.5.0` — 3-OS Capability Isolation, WebView Hooks & Tauri v2 Superset Parity):** Real-hardware verified across **macOS** (`arm64` Apple Silicon `WKWebView`), **Windows** (`amd64` `WebView2 158.0.4370.61`), and **Linux** (`arm64` Ubuntu `WebKitGTK 4.1`) — all `CGO_ENABLED=0` pure Go powered by `Go stdlib + ebitengine/purego` (1 external dependency), with per-window/per-origin IPC capabilities (`DisableIPC` + `IPCPolicy`), 3-OS WebView navigation/download/lifecycle hooks, auto-CSP delivery, and built-in Zero-Cgo Tauri v2 plugins.
 
@@ -107,7 +107,7 @@ We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (11
 | **Shared build cache (20 worktrees, 756-command app, Apple M4 Pro)** | **`185 MB`** shared `GOCACHE` | Shared Go + Cgo cache (~300–600 MB, reference range) | **`~74 GB`** (per-worktree `target/`) | Per-worktree `node_modules` |
 | **Clean build (starter app)** | **`3.44 s`** (fresh `GOCACHE`) | `5–15 s` (Cgo + headers) | `45–180 s` (`cargo tauri build`) | `10–45 s` (bundler) |
 | **Dev reload (1-line edit)** | **`0.24 s`** starter · **`1.44 s`** (756-cmd) | `1–4 s` (Cgo relink) | `2–12 s` starter · `44–53 s` (756-cmd) | `0.5–3 s` (JS rebuild) |
-| **Runtime core** | **`Go stdlib + ebitengine/purego`** (`1` external dep, 3-OS Zero-Cgo) | Go + Cgo native OS bindings | Rust `wry` / `tao` runtime | Chromium + Node.js runtime |
+| **Runtime core** | **`Go stdlib + ebitengine/purego + golang.org/x/net`** (`2` external deps, 3-OS Zero-Cgo) | Go + Cgo native OS bindings | Rust `wry` / `tao` runtime | Chromium + Node.js runtime |
 | **Starter bundle size (macOS `.app`)** | **`7.50 MiB`** stripped `.app` | `8–15 MiB` | `3–10 MiB` | `120–200+ MiB` |
 | **Built-in agent `--smoke-test`** | **Yes** (`0.63 s` macOS · `0.80 s` Win · `xvfb-run` Linux) | No (external WebDriver) | No (`tauri-driver` / WebDriver) | No (Playwright / external) |
 | **Tauri v2 frontend compatibility** | **Yes** (`@tauri-apps/api` + official plugin shim, 0 `src/` edits) | No (Wails JS runtime) | Native (`@tauri-apps/api`) | No (Electron preload/IPC) |
@@ -131,7 +131,7 @@ Every built-in desktop primitive compiles with `CGO_ENABLED=0` and ships matchin
 
 ## 30-second quickstart
 
-Requires Go 1.25+ on macOS, Windows, or Linux. No Xcode, MSVC, MinGW, or gcc compiler required at build time (Linux runtime loads system `libgtk-3` and `libwebkit2gtk-4.1`/`4.0` dynamically at run time; Windows loads Microsoft Edge WebView2 dynamically).
+Requires Go 1.25+ on macOS, Windows, or Linux. No Xcode, MSVC, MinGW, or gcc compiler required at build time (Linux runtime loads system `libgtk-3` and `libwebkit2gtk-4.1` dynamically at run time; Windows loads Microsoft Edge WebView2 dynamically).
 
 ### 1. Install `gouri`
 
@@ -226,7 +226,7 @@ Measured on Apple M4 Pro (12 cores, 24 GiB RAM, macOS `arm64`, `go1.26.0`, `CGO_
 | Verify loop (compile + WebView + IPC) | **0.631 s** (`Gate 2`) / **0.960 s** (`Gate 1+2`) | 5–20 s | 3–12 s |
 | Stripped `.app` bundle | **7.50 MiB** (`7,862,472` B) | **3–10 MiB** | 120–200+ MiB |
 | Host process RSS (macOS) | **115.03 MiB** *(in-process AppKit/WebKit)* | **8–20 MiB** | 150–300+ MiB |
-| Runtime core | **`Go stdlib + ebitengine/purego`** (`1` external dep) | Rust `wry` + `tao` | Chromium + Node.js |
+| Runtime core | **`Go stdlib + ebitengine/purego + golang.org/x/net`** (`2` external deps) | Rust `wry` + `tao` | Chromium + Node.js |
 | 1 MiB `gouri://` fetch (`WKWebView`) | **1.00 ms** (`ArrayBuffer`) | — | — |
 | 4 MiB `pkg/protocol` router | **6.917 µs** median | — | — |
 | Cross-compile (`CGO_ENABLED=0`) | `linux/amd64` **93.8 ms** · `windows/amd64` **96.8 ms** | Target linker/SDK | Target packager |
@@ -261,9 +261,9 @@ gouri/
 ├── pkg/
 │   ├── core/                     # Locked contracts (interfaces.go + interfaces.sha256) & config
 │   ├── runtime/                  # Platform-neutral App factory & main-thread dispatcher
-│   │   ├── darwin/               # Pure-Go macOS AppKit & WKWebView runtime (purego + objc/)
+│   │   ├── darwin/               # Pure-Go macOS AppKit & WKWebView runtime (purego)
 │   │   ├── windows/              # Pure-Go Windows Win32 & WebView2 runtime (syscall COM vtables)
-│   │   └── linux/                # Pure-Go Linux GTK3 & WebKitGTK 4.1/4.0 runtime (purego)
+│   │   └── linux/                # Pure-Go Linux GTK3 & WebKitGTK 4.1 runtime (purego)
 │   ├── ipc/                      # Router, IPCPolicy capabilities, BindStruct reflection, Channel<T>, BinaryRegistry, bridge.js, .d.ts gen
 │   ├── protocol/                 # gouri:// custom scheme router, auto-CSP delivery, FSAssetProvider, DevProxyProvider
 │   ├── plugin/                   # Zero-Cgo plugins: window, event, opener, fs (+watch), sql, dialog, clipboard, shell, path, app, process, os, tray, menu, global-shortcut, autostart, window-state, deep-link, notification, single-instance, updater
@@ -280,7 +280,7 @@ gouri/
 | --- | --- | --- |
 | macOS (`arm64` Apple Silicon) | Verified (`3.440 s` clean / `0.240 s` incr) | **Real-hardware verified** (`AppKit` + `WKWebView` via `purego`) |
 | Windows (`amd64`, `arm64`) | Verified (no MSVC/MinGW required) | **Real-hardware verified** (`Win32` + `WebView2 158` via pure-Go `syscall` COM; `0.80 s` smoke test) |
-| Linux (`amd64`, `arm64`) | Verified (no gcc/`pkg-config` required) | **Real-hardware verified** (`GTK3` + `WebKitGTK 4.1`/`4.0` via `purego`; HTTP 206 Range verified) |
+| Linux (`amd64`, `arm64`) | Verified (no gcc/`pkg-config` required) | **Real-hardware verified** (`GTK3` + `WebKitGTK 4.1` via `purego`; HTTP 206 Range verified) |
 
 ---
 

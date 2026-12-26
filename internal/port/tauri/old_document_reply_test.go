@@ -22,6 +22,9 @@ type lateReplyPolicy struct{}
 func (lateReplyPolicy) Scripts(_, _ string, gen, user []rt.InitializationScript) []rt.InitializationScript {
 	return append(gen, user...)
 }
+func (lateReplyPolicy) Refused(_, _, _, _, _ string) {}
+func (lateReplyPolicy) OwnDocument(string) bool      { return false }
+
 func (lateReplyPolicy) Authorize(_, _, _, cmd string) (context.Context, string, error) {
 	return context.Background(), cmd, nil
 }
@@ -35,11 +38,11 @@ type lateReplyView struct {
 	dispatch func(ipc.AuthorizedInvoke, func(ipc.ProtocolReply))
 }
 
-func (v *lateReplyView) Label() string                  { return v.label }
-func (v *lateReplyView) IsRegistered() bool             { return true }
-func (v *lateReplyView) WindowLabel() string            { return v.window }
-func (v *lateReplyView) IsLocalURL(*url.URL) bool       { return true }
-func (v *lateReplyView) URL() (*url.URL, error)         { return v.url, nil }
+func (v *lateReplyView) Label() string            { return v.label }
+func (v *lateReplyView) IsRegistered() bool       { return true }
+func (v *lateReplyView) WindowLabel() string      { return v.window }
+func (v *lateReplyView) IsLocalURL(*url.URL) bool { return true }
+func (v *lateReplyView) URL() (*url.URL, error)   { return v.url, nil }
 func (v *lateReplyView) FormatRaw(id uint32, s string) (string, error) {
 	return fmt.Sprintf("cb(%d,%s)", id, s), nil
 }

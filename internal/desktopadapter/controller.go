@@ -173,7 +173,18 @@ func (w *NativeWindow) Focus() error {
 }
 func (a *App) FocusWindow(label string) error { return a.on(label, (*NativeWindow).Focus) }
 
-func (w *NativeWindow) IsFocused() (bool, error) { return read(w, (*tauri.Window).IsFocused) }
+// IsFocused says whether the window is the active one. On Windows Tauri says no while the page has the keyboard,
+// because WebView2 has a window of its own, and that is what a page gets from @tauri-apps/api.
+func (w *NativeWindow) IsFocused() (bool, error) {
+	return read(w, func(window *tauri.Window) (bool, error) {
+		foreground := w.app.opts.Native.Foreground
+		if foreground == nil {
+			return window.IsFocused()
+		}
+		handle, err := w.toplevel(window)
+		return err == nil && handle != 0 && foreground(handle), err
+	})
+}
 func (a *App) IsWindowFocused(label string) (bool, error) {
 	return from(a, label, (*NativeWindow).IsFocused)
 }
@@ -258,8 +269,13 @@ func (a *App) WindowInnerSize(label string) (width, height int, err error) {
 	return pairFrom(a, label, (*NativeWindow).InnerSize)
 }
 
+// OuterSize is the size with the frame. GTK knows the frame when the window has been shown, and until then tao says
+// 0x0, so this is the size without one.
 func (w *NativeWindow) OuterSize() (width, height int, err error) {
 	size, err := read(w, (*tauri.Window).OuterSize)
+	if err == nil && size.Width == 0 && size.Height == 0 {
+		return w.InnerSize()
+	}
 	return int(size.Width), int(size.Height), err
 }
 func (a *App) WindowOuterSize(label string) (width, height int, err error) {
@@ -470,15 +486,17 @@ func (w *NativeWindow) SetFlag(flag string, on bool) error {
 			return w.setButtons(window, !on, w.noMinimize)
 		case goos == "linux" && flag == "minimizable":
 			return w.setButtons(window, w.noMaximize, !on)
+		case goos == "linux" && flag == "closable" && w.app.opts.Native.SetButtons != nil:
+			// tao asks GTK for it later, and IsClosable says the old value until then.
+			if err := w.setAllButtons(window, w.noMaximize, w.noMinimize, on); err != nil {
+				return err
+			}
+			return set(window, on)
 		}
 		if err := set(window, on); err != nil || goos != "linux" {
 			return err
 		}
-		switch {
-		case flag == "closable" && (w.noMaximize || w.noMinimize):
-			// GTK writes the hint for the close button alone and forgets the others.
-			return w.setButtons(window, w.noMaximize, w.noMinimize)
-		case flag == "enabled" && on:
+		if flag == "enabled" && on {
 			// GTK takes the focus from the page of a window that is disabled and does not return it.
 			if focused, err := window.IsFocused(); err != nil || !focused {
 				return err

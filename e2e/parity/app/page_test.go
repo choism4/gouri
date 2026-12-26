@@ -11,6 +11,7 @@ const pageStub = `
 const fs = require("fs"), sent = [], listeners = {};
 const node = { addEventListener() {}, value: "" };
 globalThis.window = globalThis;
+globalThis.navigator ??= {}; // Node before 21
 globalThis.addEventListener = () => {};
 globalThis.document = { addEventListener() {}, querySelector: () => node };
 globalThis.__TAURI__ = {

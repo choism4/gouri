@@ -241,7 +241,7 @@ printf '%s\n' "$out_tmob" | grep -q '^run_full=true$' || { echo "FAIL [live_mobi
 echo "PASS [live_mobile_imported_parent]: $(printf '%s\n' "$out_tmob" | grep '^reason=')"
 
 echo "==> [3/4] Live go list check on this repository..."
-# Of these only tao is in the default build. The opt-in build of pkg/runtime has them all.
+# pkg/runtime imports them all.
 for pkg in wry tauri tauriruntimewry tao; do
   printf 'internal/port/%s/lib.go\n' "$pkg" > "${TMP_DIR}/live_opt_in.files"
   out="$(EVENT_NAME=pull_request BASE_REF=choism4/port-ledger bash "$SCRIPT" --files-file "${TMP_DIR}/live_opt_in.files")"

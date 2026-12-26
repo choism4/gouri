@@ -65,8 +65,9 @@ type EventsWebView2 interface {
 
 	AddWindowCloseRequested(handler func() error) error
 	AddDocumentTitleChanged(handler func(sender WebView2) error) error
-	AddContentLoading(handler func(sender WebView2) error) error
-	AddNavigationCompleted(handler func(sender WebView2) error) error
+	AddContentLoading(handler func(sender WebView2, args ContentLoadingEventArgs) error) error
+	AddNavigationCompleted(handler func(sender WebView2, args NavigationCompletedEventArgs) error) error
+	AddProcessFailed(handler func(args ProcessFailedEventArgs) error) error
 	AddNavigationStarting(handler func(args NavigationStartingEventArgs) error) error
 	AddNewWindowRequested(handler func(sender WebView2, args NewWindowRequestedEventArgs) error, dropped func()) error
 	AddPermissionRequested(handler func(args PermissionRequestedEventArgs) error) error
@@ -148,6 +149,26 @@ type NavigationStartingEventArgs interface {
 	COMObject
 	Uri() (string, error)
 	SetCancel(cancel bool) error
+	NavigationId() (uint64, error)
+}
+
+// ContentLoadingEventArgs is ICoreWebView2ContentLoadingEventArgs.
+type ContentLoadingEventArgs interface {
+	COMObject
+	NavigationId() (uint64, error)
+}
+
+// NavigationCompletedEventArgs is ICoreWebView2NavigationCompletedEventArgs.
+type NavigationCompletedEventArgs interface {
+	COMObject
+	IsSuccess() (bool, error)
+	WebErrorStatus() (int32, error)
+}
+
+// ProcessFailedEventArgs is ICoreWebView2ProcessFailedEventArgs.
+type ProcessFailedEventArgs interface {
+	COMObject
+	ProcessFailedKind() (int32, error)
 }
 
 // NewWindowRequestedEventArgs is ICoreWebView2NewWindowRequestedEventArgs.
@@ -201,6 +222,7 @@ type DownloadOperation interface {
 	Uri() (string, error)
 	ResultFilePath() (string, error)
 	State() (int32, error)
+	InterruptReason() (int32, error)
 }
 
 // WebMessageReceivedEventArgs is ICoreWebView2WebMessageReceivedEventArgs.

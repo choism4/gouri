@@ -1,19 +1,48 @@
 package desktopadapter
 
 import (
+	"slices"
+
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
 // connectEvents brings the events of windows to the callbacks. The end of a window is not here, see
-// connectWindows. Nothing tells about a live resize yet: a stream of sizes has no beginning and no
-// end, so OnLiveResize waits for the native hook of step 10 of port/ADOPTION.md.
+// connectWindows. A live resize comes from Native, because a stream of sizes has no beginning and no end.
 func (a *App) connectEvents(b *tauri.Builder) (*tauri.Builder, error) {
-	b, err := b.BeforeCloseRequested(a.closeRequested)
+	b, err := b.BeforeCloseRequested(a.closeRequested, func(w *tauri.Window, payload any) {
+		a.tellPage(w, "close-requested", payload)
+	})
 	if err != nil {
 		return nil, err
 	}
 	return b.OnWindowEvent(a.windowEvent)
+}
+
+// watchLiveResize connects OnLiveResize. Linux has nothing that tells it.
+func (a *App) watchLiveResize() {
+	if watch := a.opts.Native.LiveResize; watch != nil {
+		if err := watch(a.liveResize); err != nil {
+			a.opts.Logger.Error("live_resize_watch_failed", "error", err)
+		}
+	}
+}
+
+func (a *App) liveResize(window uintptr, resizing bool) {
+	f := a.opts.Hooks.get().OnLiveResize
+	if f == nil || window == 0 {
+		return
+	}
+	a.adoptAll()
+	a.mu.Lock()
+	windows := slices.Clone(a.windows)
+	a.mu.Unlock()
+	for _, w := range windows {
+		if w.live() != nil && w.ToplevelHandle() == window {
+			a.tell("on_window_live_resize_panic", func() { f(w.label, resizing) })
+			return
+		}
+	}
 }
 
 // openWindow is the entry of a window that has not been reported as destroyed, or nil.
@@ -79,21 +108,25 @@ func (a *App) windowEvent(window *tauri.Window, e tauri.WindowEvent) {
 }
 
 // opened is Tauri's Opened, with the addresses as the system gave them, in order. The event also comes
-// if none of them could be read; then there is nothing to tell.
+// if none of them could be read; then there is nothing to tell. The pages get them as gouri://open-urls.
 func (a *App) opened(e tauriruntime.RunEventOpened) {
-	f := a.opts.Hooks.get().OnOpenURLs
-	if f == nil || len(e.URLs) == 0 {
+	if len(e.URLs) == 0 {
 		return
 	}
 	urls := make([]string, len(e.URLs))
 	for i, u := range e.URLs {
 		urls[i] = u.String()
 	}
-	a.tell("on_open_urls_panic", func() { f(urls) })
+	if f := a.opts.Hooks.get().OnOpenURLs; f != nil {
+		a.tell("on_open_urls_panic", func() { f(slices.Clone(urls)) })
+	}
+	if err := a.Emit("gouri://open-urls", urls); err != nil {
+		a.opts.Logger.Error("open_urls_emit_failed", "error", err)
+	}
 }
 
 // reopen is a click on the Dock icon. Without a callback the first window comes back if none is
-// visible, as in the current backends. The answer of the callback has no effect: the event of Tauri
+// visible, as in v0.5.0. The answer of the callback has no effect: the event of Tauri
 // comes when AppKit already has its answer.
 func (a *App) reopen(e tauriruntime.RunEventReopen) {
 	if f := a.opts.Hooks.get().OnReopen; f != nil {

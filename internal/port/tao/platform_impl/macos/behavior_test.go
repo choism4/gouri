@@ -465,7 +465,7 @@ func TestDepartureQueuedCallsAfterClose(t *testing.T) {
 				f.drain()
 				log := f.since()
 				equal(t, c.call, contains(log, c.call), !closed)
-				if closed && len(log) != 0 {
+				if closed && len(log) != 0 && !slices.Equal(log, letGo) {
 					t.Errorf("the closed window got %v", log)
 				}
 				w.Close()
@@ -967,6 +967,9 @@ func (k keep) QueueEvent(e EventWrapper) { *k.events = append(*k.events, e) }
 func (keep) QueueRedraw(tao.WindowId)    {}
 func (keep) HandleRedraw(tao.WindowId)   {}
 
+// letGo is what a closed window gets when its delegate goes.
+var letGo = []string{"WindowSetContentView window nil"}
+
 // TestQueuedBlocksKeepTheDelegate: the window is dropped with a zoom and a toggle waiting.
 func TestQueuedBlocksKeepTheDelegate(t *testing.T) {
 	f := newFake(t)
@@ -978,7 +981,7 @@ func TestQueuedBlocksKeepTheDelegate(t *testing.T) {
 	equal(t, "references", f.objects[d].refs, 2)
 	f.since()
 	f.drain()
-	if log := f.since(); len(log) != 0 {
+	if log := f.since(); !slices.Equal(log, letGo) {
 		t.Errorf("the closed window got %v", log)
 	}
 	equal(t, "references", f.objects[d].refs, 0)

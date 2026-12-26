@@ -18,7 +18,7 @@ what is verified where.
 | macOS | `amd64` (Intel) | AppKit + `WKWebView` via `purego` | Verified | CI (`macos-15-intel` runners); not yet maintainer-hardware verified |
 | Windows | `amd64` | Win32 + Microsoft Edge `WebView2` (verified against WebView2 `158.0.4370.61`) via pure-Go `syscall` COM vtables | Verified | **Real hardware** |
 | Windows | `arm64` | Win32 + `WebView2` via pure-Go `syscall` COM vtables | Not in CI cross-compile matrix | Not yet verified |
-| Linux | `amd64` | GTK3 + `WebKitGTK 4.1`/`4.0` via `purego` | Verified | CI (Ubuntu + xvfb); real-hardware verification is on `arm64` |
+| Linux | `amd64` | GTK3 + `WebKitGTK 4.1` via `purego` | Verified | CI (Ubuntu + xvfb); real-hardware verification is on `arm64` |
 | Linux | `arm64` | GTK3 + `WebKitGTK 4.1` (Ubuntu) via `purego` | Verified | **Real hardware** (Ubuntu, WebKitGTK 4.1) |
 
 Notes:
@@ -66,14 +66,14 @@ Notes:
 
 - At run time, gouri dynamically loads system libraries:
   - `libgtk-3`
-  - `libwebkit2gtk-4.1` (preferred) or `libwebkit2gtk-4.0`
+  - `libwebkit2gtk-4.1` (`4.0` was the last resort up to v0.5.0)
 - These are **not** bundled by default, including in the AppImage; on
   a minimal system they must be installed via the distribution's
   package manager. The `.deb` declares them as dependencies
   (`libwebkit2gtk-4.1-0`, `libgtk-3-0` on Debian/Ubuntu; package names
   on other distros have not been documented yet).
 - Supported distributions are effectively "any distro shipping GTK3 +
-  WebKitGTK 4.1/4.0", but only Ubuntu has actually been tested (CI
+  WebKitGTK 4.1", but only Ubuntu has actually been tested (CI
   `ubuntu-latest` amd64 under xvfb, real hardware arm64). Fedora,
   Arch, Debian, etc. are not yet verified.
 - Wayland vs X11: both display servers are handled, with known
@@ -131,7 +131,7 @@ it does not hide them:
 - Go 1.25+ (per `go.mod`: `go 1.25.0`).
 - No C/C++ toolchain, Rust, Xcode, MSVC, MinGW, or gcc at build time
   (`CGO_ENABLED=0` on all three OSes).
-- One external Go module dependency (`ebitengine/purego`) plus the Go
+- Two external Go module dependencies (`ebitengine/purego` and `golang.org/x/net`) plus the Go
   standard library.
 
 ## How to read this page

@@ -14,6 +14,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/rustpath"
+	native "github.com/choism4/gouri/internal/port/sys/webkitgtk"
 	"github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/wry"
 )
@@ -37,9 +38,10 @@ var _ wry.WebContextFactory = Factory{}
 type WebContextImpl struct{ *webContextImpl }
 
 type webContextImpl struct {
-	context    ID // owned
-	automation bool
-	appInfo    ID // owned; Option<ApplicationInfo>, until it is registered
+	context      ID // owned
+	automation   bool
+	ownDownloads bool
+	appInfo      ID // owned; Option<ApplicationInfo>, until it is registered
 
 	// What the closures of register_automation own upstream. They live here, because the web view in them holds
 	// the context, which holds the closures.
@@ -352,9 +354,9 @@ func (c *WebContextImpl) registerAutomation(webview ID) {
 //
 // Upstream quirks: the handlers belong to the context, so they get the downloads of every web view of it, also
 // after their own web view was closed. The first web view decides where a file goes, all are told that it is
-// done.
-func (c *WebContextImpl) registerDownloadHandler(started func(string, *string) bool, completed func(string, *string, bool)) {
-	sys.OnDownloadStarted(c.context, func(download ID) {
+// done. Gouri can ask for downloads of the originating view only.
+func (c *WebContextImpl) registerDownloadHandler(started func(string, *string) bool, completed func(string, *string, bool), view ID, own bool, reason func(uri, message string)) {
+	handle := func(download ID) {
 		defer recoverCallback("download-started")
 		// Failure belongs to this download, not every download in the context.
 		failed := false
@@ -377,7 +379,13 @@ func (c *WebContextImpl) registerDownloadHandler(started func(string, *string) b
 			// TODO: check if we may also need `false`
 			return true
 		})
-		sys.OnDownloadFailed(download, func() { failed = true })
+		sys.OnDownloadFailed(download, func(e *native.Error) {
+			defer recoverCallback("failed")
+			failed = true
+			if uri, ok := sys.DownloadURI(download); ok && reason != nil {
+				reason(uri, e.Message)
+			}
+		})
 		if completed != nil {
 			sys.OnDownloadFinished(download, func() {
 				defer recoverCallback("finished")
@@ -394,7 +402,13 @@ func (c *WebContextImpl) registerDownloadHandler(started func(string, *string) b
 				completed(uri, path, !failed)
 			})
 		}
-	})
+	}
+	if own {
+		handle = c.ownDownloadHandler(view, handle)
+	}
+	if handle != nil {
+		sys.OnDownloadStarted(c.context, handle)
+	}
 }
 
 // downloadDestination is what upstream proposes to the handler.

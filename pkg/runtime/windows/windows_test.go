@@ -453,6 +453,17 @@ func (m *mockWinSchemeTask) Respond(status int, headers map[string]string, body 
 	return nil
 }
 
+// assetAnswers answers with BuildAssetResponseWithCSP, as AssetProviderSchemeHandler does.
+type assetAnswers struct {
+	Provider core.AssetProvider
+	CSP      string
+}
+
+func (h *assetAnswers) StartURLSchemeTask(task *mockWinSchemeTask) {
+	r := BuildAssetResponseWithCSP(h.Provider, task.method, task.url, task.headers, h.CSP)
+	_ = task.Respond(r.StatusCode, r.Headers, r.Body)
+}
+
 func TestAssetResponseRangeHeadMIMEAndHeaderFormatting(t *testing.T) {
 	media := []byte("0123456789abcdef0123456789abcdef")
 	fsys := fstest.MapFS{
@@ -460,7 +471,7 @@ func TestAssetResponseRangeHeadMIMEAndHeaderFormatting(t *testing.T) {
 		"clip.mp4":   {Data: media},
 		"empty.mp4":  {Data: []byte{}},
 	}
-	h := &AssetProviderSchemeHandler{Provider: &fsAssetProvider{fsys: fsys}}
+	h := &assetAnswers{Provider: &fsAssetProvider{fsys: fsys}}
 
 	// 200 OK full asset + CORS + Accept-Ranges.
 	t200 := &mockWinSchemeTask{url: "gouri://localhost/clip.mp4", method: http.MethodGet}
@@ -892,13 +903,6 @@ func TestController2AndDirectCompositionVTableLayout(t *testing.T) {
 			t.Fatalf("IID[%d] duplicates another IID: %+v", i, g)
 		}
 		seen[g] = true
-	}
-}
-
-func TestWinSchemeTaskWindowLabel(t *testing.T) {
-	task := &mockWinSchemeTask{windowLabel: "secondary"}
-	if got := task.WindowLabel(); got != "secondary" {
-		t.Fatalf("WindowLabel() = %q, want %q", got, "secondary")
 	}
 }
 

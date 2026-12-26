@@ -7,8 +7,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/choism4/gouri/pkg/runtime/darwin"
-	pureobjc "github.com/ebitengine/purego/objc"
+	darwin "github.com/choism4/gouri/internal/desktopapp" // pkg/runtime/darwin has its types, and imports this package
 )
 
 // AttachDarwin registers r as the "gouri" WKURLSchemeHandler on app.
@@ -37,14 +36,14 @@ func WithDarwinRouter(r *Router) darwin.Option {
 func DarwinSchemeHandler(r *Router) darwin.SchemeHandler {
 	return &darwinSchemeAdapter{
 		router:  r,
-		cancels: make(map[pureobjc.ID]context.CancelFunc),
+		cancels: make(map[darwin.SchemeTask]context.CancelFunc),
 	}
 }
 
 type darwinSchemeAdapter struct {
 	router  *Router
 	mu      sync.Mutex
-	cancels map[pureobjc.ID]context.CancelFunc
+	cancels map[darwin.SchemeTask]context.CancelFunc
 }
 
 func (a *darwinSchemeAdapter) StartURLSchemeTask(task darwin.SchemeTask) {
@@ -69,16 +68,15 @@ func (a *darwinSchemeAdapter) StartURLSchemeTask(task darwin.SchemeTask) {
 	}
 
 	ctx, cancel := context.WithCancel(baseCtx)
-	rawID := task.Raw()
 	a.mu.Lock()
-	a.cancels[rawID] = cancel
+	a.cancels[task] = cancel
 	a.mu.Unlock()
 
 	go func() {
 		defer func() {
 			cancel()
 			a.mu.Lock()
-			delete(a.cancels, rawID)
+			delete(a.cancels, task)
 			a.mu.Unlock()
 		}()
 
@@ -94,10 +92,9 @@ func (a *darwinSchemeAdapter) StopURLSchemeTask(task darwin.SchemeTask) {
 	if task == nil {
 		return
 	}
-	rawID := task.Raw()
 	a.mu.Lock()
-	cancel := a.cancels[rawID]
-	delete(a.cancels, rawID)
+	cancel := a.cancels[task]
+	delete(a.cancels, task)
 	a.mu.Unlock()
 
 	if cancel != nil {

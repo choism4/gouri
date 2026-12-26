@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/choism4/gouri/internal/httpsecret"
 )
 
 // Pattern is a compiled URL pattern.
@@ -197,7 +199,7 @@ func components(u *url.URL) urlComponents {
 func CanonicalURL(raw string) (*url.URL, error) {
 	if strings.ContainsAny(raw, "\t\n\r") {
 		// WHATWG strips these; refusing is stricter and keeps one meaning.
-		return nil, fmt.Errorf("invalid URL %q: contains a tab or newline", raw)
+		return nil, fmt.Errorf("invalid URL %q: contains a tab or newline", httpsecret.Address(raw))
 	}
 	raw = strings.TrimSpace(raw)
 	if scheme, rest, ok := strings.Cut(raw, ":"); ok && isSpecialScheme(strings.ToLower(scheme)) && strings.ToLower(scheme) != "file" {
@@ -212,10 +214,10 @@ func CanonicalURL(raw string) (*url.URL, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return nil, err
+		return nil, httpsecret.Error(err)
 	}
 	if !u.IsAbs() {
-		return nil, fmt.Errorf("relative URL without a base: %q", raw)
+		return nil, fmt.Errorf("relative URL without a base: %q", httpsecret.Address(raw))
 	}
 	u.Scheme = strings.ToLower(u.Scheme)
 	if u.Opaque != "" {
@@ -229,17 +231,17 @@ func CanonicalURL(raw string) (*url.URL, error) {
 		}
 		h, err := ParseSpecialHost(in)
 		if err != nil {
-			return nil, fmt.Errorf("invalid host in URL %q: %v", raw, err)
+			return nil, fmt.Errorf("invalid host in URL %q: %v", httpsecret.Address(raw), err)
 		}
 		host = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
 	} else {
 		host = strings.ToLower(host)
 		if strings.Contains(host, "%") || strings.ContainsAny(host, " <>^|\\") {
-			return nil, fmt.Errorf("invalid host in URL %q", raw)
+			return nil, fmt.Errorf("invalid host in URL %q", httpsecret.Address(raw))
 		}
 		for _, r := range host {
 			if r > 0x7f {
-				return nil, fmt.Errorf("non-ASCII host in URL %q: use its punycode form", raw)
+				return nil, fmt.Errorf("non-ASCII host in URL %q: use its punycode form", httpsecret.Address(raw))
 			}
 		}
 	}
@@ -247,7 +249,7 @@ func CanonicalURL(raw string) (*url.URL, error) {
 	if port != "" {
 		n, err := strconv.Atoi(port)
 		if err != nil || n < 0 || n > 65535 {
-			return nil, fmt.Errorf("invalid port in URL %q", raw)
+			return nil, fmt.Errorf("invalid port in URL %q", httpsecret.Address(raw))
 		}
 		port = strconv.Itoa(n)
 		if def, ok := defaultPort(u.Scheme); ok && def == port {
@@ -277,7 +279,7 @@ func CanonicalURL(raw string) (*url.URL, error) {
 		if u.EscapedPath() != p {
 			// The escaped form could not be kept; refuse rather than match one
 			// path and request another.
-			return nil, fmt.Errorf("cannot canonicalize the path of %q", raw)
+			return nil, fmt.Errorf("cannot canonicalize the path of %q", httpsecret.Address(raw))
 		}
 	}
 	u.RawQuery = percentEncode(u.RawQuery, isQueryEncode)

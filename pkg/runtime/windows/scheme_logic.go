@@ -1,7 +1,6 @@
 package windows
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,57 +13,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
-	"github.com/choism4/gouri/pkg/ipc"
 )
-
-// SchemeTask represents an active custom URL scheme request intercepted via
-// WebView2's WebResourceRequested event.
-type SchemeTask interface {
-	URL() string
-	Method() string
-	Headers() map[string]string
-	Body() []byte
-	WindowLabel() string
-	Respond(statusCode int, headers map[string]string, body []byte) error
-	Fail(err error)
-}
-
-// SchemeTaskContext returns the context for the handler of a custom protocol
-// request: the window that sent it with the page it shows, the installed IPC
-// policy and the application's own origins.
-func SchemeTaskContext(task SchemeTask) context.Context {
-	ctx := context.Background()
-	if task == nil {
-		return ctx
-	}
-	if label := task.WindowLabel(); label != "" {
-		ctx = ipc.WithWindowLabel(ctx, label)
-	}
-	if t, ok := task.(interface {
-		windowContext(context.Context) context.Context
-	}); ok {
-		ctx = t.windowContext(ctx)
-	}
-	return ctx
-}
-
-// SchemeHandler handles custom URL scheme requests registered with a Windows App
-// (e.g., "gouri").
-type SchemeHandler interface {
-	StartURLSchemeTask(task SchemeTask)
-	StopURLSchemeTask(task SchemeTask)
-}
-
-// SchemeHandlerFunc adapts a function into a SchemeHandler with a no-op StopURLSchemeTask.
-type SchemeHandlerFunc func(task SchemeTask)
-
-// StartURLSchemeTask implements SchemeHandler.
-func (f SchemeHandlerFunc) StartURLSchemeTask(task SchemeTask) {
-	f(task)
-}
-
-// StopURLSchemeTask implements SchemeHandler.
-func (f SchemeHandlerFunc) StopURLSchemeTask(SchemeTask) {}
 
 // ResolveCustomScheme resolves the registered custom scheme name for rawURL.
 // It matches both direct custom-scheme URLs (<scheme>://...) and the Tauri/Wry
@@ -417,25 +366,6 @@ func BuildAssetResponseWithCSP(provider core.AssetProvider, method, rawURL strin
 	}
 }
 
-// AssetProviderSchemeHandler adapts a core.AssetProvider into a Windows SchemeHandler.
-type AssetProviderSchemeHandler struct {
-	Provider core.AssetProvider
-	CSP      string
-}
-
-// StartURLSchemeTask implements SchemeHandler.
-func (h *AssetProviderSchemeHandler) StartURLSchemeTask(task SchemeTask) {
-	if task == nil {
-		return
-	}
-	resp := BuildAssetResponseWithCSP(h.Provider, task.Method(), task.URL(), task.Headers(), h.CSP)
-	headers := task.Headers()
-	_ = task.Respond(resp.StatusCode, ipc.AllowAppReader(SchemeTaskContext(task), headers, resp.Headers), resp.Body)
-}
-
-// StopURLSchemeTask implements SchemeHandler.
-func (h *AssetProviderSchemeHandler) StopURLSchemeTask(SchemeTask) {}
-
 type fsAssetProvider struct {
 	fsys fs.FS
 }
@@ -456,4 +386,3 @@ func (p *fsAssetProvider) ServeAsset(assetPath string) ([]byte, string, error) {
 func (p *fsAssetProvider) FS() fs.FS {
 	return p.fsys
 }
-

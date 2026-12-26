@@ -20,18 +20,19 @@ import (
 )
 
 // Trays is the backend of pkg/plugin/tray on the tray icons of the port. Put it into Options.Trays; it needs
-// Options.Menus. As with the menus the public objects are the only registry, and all fields belong to the
-// owner thread.
+// Options.Menus. A page can also make tray icons of its own with @tauri-apps/api, which the port answers. It
+// finds the public ones by their id, as those that a Tauri application makes. All fields belong to the owner thread.
 type Trays struct {
 	menus *Menus
 	icons map[uintptr]*nativeTray
 }
 
 type nativeTray struct {
-	id   string // on the port, one that is never used again
-	send func(tauri.TrayIconEvent)
-	port *tauri.TrayIcon
-	menu *nativeMenu // its own, so the tray icon keeps it when the public menu is destroyed
+	id        string // on the port
+	send      func(tauri.TrayIconEvent)
+	installed func(*menu.Menu)
+	port      *tauri.TrayIcon
+	menu      *nativeMenu // its own, so the tray icon keeps it when the public menu is destroyed
 }
 
 func (t *Trays) init(m *Menus) { t.menus, t.icons = m, map[uintptr]*nativeTray{} }
@@ -43,8 +44,9 @@ func (t *Trays) do(fn func() error) error {
 	return t.menus.do(fn)
 }
 
-// Create makes the tray icon. events gets what happens to it, on the owner thread and in order.
-func (t *Trays) Create(icon *tray.TrayIcon, events func(tray.Event)) (handle uintptr, err error) {
+// Create makes the tray icon. Both callbacks run on the owner thread, in order.
+// installed publishes each successful menu change before the caller wakes.
+func (t *Trays) Create(icon *tray.TrayIcon, events func(tray.Event), installed func(*menu.Menu)) (handle uintptr, err error) {
 	if icon == nil {
 		return 0, errors.New("tray icon must not be nil")
 	}
@@ -53,8 +55,12 @@ func (t *Trays) Create(icon *tray.TrayIcon, events func(tray.Event)) (handle uin
 		if err != nil {
 			return err
 		}
-		id := t.menus.id()
-		n := &nativeTray{id: id, send: func(e tauri.TrayIconEvent) { events(trayEvent(icon.ID(), e)) }}
+		id := icon.ID()
+		if other := t.menus.handle.TrayByID(id); other != nil { // Tauri has one icon for an id
+			other.Close()
+			id = t.menus.id()
+		}
+		n := &nativeTray{id: id, installed: installed, send: func(e tauri.TrayIconEvent) { events(trayEvent(icon.ID(), e)) }}
 		if n.menu, err = t.menu(icon.Menu()); err != nil {
 			return fmt.Errorf("attach tray menu: %w", err)
 		}
@@ -98,6 +104,8 @@ func (t *Trays) event(e tauri.TrayIconEvent) {
 			return
 		}
 	}
+	// A page made it, and its channel has the event. This is for one that listens as pkg/plugin/tray says.
+	t.menus.tell(tray.EventTrayEvent, trayEvent(e.ID, e))
 }
 
 func trayEvent(id string, e tauri.TrayIconEvent) tray.Event {
@@ -217,6 +225,9 @@ func (t *Trays) SetMenu(handle uintptr, p *menu.Menu) error {
 		}
 		t.free(n.menu)
 		n.menu = next
+		if n.installed != nil {
+			n.installed(p)
+		}
 		return nil
 	})
 }

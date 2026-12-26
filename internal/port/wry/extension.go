@@ -13,11 +13,29 @@ type Extension struct {
 	// Unreadable decides about a navigation to something that is no URL for the handler of Tauri, which
 	// is not asked then. Without it the navigation is allowed, as in Tauri.
 	Unreadable func(url string) bool
+	// NavigationStarted and NavigationCommitted say when a navigation of the page itself, not of a frame, starts
+	// and when it has replaced the document, before the OnPageLoadHandler does. The id is that of WebView2, always 0
+	// for WebKitGTK, which has none, and the address of the WKNavigation for WebKit of macOS. That has no
+	// NavigationStarted: the method that loads returns the WKNavigation. On Windows both need the NavigationHandler
+	// and the OnPageLoadHandler. On Linux about:blank can also be that of a frame.
+	NavigationStarted   func(id uint64, url string)
+	NavigationCommitted func(id uint64)
 	// PageLoadFailed says that a page did not load. A navigation that was cancelled, by a handler or by
 	// the next navigation, is not a failure.
 	PageLoadFailed func(PageLoadFailure)
 	// DownloadFailed has the reason, before DownloadCompletedHandler is called without success.
 	DownloadFailed func(url, message string)
+	// OwnDownloads gives the handlers of downloads those of this web view only, and saves what it cannot
+	// show, as on the other systems. On Linux wry gives them the downloads of every web view of the
+	// context, and drops what WebKitGTK cannot show.
+	OwnDownloads bool
+	// PageDrags leaves a drag without files to the page and does not report it, as on the other systems. On macOS wry
+	// takes every drag while there is a DragDropHandler that says so, and drag and drop inside the page does not work.
+	PageDrags bool
+	// Schemes are the custom protocols that WebView2 gets as schemes: a page has the address gouri://localhost, as on
+	// the other systems, and http://gouri.localhost, the only one of wry, goes on working. All web views of a data
+	// directory need the same names, in small letters.
+	Schemes []string
 	// ProcessTerminated says that the web process is gone, where wry does not tell: on Windows and Linux.
 	ProcessTerminated func()
 }

@@ -7,6 +7,7 @@ package tauri_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -21,12 +22,13 @@ import (
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/event"
 	wryrt "github.com/choism4/gouri/internal/port/tauriruntimewry"
 	"github.com/choism4/gouri/pkg/plugin/menu"
 	"github.com/choism4/gouri/pkg/plugin/tray"
 )
 
-// forTest is what pkg/plugin/tray does in a build with the tag. Its queue is private, so here each event is
+// forTest is what pkg/plugin/tray does. Its queue is private, so here each event is
 // handled on the way.
 type forTest struct {
 	*desktopadapter.Trays
@@ -47,7 +49,7 @@ func (b forTest) Create(icon *tray.TrayIcon) (uintptr, error) {
 			b.d.t.Error("the place of", text, e.Position, e.Rect)
 		}
 		b.d.note("%s", text)
-	})
+	}, nil)
 }
 
 func (d *menuDesk) tray(o tray.Options) (*tray.TrayIcon, *tauri.MemoryTray) {
@@ -85,8 +87,10 @@ func TestAdapterTray(t *testing.T) {
 			"3x2 [255 0 0 255]titletiptrue false false [a]" {
 			t.Error(got)
 		}
-		if tauri.HasPlugin(d.handle, "tray") {
-			t.Error("the port has a second registry")
+		if known := d.handle.TrayByID("same"); known == nil {
+			t.Error("a page does not find the icon by its id")
+		} else {
+			known.Close()
 		}
 		var b bytes.Buffer
 		_ = gif.Encode(&b, pixels(1, 1, red), nil)
@@ -137,7 +141,11 @@ func TestAdapterTrayMenu(t *testing.T) {
 	withMenus(t, func(d *menuDesk) {
 		d.create("main")
 		m := d.menu("m", item("a"))
-		icon, native := d.tray(tray.Options{Menu: m})
+		icon, err := tray.New(tray.Options{Menu: m})
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		native := d.native.Trays[len(d.native.Trays)-1]
 		shows := func(want string) {
 			t.Helper()
 			if got := fmt.Sprint(native.Menu()); got != want {
@@ -150,8 +158,12 @@ func TestAdapterTrayMenu(t *testing.T) {
 		d.shows("main", "[a, B]")
 		d.ok(m.Destroy()) // the icon has a native menu of its own
 		shows("[a, B]")
-		d.ok(icon.SetMenu(d.menu("other", item("c"))))
+		other := d.menu("other", item("c"))
+		d.ok(icon.SetMenu(other))
 		shows("[c]")
+		if icon.Menu() != other {
+			d.t.Error("the tray did not publish the installed menu")
+		}
 		if d.ok(icon.SetMenu(nil)); native.Menu() != nil && fmt.Sprint(native.Menu()) != "[]" {
 			t.Error("still a menu:", native.Menu())
 		}
@@ -167,6 +179,9 @@ func TestAdapterTrayMenu(t *testing.T) {
 			t.Error("no error")
 		}
 		shows("[a, B]")
+		if icon.Menu() != m {
+			d.t.Error("a failed replacement changed the tray menu")
+		}
 		// The next handler sees the icon gone, and nothing is released twice.
 		m.OnEvent(func(menu.Event) { d.ok(icon.Remove(), m.Destroy()); d.note("removed") })
 		d.in(func() {
@@ -218,4 +233,89 @@ func TestAdapterTrayNeedsMenus(t *testing.T) {
 	if !errors.Is(err, desktopowner.ErrUnavailable) || !strings.Contains(err.Error(), "menus") {
 		t.Error(err)
 	}
+}
+
+// What a page makes with @tauri-apps/api belongs to the port, whose plugins answer it. The events that
+// pkg/plugin/menu and pkg/plugin/tray promise come for it too, and never for a public menu.
+func TestAdapterMenuAndTrayOfAPage(t *testing.T) {
+	guitest.Headless(t, "tray icons, menus and an event loop in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		for _, name := range []string{"menu", "tray"} {
+			if !tauri.HasPlugin(d.handle, name) {
+				t.Errorf("a page has no %s", name)
+			}
+		}
+		for _, name := range []string{menu.EventMenuEvent, tray.EventTrayEvent} {
+			if _, err := d.handle.ListenAny(name, func(e event.Event) {
+				var told struct{ ID, Type string }
+				d.ok(json.Unmarshal([]byte(e.Payload()), &told))
+				d.note("told %s %s", told.ID, told.Type)
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		first, err := tauri.NewMenuItemWithID(d.handle, "first", "first", true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer first.Close()
+		m, err := tauri.NewMenuWithItems(d.handle, first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer m.Close()
+		b := tauri.NewTrayIconBuilderWithID("of-a-page")
+		b.Menu(m)
+		icon, err := b.Build(d.handle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer icon.Close()
+		native := d.native.Trays[len(d.native.Trays)-1]
+		_, own := d.tray(tray.Options{ID: "own", Menu: d.menu("m", item("a"))})
+		d.in(func() {
+			d.Call(func() { native.Send(tauri.TrayIconEventClick, tauri.MouseButtonLeft, tauri.MouseButtonStateUp) })
+			d.events(1)
+			d.want("told of-a-page Click")
+			d.Call(func() { native.Menu().Click("first") })
+			d.events(1)
+			d.want("told first ")
+			d.Call(func() { own.Menu().Click("a") })
+			d.events(1)
+			d.want("m a")
+		})
+	})
+}
+
+func TestPageMenuIDCannotActivateGoItem(t *testing.T) {
+	guitest.Headless(t, "menu events in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		own := d.menu("go", item("save"))
+		_, err := own.NativeHandle()
+		d.ok(err)
+		_, err = d.handle.ListenAny(menu.EventMenuEvent, func(e event.Event) {
+			var v menu.Event
+			d.ok(json.Unmarshal([]byte(e.Payload()), &v))
+			d.note("page %s", v.ID)
+		})
+		d.ok(err)
+		row, err := tauri.NewMenuItemWithID(d.handle, "gouri-menu-2", "Page", true, nil)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		defer row.Close()
+		page, err := tauri.NewMenuWithItems(d.handle, row)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		defer page.Close()
+		d.native.Shown = func(m *tauri.MemoryMenu, _, _ string) { m.Click("Page") }
+		d.in(func() {
+			d.ok(page.Popup(d.handle.GetWindow("main")))
+			d.events(1)
+			d.want("page gouri-menu-2")
+		})
+	})
 }

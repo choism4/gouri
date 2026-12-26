@@ -4,6 +4,7 @@ package desktopadapter
 // each entry, because the loop of the port drops what is queued at its end without telling anybody.
 type task struct {
 	run      func()
+	tidy     bool          // nobody misses it if the application ends first
 	done     chan struct{} // nil if nobody waits
 	err      error
 	panicked any
@@ -30,18 +31,21 @@ func (a *App) Call(fn func()) error {
 	}
 	id, main := a.opts.Thread()
 	a.mu.Lock()
-	here := id == a.owner
-	if a.phase == collecting {
-		here = main
-	}
+	here := a.isOwner(id, main)
 	if a.phase == ended {
 		defer a.mu.Unlock()
 		return a.stopped()
 	}
 	early := !here && a.phase < running && !a.entered && !a.waiting
 	a.waiting = a.waiting || early
+	ahead := a.phase == collecting
 	a.mu.Unlock()
 	if here {
+		if prepare := a.opts.Native.Application; ahead && prepare != nil {
+			if err := prepare(); err != nil {
+				return err
+			}
+		}
 		fn()
 		return nil
 	}
@@ -57,6 +61,22 @@ func (a *App) Call(fn func()) error {
 		panic(t.panicked)
 	}
 	return t.err
+}
+
+// OnOwnerThread says whether Call would run a function at once.
+func (a *App) OnOwnerThread() bool {
+	id, main := a.opts.Thread()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.phase != ended && a.isOwner(id, main)
+}
+
+// isOwner is for a caller with the lock.
+func (a *App) isOwner(id uint64, main bool) bool {
+	if a.phase == collecting {
+		return main
+	}
+	return id == a.owner
 }
 
 // DispatchMainAsync is Post for core.MainThreadDispatcher, which cannot return the error.
@@ -107,7 +127,9 @@ func (a *App) drop(tasks []*task, err error) {
 	lost := 0
 	for _, t := range tasks {
 		if t.done == nil {
-			lost++
+			if !t.tidy {
+				lost++
+			}
 			continue
 		}
 		t.err = err

@@ -2,6 +2,106 @@
 
 All notable changes to Gouri are documented in this file.
 
+## [Unreleased]
+
+The window code is new. macOS, Windows and Linux now run on a Go translation of tao, wry, muda, tray-icon and the runtime of Tauri 2.12, which is compared with a real Tauri application in CI. The interfaces of `pkg/core` and the options of `pkg/runtime` stay as they are. A few applications have to change something, see *Changed*.
+
+### How to update
+1. Install the new `gouri` command.
+2. In the folder of your project that contains `go.mod`, get the new version of `github.com/choism4/gouri` and run `go mod tidy`: the library now also needs `golang.org/x/net`. If the project has a Go `vendor` folder, run `go mod vendor` as well.
+3. Make the changes described below, build again, and try your application on every system you publish it for.
+
+There is no switch back to the old window code. If something does not work, stay at v0.5.0 and open an issue.
+
+### Security
+- A malformed redirect during an update check or download no longer exposes the redirect URL’s user name and password in the error message.
+- With Tauri capabilities, `shell:default` now restricts `open` to HTTP(S), `tel:` and `mailto:` links and known programs given by `with` or `openWith`, unless the app also enables `file:` URLs.
+- On macOS, WebKit asks for permission to use the camera or microphone when the application has supplied no decision.
+- **Headers and passwords stay at their server after a redirect (`pkg/plugin/http`, `pkg/plugin/upload`, `pkg/plugin/updater`).** When a server answered with a redirect to another one, `Authorization`, `Cookie`, `Cookie2`, `Proxy-Authorization` and `WWW-Authenticate` of the caller went there too. They are now sent only to the server they were meant for. Other headers still follow, as in Tauri, also one that carries a secret under a name of its own, such as `X-Api-Key`. Error texts no longer contain the user name and password of an address. *What to do:* update. If you use one of these plugins with such headers against servers that redirect elsewhere, consider the credentials known to the other server.
+
+### Added
+- `useTauriOrigin` and the transport of `@tauri-apps/api` work on all three systems.
+- `WithMainThreadCommands` names commands that must run on the main thread, one after the other. All other commands run beside it, as before.
+- On Windows and Linux, `NavigationRequest`, `OnPageLoad`, `OnDownload` and `OnWebContentProcessTerminate` have the same details as on macOS as far as the web view knows them.
+
+### Changed
+- **The program is larger.** The example application `smoke-app` grows from about 10 MB to about 20 MB on each system (built with `-trimpath -ldflags="-s -w"`).
+- **One application in a process.** A second `NewApp` returns `ErrPortOwnerExists`, also after the first application has ended. Tests that make several applications need a process for each.
+- **The page.** `window.__GOURI__` and `window.__TAURI_INTERNALS__` stay; `webkit.messageHandlers.gouri` is gone. Commands of Gouri's plugins keep their arguments and answers over `window.__GOURI__` and Gouri's own JavaScript package. Over `window.__TAURI_INTERNALS__`, the commands of Tauri's core (`plugin:window|…`, `plugin:menu|…` and so on) now take and return exactly what they do in Tauri, as `@tauri-apps/api` expects: `set_size` takes `{ value: { Logical: … } }`, and `create` takes `{ options: … }` and returns nothing. With `withGlobalTauri`, `window.__TAURI__` is Tauri's own script, with `image` and `mocks`; the plugins are still there. `convertFileSrc` returns `asset://localhost/…` on Linux.
+- **Windows.**
+  - `WithDirectComposition` is refused by `NewApp` with `ErrPortUnavailable`. The web view is hosted in a window, as in Tauri.
+  - Removed from `pkg/runtime/windows`: `AddMenuCommandHandler`, `AddWindowCreatedHandler`, `AddWindowDestroyedHandler`, `SetWindowMenuBar`, `AttachedMenuBar`, `SetWindowAccelerators`, `WindowAcceleratorCount`, `NormalizeMenuRole`, `CoreMenuLabel` and `EditRoleShortcut` with their types: use `core.App.SetMenu` or `pkg/plugin/menu`. `RunOnWindowThread`: use `DispatchMainSync`. `WindowHWNDs` and `ErrNotGouriWindow`: use `Windows` and `WindowHWND`. `ComputeChromeStyle` and the other functions about window styles, and `WM_COMMAND`: no replacement.
+- **macOS.** `pkg/runtime/darwin/objc` is gone; use `github.com/ebitengine/purego/objc`. A link with `download` goes to `OnDownload` without asking `OnNavigation`. The answer of `OnReopen` has no effect. `gouri://open-urls` reaches the page a moment after the system has called the application.
+- **Linux.** WebKitGTK 4.1 is needed; 4.0 is no longer used.
+- When a page asks for an exit code other than zero (`plugin:process|exit`), `Run` ends the process with it after the cleanup. Deferred functions of `main` do not run then. With the code zero `Run` returns, where v0.5.0 ended the process at once: what follows `Run` in `main` now runs.
+- **A function in front of the router.** The handler of `WithRouter`, `WithDirectIPCHandler` or `WithRawIPCHandler` still gets every command of a page first, may refuse it and may change its arguments. It sees the result of the router, as before. For a page that uses `@tauri-apps/api`, the runtime carries out the commands of Tauri's core in place of the plugins of `pkg/plugin`, with Tauri's arguments and results. A handler that the application binds to such a name itself stays. `docs/security-model.md` has the details.
+- **Arguments with one name twice.** A command of Tauri's core with `{"label":"a","Label":"b"}`, or with `Label` alone, is refused, because Go and Tauri would read different values. The data of an event can have any names.
+- **Events for another window.** As in Tauri, a page that listens with `listen` of `@tauri-apps/api` can name another window or `Any` as the target, and then hears events that `EmitTo` sends there. In v0.5.0 it heard nothing of them. Only `plugin:event|listen` in the policy keeps a page from it, not a function in front of the router. Do not send secrets with `EmitTo` to an application with pages that you do not trust.
+- **Before `Run`.** What a goroutine other than the main one asks for before `Run`, such as `CreateWindow` or `DispatchMainSync`, waits for `Run`. So a test that never calls `Run` hangs there, where v0.5.0 on Linux made the window. `Run` itself has to be on the main goroutine on every system.
+- **Labels of windows.** A label has letters, digits and `-`, `/`, `:` and `_`, as in Tauri. `CreateWindow` and `Configure` refuse any other, for example `settings.main` or `my window`.
+- **`Configure` comes first.** Questions about monitors, the pointer, menus and trays make the native application. `Configure` can no longer change the identifier, the version, the security settings or the plugins after one of them, and says so.
+- Windows and Linux: a window is in the middle of the screen only with `Center`. v0.5.0 put every window there.
+- `SchemeTask.Raw` returns 0 on macOS and Linux. The runtime keeps the task of the system to itself.
+- If `OnDownload` panics, the download is refused on macOS too, as on Windows and Linux.
+- macOS: the size of a window with a title bar counts the bar, as in Tauri. With a height of 640 the page has 612. A window whose size `window_state` saved with v0.5.0 therefore comes back shorter by the title bar, once.
+- `core.DefaultMenu` is the default menu of Tauri on macOS, with File, View and Help. An application without a menu of its own gets it, on macOS and nowhere else.
+- The label of a window is free again when the event loop has handled its end. `CreateWindow` waits for that, except on the main thread, where it returns an error.
+- A refused download is also reported as finished, without success, on Windows and Linux.
+- `SetMinSize` enlarges a window that is smaller.
+
+### Fixed
+- Listing windows during a close no longer calls `OnDestroyed` twice for the same window.
+- When `CreateWindow` builds the application during `Configure`, the first window takes its title and global API setting from the same configuration.
+- Closing the last window from Go and the desktop at the same time no longer leaves the application running.
+- Calls on a closed window no longer affect a new window with the same label.
+- After navigation, listeners from the previous page can no longer keep the window open.
+- A JavaScript close listener now receives `{"blocked":true}` when the application refuses to close the window.
+- With `useTauriOrigin`, a file provider for another scheme serves that scheme and leaves the application's own pages at `tauri://`.
+- A router passed to `WithAssetProvider` uses the application's content security policy for HTML unless the response already has one.
+- Bundled files under `/asset/` take precedence over files of the same name in a local file root.
+- On Windows, windows created at run time with `UseHTTPSScheme` can read allowed files through the asset protocol over HTTPS.
+- A debounced watch now waits for each file to settle independently, so a busy file no longer delays unrelated changes.
+- `protocol.ServeLocalFileRange` accepts relative file paths again.
+- On macOS, a scheme handler now receives `StopURLSchemeTask` when WebKit cancels a pending request while the window is open.
+- On macOS, `CreateWindow` returns an error naming the scheme if WebKit refuses an Objective-C scheme handler.
+- The updater respects `WithVersionComparator` even when `allowDowngrades` is set.
+- The updater orders numeric prerelease identifiers before alphanumeric ones and compares large numbers without truncation.
+- Closing an update during download now discards its temporary file even if another update reuses its resource ID.
+- When a Linux manifest lists both AppImage and Debian updates and no RPM, apps outside an AppImage now select the Debian package by default.
+- Generated MSI installers now relaunch the app with its arguments after an update unless the caller sets `restartAfterInstall: false`.
+- On macOS, migrated apps decide when to restart after an update, so in an existing generated `main.go` change `updater.NewBundleInstaller(bundlePath, true)` to `updater.NewBundleInstaller(bundlePath, false)`.
+- On Windows, predefined items in `pkg/plugin/menu` send clicks to the Go handler again, so the application can ask about unsaved work before quitting.
+- A page can use IDs beginning with `gouri-menu-` without losing clicks or running an unrelated Go command.
+- Reinstalling a Go menu restores it after a page replaces it, and Windows shortcuts follow the current menu.
+- On macOS, replacing the menu with `core.App.SetMenu` releases the application’s copy of the previous menu, and items a page keeps still send clicks to Go.
+- A tray icon receives each menu click once and stops receiving clicks when the menu is detached or the icon is removed.
+- On macOS, an unsupported shortcut such as `MediaPlayPause` is omitted and the rest of the menu still works.
+- On Linux, Gouri’s All Files filter once again includes extensionless files for both `*` and `*.*`.
+- On Linux, the file picker skips names with invalid UTF-8 so JavaScript never receives a different path in their place.
+- `relaunch()` from `@tauri-apps/plugin-process` now reaches the process plugin through `plugin:process|restart`.
+- The open and save dialogs now read the options sent by `@tauri-apps/plugin-dialog`.
+- Saving a maximized or minimized window preserves its previously saved size and position.
+- Windows uses the configured fixed WebView2 runtime even without `WebView2Loader.dll`.
+- On Windows, `Quit` releases the remaining native windows before `Run` returns.
+- On Windows, `OnNavigation` again reports a link that opens a new window as `NavigationLinkClicked`.
+- On Linux, closing a webview releases its download handlers even when other views share its context.
+- On Linux, redraws reach the waiting event loop without waiting for keyboard or pointer input.
+- Linux windows report scale changes to `WithOnWindowDPIChanged` and `tauri://scale-change`.
+- Linux sets the GLib program and application names from the configured identifier and product name before GTK starts.
+- A webview command queued during a move follows the webview to its new window.
+- Closing a webview clears its page and navigation state so a replacement with the same label starts fresh.
+- Gouri page listeners again receive `true` for `tauri://focus` and `false` for `tauri://blur`.
+- `WithDevMode(true)` enables the web inspector even in a production build, which still ignores development URLs.
+- Servers listed in `WithLocalOrigins` can use commands granted by local capabilities.
+- After a reload, the first command can no longer pick up the previous page’s answer.
+- `window.__GOURI__.invoke` delivers large and binary replies when the page’s content security policy blocks the fetch, without running the command twice.
+- A capability with `"*"` in `AllowedOrigins` no longer prevents the application from starting.
+- With `useTauriOrigin`, `LoadHTML` installs the bridge for local capabilities when the document starts at `about:blank`.
+- Preflight responses for direct commands and stored replies now allow the `Gouri-Document` header.
+- When a page blocks fetch, `window.__GOURI__.invoke` sends the exact bytes of a `DataView` or typed array.
+- On macOS, `plugin:app|fetch_data_store_identifiers` reports an error when WebKit lacks the required methods instead of waiting forever.
+- Linux: when `LoadHTML` was called again before the first document was there, the second one could be taken for a page of somebody else, and its commands were refused.
+
 ## [v0.5.0] - 2026-12-24
 
 Applications have to change something for this version. Read *Security* and *Changed* before you update.

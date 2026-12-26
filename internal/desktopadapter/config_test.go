@@ -126,6 +126,9 @@ func toMap(t *testing.T, v any) map[string]any {
 
 var systems = []string{"darwin", "windows", "linux"}
 
+// goField is how encoding/json names the place of an error, which is another way since Go 1.27.
+var goField = regexp.MustCompile(`Go struct field \S+ `)
+
 // TestConvertedConfigs holds every result of the conversion, and every refusal, for the three
 // systems.
 func TestConvertedConfigs(t *testing.T) {
@@ -160,7 +163,7 @@ func TestConvertedConfigs(t *testing.T) {
 		for _, goos := range systems {
 			g, _ := json.Marshal(got[name][goos])
 			w, _ := json.Marshal(want[name][goos])
-			if string(g) != string(w) {
+			if goField.ReplaceAllString(string(g), "") != goField.ReplaceAllString(string(w), "") {
 				t.Errorf("%s on %s:\n got %s\nwant %s", name, goos, g, w)
 			}
 		}

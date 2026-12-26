@@ -3,8 +3,8 @@
 
 //go:build windows || (darwin && !ios)
 
-// Command menu-adapter takes the public menu package through real windows and real keys. Without a
-// build tag it uses the backend of today, with gouri_port the menus of the port. README.md says more.
+// Command menu-adapter takes the public menu package through real windows and real keys.
+// README.md says more.
 package main
 
 import (

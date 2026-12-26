@@ -562,11 +562,12 @@ func NewBundleInstaller(targetApp string, relaunch bool, opts ...SwapOption) Ins
 }
 
 // installContext is what Plugin.Install passes its installer through the context:
-// the key the download was verified with and the version rules it was accepted under.
+// the verification key, the version rules and the Windows restart choice.
 type installContext struct {
 	publicKey            string
 	currentVersion       string
 	requireSignedVersion bool
+	restartAfterInstall  bool
 	comparator           VersionComparator
 }
 

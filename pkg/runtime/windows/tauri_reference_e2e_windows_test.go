@@ -1,8 +1,7 @@
-//go:build windows
-
-package windows
+package windows_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,9 +12,11 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/desktopapp/scenes"
 	"github.com/choism4/gouri/internal/guitest"
-	"github.com/choism4/gouri/pkg/core"
 	syswin32 "github.com/choism4/gouri/internal/port/sys/win32"
+	"github.com/choism4/gouri/pkg/core"
+	winrt "github.com/choism4/gouri/pkg/runtime/windows"
 )
 
 var (
@@ -34,17 +35,24 @@ func TestE2EMatchesTauri(t *testing.T) {
 		// meanwhile. CI gives it a step of its own.
 		t.Skip("needs the desktop for itself; set GOURI_TAURI_REFERENCE=1")
 	}
-	scenarios, err := parseReference(referenceLines(t, "scenarios.txt"), referenceLines(t, "tauri.txt"))
-	if err != nil {
-		t.Fatal(err)
+	scenes.RunFor(t, 10*time.Minute, "tauri reference")
+}
+
+func tauriReference() error {
+	var lines [2][]string
+	for i, file := range []string{"scenarios.txt", "tauri.txt"} {
+		var err error
+		if lines[i], err = readReference(file); err != nil {
+			return err
+		}
 	}
-	h := startE2EApp(t)
-	// Closing the last window ends the app. Hidden, so that Windows does not activate
-	// it when the window under test goes away; the Tauri app has no such window.
-	hidden := false
-	h.openWindow(t, "keep-alive", "<p>keep</p>", core.WindowOptions{Visible: &hidden})
-	for _, sc := range scenarios {
-		t.Run(sc.name, func(t *testing.T) {
+	scenarios, err := parseReference(lines[0], lines[1])
+	if err != nil {
+		return err
+	}
+	return scenes.PlayWithFocus(nil, func(app *winrt.App) error {
+		var errs []error
+		for _, sc := range scenarios {
 			restart := slices.Index(sc.steps, "restart-explorer")
 			sc := sc.without(func(i int, step string) bool {
 				// placement-length-0 is about Windows, not about the window. Restarting
@@ -52,22 +60,31 @@ func TestE2EMatchesTauri(t *testing.T) {
 				return step == "placement-length-0" ||
 					restart >= 0 && i >= restart && os.Getenv("GOURI_RESTART_EXPLORER") != "1"
 			})
-			for _, d := range referenceDiff(h.runScenario(t, sc.name, sc.options, sc.steps), sc.want) {
-				t.Error(d)
+			got, err := runScenario(app, sc.name, sc.options, sc.steps)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", sc.name, err))
 			}
-		})
-	}
+			for _, d := range referenceDiff(got, sc.want) {
+				errs = append(errs, errors.New(d))
+			}
+		}
+		return errors.Join(errs...)
+	})
 }
 
-func (h *e2eApp) runScenario(t *testing.T, name, options string, steps []string) (out []string) {
+func runScenario(app *winrt.App, name, options string, steps []string) (out []string, err error) {
 	has := func(o string) bool { return strings.Contains(" "+options+" ", " "+o+" ") }
 	label := "probe-" + name
 	const page = "<body style='background:rgb(10,200,30)'>"
-	var other *Window
+	var other *winrt.Window
 	if !has("alone") {
-		other = h.openWindow(t, "other-"+name, page, core.WindowOptions{Resizable: true})
+		if other, err = openWindow(app, "other-"+name, page, core.WindowOptions{Resizable: true}); err != nil {
+			return nil, err
+		}
 		defer func() { _ = other.Close() }()
-		must(t, "SetPosition", other.SetPosition(0, 0))
+		if err := other.SetPosition(0, 0); err != nil {
+			return nil, err
+		}
 		other.SetSize(200, 150)
 	}
 	yes, no := true, false
@@ -81,12 +98,15 @@ func (h *e2eApp) runScenario(t *testing.T, name, options string, steps []string)
 	if has("min") {
 		opts.MinWidth, opts.MinHeight = 300, 200
 	}
-	w := h.openWindow(t, label, page, opts)
+	w, err := openWindow(app, label, page, opts)
+	if err != nil {
+		return nil, err
+	}
 	defer func() { _ = w.Close() }()
 	time.Sleep(700 * time.Millisecond)
 
-	var first *RECT
-	out = append(out, fmt.Sprintf("%s | created | %s", name, h.referenceState(w, &first)))
+	var first *winrt.RECT
+	out = append(out, fmt.Sprintf("%s | created | %s", name, referenceState(app, w, &first)))
 	for _, step := range steps {
 		verb, arg, _ := strings.Cut(step, " ")
 		on := arg == "on"
@@ -114,29 +134,29 @@ func (h *e2eApp) runScenario(t *testing.T, name, options string, steps []string)
 		case "resizable":
 			err = w.SetResizable(on)
 		case "maximizable":
-			err = w.SetFlag(windowFlagMaximizable, on)
+			err = w.SetFlag("maximizable", on)
 		case "closable":
-			err = w.SetFlag(windowFlagClosable, on)
+			err = w.SetFlag("closable", on)
 		case "decorations":
 			err = w.SetDecorations(on)
 		case "top":
 			err = w.SetAlwaysOnTop(on)
 		case "bottom":
-			err = w.SetFlag(windowFlagAlwaysOnBottom, on)
+			err = w.SetFlag("alwaysOnBottom", on)
 		case "ignore-cursor":
-			err = w.SetFlag(windowFlagIgnoreCursorEvents, on)
+			err = w.SetFlag("ignoreCursorEvents", on)
 		case "focusable":
-			err = w.SetFlag(windowFlagFocusable, on)
+			err = w.SetFlag("focusable", on)
 		case "enabled":
-			err = w.SetFlag(windowFlagEnabled, on)
+			err = w.SetFlag("enabled", on)
 		case "skip-taskbar":
-			err = w.SetFlag(windowFlagSkipTaskbar, on)
+			err = w.SetFlag("skipTaskbar", on)
 		case "size-small":
 			w.SetSize(100, 100)
 		case "native-minimize":
-			_, _, _ = syswin32.ProcPostMessageW.Call(w.HWND(), wmSysCommand, 0xF020, 0)
+			_, _, _ = syswin32.ProcPostMessageW.Call(w.HWND(), 0x0112 /* WM_SYSCOMMAND */, 0xF020, 0)
 		case "native-restore":
-			_, _, _ = syswin32.ProcPostMessageW.Call(w.HWND(), wmSysCommand, 0xF120, 0)
+			_, _, _ = syswin32.ProcPostMessageW.Call(w.HWND(), 0x0112 /* WM_SYSCOMMAND */, 0xF120, 0)
 		case "restart-explorer":
 			_ = exec.Command("taskkill", "/f", "/im", "explorer.exe").Run()
 			time.Sleep(3 * time.Second)
@@ -149,20 +169,20 @@ func (h *e2eApp) runScenario(t *testing.T, name, options string, steps []string)
 		case "watch":
 			err = w.Eval("document.addEventListener('visibilitychange', () => { if (document.hidden) document.body.style.background = 'rgb(30,10,200)' })")
 		case "taskbar":
-			note = taskbarNote(t)
+			note, err = taskbarNote()
 		default:
-			t.Fatalf("unknown step %q", step)
+			return nil, fmt.Errorf("unknown step %q", step)
 		}
 		if err != nil {
-			t.Errorf("%s: %v", step, err)
+			return nil, fmt.Errorf("%s: %w", step, err)
 		}
 		time.Sleep(250 * time.Millisecond)
 		if note == "" {
-			note = h.referenceState(w, &first)
+			note = referenceState(app, w, &first)
 		}
 		out = append(out, fmt.Sprintf("%s | %s | %s", name, step, note))
 	}
-	return out
+	return out, nil
 }
 
 func b01(b bool) int {
@@ -173,8 +193,8 @@ func b01(b bool) int {
 }
 
 // referenceState formats the window state as the probe does.
-func (h *e2eApp) referenceState(w *Window, first **RECT) string {
-	s := h.nativeState(w)
+func referenceState(app *winrt.App, w *winrt.Window, first **winrt.RECT) string {
+	s := look(app, w)
 	hwnd := w.HWND()
 	r, _, _ := syswin32.ProcIsIconic.Call(hwnd)
 	iconic := r != 0
@@ -198,20 +218,20 @@ func (h *e2eApp) referenceState(w *Window, first **RECT) string {
 			place = fmt.Sprintf("client %dx%d", iw, ih)
 		}
 	}
-	resizable, _ := w.Flag(windowFlagResizable)
-	enabled, _ := w.enabled(hwnd)
+	resizable, _ := w.Flag("resizable")
+	enabled, _ := w.Flag("enabled")
 	exStyle, _, _ := syswin32.ProcGetWindowLongPtrW.Call(hwnd, ^uintptr(19)) // GWL_EXSTYLE, -20
 	return fmt.Sprintf("visible=%d zoomed=%d iconic=%d enabled=%d foreground=%d rect=%s style=%08x ex=%08x api: visible=%d maximized=%d minimized=%d fullscreen=%d resizable=%d enabled=%d",
 		b01(s.visible), b01(s.zoomed), b01(iconic), b01(enabled), b01(fg == hwnd), place,
-		s.style&^WS_CLIPCHILDREN, // see createWindowOnMain
+		s.style,
 		exStyle,
 		b01(w.IsVisible()), b01(w.IsMaximized()), b01(w.IsMinimized()), b01(w.IsFullscreen()), b01(resizable), b01(enabled))
 }
 
 func pageNote(hwnd uintptr) string {
-	var c RECT
+	var c winrt.RECT
 	_, _, _ = syswin32.ProcGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&c)))
-	p := POINT{X: c.Right / 2, Y: c.Bottom / 2}
+	p := winrt.POINT{X: c.Right / 2, Y: c.Bottom / 2}
 	_, _, _ = syswin32.ProcClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&p)))
 	dc, _, _ := procGetDCRef.Call(0)
 	defer procReleaseDC.Call(0, dc)
@@ -226,15 +246,15 @@ func pageNote(hwnd uintptr) string {
 }
 
 // taskbarNote looks for this program's button; Windows names it after the program.
-func taskbarNote(t *testing.T) string {
+func taskbarNote() (string, error) {
 	program := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
 	script := filepath.Join(referenceDir, "taskbar.ps1")
 	o, err := exec.Command("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script).Output()
 	if err != nil {
-		t.Errorf("taskbar.ps1: %v", err)
+		return "", fmt.Errorf("taskbar.ps1: %w", err)
 	}
 	if strings.TrimSpace(string(o)) == "NO TASKBAR" {
-		return "no taskbar"
+		return "no taskbar", nil
 	}
-	return fmt.Sprintf("taskbar button=%d", b01(strings.Contains(string(o), program)))
+	return fmt.Sprintf("taskbar button=%d", b01(strings.Contains(string(o), program))), nil
 }

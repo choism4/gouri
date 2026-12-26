@@ -91,6 +91,11 @@ func downloadDidFinish(this *wryDownloadDelegateIvars, download ID) {
 
 func downloadDidFail(this *wryDownloadDelegateIvars, download ID, description string) {
 	slog.Debug("wry: Download failed with error", "err", description)
+	if this.failed != nil {
+		if url, ok := requestURLString(sys.DownloadOriginalRequest(download)); ok {
+			this.failed(url, description)
+		}
+	}
 	completeDownload(this, download, false)
 }
 

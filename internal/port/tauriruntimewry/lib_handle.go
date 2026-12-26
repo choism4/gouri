@@ -50,6 +50,11 @@ func (c *Context) handleUserMessage(eventLoop tao.EventLoopWindowTarget, message
 			c.handleWindowMessage(w, m.Message)
 		}
 	case MessageWebview:
+		// A worker may have queued this during the native move. A call
+		// inside the move still sees the old window until it succeeds.
+		if m.parent != nil {
+			m.WindowID = m.parent.get()
+		}
 		if reparent, ok := m.Message.(WebviewMessageReparent); ok && c.system.OS().desktop() {
 			c.reparent(m.WindowID, m.WebviewID, reparent)
 			return
@@ -157,7 +162,10 @@ func (c *Context) handleApplicationMessage(eventLoop tao.EventLoopWindowTarget, 
 			c.system.HideApplication(eventLoop)
 		}
 	case ApplicationMessageFetchDataStoreIdentifiers:
-		if err := wry.FetchDataStoreIdentifiersWith(c.system.Webviews(), m.Callback); err != nil {
+		err := wry.FetchDataStoreIdentifiersWith(c.system.Webviews(), m.Callback)
+		if m.reply.answer != nil {
+			m.reply.Send(err)
+		} else if err != nil {
 			slog.Error("failed to fetch data store identifiers", "err", err)
 		}
 	case ApplicationMessageRemoveDataStore:

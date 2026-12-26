@@ -10,11 +10,24 @@ import (
 	pureobjc "github.com/ebitengine/purego/objc"
 )
 
-// contentRect returns window label's content area in Quartz global display
+// contentRect returns the part of window label that the page fills, in Quartz global display
 // coordinates (points, top-left origin of the primary display), the space
 // CGEventPost consumes. It is measured straight from AppKit so the harness does
-// not depend on the runtime's window-metric getters it is meant to test.
+// not depend on the runtime's window-metric getters it is meant to test. As in Tauri the content view can reach under
+// the title bar, and WebKit lays the page out below it.
 func (h *harness) contentRect(label string) (x, y, w, hgt float64, err error) {
+	return h.rect(label, func(win pureobjc.ID) objc.NSRect { return objc.SendRect(win, objc.Sel("contentLayoutRect")) })
+}
+
+// viewRect is contentRect for the whole content view, with what is under the title bar. The getters of Tauri measure it.
+func (h *harness) viewRect(label string) (x, y, w, hgt float64, err error) {
+	return h.rect(label, func(win pureobjc.ID) objc.NSRect {
+		return objc.SendRect(win.Send(objc.Sel("contentView")), objc.Sel("frame"))
+	})
+}
+
+// rect measures a rectangle in the coordinates of window label.
+func (h *harness) rect(label string, inWindow func(win pureobjc.ID) objc.NSRect) (x, y, w, hgt float64, err error) {
 	nv, ok := h.app.(interface{ WindowNSView(label string) uintptr })
 	if !ok {
 		return 0, 0, 0, 0, errors.New("darwin app does not expose WindowNSView")
@@ -30,7 +43,9 @@ func (h *harness) contentRect(label string) (x, y, w, hgt float64, err error) {
 			return
 		}
 		frame := objc.SendRect(win, objc.Sel("frame"))
-		content := objc.SendRectWithRect(win, objc.Sel("contentRectForFrameRect:"), frame)
+		content := inWindow(win)
+		content.Origin.X += frame.Origin.X
+		content.Origin.Y += frame.Origin.Y
 		screens := pureobjc.ID(objc.Class("NSScreen")).Send(objc.Sel("screens"))
 		primary := screens.Send(objc.Sel("firstObject"))
 		if primary == 0 {

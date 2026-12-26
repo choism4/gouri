@@ -44,6 +44,9 @@ func TestStartingBinaryAfterUnsetenvInAConstructor(t *testing.T) {
 func TestEnvironmentAfterSetenvInAConstructor(t *testing.T) {
 	guitest.Headless(t, "the test program starts itself for this test only, which prints variables")
 	if os.Getenv(startupTestEnv) != "" {
+		// Without SIP, as on the hosted runners, env would load the library too, and dyld ends an arm64e program for one
+		// that is arm64.
+		_ = os.Unsetenv("DYLD_INSERT_LIBRARIES")
 		out, err := exec.Command("/usr/bin/env").Output()
 		if err != nil {
 			t.Fatal(err)

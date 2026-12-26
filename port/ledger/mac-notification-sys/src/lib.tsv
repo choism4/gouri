@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+66	macos	fn	send_notification	8c83e4d6eb3d	translated	unit		internal/port/macnotificationsys/lib.go#SendNotification	a test runs it up to the call of the notification centre, which a macOS test in CI makes; not compared by anybody other than its translator yet
+121	macos	fn	get_bundle_identifier_or_default	50aa0f079958	translated	read		internal/port/macnotificationsys/lib.go#GetBundleIdentifierOrDefault	not compared by anybody other than its translator yet
+126	macos	fn	get_bundle_identifier	147806cbdef0	translated	read		internal/port/macnotificationsys/lib.go#GetBundleIdentifier	not compared by anybody other than its translator yet
+132	macos	fn	ensure_application_set	4332a2ca9ed0	translated	read		internal/port/macnotificationsys/lib.go#ensureApplicationSet	not compared by anybody other than its translator yet
+140	macos	fn	ensure_delegate_initiated	8a35bb6b559b	translated	read		internal/port/macnotificationsys/lib.go#ensureDelegateInitiated	not compared by anybody other than its translator yet
+147	macos	fn	set_application	b7275d873533	translated	read		internal/port/macnotificationsys/lib.go#SetApplication	not compared by anybody other than its translator yet

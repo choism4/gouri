@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -254,6 +255,7 @@ func (p *Plugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *Plugin) registerOn(b plugin.CommandBinder) error {
+	b = portcommand.Plugin{To: b}
 	b.Bind(CmdSaveWindowState, p.handleSaveWindowState)
 	b.Bind(CmdRestoreState, p.handleRestoreState)
 	b.Bind(CmdRestoreStateCurrent, p.handleRestoreStateCurrent)
@@ -305,7 +307,20 @@ func (p *Plugin) SaveWindowState(flags StateFlags) error {
 		}
 		cur.Units = UnitsPhysical
 
-		if flags&FlagSize != 0 {
+		saveGeometry := true
+		if st, ok := ctrl.(plugin.WindowStateController); ok && flags&(FlagMaximized|FlagSize|FlagPosition) != 0 {
+			maximized, err := st.IsWindowMaximized(label)
+			if err == nil && flags&FlagMaximized != 0 {
+				cur.Maximized = maximized
+			}
+			if flags&(FlagSize|FlagPosition) != 0 {
+				minimized, minErr := st.IsWindowMinimized(label)
+				// Like Tauri's initial snapshot, keep a size and position
+				// for a window first seen maximized.
+				saveGeometry = err == nil && minErr == nil && !minimized && (!maximized || !existed)
+			}
+		}
+		if saveGeometry && flags&FlagSize != 0 {
 			if metrics, ok := ctrl.(plugin.WindowMetricsController); ok {
 				if w, h, err := metrics.WindowInnerSize(label); err == nil && w > 0 && h > 0 {
 					cur.Width = w
@@ -313,7 +328,7 @@ func (p *Plugin) SaveWindowState(flags StateFlags) error {
 				}
 			}
 		}
-		if flags&FlagPosition != 0 {
+		if saveGeometry && flags&FlagPosition != 0 {
 			if outerPos, ok := ctrl.(plugin.WindowOuterPositionController); ok {
 				if x, y, err := outerPos.WindowOuterPosition(label); err == nil {
 					cur.PrevX, cur.PrevY = cur.X, cur.Y
@@ -323,13 +338,6 @@ func (p *Plugin) SaveWindowState(flags StateFlags) error {
 				if x, y, err := metrics.WindowInnerPosition(label); err == nil {
 					cur.PrevX, cur.PrevY = cur.X, cur.Y
 					cur.X, cur.Y = x, y
-				}
-			}
-		}
-		if flags&FlagMaximized != 0 {
-			if stCtrl, ok := ctrl.(plugin.WindowStateController); ok {
-				if max, err := stCtrl.IsWindowMaximized(label); err == nil {
-					cur.Maximized = max
 				}
 			}
 		}

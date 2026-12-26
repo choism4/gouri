@@ -14,6 +14,7 @@ import (
 	"github.com/choism4/gouri/internal/htmldoc"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
+	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
@@ -82,6 +83,8 @@ type Options struct {
 	// MenuKeysFromPage reports a menu item whose key is pressed while the page has the focus, on
 	// Windows, and keeps the key from the page. Tauri leaves the key to the page. It needs Menus.
 	MenuKeysFromPage bool
+	// Built runs on the owner thread when the application is built, before its first window.
+	Built func()
 	// Native is what the port has no function for.
 	Native Native
 	// OnRunEvent observes raw tauri.RunEvent values in Tauri's order before
@@ -105,8 +108,7 @@ const (
 )
 
 // App is the lifecycle of one application: tauri.App on its event loop, with the promises of
-// core.App about threads, order and errors. It is not a core.App yet; the other methods follow in
-// the later steps of port/ADOPTION.md, and until then nobody can take one for complete.
+// core.App about threads, order and errors. The core.App is internal/desktopapp.App, which stands on it.
 //
 // The first CreateWindow or Run on the main thread builds the application, and that thread stays
 // its owner. No lock is held while a callback runs.
@@ -124,11 +126,13 @@ type App struct {
 	native        *tauri.App
 	handle        tauriruntime.RuntimeHandle
 	proxy         tauriruntime.EventLoopProxy
-	making        int  // calls of createWindow, which can be nested
-	quits         int  // requests of Quit that the loop has not answered
-	turned        bool // the loop has the application now, and Close of it does nothing
-	gone          bool // a window went while the loop turned
-	restart       bool // the last event came with a restart
+	making        int      // calls of createWindow, which can be nested
+	quitEarly     bool     // Quit came before the application was built
+	schemes       []string // of tauri.Context
+	quits         int      // requests of Quit that the loop has not answered
+	turned        bool     // the loop has the application now, and Close of it does nothing
+	gone          bool     // a window went while the loop turned
+	restart       bool     // the last event came with a restart
 	restartErr    error
 	watchdog      error // the smoke test ran out of time
 	configuredErr error // failure creating configured windows in setup
@@ -139,9 +143,11 @@ type App struct {
 	leaving       []*NativeWindow // closed, but the port still has them and their labels
 	shown         map[string]*ipc.PageCall
 	warnedPage    map[string]*ipc.PageCall
+	asked         map[string]bool // see askLoad
 	htmlDocs      map[string]*htmldoc.Tracker
-	htmlSeq       uint64
 	icon          *image.Image // of every new window
+	ipc           *policySlot  // what decides about pages, nil until it is connected
+	authority     *port.RuntimeAuthority
 }
 
 // New reserves the process for one application, and only then calls collect, which may run code of
@@ -220,6 +226,16 @@ func (a *App) checkSecurityConfig(cfg core.Config) error {
 	return err
 }
 
+// InvokeKey is the secret of the scripts, once the application is built.
+func InvokeKey(a *App) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.native == nil {
+		return ""
+	}
+	return a.native.InvokeKey()
+}
+
 func (a *App) Configure(cfg core.Config) error {
 	if err := a.checkSecurityConfig(cfg); err != nil {
 		return err
@@ -262,6 +278,11 @@ func (a *App) stopped() error {
 func (a *App) build() error {
 	id, _ := a.opts.Thread()
 	a.mu.Lock()
+	return a.buildLocked(id)
+}
+
+// buildLocked takes the configuration before releasing the lock. It always unlocks.
+func (a *App) buildLocked(id uint64) error {
 	switch {
 	case a.phase == building:
 		a.mu.Unlock()
@@ -315,10 +336,13 @@ func (a *App) build() error {
 		}
 	}()
 	if context.Authority == nil {
-		if context.Authority, err = BuildRuntimeAuthority(a.opts.Policy, a.effectiveGOOS()); err != nil {
+		if context.Authority, err = BuildRuntimeAuthority(a.policy(), a.effectiveGOOS()); err != nil {
 			err = fmt.Errorf("runtime: build runtime authority: %w", err)
 			return err
 		}
+	}
+	if set := a.opts.Native.identity; configured && set != nil {
+		set(converted.Config.Identifier, converted.Package.Name)
 	}
 	if context.DefaultIcon == nil {
 		context.DefaultIcon = loadDefaultWindowIcon(a.effectiveGOOS())
@@ -338,14 +362,16 @@ func (a *App) build() error {
 	proxy := handle.CreateProxy()
 	a.mu.Lock()
 	a.native, a.handle, a.proxy, a.phase = native, handle, proxy, built
-	queued, quitting := len(a.tasks), a.quits > 0
+	queued := len(a.tasks)
 	a.quits = min(a.quits, 1)
+	a.quitEarly = a.quits > 0
 	a.mu.Unlock()
 	for range queued {
 		_ = proxy.SendEvent(wake{})
 	}
-	if quitting {
-		_ = handle.RequestExit(0)
+	a.watchLiveResize()
+	if a.opts.Built != nil {
+		a.opts.Built()
 	}
 	return nil
 }
@@ -358,6 +384,7 @@ func (processCleanup) ResourceName() string { return "processCleanup" }
 func (processCleanup) Close()               { desktopowner.Cleanup() }
 
 func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App, error) {
+	context.ShouldTerminate = a.exitAllowed
 	b := a.opts.Builder(a.opts.Runtime)
 	for _, part := range a.opts.Connect {
 		var err error
@@ -365,6 +392,7 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 			return nil, err
 		}
 	}
+	a.schemes = context.Schemes
 	b, err := a.connectWindows(b)
 	if err == nil {
 		b, err = a.connectEvents(b)
@@ -377,6 +405,9 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 	}
 	if slot, ok := context.DocumentPolicy.(*policySlot); ok {
 		slot.owner.Store(a)
+		a.mu.Lock()
+		a.ipc, a.authority = slot, context.Authority
+		a.mu.Unlock()
 	}
 	if err != nil {
 		return nil, err
@@ -403,7 +434,16 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 			}
 		}
 		if prevSetupAssets != nil {
-			return prevSetupAssets(app)
+			if err := prevSetupAssets(app); err != nil {
+				return err
+			}
+		}
+		// Not before: GTK gives the loop what waits in the queue before it says that it is ready.
+		a.mu.Lock()
+		handle, quitting := a.handle, a.quitEarly
+		a.mu.Unlock()
+		if quitting {
+			_ = handle.RequestExit(0)
 		}
 		return nil
 	}
@@ -652,6 +692,11 @@ func (a *App) SetRunEventObserver(fn func(tauri.RunEvent)) {
 // tauri application. Before Build runs it is appended to Options.Connect so
 // its Initialize, WindowCreated, and OnEvent hooks run in Tauri's order;
 // after Build runs it delegates directly to AppHandle.Plugin.
+//
+// Three things have to be settled before an option for applications may use it. It goes before the plugin of pkg/plugin
+// of the same name over __TAURI_INTERNALS__, and does not ask that one's options nor the scopes of a router's policy, only
+// those of WithIPCPolicy. Its commands that wait for the user, a process or a server are not in needLoop. And twice
+// refuses environment variables that differ only in the case, such as http_proxy beside HTTP_PROXY.
 func (a *App) RegisterPortPlugin(p *tauri.Plugin) error {
 	a.mu.Lock()
 	switch a.phase {

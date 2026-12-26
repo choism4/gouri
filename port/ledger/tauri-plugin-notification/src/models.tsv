@@ -1,0 +1,81 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+25	macos,windows,linux,ios,android	method	Attachment::new	ded0ae5025e6	not-applicable	read			the fields are exported
+84	macos,windows,linux,ios,android	impl	<ScheduleEvery as Display>	22fd28474290	not-applicable	read			the type is the string that upstream writes
+85	macos,windows,linux,ios,android	method	<ScheduleEvery as Display>::fmt	a930a4cf51c3	not-applicable	read			the type is the string that upstream writes
+103	macos,windows,linux,ios,android	impl	<ScheduleEvery as Serialize>	c0825fd81c20	not-applicable	read			the type is the string that upstream writes
+104	macos,windows,linux,ios,android	method	<ScheduleEvery as Serialize>::serialize	6d840971c81b	not-applicable	read			the type is the string that upstream writes
+112	macos,windows,linux,ios,android	impl	<ScheduleEvery as Deserialize>	7df0221fb7d7	translated	unit		internal/port/tauripluginnotification/models.go#ScheduleEvery.UnmarshalJSON	compared with a recording of the unmodified src/models.rs; not compared by anybody other than its translator yet
+113	macos,windows,linux,ios,android	method	<ScheduleEvery as Deserialize>::deserialize	9c78a7493ef0	translated	unit		internal/port/tauripluginnotification/models.go#ScheduleEvery.UnmarshalJSON	compared with a recording of the unmodified src/models.rs; not compared by anybody other than its translator yet
+200	macos,windows,linux,ios,android	fn	iso8601::serialize	bb32b3019c61	translated	unit		internal/port/tauripluginnotification/iso8601.go#formatISO8601,internal/port/tauripluginnotification/models.go#ScheduleDate.MarshalJSON	compared with a recording of the unmodified src/models.rs; not compared by anybody other than its translator yet
+261	macos,windows,linux,ios,android	fn	default_id	034ea0da6899	translated	unit		internal/port/tauripluginnotification/models.go#defaultID	not compared by anybody other than its translator yet
+265	macos,windows,linux,ios,android	impl	<NotificationData as Default>	ddba9684fa81	translated	unit		internal/port/tauripluginnotification/models.go#DefaultNotificationData	not compared by anybody other than its translator yet
+266	macos,windows,linux,ios,android	method	<NotificationData as Default>::default	08d655365d8b	translated	unit		internal/port/tauripluginnotification/models.go#DefaultNotificationData	not compared by anybody other than its translator yet
+309	macos,windows,linux,ios,android	method	PendingNotification::id	ec04c5cf5e40	not-applicable	read			the field is exported
+314	macos,windows,linux,ios,android	method	PendingNotification::title	c8a02cdb644d	not-applicable	read			the field is exported
+319	macos,windows,linux,ios,android	method	PendingNotification::body	11d023326fea	not-applicable	read			the field is exported
+324	macos,windows,linux,ios,android	method	PendingNotification::schedule	bd0a9dd0be92	not-applicable	read			the field is exported
+357	macos,windows,linux,ios,android	method	ActiveNotification::id	ec04c5cf5e40	not-applicable	read			the field is exported
+364	macos,windows,linux,ios,android	method	ActiveNotification::tag	3fac786f730c	not-applicable	read			the field is exported
+369	macos,windows,linux,ios,android	method	ActiveNotification::title	c8a02cdb644d	not-applicable	read			the field is exported
+374	macos,windows,linux,ios,android	method	ActiveNotification::body	11d023326fea	not-applicable	read			the field is exported
+381	macos,windows,linux,ios,android	method	ActiveNotification::group	0f173d14793c	not-applicable	read			the field is exported
+388	macos,windows,linux,ios,android	method	ActiveNotification::group_summary	142da55d1657	not-applicable	read			the field is exported
+395	macos,windows,linux,ios,android	method	ActiveNotification::data	3665d0a10c9b	not-applicable	read			the field is exported
+400	macos,windows,linux,ios,android	method	ActiveNotification::extra	b2d6ebb8f9db	not-applicable	read			the field is exported
+407	macos,windows,linux,ios,android	method	ActiveNotification::attachments	953e1652ba49	not-applicable	read			the field is exported
+414	macos,windows,linux,ios,android	method	ActiveNotification::action_type_id	7134cbaecb85	not-applicable	read			the field is exported
+419	macos,windows,linux,ios,android	method	ActiveNotification::schedule	6f914fda3dda	not-applicable	read			the field is exported
+426	macos,windows,linux,ios,android	method	ActiveNotification::sound	05fea2b8e7f9	not-applicable	read			the field is exported
+465	macos,windows,linux,ios,android	method	ActionType::builder	cb4b8dfac9a0	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+478	macos,windows,linux,ios,android	method	ActionType::id	0297806397b5	not-applicable	read			the field is exported
+483	macos,windows,linux,ios,android	method	ActionType::actions	68082b87fc69	not-applicable	read			the field is exported
+490	macos,windows,linux,ios,android	method	ActionType::hidden_previews_body_placeholder	15e5fabe8c73	not-applicable	read			the field is exported
+497	macos,windows,linux,ios,android	method	ActionType::custom_dismiss_action	8e7907bbe9c8	not-applicable	read			the field is exported
+504	macos,windows,linux,ios,android	method	ActionType::allow_in_car_play	24947a084e8a	not-applicable	read			the field is exported
+511	macos,windows,linux,ios,android	method	ActionType::hidden_previews_show_title	a8fe6f3c9436	not-applicable	read			the field is exported
+518	macos,windows,linux,ios,android	method	ActionType::hidden_previews_show_subtitle	77bd1c62ac5a	not-applicable	read			the field is exported
+525	macos,windows,linux,ios,android	method	ActionTypeBuilder::actions	2f2a2b7b8f3b	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+533	macos,windows,linux,ios,android	method	ActionTypeBuilder::hidden_previews_body_placeholder	8fcfac03d7b0	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+546	macos,windows,linux,ios,android	method	ActionTypeBuilder::custom_dismiss_action	4355e4e19950	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+554	macos,windows,linux,ios,android	method	ActionTypeBuilder::allow_in_car_play	f1c70aa44813	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+562	macos,windows,linux,ios,android	method	ActionTypeBuilder::hidden_previews_show_title	abf19a343955	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+570	macos,windows,linux,ios,android	method	ActionTypeBuilder::hidden_previews_show_subtitle	bb4d8f8756c9	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+576	macos,windows,linux,ios,android	method	ActionTypeBuilder::build	81d4fe80bfb3	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+613	macos,windows,linux,ios,android	method	Action::builder	2858b8cda225	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+627	macos,windows,linux,ios,android	method	Action::id	0297806397b5	not-applicable	read			the field is exported
+632	macos,windows,linux,ios,android	method	Action::title	bb80eaffa6be	not-applicable	read			the field is exported
+639	macos,windows,linux,ios,android	method	Action::requires_authentication	dbfc26bbd30d	not-applicable	read			the field is exported
+646	macos,windows,linux,ios,android	method	Action::foreground	5c7a3d9d80ff	not-applicable	read			the field is exported
+653	macos,windows,linux,ios,android	method	Action::destructive	fbaf65bb3bbc	not-applicable	read			the field is exported
+658	macos,windows,linux,ios,android	method	Action::input	4aa6738008a6	not-applicable	read			the field is exported
+665	macos,windows,linux,ios,android	method	Action::input_button_title	fba45e06c9ef	not-applicable	read			the field is exported
+672	macos,windows,linux,ios,android	method	Action::input_placeholder	2593bf13a83d	not-applicable	read			the field is exported
+681	macos,windows,linux,ios,android	method	ActionBuilder::requires_authentication	e87571f7b4c7	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+689	macos,windows,linux,ios,android	method	ActionBuilder::foreground	18b209b75d64	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+697	macos,windows,linux,ios,android	method	ActionBuilder::destructive	dd88ff8abfa8	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+703	macos,windows,linux,ios,android	method	ActionBuilder::input	5eb6d3b4da71	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+711	macos,windows,linux,ios,android	method	ActionBuilder::input_button_title	53d0a8160e5a	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+719	macos,windows,linux,ios,android	method	ActionBuilder::input_placeholder	83dcf374a0c2	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+725	macos,windows,linux,ios,android	method	ActionBuilder::build	bf99f5305f4d	not-applicable	read			the struct has exported fields, whose zero values are the defaults of the builder
+746	macos,windows,linux,ios,android	fn	lenient_notification	0ad46233d8df	translated	unit		internal/port/tauripluginnotification/models.go#lenientNotification.UnmarshalJSON	compared with a recording of the unmodified src/models.rs; not compared by anybody other than its translator yet
+756	macos,windows,linux,ios,android	method	ActionPerformed::action_id	45ee5f3fa6b4	not-applicable	read			the field is exported
+761	macos,windows,linux,ios,android	method	ActionPerformed::input_value	1346107c32b2	not-applicable	read			the field is exported
+766	macos,windows,linux,ios,android	method	ActionPerformed::notification	6f2d2c8bc471	not-applicable	read			the field is exported
+850	android	method	android::Channel::builder	04730fcc48ff	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+865	android	method	android::Channel::id	bb78d770f011	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+870	android	method	android::Channel::name	d730a78a4a57	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+875	android	method	android::Channel::description	af7eed54f0a3	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+882	android	method	android::Channel::sound	2411ffaff9c1	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+887	android	method	android::Channel::lights	ee5174b1e0f8	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+892	android	method	android::Channel::light_color	0ec894616063	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+897	android	method	android::Channel::vibration	87d1de7f2ab8	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+902	android	method	android::Channel::importance	0d75301d08ab	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+909	android	method	android::Channel::visibility	a5ad8d16cf0e	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+916	android	method	android::ChannelBuilder::description	1ee7b330fdf1	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+924	android	method	android::ChannelBuilder::sound	a8b62fad0679	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+930	android	method	android::ChannelBuilder::lights	ec4f8f7dc828	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+936	android	method	android::ChannelBuilder::light_color	30c7ca6bf64b	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+942	android	method	android::ChannelBuilder::vibration	381bea515a12	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+948	android	method	android::ChannelBuilder::importance	dd54b776063a	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+954	android	method	android::ChannelBuilder::visibility	340dd3462fb2	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port
+960	android	method	android::ChannelBuilder::build	68fab522593a	missing	read			notification channels exist only on Android; the mobile half of the plugin, in Kotlin and Swift behind a plugin handle, is not part of the port

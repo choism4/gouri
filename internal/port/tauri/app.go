@@ -231,7 +231,7 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 			}
 		}
 	}
-	var args rt.RuntimeInitArgs
+	args := rt.RuntimeInitArgs{ShouldTerminate: ctx.ShouldTerminate}
 	if runtime.GOOS == "windows" {
 		args.MsgHook = func(msg uintptr) bool {
 			m.Menu.mu.Lock()
@@ -853,9 +853,15 @@ func (r managerRef) OnTrayIconEvent(f func(*AppHandle, TrayIconEvent)) {
 func (h *AppHandle) FetchDataStoreIdentifiers(done func([][16]byte, error)) error {
 	var once sync.Once
 	send := func(ids [][16]byte, e error) { once.Do(func() { done(ids, e) }) }
-	return h.RunOnMainThread(func() {
+	started := false
+	return h.core.jobs.run(h.RunOnMainThread, func() {
+		started = true
 		if e := h.handle.FetchDataStoreIdentifiers(func(ids [][16]byte) { send(ids, nil) }); e != nil {
 			send(nil, e)
+		}
+	}, func() {
+		if !started {
+			send(nil, rt.FailedToReceiveMessageError{})
 		}
 	})
 }

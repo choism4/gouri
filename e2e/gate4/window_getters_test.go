@@ -104,8 +104,8 @@ func TestGlobalTauriAbsentByDefault(t *testing.T) {
 }
 
 // TestGlobalTauri launches the app with app.withGlobalTauri and uses
-// window.__TAURI__ from the page like a script without a bundler: Tauri's core
-// namespaces and the plugins are there, and calls reach the app.
+// window.__TAURI__ from the page like a script without a bundler: the names of
+// Tauri's own bundle.global.js and the plugins are there, and calls reach the app.
 func TestGlobalTauri(t *testing.T) {
 	a := launch(t, nil, "-with-global-tauri")
 	since := a.Mark()
@@ -114,7 +114,7 @@ func TestGlobalTauri(t *testing.T) {
 	if r.Error != "" || !r.Present {
 		t.Fatalf("window.__TAURI__ with app.withGlobalTauri: %+v", r)
 	}
-	want := []string{"app", "core", "dpi", "event", "menu", "path", "tray", "webview", "webviewWindow", "window"}
+	want := []string{"app", "core", "dpi", "event", "image", "menu", "mocks", "path", "tray", "webview", "webviewWindow", "window"}
 	if strings.Join(r.Keys, ",") != strings.Join(want, ",") {
 		t.Errorf("Object.keys(window.__TAURI__) = %v, want %v", r.Keys, want)
 	}

@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/httpsecret"
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
@@ -123,6 +125,7 @@ func (p *Plugin) RegisterOnRouter(r *ipc.Router) error {
 }
 
 func (p *Plugin) registerOn(b plugin.CommandBinder) {
+	b = portcommand.Plugin{To: b}
 	b.Bind(CmdUpload, p.handleUpload)
 	b.Bind(CmdDownload, p.handleDownload)
 }
@@ -282,16 +285,16 @@ func (p *Plugin) handleUpload(ctx context.Context, raw json.RawMessage) (any, er
 	stats := newProgress(a.OnProgress, p.now, size)
 	req, err := nethttp.NewRequestWithContext(ctx, method, *a.URL, io.NopCloser(&progressReader{r: f, s: stats}))
 	if err != nil {
-		return nil, err
+		return nil, httpsecret.Error(err)
 	}
 	setHeaders(req, a.Headers)
 	req.ContentLength = fi.Size()
 	if fi.Size() == 0 {
 		req.Body = nethttp.NoBody
 	}
-	resp, err := p.client.Do(req)
+	resp, err := httpsecret.Client(p.client).Do(req)
 	if err != nil {
-		return nil, err
+		return nil, httpsecret.Error(err)
 	}
 	defer resp.Body.Close()
 	if !success(resp.StatusCode) {
@@ -344,12 +347,12 @@ func (p *Plugin) handleDownload(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	req, err := nethttp.NewRequestWithContext(ctx, method, *a.URL, body)
 	if err != nil {
-		return nil, err
+		return nil, httpsecret.Error(err)
 	}
 	setHeaders(req, a.Headers)
-	resp, err := p.client.Do(req)
+	resp, err := httpsecret.Client(p.client).Do(req)
 	if err != nil {
-		return nil, err
+		return nil, httpsecret.Error(err)
 	}
 	defer resp.Body.Close()
 	if !success(resp.StatusCode) {

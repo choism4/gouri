@@ -111,6 +111,7 @@ type AsyncMessageDialog struct {
 	level              MessageLevel
 	buttons            MessageButtons
 	parent             *RawWindowHandle
+	blocking           bool
 }
 
 func NewAsyncMessageDialog() AsyncMessageDialog { return AsyncMessageDialog{} }
@@ -138,6 +139,13 @@ func (d AsyncMessageDialog) SetButtons(buttons MessageButtons) AsyncMessageDialo
 // SetParent makes the dialog modal to a window: a sheet on macOS, an owned window on Windows.
 func (d AsyncMessageDialog) SetParent(parent RawWindowHandle) AsyncMessageDialog {
 	d.parent = &parent
+	return d
+}
+
+// Blocking is for a caller on the thread of the event loop, who waits there for the answer: the dialog then turns the
+// loop itself. Without it that thread would wait for a dialog that only it can show.
+func (d AsyncMessageDialog) Blocking(blocking bool) AsyncMessageDialog {
+	d.blocking = blocking
 	return d
 }
 

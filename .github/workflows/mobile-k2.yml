@@ -6,7 +6,7 @@ on:
       - 'internal/port/tauri/mobile/android/**'
       - 'internal/port/tauri/mobile/android-codegen/**'
       - 'internal/port/tauri/mobile/proguard-tauri.pro'
-      - 'internal/port/tauri/build*.go'
+      - 'internal/port/tauri/mobile/build*.go'
       - 'internal/port/tauri/LICENSE-*'
       - 'internal/port/wry/src/android/**'
       - 'internal/port/wry/secure/**'
@@ -127,7 +127,7 @@ jobs:
             "io/fs"
             "os"
             "path/filepath"
-            "github.com/choism4/gouri/internal/port/tauri"
+            "github.com/choism4/gouri/internal/port/tauri/mobile"
             "github.com/choism4/gouri/internal/port/wry"
           )
           func main() {
@@ -138,19 +138,19 @@ jobs:
             if _, err := wry.RenderAndroidKotlin(srcOut, escapedPkg, "k12_app2_lib", nil); err != nil {
               fmt.Fprintln(os.Stderr, err); os.Exit(1)
             }
-            if _, err := tauri.RenderAndroidCodegen(srcOut, escapedPkg, "k12_app2_lib"); err != nil {
+            if _, err := mobile.RenderAndroidCodegen(srcOut, escapedPkg, "k12_app2_lib"); err != nil {
               fmt.Fprintln(os.Stderr, err); os.Exit(1)
             }
-            if _, err := tauri.RenderProguard(proj, unescapedPkg); err != nil {
+            if _, err := mobile.RenderProguard(proj, unescapedPkg); err != nil {
               fmt.Fprintln(os.Stderr, err); os.Exit(1)
             }
             libOut := filepath.Join(proj, "tauri-android")
-            err := fs.WalkDir(tauri.AndroidFiles, "mobile/android", func(p string, d fs.DirEntry, err error) error {
+            err := fs.WalkDir(mobile.AndroidFiles, "android", func(p string, d fs.DirEntry, err error) error {
               if err != nil { return err }
-              rel := p[len("mobile/android"):]
+              rel := p[len("android"):]
               dst := filepath.Join(libOut, rel)
               if d.IsDir() { return os.MkdirAll(dst, 0o755) }
-              data, err := fs.ReadFile(tauri.AndroidFiles, p)
+              data, err := fs.ReadFile(mobile.AndroidFiles, p)
               if err != nil { return err }
               return os.WriteFile(dst, data, 0o644)
             })

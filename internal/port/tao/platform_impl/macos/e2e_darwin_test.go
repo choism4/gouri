@@ -242,59 +242,37 @@ func macOSVersion() (version string, major int) {
 	return version, major
 }
 
-// matchesTaoMacOS26Limit reports whether live matches what unmodified tao 0.37.3
-// keeps on macOS 26 (verified on macOS 26.7.3, build 25G342, arm64): the last
-// closed window and its content view, still present in NSApp.windows, with zero
-// delegates remaining.
+// matchesTaoMacOS26Limit reports whether live is what unmodified tao 0.37.3
+// keeps on macOS 26 (verified on macOS 26.7.3, build 25G342, arm64), but for the
+// content view: the last closed window, still present in NSApp.windows, with zero
+// delegates remaining. tao keeps the view with it; here a window gives its view back
+// when it is closed.
 func matchesTaoMacOS26Limit(major int, live []*trackedObject) bool {
-	if major != 26 || len(live) != 2 {
-		return false
-	}
-	var win, view *trackedObject
-	for _, o := range live {
-		switch o.kind {
-		case "window":
-			win = o
-		case "view":
-			view = o
-		default:
-			return false
-		}
-	}
-	return win != nil && view != nil &&
-		win.id == lastNativeWindow &&
-		win.lastInApp &&
-		view.lastViewWin == win.id &&
-		view.windowID == win.id
+	return major == 26 && len(live) == 1 && live[0].kind == "window" && live[0].id == lastNativeWindow && live[0].lastInApp
 }
 
 // The limit is no excuse for another window, another version or another number of objects.
 func TestMatchesTaoMacOS26Limit(t *testing.T) {
 	defer func(old ID) { lastNativeWindow = old }(lastNativeWindow)
 	lastNativeWindow = 7
-	pair := func(id ID) []*trackedObject {
-		return []*trackedObject{
-			{kind: "view", id: 100, windowID: id, lastViewWin: id, lastInApp: true},
-			{kind: "window", id: id, windowID: id, lastInApp: true},
-		}
+	window := func(id ID, inApp bool) *trackedObject {
+		return &trackedObject{kind: "window", id: id, windowID: id, lastInApp: inApp}
 	}
-	outOfApp, elsewhere := pair(7), pair(7)
-	outOfApp[1].lastInApp = false
-	elsewhere[0].lastViewWin = 8
+	view := &trackedObject{kind: "view", id: 100, windowID: 7, lastViewWin: 7, lastInApp: true}
 	for _, tc := range []struct {
 		name  string
 		major int
 		live  []*trackedObject
 		want  bool
 	}{
-		{"the last window and its view", 26, pair(7), true},
-		{"a window before the last one", 26, pair(6), false},
-		{"macOS 15", 15, pair(7), false},
-		{"the window alone", 26, pair(7)[1:], false},
-		{"two windows with their views", 26, append(pair(6), pair(7)...), false},
-		{"a delegate", 26, []*trackedObject{pair(7)[1], {kind: "delegate", id: 9, windowID: 7}}, false},
-		{"a window that the application has let go", 26, outOfApp, false},
-		{"a view in another window", 26, elsewhere, false},
+		{"the last window", 26, []*trackedObject{window(7, true)}, true},
+		{"a window before the last one", 26, []*trackedObject{window(6, true)}, false},
+		{"macOS 15", 15, []*trackedObject{window(7, true)}, false},
+		{"the window with its view", 26, []*trackedObject{view, window(7, true)}, false},
+		{"the view alone", 26, []*trackedObject{view}, false},
+		{"two windows", 26, []*trackedObject{window(6, true), window(7, true)}, false},
+		{"a delegate", 26, []*trackedObject{window(7, true), {kind: "delegate", id: 9, windowID: 7}}, false},
+		{"a window that the application has let go", 26, []*trackedObject{window(7, false)}, false},
 	} {
 		if got := matchesTaoMacOS26Limit(tc.major, tc.live); got != tc.want {
 			t.Errorf("%s: %t", tc.name, got)
@@ -315,9 +293,8 @@ func printTrackedObject(prefix string, o *trackedObject) {
 // waitForDeallocation checks whether all tracked native objects are deallocated.
 // When any remain, it prints their kind, pointer, retain count, and NSApp.windows
 // membership, waits in steps while the AppKit run loop turns, and logs when each
-// object disappears. On macOS 26 it accepts the exact 2 objects (last window and
-// its content view in NSApp.windows, 0 delegates) that unmodified tao 0.37.3 also
-// keeps past 30s; anything else fails.
+// object disappears. On macOS 26 it accepts the last window, which unmodified tao 0.37.3
+// also keeps past 30s; anything else fails.
 func waitForDeallocation() error {
 	var tracked []*trackedObject
 	var osVersion string
@@ -334,7 +311,7 @@ func waitForDeallocation() error {
 			o.lastViewWin = o.viewWindow()
 		}
 		if matchesTaoMacOS26Limit(osMajor, tracked) {
-			fmt.Printf("macOS %s: 2 objects kept by AppKit (matches tao 0.37.3 limit on macOS 26):\n", osVersion)
+			fmt.Printf("macOS %s: the last window is kept by AppKit (matches tao 0.37.3 limit on macOS 26):\n", osVersion)
 			for _, o := range tracked {
 				printTrackedObject("  ", o)
 			}
@@ -408,7 +385,7 @@ func waitForDeallocation() error {
 			matchedLimit = matchesTaoMacOS26Limit(osMajor, liveNow)
 		})
 		if matchedLimit {
-			fmt.Printf("macOS %s: remaining 2 objects match tao 0.37.3 limit on macOS 26 after %dms\n", osVersion, elapsed)
+			fmt.Printf("macOS %s: the remaining window matches tao 0.37.3 limit on macOS 26 after %dms\n", osVersion, elapsed)
 			return nil
 		}
 	}
