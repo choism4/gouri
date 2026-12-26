@@ -35,6 +35,7 @@ func (nothing) ServeAsset(string) ([]byte, string, error) { return nil, "", nil 
 func TestOptions(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router := func(context.Context, []byte) (string, error) { return "", nil }
+	here := t.TempDir()
 	for name, tc := range map[string]struct {
 		option Option
 		set    func(*App) bool
@@ -51,6 +52,8 @@ func TestOptions(t *testing.T) {
 		"WithMenu":                         {WithMenu([]core.MenuItem{{ID: "a"}}), func(a *App) bool { return len(a.menuItems) == 1 }},
 		"WithMenuHandler":                  {WithMenuHandler(func(string) {}), func(a *App) bool { return a.menuHandler != nil }},
 		"WithUserAgent":                    {WithUserAgent("x"), func(a *App) bool { return a.set.settings.UserAgent == "x" }},
+		"WithDataDirectory":                {WithDataDirectory(here), func(a *App) bool { return a.set.dataDirectory == here && a.set.err == nil }},
+		"WithDataDirectory, relative":      {WithDataDirectory("data"), func(a *App) bool { return a.set.dataDirectory == "" && a.set.err != nil }},
 		"WithLocalOrigins":                 {WithLocalOrigins("http://127.0.0.1:8080"), func(a *App) bool { return slices.Equal(a.set.origins, []string{"http://127.0.0.1:8080"}) }},
 		"WithLocalOrigins, a pattern":      {WithLocalOrigins("http://*"), func(a *App) bool { return a.set.err != nil && a.set.origins == nil }},
 		"WithTauriPlugins":                 {WithTauriPlugins(tauriplugin.Dialog(), tauriplugin.Opener()), func(a *App) bool { return len(a.set.plugins) == 2 && a.set.err == nil }},

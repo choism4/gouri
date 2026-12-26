@@ -30,6 +30,7 @@ func TestScenes(t *testing.T) {
 	}
 	// A display with two pixels for one.
 	t.Run("geometry at scale 2", func(t *testing.T) { scenes.Run(t, scenes.Geometry, "GDK_SCALE=2") })
+	t.Run(scenes.Data, func(t *testing.T) { scenes.Run(t, scenes.Data) })
 	t.Run("media", func(t *testing.T) { t.Log(scenes.Run(t, "media")) })
 }
 

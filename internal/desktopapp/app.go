@@ -63,6 +63,7 @@ type settings struct {
 	icon        []byte
 	activation  *int
 
+	dataDirectory   string // not on macOS
 	highRefreshRate bool   // macOS
 	userData        string // Windows
 	browser         string // Windows
@@ -152,6 +153,9 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	factory, err := a.factory()
 	if err != nil {
 		return desktopadapter.Options{}, err
+	}
+	if a.set.dataDirectory != "" && goruntime.GOOS != "darwin" {
+		factory.DataDirectory = a.set.dataDirectory
 	}
 	// The schemes, the scripts and the policy are read when the application is built, so that what the program sets
 	// between NewApp and Run counts.

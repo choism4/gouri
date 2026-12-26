@@ -116,6 +116,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		OnWindowDPIChanged:           func(string, float64) {},
 		OnWebContentProcessTerminate: func(string) {},
 		DirectComposition:            true,
+		DataDirectory:                "/data",
 		LocalOrigins:                 []string{"http://127.0.0.1:8080"},
 		TauriPlugins:                 []tauripluginref.Plugin{{Name: "x"}},
 		IPCPolicy:                    &ipc.IPCPolicy{DefaultDeny: true},

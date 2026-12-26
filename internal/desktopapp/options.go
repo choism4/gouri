@@ -4,9 +4,11 @@ package desktopapp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -112,6 +114,18 @@ func WithMenuHandler(fn func(id string)) Option {
 // WithUserAgent sets the user agent of windows without WindowOptions.UserAgent.
 func WithUserAgent(userAgent string) Option {
 	return func(a *App) { a.set.settings.UserAgent = userAgent }
+}
+
+// WithDataDirectory sets the directory in which the pages keep their data, instead of the one of the application. WebKit
+// on macOS has no such directory.
+func WithDataDirectory(dir string) Option {
+	return func(a *App) {
+		if !filepath.IsAbs(dir) {
+			a.set.err = errors.Join(a.set.err, fmt.Errorf("the data directory %q is not an absolute path", dir))
+			return
+		}
+		a.set.dataDirectory = dir
+	}
 }
 
 // WithLocalOrigins names servers whose pages belong to the application besides its gouri:// protocol, for example a

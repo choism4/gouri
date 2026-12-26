@@ -111,6 +111,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if opts.OnWebContentProcessTerminate != nil {
 		out = append(out, desktopapp.WithOnWebContentProcessTerminate(opts.OnWebContentProcessTerminate))
 	}
+	if opts.DataDirectory != "" {
+		out = append(out, desktopapp.WithDataDirectory(opts.DataDirectory))
+	}
 	if len(opts.LocalOrigins) > 0 {
 		out = append(out, desktopapp.WithLocalOrigins(opts.LocalOrigins...))
 	}

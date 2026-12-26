@@ -100,6 +100,7 @@ type AppOptions struct {
 	OnWindowDPIChanged           func(label string, scaleFactor float64)
 	OnWebContentProcessTerminate func(label string)
 	DirectComposition            bool
+	DataDirectory                string
 	IPCPolicy                    *ipc.IPCPolicy
 	LocalOrigins                 []string
 	// TauriPlugins is what WithTauriPlugins adds.
@@ -357,6 +358,20 @@ func WithWindowLifecycleHooks(hooks core.WindowLifecycleHooks) AppOption {
 func WithOnWebContentProcessTerminate(fn func(label string)) AppOption {
 	return func(o *AppOptions) {
 		o.OnWebContentProcessTerminate = fn
+	}
+}
+
+// WithDataDirectory sets the directory in which the webviews keep what pages store: cookies, localStorage, IndexedDB
+// and the cache. It must be an absolute path. Without it Gouri takes a directory of the application, which two
+// programs with the same identifier share:
+//
+//	gourirt.WithDataDirectory(filepath.Join(home, "webview"))
+//
+// Pages do not find what they stored before in a new directory. The option has no effect on macOS, where WebKit
+// chooses the place.
+func WithDataDirectory(dir string) AppOption {
+	return func(o *AppOptions) {
+		o.DataDirectory = dir
 	}
 }
 

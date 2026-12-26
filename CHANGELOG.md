@@ -16,6 +16,7 @@ An application made with v0.6.0 or v0.6.1 needs no change. The plugins of `pkg/p
 - `gouri migrate` adds these plugins, and cli, http, sql, upload and websocket of `pkg/plugin`, when it finds them in `Cargo.toml`. It names what has to be written by hand and the plugins that Gouri does not have.
 - `pkg/plugin/websocket`, a client that is compatible with tauri-plugin-websocket, and `pkg/plugin/cli`, `getMatches` as in tauri-plugin-cli.
 - `unregister` of `pkg/plugin/deep_link`; `create`, `truncate`, `size` and `readTextFileLines` of `pkg/plugin/fs`.
+- `gourirt.WithDataDirectory` sets the directory in which the pages of an application keep cookies and `localStorage`, on Windows and Linux. Two copies of a program with a directory each no longer share them.
 - `gourirt.WindowEval` gives a plugin its way to the page.
 
 ### Changed

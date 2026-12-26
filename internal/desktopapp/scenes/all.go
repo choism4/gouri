@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -54,10 +55,11 @@ const (
 	TwoHTML     = "two html"     // LoadHTML again before the first document is there
 	LiveResize  = "live resize"  // the user resizes a window; not on Linux
 	Stores      = "stores"       // the data stores of WebKit; only on macOS
+	Data        = "data"         // the directory for what pages store; not on macOS
 )
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
-// for LiveResize and Stores.
+// for LiveResize, Stores and Data.
 var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Elsewhere, Menu, Before, Geometry, Commands, Asked, Both, OnlyTauri, TwoHTML, "blocked-large", "blocked-receipt", "blocked-view"}
 
 var all = map[string]func() error{
@@ -66,7 +68,7 @@ var all = map[string]func() error{
 	"blocked-view":    blockedView,
 	"blocked-large":   func() error { return blockedLarge("'none'") },
 	"blocked-receipt": func() error { return blockedLarge("ipc: http://ipc.localhost https://ipc.localhost") },
-	TwoHTML:           twoHTML, Commands: commands, Asked: asked, Both: both, OnlyTauri: onlyTauri, LiveResize: liveResize, Stores: stores,
+	TwoHTML:           twoHTML, Commands: commands, Asked: asked, Both: both, OnlyTauri: onlyTauri, LiveResize: liveResize, Stores: stores, Data: data,
 	"CancelLoad": cancelLoad,
 }
 
@@ -369,6 +371,32 @@ const { invoke } = window.__TAURI_INTERNALS__;
   return got;
 })().catch(e => [String(e)]).then(got => invoke("report", { got }));
 </script>`}))
+}
+
+// data has a page store something, and looks for it in the directory that the application chose.
+func data() error {
+	dir, err := os.MkdirTemp("", "gouri-data")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }() // The processes of the webview may still have files open.
+	dir = filepath.Join(dir, "not there yet")
+	return Play(nil, func(app *desktopapp.App) error {
+		w, err := app.CreateWindow(core.WindowOptions{Label: "data", Visible: Hidden()})
+		if err != nil {
+			return err
+		}
+		stored := false
+		for range 100 {
+			stored = stored || Ask(app, w, `(localStorage.setItem("gouri", "kept"), localStorage.getItem("gouri"))`) == "kept"
+			files, _ := os.ReadDir(dir)
+			if stored && len(files) > 0 {
+				return nil
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		return fmt.Errorf("stored: %t, but nothing is in %s", stored, dir)
+	}, desktopapp.WithDataDirectory(dir), desktopapp.WithIPCPolicy(ipc.AllowAll()), desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><title>data</title>`}))
 }
 
 // asked has a CapabilityChecker wait for the main thread, and a function in front of the router refuse a command. Both
