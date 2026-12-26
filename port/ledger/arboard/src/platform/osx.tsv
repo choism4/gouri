@@ -1,0 +1,26 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+33	macos	fn	image_from_pixels	b9f85bf5caeb	translated	live		internal/port/arboard/clipboard_darwin.go#coreGraphics.image	The pixels go to Core Graphics as an NSData. Not checked by a second person yet.
+51	macos	fn	image_from_pixels::release	c476b3dde72a	translated	live		internal/port/arboard/clipboard_darwin.go#coreGraphics.image	The pixels go to Core Graphics as an NSData. Not checked by a second person yet.
+105	macos	impl	<Clipboard as Send>	298748c8b1d6	not-applicable	read			Rust marker trait
+106	macos	impl	<Clipboard as Sync>	ae858755b712	not-applicable	read			Rust marker trait
+107	macos	impl	<Clipboard as UnwindSafe>	c377c13d982f	not-applicable	read			Rust marker trait
+108	macos	impl	<Clipboard as RefUnwindSafe>	0b3d138fe95f	not-applicable	read			Rust marker trait
+111	macos	method	Clipboard::new	8a88dcf47a9f	translated	live		internal/port/arboard/clipboard_darwin.go#New,internal/port/arboard/clipboard_darwin.go#open	Not checked by a second person yet.
+131	macos	method	Clipboard::clear	3e23772b8a65	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.clear	Not checked by a second person yet.
+135	macos	method	Clipboard::string_from_type	52ca5b402f91	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.Text	Not checked by a second person yet.
+211	macos	method	Get::new	a1855890ae03	not-applicable	read			the builders are functions of Clipboard in Go
+215	macos	method	Get::text	90c336fa503e	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.Text	Not checked by a second person yet.
+219	macos	method	Get::html	60332c3b16af	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+224	macos	method	Get::image	6184971df25f	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.Image,internal/port/arboard/tiff.go#decodeTIFF	Own reader for TIFF instead of image and tiff. It also reads some files that tiff 0.11.3 refuses, and gives the right colours where that takes a predictor back after it has thrown away extra samples. No JPEG and fax in a TIFF. Not checked by a second person yet.
+251	macos	method	Get::file_list	ec97cccbe378	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+287	macos	method	Set::new	5663019f9ffa	not-applicable	read			the builders are functions of Clipboard in Go
+291	macos	method	Set::text	18ce7831a25f	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.setText	Not checked by a second person yet.
+308	macos	method	Set::html	20f9c2eaa980	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.SetHTML	Not checked by a second person yet.
+343	macos	method	Set::image	2f8a3d739a7b	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.SetImage	Not checked by a second person yet.
+363	macos	method	Set::file_list	49fcb514ea05	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+400	macos	method	Clear::new	a1855890ae03	not-applicable	read			the builders are functions of Clipboard in Go
+404	macos	method	Clear::clear	1897bfd95a33	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.Clear	Not checked by a second person yet.
+410	macos	fn	add_clipboard_exclusions	c12eec590e38	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.setText	Not checked by a second person yet.
+430	macos	trait-fn	trait SetExtApple::exclude_from_history	b7a42620ea03	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.SetSecret	Not checked by a second person yet.
+433	macos	impl	<crate::Set as SetExtApple>	c1c8459aabc4	not-applicable	read			an extension trait
+434	macos	method	<crate::Set as SetExtApple>::exclude_from_history	b485ced32207	translated	live		internal/port/arboard/clipboard_darwin.go#Clipboard.SetSecret	Not checked by a second person yet.

@@ -41,10 +41,10 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Eight official plugins also exist as translations of Tauri's own Rust code,
-in `pkg/tauriplugin` (macOS, Windows, Linux): dialog, notification, opener,
-process, shell, single-instance, updater and window-state. An application adds
-them the way a Tauri application does with `Builder::plugin`:
+Nine official plugins also exist as translations of Tauri's own Rust code,
+in `pkg/tauriplugin` (macOS, Windows, Linux): clipboard-manager, dialog,
+notification, opener, process, shell, single-instance, updater and
+window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
 ```go
 gourirt.WithTauriPlugins(
@@ -73,13 +73,15 @@ about plugins that have no counterpart.
 Known differences of the translated plugins: on Windows `opener` and `shell`
 pass the target to the chosen program as one quoted argument, and on Linux
 `revealItemInDir` opens the folder when no file manager answers on D-Bus.
+`clipboard-manager` also reads some images with which Tauri's fails, such as
+bitmaps of Windows that do not repeat their color masks after the header.
 
 | Plugin | gouri status | Notes |
 |---|---|---|
 | `plugin-opener` | Implemented | `openUrl`/`openPath`/`revealItemInDir` with scheme validation |
 | `plugin-fs` | Partial | Scoped fs, recursive/debounced/immediate watch, `create`/`truncate`/`size`/`readTextFileLines`; no security-scoped bookmarks of macOS |
 | `plugin-dialog` | Partial | Built-in dialog plugin; audit message/ask/confirm/open/save option parity per OS |
-| `plugin-clipboard-manager` | Partial | Real 3-OS clipboard (NSPasteboard / Win32 / Wayland+X11 tools); audit image/secret variants |
+| `plugin-clipboard-manager` | Partial | Text, HTML and secrets (NSPasteboard / Win32 / Wayland+X11 tools). Images need the translated plugin, `tauriplugin.ClipboardManager()`, which also needs no tools on Linux |
 | `plugin-shell` | Partial | `open` plus `execute`/`spawn`/`kill`/`stdin_write` in the compat layer; permission scopes are enforced through the capability ACL, parity depth not yet fully audited |
 | `plugin-notification` | Partial | macOS native, Windows toast, Linux freedesktop; audit scheduling/channels/actions depth |
 | `plugin-global-shortcut` | Partial | Built-in; audit Wayland limitations explicitly |

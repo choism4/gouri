@@ -1,0 +1,39 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+140	linux,ios	method	XContext::new	9d5ddaf1e9e6	translated	live		internal/port/arboard/x11_linux.go#newContext	A client of the X protocol in Go replaces x11rb. Not checked by a second person yet.
+209	linux,ios	method	Inner::new	fdfb1884e191	translated	live		internal/port/arboard/x11_linux.go#newX11,internal/port/arboard/x11_linux.go#newAtoms	Not checked by a second person yet.
+233	linux,ios	method	Inner::clear	dd3868d096bc	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.Clear	Not checked by a second person yet.
+244	linux,ios	method	Inner::write	1b115a1da4bd	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.set	Not checked by a second person yet.
+305	linux,ios	method	Inner::read	4c78c38926c0	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.get	Not checked by a second person yet.
+340	linux,ios	method	Inner::read_single	8659c8ad7f96	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.getSingle	Waits up to a second for the next piece of large data, where arboard gives up after 10 ms. Not checked by a second person yet.
+384	linux,ios	branch	Inner::read_single::on Event::SelectionNotify	c63bfcf0342e	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.getSingle	Waits up to a second for the next piece of large data, where arboard gives up after 10 ms. Not checked by a second person yet.
+407	linux,ios	branch	Inner::read_single::on Event::PropertyNotify	4892b38289fa	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.getSingle	Waits up to a second for the next piece of large data, where arboard gives up after 10 ms. Not checked by a second person yet.
+427	linux,ios	method	Inner::atom_of	ec8b7f81d91c	not-applicable	read			only the ordinary clipboard is used, not the primary selection
+435	linux,ios	method	Inner::selection_of	32f907bde607	not-applicable	read			only the ordinary clipboard is used, not the primary selection
+443	linux,ios	method	Inner::kind_of	3a38a6e06a61	not-applicable	read			only the ordinary clipboard is used, not the primary selection
+452	linux,ios	method	Inner::is_owner	34faf8494220	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.isOwner	Not checked by a second person yet.
+465	linux,ios	method	Inner::atom_name	83bd9c625af3	not-applicable	read			only for log messages
+477	linux,ios	method	Inner::atom_name_dbg	03d480d6381c	not-applicable	read			only for log messages
+494	linux,ios	method	Inner::handle_read_selection_notify	6c76a257c6e9	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.getSingle	Waits up to a second for the next piece of large data, where arboard gives up after 10 ms. Not checked by a second person yet.
+563	linux,ios	method	Inner::handle_read_property_notify	c7374cc5551a	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.getSingle	Waits up to a second for the next piece of large data, where arboard gives up after 10 ms. Not checked by a second person yet.
+601	linux,ios	method	Inner::handle_selection_request	5181899306eb	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.answer	Not checked by a second person yet.
+720	linux,ios	method	Inner::ask_clipboard_manager_to_request_our_data	f6e7f35ed164	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.giveToManager	Not checked by a second person yet.
+808	linux,ios	fn	serve_requests	90ac292b5b5c	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.serve	Not checked by a second person yet.
+809	linux,ios	fn	serve_requests::handover_finished	0acf07c306cf	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.serve	Not checked by a second person yet.
+830	linux,ios	branch	serve_requests::on Event::DestroyNotify	cbc4896bd42a	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.serve	Not checked by a second person yet.
+835	linux,ios	branch	serve_requests::on Event::SelectionClear	05c32a6c06a5	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.serve	Asks first whether the clipboard is still ours, since a SelectionClear can come late. Not checked by a second person yet.
+858	linux,ios	branch	serve_requests::on Event::SelectionRequest	b9864371bc1c	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.serve	Not checked by a second person yet.
+897	linux,ios	branch	serve_requests::on Event::SelectionNotify	81ca34e0718b	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.serve	Not checked by a second person yet.
+938	linux,ios	method	Clipboard::new	e8eb6d24fa0f	translated	live		internal/port/arboard/x11_linux.go#newX11	Not checked by a second person yet.
+948	linux,ios	handler	Clipboard::new::spawn	1c6be3a14ba5	translated	live		internal/port/arboard/x11_linux.go#newX11	Not checked by a second person yet.
+958	linux,ios	method	Clipboard::add_clipboard_exclusions	00068cab1603	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.SetSecret	Not checked by a second person yet.
+967	linux,ios	method	Clipboard::clear	ac59c646d876	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.Clear	Not checked by a second person yet.
+971	linux,ios	method	Clipboard::get_text	875dfb040355	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.Text	Not checked by a second person yet.
+990	linux,ios	method	Clipboard::set_text	847bb8cb5fc1	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.SetText	Not checked by a second person yet.
+1008	linux,ios	method	Clipboard::get_html	6dea4ab27217	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+1014	linux,ios	method	Clipboard::set_html	5e9afc63ff24	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.SetHTML	Not checked by a second person yet.
+1047	linux,ios	method	Clipboard::get_image	6e60037a7c30	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.Image	Not checked by a second person yet.
+1065	linux,ios	method	Clipboard::set_image	e6adbfba83c7	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.SetImage	Not checked by a second person yet.
+1082	linux,ios	method	Clipboard::get_file_list	a68b725ed1ce	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+1088	linux,ios	method	Clipboard::set_file_list	f30e5f689890	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+1105	linux,ios	impl	<Clipboard as Drop>	9d2b02e20fb2	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.Close	Not checked by a second person yet.
+1106	linux,ios	method	<Clipboard as Drop>::drop	d9fed65367ce	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.Close	Not checked by a second person yet.

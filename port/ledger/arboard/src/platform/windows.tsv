@@ -1,0 +1,48 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+53	windows	fn	image_data::add_cf_dibv5	a19e21879ac3	translated	live		internal/port/arboard/dibv5.go#encodeDIBV5	Not checked by a second person yet.
+132	windows	fn	image_data::add_png_file	be62ac559240	translated	live		internal/port/arboard/common.go#encodePNG	Not checked by a second person yet.
+178	windows	fn	image_data::maybe_tweak_header	2dda5771c4d0	translated	unit		internal/port/arboard/dibv5.go#decodeDIBV5	image 0.25.10 skips 12 bytes after a header with bit fields and fails without them; FromDIB reads both forms. Not checked by a second person yet.
+198	windows	fn	image_data::read_cf_dibv5	39d2ab2fb09c	translated	unit		internal/port/arboard/dibv5.go#decodeDIBV5	image 0.25.10 skips 12 bytes after a header with bit fields and fails without them; FromDIB reads both forms. Not checked by a second person yet.
+219	windows	fn	image_data::read_png	8f4be16fe631	translated	unit		internal/port/arboard/common.go#decodePNG	Not checked by a second person yet.
+238	windows	fn	image_data::rgba_to_win	369542f91579	translated	unit		internal/port/arboard/dibv5.go#encodeDIBV5	Not checked by a second person yet.
+267	windows	fn	image_data::flip_v	06bd1e7b3439	translated	unit		internal/port/arboard/dibv5.go#encodeDIBV5	Not checked by a second person yet.
+331	windows	fn	image_data::convert_bytes_to_u32s	f0d2bab77111	not-applicable	read			Go works on the bytes
+352	windows	test	image_data::conversion_between_win_and_rgba	b2b5f49b7eb9	translated	unit		internal/port/arboard/arboard_test.go#TestDIBV5	Not checked by a second person yet.
+374	windows	test	image_data::firefox_dibv5	d424aa1e35e8	translated	unit		internal/port/arboard/arboard_test.go#TestDIBV5	Not checked by a second person yet.
+410	windows	test	image_data::chrome_dibv5	1c40328bd33a	translated	unit		internal/port/arboard/arboard_test.go#TestDIBV5	Not checked by a second person yet.
+448	windows	fn	global_alloc	3f89bfadf30c	translated	live		internal/port/arboard/clipboard_windows.go#put	Not checked by a second person yet.
+457	windows	fn	global_lock	b22dd5131a84	translated	live		internal/port/arboard/clipboard_windows.go#put	Not checked by a second person yet.
+466	windows	fn	global_unlock_checked	d22a1b26f4d2	translated	live		internal/port/arboard/clipboard_windows.go#put	Not checked by a second person yet.
+478	windows	fn	last_error	f691ecb76bfb	not-applicable	read			syscall gives the error
+490	windows	trait-fn	trait ResultValue::failure	38094fac0c30	not-applicable	read			syscall gives the error
+494	windows	impl	<*mut T as ResultValue>	41c35240517e	not-applicable	read			syscall gives the error
+496	windows	method	<*mut T as ResultValue>::failure	e47b5ece6934	not-applicable	read			syscall gives the error
+502	windows	impl	<isize as ResultValue>	e22211253ed5	not-applicable	read			syscall gives the error
+504	windows	method	<isize as ResultValue>::failure	e47b5ece6934	not-applicable	read			syscall gives the error
+520	windows	impl	<Clipboard as Drop>	b5cbb929d265	translated	live		internal/port/arboard/clipboard_windows.go#with	Not checked by a second person yet.
+521	windows	method	<Clipboard as Drop>::drop	89c86e9ef47b	translated	live		internal/port/arboard/clipboard_windows.go#with	Not checked by a second person yet.
+535	windows	method	Clipboard::new	3d3fee9c4439	translated	live		internal/port/arboard/clipboard_windows.go#New	Not checked by a second person yet.
+539	windows	method	Clipboard::open	4588514f0b59	translated	live		internal/port/arboard/clipboard_windows.go#with	Not checked by a second person yet.
+581	windows	method	Get::new	c974cf4a87b6	not-applicable	read			the builders are functions of Clipboard in Go
+585	windows	method	Get::text	c5c09b9aa558	translated	live		internal/port/arboard/clipboard_windows.go#Clipboard.Text	Not checked by a second person yet.
+611	windows	method	Get::html	6bc5599960e5	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+625	windows	method	Get::image	f4ba47057479	translated	live		internal/port/arboard/clipboard_windows.go#Clipboard.Image	Not checked by a second person yet.
+646	windows	method	Get::file_list	98be540aa9d0	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+665	windows	method	Set::new	0642d21935ae	not-applicable	read			the builders are functions of Clipboard in Go
+674	windows	method	Set::text	437047fda7f4	translated	live		internal/port/arboard/clipboard_windows.go#Clipboard.SetText	Not checked by a second person yet.
+688	windows	method	Set::html	7bb3df9c48dc	translated	live		internal/port/arboard/clipboard_windows.go#Clipboard.SetHTML	Not checked by a second person yet.
+713	windows	method	Set::image	71d1f8780fa0	translated	live		internal/port/arboard/clipboard_windows.go#Clipboard.SetImage	Not checked by a second person yet.
+729	windows	method	Set::file_list	a4bf25015d8b	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+798	windows	fn	add_clipboard_exclusions	ba691a40d959	translated	live		internal/port/arboard/clipboard_windows.go#Clipboard.SetSecret	Not checked by a second person yet.
+851	windows	trait-fn	trait SetExtWindows::exclude_from_monitoring	446c2dbbf267	translated	live		internal/port/arboard/clipboard_windows.go#Clipboard.SetSecret	Not checked by a second person yet.
+857	windows	trait-fn	trait SetExtWindows::exclude_from_cloud	f8f8ddda1881	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+863	windows	trait-fn	trait SetExtWindows::exclude_from_history	11551209f52d	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+866	windows	impl	<crate::Set as SetExtWindows>	e3e974971223	not-applicable	read			an extension trait
+867	windows	method	<crate::Set as SetExtWindows>::exclude_from_monitoring	361f4c86fe40	translated	live		internal/port/arboard/clipboard_windows.go#Clipboard.SetSecret	Not checked by a second person yet.
+872	windows	method	<crate::Set as SetExtWindows>::exclude_from_cloud	27d99a17c14a	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+877	windows	method	<crate::Set as SetExtWindows>::exclude_from_history	bc42edae8de7	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+888	windows	method	Clear::new	c974cf4a87b6	not-applicable	read			the builders are functions of Clipboard in Go
+892	windows	method	Clear::clear	20f13e547ace	translated	live		internal/port/arboard/clipboard_windows.go#Clipboard.Clear	Not checked by a second person yet.
+898	windows	fn	wrap_html	fd4baed1fe54	translated	unit		internal/port/arboard/html.go#wrapHTML	Not checked by a second person yet.
+923	windows	fn	to_final_path_wide	0312b021af63	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+955	windows	fn	fill_utf16_buf	835821e169b8	not-applicable	read			tauri-plugin-clipboard-manager does not use it

@@ -291,6 +291,7 @@ func stage6Scenarios() []scenario {
 		{name: "asset-protocol", title: "Asset protocol convertFileSrc, ranges, scope, and Unicode", do: assetProtocolScenario},
 		{name: "dialog", title: "Native dialogs (message, ask, confirm, open, save)", do: dialogScenario},
 		{name: "shell-opener", title: "Shell spawn/kill/scope and opener URL refusal", do: shellOpenerScenario},
+		{name: "clipboard", title: "Clipboard text, HTML, secret and images, with other programs", do: clipboardScenario},
 		{name: "process-exit", title: "Process exit code", do: processExitScenario},
 		{name: "process-relaunch", title: "Process relaunch", do: processRelaunchScenario},
 		{name: "updater", title: "Updater check (none, available, bad signature, server error)", do: updaterScenario},

@@ -4,6 +4,7 @@ package tauriplugin
 
 import (
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauripluginclipboardmanager"
 	"github.com/choism4/gouri/internal/port/tauriplugindialog"
 	"github.com/choism4/gouri/internal/port/tauripluginnotification"
 	"github.com/choism4/gouri/internal/port/tauripluginopener"
@@ -15,6 +16,9 @@ import (
 )
 
 func plugin(p *tauri.Plugin) Plugin { return Plugin{Name: p.Name, Port: p} }
+
+// ClipboardManager is tauri-plugin-clipboard-manager: text, HTML, images and secrets on the clipboard of the system.
+func ClipboardManager() Plugin { return plugin(tauripluginclipboardmanager.Init()) }
 
 // Dialog is tauri-plugin-dialog: file dialogs and messages of the system. It also makes window.alert and window.confirm
 // of the pages use them, as in Tauri.

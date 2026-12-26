@@ -58,5 +58,5 @@ func tauriPlugins() []tauriplugin.Plugin {
 		all = append(all, tauriplugin.WindowState())
 	}
 	return append(all, tauriplugin.Dialog(), tauriplugin.Shell(), tauriplugin.Opener(), tauriplugin.Process(),
-		tauriplugin.Notification(), tauriplugin.Updater())
+		tauriplugin.Notification(), tauriplugin.ClipboardManager(), tauriplugin.Updater())
 }

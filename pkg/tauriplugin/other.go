@@ -2,6 +2,9 @@
 
 package tauriplugin
 
+// ClipboardManager does nothing on this system.
+func ClipboardManager() Plugin { return Plugin{Name: "clipboard-manager"} }
+
 // Dialog does nothing on this system.
 func Dialog() Plugin { return Plugin{Name: "dialog"} }
 

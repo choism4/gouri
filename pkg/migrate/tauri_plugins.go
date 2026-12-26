@@ -31,6 +31,7 @@ var translatedPlugins = []translatedPlugin{
 	{name: "shell", source: "tauriplugin.Shell()", module: "@tauri-apps/plugin-shell"},
 	{name: "process", source: "tauriplugin.Process()", module: "@tauri-apps/plugin-process"},
 	{name: "notification", source: "tauriplugin.Notification()", module: "@tauri-apps/plugin-notification"},
+	{name: "clipboard-manager", source: "tauriplugin.ClipboardManager()", module: "@tauri-apps/plugin-clipboard-manager"},
 	{name: "updater", builder: true, source: "tauriplugin.Updater()", module: "@tauri-apps/plugin-updater"},
 }
 

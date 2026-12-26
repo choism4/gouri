@@ -344,6 +344,16 @@
         function (e) { return { ok: false, error: message(e) }; }
       );
     },
+    clipboardImage: function () {
+      return T.core.invoke("plugin:clipboard-manager|read_image").then(function (rid) {
+        var img = new T.image.Image(rid);
+        return Promise.all([img.size(), img.rgba()]).then(function (v) {
+          return img.close().then(function () {
+            return { ok: true, value: { width: v[0].width, height: v[0].height, rgba: Array.from(v[1]).join(" ") } };
+          });
+        });
+      }).catch(function (e) { return { ok: false, error: message(e) }; });
+    },
     dialogAsync: function (a) {
       T.core.invoke(a.cmd, a.args || {}).then(
         function (v) { obs("dialog:result", { tag: a.tag, ok: true, value: plain(v) }); },
