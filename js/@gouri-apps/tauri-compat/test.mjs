@@ -2107,3 +2107,16 @@ test('plugin-websocket connect passes a Channel and header pairs, fans messages 
     { id: 77, message: { type: 'Close', data: { code: 1000, reason: 'Disconnected by client' } } },
   ]);
 });
+
+test('plugin-deep-link unregister invokes the upstream command', async () => {
+  const { unregister } = await import('@gouri-apps/tauri-compat/plugin-deep-link');
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return null;
+    },
+  });
+  assert.equal(await unregister('my-scheme'), null);
+  assert.deepEqual(calls, [{ cmd: 'plugin:deep-link|unregister', args: { protocol: 'my-scheme' } }]);
+});

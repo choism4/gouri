@@ -96,9 +96,6 @@
    "readImage": "no Gouri backend command yet",
    "writeImage": "no Gouri backend command yet"
   },
-  "@tauri-apps/plugin-deep-link": {
-   "unregister": "no Gouri backend command yet"
-  },
   "@tauri-apps/plugin-fs": {
    "FileHandle.prototype.truncate": "no Gouri backend command yet",
    "create": "no Gouri backend command yet",
