@@ -34,6 +34,9 @@ type reader struct {
 	recursive bool
 	handle    syscall.Handle
 	event     uintptr
+	// The system writes to these while the goroutine waits, so they are not on its stack.
+	buffer     *[bufferSize / 4]uint32
+	overlapped *syscall.Overlapped
 
 	mu       sync.Mutex
 	stopping bool
@@ -78,7 +81,7 @@ func (w *Watcher) Watch(path string, recursive bool) error {
 	if err != nil || !info.IsDir() && !info.Mode().IsRegular() {
 		return &Error{Err: errors.New("Input watch path is neither a file nor a directory.")} //nolint:staticcheck // the text of notify
 	}
-	r := &reader{dir: path, recursive: recursive && info.IsDir()}
+	r := &reader{dir: path, recursive: recursive && info.IsDir(), buffer: new([bufferSize / 4]uint32), overlapped: new(syscall.Overlapped)}
 	if !info.IsDir() {
 		r.file = path
 		r.dir, _ = rustpath.Windows.Parent(path)
@@ -109,7 +112,9 @@ func (w *Watcher) Watch(path string, recursive bool) error {
 		old.stop()
 	}
 	w.watches[path] = r
-	go w.run(path, r)
+	// The system notes changes from the first read on, so it comes before the caller goes on.
+	started := r.start()
+	go w.run(path, r, started)
 	return nil
 }
 
@@ -127,7 +132,7 @@ func (r *reader) stop() {
 }
 
 // start asks for the next changes, unless the watch stops.
-func (r *reader) start(buffer *[bufferSize / 4]uint32, o *syscall.Overlapped) error {
+func (r *reader) start() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.stopping {
@@ -139,14 +144,14 @@ func (r *reader) start(buffer *[bufferSize / 4]uint32, o *syscall.Overlapped) er
 	if r.recursive {
 		below = 1
 	}
-	*o = syscall.Overlapped{HEvent: syscall.Handle(r.event)}
-	if ok, _, err := procReadDirectoryChangesW.Call(uintptr(r.handle), uintptr(unsafe.Pointer(buffer)), bufferSize, below, all, 0, uintptr(unsafe.Pointer(o)), 0); ok == 0 {
+	*r.overlapped = syscall.Overlapped{HEvent: syscall.Handle(r.event)}
+	if ok, _, err := procReadDirectoryChangesW.Call(uintptr(r.handle), uintptr(unsafe.Pointer(r.buffer)), bufferSize, below, all, 0, uintptr(unsafe.Pointer(r.overlapped)), 0); ok == 0 {
 		return err
 	}
 	return nil
 }
 
-func (w *Watcher) run(path string, r *reader) {
+func (w *Watcher) run(path string, r *reader, started error) {
 	defer func() {
 		w.mu.Lock()
 		if w.watches[path] == r {
@@ -159,14 +164,13 @@ func (w *Watcher) run(path string, r *reader) {
 		r.close()
 		r.handle = syscall.InvalidHandle
 	}()
-	// The system writes to these while the goroutine waits, so they are not on its stack.
-	buffer, o := new([bufferSize / 4]uint32), new(syscall.Overlapped)
-	for r.start(buffer, o) == nil {
+	for ; started == nil; started = r.start() {
 		var n uint32
-		if ok, _, err := procGetOverlappedResult.Call(uintptr(r.handle), uintptr(unsafe.Pointer(o)), uintptr(unsafe.Pointer(&n)), 1); ok == 0 {
+		if ok, _, err := procGetOverlappedResult.Call(uintptr(r.handle), uintptr(unsafe.Pointer(r.overlapped)), uintptr(unsafe.Pointer(&n)), 1); ok == 0 {
 			switch {
 			case errors.Is(err, syscall.ERROR_OPERATION_ABORTED):
-				return
+				// Either the watch stops, which start knows, or the thread of the last read has ended.
+				continue
 			case errors.Is(err, syscall.ERROR_ACCESS_DENIED):
 				if _, err := os.Stat(r.dir); err != nil {
 					return // the folder was removed
@@ -177,7 +181,7 @@ func (w *Watcher) run(path string, r *reader) {
 				return
 			}
 		}
-		r.translate(unsafe.Slice((*byte)(unsafe.Pointer(buffer)), bufferSize)[:min(n, bufferSize)], w.emit)
+		r.translate(unsafe.Slice((*byte)(unsafe.Pointer(r.buffer)), bufferSize)[:min(n, bufferSize)], w.emit)
 	}
 }
 
