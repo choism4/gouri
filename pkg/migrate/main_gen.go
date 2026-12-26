@@ -30,6 +30,15 @@ func GenerateMainGoWithMenus(menus []MigratedMenu) ([]byte, error) {
 // entrypoint incorporating discovered Rust menus and migrated plugin configs
 // (such as plugins.updater with Minisign verification and atomic bundle swap).
 func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, error) {
+	return generateMainGo(cfg, menus, nil)
+}
+
+func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins []string) ([]byte, error) {
+	pluginBlock := tauriPluginBlock(plugins)
+	pluginImport := ""
+	if pluginBlock != "" {
+		pluginImport = "\n\t\"github.com/choism4/gouri/pkg/tauriplugin\""
+	}
 	menuComment := formatMenuGuidanceComments(menus)
 	windowControllerComment := ""
 	if len(menus) > 0 {
@@ -88,7 +97,7 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"` + updaterImport + `
 	"github.com/choism4/gouri/pkg/protocol"
-	gourirt "github.com/choism4/gouri/pkg/runtime"
+	gourirt "github.com/choism4/gouri/pkg/runtime"` + pluginImport + `
 )
 
 //go:embed all:dist
@@ -245,7 +254,7 @@ func main() {
 			resp := assetHandler.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}))
-	}` + menuComment + `
+	}` + pluginBlock + menuComment + `
 	// Tauri adds its default menu only on macOS (the app menu every Mac app
 	// has); Linux and Windows windows get a menu bar only when the app sets one.
 	if runtime.GOOS == "darwin" {
@@ -418,6 +427,10 @@ func EnsureMainGoWithMenus(outDir string, menus []MigratedMenu) (mainGoPath stri
 // EnsureMainGoWithConfig writes <outDir>/main.go if it does not already exist,
 // embedding menu guidance comments and migrated plugin wiring (such as updater).
 func EnsureMainGoWithConfig(outDir string, cfg core.Config, menus []MigratedMenu) (mainGoPath string, written []string, err error) {
+	return ensureMainGo(outDir, cfg, menus, nil)
+}
+
+func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins []string) (mainGoPath string, written []string, err error) {
 	mainGoPath = filepath.Join(outDir, "main.go")
 	if _, statErr := os.Stat(mainGoPath); statErr == nil {
 		return mainGoPath, nil, nil
@@ -425,7 +438,7 @@ func EnsureMainGoWithConfig(outDir string, cfg core.Config, menus []MigratedMenu
 		return "", nil, fmt.Errorf("stat %s: %w", mainGoPath, statErr)
 	}
 
-	src, err := GenerateMainGoWithConfig(cfg, menus)
+	src, err := generateMainGo(cfg, menus, plugins)
 	if err != nil {
 		return "", nil, err
 	}

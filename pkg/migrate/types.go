@@ -45,6 +45,8 @@ type Report struct {
 	MainGoPath       string              `json:"mainGoPath,omitempty"`
 	GouriRepoReplace string              `json:"gouriRepoReplace,omitempty"`
 	Config           core.Config         `json:"config"`
+	// TauriPlugins names the plugins of pkg/tauriplugin that the new main.go adds. See TranslatedPluginModules.
+	TauriPlugins     []string            `json:"tauriPlugins,omitempty"`
 	Commands         []RustCommand       `json:"commands"`
 	Structs          []RustStruct        `json:"structs"`
 	Enums            []RustEnum          `json:"enums,omitempty"`

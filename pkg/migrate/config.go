@@ -59,6 +59,8 @@ type tauriConfigRaw struct {
 	Plugins *struct {
 		Updater  *tauriUpdaterRaw  `json:"updater"`
 		DeepLink *tauriDeepLinkRaw `json:"deep-link"`
+		Opener   json.RawMessage   `json:"opener"`
+		Shell    json.RawMessage   `json:"shell"`
 	} `json:"plugins"`
 	App *struct {
 		Windows         []tauriWindowRaw `json:"windows"`
@@ -670,6 +672,22 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 					DangerousAcceptInvalidHostnames:    rawUpdater.DangerousAcceptInvalidHostnames,
 				},
 			}
+		}
+	}
+
+	// The settings of these two are for pkg/tauriplugin, which reads them as Tauri does.
+	if raw.Plugins != nil {
+		for name, value := range map[string]json.RawMessage{"opener": raw.Plugins.Opener, "shell": raw.Plugins.Shell} {
+			if len(value) == 0 || string(value) == "null" {
+				continue
+			}
+			if pluginsCfg == nil {
+				pluginsCfg = &core.PluginsConfig{}
+			}
+			if pluginsCfg.Other == nil {
+				pluginsCfg.Other = map[string]json.RawMessage{}
+			}
+			pluginsCfg.Other[name] = value
 		}
 	}
 
