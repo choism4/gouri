@@ -145,7 +145,7 @@ func TestBuildDebLayoutAndControl(t *testing.T) {
 		"./usr/bin/helper":                                    0o755,
 		"./usr/lib/Demo App/assets/data/a$b.txt":              0o644,
 		"./usr/lib/demo-app/libx.so":                          0o755,
-		"./usr/share/applications/demo-app.desktop":           0o644,
+		"./usr/share/applications/Demo App.desktop":           0o644,
 		"./usr/share/icons/hicolor/32x32/apps/demo-app.png":   0o644,
 		"./usr/share/icons/hicolor/128x128/apps/demo-app.png": 0o644,
 	}
@@ -178,7 +178,7 @@ func TestBuildDebLayoutAndControl(t *testing.T) {
 	if string(data["./usr/lib/Demo App/assets/data/a$b.txt"].data) != "resource" {
 		t.Error("resource content changed")
 	}
-	desktop := string(data["./usr/share/applications/demo-app.desktop"].data)
+	desktop := string(data["./usr/share/applications/Demo App.desktop"].data)
 	for _, line := range []string{"Exec=demo-app\n", "Icon=demo-app\n", "Name=Demo App\n", "Comment=A demo\n", "Type=Application\n"} {
 		if !strings.Contains(desktop, line) {
 			t.Errorf("desktop entry lacks %q:\n%s", line, desktop)
@@ -231,7 +231,7 @@ func TestLinuxInstallTreeRejectsCollisions(t *testing.T) {
 	if err := app.claims.claim(p, `bundle.resources "libx.so"`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := linuxInstallTree(appDir, cfg, app); err == nil || !strings.Contains(err.Error(), "/usr/lib/demo-app/libx.so") {
+	if _, err := linuxInstallTree(appDir, cfg, app, ""); err == nil || !strings.Contains(err.Error(), "/usr/lib/demo-app/libx.so") {
 		t.Fatalf("expected a collision error, got %v", err)
 	}
 }
@@ -410,8 +410,8 @@ func TestUUIDv5(t *testing.T) {
 }
 
 func TestResolveInstallerTargets(t *testing.T) {
-	cfg := core.Config{Bundle: core.BundleConfig{Targets: core.BundleTargets{"all"}}}
-	for goos, want := range map[string]string{"linux": "deb,appimage", "windows": "nsis,msi", "darwin": "app,dmg"} {
+	cfg := core.Config{ProductName: "Demo App", Version: "1.0.0", Bundle: core.BundleConfig{Targets: core.BundleTargets{"all"}}}
+	for goos, want := range map[string]string{"linux": "deb,rpm,appimage", "windows": "nsis,msi", "darwin": "app,dmg"} {
 		got, err := resolveInstallerTargets(cfg, "", false, goos)
 		if err != nil || strings.Join(got, ",") != want {
 			t.Errorf("%s: %v %v", goos, got, err)
@@ -433,8 +433,8 @@ func TestResolveInstallerTargets(t *testing.T) {
 	if _, err := resolveInstallerTargets(cfg, "deb", true, "linux"); err == nil {
 		t.Error("--bundles with --no-bundle must be an error")
 	}
-	if _, err := resolveInstallerTargets(cfg, "rpm", false, "linux"); err == nil {
-		t.Error("rpm must be rejected")
+	if got, err := resolveInstallerTargets(cfg, "rpm", false, "linux"); err != nil || strings.Join(got, ",") != "rpm" {
+		t.Errorf("--bundles rpm on linux = %v, %v", got, err)
 	}
 
 	// Settings a selected format cannot honour stop the build before it compiles.
