@@ -124,7 +124,7 @@ var embeddedCapabilities embed.FS
 
 const smokeProbeScript = ` + "`" + `(function () {
   var proto = window.location && window.location.protocol;
-  if (proto !== "gouri:" && proto !== "http:" && proto !== "https:") {
+  if (proto !== "gouri:" && proto !== "tauri:" && proto !== "http:" && proto !== "https:") {
     return;
   }
   if (window.__GOURI_SMOKE_PROBE_INSTALLED__) {

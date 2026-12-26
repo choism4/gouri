@@ -1019,6 +1019,7 @@ func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 	}
 	for _, want := range []string{
 		"protocol.NewAssetHandler(",
+		`proto !== "tauri:"`, // else the smoke test waits for a page with the address of Tauri
 		"cfg.App.Security.AssetProtocol",
 		"plugin.WithWindowController(windowController)",
 		"gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))",
