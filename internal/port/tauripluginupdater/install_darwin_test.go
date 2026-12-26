@@ -82,6 +82,8 @@ func TestInstall(t *testing.T) {
 	for name, data := range map[string][]byte{
 		"no archive": []byte("test"),
 		"cut":        newBundle(t)[:100],
+		"a file":     archive(t, &tar.Header{Name: "app.AppImage", Typeflag: tar.TypeReg, Mode: 0o755, Linkname: "program"}),
+		"a link":     archive(t, &tar.Header{Name: "New.app", Typeflag: tar.TypeSymlink, Linkname: "/"}),
 		"outside":    archive(t, &tar.Header{Name: "New.app/../../x", Typeflag: tar.TypeReg, Mode: 0o644, Linkname: "x"}),
 	} {
 		if err := u.installInner(data); err == nil {

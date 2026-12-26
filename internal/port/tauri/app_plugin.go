@@ -8,6 +8,7 @@ package tauri
 
 import (
 	"fmt"
+	"github.com/choism4/gouri/internal/bundletype"
 	"runtime"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
@@ -391,7 +392,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				return true
 
 			case "bundle_type":
-				bt, ok := tauriutils.BundleTypeFromMarker("", goos)
+				bt, ok := tauriutils.BundleTypeFromMarker(bundletype.Mark(), goos)
 				if !ok {
 					_ = invoke.Resolver.ResolveAny(nil)
 					return true

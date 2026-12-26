@@ -29,6 +29,16 @@ func (a builtApp) TauriHandle() any { return a.handle }
 // build makes an application on the fake system, with the window "main".
 func build(t *testing.T, plugins ...Plugin) core.App {
 	t.Helper()
+	app, err := buildWith(t, nil, plugins...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app
+}
+
+// buildWith is build with the section "plugins" of the configuration.
+func buildWith(t *testing.T, config tauriutils.PluginConfig, plugins ...Plugin) (core.App, error) {
+	t.Helper()
 	runtime.LockOSThread()
 	b := tauri.AdapterBuilderForTest(&runtimetest.Fake{})
 	for _, p := range plugins {
@@ -37,18 +47,20 @@ func build(t *testing.T, plugins ...Plugin) core.App {
 			t.Fatal(err)
 		}
 	}
-	c := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "App"}}
+	c := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "App", Version: "1.0.0"}}
+	c.Config.Plugins = config
 	c.Config.Identifier = "com.example.app"
 	c.Config.App.Windows = []tauriutils.WindowConfig{tauriutils.DefaultWindowConfig()}
 	app, err := b.Build(c)
 	if err != nil {
-		t.Fatal(err)
+		runtime.UnlockOSThread()
+		return nil, err
 	}
 	t.Cleanup(func() { app.Close(); runtime.UnlockOSThread() })
 	if err := app.RunIteration(func(*tauri.AppHandle, tauri.RunEvent) {}); err != nil { // makes the window
 		t.Fatal(err)
 	}
-	return builtApp{handle: app.Handle()}
+	return builtApp{handle: app.Handle()}, nil
 }
 
 func TestOpenStore(t *testing.T) {
@@ -232,6 +244,11 @@ func TestAppWithoutThePlugin(t *testing.T) {
 		"store": func(a core.App) error { _, err := OpenStore(a, "x.json"); return err },
 		"global-shortcut": func(a core.App) error {
 			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"))
+		},
+		"updater": func(a core.App) error {
+			_, checked := CheckUpdate(t.Context(), a)
+			_, restored := RestoreUpdate(a, nil)
+			return errors.Join(checked, restored)
 		},
 		"positioner": func(a core.App) error { return errors.Join(TrayIconAt(a, 0, 0, 0, 0), MoveWindow(a, "main", Center)) },
 	}

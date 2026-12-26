@@ -8,9 +8,10 @@ package tauripluginupdater
 
 import (
 	"fmt"
-	"slices"
+	"os"
 	"strings"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/url"
@@ -126,11 +127,20 @@ func (c *Config) UnmarshalJSON(data []byte) error {
 	return validateEndpoints(c.Endpoints, c.DangerousInsecureTransportProtocol)
 }
 
-// validateEndpoints is validate_endpoints as it is in a release build. A debug build of Tauri only warns; Go
-// has no such build.
+// validateEndpoints is validate_endpoints. A debug build of Tauri only warns, and here a program of gouri dev.
 func validateEndpoints(endpoints []*url.URL, dangerousInsecureTransportProtocol bool) error {
-	if !dangerousInsecureTransportProtocol && slices.ContainsFunc(endpoints, func(u *url.URL) bool { return u.Scheme() != "https" }) {
-		return ErrInsecureTransportProtocol
+	if dangerousInsecureTransportProtocol {
+		return nil
+	}
+	for _, u := range endpoints {
+		if u.Scheme() == "https" {
+			continue
+		}
+		if !buildmode.Development() {
+			return ErrInsecureTransportProtocol
+		}
+		fmt.Fprintf(os.Stderr, "[\x1b[33mWARNING\x1b[0m] The updater endpoint \"%s\" doesn't use `https` protocol. This is allowed in development but will fail in release builds.\n", u)
+		fmt.Fprintln(os.Stderr, "[\x1b[33mWARNING\x1b[0m] if this is a desired behavior, you can enable `dangerousInsecureTransportProtocol` in the plugin configuration")
 	}
 	return nil
 }
@@ -152,7 +162,7 @@ func decodeStruct(v any, name string, fields ...field) error {
 	for i, f := range fields {
 		names[i] = f.Field
 	}
-	values, err := serdejson.Struct(v, names...)
+	values, err := serdejson.NamedStruct(v, name, names...)
 	if err != nil {
 		return err
 	}
@@ -180,7 +190,7 @@ func decodeURL(v any, dst **url.URL) error {
 	}
 	u, err := url.Parse(text)
 	if err != nil {
-		return fmt.Errorf("invalid value: string %s, expected %w", ipc.DebugString(text), err)
+		return fmt.Errorf("%w: %s", err, ipc.DebugString(text))
 	}
 	*dst = u
 	return nil

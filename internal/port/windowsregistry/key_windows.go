@@ -7,6 +7,8 @@
 package windowsregistry
 
 import (
+	"encoding/binary"
+	"math"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -56,6 +58,10 @@ const (
 	typeString       = 1
 	typeExpandString = 2
 	typeBytes        = 3
+	typeUint32       = 4
+	typeUint64       = 11
+
+	invalidData = 13
 )
 
 // wide is pcwstr. What is behind a NUL counts for the data of a value but not for a name, as in Rust.
@@ -109,6 +115,23 @@ func (k Key) Bytes(name string) ([]byte, error) {
 	return data, err
 }
 
+// Uint32 is get_u32.
+func (k Key) Uint32(name string) (uint32, error) {
+	kind, data, err := k.value(name)
+	if err != nil {
+		return 0, err
+	}
+	switch {
+	case kind == typeUint32 && len(data) == 4:
+		return binary.LittleEndian.Uint32(data), nil
+	case kind == typeUint64 && len(data) == 8:
+		if n := binary.LittleEndian.Uint64(data); n <= math.MaxUint32 {
+			return uint32(n), nil
+		}
+	}
+	return 0, Error(invalidData)
+}
+
 // String is get_string.
 func (k Key) String(name string) (string, error) {
 	kind, data, err := k.value(name)
@@ -116,7 +139,6 @@ func (k Key) String(name string) (string, error) {
 		return "", err
 	}
 	if kind != typeString && kind != typeExpandString {
-		const invalidData = 13
 		return "", Error(invalidData)
 	}
 	text := make([]uint16, len(data)/2)

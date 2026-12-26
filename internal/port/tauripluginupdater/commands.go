@@ -13,7 +13,6 @@ import (
 
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
-	"github.com/choism4/gouri/internal/port/url"
 )
 
 type header = [2]string
@@ -60,7 +59,7 @@ func milliseconds(n uint64) *time.Duration {
 func check(b *UpdaterBuilder, table *resources.ResourceTable, headers *[]header, timeout *uint64, proxy, target *string) (any, error) {
 	if headers != nil {
 		for _, h := range *headers {
-			if err := b.header(h[0], h[1]); err != nil {
+			if err := b.Header(h[0], h[1]); err != nil {
 				return nil, err
 			}
 		}
@@ -69,11 +68,9 @@ func check(b *UpdaterBuilder, table *resources.ResourceTable, headers *[]header,
 		b.timeout = milliseconds(*timeout)
 	}
 	if proxy != nil {
-		address, err := url.Parse(*proxy)
-		if err != nil {
+		if err := b.Proxy(*proxy); err != nil {
 			return nil, err
 		}
-		b.proxy = address
 	}
 	if target != nil {
 		b.target = target
@@ -207,14 +204,20 @@ func (a *arguments) channel(key string) (c ipc.Channel) {
 }
 
 // extendAPI is tauri::generate_handler![check, download, install, download_and_install].
-func extendAPI(builder func() *UpdaterBuilder, i ipc.Invoke) bool {
+func extendAPI(builder func() (*UpdaterBuilder, error), i ipc.Invoke) bool {
 	var run func(a *arguments, table *resources.ResourceTable) func() (any, error)
 	switch i.Message.Command() {
 	case "check":
 		run = func(a *arguments, table *resources.ResourceTable) func() (any, error) {
 			headers, timeout := argument[*[]header](a, "headers"), argument[*uint64](a, "timeout")
 			proxy, target := argument[*string](a, "proxy"), argument[*string](a, "target")
-			return func() (any, error) { return check(builder(), table, headers, timeout, proxy, target) }
+			return func() (any, error) {
+				b, err := builder()
+				if err != nil {
+					return nil, err
+				}
+				return check(b, table, headers, timeout, proxy, target)
+			}
 		}
 	case "download":
 		run = func(a *arguments, table *resources.ResourceTable) func() (any, error) {

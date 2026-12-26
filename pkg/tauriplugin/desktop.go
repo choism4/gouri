@@ -20,7 +20,6 @@ import (
 	"github.com/choism4/gouri/internal/port/tauripluginshell"
 	"github.com/choism4/gouri/internal/port/tauripluginsingleinstance"
 	"github.com/choism4/gouri/internal/port/tauripluginstore"
-	"github.com/choism4/gouri/internal/port/tauripluginupdater"
 	"github.com/choism4/gouri/internal/port/tauripluginwindowstate"
 )
 
@@ -152,9 +151,6 @@ func SingleInstance(started func(args []string, cwd string), opts ...SingleInsta
 
 // Store is tauri-plugin-store: a page keeps values in files of the application's data folder.
 func Store() Plugin { return plugin(tauripluginstore.NewBuilder().Build()) }
-
-// Updater is tauri-plugin-updater. Its settings are in plugins.updater of gouri.conf.json.
-func Updater() Plugin { return plugin(tauripluginupdater.Init()) }
 
 // WindowState is tauri-plugin-window-state: each window opens where it was, and as large, when the application ended.
 func WindowState(opts ...WindowStateOption) Plugin {

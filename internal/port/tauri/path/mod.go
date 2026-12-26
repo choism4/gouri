@@ -515,10 +515,6 @@ func (r *PathResolver) resolveOverridePath(p string) (string, error) {
 //     when nil, checks `<exeDir>/.cargo-lock` on disk (matching non-test upstream).
 //   - canonicalize: optional callback for symlink/existence resolution (defaults to
 //     filepath.EvalSymlinks + os.Stat).
-//
-// Note on tauri-utils platform.rs::bundle_type(): upstream reads a static string
-// variable (__TAURI_BUNDLE_TYPE_VAR_*) patched into the binary by tauri-bundler;
-// Go builds do not patch binaries, so bundle_type() is listed as missing in the ledger.
 func ResourceDirFrom(
 	exe, packageName, appDirEnv, goos string,
 	isCargoOutDir func(exeDir string) bool,

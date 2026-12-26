@@ -109,12 +109,15 @@ func DecodeNamedStruct(data []byte, name string, fields ...Field) (map[string]an
 }
 
 // Struct decodes an already buffered object or sequence.
-func Struct(v any, fields ...Field) (map[string]any, error) {
+func Struct(v any, fields ...Field) (map[string]any, error) { return NamedStruct(v, "", fields...) }
+
+// NamedStruct is Struct with the name of the struct for the error of a sequence that is too short.
+func NamedStruct(v any, name string, fields ...Field) (map[string]any, error) {
 	names, err := fieldNames(fields)
 	if err != nil {
 		return nil, err
 	}
-	return matchStruct(v, fields, names, "")
+	return matchStruct(v, fields, names, name)
 }
 
 func matchStruct(v any, fields []Field, names map[string]string, name string) (map[string]any, error) {

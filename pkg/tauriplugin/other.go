@@ -3,6 +3,7 @@
 package tauriplugin
 
 import (
+	"context"
 	"errors"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -58,7 +59,7 @@ func SingleInstance(func(args []string, cwd string), ...SingleInstanceOption) Pl
 func Store() Plugin { return Plugin{Name: "store"} }
 
 // Updater does nothing on this system.
-func Updater() Plugin { return Plugin{Name: "updater"} }
+func Updater(...UpdaterOption) Plugin { return Plugin{Name: "updater"} }
 
 // WindowState does nothing on this system.
 func WindowState(...WindowStateOption) Plugin { return Plugin{Name: "window-state"} }
@@ -104,3 +105,12 @@ func MoveWindow(core.App, string, Position) error { return errSystem }
 
 // MoveWindowConstrained is an error on this system.
 func MoveWindowConstrained(core.App, string, Position) error { return errSystem }
+
+// CheckUpdate is an error on this system.
+func CheckUpdate(context.Context, core.App, ...UpdaterOption) (*Update, error) { return nil, errSystem }
+
+// RestoreUpdate is an error on this system.
+func RestoreUpdate(core.App, []byte, ...UpdaterOption) (*Update, error) { return nil, errSystem }
+
+// UpdatePlatform is empty on this system.
+func UpdatePlatform() string { return "" }

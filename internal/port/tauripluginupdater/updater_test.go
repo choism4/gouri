@@ -49,7 +49,7 @@ func ownTarget() string { return updaterOS(runtime.GOOS) + "-" + updaterArch(run
 // page is a webview that calls the commands of the plugin.
 type page struct {
 	t       *testing.T
-	builder func() *UpdaterBuilder
+	builder func() (*UpdaterBuilder, error)
 	table   *resources.ResourceTable
 	events  []string
 }
@@ -74,7 +74,7 @@ var _ interface {
 
 func buildApp(t *testing.T, config map[string]any) (*tauri.App, error) {
 	t.Helper()
-	builder, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(Init())
+	builder, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(Init(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,10 +96,13 @@ func newPage(t *testing.T, config map[string]any) *page {
 		t.Fatal(err)
 	}
 	executable := filepath.Join(t.TempDir(), "app")
-	return &page{t: t, table: resources.NewTable(), builder: func() *UpdaterBuilder {
-		b := updaterBuilder(app.Handle())
+	return &page{t: t, table: resources.NewTable(), builder: func() (*UpdaterBuilder, error) {
+		b, err := NewUpdaterBuilder(app.Handle())
+		if err != nil {
+			return nil, err
+		}
 		b.executablePath = executable // the binary of a test may be behind a link, which tauri refuses
-		return b
+		return b, nil
 	}}
 }
 
@@ -244,7 +247,8 @@ func TestCheckAnswers(t *testing.T) {
 		{"no version", 200, `{}`, `{}`, "error missing field `version`"},
 		{"a wrong version", 200, `{"version":"2.0"}`, `{}`, "error unexpected end of input while parsing minor version number"},
 		{"a wrong date", 200, `{"version":"2.0.0","pub_date":"yesterday"}`, `{}`, "error invalid value for `pub_date`: the 'year' component could not be parsed"},
-		{"a wrong address", 200, `{"version":"2.0.0","url":"x","signature":""}`, `{}`, `error invalid value: string "x", expected relative URL without a base`},
+		{"a wrong address", 200, `{"version":"2.0.0","url":"x","signature":""}`, `{}`, `error relative URL without a base: "x"`},
+		{"a list", 200, `["2.0.0"]`, `{}`, "error invalid length 1, expected struct InnerRemoteRelease with 6 elements"},
 		{"no address", 200, `{"version":"2.0.0","signature":""}`, `{}`, "error the `url` field was not set on the updater response"},
 		{"no signature", 200, `{"version":"2.0.0","url":"https://example.invalid"}`, `{}`, "error the `signature` field was not set on the updater response"},
 		{"no time", 200, "", `{"timeout":0}`, "error error sending request for url (" + s.URL + "/release)"},
@@ -269,6 +273,10 @@ func TestCheckAnswers(t *testing.T) {
 	}
 	if got := newPage(t, s.config("endpoints", []any{s.URL + "/loop"})).invoke("check", `{}`); got != "error error following redirect for url ("+s.URL+"/loop)" {
 		t.Errorf("a loop: %s", got)
+	}
+
+	if got := newPage(t, s.config("endpoints", []any{"ftp://example.invalid/"})).invoke("check", `{}`); got != "error builder error for url (ftp://example.invalid/)" {
+		t.Errorf("another scheme: %s", got)
 	}
 
 	// A later endpoint is asked after one that fails, and its release counts.
@@ -625,6 +633,9 @@ func TestWindowsParameters(t *testing.T) {
 		{&WindowsConfig{nil, Quiet}, false, `C:\a.msi`, `/i "C:\a.msi" /quiet /promptrestart`},
 	} {
 		c := updaterContext{config: Config{Windows: tc.windows}, currentExeArgs: []string{"app.exe", "--a", "b c"}, restartAfterInstall: tc.restart}
+		if tc.windows != nil {
+			c.installerArgs = tc.windows.InstallerArgs
+		}
 		if got := c.windowsParameters(tc.msi); got != tc.want {
 			t.Errorf("%s\nwant %s", got, tc.want)
 		}
@@ -728,24 +739,28 @@ func TestTimeout(t *testing.T) {
 	}
 }
 
-func TestLinuxCombinedManifest(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("Linux packages")
-	}
-	key := ownTarget()
+// TestBundleTypeChoosesTheEntry has a manifest of gouri build, whose plain entry is the first of its installers.
+func TestBundleTypeChoosesTheEntry(t *testing.T) {
 	u := Updater{arch: updaterArch(runtime.GOARCH)}
-	r := &RemoteRelease{Platforms: map[string]ReleaseManifestPlatform{
-		key:               {Signature: "appimage"},
-		key + "-appimage": {Signature: "appimage"},
-		key + "-deb":      {Signature: "deb"},
-	}}
-	t.Setenv("APPIMAGE", "")
-	if got, err := u.getURLs(r, installerName(bundleType())); err != nil || got.Signature != "deb" {
-		t.Errorf("Debian update = %v, %v", got, err)
+	key := ownTarget()
+	all := map[string]ReleaseManifestPlatform{key: {Signature: "plain"}}
+	for _, name := range []string{"deb", "rpm", "appimage", "msi", "nsis"} {
+		all[key+"-"+name] = ReleaseManifestPlatform{Signature: name}
 	}
-	t.Setenv("APPIMAGE", "/tmp/app.AppImage")
-	delete(r.Platforms, key)
-	if got, err := u.getURLs(r, installerName(bundleType())); err != nil || got.Signature != "appimage" {
-		t.Errorf("AppImage update = %v, %v", got, err)
+	t.Setenv("APPIMAGE", "/tmp/another.AppImage") // inherited from another program
+	for bundle, want := range map[tauriutils.BundleType]string{
+		tauriutils.BundleTypeDeb: "deb", tauriutils.BundleTypeRpm: "rpm", tauriutils.BundleTypeAppImage: "appimage",
+		tauriutils.BundleTypeMsi: "msi", tauriutils.BundleTypeNsis: "nsis", "": "plain",
+	} {
+		setBundleType(t, bundle)
+		if got, err := u.getURLs(&RemoteRelease{Platforms: all}, installerName(bundleType())); err != nil || got.Signature != want {
+			t.Errorf("%q takes %v, %v", bundle, got, err)
+		}
 	}
+}
+
+func setBundleType(t *testing.T, bundle tauriutils.BundleType) {
+	old := bundleType
+	bundleType = func() tauriutils.BundleType { return bundle }
+	t.Cleanup(func() { bundleType = old })
 }

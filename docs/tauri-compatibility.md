@@ -86,7 +86,11 @@ application is built (after its first `CreateWindow`, or while it runs):
 `window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and
 `SetAutostart` and `AutostartEnabled` for `app.autolaunch()`. `OpenedURLs`,
 `OnOpenURLs`, `RegisterScheme`, `RegisterSchemes`, `UnregisterScheme` and
-`SchemeRegistered` stand for `app.deep_link()`.
+`SchemeRegistered` stand for `app.deep_link()`. `CheckUpdate` is
+`app.updater()?.check()`; it returns an `Update` with `Download` and `Install`,
+and `RestoreUpdate` is `restore_update`. What Rust code gives to
+`updater_builder()`, such as other endpoints, headers or a proxy, are options of
+`CheckUpdate`, or of `Updater` for every check.
 
 ```go
 store, err := tauriplugin.OpenStore(app, "settings.json")
