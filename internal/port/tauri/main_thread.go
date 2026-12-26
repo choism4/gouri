@@ -48,6 +48,20 @@ func (j *mainThreadJobs) run(post func(func()) error, work, release func()) erro
 	return err
 }
 
+// OnMainThread is RunOnMainThread for a caller that waits: lost runs instead of work if the event loop ends first or does
+// not take it.
+func (w *Webview) OnMainThread(work, lost func()) error {
+	started := false
+	return wrapRuntimeErr(w.manager().jobs.run(w.Dispatcher().RunOnMainThread, func() {
+		started = true
+		work()
+	}, func() {
+		if !started {
+			lost()
+		}
+	}))
+}
+
 // take gives the job to one caller. The closure that the runtime may still hold is empty from then on.
 func (j *mainThreadJobs) take(job *mainThreadJob) (work, release func()) {
 	j.mu.Lock()
