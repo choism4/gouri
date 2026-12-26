@@ -4,6 +4,15 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.6.1] - 2026-12-26
+
+The library is the same as in v0.6.0. Only the `gouri` command changed.
+
+### How to update
+Install the new `gouri` command. An application made with v0.6.0 needs no change, and its `go.mod` can stay as it is. If your application uses an older version, follow the steps of v0.6.0 below as well.
+
+What older versions left in the cache goes by itself when it was not used for five days. `go clean -cache` empties the whole cache at once; the next build of each project then takes longer.
+
 ### Changed
 - **The build cache of Go stays small.** Go keeps every compiled package for five days, without a limit for the size, and the compiled package of an application contains its pages. So every saved page left another copy of the whole frontend in the cache: ten changes to a frontend of 20 MB added 193 MB, and now nothing. `gouri dev` and `gouri build` remove the copy that a new build replaces. They touch only packages of the application's own module.
 - **`gouri dev` builds with `-trimpath`, as `gouri build` does.** What it compiles now also serves `gouri build` and other folders with the same project, such as git worktrees. The first `gouri build` after `gouri dev` took 5.8 s and 270 MB in the example application, now 0.6 s and nothing. In a panic of a development build, the files are named by package instead of by folder. If your debugger needs the folders, run `GOFLAGS=-trimpath=false gouri dev`.

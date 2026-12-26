@@ -225,7 +225,7 @@
 
       <p>Go keeps what it compiles for each folder separately when you call <code>go test</code>, <code>go vet</code> or <code>go build</code> yourself, and it has no limit for the size of its cache. With many worktrees or agents, run this once on the computer, and they share it:</p>
 <pre><code>go env -w GOFLAGS=-trimpath</code></pre>
-      <p>In Gouri's own repository, a change of one line in a second worktree then cost <code>0.8 s</code> and <code>2 MB</code> instead of <code>6.2 s</code> and <code>341 MB</code> (<code>go vet</code> of all packages, Linux <code>arm64</code>, 20 cores, 2026-12-26). <code>gouri build</code> does this by itself, and <code>gouri dev</code> from the next release after <code>v0.6.0</code>.</p>
+      <p>In Gouri's own repository, a change of one line in a second worktree then cost <code>0.8 s</code> and <code>2 MB</code> instead of <code>6.2 s</code> and <code>341 MB</code> (<code>go vet</code> of all packages, Linux <code>arm64</code>, 20 cores, 2026-12-26). <code>gouri build</code> does this by itself, and <code>gouri dev</code> since <code>v0.6.1</code>.</p>
 
       <h2>CI Integration Example (GitHub Actions)</h2>
 <pre><code># Pure-Go cross-compile &amp; headless Linux WebKitGTK check

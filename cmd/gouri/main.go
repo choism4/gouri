@@ -17,7 +17,7 @@ func (e exitCodeError) Error() string { return e.err.Error() }
 func (e exitCodeError) Unwrap() error { return e.err }
 func (e exitCodeError) ExitCode() int { return e.code }
 
-const cliVersion = "v0.6.0"
+const cliVersion = "v0.6.1"
 
 // defaultGouriRepo can be injected at link time via:
 // -ldflags "-X main.defaultGouriRepo=/abs/path/to/gouri"

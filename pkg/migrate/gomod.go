@@ -14,7 +14,7 @@ const (
 
 // DefaultGouriModuleVersion is the Gouri version new projects require. The main.go
 // they get needs it, so raise it with every release, before the tag.
-const DefaultGouriModuleVersion = "v0.6.0"
+const DefaultGouriModuleVersion = "v0.6.1"
 
 // ResolveGouriRepoReplace returns an absolute path if candidate points to an
 // existing directory on disk, or empty string otherwise.
