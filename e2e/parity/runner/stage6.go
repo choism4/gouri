@@ -232,6 +232,17 @@ func initStage6(o *options, s scenario, tID string) (stDirs *storageDirs, upd *u
 		}
 		tmp := filepath.Dir(filesFolder(stDirs))
 		o.extraEnv = append(o.extraEnv, "PARITY_PLUGINS=1", "TMPDIR="+tmp, "TEMP="+tmp, "TMP="+tmp)
+		if s.name == "files" {
+			err = keepScope(stDirs)
+		} else {
+			var port int
+			port, err = freePort()
+			o.extraEnv = append(o.extraEnv, fmt.Sprintf("PARITY_LOCALHOST=%d", port))
+		}
+		if err != nil {
+			cleanup()
+			return nil, nil, "", nil, err
+		}
 	case "file-drop":
 		o.extraEnv = append(o.extraEnv, "PARITY_PLUGINS=1")
 	case "window-state":
@@ -302,8 +313,8 @@ func stage6Scenarios() []scenario {
 		{name: "dialog", title: "Native dialogs (message, ask, confirm, open, save)", do: dialogScenario},
 		{name: "shell-opener", title: "Shell spawn/kill/scope and opener URL refusal", do: shellOpenerScenario},
 		{name: "clipboard", title: "Clipboard text, HTML, secret and images, with other programs", do: clipboardScenario},
-		{name: "files", title: "Files, their scope and watching them (tauri-plugin-fs)", do: filesScenario},
-		{name: "plugins", title: "Plugins os, store, log, global-shortcut, positioner, autostart, deep-link, upload, websocket, http, cli and sql", do: pluginsScenario,
+		{name: "files", title: "Files, their scope, watching them and what stays open after a restart (tauri-plugin-fs, tauri-plugin-persisted-scope)", do: filesScenario},
+		{name: "plugins", title: "Plugins os, store, log, global-shortcut, positioner, autostart, deep-link, upload, websocket, http, cli, sql and localhost", do: pluginsScenario,
 			args: []string{"-vv", "--file=a b", "run", "-f", "한국어", "slow"}},
 		{name: "process-exit", title: "Process exit code", do: processExitScenario},
 		{name: "process-relaunch", title: "Process relaunch", do: processRelaunchScenario},

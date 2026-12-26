@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -189,6 +191,92 @@ func filesScenario(r *run) {
 		_, err := r.ask("files", "plugin", map[string]any{"name": "fs.readTextFile", "args": []any{at("link")}})
 		return err
 	})
+
+	call("kept-file", "readTextFile", "/../../kept/한 [1].txt")
+	call("kept-folder", "readTextFile", "/../../kept/folder/deep/file")
+	call("kept-forbidden", "readTextFile", "/../../kept/folder/secret")
+	call("kept-other", "readTextFile", "/../../kept/other")
+	r.step("kept-state", func() error {
+		file := scopeFile(r.storage)
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		lists, err := decodeScope(data)
+		if err != nil {
+			return err
+		}
+		v := r.shorten(lists).([]any)
+		for _, list := range v { // in no order
+			slices.SortFunc(list.([]any), func(a, b any) int { return strings.Compare(a.(string), b.(string)) })
+		}
+		r.putFactMap("scope", v)
+		r.putFact("scope.lists", len(v))
+		return nil
+	})
+}
+
+// scopeFile is where tauri-plugin-persisted-scope has its state.
+func scopeFile(d *storageDirs) string {
+	folder := map[string]string{"windows": d.appData, "darwin": filepath.Join(d.home, "Library", "Application Support")}[runtime.GOOS]
+	if folder == "" {
+		folder = filepath.Join(d.home, ".local", "share")
+	}
+	return filepath.Join(folder, "io.github.choism4.gouri.parity", ".persisted-scope")
+}
+
+// keepScope writes what an earlier start of the application would have left: a file and a folder that are open, and a file
+// in the folder that is not.
+func keepScope(d *storageDirs) error {
+	kept := filepath.Join(d.root, "kept")
+	for name, text := range map[string]string{"한 [1].txt": "kept", "folder/deep/file": "in a folder", "folder/secret": "no", "other": "no"} {
+		file := filepath.Join(kept, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(scopeFile(d)), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(scopeFile(d), encodeScope(
+		[]string{filepath.Join(kept, "한 [[]1[]].txt"), filepath.Join(kept, "folder"), filepath.Join(kept, "folder", "**")},
+		[]string{filepath.Join(kept, "folder", "secret")}), 0o600)
+}
+
+// encodeScope writes the lists as the crate bincode does: each length before what it is the length of, in 8 bytes.
+func encodeScope(lists ...[]string) (b []byte) {
+	for _, list := range lists {
+		b = binary.LittleEndian.AppendUint64(b, uint64(len(list)))
+		for _, s := range list {
+			b = append(binary.LittleEndian.AppendUint64(b, uint64(len(s))), s...)
+		}
+	}
+	return b
+}
+
+func decodeScope(b []byte) (lists []any, err error) {
+	next := func() int {
+		if len(b) < 8 || binary.LittleEndian.Uint64(b) > uint64(len(b)) {
+			err = errors.New("the file of the scope is cut off")
+			return 0
+		}
+		n := int(binary.LittleEndian.Uint64(b)) //nolint:gosec // it is below the length of the file
+		b = b[8:]
+		return min(n, len(b))
+	}
+	for range 2 {
+		list := []any{}
+		for range next() {
+			n := next()
+			list = append(list, string(b[:n]))
+			b = b[n:]
+		}
+		lists = append(lists, list)
+	}
+	return lists, err
 }
 
 func jsonText(v any) string {
@@ -270,6 +358,10 @@ func pluginsScenario(r *run) {
 			return err
 		})
 	}
+	r.step("page-policy", func() error {
+		_, err := r.ask("policy", "policy", nil)
+		return err
+	})
 	for _, f := range []string{"platform", "type", "family", "arch", "version", "exeExtension", "eol", "locale", "hostname"} {
 		call("os-"+f, "os", "os."+f)
 	}

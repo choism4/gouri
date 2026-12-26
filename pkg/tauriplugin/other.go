@@ -35,6 +35,9 @@ func GlobalShortcut(...GlobalShortcutOption) Plugin { return Plugin{Name: "globa
 // HTTP does nothing on this system.
 func HTTP(...HTTPOption) Plugin { return Plugin{Name: "http"} }
 
+// Localhost does nothing on this system.
+func Localhost(uint16, ...LocalhostOption) Plugin { return Plugin{Name: "localhost"} }
+
 // Log does nothing on this system.
 func Log(...LogOption) Plugin { return Plugin{Name: "log"} }
 
@@ -46,6 +49,9 @@ func Opener(...OpenerOption) Plugin { return Plugin{Name: "opener"} }
 
 // OS does nothing on this system.
 func OS() Plugin { return Plugin{Name: "os"} }
+
+// PersistedScope does nothing on this system.
+func PersistedScope(...PersistedScopeOption) Plugin { return Plugin{Name: "persisted-scope"} }
 
 // Positioner does nothing on this system.
 func Positioner() Plugin { return Plugin{Name: "positioner"} }

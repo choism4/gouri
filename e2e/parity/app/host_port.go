@@ -5,6 +5,7 @@ package main
 import (
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -60,7 +61,7 @@ func tauriPlugins() []tauriplugin.Plugin {
 		all = append(all, tauriplugin.WindowState())
 	}
 	if os.Getenv("PARITY_PLUGINS") == "1" {
-		all = append(all, tauriplugin.Autostart(tauriplugin.AutostartArgs("--quiet", "two words")), tauriplugin.CLI(), tauriplugin.DeepLink(), tauriplugin.FS(), tauriplugin.HTTP(), tauriplugin.OS(), tauriplugin.Positioner(), tauriplugin.Store(),
+		all = append(all, tauriplugin.Autostart(tauriplugin.AutostartArgs("--quiet", "two words")), tauriplugin.CLI(), tauriplugin.DeepLink(), tauriplugin.FS(), tauriplugin.PersistedScope(), tauriplugin.HTTP(), tauriplugin.OS(), tauriplugin.Positioner(), tauriplugin.Store(),
 			tauriplugin.SQL(tauriplugin.SQLMigrations("sqlite:parity.db",
 				tauriplugin.SQLMigration{Version: 1, Description: "people", SQL: "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT UNIQUE, size REAL, data)"},
 				tauriplugin.SQLMigration{Version: 2, Description: "the first two", SQL: "INSERT INTO people (name) VALUES ('한국어');\nINSERT INTO people (name, size) VALUES ('b', 2)"},
@@ -68,6 +69,14 @@ func tauriPlugins() []tauriplugin.Plugin {
 			tauriplugin.Upload(), tauriplugin.WebSocket(), tauriplugin.GlobalShortcut(),
 			tauriplugin.Log(tauriplugin.LogFilter(func(_ slog.Level, target string) bool { return strings.HasPrefix(target, "webview") }),
 				tauriplugin.LogTargets(tauriplugin.LogDir(""), tauriplugin.LogWebview())))
+	}
+	if port, err := strconv.ParseUint(os.Getenv("PARITY_LOCALHOST"), 10, 16); err == nil {
+		all = append(all, tauriplugin.Localhost(uint16(port), tauriplugin.LocalhostOnRequest(func(url string, header map[string]string) {
+			header["X-Parity"] = url
+			if strings.Contains(url, "keep") {
+				header["Cache-Control"] = "max-age=1"
+			}
+		})))
 	}
 	return append(all, tauriplugin.Dialog(), tauriplugin.Shell(), tauriplugin.Opener(), tauriplugin.Process(),
 		tauriplugin.Notification(), tauriplugin.ClipboardManager(), tauriplugin.Updater())

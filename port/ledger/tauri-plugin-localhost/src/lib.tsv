@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	macos,windows,linux,ios,android	method	Request::url	3316394a59d5	not-applicable	read			OnRequest gets the url.
+45	macos,windows,linux,ios,android	method	Response::add_header	985286335edf	translated	unit		internal/port/tauripluginlocalhost/lib.go#Builder.handler	OnRequest gets the map. Not checked by anyone but its translator yet.
+81	macos,windows,linux,ios,android	method	Builder::new	dd8c7b576db8	not-applicable	read			They are fields of Builder.
+90	macos,windows,linux,ios,android	method	Builder::host	432d9e4a0c7b	not-applicable	read			They are fields of Builder.
+98	macos,windows,linux,ios,android	method	Builder::on_request	13d010a88d53	not-applicable	read			They are fields of Builder.
+118	macos,windows,linux,ios,android	method	Builder::build	29906e083ff3	translated	unit		internal/port/tauripluginlocalhost/lib.go#Builder.Build,internal/port/tauripluginlocalhost/lib.go#Builder.handler,internal/port/tauripluginlocalhost/lib.go#Builder.listen	Not checked by anyone but its translator yet.
+126	macos,windows,linux,ios,android	handler	Builder::build::spawn	b12abb8fad18	translated	unit		internal/port/tauripluginlocalhost/lib.go#Builder.Build,internal/port/tauripluginlocalhost/lib.go#Builder.handler,internal/port/tauripluginlocalhost/lib.go#Builder.listen	Not checked by anyone but its translator yet.

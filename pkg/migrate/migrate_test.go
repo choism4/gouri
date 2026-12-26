@@ -854,6 +854,9 @@ func TestTranslateConfigPreservesFullWindowOptionsAndRewritesCSP(t *testing.T) {
 	if strings.Contains(csp, "gouri:") {
 		t.Errorf("expected migrated CSP not to inject gouri:, got %q", csp)
 	}
+	if d := cfg.App.Security.DangerousDisableAssetCSPModification; d == nil || d.All || d.Directives != nil {
+		t.Errorf("dangerousDisableAssetCspModification = %+v, want the false of Tauri", d)
+	}
 
 	// Verify serialized gouri.conf.json round-trips cleanly through core.ParseConfig.
 	reparsed, err := core.ParseConfig(confBytes)

@@ -173,6 +173,7 @@ fn main() {
             .plugin(tauri_plugin_cli::init())
             .plugin(tauri_plugin_deep_link::init())
             .plugin(tauri_plugin_fs::init())
+            .plugin(tauri_plugin_persisted_scope::init())
             .plugin(tauri_plugin_os::init())
             .plugin(tauri_plugin_positioner::init())
             .plugin(tauri_plugin_store::Builder::new().build())
@@ -202,6 +203,18 @@ fn main() {
                     ])
                     .build(),
             );
+    }
+    if let Some(port) = std::env::var("PARITY_LOCALHOST").ok().and_then(|p| p.parse().ok()) {
+        builder = builder.plugin(
+            tauri_plugin_localhost::Builder::new(port)
+                .on_request(|request, response| {
+                    response.add_header("X-Parity", request.url());
+                    if request.url().contains("keep") {
+                        response.add_header("Cache-Control", "max-age=1");
+                    }
+                })
+                .build(),
+        );
     }
     let app = builder
         .plugin(tauri_plugin_dialog::init())

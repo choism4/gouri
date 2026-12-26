@@ -7,7 +7,7 @@ All notable changes to Gouri are documented in this file.
 An application made with v0.6.0 or v0.6.1 needs no change. The plugins of `pkg/plugin` behave as before; the translated plugins below are used only by an application that adds them.
 
 ### Added
-- **Twenty-two official plugins of Tauri as translations of their own Rust code: `gourirt.WithTauriPlugins` and `pkg/tauriplugin`.** autostart, cli, clipboard-manager, deep-link, dialog, fs, global-shortcut, http, log, notification, opener, os, positioner, process, shell, single-instance, sql, store, updater, upload, websocket and window-state, on macOS, Windows and Linux. Pages use the original `@tauri-apps/plugin-*` packages, or `window.__TAURI__` with `app.withGlobalTauri`. Permissions, scopes and settings have Tauri's names. CI compares them with a real Tauri application on Windows and macOS.
+- **Twenty-four official plugins of Tauri as translations of their own Rust code: `gourirt.WithTauriPlugins` and `pkg/tauriplugin`.** autostart, cli, clipboard-manager, deep-link, dialog, fs, global-shortcut, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell, single-instance, sql, store, updater, upload, websocket and window-state, on macOS, Windows and Linux. Pages use the original `@tauri-apps/plugin-*` packages, or `window.__TAURI__` with `app.withGlobalTauri`. Permissions, scopes and settings have Tauri's names. CI compares them with a real Tauri application on Windows and macOS.
 - Go code shares these plugins with the pages: `tauriplugin.OpenStore`, `RegisterShortcut`, `UnregisterShortcut`, `MoveWindow`, `MoveWindowConstrained`, `TrayIconAt`, `SetAutostart`, `OpenedURLs`, `OnOpenURLs`, `RegisterScheme`, `CheckUpdate` and `RestoreUpdate`.
 - `gouri build` writes the kind of installer into the program of each package, as the bundler of Tauri does. `getBundleType` then answers `nsis`, `msi`, `deb`, `rpm`, `appimage` or `app`, and an update takes the entry for that kind (such as `windows-x86_64-nsis`) before the one for the platform, with `tauriplugin.Updater()` and with `pkg/plugin/updater`. Before, an application that came from one kind of installer could get the other kind as its update. The program that is not in a package stays as it was.
 - SQLite databases without a driver, with `tauriplugin.SQL()`: it uses the SQLite of the system, or one that comes with the application (`tauriplugin.SQLLibrary`). Pages use `@tauri-apps/plugin-sql`, Go code uses `tauriplugin.OpenSQL`. A database of a Tauri application goes on with the migrations that it has.
@@ -19,11 +19,14 @@ An application made with v0.6.0 or v0.6.1 needs no change. The plugins of `pkg/p
 - `unregister` of `pkg/plugin/deep_link`; `create`, `truncate`, `size` and `readTextFileLines` of `pkg/plugin/fs`.
 - `gourirt.WithDataDirectory` sets the directory in which the pages of an application keep cookies and `localStorage`, on Windows and Linux. Two copies of a program with a directory each no longer share them.
 - `gourirt.WindowEval` gives a plugin its way to the page.
+- `app.security.dangerousDisableAssetCspModification`, for pages with `app.useTauriOrigin`. With `false`, the policy of a page names its scripts by their hashes and its `<style>` elements by a nonce, as in Tauri, so a page with a script in its HTML works with a strict policy. An application without the setting keeps its policy as it is written.
 
 ### Changed
+- `gouri migrate` sets `app.security.dangerousDisableAssetCspModification` to the value that it has in Tauri, for an application with a policy.
 - `gouri migrate` sets `app.useTauriOrigin`, so the pages of a migrated application keep the address that they have in Tauri, and with it what they stored in `localStorage` and IndexedDB. A project that was migrated before stays as it is.
 
 ### Fixed
+- `gouri migrate` no longer says that `app.security.assetProtocol` was not migrated: it is.
 - A command that needs the main thread no longer waits forever when the event loop has ended.
 - **Autostart, updates and deep links on some Macs.** On a Mac where a library of the system changes the environment before the program starts, Go does not find its own program: `os.Executable` fails with "cannot find executable path". `pkg/plugin/autostart` and `pkg/plugin/deep_link` then answered with that error, `pkg/plugin/updater` did not know which application to replace, and `core.ResolveFramework` did not look into the bundle. They ask macOS now. It was seen on macOS 15 with an Intel processor.
 

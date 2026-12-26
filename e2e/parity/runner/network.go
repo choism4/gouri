@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"crypto/sha1" //nolint:gosec // The WebSocket handshake asks for it.
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -126,6 +128,81 @@ func writeFrame(w net.Conn, opcode byte, payload []byte) error {
 	}
 	_, err := w.Write(append(head, payload...))
 	return err
+}
+
+// freePort is a port that nobody has, for the server of tauri-plugin-localhost.
+func freePort() (int, error) {
+	l, err := net.Listen("tcp", "localhost:0")
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+// The numbers that Tauri puts into a page and its policy are other ones for each answer.
+var nonce = regexp.MustCompile(`nonce-\d+|nonce="\d+"`)
+
+// localhostPlugin asks the server of tauri-plugin-localhost, as a program that is not a browser.
+func localhostPlugin(r *run) {
+	ask := func(name, request string) {
+		r.step(name, func() error {
+			var port string
+			for _, v := range r.app.opts.extraEnv {
+				if p, ok := strings.CutPrefix(v, "PARITY_LOCALHOST="); ok {
+					port = p
+				}
+			}
+			c, err := net.DialTimeout("tcp", "localhost:"+port, 10*time.Second)
+			if err != nil {
+				return err
+			}
+			defer c.Close()
+			if err := c.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
+				return err
+			}
+			method, rest, _ := strings.Cut(request, "\n")
+			if _, err := io.WriteString(c, method+" HTTP/1.1\r\nHost: localhost\r\n"+strings.ReplaceAll(rest, "\n", "\r\n")); err != nil {
+				return err
+			}
+			req := &http.Request{Method: strings.Fields(method)[0]}
+			answer, err := http.ReadResponse(bufio.NewReader(c), req)
+			if err != nil {
+				return err
+			}
+			defer answer.Body.Close()
+			body, err := io.ReadAll(answer.Body)
+			if err != nil {
+				return err
+			}
+			header := map[string]any{}
+			for k, v := range answer.Header {
+				header[k] = strings.Join(v, "|")
+			}
+			if policy := answer.Header.Get("Content-Security-Policy"); policy != "" { // its parts are in no order
+				parts := strings.Split(nonce.ReplaceAllString(policy, "nonce"), "; ")
+				slices.Sort(parts)
+				header["Content-Security-Policy"] = strings.Join(parts, "; ")
+			}
+			if _, err := http.ParseTime(answer.Header.Get("Date")); err == nil {
+				header["Date"] = "a time"
+			}
+			body = nonce.ReplaceAll(body, []byte("nonce"))
+			if header["Content-Type"] == "text/html" && header["Content-Length"] != nil { // It counts the digits of the numbers too.
+				header["Content-Length"] = "that of the page"
+			}
+			r.putFactMap("localhost", map[string]any{"status": answer.Status, "header": header, "transfer": strings.Join(answer.TransferEncoding, ","),
+				"size": len(body), "body": fmt.Sprintf("%x", sha256.Sum256(body))})
+			return nil
+		})
+	}
+	ask("localhost-index", "GET /\n\n")
+	ask("localhost-query", "GET /index.html?keep=1\n\n")
+	ask("localhost-script", "GET /app.js\n\n")
+	ask("localhost-escaped", "GET /%61pp.js\n\n")
+	ask("localhost-missing", "GET /no/such/page\n\n")
+	ask("localhost-head", "HEAD /\n\n")
+	ask("localhost-post", "POST /tray.png\nContent-Length: 3\n\nabc")
 }
 
 func networkPlugins(r *run) {
@@ -297,4 +374,6 @@ func fetchSteps(r *run, server string, gone *atomic.Int32, ask func(name, fact, 
 	fetch("fetch-wrong-option", server+"/ok", object{"connectTimeout": "a"})
 	left("fetch-abort", object{"url": server + "/slow", "abort": true})
 	left("fetch-first-part", object{"url": server + "/slow?part", "first": true})
+
+	localhostPlugin(r)
 }

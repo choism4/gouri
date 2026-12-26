@@ -61,7 +61,9 @@ tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-localhost = "2"
 tauri-plugin-log = "2"
+tauri-plugin-persisted-scope = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-os = "2"
 tauri-plugin-store = "2"
 tauri-plugin-sql = { version = "2", features = ["mysql"] }
@@ -74,7 +76,7 @@ version = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 `, `fn run() { b.plugin(tauri_plugin_window_state::Builder::new().with_denylist(&["x"]).build()); app.global_shortcut().register("F1"); log::info!("x"); b.plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--quiet"]))); use tauri_plugin_store::StoreExt; }`)
-	want := []string{"single-instance", "window-state", "autostart", "dialog", "fs", "shell", "global-shortcut", "log", "os", "store", "updater"}
+	want := []string{"single-instance", "window-state", "autostart", "dialog", "fs", "persisted-scope", "shell", "global-shortcut", "log", "os", "store", "updater"}
 	if !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
 	}
@@ -82,7 +84,7 @@ tauri-plugin-single-instance = "2"
 		t.Errorf("%q", report.Plugins)
 	}
 	last := -1
-	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", "tauriplugin.WindowState()", "tauriplugin.Autostart()", "tauriplugin.Dialog()", "tauriplugin.FS()", "tauriplugin.Shell()", "tauriplugin.GlobalShortcut()", "tauriplugin.Log()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
+	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", "tauriplugin.WindowState()", "tauriplugin.Autostart()", "tauriplugin.Dialog()", "tauriplugin.FS()", "tauriplugin.PersistedScope(tauriplugin.PersistedAssetScope())", "tauriplugin.Shell()", "tauriplugin.GlobalShortcut()", "tauriplugin.Log()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
 		at := strings.Index(main, call)
 		if at <= last {
 			t.Errorf("%s is missing or in the wrong place", call)
@@ -95,7 +97,7 @@ tauri-plugin-single-instance = "2"
 		}
 	}
 	all := strings.Join(report.Warnings, "\n")
-	for _, w := range []string{"callback of tauri_plugin_single_instance", "tauri_plugin_window_state with a Builder", "plugins.opener has an effect only when", "tauriplugin.Shortcuts and", "tauriplugin.AutostartArgs", "tauriplugin.OpenStore", "for example slog.Info"} {
+	for _, w := range []string{"callback of tauri_plugin_single_instance", "tauri_plugin_window_state with a Builder", "plugins.opener has an effect only when", "tauriplugin.Shortcuts and", "tauriplugin.AutostartArgs", "tauriplugin.OpenStore", "for example slog.Info", "tauriplugin.Localhost(port)"} {
 		if !strings.Contains(all, w) {
 			t.Errorf("no warning about %q in %s", w, all)
 		}

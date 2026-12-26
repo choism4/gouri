@@ -57,7 +57,7 @@ func lateRefusals(built, next Application, s Settings) (fields []string) {
 			continue
 		}
 		if !reflect.DeepEqual(l.value(built), l.value(next)) ||
-			(l.field == "app.security" && !slices.Equal(built.DeclaredCommands, next.DeclaredCommands)) {
+			(l.field == "app.security" && (built.PolicyOfTauri != next.PolicyOfTauri || !slices.Equal(built.DeclaredCommands, next.DeclaredCommands))) {
 			fields = append(fields, l.field)
 		}
 	}

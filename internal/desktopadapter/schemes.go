@@ -53,7 +53,7 @@ type Schemes struct {
 func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*tauri.Builder, error) {
 	next := *c
 	if s.Static != nil && s.Static.FS() != nil {
-		next.Assets = staticAssets{s.Static}
+		next.Assets = staticAssets{s.Static, newPagePolicy(app)}
 	}
 	if err := configureFiles(&next, app, s.Parser); err != nil {
 		return nil, err

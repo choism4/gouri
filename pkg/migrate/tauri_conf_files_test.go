@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -126,14 +127,17 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
   "app": {
     "withGlobalTauri": true,
     "windows": [{ "title": "Keys", "tabbingIdentifier": "group", "focus": true, "create": false, "maximized": false, "x": 10 }],
-    "security": { "csp": null, "capabilities": [{"identifier": "inline"}], "freezePrototype": false, "pattern": {"use": "brownfield"} }
+    "security": { "csp": null, "capabilities": [{"identifier": "inline"}], "freezePrototype": false, "assetProtocol": {"enable": true, "scope": ["$HOME/**"]}, "dangerousDisableAssetCspModification": ["style-src"], "pattern": {"use": "brownfield"} }
   },
   "bundle": { "active": true, "targets": "all", "externalBin": ["bin/sidecar"], "createUpdaterArtifacts": true },
   "plugins": { "fs": { "requireLiteralLeadingDot": false }, "shell": { "open": true }, "log": { "level": "info" } }
 }`)
-	_, _, warnings, err := TranslateConfigBytesWithJSON(conf, "keys")
+	cfg, _, warnings, err := TranslateConfigBytesWithJSON(conf, "keys")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if d := cfg.App.Security.DangerousDisableAssetCSPModification; d == nil || !slices.Equal(d.Directives, []string{"style-src"}) {
+		t.Errorf("dangerousDisableAssetCspModification = %+v", d)
 	}
 	joined := strings.Join(warnings, "\n")
 	for _, want := range []string{
@@ -148,7 +152,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	// Keys set to Tauri's defaults change nothing and are not reported.
 	// app.withGlobalTauri is translated (window.__TAURI__ is injected), and so
 	// are app.security.capabilities and the settings for pkg/tauriplugin.
-	for _, quiet := range []string{"app.withGlobalTauri", "app.security.capabilities", "bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand", "plugins.shell"} {
+	for _, quiet := range []string{"app.withGlobalTauri", "app.security.capabilities", "app.security.assetProtocol", "app.security.dangerousDisableAssetCspModification", "bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand", "plugins.shell"} {
 		if strings.Contains(joined, quiet+" is not supported") {
 			t.Errorf("unexpected warning for default-valued %s:\n%s", quiet, joined)
 		}

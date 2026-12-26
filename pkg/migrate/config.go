@@ -70,7 +70,9 @@ type tauriConfigRaw struct {
 		Security        *struct {
 			CSP           json.RawMessage           `json:"csp"`
 			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
-			Capabilities  []json.RawMessage         `json:"capabilities"`
+			// A boolean or a list. Tauri 1 has it too.
+			DisabledCSP  *core.DisabledCSPModification `json:"dangerousDisableAssetCspModification"`
+			Capabilities []json.RawMessage             `json:"capabilities"`
 		} `json:"security"`
 	} `json:"app"`
 	Tauri *struct {
@@ -85,6 +87,8 @@ type tauriConfigRaw struct {
 		Security *struct {
 			CSP           json.RawMessage           `json:"csp"`
 			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
+			// A boolean or a list. Tauri 1 has it too.
+			DisabledCSP *core.DisabledCSPModification `json:"dangerousDisableAssetCspModification"`
 		} `json:"security"`
 	} `json:"tauri"`
 }
@@ -516,6 +520,18 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		assetProtocol = raw.Tauri.Security.AssetProtocol
 	}
 
+	// Tauri names the scripts and styles of the pages in the policy unless this says otherwise. Gouri does it only with
+	// the setting.
+	var disabledCSP *core.DisabledCSPModification
+	if raw.App != nil && raw.App.Security != nil {
+		disabledCSP = raw.App.Security.DisabledCSP
+	} else if raw.Tauri != nil && raw.Tauri.Security != nil {
+		disabledCSP = raw.Tauri.Security.DisabledCSP
+	}
+	if disabledCSP == nil && len(rawCSP) > 0 && string(rawCSP) != "null" {
+		disabledCSP = &core.DisabledCSPModification{}
+	}
+
 	var capabilities []json.RawMessage
 	if raw.App != nil && raw.App.Security != nil {
 		capabilities = raw.App.Security.Capabilities
@@ -709,7 +725,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			MacOSPrivateApi: macOSPrivateApi,
 			UseTauriOrigin:  useTauriOrigin,
 			Security: core.SecurityConfig{
-				CSP:           csp,
+				CSP: csp,
+
+				DangerousDisableAssetCSPModification: disabledCSP,
+
 				AssetProtocol: assetProtocol,
 				Capabilities:  capabilities,
 				// The commands build.rs declares need a permission.

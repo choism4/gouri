@@ -609,6 +609,12 @@ type AppConfig struct {
 // SecurityConfig defines webview content security settings.
 type SecurityConfig struct {
 	CSP string `json:"csp,omitempty"`
+	// DangerousDisableAssetCSPModification is Tauri's app.security.dangerousDisableAssetCspModification. With false, or
+	// with the names of the directives that stay as they are, the scripts and styles of the application's own pages are
+	// named in its policy, as in Tauri: script-src gets a hash of each script, and style-src a nonce for each <style>. A
+	// browser then ignores 'unsafe-inline' in that directive. Without the setting, or with true, the pages and the policy
+	// stay as they are written. It needs app.useTauriOrigin.
+	DangerousDisableAssetCSPModification *DisabledCSPModification `json:"dangerousDisableAssetCspModification,omitempty"`
 	// AssetProtocol mirrors Tauri's app.security.assetProtocol: the asset://
 	// protocol (convertFileSrc) is disabled unless Enable is true, and then
 	// only serves files allowed by Scope.
@@ -622,6 +628,33 @@ type SecurityConfig struct {
 	// declares them, like AppManifest::commands in a Tauri build script. The
 	// commands then need a permission (allow-<command>) too.
 	DeclaredCommands []string `json:"declaredCommands,omitempty"`
+}
+
+// DisabledCSPModification is a boolean, or a list of directives, in the configuration.
+type DisabledCSPModification struct {
+	All bool
+	// Directives has script-src, style-src or both. All is false then.
+	Directives []string
+}
+
+// MarshalJSON writes the list, or the boolean if there is none.
+func (d DisabledCSPModification) MarshalJSON() ([]byte, error) {
+	if d.Directives != nil {
+		return json.Marshal(d.Directives)
+	}
+	return json.Marshal(d.All)
+}
+
+// UnmarshalJSON accepts a boolean and a list.
+func (d *DisabledCSPModification) UnmarshalJSON(data []byte) error {
+	*d = DisabledCSPModification{}
+	if json.Unmarshal(data, &d.All) == nil {
+		return nil
+	}
+	if err := json.Unmarshal(data, &d.Directives); err != nil {
+		return fmt.Errorf("dangerousDisableAssetCspModification is neither a boolean nor a list of directives: %w", err)
+	}
+	return nil
 }
 
 // AssetProtocolConfig configures the asset:// protocol used by convertFileSrc.

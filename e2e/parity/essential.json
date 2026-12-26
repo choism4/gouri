@@ -314,9 +314,15 @@
    {"step": "remove-all", "facts": {"files.ok": true}},
    {"step": "denied", "facts": {"files.ok": false}},
    {"step": "outside", "facts": {"files.ok": false}},
-   {"step": "outside-by-link", "facts": {"files.ok": false}}
+   {"step": "outside-by-link", "facts": {"files.ok": false}},
+   {"step": "kept-file", "facts": {"files.ok": true, "files.value": "kept"}},
+   {"step": "kept-folder", "facts": {"files.ok": true, "files.value": "in a folder"}},
+   {"step": "kept-forbidden", "facts": {"files.ok": false}},
+   {"step": "kept-other", "facts": {"files.ok": false}},
+   {"step": "kept-state", "facts": {"scope.lists": 2}}
   ],
   "plugins": [
+   {"step": "page-policy", "facts": {"policy.inline": "ran", "policy.style": "absolute"}},
    {"step": "os-platform", "facts": {"os.ok": true}},
    {"step": "os-type", "facts": {"os.ok": true}},
    {"step": "os-family", "facts": {"os.ok": true}},
@@ -460,7 +466,14 @@
    {"step": "fetch-danger", "facts": {"fetched.ok": false}},
    {"step": "fetch-wrong-option", "facts": {"fetched.ok": false}},
    {"step": "fetch-abort", "facts": {"fetched.ok": false, "left": true}},
-   {"step": "fetch-first-part", "facts": {"fetched.ok": true, "left": true}}
+   {"step": "fetch-first-part", "facts": {"fetched.ok": true, "left": true}},
+   {"step": "localhost-index", "facts": {"localhost.status": "200 OK", "localhost.header.Content-Type": "text/html"}},
+   {"step": "localhost-query", "facts": {"localhost.header.X-Parity": "/index.html?keep=1", "localhost.header.Cache-Control": "max-age=1"}},
+   {"step": "localhost-script", "facts": {"localhost.status": "200 OK"}},
+   {"step": "localhost-escaped", "facts": {"localhost.status": "200 OK"}},
+   {"step": "localhost-missing", "facts": {"localhost.status": "200 OK"}},
+   {"step": "localhost-head", "facts": {"localhost.status": "200 OK", "localhost.size": 0}},
+   {"step": "localhost-post", "facts": {"localhost.status": "200 OK", "localhost.header.Content-Type": "image/png"}}
   ],
   "process-exit": [
    {"step": "exit-42", "facts": {"process.alive": false, "process.exitCode": 42}}

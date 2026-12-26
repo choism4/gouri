@@ -41,9 +41,9 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Twenty-two official plugins also exist as translations of Tauri's own Rust code,
+Twenty-four official plugins also exist as translations of Tauri's own Rust code,
 in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, cli, clipboard-manager, deep-link, dialog, fs,
-global-shortcut, http, log, notification, opener, os, positioner, process, shell,
+global-shortcut, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell,
 single-instance, sql, store, updater, upload, websocket and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
 ```go
@@ -74,6 +74,14 @@ that they have in Tauri (`tauri://localhost`, on Windows
 `http://tauri.localhost`), and with it their `localStorage` and IndexedDB and
 what a server knows as their `Origin`. Without the setting the address is
 `gouri://localhost`, as in applications that began with Gouri.
+
+For an application with a policy in `app.security.csp`, it also sets
+`app.security.dangerousDisableAssetCspModification` to the value that it has in
+Tauri, which is `false` when nothing is written. Gouri then adds the hashes of
+the application's scripts to `script-src`, and a nonce for each `<style>` to
+`style-src`. As in Tauri, `'unsafe-inline'` has no effect in a directive with a
+nonce or a hash: put the directive on the list, such as `["style-src"]`, if the
+pages need it.
 
 A command that the capabilities do not allow is refused with
 `ERR_PERMISSION_DENIED: …` and the permission that is missing, where Tauri says
@@ -111,6 +119,10 @@ stands behind the message as `key=value`. On Linux `global-shortcut` needs an X
 server, as Tauri's does; without one it registers nothing and reports no error.
 `http`, `upload` and `websocket` trust the certificates of the system, where Tauri's
 bring a list of their own; `tauriplugin.WebSocketTLS` sets others.
+`persisted-scope` keeps the files and folders that a person has opened in the
+same file as Tauri's. Add it after `fs`, as in Rust. `localhost` has to be added
+by hand, with the port of the Rust code; as in Tauri, every program on the
+computer can then read the pages.
 
 | Plugin | gouri status | Notes |
 |---|---|---|
@@ -131,6 +143,8 @@ bring a list of their own; `tauriplugin.WebSocketTLS` sets others.
 | `plugin-http` | Implemented | `tauriplugin.HTTP()` for the original npm package: streams, redirects, proxies, `data:` addresses, and cookies in the same file as Tauri, so an application that was made with Tauri keeps them. The features `dangerous-settings`, `unsafe-headers` and `cookies` are options; `gzip`, `brotli`, `deflate` and `zstd` do not exist. `pkg/plugin/http` has its own client |
 | `plugin-websocket` | Implemented | `connect`, `send`, `disconnect` and listeners over an RFC 6455 client in Go; `tauriplugin.WebSocket()` for the original npm package, or `pkg/plugin/websocket` with `WithWindowEval`, where a capability can limit the URLs |
 | `plugin-upload` | Implemented | Upload and download with progress. As in Tauri, `tauriplugin.Upload()` has no scope: a page with the permission can send and write every file that the application can |
+| `plugin-persisted-scope` | Implemented | `tauriplugin.PersistedScope()`, with `tauriplugin.PersistedAssetScope()` for the feature `protocol-asset`; the state was compared with the plugin in 22,000 random runs. It has no page side |
+| `plugin-localhost` | Implemented | `tauriplugin.Localhost(port)`, with the headers that Tauri's sends. It has no page side |
 | `plugin-log` | Partial | Built-in log plugin; audit targets/levels parity |
 | `plugin-os` | Partial | Built-in; audit field coverage |
 | `plugin-process` | Partial | Exit/relaunch; audit per-OS relaunch behavior |

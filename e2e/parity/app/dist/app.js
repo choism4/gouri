@@ -433,6 +433,19 @@
         return { answer: answer, parts: a.name === "upload" ? parts : done, keys: Object.keys(last).sort(), total: last.total, progressTotal: last.progressTotal };
       });
     },
+    // policy says what the policy of the page lets through: a script in its HTML, one that is added later, its <style>,
+    // and the attribute style, which style-src with a nonce does not allow in spite of 'unsafe-inline'.
+    policy: function () {
+      var script = document.createElement("script"), p = document.createElement("p");
+      script.textContent = 'window.addedScript = "ran";';
+      p.innerHTML = '<b style="color: rgb(1, 2, 3)">x</b>';
+      document.body.append(script, p);
+      var out = { inline: window.inlineScript || "did not run", added: window.addedScript || "did not run",
+        style: getComputedStyle(document.getElementById("drag-region")).position, attribute: getComputedStyle(p.firstChild).color };
+      script.remove();
+      p.remove();
+      return out;
+    },
     // fetched is the fetch of plugin-http. It can end the request, or the answer after its first part.
     // An error in the options has a place in the JSON of the plugin, which gouri leaves out.
     fetched: function (a) {

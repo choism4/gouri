@@ -167,6 +167,14 @@ narrow allowances over wildcards, and never enable inline script
 execution casually. The policy string is passed through as
   configured, so any relaxation you write is exactly what ships.
 
+An application with `app.useTauriOrigin` can let Gouri name its own scripts and
+styles in the policy, as Tauri does: set
+`app.security.dangerousDisableAssetCspModification` to `false`, or to a list of
+the directives that stay as they are written. `script-src` then gets a hash for
+each script of the application, also for those inside its HTML files, and
+`style-src` a new nonce with every answer for each `<style>`. Without the
+setting, the policy ships as written.
+
 ## The `gouri://` protocol
 
 Application assets are served through the `gouri://` custom scheme,

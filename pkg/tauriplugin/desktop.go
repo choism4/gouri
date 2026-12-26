@@ -13,10 +13,12 @@ import (
 	"github.com/choism4/gouri/internal/port/tauripluginfs"
 	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
 	"github.com/choism4/gouri/internal/port/tauripluginhttp"
+	"github.com/choism4/gouri/internal/port/tauripluginlocalhost"
 	"github.com/choism4/gouri/internal/port/tauripluginlog"
 	"github.com/choism4/gouri/internal/port/tauripluginnotification"
 	"github.com/choism4/gouri/internal/port/tauripluginopener"
 	"github.com/choism4/gouri/internal/port/tauripluginos"
+	"github.com/choism4/gouri/internal/port/tauripluginpersistedscope"
 	"github.com/choism4/gouri/internal/port/tauripluginpositioner"
 	"github.com/choism4/gouri/internal/port/tauripluginprocess"
 	"github.com/choism4/gouri/internal/port/tauripluginshell"
@@ -72,6 +74,15 @@ func GlobalShortcut(opts ...GlobalShortcutOption) Plugin {
 // the file .cookies in the cache folder of the application. Its settings are in plugins.http of gouri.conf.json.
 func HTTP(opts ...HTTPOption) Plugin {
 	return plugin(tauripluginhttp.Init(tauripluginhttp.Features(collect(opts))))
+}
+
+// Localhost is tauri-plugin-localhost: a server for the pages of the application, so that a window can open them at
+// http://localhost:port instead of the address of the application. Such a window needs a capability with that address
+// under remote.urls. Every program on the computer, and every web page that is open in a browser, can ask this server too:
+// use it only for a page that needs an address with http.
+func Localhost(port uint16, opts ...LocalhostOption) Plugin {
+	o := collect(opts)
+	return plugin(tauripluginlocalhost.Builder{Port: port, Host: o.host, OnRequest: o.onRequest}.Build())
 }
 
 // Log is tauri-plugin-log: what the pages log, and what the application writes with the default logger of log/slog, goes
@@ -138,6 +149,12 @@ func Opener(opts ...OpenerOption) Plugin {
 
 // OS is tauri-plugin-os: a page can ask for the system, its version, the language and the name of the computer.
 func OS() Plugin { return plugin(tauripluginos.Init()) }
+
+// PersistedScope is tauri-plugin-persisted-scope: files and folders that a person has chosen in a dialog or dropped on a
+// window stay open to the pages after the next start of the application. Add FS before it.
+func PersistedScope(opts ...PersistedScopeOption) Plugin {
+	return plugin(tauripluginpersistedscope.Init(collect(opts).assets))
+}
 
 // Positioner is tauri-plugin-positioner with its feature tray-icon: a page moves its window to a corner, an edge or the
 // center of the screen, or beside the icon in the tray after it gave the events of the icon to handleIconState.

@@ -37,6 +37,7 @@ var translatedPlugins = []translatedPlugin{
 		hint: "app.deep_link() of Rust code is tauriplugin.OpenedURLs, OnOpenURLs, RegisterScheme, RegisterSchemes and UnregisterScheme in Go"},
 	{name: "dialog", source: "tauriplugin.Dialog()", module: "@tauri-apps/plugin-dialog"},
 	{name: "fs", source: "tauriplugin.FS()", module: "@tauri-apps/plugin-fs"},
+	{name: "persisted-scope", source: "tauriplugin.PersistedScope()", features: [][2]string{{"protocol-asset", "tauriplugin.PersistedAssetScope()"}}},
 	{name: "opener", builder: true, source: "tauriplugin.Opener()", module: "@tauri-apps/plugin-opener"},
 	{name: "shell", source: "tauriplugin.Shell()", module: "@tauri-apps/plugin-shell"},
 	{name: "global-shortcut", builder: true, source: "tauriplugin.GlobalShortcut()", module: "@tauri-apps/plugin-global-shortcut", uses: `\bglobal_shortcut\(\)`,
@@ -62,6 +63,7 @@ var translatedPlugins = []translatedPlugin{
 		hint: "requests that Rust code makes with reqwest are for net/http in Go",
 		features: [][2]string{{"dangerous-settings", "tauriplugin.HTTPDangerousSettings()"}, {"unsafe-headers", "tauriplugin.HTTPUnsafeHeaders()"},
 			{"-cookies", "tauriplugin.HTTPNoCookies()"}}},
+	{name: "localhost", source: "tauriplugin.Localhost(port)"},
 }
 
 // crate is a dependency of Cargo.toml.
@@ -125,7 +127,8 @@ func cratesOf(srcTauriDir string) map[string]crate {
 }
 
 // detectTauriPlugins returns the names of the translated plugins that Cargo.toml has. A warning says what of the Rust
-// code does not come along. updater and cli need their settings: Tauri does not start without them either.
+// code does not come along. updater and cli need their settings: Tauri does not start without them either. localhost
+// needs a port, which is in the Rust code.
 func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config) (names, warnings []string) {
 	for _, p := range translatedPlugins {
 		c, ok := crates["tauri-plugin-"+p.name]
@@ -137,6 +140,10 @@ func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config) (
 		}
 		if p.name == "updater" && (cfg.Plugins == nil || cfg.Plugins.Updater == nil) || p.name == "cli" && cfg.PluginConfig("cli") == nil {
 			warnings = append(warnings, fmt.Sprintf("tauri-plugin-%s needs plugins.%[1]s in the configuration; it was not added to main.go", p.name))
+			continue
+		}
+		if p.name == "localhost" {
+			warnings = append(warnings, "tauri-plugin-localhost: add "+p.source+" to main.go with the port of the Rust code, and open its address with WindowOptions.URL")
 			continue
 		}
 		names = append(names, p.name)

@@ -35,9 +35,11 @@ func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 		"upload":            "4784be69ff41afdd5c25d7dbdeca72249f32a053e7a2b41eca7307831dd3d1eb",
 		"websocket":         "579b25c4dbb336a1ec4e68b47e789316b84a55090be178ded5ca7f7be6cc9b65",
 		"window-state":      "53e57416c05b32aa9124ce995134037bba629f5e09e200ffdc1b47f6dc11f576",
-		"single-instance":   "", // It has no page side.
+		"localhost":         "", // These have no page side.
+		"persisted-scope":   "",
+		"single-instance":   "",
 	}
-	all := []Plugin{Autostart(), CLI(), ClipboardManager(), DeepLink(), Dialog(), FS(), GlobalShortcut(), HTTP(), Log(), Notification(), Opener(), OS(), Positioner(), Process(), Shell(), SingleInstance(nil), SQL(), Store(), Updater(), Upload(), WebSocket(), WindowState()}
+	all := []Plugin{Autostart(), CLI(), ClipboardManager(), DeepLink(), Dialog(), FS(), GlobalShortcut(), HTTP(), Localhost(0), Log(), Notification(), Opener(), OS(), PersistedScope(), Positioner(), Process(), Shell(), SingleInstance(nil), SQL(), Store(), Updater(), Upload(), WebSocket(), WindowState()}
 	if len(all) != len(want) {
 		t.Errorf("%d plugins, %d checksums", len(all), len(want))
 	}

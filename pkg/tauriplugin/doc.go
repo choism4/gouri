@@ -53,10 +53,14 @@ type (
 	GlobalShortcutOption func(*globalShortcutOptions)
 	// HTTPOption is an option of HTTP.
 	HTTPOption func(*httpOptions)
+	// LocalhostOption is an option of Localhost.
+	LocalhostOption func(*localhostOptions)
 	// LogOption is an option of Log.
 	LogOption func(*logOptions)
 	// OpenerOption is an option of Opener.
 	OpenerOption func(*openerOptions)
+	// PersistedScopeOption is an option of PersistedScope.
+	PersistedScopeOption func(*persistedScopeOptions)
 	// SingleInstanceOption is an option of SingleInstance.
 	SingleInstanceOption func(*singleInstanceOptions)
 	// SQLOption is an option of SQL.
@@ -75,7 +79,12 @@ type (
 		shortcuts []string
 		handler   func(shortcut string, pressed bool)
 	}
-	httpOptions           struct{ DangerousSettings, UnsafeHeaders, NoCookies bool }
+	httpOptions      struct{ DangerousSettings, UnsafeHeaders, NoCookies bool }
+	localhostOptions struct {
+		host      string
+		onRequest func(url string, header map[string]string)
+	}
+	persistedScopeOptions struct{ assets bool }
 	openerOptions         struct{ keepLinks bool }
 	singleInstanceOptions struct {
 		dbusID    string
@@ -192,6 +201,23 @@ func SkipInitialState(labels ...string) WindowStateOption {
 // MapLabel gives windows another name in the file, for example the same one to all windows of a kind.
 func MapLabel(fn func(label string) string) WindowStateOption {
 	return func(o *windowStateOptions) { o.mapLabel = fn }
+}
+
+// LocalhostHost is the name or the address at which the server listens. The default is localhost. With an address of the
+// network, other computers get the pages too.
+func LocalhostHost(host string) LocalhostOption {
+	return func(o *localhostOptions) { o.host = host }
+}
+
+// LocalhostOnRequest may change the headers of an answer. url is the path with its query. It is called for one request at
+// a time.
+func LocalhostOnRequest(fn func(url string, header map[string]string)) LocalhostOption {
+	return func(o *localhostOptions) { o.onRequest = fn }
+}
+
+// PersistedAssetScope also keeps what the asset protocol may show. It is the feature protocol-asset of the crate.
+func PersistedAssetScope() PersistedScopeOption {
+	return func(o *persistedScopeOptions) { o.assets = true }
 }
 
 func collect[O any, F ~func(*O)](opts []F) O {
