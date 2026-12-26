@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -13,6 +15,7 @@ const (
 	methodCall   = 1
 	methodReturn = 2
 	methodError  = 3
+	signalSent   = 4
 
 	noReplyExpected = 1
 
@@ -163,6 +166,22 @@ func (w *writer) signature(s string) {
 // Empty is an empty dictionary of this signature.
 type Empty string
 
+// Strings is a dictionary a{sv} whose values are strings.
+type Strings map[string]string
+
+// values writes args and returns their signature.
+func (w *writer) values(args []any) (string, error) {
+	var signature strings.Builder
+	for _, arg := range args {
+		s, err := w.value(arg)
+		if err != nil {
+			return "", err
+		}
+		signature.WriteString(s)
+	}
+	return signature.String(), nil
+}
+
 func (w *writer) value(v any) (string, error) {
 	switch v := v.(type) {
 	case string:
@@ -188,6 +207,25 @@ func (w *writer) value(v any) (string, error) {
 		}
 		binary.LittleEndian.PutUint32(w.b[start-4:], uint32(len(w.b)-start))
 		return "as", nil
+	case int32:
+		w.uint32(uint32(v))
+		return "i", nil
+	case Strings:
+		w.uint32(0)
+		length := len(w.b) - 4
+		w.align(8) // the length does not count this
+		start := len(w.b)
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			if !valid(key) || !valid(v[key]) {
+				return "", fmt.Errorf("%q: %q cannot go over D-Bus", key, v[key])
+			}
+			w.align(8)
+			w.string(key)
+			w.signature("s")
+			w.string(v[key])
+		}
+		binary.LittleEndian.PutUint32(w.b[length:], uint32(len(w.b)-start))
+		return "a{sv}", nil
 	case Empty:
 		w.uint32(0)
 		w.align(8)

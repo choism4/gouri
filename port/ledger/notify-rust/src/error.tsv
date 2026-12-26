@@ -6,8 +6,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 83	macos,windows,linux,ios,android	method	<Error as From<&str>>::from	a829d55f9621	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
 91	linux,ios,android	impl	<Error as From<dbus::Error>>	40666417b1ad	not-applicable	read			only with the cargo feature dbus, which the plugin does not choose
 92	linux,ios,android	method	<Error as From<dbus::Error>>::from	3dee66b614a0	not-applicable	read			only with the cargo feature dbus, which the plugin does not choose
-100	linux,ios,android	impl	<Error as From<zbus::Error>>	fccdc4a4a63e	missing	read			the port has no D-Bus client, so nothing is shown on Linux
-101	linux,ios,android	method	<Error as From<zbus::Error>>::from	a2840fadb39a	missing	read			the port has no D-Bus client, so nothing is shown on Linux
+100	linux,ios,android	impl	<Error as From<zbus::Error>>	fccdc4a4a63e	not-applicable	read			The error of the bus is the Cause of the Error in Go.
+101	linux,ios,android	method	<Error as From<zbus::Error>>::from	a2840fadb39a	not-applicable	read			The error of the bus is the Cause of the Error in Go.
 109	macos	impl	<Error as From<mac_notification_sys::error::Error>>	720bfe6db1c6	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
 110	macos	method	<Error as From<mac_notification_sys::error::Error>>::from	71ce8047077b	not-applicable	read			a conversion for the ? operator or a macro; Go makes the Error where it returns it
 118	linux,ios,android	impl	<Error as From<ImageError>>	440deced597d	not-applicable	read			only with the cargo feature images, which the plugin does not choose

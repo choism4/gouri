@@ -15,12 +15,12 @@ import (
 
 func TestMessage(t *testing.T) {
 	w := &writer{}
-	for _, v := range []any{[]string{"a", "", "ü"}, "cwd", uint32(7), Empty("a{sv}")} {
+	for _, v := range []any{[]string{"a", "", "ü"}, "cwd", uint32(7), Strings{"sound-name": "x", "a": ""}, int32(-1), Empty("a{sv}")} {
 		if _, err := w.value(v); err != nil {
 			t.Fatal(err)
 		}
 	}
-	in := &message{kind: methodCall, serial: 3, path: "/a/b", iface: "a.b", member: "M", destination: "c.d", signature: "assua{sv}", body: w.b}
+	in := &message{kind: methodCall, serial: 3, path: "/a/b", iface: "a.b", member: "M", destination: "c.d", signature: "assua{sv}ia{sv}", body: w.b}
 	data, err := in.encode()
 	if err != nil {
 		t.Fatal(err)
@@ -53,10 +53,22 @@ func TestMessage(t *testing.T) {
 			}
 		}
 	}
-	for _, bad := range []any{"a\x00b", "\xff", []string{"\xff"}, 1} {
+	for _, bad := range []any{"a\x00b", "\xff", []string{"\xff"}, Strings{"\xff": ""}, Strings{"": "\x00"}, 1} {
 		if _, err := new(writer).value(bad); err == nil {
 			t.Errorf("%q was taken", bad)
 		}
+	}
+}
+
+// The bytes are what GLib writes for ("s", {"a": <"b">, "k": <"">}, -1), from Gio.DBusMessage.to_blob.
+func TestDictionary(t *testing.T) {
+	w := &writer{}
+	signature, err := w.values([]any{"s", Strings{"k": "", "a": "b"}, int32(-1)})
+	want := []byte{1, 0, 0, 0, 's', 0, 0, 0, 41, 0, 0, 0, 0, 0, 0, 0,
+		1, 0, 0, 0, 'a', 0, 1, 's', 0, 0, 0, 0, 1, 0, 0, 0, 'b', 0, 0, 0, 0, 0, 0, 0,
+		1, 0, 0, 0, 'k', 0, 1, 's', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff}
+	if err != nil || signature != "sa{sv}i" || !bytes.Equal(w.b, want) {
+		t.Errorf("%s %v\n%v\n%v", signature, err, w.b, want)
 	}
 }
 

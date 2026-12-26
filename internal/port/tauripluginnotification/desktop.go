@@ -160,13 +160,13 @@ func (n *Notification) RegisterActionTypes(types []ActionType) error {
 
 // RemoveActive mirrors Notification::remove_active.
 func (n *Notification) RemoveActive(ids []int32) error {
-	closeTracked(n.shared, ids)
+	closeTracked(n.shared, func(id int32) bool { return slices.Contains(ids, id) })
 	return nil
 }
 
 // RemoveAllActive mirrors Notification::remove_all_active.
 func (n *Notification) RemoveAllActive() error {
-	closeTracked(n.shared, nil)
+	closeTracked(n.shared, func(int32) bool { return true })
 	return nil
 }
 

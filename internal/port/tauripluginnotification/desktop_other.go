@@ -14,4 +14,4 @@ func configurePlatformNotification(*notifyrust.Notification, string, bool) error
 func (impNotification) showOrTrack(*shared, func()) error {
 	return nil
 }
-func closeTracked(*shared, []int32) {}
+func closeTracked(*shared, func(int32) bool) {}

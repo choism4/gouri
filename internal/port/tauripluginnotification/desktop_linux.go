@@ -5,15 +5,13 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from tauri-plugin-notification 2.8.1, src/desktop.rs (Linux/BSD).
-//
-// Upstream talks to the notification server over D-Bus. The port has no D-Bus client, so nothing is
-// shown on Linux yet and no signal arrives: only what happens on a signal is translated.
 
 package tauripluginnotification
 
 import (
 	"sync"
 
+	"github.com/choism4/gouri/internal/port/dbus"
 	"github.com/choism4/gouri/internal/port/notifyrust"
 )
 
@@ -22,9 +20,14 @@ type shownEntry struct {
 	data any
 }
 
+// platformTracker is Tracker. Servers such as the one of GNOME close a notification when the connection that sent it
+// ends, so all of them go over one that stays open. It also brings the signals of all of them.
 type platformTracker struct {
+	connect    sync.Once
+	connection *dbus.Conn // nil when it could not be set up
+
 	mu      sync.Mutex
-	shown   map[uint32]shownEntry
+	shown   map[uint32]shownEntry // what the server still shows, by its number
 	onClose map[uint32]func()
 }
 
@@ -41,16 +44,84 @@ func configurePlatformNotification(*notifyrust.Notification, string, bool) error
 	return nil
 }
 
-func (imp impNotification) showOrTrack(_ *shared, _ func()) error {
+// OnClose sets what runs once the server reports that the notification is closed.
+func (b *NotificationBuilder) OnClose(fn func()) *NotificationBuilder { b.onClose = fn; return b }
+
+// showOrTrack is show_tracked.
+func (imp impNotification) showOrTrack(s *shared, onClose func()) error {
 	n, err := imp.build()
 	if err != nil {
 		return err
 	}
 	if imp.report {
-		n.Action("default", "")
+		n.Action("default", "") // A server reports a click on the notification itself only for one that has this action.
 	}
-	go func() { _, _ = n.Show() }()
+	go imp.track(s, n, onClose)
 	return nil
+}
+
+func (imp impNotification) track(s *shared, n *notifyrust.Notification, onClose func()) {
+	t := &s.tracker
+	t.connect.Do(func() { t.connection = listen(s) })
+	if t.connection == nil {
+		if h, err := n.Show(); err == nil {
+			h.Close()
+		}
+		return
+	}
+	// A signal that arrives before the number is recorded has to wait for it.
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	number, err := notify(t.connection, n)
+	if err != nil {
+		return
+	}
+	t.ensure()
+	if imp.report {
+		t.shown[number] = shownEntry{imp.id, imp.data}
+	}
+	if onClose != nil {
+		t.onClose[number] = onClose
+	}
+}
+
+// notify sends the notification and returns the number that the server gave it.
+func notify(connection *dbus.Conn, n *notifyrust.Notification) (uint32, error) {
+	hints := dbus.Strings{} // the only one that the plugin sets
+	if n.SoundNameVal != nil {
+		hints["sound-name"] = *n.SoundNameVal
+	}
+	r, err := connection.Call(notifyrust.BusName, notifyrust.ObjectPath, notifyrust.Interface, "Notify",
+		n.Appname, uint32(0), n.IconName, n.SummaryText, n.BodyText, n.Actions, hints, int32(-1))
+	if err != nil {
+		return 0, err
+	}
+	return r.Uint32(), r.Err()
+}
+
+// listen connects to the session bus. No signal of a later notification is missed.
+func listen(s *shared) *dbus.Conn {
+	connection, err := dbus.Session(nil)
+	if err != nil {
+		return nil
+	}
+	if err := connection.Subscribe(notifyrust.ObjectPath, notifyrust.Interface, func(signal dbus.Signal) {
+		number := signal.Body.Uint32()
+		action := ""
+		if want := map[string]string{"ActionInvoked": "us", "NotificationClosed": "uu"}[signal.Member]; want == "" || signal.Signature != want {
+			return
+		}
+		if signal.Member == "ActionInvoked" {
+			action = signal.Body.String()
+		}
+		if signal.Body.Err() == nil {
+			onSignal(s, signal.Member, number, action)
+		}
+	}); err != nil {
+		_ = connection.Close()
+		return nil
+	}
+	return connection
 }
 
 func onSignal(s *shared, member string, serverID uint32, action string) {
@@ -81,4 +152,22 @@ func onSignal(s *shared, member string, serverID uint32, action string) {
 	}
 }
 
-func closeTracked(*shared, []int32) {}
+// closeTracked is close. The server reports each one that it closed, and only then it is forgotten.
+func closeTracked(s *shared, which func(id int32) bool) {
+	t := &s.tracker
+	t.mu.Lock()
+	connection := t.connection
+	var numbers []uint32
+	for number, entry := range t.shown {
+		if which(entry.id) {
+			numbers = append(numbers, number)
+		}
+	}
+	t.mu.Unlock()
+	if connection == nil {
+		return
+	}
+	for _, number := range numbers {
+		_, _ = connection.Call(notifyrust.BusName, notifyrust.ObjectPath, notifyrust.Interface, "CloseNotification", number)
+	}
+}

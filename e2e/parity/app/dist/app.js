@@ -42,7 +42,11 @@
   function rejected(e) { return new Mark({ $rejected: message(e) }); }
 
   // Functions of plugins take and give bytes, which JSON does not have.
-  function revive(v) { return v && v.$bytes ? new Uint8Array(v.$bytes) : v; }
+  // revive makes what JSON has not: bytes, and a function that notes what it is called with.
+  function revive(v) {
+    if (v && v.$bytes) return new Uint8Array(v.$bytes);
+    return v && v.$note ? function (x) { obs(v.$note, x); } : v;
+  }
   function outcome(run) {
     return Promise.resolve().then(run).then(
       function (v) { return { ok: true, value: plain(v === undefined ? null : v) }; },

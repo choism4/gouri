@@ -1,5 +1,5 @@
 // Package dbus is a small client of the session bus of Linux, for what plugins of Tauri do with the crate zbus. It
-// knows strings, lists of strings and numbers, not every type of D-Bus.
+// knows strings, lists and dictionaries of strings, and numbers, not every type of D-Bus.
 package dbus
 
 import (
@@ -29,6 +29,16 @@ func (e *Error) Error() string { return e.Name + ": " + e.Message }
 type Call struct {
 	Path, Interface, Member, Signature string
 	Body                               *Reader
+	result                             *[]any
+}
+
+// Return sets the values of the answer, see Conn.Call.
+func (c Call) Return(values ...any) { *c.result = values }
+
+// Signal is a signal that arrived.
+type Signal struct {
+	Path, Interface, Member, Signature string
+	Body                               *Reader
 }
 
 // Conn is a connection to the bus.
@@ -42,6 +52,10 @@ type Conn struct {
 	handler func(Call) error
 	calls   chan *message
 	done    chan struct{}
+
+	subscribed bool
+	signals    []*message    // nobody has seen them yet
+	arrived    chan struct{} // has room for one
 }
 
 // setupTimeout is for the greeting, so that a bus that does not answer cannot keep an application from starting.
@@ -110,7 +124,7 @@ func parseAddress(address string) (network, name string, err error) {
 
 func newConn(c net.Conn, handler func(Call) error) (*Conn, error) {
 	d := &Conn{c: c, r: bufio.NewReader(c), waiting: map[uint32]chan *message{}, handler: handler,
-		calls: make(chan *message, 64), done: make(chan struct{})}
+		calls: make(chan *message, 64), done: make(chan struct{}), arrived: make(chan struct{}, 1)}
 	_ = c.SetDeadline(time.Now().Add(setupTimeout))
 	if _, err := io.WriteString(c, "\x00AUTH EXTERNAL "+hex.EncodeToString([]byte(strconv.Itoa(os.Getuid())))+"\r\n"); err != nil {
 		return nil, err
@@ -174,19 +188,58 @@ func (d *Conn) send(m *message, answer chan *message) error {
 	return err
 }
 
-// Call calls a method and waits for its answer. args are strings, lists of strings, uint32 and Empty.
+// Call calls a method and waits for its answer. args are strings, lists of strings, uint32, int32, Strings and Empty.
 func (d *Conn) Call(destination, path, iface, member string, args ...any) (*Reader, error) {
 	w := &writer{}
-	var signature strings.Builder
-	for _, arg := range args {
-		s, err := w.value(arg)
-		if err != nil {
-			return nil, err
-		}
-		signature.WriteString(s)
+	signature, err := w.values(args)
+	if err != nil {
+		return nil, err
 	}
 	return d.call(&message{kind: methodCall, destination: destination, path: path, iface: iface, member: member,
-		signature: signature.String(), body: w.b})
+		signature: signature, body: w.b})
+}
+
+// Emit sends a signal to all who subscribed to it.
+func (d *Conn) Emit(path, iface, member string, args ...any) error {
+	w := &writer{}
+	signature, err := w.values(args)
+	if err != nil {
+		return err
+	}
+	return d.send(&message{kind: signalSent, path: path, iface: iface, member: member, signature: signature, body: w.b}, nil)
+}
+
+// Subscribe calls handler with the signals of this object and interface, one after the other, until the connection ends.
+// Call it once. The handler may call methods. No signal sent after Subscribe returned is missed.
+func (d *Conn) Subscribe(path, iface string, handler func(Signal)) error {
+	if err := errors.Join(CheckPath(path), CheckName(iface)); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	d.subscribed = true
+	d.mu.Unlock()
+	if _, err := d.Call(busName, busPath, busName, "AddMatch", "type='signal',path='"+path+"',interface='"+iface+"'"); err != nil {
+		return err
+	}
+	go func() {
+		for {
+			select {
+			case <-d.done:
+				return
+			case <-d.arrived:
+			}
+			d.mu.Lock()
+			signals := d.signals
+			d.signals = nil
+			d.mu.Unlock()
+			for _, m := range signals {
+				if m.path == path && m.iface == iface { // The bus sends some to a connection that did not ask, such as NameAcquired.
+					handler(Signal{Path: m.path, Interface: m.iface, Member: m.member, Signature: m.signature, Body: &Reader{b: m.body, order: m.order}})
+				}
+			}
+		}
+	}()
+	return nil
 }
 
 func (d *Conn) call(m *message) (*Reader, error) {
@@ -260,6 +313,16 @@ func (d *Conn) read() {
 			if answer != nil {
 				answer <- m
 			}
+		case signalSent:
+			d.mu.Lock()
+			if d.subscribed {
+				d.signals = append(d.signals, m)
+			}
+			d.mu.Unlock()
+			select {
+			case d.arrived <- struct{}{}:
+			default:
+			}
 		}
 	}
 }
@@ -271,17 +334,23 @@ func (d *Conn) serve() {
 			return
 		case m := <-d.calls:
 			err := error(&Error{Name: busName + ".Error.UnknownMethod", Message: "Unknown method '" + m.member + "'"})
+			var result []any
 			switch {
 			case m.iface == busName+".Peer" && m.member == "Ping":
 				err = nil
 			case d.handler != nil:
 				err = d.handler(Call{Path: m.path, Interface: m.iface, Member: m.member, Signature: m.signature,
-					Body: &Reader{b: m.body, order: m.order}})
+					Body: &Reader{b: m.body, order: m.order}, result: &result})
 			}
 			if m.flags&noReplyExpected != 0 {
 				continue
 			}
 			answer := &message{kind: methodReturn, destination: m.sender, replyTo: m.serial}
+			if err == nil {
+				w := &writer{}
+				answer.signature, err = w.values(result)
+				answer.body = w.b
+			}
 			if err != nil {
 				e := new(Error)
 				if !errors.As(err, &e) {
