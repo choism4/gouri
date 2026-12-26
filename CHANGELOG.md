@@ -4,7 +4,12 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.7.0] - 2026-12-26
+
 An application made with v0.6.0 or v0.6.1 needs no change. The plugins of `pkg/plugin` behave as before; the translated plugins below are used only by an application that adds them.
+
+### How to update
+Install the new `gouri` command. In the folder of your project that contains `go.mod`, run `go get github.com/choism4/gouri@v0.7.0` and `go mod tidy`, and `go mod vendor` if the project has a Go `vendor` folder. If your application uses a version before v0.6.0, follow the steps of v0.6.0 below as well.
 
 ### Added
 - **Twenty-four official plugins of Tauri as translations of their own Rust code: `gourirt.WithTauriPlugins` and `pkg/tauriplugin`.** autostart, cli, clipboard-manager, deep-link, dialog, fs, global-shortcut, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell, single-instance, sql, store, updater, upload, websocket and window-state, on macOS, Windows and Linux. Pages use the original `@tauri-apps/plugin-*` packages, or `window.__TAURI__` with `app.withGlobalTauri`. Permissions, scopes and settings have Tauri's names. CI compares them with a real Tauri application on Windows and macOS.
