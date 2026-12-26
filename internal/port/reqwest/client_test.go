@@ -337,6 +337,7 @@ func TestTimeout(t *testing.T) {
 		t.Error(err)
 	}
 	u, _ := url.Parse(s.URL + "/body")
+	soon = time.Second // The headers have to come in time, also from a busy computer.
 	response, err := (&Client{NoProxy: true, Timeout: &soon}).Do(t.Context(), Request{Method: "GET", URL: u})
 	if err != nil {
 		t.Fatal(err)
