@@ -50,7 +50,7 @@ func attachHostObserver(app core.App) bool {
 
 func attachPortPlugins(app core.App) (bool, error) {
 	reg, ok := app.(interface{ RegisterPortPlugin(*tauri.Plugin) error })
-	if !ok {
+	if !ok || publicPlugins {
 		return false, nil
 	}
 	if os.Getenv("PARITY_SINGLE_INSTANCE") == "1" {
