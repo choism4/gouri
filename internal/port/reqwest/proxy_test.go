@@ -7,6 +7,7 @@
 package reqwest
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/http"
@@ -137,4 +138,48 @@ func TestRegistry(t *testing.T) {
 		t.Errorf("%+v", p)
 	}
 	p.addRegistry(nil, nil)
+}
+
+func TestNewProxy(t *testing.T) {
+	for _, c := range []struct {
+		kind, address string
+		auth          *Auth
+		no            string
+		http, https   string // the proxies for http://a.b and https://a.b
+	}{
+		{"all", "http://p:1", nil, "", "http://p:1", "http://p:1"},
+		{"http", "http://p:1", nil, "", "http://p:1", ""},
+		{"https", "https://p", nil, "", "", "https://p"},
+		{"all", "p:1", nil, "", "http://p:1", "http://p:1"},
+		{"all", "p", nil, "", "http://p", "http://p"},
+		{"all", "socks5://p", nil, "", "socks5://p:1080", "socks5://p:1080"},
+		{"all", "http://p", &Auth{"me@x", "p:w"}, "", "http://me%40x:p%3Aw@p", "http://me%40x:p%3Aw@p"},
+		{"all", "http://x:y@p", &Auth{"me", ""}, "", "http://me:@p", "http://me:@p"},
+		{"all", "http://p", nil, "c, .b", "", ""},
+		{"all", "http://p", nil, "c", "http://p", "http://p"},
+		{"all", "http://[", nil, "", "builder error", ""},
+		{"all", "", nil, "", "builder error", ""},
+		{"all", "ftp://p", nil, "", "", ""},
+	} {
+		p, err := NewProxy(c.kind, c.address, c.auth, c.no)
+		if err != nil {
+			if err.Error() != c.http {
+				t.Errorf("%s: %v", c.address, err)
+			}
+			continue
+		}
+		for address, want := range map[string]string{"http://a.b/": c.http, "https://a.b/": c.https} {
+			uri, err := http.ParseURI(address)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if u := (matchers{{}, p.matcher}).intercept(uri); u != nil {
+				got = u.String()
+			}
+			if strings.TrimSuffix(got, "/") != want {
+				t.Errorf("%s %s for %s: %q, want %q", c.kind, c.address, address, got, want)
+			}
+		}
+	}
 }

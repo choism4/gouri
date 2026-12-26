@@ -1,0 +1,43 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+38	macos,windows,linux,ios,android	impl	<Error as std::error::Error>	80a285f61b4b	not-applicable	read			The plugin leaves out a cookie that is not valid and says nothing.
+40	macos,windows,linux,ios,android	impl	<Error as fmt::Display>	bf010ea8723c	not-applicable	read			The plugin leaves out a cookie that is not valid and says nothing.
+41	macos,windows,linux,ios,android	method	<Error as fmt::Display>::fmt	6cc48469bd15	not-applicable	read			The plugin leaves out a cookie that is not valid and says nothing.
+63	macos,windows,linux,ios,android	impl	<Error as From<ParseError>>	4d7b4d537774	not-applicable	read			The plugin leaves out a cookie that is not valid and says nothing.
+64	macos,windows,linux,ios,android	method	<Error as From<ParseError>>::from	6c3088f93089	not-applicable	read			The plugin leaves out a cookie that is not valid and says nothing.
+104	macos,windows,linux,ios,android	fn	serde_raw_cookie::serialize	4d2045dda3ed	translated	unit		internal/port/cookiestore/cookie.go#Raw.String	Not checked by anyone but its translator yet.
+111	macos,windows,linux,ios,android	fn	serde_raw_cookie::deserialize	89bf3552a2cc	translated	unit		internal/port/cookiestore/store.go#stored.UnmarshalJSON	Not checked by anyone but its translator yet.
+128	macos,windows,linux,ios,android	method	Cookie::matches	dba83423fe64	translated	unit		internal/port/cookiestore/store.go#cookie.matches	Not checked by anyone but its translator yet.
+136	macos,windows,linux,ios,android	method	Cookie::is_persistent	3b47edb8e721	translated	unit		internal/port/cookiestore/store.go#Store.Save	Not checked by anyone but its translator yet.
+144	macos,windows,linux,ios,android	method	Cookie::expire	cdd4fb37786b	translated	unit		internal/port/cookiestore/store.go#Store.Set	Not checked by anyone but its translator yet.
+149	macos,windows,linux,ios,android	method	Cookie::is_expired	a5bae21112bb	translated	unit		internal/port/cookiestore/store.go#cookie.expired	Not checked by anyone but its translator yet.
+154	macos,windows,linux,ios,android	method	Cookie::expires_by	4e472d45ef60	translated	unit		internal/port/cookiestore/store.go#cookie.expired	Not checked by anyone but its translator yet.
+159	macos,windows,linux,ios,android	method	Cookie::parse	34a4d7a63ac4	not-applicable	read			For other Rust programs; the plugin does not use it.
+168	macos,windows,linux,ios,android	method	Cookie::try_from_raw_cookie	2eaf5497e9af	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+222	macos,windows,linux,ios,android	method	Cookie::into_owned	1796950224be	not-applicable	read			Of the memory of Rust.
+232	macos,windows,linux,ios,android	impl	<Cookie as Deref>	7358e6c17247	not-applicable	read			Of the memory of Rust.
+234	macos,windows,linux,ios,android	method	<Cookie as Deref>::deref	c5e96b83841c	not-applicable	read			Of the memory of Rust.
+239	macos,windows,linux,ios,android	impl	<RawCookie as From<Cookie<>>>	fd4c833e296d	not-applicable	read			Of the memory of Rust.
+240	macos,windows,linux,ios,android	method	<RawCookie as From<Cookie<>>>::from	e627c5240188	not-applicable	read			Of the memory of Rust.
+281	macos,windows,linux,ios,android	test	tests::no_domain	682998bc2bda	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+294	macos,windows,linux,ios,android	test	tests::empty_domain	bbb4e1e34efd	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+304	macos,windows,linux,ios,android	test	tests::mismatched_domain	baa0e474d115	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+313	macos,windows,linux,ios,android	test	tests::domains	88f4ff817571	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+338	macos,windows,linux,ios,android	test	tests::httponly	3ebf7a08d656	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+346	macos,windows,linux,ios,android	test	tests::identical_domain	60c26858c843	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+355	macos,windows,linux,ios,android	test	tests::identical_domain_leading_dot	d6706421df08	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+364	macos,windows,linux,ios,android	test	tests::identical_domain_two_leading_dots	147cc281905b	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+373	macos,windows,linux,ios,android	test	tests::upper_case_domain	7d3a77315975	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+387	macos,windows,linux,ios,android	test	tests::no_path	652415bc6210	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+397	macos,windows,linux,ios,android	test	tests::empty_path	a7b65501c42a	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+415	macos,windows,linux,ios,android	test	tests::invalid_path	d37f8f0acc3b	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+433	macos,windows,linux,ios,android	test	tests::path	670dd4a073bf	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+460	macos,windows,linux,ios,android	test	tests::max_age_bounds	e89754b1a773	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+474	macos,windows,linux,ios,android	test	tests::max_age	a633a9def94c	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+486	macos,windows,linux,ios,android	test	tests::expired	93f647c131b3	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+514	macos,windows,linux,ios,android	test	tests::session_end	ad3cdb7aeea8	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+527	macos,windows,linux,ios,android	test	tests::expires_tmrw_at_utc	fcdf725a2e70	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+539	macos,windows,linux,ios,android	test	tests::expired_yest_at_utc	7336cee3049a	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+551	macos,windows,linux,ios,android	test	tests::is_persistent	fb63f1cafaf1	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+572	macos,windows,linux,ios,android	test	tests::max_age_overrides_expires	89fe9b771b76	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+594	macos,windows,linux,ios,android	test	tests::matches	1238780b5ae6	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+758	macos,windows,linux,ios,android	test	serde_json_tests::serde	f10a4b150b4f	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.

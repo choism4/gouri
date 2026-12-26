@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"crypto/sha1" //nolint:gosec // The WebSocket handshake asks for it.
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -12,8 +14,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
+	"time"
 )
 
 // received says what a request had, without the values that differ from one run to the next.
@@ -28,8 +33,8 @@ func received(r *http.Request) string {
 	return strings.Join(lines, "\n")
 }
 
-// networkServer is the other side of the plugins upload and websocket.
-func networkServer() *httptest.Server {
+// networkServer is the other side of the plugins upload, websocket and http. gone counts the answers that the client has left.
+func networkServer(gone *atomic.Int32) *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ok", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, received(r)) })
 	mux.HandleFunc("/full", func(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +42,33 @@ func networkServer() *httptest.Server {
 		http.Error(w, "no room", http.StatusInsufficientStorage)
 	})
 	mux.HandleFunc("/echo", echo)
+	mux.HandleFunc("/answer", func(w http.ResponseWriter, _ *http.Request) {
+		h := w.Header()
+		h["X-Two"], h["X-Bytes"] = []string{"1", "2"}, []string{"\xe4\xb8\xad\xff"}
+		// Only one of them is for /ok: Tauri sends several in an order that changes.
+		h["Set-Cookie"] = []string{"kept=a b; Path=/ok; Max-Age=1000; HttpOnly; SameSite=Lax", "session=1; Path=/seen", "=wrong", "far=1; Domain=example.com"}
+		w.WriteHeader(http.StatusTeapot)
+		_, _ = io.WriteString(w, "차")
+	})
+	mux.HandleFunc("/forget", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Set-Cookie", "kept=; Path=/ok; Max-Age=0")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("/hop", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/ok?hop#there", http.StatusFound) })
+	mux.HandleFunc("/loop", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/loop", http.StatusTemporaryRedirect)
+	})
+	mux.HandleFunc("/slow", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery == "part" {
+			_, _ = io.WriteString(w, "part")
+			_ = http.NewResponseController(w).Flush()
+		}
+		select {
+		case <-r.Context().Done():
+			gone.Add(1)
+		case <-time.After(20 * time.Second):
+		}
+	})
 	return httptest.NewServer(mux)
 }
 
@@ -97,7 +129,8 @@ func writeFrame(w net.Conn, opcode byte, payload []byte) error {
 }
 
 func networkPlugins(r *run) {
-	server := networkServer()
+	var gone atomic.Int32
+	server := networkServer(&gone)
 	defer server.Close()
 	r.address = server.Listener.Addr().String()
 	ask := func(name, fact, op string, args map[string]any) {
@@ -174,4 +207,94 @@ func networkPlugins(r *run) {
 	send("socket-too-long", "four", 1)
 	open("socket-open-third", "/echo", nil)
 	send("socket-broken", bytes("!\xc1\x00"), 1)
+
+	fetchSteps(r, server.URL, &gone, ask)
+}
+
+// cookieFile is where the plugin http keeps the cookies.
+func (r *run) cookieFile() string {
+	folder, _ := os.UserCacheDir()
+	if d := r.storage; d != nil && d.home != "" {
+		switch runtime.GOOS {
+		case "darwin":
+			folder = filepath.Join(d.home, "Library", "Caches")
+		case "windows":
+			folder = d.localAppData
+		default:
+			folder = filepath.Join(d.home, ".cache")
+		}
+	}
+	return filepath.Join(folder, parityIdentifier, ".cookies")
+}
+
+func fetchSteps(r *run, server string, gone *atomic.Int32, ask func(name, fact, op string, args map[string]any)) {
+	type object = map[string]any
+	fetch := func(name, url string, options object) {
+		ask(name, "fetched", "fetched", object{"url": url, "options": options})
+	}
+	// cookies waits until the file has, or has no longer, the cookie that is kept.
+	cookies := func(name string, kept bool) {
+		r.step(name, func() error {
+			for range 100 {
+				time.Sleep(50 * time.Millisecond)
+				data, err := os.ReadFile(r.cookieFile())
+				if err != nil || strings.Contains(string(data), "kept") != kept {
+					continue
+				}
+				var list []map[string]any
+				if err := json.Unmarshal(data, &list); err != nil {
+					return err
+				}
+				for _, c := range list {
+					at, _ := c["expires"].(map[string]any)
+					_, err := time.Parse("2006-01-02T15:04:05Z", fmt.Sprint(at["AtUtc"]))
+					c["expires"] = fmt.Sprint(len(at), " ", err)
+				}
+				r.putFactMap("cookies", list)
+				r.putFact("cookies.count", len(list))
+				return nil
+			}
+			return errors.New("the file of the cookies did not change")
+		})
+	}
+	// left waits until the server has noticed that nobody wants its answer any more.
+	left := func(name string, args object) {
+		r.step(name, func() error {
+			before := gone.Load()
+			_, err := r.ask("fetched", "fetched", args)
+			for i := 0; i < 100 && gone.Load() == before; i++ {
+				time.Sleep(50 * time.Millisecond)
+			}
+			r.putFact("left", gone.Load() > before)
+			return err
+		})
+	}
+
+	fetch("fetch", server+"/ok?a=b#c", object{"headers": object{"X-A": "b", "X-Latin": "ä", "cookie": "own=1", "Sec-Own": "1", "Origin": "http://own"}})
+	fetch("fetch-denied", server+"/denied", nil)
+	fetch("fetch-not-allowed", "http://localhost:1/ok", nil)
+	fetch("fetch-wrong-scheme", "ftp://127.0.0.1/ok", nil)
+	fetch("fetch-nobody", "http://127.0.0.1:1/ok", nil)
+	fetch("fetch-post", server+"/ok", object{"method": "POST"})
+	fetch("fetch-post-text", server+"/ok", object{"method": "POST", "body": "한국어"})
+	ask("fetch-put-bytes", "fetched", "fetched", object{"url": server + "/ok", "options": object{"method": "PUT", "headers": object{"range": "bytes=0-1"}}, "bytes": []int{0, 255, 10}})
+	fetch("fetch-delete", server+"/ok", object{"method": "delete"})
+	fetch("fetch-head", server+"/ok", object{"method": "HEAD"})
+	fetch("fetch-answer", server+"/answer", nil)
+	cookies("fetch-cookies", true)
+	fetch("fetch-with-cookie", server+"/ok", nil)
+	fetch("fetch-redirect", server+"/hop", object{"method": "POST", "body": "text"})
+	fetch("fetch-no-redirect", server+"/hop", object{"maxRedirections": 0})
+	fetch("fetch-loop", server+"/loop", object{"maxRedirections": 3})
+	fetch("fetch-nothing", server+"/forget", nil)
+	cookies("fetch-cookies-gone", false)
+	fetch("fetch-data", "data:text/plain;charset=UTF-8;base64,7ZWc", nil)
+	fetch("fetch-wrong-data", "data:text/plain;base64,7", nil)
+	fetch("fetch-proxy", "http://parity.invalid/ok", object{"proxy": object{"http": object{"url": server, "basicAuth": object{"username": "me", "password": "pw"}}}})
+	fetch("fetch-no-proxy", server+"/ok", object{"proxy": object{"all": object{"url": "http://127.0.0.1:1", "noProxy": "127.0.0.0/8"}}})
+	fetch("fetch-wrong-proxy", server+"/ok", object{"proxy": object{"all": "http://["}})
+	fetch("fetch-danger", server+"/ok", object{"danger": object{"acceptInvalidCerts": true, "acceptInvalidHostnames": false}})
+	fetch("fetch-wrong-option", server+"/ok", object{"connectTimeout": "a"})
+	left("fetch-abort", object{"url": server + "/slow", "abort": true})
+	left("fetch-first-part", object{"url": server + "/slow?part", "first": true})
 }

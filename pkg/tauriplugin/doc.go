@@ -51,6 +51,8 @@ type (
 	AutostartOption func(*autostartOptions)
 	// GlobalShortcutOption is an option of GlobalShortcut.
 	GlobalShortcutOption func(*globalShortcutOptions)
+	// HTTPOption is an option of HTTP.
+	HTTPOption func(*httpOptions)
 	// LogOption is an option of Log.
 	LogOption func(*logOptions)
 	// OpenerOption is an option of Opener.
@@ -71,6 +73,7 @@ type (
 		shortcuts []string
 		handler   func(shortcut string, pressed bool)
 	}
+	httpOptions           struct{ DangerousSettings, UnsafeHeaders, NoCookies bool }
 	openerOptions         struct{ keepLinks bool }
 	singleInstanceOptions struct {
 		dbusID    string
@@ -114,6 +117,23 @@ func Shortcuts(names ...string) GlobalShortcutOption {
 // The name is the one of Tauri, for example shift+control+KeyK.
 func OnShortcut(fn func(shortcut string, pressed bool)) GlobalShortcutOption {
 	return func(o *globalShortcutOptions) { o.handler = fn }
+}
+
+// HTTPDangerousSettings is the feature dangerous-settings of the Rust crate: a page may take a server whose certificate is
+// not valid, with the option danger of fetch.
+func HTTPDangerousSettings() HTTPOption {
+	return func(o *httpOptions) { o.DangerousSettings = true }
+}
+
+// HTTPUnsafeHeaders is the feature unsafe-headers of the Rust crate: a page may set the headers that belong to the browser,
+// such as Cookie, Host and Origin.
+func HTTPUnsafeHeaders() HTTPOption {
+	return func(o *httpOptions) { o.UnsafeHeaders = true }
+}
+
+// HTTPNoCookies is the Rust crate without its feature cookies: no request has a cookie, and none is kept.
+func HTTPNoCookies() HTTPOption {
+	return func(o *httpOptions) { o.NoCookies = true }
 }
 
 // OpenLinksOnClick says whether a click on a link with target="_blank", or with Ctrl or Shift, opens it in the program

@@ -41,9 +41,9 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Nineteen official plugins also exist as translations of Tauri's own Rust code,
+Twenty official plugins also exist as translations of Tauri's own Rust code,
 in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, clipboard-manager, deep-link, dialog, fs,
-global-shortcut, log, notification, opener, os, positioner, process, shell,
+global-shortcut, http, log, notification, opener, os, positioner, process, shell,
 single-instance, store, updater, upload, websocket and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
 ```go
@@ -64,7 +64,7 @@ translated plugin has not been added.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. It
-also adds cli, http and sql of `pkg/plugin`, for pages that use
+also adds cli and sql of `pkg/plugin`, for pages that use
 `@gouri-apps/tauri-compat`. The callback of single-instance and the options of
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
@@ -109,8 +109,8 @@ the files) do not exist. `log` has the
 default logger of `log/slog` in the place of Rust's `log`, and an attribute
 stands behind the message as `key=value`. On Linux `global-shortcut` needs an X
 server, as Tauri's does; without one it registers nothing and reports no error.
-`websocket` trusts the certificates of the system, where Tauri's brings a list of
-its own; `tauriplugin.WebSocketTLS` sets others.
+`http`, `upload` and `websocket` trust the certificates of the system, where Tauri's
+bring a list of their own; `tauriplugin.WebSocketTLS` sets others.
 
 | Plugin | gouri status | Notes |
 |---|---|---|
@@ -128,7 +128,7 @@ its own; `tauriplugin.WebSocketTLS` sets others.
 | `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
 | `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
 | `plugin-sql` | Partial | Zero-Cgo over Go `database/sql`; the only bundled driver is a built-in in-memory driver (`gouri_memory`) — real databases are bring-your-own `database/sql` driver |
-| `plugin-http` | Partial | Fetch-compatible client with URLPattern scopes; audit streaming/redirect/cookie behavior |
+| `plugin-http` | Implemented | `tauriplugin.HTTP()` for the original npm package: streams, redirects, proxies, `data:` addresses, and cookies in the same file as Tauri, so an application that was made with Tauri keeps them. The features `dangerous-settings`, `unsafe-headers` and `cookies` are options; `gzip`, `brotli`, `deflate` and `zstd` do not exist. `pkg/plugin/http` has its own client |
 | `plugin-websocket` | Implemented | `connect`, `send`, `disconnect` and listeners over an RFC 6455 client in Go; `tauriplugin.WebSocket()` for the original npm package, or `pkg/plugin/websocket` with `WithWindowEval`, where a capability can limit the URLs |
 | `plugin-upload` | Implemented | Upload and download with progress. As in Tauri, `tauriplugin.Upload()` has no scope: a page with the permission can send and write every file that the application can |
 | `plugin-log` | Partial | Built-in log plugin; audit targets/levels parity |

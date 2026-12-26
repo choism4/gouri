@@ -2,8 +2,8 @@
 // Copyright (c) 2019-2021 Tower Contributors
 // SPDX-License-Identifier: MIT
 //
-// Translated from reqwest 0.13.5, src/async_impl/client.rs, src/async_impl/request.rs and src/redirect.rs, and from
-// tower-http 0.6.11, src/follow_redirect/mod.rs.
+// Translated from reqwest 0.13.5, src/async_impl/client.rs, src/async_impl/request.rs, src/cookie.rs and src/redirect.rs,
+// and from tower-http 0.6.11, src/follow_redirect/mod.rs.
 
 package reqwest
 
@@ -12,8 +12,10 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"io"
 	nethttp "net/http"
+	"net/http/httptrace"
 	neturl "net/url"
 	"strings"
 	"time"
@@ -28,8 +30,18 @@ import (
 type Client struct {
 	// Proxy is ClientBuilder::proxy with Proxy::all. Without it the environment decides, and then the system.
 	Proxy *url.URL
+	// Proxies come after Proxy. The first that is for an address gets it.
+	Proxies []Proxy
 	// NoProxy is ClientBuilder::no_proxy.
 	NoProxy bool
+	// ConnectTimeout is ClientBuilder::connect_timeout: for each connection until its TLS is there.
+	ConnectTimeout *time.Duration
+	// MaxRedirects is Policy::limited, and Policy::none if it is 0. Without it there are 10.
+	MaxRedirects *int
+	// AllowRedirect may refuse the next address with an error.
+	AllowRedirect func(next *url.URL) error
+	// Cookies is ClientBuilder::cookie_provider. It may be nil.
+	Cookies CookieStore
 	// Timeout is ClientBuilder::timeout: for the whole request with its body. None at all has passed at once.
 	Timeout *time.Duration
 	// TLS may be nil.
@@ -38,6 +50,14 @@ type Client struct {
 	HTTP2 bool
 	// Transport changes the transport before it is used. Its Proxy has no effect.
 	Transport func(*nethttp.Transport)
+}
+
+// CookieStore is cookie::CookieStore.
+type CookieStore interface {
+	// SetCookies takes the headers Set-Cookie of an answer from u. There is at least one.
+	SetCookies(headers []string, u *url.URL)
+	// Cookies is the header Cookie for u, or empty.
+	Cookies(u *url.URL) string
 }
 
 // Request is a request. Its headers have the names that net/http gives them.
@@ -64,16 +84,19 @@ const maxRedirects = 10
 // Do is Client::execute. The caller closes the body. A POST, PUT or PATCH without content says Content-Length: 0, which
 // net/http adds and reqwest does not.
 func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
-	proxies := matcher{}
-	switch {
-	case c.NoProxy:
-	case c.Proxy != nil:
-		var err error
-		if proxies, err = intoProxy(c.Proxy); err != nil {
+	var proxies matchers
+	if c.Proxy != nil && !c.NoProxy {
+		m, err := intoProxy(c.Proxy)
+		if err != nil {
 			return nil, err
 		}
-	default:
-		proxies = systemMatcher()
+		proxies = matchers{m}
+	}
+	for _, p := range c.Proxies {
+		proxies = append(proxies, p.matcher)
+	}
+	if proxies == nil && !c.NoProxy {
+		proxies = matchers{systemMatcher()}
 	}
 
 	address, header := *r.URL, r.Header.Clone()
@@ -106,7 +129,7 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		c.Transport(transport)
 	}
 	end := func() { transport.CloseIdleConnections(); cancel() }
-	response, last, err := follow(ctx, transport, proxies, r, uri, header)
+	response, last, err := c.follow(ctx, transport, proxies, r, uri, header)
 	if err != nil {
 		end()
 		failed, ok := err.(*Error)
@@ -156,15 +179,25 @@ func setDefault(h nethttp.Header, name, value string) {
 }
 
 // follow is FollowRedirect with the policy of reqwest.
-func follow(ctx context.Context, transport *nethttp.Transport, proxies matcher, r Request, uri http.URI, header nethttp.Header) (*nethttp.Response, http.URI, error) {
+func (c *Client) follow(ctx context.Context, transport *nethttp.Transport, proxies matchers, r Request, uri http.URI, header nethttp.Header) (*nethttp.Response, http.URI, error) {
 	method, hops := r.Method, 0
 	content := func() (io.Reader, int64) { return bytes.NewReader(r.Body), int64(len(r.Body)) }
 	if r.Stream != nil {
 		content = func() (io.Reader, int64) { return r.Stream, r.Length }
 	}
 	repeatable := r.Stream == nil
+	limit := maxRedirects
+	if c.MaxRedirects != nil {
+		limit = *c.MaxRedirects
+	}
+	referer := ""
 	for {
-		response, err := send(ctx, transport, proxies.intercept(uri), method, uri, header, content)
+		sent := header.Clone()
+		if referer != "" {
+			remove(sent, "Referer")
+			sent["Referer"] = []string{referer}
+		}
+		response, err := c.exchange(ctx, transport, proxies.intercept(uri), method, uri, sent, content)
 		if err != nil {
 			return nil, uri, err
 		}
@@ -192,7 +225,7 @@ func follow(ctx context.Context, transport *nethttp.Transport, proxies matcher, 
 			return response, uri, nil
 		}
 		next, ok := resolve(response.Header, uri)
-		if !repeatable || !ok {
+		if !repeatable || !ok || limit == 0 {
 			return response, uri, nil
 		}
 		response.Body.Close()
@@ -201,8 +234,13 @@ func follow(ctx context.Context, transport *nethttp.Transport, proxies matcher, 
 		if err != nil {
 			return nil, uri, &Error{Kind: Builder, Cause: err}
 		}
-		if hops++; hops > maxRedirects {
+		if hops++; hops > limit {
 			return nil, uri, &Error{Redirect, from.String(), ErrTooManyRedirects}
+		}
+		if c.AllowRedirect != nil {
+			if err := c.AllowRedirect(to); err != nil {
+				return nil, uri, &Error{Redirect, from.String(), err}
+			}
 		}
 		if s := to.Scheme(); s != "http" && s != "https" {
 			return nil, uri, &Error{Builder, to.String(), ErrBadScheme}
@@ -213,8 +251,65 @@ func follow(ctx context.Context, transport *nethttp.Transport, proxies matcher, 
 				remove(header, name)
 			}
 		}
+		referer = makeReferer(to, from)
 		uri = next
 	}
+}
+
+// makeReferer is make_referer. It is empty for a step from https to http.
+func makeReferer(next, previous *url.URL) string {
+	if next.Scheme() == "http" && previous.Scheme() == "https" {
+		return ""
+	}
+	from := *previous
+	_ = from.SetUsername("")
+	_ = from.SetPassword("", false)
+	from.SetFragment("", false)
+	return from.String()
+}
+
+// exchange is CookieService: one request with the cookies for its address.
+func (c *Client) exchange(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
+	if c.Cookies == nil {
+		return c.connected(ctx, transport, proxy, method, uri, header, content)
+	}
+	u, err := url.Parse(uri.String())
+	if err != nil {
+		return nil, err
+	}
+	if _, own := header["Cookie"]; !own {
+		if cookies, err := http.ParseHeaderValue(c.Cookies.Cookies(u)); err == nil && !cookies.IsEmpty() {
+			header["Cookie"] = []string{string(cookies.Bytes())}
+		}
+	}
+	response, err := c.connected(ctx, transport, proxy, method, uri, header, content)
+	if err == nil && len(response.Header["Set-Cookie"]) > 0 {
+		c.Cookies.SetCookies(response.Header["Set-Cookie"], u)
+	}
+	return response, err
+}
+
+var errConnectTimeout = errors.New("operation timed out")
+
+// connected ends a request that has no connection when the time for that is over.
+func (c *Client) connected(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
+	if c.ConnectTimeout == nil {
+		return send(ctx, transport, proxy, method, uri, header, content)
+	}
+	if *c.ConnectTimeout <= 0 {
+		return nil, errConnectTimeout
+	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	timer := time.AfterFunc(*c.ConnectTimeout, func() { cancel(errConnectTimeout) })
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { timer.Stop() }})
+	response, err := send(ctx, transport, proxy, method, uri, header, content)
+	if err != nil {
+		timer.Stop()
+		cancel(err)
+		return nil, err
+	}
+	response.Body = &body{response.Body, func() { cancel(nil) }}
+	return response, nil
 }
 
 func remove(h nethttp.Header, name string) {

@@ -429,6 +429,25 @@
         return { answer: answer, parts: a.name === "upload" ? parts : done, keys: Object.keys(last).sort(), total: last.total, progressTotal: last.progressTotal };
       });
     },
+    // fetched is the fetch of plugin-http. It can end the request, or the answer after its first part.
+    // An error in the options has a place in the JSON of the plugin, which gouri leaves out.
+    fetched: function (a) {
+      return outcome(async function () {
+        var o = Object.assign({}, a.options || {}), end = new AbortController();
+        if (a.bytes) o.body = new Uint8Array(a.bytes);
+        if (a.abort) { o.signal = end.signal; setTimeout(function () { end.abort(); }, 500); }
+        var r = await T.http.fetch(a.url, o).catch(function (e) { throw message(e).replace(/ at line 1 column \d+$/, ""); }), body = "";
+        if (a.first) {
+          var reader = r.body.getReader();
+          body = new TextDecoder().decode((await reader.read()).value);
+          await reader.cancel();
+        } else {
+          body = r.body === null ? null : await r.text();
+        }
+        return { status: r.status, text: r.statusText, url: r.url, body: body,
+          headers: Array.from(r.headers.entries()).filter(function (h) { return h[0] !== "date"; }) };
+      });
+    },
     socketOpen: function (a) {
       return outcome(async function () {
         socket = null;

@@ -16,7 +16,6 @@ var appPlugins = []struct {
 	hint      string // what has to be carried over by hand
 }{
 	{name: "cli", pkg: "cli", before: "arguments, err := cli.FromAppConfig(cfg)", source: "arguments"},
-	{name: "http", pkg: "http", source: "http.New()"},
 	{name: "sql", pkg: "sql", before: `configDir, err := plugin.NewTauriBaseDirResolver(cfg.Identifier, "")(plugin.BaseDirAppConfig)`,
 		source: "sql.New(sql.WithBaseDir(configDir))",
 		hint:   "main.go has to import a driver of database/sql and name it with sql.WithDriver; migrations have to be run in Go"},

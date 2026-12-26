@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -18,6 +19,8 @@ type translatedPlugin struct {
 	builder bool   // its Builder has options that Rust code sets
 	uses    string // what in the Rust code asks for the hint, a regular expression
 	hint    string // what has to be carried over by hand
+	// features are the options of the call for the features of the crate.
+	features [][2]string
 }
 
 // translatedPlugins are the plugins of pkg/tauriplugin in the order in which an application adds them. The first one is
@@ -26,7 +29,7 @@ var translatedPlugins = []translatedPlugin{
 	{name: "single-instance", builder: true, source: `tauriplugin.SingleInstance(func(args []string, cwd string) {
 			// What the callback of tauri_plugin_single_instance does has to be written here, for example to show the window.
 			logger.Info("second_instance", "args", args, "cwd", cwd)
-		})`},
+		})`, features: [][2]string{{"deep-link", "tauriplugin.ForwardDeepLinks()"}}},
 	{name: "window-state", builder: true, source: "tauriplugin.WindowState()", module: "@tauri-apps/plugin-window-state"},
 	{name: "autostart", builder: true, source: "tauriplugin.Autostart()", module: "@tauri-apps/plugin-autostart", uses: `\bautolaunch\(\)|\btauri_plugin_autostart::init\([^)]*(Some|AppleScript)`,
 		hint: "the arguments of init go to tauriplugin.AutostartArgs, MacosLauncher::AppleScript is tauriplugin.AutostartAppleScript, and Go code uses tauriplugin.SetAutostart for app.autolaunch()"},
@@ -51,10 +54,26 @@ var translatedPlugins = []translatedPlugin{
 	{name: "updater", builder: true, source: "tauriplugin.Updater()", module: "@tauri-apps/plugin-updater"},
 	{name: "upload", source: "tauriplugin.Upload()", module: "@tauri-apps/plugin-upload"},
 	{name: "websocket", builder: true, source: "tauriplugin.WebSocket()", module: "@tauri-apps/plugin-websocket"},
+	{name: "http", source: "tauriplugin.HTTP()", module: "@tauri-apps/plugin-http", uses: `\btauri_plugin_http::reqwest\b`,
+		hint: "requests that Rust code makes with reqwest are for net/http in Go",
+		features: [][2]string{{"dangerous-settings", "tauriplugin.HTTPDangerousSettings()"}, {"unsafe-headers", "tauriplugin.HTTPUnsafeHeaders()"},
+			{"-cookies", "tauriplugin.HTTPNoCookies()"}}},
 }
 
 // crate is a dependency of Cargo.toml.
-type crate struct{ features []string }
+type crate struct {
+	features   []string
+	noDefaults bool // has default-features = false
+}
+
+// has reports whether a feature is on. With a - before the name, it reports whether a feature that is one of the defaults is
+// off.
+func (c crate) has(feature string) bool {
+	if name, off := strings.CutPrefix(feature, "-"); off {
+		return c.noDefaults && !slices.Contains(c.features, name) && !slices.Contains(c.features, "default")
+	}
+	return slices.Contains(c.features, feature)
+}
 
 // cratesOf returns the dependencies by the name that they have on crates.io.
 func cratesOf(srcTauriDir string) map[string]crate {
@@ -74,7 +93,9 @@ func cratesOf(srcTauriDir string) map[string]crate {
 			if real, ok := fields["package"].(string); ok {
 				key = real
 			}
-			c := crates[key]
+			c, known := crates[key]
+			defaults, given := fields["default-features"].(bool)
+			c.noDefaults = given && !defaults && (c.noDefaults || !known)
 			features, _ := fields["features"].([]any)
 			for _, f := range features {
 				if f, ok := f.(string); ok {
@@ -145,15 +166,20 @@ func TranslatedPluginModules(names []string) []string {
 }
 
 // tauriPluginBlock is the part of main.go that adds the plugins.
-// forward says that tauri-plugin-single-instance has its feature deep-link.
-func tauriPluginBlock(names []string, forward bool) string {
+func tauriPluginBlock(names []string, crates map[string]crate) string {
 	var calls strings.Builder
 	for _, p := range translatedPlugins {
 		for _, name := range names {
 			if name == p.name {
 				source := p.source
-				if forward && name == "single-instance" {
-					source = strings.TrimSuffix(source, ")") + ", tauriplugin.ForwardDeepLinks())"
+				for _, f := range p.features {
+					if crates["tauri-plugin-"+name].has(f[0]) {
+						source = strings.TrimSuffix(source, ")")
+						if !strings.HasSuffix(source, "(") {
+							source += ", "
+						}
+						source += f[1] + ")"
+					}
 				}
 				calls.WriteString("\t\t" + source + ",\n")
 			}

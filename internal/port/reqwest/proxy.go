@@ -6,6 +6,7 @@
 package reqwest
 
 import (
+	"errors"
 	"net/netip"
 	neturl "net/url"
 	"os"
@@ -111,6 +112,66 @@ func parseEnvURI(value string) *neturl.URL {
 	return proxy
 }
 
+// matchers are the proxies of a client.
+type matchers []matcher
+
+func (all matchers) intercept(dst http.URI) *neturl.URL {
+	for _, m := range all {
+		if proxy := m.intercept(dst); proxy != nil {
+			return proxy
+		}
+	}
+	return nil
+}
+
+// Proxy is Proxy.
+type Proxy struct{ matcher matcher }
+
+// Auth is for Proxy::basic_auth.
+type Auth struct{ Username, Password string }
+
+// NewProxy is Proxy::all, Proxy::http or Proxy::https with the address of the proxy as a text. auth and no are for
+// Proxy::basic_auth and Proxy::no_proxy, and may be nil and empty.
+func NewProxy(kind, address string, auth *Auth, no string) (Proxy, error) {
+	u, err := url.Parse(address)
+	if err == nil && !u.HasHost() {
+		err = ErrBadScheme
+	}
+	if err != nil {
+		if err != ErrBadScheme && !errors.Is(err, url.ErrRelativeURLWithoutBase) {
+			return Proxy{}, &Error{Kind: Builder, Cause: err}
+		}
+		// the issue could have been caused by a missing scheme, so we try adding http://
+		with, retry := url.Parse("http://" + address)
+		if retry != nil {
+			return Proxy{}, &Error{Kind: Builder, Cause: err}
+		}
+		u = with
+	} else {
+		withSocksPort(u)
+	}
+	if auth != nil {
+		_ = u.SetUsername(auth.Username)
+		_ = u.SetPassword(auth.Password, true)
+	}
+	p := proxies{no: no}
+	switch kind {
+	case "http":
+		p.http = u.String()
+	case "https":
+		p.https = u.String()
+	default:
+		p.all = u.String()
+	}
+	return Proxy{p.build()}, nil
+}
+
+func withSocksPort(u *url.URL) {
+	if _, ok := u.Port(); !ok && slices.Contains([]string{"socks4", "socks4a", "socks5", "socks5h"}, u.Scheme()) {
+		_ = u.SetPort(1080, true)
+	}
+}
+
 // intoProxy is IntoProxy::into_proxy and Proxy::all for a URL.
 func intoProxy(u *url.URL) (matcher, error) {
 	if !u.HasHost() { // localhost:8080 has the scheme localhost
@@ -120,12 +181,9 @@ func intoProxy(u *url.URL) (matcher, error) {
 		}
 		u = with
 	}
-	if _, ok := u.Port(); !ok && slices.Contains([]string{"socks4", "socks4a", "socks5", "socks5h"}, u.Scheme()) {
-		with := *u
-		_ = with.SetPort(1080, true)
-		u = &with
-	}
-	return proxies{all: u.String()}.build(), nil
+	with := *u
+	withSocksPort(&with)
+	return proxies{all: with.String()}.build(), nil
 }
 
 // noProxy is NoProxy, with the rules of curl.

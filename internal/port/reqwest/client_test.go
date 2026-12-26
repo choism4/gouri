@@ -358,3 +358,153 @@ func TestRedirectHeadersAreCopies(t *testing.T) {
 		t.Errorf("the caller's headers have become %v", header)
 	}
 }
+
+// jar is a CookieStore that notes what it gets.
+type jar struct {
+	cookies map[string]string
+	set     []string
+}
+
+func (j *jar) SetCookies(headers []string, u *url.URL) {
+	j.set = append(j.set, u.String()+" "+strings.Join(headers, "|"))
+}
+func (j *jar) Cookies(u *url.URL) string { return j.cookies[u.Path()] }
+
+func TestCookiesAndReferer(t *testing.T) {
+	var s *server
+	s = newServer(t, func(path string) string {
+		if path == "/first" {
+			return "HTTP/1.1 302 X\r\nLocation: http://me:pw@" + s.address + "/second#there\r\nSet-Cookie: a=b\r\nSet-Cookie: c=d\r\nContent-Length: 0\r\n\r\n"
+		}
+		if path == "/second" {
+			return redirect(307, "/third")
+		}
+		return ok
+	})
+	at := "http://" + s.address
+	cookies := &jar{cookies: map[string]string{"/first": "one=1", "/third": "three=3; x=y", "/broken": "a\nb"}}
+	client := &Client{NoProxy: true, Cookies: cookies}
+	if _, err := do(t, client, Request{Method: "GET"}, "http://you:pw@"+s.address+"/first#y"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range [][2]string{{"one=1", ""}, {"", at + "/first"}, {"three=3; x=y", at + "/second"}} {
+		got := s.next(t)
+		for i, name := range []string{"Cookie", "Referer"} {
+			if value := headerIn(got, name); value != want[i] {
+				t.Errorf("%s is %q, want %q in %q", name, value, want[i], got)
+			}
+		}
+	}
+	if want := []string{at + "/first a=b|c=d"}; !slices.Equal(cookies.set, want) {
+		t.Errorf("%q, want %q", cookies.set, want)
+	}
+
+	// an own header stays, and what is no header does not go out
+	for path, want := range map[string]string{"/first": "own", "/broken": ""} {
+		r := Request{Method: "GET"}
+		if want != "" {
+			r.Header = nethttp.Header{"Cookie": {want}}
+		}
+		none := 0
+		client.MaxRedirects = &none
+		if _, err := do(t, client, r, at+path); err != nil {
+			t.Fatal(err)
+		}
+		if got := headerIn(s.next(t), "Cookie"); got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
+
+	for _, c := range [][3]string{
+		{"http://a/b", "https://a/", ""},
+		{"https://a/b", "http://me:pw@a/c?d#e", "http://a/c?d"},
+	} {
+		next, err := url.Parse(c[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		previous, err := url.Parse(c[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := makeReferer(next, previous); got != c[2] {
+			t.Errorf("from %s to %s: %q", c[1], c[0], got)
+		}
+	}
+}
+
+func headerIn(request, name string) string {
+	for line := range strings.SplitSeq(request, "\n") {
+		if value, ok := strings.CutPrefix(line, name+": "); ok {
+			return value
+		}
+	}
+	return ""
+}
+
+func TestRedirectRules(t *testing.T) {
+	s := newServer(t, func(path string) string {
+		var n int
+		if _, err := fmt.Sscanf(path, "/%d", &n); err == nil && n > 0 {
+			return redirect(302, fmt.Sprintf("/%d", n-1))
+		}
+		return ok
+	})
+	at := "http://" + s.address
+	refused := errors.New("refused")
+	for _, c := range []struct {
+		limit int
+		path  string
+		allow func(*url.URL) error
+		want  string
+		cause error
+	}{
+		{0, "/2", nil, "302 " + at + "/2 ", nil},
+		{2, "/2", nil, "200 " + at + "/0 ok", nil},
+		{2, "/3", nil, "error following redirect for url (" + at + "/1)", ErrTooManyRedirects},
+		{9, "/2", func(u *url.URL) error {
+			if u.Path() == "/0" {
+				return refused
+			}
+			return nil
+		}, "error following redirect for url (" + at + "/1)", refused},
+		{0, "/2", func(*url.URL) error { return refused }, "302 " + at + "/2 ", nil},
+	} {
+		got, err := do(t, &Client{NoProxy: true, MaxRedirects: &c.limit, AllowRedirect: c.allow}, Request{Method: "GET"}, at+c.path)
+		if err != nil {
+			got = err.Error()
+		}
+		if got != c.want || !errors.Is(err, c.cause) {
+			t.Errorf("%d %s: %q %v, want %q", c.limit, c.path, got, errors.Unwrap(err), c.want)
+		}
+	}
+}
+
+func TestConnectTimeout(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0") // takes a connection and never answers for TLS
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	short, long, none := 50*time.Millisecond, time.Minute, time.Duration(0)
+	for _, timeout := range []*time.Duration{&short, &none} {
+		start := time.Now()
+		_, err = do(t, &Client{NoProxy: true, ConnectTimeout: timeout}, Request{Method: "GET"}, "https://"+l.Addr().String()+"/")
+		if err == nil || err.Error() != "error sending request for url (https://"+l.Addr().String()+"/)" || time.Since(start) > 10*time.Second {
+			t.Error(err, time.Since(start))
+		}
+	}
+	// it is not for the answer
+	s := newServer(t, func(path string) string {
+		if path == "/slow" {
+			time.Sleep(4 * short)
+		}
+		return ok
+	})
+	half := 2 * short
+	for _, timeout := range []*time.Duration{&half, &long} {
+		if got, err := do(t, &Client{NoProxy: true, ConnectTimeout: timeout}, Request{Method: "GET"}, "http://"+s.address+"/slow"); err != nil || !strings.HasSuffix(got, " ok") {
+			t.Error(got, err)
+		}
+	}
+}

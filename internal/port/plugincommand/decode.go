@@ -15,23 +15,25 @@ import (
 
 // Field is a field of a struct, with the place it goes to.
 type Field struct {
-	name     string
-	optional bool
-	place    any
+	name               string
+	optional, required bool
+	place              any
 }
 
+// Required is a field that must be there.
+func Required(name string, place any) Field { return Field{name, false, true, place} }
+
 // Option is a field of the type Option.
-func Option(name string, place any) Field { return Field{name, true, place} }
+func Option(name string, place any) Field { return Field{name, true, false, place} }
 
 // Default is a field with serde(default).
-func Default(name string, place any) Field { return Field{name, false, place} }
+func Default(name string, place any) Field { return Field{name, false, false, place} }
 
-// DecodeStruct does what #[derive(Deserialize)] generates for a struct whose fields may all be missing. The value of a
-// missing field stays as it is.
+// DecodeStruct does what #[derive(Deserialize)] generates for a struct. The value of a missing field stays as it is.
 func DecodeStruct(data []byte, name string, fields ...Field) error {
 	names := make([]serdejson.Field, len(fields))
 	for i, f := range fields {
-		names[i] = serdejson.Field{Name: f.name, Optional: f.optional, Default: !f.optional}
+		names[i] = serdejson.Field{Name: f.name, Optional: f.optional, Default: !f.optional && !f.required}
 	}
 	if v, err := serdejson.Parse(data); err != nil {
 		return err

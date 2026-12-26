@@ -1,0 +1,18 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+21	macos,windows,linux,ios,android	impl	<CookieExpiration as std::cmp::PartialEq>	1642ce5aacb2	not-applicable	read			Only the tests compare them.
+22	macos,windows,linux,ios,android	method	<CookieExpiration as std::cmp::PartialEq>::eq	7a60067d9c1d	not-applicable	read			Only the tests compare them.
+39	macos,windows,linux,ios,android	method	CookieExpiration::is_expired	14c96df3e709	translated	unit		internal/port/cookiestore/store.go#cookie.expired	Not checked by anyone but its translator yet.
+44	macos,windows,linux,ios,android	method	CookieExpiration::expires_by	373d4dec1654	translated	unit		internal/port/cookiestore/store.go#cookie.expired	Not checked by anyone but its translator yet.
+55	macos,windows,linux,ios,android	impl	<CookieExpiration as From<u64>>	67284a23e4b7	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+56	macos,windows,linux,ios,android	method	<CookieExpiration as From<u64>>::from	fca830f76abf	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+66	macos,windows,linux,ios,android	impl	<CookieExpiration as From<time::OffsetDateTime>>	9e40d9a0a2c1	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+67	macos,windows,linux,ios,android	method	<CookieExpiration as From<time::OffsetDateTime>>::from	32b7e987007d	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+72	macos,windows,linux,ios,android	impl	<CookieExpiration as From<cookie::Expiration>>	1d90d2a0cad5	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+73	macos,windows,linux,ios,android	method	<CookieExpiration as From<cookie::Expiration>>::from	41a735da58b5	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+81	macos,windows,linux,ios,android	impl	<CookieExpiration as From<time::Duration>>	6e8c65a560ac	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+82	macos,windows,linux,ios,android	method	<CookieExpiration as From<time::Duration>>::from	e0d4ca412255	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+105	macos,windows,linux,ios,android	test	tests::max_age_bounds	77f60fa3c4a1	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+113	macos,windows,linux,ios,android	test	tests::expired	5172dadfe831	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+120	macos,windows,linux,ios,android	test	tests::max_age	3c602e05d6ff	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+127	macos,windows,linux,ios,android	test	tests::session_end	c503d1fddf35	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+136	macos,windows,linux,ios,android	test	tests::at_utc	aba6b92b6c5c	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.

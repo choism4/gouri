@@ -1,0 +1,2 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+33	macos,windows,linux,ios,android	test	tests::deserializes_the_plugin_configuration	72f45ceaf352	not-applicable	read			Upstream test; TestReadConfig of internal/port/tauripluginhttp has its cases.

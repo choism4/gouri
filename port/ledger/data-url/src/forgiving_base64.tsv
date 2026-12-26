@@ -1,0 +1,15 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+9	macos,windows,linux,ios,android	impl	<InvalidBase64 as fmt::Display>	cdc753d80988	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+10	macos,windows,linux,ios,android	method	<InvalidBase64 as fmt::Display>::fmt	56d3b5b997ab	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+25	macos,windows,linux,ios,android	impl	<InvalidBase64 as std::error::Error>	ebfed5cd7ed5	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+41	macos,windows,linux,ios,android	impl	<DecodeError as fmt::Display>	632c539e9a3b	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+42	macos,windows,linux,ios,android	method	<DecodeError as fmt::Display>::fmt	4c72282fbf7f	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+51	macos,windows,linux,ios,android	impl	<DecodeError as std::error::Error>	3be9eeae0518	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+53	macos,windows,linux,ios,android	impl	<DecodeError as From<InvalidBase64Details>>	cb4e107508b1	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+54	macos,windows,linux,ios,android	method	<DecodeError as From<InvalidBase64Details>>::from	0207934d9f6f	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+61	macos,windows,linux,ios,android	impl	<InvalidBase64 as From<DecodeError<Impossible>>>	ae16b4b17b37	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+62	macos,windows,linux,ios,android	method	<InvalidBase64 as From<DecodeError<Impossible>>>::from	5c3f2afa20cb	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+71	macos,windows,linux,ios,android	fn	decode_to_vec	ee621bb3394b	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+99	macos,windows,linux,ios,android	method	Decoder::new	afe5c6c15f67	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+109	macos,windows,linux,ios,android	method	Decoder::feed	dfb38b5d6c6f	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.
+152	macos,windows,linux,ios,android	method	Decoder::finish	dfda4c0e5113	translated	unit		internal/port/dataurl/dataurl.go#ForgivingBase64	Not checked by anyone but its translator yet.

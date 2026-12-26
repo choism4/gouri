@@ -1,0 +1,22 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+9	macos,windows,linux,ios,android	fn	is_match	db4d7548aa1f	translated	unit		internal/port/cookiestore/store.go#cookie.matches	Not checked by anyone but its translator yet.
+20	macos,windows,linux,ios,android	method	CookiePath::matches	a92833c7ee4a	translated	unit		internal/port/cookiestore/store.go#cookie.matches	Not checked by anyone but its translator yet.
+36	macos,windows,linux,ios,android	method	CookiePath::is_from_path_attr	2f6d0f60afdc	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+61	macos,windows,linux,ios,android	method	CookiePath::default_path	70da05619bc1	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+77	macos,windows,linux,ios,android	method	CookiePath::new	a70d3b103e4c	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+86	macos,windows,linux,ios,android	method	CookiePath::parse	b38b37d5d0c1	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+95	macos,windows,linux,ios,android	impl	<CookiePath as AsRef<str>>	f47a8eb9d2c1	not-applicable	read			A path is a string in Go.
+96	macos,windows,linux,ios,android	method	<CookiePath as AsRef<str>>::as_ref	54659c412c88	not-applicable	read			A path is a string in Go.
+101	macos,windows,linux,ios,android	impl	<CookiePath as Deref>	401c0d96146c	not-applicable	read			A path is a string in Go.
+103	macos,windows,linux,ios,android	method	<CookiePath as Deref>::deref	6191ae9b0d13	not-applicable	read			A path is a string in Go.
+108	macos,windows,linux,ios,android	impl	<String as From<&CookiePath>>	93fc6475ea62	not-applicable	read			A path is a string in Go.
+109	macos,windows,linux,ios,android	method	<String as From<&CookiePath>>::from	b931b7dd366a	not-applicable	read			A path is a string in Go.
+114	macos,windows,linux,ios,android	impl	<String as From<CookiePath>>	45c28d68e225	not-applicable	read			A path is a string in Go.
+115	macos,windows,linux,ios,android	method	<String as From<CookiePath>>::from	e246cfae22b7	not-applicable	read			A path is a string in Go.
+126	macos,windows,linux,ios,android	test	tests::default_path	0882823c8e6b	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+164	macos,windows,linux,ios,android	test	tests::bad_paths	12830035c81d	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+170	macos,windows,linux,ios,android	test	tests::bad_path_defaults	9ce5d813b23f	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+187	macos,windows,linux,ios,android	test	tests::shortest_path	c9b59209ffb2	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+194	macos,windows,linux,ios,android	test	tests::identical_paths	863a52cf005a	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+203	macos,windows,linux,ios,android	test	tests::cookie_path_prefix1	0f8b96299353	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+213	macos,windows,linux,ios,android	test	tests::cookie_path_prefix2	87d1fe8eea30	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.

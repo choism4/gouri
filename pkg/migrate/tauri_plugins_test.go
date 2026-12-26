@@ -129,19 +129,19 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-cli = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-deep-link = "2"
-tauri-plugin-http = "2"
+tauri-plugin-http = { version = "2", default-features = false, features = ["rustls-tls", "unsafe-headers"] }
 tauri-plugin-store = "2"
 tauri-plugin-upload = "2"
 tauri-plugin-websocket = "2"
 tauri-plugin-stronghold = "2"
 `, "")
-	if want := []string{"cli", "http"}; !slices.Equal(report.Plugins, want) {
+	if want := []string{"cli"}; !slices.Equal(report.Plugins, want) {
 		t.Errorf("%q, want %q", report.Plugins, want)
 	}
-	if want := []string{"single-instance", "deep-link", "store", "clipboard-manager", "upload", "websocket"}; !slices.Equal(report.TauriPlugins, want) {
+	if want := []string{"single-instance", "deep-link", "store", "clipboard-manager", "upload", "websocket", "http"}; !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
 	}
-	for _, want := range []string{"}, tauriplugin.ForwardDeepLinks()),", "tauriplugin.DeepLink(),", "cli.FromAppConfig(cfg)", "http.New()", "p.RegisterOnRouter(router)"} {
+	for _, want := range []string{"}, tauriplugin.ForwardDeepLinks()),", "tauriplugin.DeepLink(),", "cli.FromAppConfig(cfg)", "tauriplugin.HTTP(tauriplugin.HTTPUnsafeHeaders(), tauriplugin.HTTPNoCookies()),", "p.RegisterOnRouter(router)"} {
 		if !strings.Contains(main, want) {
 			t.Errorf("main.go has no %s", want)
 		}
@@ -151,6 +151,31 @@ tauri-plugin-stronghold = "2"
 		t.Error(all)
 	}
 	vetGenerated(t, report.OutputDir)
+}
+
+func TestFeaturesOfCrates(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Cargo.toml"), []byte(`
+[dependencies]
+a = { version = "1", default-features = false }
+b = { version = "1", default-features = false, features = ["cookies"] }
+c = { version = "1", features = ["x"] }
+d = "1"
+e = { version = "1", default-features = false }
+f = { version = "1", default-features = false, features = ["default"] }
+
+[target.'cfg(windows)'.dependencies]
+a = { version = "1", default-features = false, features = ["x"] }
+e = "1"
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	crates := cratesOf(dir)
+	for name, want := range map[string][2]bool{"a": {true, true}, "b": {false, false}, "c": {true, false}, "d": {}, "e": {}, "f": {}, "none": {}} {
+		if got := [2]bool{crates[name].has("x"), crates[name].has("-cookies")}; got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
 }
 
 func TestMigrateCLINeedsItsSettings(t *testing.T) {

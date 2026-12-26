@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+97	macos,windows,linux,ios,android	fn	init	61c34429d055	translated	unit		internal/port/tauripluginhttp/lib.go#Init	Not checked by anyone but its translator yet.
+136	macos,windows,linux,ios,android	handler	init::on_event	08988fe4a155	translated	unit		internal/port/tauripluginhttp/lib.go#Init	Not checked by anyone but its translator yet.

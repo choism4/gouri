@@ -273,7 +273,7 @@ func Run(opts Options) (Report, error) {
 		others, otherWarnings = detectAppPlugins(crates, cfg)
 		pluginWarnings = append(pluginWarnings, otherWarnings...)
 		var mainWritten []string
-		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, tauriPlugins, others, slices.Contains(crates["tauri-plugin-single-instance"].features, "deep-link"))
+		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, tauriPlugins, others, crates)
 		if err != nil {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}

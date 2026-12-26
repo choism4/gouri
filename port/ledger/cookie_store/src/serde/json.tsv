@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+11	macos,windows,linux,ios,android	fn	load	745404ff431a	not-applicable	read			For other Rust programs; the plugin does not use it.
+18	macos,windows,linux,ios,android	fn	load_all	dec5e136d28f	not-applicable	read			For other Rust programs; the plugin does not use it.
+26	macos,windows,linux,ios,android	fn	save	c13783c1059c	not-applicable	read			For other Rust programs; the plugin does not use it.
+33	macos,windows,linux,ios,android	fn	save_incl_expired_and_nonpersistent	ab5408f6785c	not-applicable	read			For other Rust programs; the plugin does not use it.
+89	macos,windows,linux,ios,android	test	tests::check_count	568729f4c030	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+122	macos,windows,linux,ios,android	test	tests::check_count_expired	c735b4bb8c54	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.

@@ -11,6 +11,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriplugindialog"
 	"github.com/choism4/gouri/internal/port/tauripluginfs"
 	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
+	"github.com/choism4/gouri/internal/port/tauripluginhttp"
 	"github.com/choism4/gouri/internal/port/tauripluginlog"
 	"github.com/choism4/gouri/internal/port/tauripluginnotification"
 	"github.com/choism4/gouri/internal/port/tauripluginopener"
@@ -58,6 +59,13 @@ func GlobalShortcut(opts ...GlobalShortcutOption) Plugin {
 		})
 	}
 	return plugin(b.Build())
+}
+
+// HTTP is tauri-plugin-http: the fetch of @tauri-apps/plugin-http, whose requests come from the application and not from the
+// webview, so no server has to allow them with CORS. The capabilities name the addresses. The cookies of the servers are in
+// the file .cookies in the cache folder of the application. Its settings are in plugins.http of gouri.conf.json.
+func HTTP(opts ...HTTPOption) Plugin {
+	return plugin(tauripluginhttp.Init(tauripluginhttp.Features(collect(opts))))
 }
 
 // Log is tauri-plugin-log: what the pages log, and what the application writes with the default logger of log/slog, goes

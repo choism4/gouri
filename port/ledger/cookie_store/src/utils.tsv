@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+6	macos,windows,linux,ios,android	trait-fn	trait IntoUrl::into_url	8b244d3b36c9	not-applicable	read			An address is always a URL here.
+9	macos,windows,linux,ios,android	impl	<Url as IntoUrl>	b5e981e48650	not-applicable	read			An address is always a URL here.
+10	macos,windows,linux,ios,android	method	<Url as IntoUrl>::into_url	143a910cfd42	not-applicable	read			An address is always a URL here.
+15	macos,windows,linux,ios,android	impl	<&str as IntoUrl>	f33d4f7d28d8	not-applicable	read			An address is always a URL here.
+16	macos,windows,linux,ios,android	method	<&str as IntoUrl>::into_url	aea2c6ff90c6	not-applicable	read			An address is always a URL here.
+21	macos,windows,linux,ios,android	impl	<&String as IntoUrl>	0a87b80c6794	not-applicable	read			An address is always a URL here.
+22	macos,windows,linux,ios,android	method	<&String as IntoUrl>::into_url	aea2c6ff90c6	not-applicable	read			An address is always a URL here.
+27	macos,windows,linux,ios,android	fn	is_http_scheme	ff41d56b215e	translated	unit		internal/port/cookiestore/store.go#cookie.matches	Not checked by anyone but its translator yet.
+31	macos,windows,linux,ios,android	fn	is_host_name	bf64cb55c3af	translated	unit		internal/port/cookiestore/store.go#cookie.matchesDomain	Not checked by anyone but its translator yet.
+35	macos,windows,linux,ios,android	fn	is_secure	ea96c335729b	translated	unit		internal/port/cookiestore/store.go#secure	Not checked by anyone but its translator yet.

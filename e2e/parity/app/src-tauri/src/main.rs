@@ -176,6 +176,7 @@ fn main() {
             .plugin(tauri_plugin_store::Builder::new().build())
             .plugin(tauri_plugin_upload::init())
             .plugin(tauri_plugin_websocket::init())
+            .plugin(tauri_plugin_http::init())
             .plugin(tauri_plugin_global_shortcut::Builder::new().build())
             .plugin(
                 // The libraries of the two halves write lines of their own.

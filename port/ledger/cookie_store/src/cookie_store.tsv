@@ -1,0 +1,56 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+61	macos,windows,linux,ios,android	method	CookieStore::get_request_cookies	9184a1f264cd	not-applicable	read			For other Rust programs; the plugin does not use it.
+68	macos,windows,linux,ios,android	method	CookieStore::get_request_values	3bb8bb34a1c4	translated	unit		internal/port/cookiestore/store.go#Store.Header	Not checked by anyone but its translator yet.
+73	macos,windows,linux,ios,android	method	CookieStore::store_response_cookies	5eeed84beab4	translated	unit		internal/port/cookiestore/store.go#Store.Set	Not checked by anyone but its translator yet.
+94	macos,windows,linux,ios,android	method	CookieStore::with_suffix_list	8280296e5036	not-applicable	read			For other Rust programs; the plugin does not use it.
+103	macos,windows,linux,ios,android	method	CookieStore::contains	438539a7c62f	not-applicable	read			For other Rust programs; the plugin does not use it.
+109	macos,windows,linux,ios,android	method	CookieStore::contains_any	818aa036c15a	not-applicable	read			For other Rust programs; the plugin does not use it.
+115	macos,windows,linux,ios,android	method	CookieStore::get	50b2b0733ff6	not-applicable	read			For other Rust programs; the plugin does not use it.
+127	macos,windows,linux,ios,android	method	CookieStore::get_mut	73b1370f1887	not-applicable	read			For other Rust programs; the plugin does not use it.
+139	macos,windows,linux,ios,android	method	CookieStore::get_any	5f39d5b27286	not-applicable	read			For other Rust programs; the plugin does not use it.
+149	macos,windows,linux,ios,android	method	CookieStore::get_mut_any	75dfcbc91f95	not-applicable	read			For other Rust programs; the plugin does not use it.
+163	macos,windows,linux,ios,android	method	CookieStore::remove	45c15cf4cf85	not-applicable	read			For other Rust programs; the plugin does not use it.
+165	macos,windows,linux,ios,android	fn	CookieStore::remove::map_remove	86b90f0e5b7f	not-applicable	read			For other Rust programs; the plugin does not use it.
+173	macos,windows,linux,ios,android	fn	CookieStore::remove::map_remove#2	472300bd7a3a	not-applicable	read			For other Rust programs; the plugin does not use it.
+211	macos,windows,linux,ios,android	method	CookieStore::matches	43c4e4c362f6	translated	unit		internal/port/cookiestore/store.go#Store.Header	Not checked by anyone but its translator yet.
+242	macos,windows,linux,ios,android	method	CookieStore::parse	b0f83fbc9ffa	not-applicable	read			For other Rust programs; the plugin does not use it.
+249	macos,windows,linux,ios,android	method	CookieStore::insert_raw	92ba46bebd4d	translated	unit		internal/port/cookiestore/store.go#Store.Set	Not checked by anyone but its translator yet.
+260	macos,windows,linux,ios,android	method	CookieStore::insert	fd85dddeaea8	translated	unit		internal/port/cookiestore/store.go#Store.Set	Not checked by anyone but its translator yet.
+341	macos,windows,linux,ios,android	method	CookieStore::clear	0e9958ca65f5	not-applicable	read			For other Rust programs; the plugin does not use it.
+346	macos,windows,linux,ios,android	method	CookieStore::iter_unexpired	f63aa09ae1ea	translated	unit		internal/port/cookiestore/store.go#Store.Header	Not checked by anyone but its translator yet.
+355	macos,windows,linux,ios,android	method	CookieStore::iter_any	2f9d767ab653	not-applicable	read			For other Rust programs; the plugin does not use it.
+364	macos,windows,linux,ios,android	method	CookieStore::save	fa0747fb6e33	not-applicable	read			For other Rust programs; the plugin does not use it.
+383	macos,windows,linux,ios,android	method	CookieStore::save_incl_expired_and_nonpersistent	ce37a48afe77	not-applicable	read			For other Rust programs; the plugin does not use it.
+401	macos,windows,linux,ios,android	method	CookieStore::load	322bf875e4a2	not-applicable	read			For other Rust programs; the plugin does not use it.
+412	macos,windows,linux,ios,android	method	CookieStore::load_all	ce0cef9ae3f9	not-applicable	read			For other Rust programs; the plugin does not use it.
+421	macos,windows,linux,ios,android	method	CookieStore::load_from	5057e8dc08be	not-applicable	read			For other Rust programs; the plugin does not use it.
+444	macos,windows,linux,ios,android	method	CookieStore::from_cookies	6bc8f019c337	translated	unit		internal/port/cookiestore/store.go#Load	Not checked by anyone but its translator yet.
+467	macos,windows,linux,ios,android	method	CookieStore::new	004430cdda4b	not-applicable	read			For other Rust programs; the plugin does not use it.
+476	macos,windows,linux,ios,android	method	CookieStore::new_with_public_suffix	63a26c240817	not-applicable	read			For other Rust programs; the plugin does not use it.
+500	macos,windows,linux,ios,android	method	CookieStore::save_json	219703f6871c	not-applicable	read			For other Rust programs; the plugin does not use it.
+515	macos,windows,linux,ios,android	method	CookieStore::save_incl_expired_and_nonpersistent_json	53e01125eff9	not-applicable	read			For other Rust programs; the plugin does not use it.
+532	macos,windows,linux,ios,android	method	CookieStore::load_json	23011b9c34dd	not-applicable	read			For other Rust programs; the plugin does not use it.
+546	macos,windows,linux,ios,android	method	CookieStore::load_json_all	03f935bf20a0	not-applicable	read			For other Rust programs; the plugin does not use it.
+559	macos,windows,linux,ios,android	impl	serde_legacy::<super::CookieStore as Serialize>	dc76d5dbe38a	not-applicable	read			For other Rust programs; the plugin does not use it.
+560	macos,windows,linux,ios,android	method	serde_legacy::<super::CookieStore as Serialize>::serialize	245a6240051f	not-applicable	read			For other Rust programs; the plugin does not use it.
+570	macos,windows,linux,ios,android	impl	serde_legacy::<CookieStoreVisitor as Visitor>	17d86ec4e981	not-applicable	read			For other Rust programs; the plugin does not use it.
+573	macos,windows,linux,ios,android	method	serde_legacy::<CookieStoreVisitor as Visitor>::expecting	b20232fd9072	not-applicable	read			For other Rust programs; the plugin does not use it.
+577	macos,windows,linux,ios,android	method	serde_legacy::<CookieStoreVisitor as Visitor>::visit_seq	e7751b450320	not-applicable	read			For other Rust programs; the plugin does not use it.
+588	macos,windows,linux,ios,android	impl	serde_legacy::<super::CookieStore as Deserialize>	f3b2c338f7e0	not-applicable	read			For other Rust programs; the plugin does not use it.
+589	macos,windows,linux,ios,android	method	serde_legacy::<super::CookieStore as Deserialize>::deserialize	89f2c7fe277e	not-applicable	read			For other Rust programs; the plugin does not use it.
+771	macos,windows,linux,ios,android	test	tests::insert_raw	23e3d3e8af2f	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+808	macos,windows,linux,ios,android	test	tests::parse	582a1804e49e	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+842	macos,windows,linux,ios,android	test	tests::domains	46a2ab3983f1	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+955	macos,windows,linux,ios,android	test	tests::http_only	3a11f70064a6	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+967	macos,windows,linux,ios,android	test	tests::clear	3a764d21cd55	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+990	macos,windows,linux,ios,android	test	tests::add_and_get	65b01c8824c3	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+1049	macos,windows,linux,ios,android	test	tests::matches	d4d61e94d6af	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+1080	macos,windows,linux,ios,android	test	tests::some_non_https_uris_are_secure	319dfeab3bac	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+1135	macos,windows,linux,ios,android	test	tests::domain_collisions	b764611a6459	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+1185	macos,windows,linux,ios,android	test	tests::path_collisions	a684ce10169d	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+1275	macos,windows,linux,ios,android	test	tests::serde_json_tests::save_json	da8aa756d3a4	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+1374	macos,windows,linux,ios,android	test	tests::serde_json_tests::serialize_json	11bcb17a3d54	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+1476	macos,windows,linux,ios,android	test	tests::serde_json_tests::load_json	7f49d93800d9	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+1580	macos,windows,linux,ios,android	test	tests::serde_json_tests::deserialize_json	13ed2d72db41	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+1684	macos,windows,linux,ios,android	test	tests::serde_json_tests::expiry_json	7420a0f64062	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+1746	macos,windows,linux,ios,android	test	tests::serde_json_tests::non_persistent_json	aa730a2de351	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.

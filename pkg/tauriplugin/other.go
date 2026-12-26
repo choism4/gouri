@@ -29,6 +29,9 @@ func FS() Plugin { return Plugin{Name: "fs"} }
 // GlobalShortcut does nothing on this system.
 func GlobalShortcut(...GlobalShortcutOption) Plugin { return Plugin{Name: "global-shortcut"} }
 
+// HTTP does nothing on this system.
+func HTTP(...HTTPOption) Plugin { return Plugin{Name: "http"} }
+
 // Log does nothing on this system.
 func Log(...LogOption) Plugin { return Plugin{Name: "log"} }
 

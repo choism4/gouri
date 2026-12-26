@@ -30,11 +30,11 @@ func GenerateMainGoWithMenus(menus []MigratedMenu) ([]byte, error) {
 // entrypoint incorporating discovered Rust menus and migrated plugin configs
 // (such as plugins.updater with Minisign verification and atomic bundle swap).
 func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, error) {
-	return generateMainGo(cfg, menus, nil, nil, false)
+	return generateMainGo(cfg, menus, nil, nil, nil)
 }
 
-func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins, others []string, forwardDeepLinks bool) ([]byte, error) {
-	pluginBlock := tauriPluginBlock(plugins, forwardDeepLinks)
+func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins, others []string, crates map[string]crate) ([]byte, error) {
+	pluginBlock := tauriPluginBlock(plugins, crates)
 	pluginImport := ""
 	if pluginBlock != "" {
 		pluginImport = "\n\t\"github.com/choism4/gouri/pkg/tauriplugin\""
@@ -432,10 +432,10 @@ func EnsureMainGoWithMenus(outDir string, menus []MigratedMenu) (mainGoPath stri
 // EnsureMainGoWithConfig writes <outDir>/main.go if it does not already exist,
 // embedding menu guidance comments and migrated plugin wiring (such as updater).
 func EnsureMainGoWithConfig(outDir string, cfg core.Config, menus []MigratedMenu) (mainGoPath string, written []string, err error) {
-	return ensureMainGo(outDir, cfg, menus, nil, nil, false)
+	return ensureMainGo(outDir, cfg, menus, nil, nil, nil)
 }
 
-func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins, others []string, forwardDeepLinks bool) (mainGoPath string, written []string, err error) {
+func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins, others []string, crates map[string]crate) (mainGoPath string, written []string, err error) {
 	mainGoPath = filepath.Join(outDir, "main.go")
 	if _, statErr := os.Stat(mainGoPath); statErr == nil {
 		return mainGoPath, nil, nil
@@ -443,7 +443,7 @@ func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins,
 		return "", nil, fmt.Errorf("stat %s: %w", mainGoPath, statErr)
 	}
 
-	src, err := generateMainGo(cfg, menus, plugins, others, forwardDeepLinks)
+	src, err := generateMainGo(cfg, menus, plugins, others, crates)
 	if err != nil {
 		return "", nil, err
 	}

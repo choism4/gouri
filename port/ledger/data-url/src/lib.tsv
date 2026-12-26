@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	macos,windows,linux,ios,android	macro	require!	067fb170f411	not-applicable	read			A macro of Rust.
+54	macos,windows,linux,ios,android	impl	<DataUrlError as fmt::Display>	74d7dcbb8498	not-applicable	read			The plugin has its own texts for both errors.
+55	macos,windows,linux,ios,android	method	<DataUrlError as fmt::Display>::fmt	3cedb4411fa1	not-applicable	read			The plugin has its own texts for both errors.
+67	macos,windows,linux,ios,android	impl	<DataUrlError as std::error::Error>	1789a514841d	not-applicable	read			The plugin has its own texts for both errors.
+72	macos,windows,linux,ios,android	method	DataUrl::process	cb3a32f459fc	translated	unit		internal/port/dataurl/dataurl.go#Process	Not checked by anyone but its translator yet.
+89	macos,windows,linux,ios,android	method	DataUrl::mime_type	b8c87e68cdd8	translated	unit		internal/port/dataurl/dataurl.go#Process	Not checked by anyone but its translator yet.
+95	macos,windows,linux,ios,android	method	DataUrl::decode	fa9f4b903d66	translated	unit		internal/port/dataurl/dataurl.go#DataURL.Decode	Not checked by anyone but its translator yet.
+111	macos,windows,linux,ios,android	method	DataUrl::decode_to_vec	d33c5bc3af45	translated	unit		internal/port/dataurl/dataurl.go#DataURL.Decode	Not checked by anyone but its translator yet.
+128	macos,windows,linux,ios,android	method	FragmentIdentifier::to_percent_encoded	e5487bf22ba2	not-applicable	read			For other Rust programs; the plugin does not use it.
+157	macos,windows,linux,ios,android	fn	pretend_parse_data_url	e8f39c3a3477	translated	unit		internal/port/dataurl/dataurl.go#Process	Not checked by anyone but its translator yet.
+180	macos,windows,linux,ios,android	fn	find_comma_before_fragment	2c2d97e763b0	translated	unit		internal/port/dataurl/dataurl.go#Process	Not checked by anyone but its translator yet.
+192	macos,windows,linux,ios,android	fn	parse_header	9510456d5a52	translated	unit		internal/port/dataurl/dataurl.go#parseHeader	Not checked by anyone but its translator yet.
+245	macos,windows,linux,ios,android	fn	remove_base64_suffix	1f4af31f8e78	translated	unit		internal/port/dataurl/dataurl.go#cutBase64	Not checked by anyone but its translator yet.
+267	macos,windows,linux,ios,android	fn	percent_encode	8778b2a20824	translated	unit		internal/port/dataurl/dataurl.go#parseHeader	Not checked by anyone but its translator yet.
+282	macos,windows,linux,ios,android	fn	decode_without_base64	2987a8a33c1f	translated	unit		internal/port/dataurl/dataurl.go#DataURL.Decode	Not checked by anyone but its translator yet.
+336	macos,windows,linux,ios,android	fn	decode_with_base64	c600becdb283	translated	unit		internal/port/dataurl/dataurl.go#DataURL.Decode	Not checked by anyone but its translator yet.
