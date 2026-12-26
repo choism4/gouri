@@ -64,6 +64,6 @@ body:
     attributes:
       label: Gouri, Tauri, and Go versions
       description: Output of `gouri version` and `go version`, plus the Tauri version you came from.
-      placeholder: "gouri v0.5.0 / tauri 2.x / go1.26.0"
+      placeholder: "gouri v0.6.0 / tauri 2.x / go1.26.0"
     validations:
       required: true

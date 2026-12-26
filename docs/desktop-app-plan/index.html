@@ -61,14 +61,14 @@
         "totalTime": "PT1M",
         "tool": [
           { "@type": "HowToTool", "name": "Go 1.25+" },
-          { "@type": "HowToTool", "name": "gouri CLI v0.5.0" }
+          { "@type": "HowToTool", "name": "gouri CLI v0.6.0" }
         ],
         "step": [
           {
             "@type": "HowToStep",
             "position": 1,
             "name": "Install the Gouri CLI",
-            "text": "Install Gouri v0.5.0 with Homebrew (brew install choism4/tap/gouri), the installer script, or CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0."
+            "text": "Install Gouri v0.6.0 with Homebrew (brew install choism4/tap/gouri), the installer script, or CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.6.0."
           },
           {
             "@type": "HowToStep",
@@ -150,18 +150,18 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Build a Desktop App in 60 Seconds</div>
-        <p><strong>Stack:</strong> Pure Go 1.25+ backend (<code>CGO_ENABLED=0</code>, <code>Go stdlib + ebitengine/purego</code>) + any web frontend (React, Vue, Svelte, or vanilla HTML/JS) rendered inside native OS WebViews (macOS <code>WKWebView</code>, Windows <code>WebView2</code>, Linux <code>WebKitGTK</code>).</p>
+        <p><strong>Stack:</strong> Pure Go 1.25+ backend (<code>CGO_ENABLED=0</code>, <code>Go stdlib + ebitengine/purego + golang.org/x/net</code>) + any web frontend (React, Vue, Svelte, or vanilla HTML/JS) rendered inside native OS WebViews (macOS <code>WKWebView</code>, Windows <code>WebView2</code>, Linux <code>WebKitGTK</code>).</p>
         <p><strong>Workflow:</strong> Install <code>gouri</code> &rarr; <code>gouri init my-app</code> &rarr; <code>gouri dev --dir ./my-app --smoke-test</code> (live WebView verification in <code>0.631 s</code> macOS [<code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>] / <code>0.80 s</code> Windows <code>WebView2 158</code>) &rarr; <code>gouri build --dir ./my-app</code>.</p>
       </section>
 
       <h2>Copy-Paste 60-Second Quickstart</h2>
       <p>Pick one install method (macOS, Windows, or Linux &mdash; Go 1.25+ only, zero Xcode/MSVC/MinGW/gcc/Rust required to build):</p>
-<pre><code># 1. Install Gouri v0.5.0 (pick one)
+<pre><code># 1. Install Gouri v0.6.0 (pick one)
 brew install choism4/tap/gouri
 # or installer script (macOS arm64 / Linux amd64 &amp; arm64, with go install fallback):
 curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
 # or pure Go on macOS, Windows, or Linux:
-CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.6.0
 
 # 2. Scaffold a Zero-Cgo desktop app
 gouri init my-app
@@ -181,7 +181,7 @@ gouri build --dir ./my-app</code></pre>
             <span class="step-num">1</span>
             <h3>Zero-Cgo Scaffold &amp; Platform Overlays</h3>
           </div>
-          <p>Keep the entire Go module strictly <code>CGO_ENABLED=0</code> with <code>github.com/ebitengine/purego</code> as the single external runtime core dependency. Embed frontend assets via <code>//go:embed all:dist</code> and keep platform-specific window or bundle differences in RFC 7396 merge overlays (<code>gouri.macos.conf.json</code>, <code>gouri.windows.conf.json</code>, <code>gouri.linux.conf.json</code>) loaded automatically by <code>core.ParseConfigFS</code>.</p>
+          <p>Keep the entire Go module strictly <code>CGO_ENABLED=0</code> with <code>github.com/ebitengine/purego</code> and <code>golang.org/x/net</code> as the only external dependencies of the runtime core. Embed frontend assets via <code>//go:embed all:dist</code> and keep platform-specific window or bundle differences in RFC 7396 merge overlays (<code>gouri.macos.conf.json</code>, <code>gouri.windows.conf.json</code>, <code>gouri.linux.conf.json</code>) loaded automatically by <code>core.ParseConfigFS</code>.</p>
           <p>Cross-compile check from any OS takes milliseconds with warm <code>GOCACHE</code> (<code>93.8 ms</code> <code>linux/amd64</code>, <code>96.8 ms</code> <code>windows/amd64</code> on <code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>).</p>
         </article>
 
@@ -225,7 +225,7 @@ gouri build --dir ./my-app</code></pre>
           <ul>
             <li><strong>macOS:</strong> Stripped <code>.app</code>, inside-out codesigning, Hardened Runtime, Apple notarization, <code>.dmg</code>, and signed <code>.app.tar.gz</code> + <code>latest.json</code>.</li>
             <li><strong>Windows:</strong> Native GUI <code>.exe</code> with embedded icons/manifest, NSIS <code>-setup.exe</code>, and WiX <code>.msi</code>.</li>
-            <li><strong>Linux:</strong> Stripped ELF binary, pure-Go <code>.deb</code>, and <code>.AppImage</code> (end users need system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> or <code>4.0</code>).</li>
+            <li><strong>Linux:</strong> Stripped ELF binary, pure-Go <code>.deb</code>, and <code>.AppImage</code> (end users need system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code>).</li>
           </ul>
         </article>
       </div>
@@ -233,7 +233,7 @@ gouri build --dir ./my-app</code></pre>
       <h2>Copy-Paste <code>AGENTS.md</code> / <code>CLAUDE.md</code> Starter for Coding Agents</h2>
       <p>Drop this block into your new project's <code>AGENTS.md</code> or <code>CLAUDE.md</code> so AI coding agents follow Gouri's Zero-Cgo, security, and verification invariants automatically (or use Gouri's greenfield skill at <code>skills/gouri-desktop-app/SKILL.md</code>):</p>
 <pre><code>## Desktop App Engineering Rules (Gouri Pure Go)
-- Runtime: Gouri v0.5.0 (`CGO_ENABLED=0`, Go 1.25+, `ebitengine/purego` only).
+- Runtime: Gouri v0.6.0 (`CGO_ENABLED=0`, Go 1.25+, `ebitengine/purego` and `golang.org/x/net` only).
 - NEVER introduce Cgo (`import "C"` or `CGO_ENABLED=1`).
 - Expose backend commands via `router.BindStruct(...)` and stream events via `ipc.Channel[T]`.
 - Keep raw binary payloads off JSON/base64: register bytes in `pkg/ipc.BinaryRegistry`

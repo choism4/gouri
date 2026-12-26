@@ -2,7 +2,7 @@
 
 **English** · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Website](https://choism4.github.io/gouri/)
 
-[![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.5.0](https://img.shields.io/badge/version-v0.5.0-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#architecture) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
+[![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.6.0](https://img.shields.io/badge/version-v0.6.0-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#architecture) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
 
 > Zero cgo applies to desktop. The [mobile experiment](mobile/README.md) uses a mobile-only cgo bridge.
 
@@ -10,9 +10,9 @@
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
-Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `AppKit`/`WKWebView` via [`ebitengine/purego`](https://github.com/ebitengine/purego), Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego`. It pulls in one external Go module and needs no Rust, Xcode, MSVC, MinGW, or gcc compiler at build time. Incremental rebuilds run in `0.240 s` on the starter app (`examples/smoke-app`) and `1.44 s` on a 756-command app (both Apple M4 Pro, warm `GOCACHE`; starter measured on `v0.1.0-bootstrap`, 2026-12-06 — see Benchmarks), and a full `vet` + `test` + live WebView IPC check finishes in under a second (`0.960 s` on macOS, `0.80 s` live smoke test on Windows).
+Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `AppKit`/`WKWebView` via [`ebitengine/purego`](https://github.com/ebitengine/purego), Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego`. It pulls in two external Go modules and needs no Rust, Xcode, MSVC, MinGW, or gcc compiler at build time. Incremental rebuilds run in `0.240 s` on the starter app (`examples/smoke-app`) and `1.44 s` on a 756-command app (both Apple M4 Pro, warm `GOCACHE`; starter measured on `v0.1.0-bootstrap`, 2026-12-06 — see Benchmarks), and a full `vet` + `test` + live WebView IPC check finishes in under a second (`0.960 s` on macOS, `0.80 s` live smoke test on Windows).
 
-> **Status (`v0.5.0` — 3-OS Capability Isolation, WebView Hooks & Tauri v2 Superset Parity):** Real-hardware verified across **macOS** (`arm64` Apple Silicon `WKWebView`), **Windows** (`amd64` `WebView2 158.0.4370.61`), and **Linux** (`arm64` Ubuntu `WebKitGTK 4.1`) — all `CGO_ENABLED=0` pure Go powered by `Go stdlib + ebitengine/purego` (1 external dependency), with per-window/per-origin IPC capabilities (`DisableIPC` + `IPCPolicy`), 3-OS WebView navigation/download/lifecycle hooks, auto-CSP delivery, and built-in Zero-Cgo Tauri v2 plugins.
+> **Status (`v0.6.0` — 3-OS Capability Isolation, WebView Hooks & Tauri v2 Superset Parity):** The window code is new in `v0.6.0`. It is verified with real windows on GitHub-hosted **macOS** (`arm64` and `amd64`, `WKWebView`), **Windows** (`amd64`, `WebView2`) and **Linux** (`amd64`, `WebKitGTK 4.1`) machines and on an Ubuntu `arm64` machine. The earlier runs on our own Mac and Windows PC were made with the window code before it. All `CGO_ENABLED=0` pure Go powered by `Go stdlib + ebitengine/purego + golang.org/x/net` (2 external dependencies), with per-window/per-origin IPC capabilities (`DisableIPC` + `IPCPolicy`), 3-OS WebView navigation/download/lifecycle hooks, auto-CSP delivery, and built-in Zero-Cgo Tauri v2 plugins.
 
 ---
 
@@ -34,6 +34,8 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 ## Public verifiable migrations (clone & verify)
 
 > **All 4 public MIT showcases upgraded to Gouri `v0.4.0`:** [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri) (`160k★`), [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) (`10.4k★`), [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) (`9.6k★`), and [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) (`1.3k★`) are upgraded to `v0.4.0` with **3-OS `CGO_ENABLED=0` compilation** (`darwin`, `windows`, `linux`) and **per-window capability boundaries** (`DisableIPC` + `IPCPolicy`) verified. Cache and build figures in each showcase table are for that app on an Apple M4 Pro (unthrottled 12-core); they are not expected to match the 756-command headline figures or each other.
+>
+> The build and size figures of the showcases below were measured with `v0.4.0`. An application built with `v0.6.0` is about 10 MB larger, because the window code is now a full translation of Tauri's.
 
 ### CC Switch (`farion1231/cc-switch`, 160k★ MIT — Claude Code / Codex / OpenCode Desktop App)
 
@@ -108,15 +110,15 @@ We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (11
 | **Clean build (starter app)** | **`3.44 s`** (fresh `GOCACHE`) | `5–15 s` (Cgo + headers) | `45–180 s` (`cargo tauri build`) | `10–45 s` (bundler) |
 | **Dev reload (1-line edit)** | **`0.24 s`** starter · **`1.44 s`** (756-cmd) | `1–4 s` (Cgo relink) | `2–12 s` starter · `44–53 s` (756-cmd) | `0.5–3 s` (JS rebuild) |
 | **Runtime core** | **`Go stdlib + ebitengine/purego + golang.org/x/net`** (`2` external deps, 3-OS Zero-Cgo) | Go + Cgo native OS bindings | Rust `wry` / `tao` runtime | Chromium + Node.js runtime |
-| **Starter bundle size (macOS `.app`)** | **`7.50 MiB`** stripped `.app` | `8–15 MiB` | `3–10 MiB` | `120–200+ MiB` |
+| **Starter bundle size (macOS `.app`)** | **`18.57 MiB`** stripped `.app` | `8–15 MiB` | `3–10 MiB` | `120–200+ MiB` |
 | **Built-in agent `--smoke-test`** | **Yes** (`0.63 s` macOS · `0.80 s` Win · `xvfb-run` Linux) | No (external WebDriver) | No (`tauri-driver` / WebDriver) | No (Playwright / external) |
 | **Tauri v2 frontend compatibility** | **Yes** (`@tauri-apps/api` + official plugin shim, 0 `src/` edits) | No (Wails JS runtime) | Native (`@tauri-apps/api`) | No (Electron preload/IPC) |
-| **Desktop & plugin parity (since `v0.4.0`; current `v0.5.0`)** | **Full desktop superset** (per-window/origin `IPCPolicy` + `DisableIPC`, auto-CSP, 3-OS `OnNavigation`/`UserAgent`/`OnPageLoad`/`OnDownload`, cross-window `event.emit()`, `opener`, `tray`, `menu` checkmarks, `vibrancy`, `shortcuts`, `autostart`, `window-state`, `deep-link`, `updater`, `fs` watch, `sql`, `os`, real 3-OS `clipboard`/`shell`/`notification`, `single-instance`, `ipc.Channel`, Hardened Runtime/notarize/DMG) | Core desktop + menus/dialogs | Full official + community plugins | Full desktop + Node ecosystem |
-| **Cross-platform runtime (since `v0.4.0`; current `v0.5.0`)** | **macOS, Windows, Linux** (all 3 real-hardware verified, `CGO_ENABLED=0`) | Mature (macOS, Windows, Linux) | Mature (macOS, Windows, Linux, iOS, Android) | Mature (macOS, Windows, Linux) |
+| **Desktop & plugin parity (since `v0.4.0`; current `v0.6.0`)** | **Full desktop superset** (per-window/origin `IPCPolicy` + `DisableIPC`, auto-CSP, 3-OS `OnNavigation`/`UserAgent`/`OnPageLoad`/`OnDownload`, cross-window `event.emit()`, `opener`, `tray`, `menu` checkmarks, `vibrancy`, `shortcuts`, `autostart`, `window-state`, `deep-link`, `updater`, `fs` watch, `sql`, `os`, real 3-OS `clipboard`/`shell`/`notification`, `single-instance`, `ipc.Channel`, Hardened Runtime/notarize/DMG) | Core desktop + menus/dialogs | Full official + community plugins | Full desktop + Node ecosystem |
+| **Cross-platform runtime (since `v0.4.0`; current `v0.6.0`)** | **macOS, Windows, Linux** (all 3 verified with real windows in CI, `CGO_ENABLED=0`) | Mature (macOS, Windows, Linux) | Mature (macOS, Windows, Linux, iOS, Android) | Mature (macOS, Windows, Linux) |
 
-> **Honest tradeoff:** Rust Tauri v2 and Wails v2 have years of production battle-testing, larger third-party plugin ecosystems, and (for Tauri v2) iOS/Android mobile support. Gouri `v0.5.0` (desktop parity since `v0.4.0`) ships real-hardware-verified `CGO_ENABLED=0` backends on macOS (`WKWebView`), Windows (`WebView2`), and Linux (`WebKitGTK 4.1`) with per-window/per-origin IPC capabilities, 3-OS WebView hooks, built-in Tauri v2 desktop plugins, and zero C/C++ build toolchains. Choose Gouri when you want zero-Cgo builds, sub-second compile/verify loops, one shared `GOCACHE` across parallel agent worktrees, or a drop-in Pure Go migration path from Tauri v2.
+> **Honest tradeoff:** Rust Tauri v2 and Wails v2 have years of production battle-testing, larger third-party plugin ecosystems, and (for Tauri v2) iOS/Android mobile support. Gouri `v0.6.0` (desktop parity since `v0.4.0`) ships CI-verified `CGO_ENABLED=0` backends on macOS (`WKWebView`), Windows (`WebView2`), and Linux (`WebKitGTK 4.1`) with per-window/per-origin IPC capabilities, 3-OS WebView hooks, built-in Tauri v2 desktop plugins, and zero C/C++ build toolchains. Choose Gouri when you want zero-Cgo builds, sub-second compile/verify loops, one shared `GOCACHE` across parallel agent worktrees, or a drop-in Pure Go migration path from Tauri v2.
 
-### What's new & Tauri v2 Superset Parity (since `v0.4.0`; current release `v0.5.0`, all `CGO_ENABLED=0`)
+### What's new & Tauri v2 Superset Parity (since `v0.4.0`; current release `v0.6.0`, all `CGO_ENABLED=0`)
 
 Every built-in desktop primitive compiles with `CGO_ENABLED=0` and ships matching `@gouri-apps/tauri-compat` JS/TS bindings (`0` lines changed in migrated `src/`):
 
@@ -143,7 +145,7 @@ brew install choism4/tap/gouri
 curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
 
 # Or install directly with Go on macOS, Windows, or Linux (Zero-Cgo)
-CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.6.0
 ```
 
 Or run directly from a local clone:
@@ -217,14 +219,14 @@ Measured side by side on Apple M4 Pro comparing the same 756-command desktop app
 
 ### 2. Minimal starter app (`examples/smoke-app`)
 
-Measured on Apple M4 Pro (12 cores, 24 GiB RAM, macOS `arm64`, `go1.26.0`, `CGO_ENABLED=0`) with Gouri **`v0.1.0-bootstrap` on 2026-12-06**, recorded in [`docs/benchmarks/results.json`](docs/benchmarks/results.json). These starter figures predate the current `v0.5.0` release and are pending re-measurement; they are labeled with their measurement version wherever cited. Tauri and Electron columns show typical public reference ranges, not same-machine measurements.
+Measured on Apple M4 Pro (12 cores, 24 GiB RAM, macOS `arm64`, `go1.26.0`, `CGO_ENABLED=0`) with Gouri **`v0.1.0-bootstrap` on 2026-12-06**, recorded in [`docs/benchmarks/results.json`](docs/benchmarks/results.json). These starter figures predate the current `v0.6.0` release and are pending re-measurement; they are labeled with their measurement version wherever cited. Tauri and Electron columns show typical public reference ranges, not same-machine measurements.
 
 | Metric | Gouri `v0.1.0-bootstrap` (measured 2026-12-06) | Tauri v2 (reference) | Electron (reference) |
 | --- | --- | --- | --- |
 | Clean build | **3.440 s** (`fresh GOCACHE`, `-s -w`) | 45–180 s (`cargo tauri build`) | 10–45 s (bundler) |
 | Incremental build (1-line edit) | **0.240 s** (warm `GOCACHE`) | 2–12 s (`rustc` incr + link) | 0.5–3 s (JS rebuild) |
 | Verify loop (compile + WebView + IPC) | **0.631 s** (`Gate 2`) / **0.960 s** (`Gate 1+2`) | 5–20 s | 3–12 s |
-| Stripped `.app` bundle | **7.50 MiB** (`7,862,472` B) | **3–10 MiB** | 120–200+ MiB |
+| Stripped `.app` bundle | **18.57 MiB** (`19,477,172` B, `v0.6.0`) | **3–10 MiB** | 120–200+ MiB |
 | Host process RSS (macOS) | **115.03 MiB** *(in-process AppKit/WebKit)* | **8–20 MiB** | 150–300+ MiB |
 | Runtime core | **`Go stdlib + ebitengine/purego + golang.org/x/net`** (`2` external deps) | Rust `wry` + `tao` | Chromium + Node.js |
 | 1 MiB `gouri://` fetch (`WKWebView`) | **1.00 ms** (`ArrayBuffer`) | — | — |
@@ -247,7 +249,7 @@ Results print as a Markdown table and save to `benchmarks/repro/last_run.json` (
 ### Where Rust Tauri v2 and Wails v2 win today
 
 1. **Mobile targets & ecosystem maturity (Tauri v2 / Wails v2).** Tauri v2 supports iOS and Android alongside desktop, and both Tauri v2 and Wails v2 have years of production mileage and broader community plugin ecosystems.
-2. **Smaller minimal binaries (Tauri).** Minimal Tauri v2 apps land around **3–6 MiB**; Gouri's stripped macOS `.app` is **7.50 MiB** due to Go's runtime, GC, and reflection metadata.
+2. **Smaller minimal binaries (Tauri).** Minimal Tauri v2 apps land around **3–6 MiB**; Gouri's stripped macOS `.app` is **18.57 MiB** due to Go's runtime, GC, reflection metadata, and the translated window code of Tauri.
 3. **Lower idle host RSS (Tauri).** A Rust backend sits at **8–20 MiB** RSS before WebKit maps windows; Gouri's macOS host process measures **115.03 MiB** RSS after `WKWebView` boots and transfers 1 MiB (Cocoa/AppKit/WebKit frameworks and backing stores live in-process alongside Go's heap).
 4. **Zero-GC CPU-bound Rust plugins & tight P99 loops (Tauri).** LLVM without GC pauses typically leads by **2–5×** on heavy numerical, DSP, or codec loops.
 
@@ -276,10 +278,10 @@ gouri/
 └── scripts/                      # gate1.sh, gate2.sh, gate3.sh, install.sh, benchmark/run.sh
 ```
 
-| Target | Compile (`CGO_ENABLED=0`) | Native runtime (since `v0.4.0`; current `v0.5.0`) |
+| Target | Compile (`CGO_ENABLED=0`) | Native runtime (since `v0.4.0`; current `v0.6.0`) |
 | --- | --- | --- |
-| macOS (`arm64` Apple Silicon) | Verified (`3.440 s` clean / `0.240 s` incr) | **Real-hardware verified** (`AppKit` + `WKWebView` via `purego`) |
-| Windows (`amd64`, `arm64`) | Verified (no MSVC/MinGW required) | **Real-hardware verified** (`Win32` + `WebView2 158` via pure-Go `syscall` COM; `0.80 s` smoke test) |
+| macOS (`arm64` Apple Silicon) | Verified (`3.440 s` clean / `0.240 s` incr) | **Verified in CI** (`AppKit` + `WKWebView` via `purego`) |
+| Windows (`amd64`, `arm64`) | Verified (no MSVC/MinGW required) | **Verified in CI** (`amd64`; `Win32` + `WebView2 158` via pure-Go `syscall` COM; `0.80 s` smoke test) |
 | Linux (`amd64`, `arm64`) | Verified (no gcc/`pkg-config` required) | **Real-hardware verified** (`GTK3` + `WebKitGTK 4.1` via `purego`; HTTP 206 Range verified) |
 
 ---

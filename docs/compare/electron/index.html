@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#ffffff" />
   <meta name="color-scheme" content="light" />
   <title>Gouri vs Electron — Native WebView vs Bundled Chromium</title>
-  <meta name="description" content="Compare Gouri vs Electron: OS native WebViews vs bundled Chromium and Node.js, 7.50 MiB starter bundle vs 120-200+ MiB, memory footprint, and tradeoffs." />
+  <meta name="description" content="Compare Gouri vs Electron: OS native WebViews vs bundled Chromium and Node.js, 18.57 MiB starter bundle vs 120-200+ MiB, memory footprint, and tradeoffs." />
   <link rel="canonical" href="https://choism4.github.io/gouri/compare/electron/" />
   <link rel="icon" type="image/svg+xml" href="../../assets/logo.svg" />
   <link rel="alternate icon" type="image/png" href="../../assets/logo.png" />
@@ -30,7 +30,7 @@
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Gouri vs Electron — Native WebView vs Bundled Chromium" />
-  <meta name="twitter:description" content="Gouri vs Electron: 7.50 MiB native WebView app vs 120-200+ MiB bundled Chromium, Pure Go vs Node.js, and honest tradeoffs." />
+  <meta name="twitter:description" content="Gouri vs Electron: 18.57 MiB native WebView app vs 120-200+ MiB bundled Chromium, Pure Go vs Node.js, and honest tradeoffs." />
   <meta name="twitter:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
 
   <script type="application/ld+json">
@@ -57,7 +57,7 @@
       {
         "@type": "TechArticle",
         "headline": "Gouri vs Electron — Native WebView vs Bundled Chromium",
-        "description": "Compare Gouri vs Electron: OS native WebViews vs bundled Chromium and Node.js, 7.50 MiB starter bundle vs 120-200+ MiB, memory footprint, and tradeoffs.",
+        "description": "Compare Gouri vs Electron: OS native WebViews vs bundled Chromium and Node.js, 18.57 MiB starter bundle vs 120-200+ MiB, memory footprint, and tradeoffs.",
         "url": "https://choism4.github.io/gouri/compare/electron/",
         "datePublished": "2026-12-18",
         "dateModified": "2026-12-18",
@@ -108,7 +108,7 @@
       </nav>
       <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Runtime Comparison &middot; Native WebView vs Bundled Chromium</span></div>
       <h1>Gouri vs Electron</h1>
-      <p class="doc-lead">Electron ships a private copy of Chromium and Node.js inside every application. Gouri pairs a compiled Pure Go (<code>CGO_ENABLED=0</code>) backend with each operating system's built-in WebView &mdash; shrinking starter bundles from <code>120&ndash;200+ MiB</code> down to <code>7.50 MiB</code> while trading away Chromium's identical cross-OS engine guarantee.</p>
+      <p class="doc-lead">Electron ships a private copy of Chromium and Node.js inside every application. Gouri pairs a compiled Pure Go (<code>CGO_ENABLED=0</code>) backend with each operating system's built-in WebView &mdash; shrinking starter bundles from <code>120&ndash;200+ MiB</code> down to <code>18.57 MiB</code> while trading away Chromium's identical cross-OS engine guarantee.</p>
     </div>
   </header>
 
@@ -116,7 +116,7 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer</div>
-        <p><strong>Choose Gouri</strong> when you want small native installers (<code>7.50 MiB</code> stripped macOS starter <code>.app</code> vs <code>120&ndash;200+ MiB</code> for Electron), compiled Go concurrency and system access without shipping Node.js, one shared <code>GOCACHE</code> across parallel worktrees, raw <code>gouri://</code> binary streaming, and sub-second <code>--smoke-test</code> CI checks.</p>
+        <p><strong>Choose Gouri</strong> when you want small native installers (<code>18.57 MiB</code> stripped macOS starter <code>.app</code> vs <code>120&ndash;200+ MiB</code> for Electron), compiled Go concurrency and system access without shipping Node.js, one shared <code>GOCACHE</code> across parallel worktrees, raw <code>gouri://</code> binary streaming, and sub-second <code>--smoke-test</code> CI checks.</p>
         <p><strong>Choose Electron</strong> when pixel-identical Chromium rendering across macOS, Windows, and Linux is mandatory, when your app relies heavily on Node.js native addons or Electron-specific Chromium APIs, or when your team prefers a single TypeScript stack for both main and renderer processes.</p>
       </section>
 
@@ -126,7 +126,7 @@
           <thead>
             <tr>
               <th>Dimension</th>
-              <th class="highlight">Gouri v0.5.0 (Pure Go)</th>
+              <th class="highlight">Gouri v0.6.0 (Pure Go)</th>
               <th>Electron</th>
             </tr>
           </thead>
@@ -138,12 +138,12 @@
             </tr>
             <tr>
               <td><strong>Backend Runtime</strong></td>
-              <td class="highlight">Compiled Pure Go (<code>CGO_ENABLED=0</code>, 1 external dep)</td>
+              <td class="highlight">Compiled Pure Go (<code>CGO_ENABLED=0</code>, 2 external deps)</td>
               <td>Node.js + V8 + 100&ndash;400+ npm packages (reference range)</td>
             </tr>
             <tr>
               <td><strong>Starter Bundle Size (macOS <code>.app</code>)</strong></td>
-              <td class="highlight"><span class="num-go">7.50 MiB</span> stripped (<code>examples/smoke-app</code>)</td>
+              <td class="highlight"><span class="num-go">18.57 MiB</span> stripped (<code>examples/smoke-app</code>)</td>
               <td><span class="num-rust">120&ndash;200+ MiB</span> (Chromium + Node.js)</td>
             </tr>
             <tr>
@@ -184,14 +184,14 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Provenance: Gouri starter metrics (examples/smoke-app: 3.440 s clean, 0.240 s incremental, 0.631 s smoke test, 7.50 MiB .app, 115.03 MiB host RSS, 1.00 ms 1 MiB fetch) are v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement (Apple M4 Pro 12-core, Go 1.26.0). 185 MB shared GOCACHE is from the 756-command desktop app (Apple M4 Pro). Electron columns reflect conservative public reference ranges.</p>
+      <p class="provenance-caption">Provenance: Gouri starter metrics (examples/smoke-app: 3.440 s clean, 0.240 s incremental, 0.631 s smoke test, 18.57 MiB .app with v0.6.0, 115.03 MiB host RSS, 1.00 ms 1 MiB fetch) are v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement (Apple M4 Pro 12-core, Go 1.26.0). 185 MB shared GOCACHE is from the 756-command desktop app (Apple M4 Pro). Electron columns reflect conservative public reference ranges.</p>
 
       <h2>Artifact Footprint &amp; Runtime Memory</h2>
       <p>Every Electron installer carries a full browser binary and Node.js runtime, making even a minimal "Hello World" bundle exceed <code>120 MiB</code> before your own UI assets are added. When users keep multiple Electron desktop apps open simultaneously, each app launches separate Chromium GPU, network, and renderer processes.</p>
-      <p>Gouri delegates web rendering to the operating system's existing WebView framework &mdash; <code>WKWebView</code> on macOS, Microsoft Edge <code>WebView2</code> on Windows, and system <code>WebKitGTK</code> on Linux. Your compiled Go binary ships only your backend logic, embedded frontend assets, and Go's runtime (<code>7.50 MiB</code> for the stripped macOS starter app; <code>8.11 MiB</code> for OpenPencil, a full Vue + CanvasKit Figma-class editor). Note that if your frontend embeds large uncompressed JS bundles (such as Monaco Editor in ApiArk), Gouri's uncompressed <code>go:embed</code> binary lands at <code>48.4 MB</code> &mdash; still far smaller than an Electron package, though larger than Rust Tauri's Brotli-compressed <code>21.7 MB</code> build.</p>
+      <p>Gouri delegates web rendering to the operating system's existing WebView framework &mdash; <code>WKWebView</code> on macOS, Microsoft Edge <code>WebView2</code> on Windows, and system <code>WebKitGTK</code> on Linux. Your compiled Go binary ships only your backend logic, embedded frontend assets, and Go's runtime (<code>18.57 MiB</code> for the stripped macOS starter app; <code>8.11 MiB</code> for OpenPencil, a full Vue + CanvasKit Figma-class editor). Note that if your frontend embeds large uncompressed JS bundles (such as Monaco Editor in ApiArk), Gouri's uncompressed <code>go:embed</code> binary lands at <code>48.4 MB</code> &mdash; still far smaller than an Electron package, though larger than Rust Tauri's Brotli-compressed <code>21.7 MB</code> build.</p>
 
       <h2>Pure Go Backend vs Node.js Main Process</h2>
-      <p>Using Go for the desktop host gives you true multi-core goroutine concurrency, compiled type safety, minimal dependency surface (<code>Go stdlib + ebitengine/purego</code>), and direct OS integration without native Node-API (<code>node-gyp</code>) rebuild headaches across OS updates. Because Gouri enforces <code>CGO_ENABLED=0</code>, your backend compiles cleanly for <code>darwin</code>, <code>windows</code>, and <code>linux</code> without native C compilers.</p>
+      <p>Using Go for the desktop host gives you true multi-core goroutine concurrency, compiled type safety, minimal dependency surface (<code>Go stdlib + ebitengine/purego + golang.org/x/net</code>), and direct OS integration without native Node-API (<code>node-gyp</code>) rebuild headaches across OS updates. Because Gouri enforces <code>CGO_ENABLED=0</code>, your backend compiles cleanly for <code>darwin</code>, <code>windows</code>, and <code>linux</code> without native C compilers.</p>
       <p>Security boundaries are explicit: <code>WindowOptions.DisableIPC</code> removes the bridge completely for external pages, <code>IPCPolicy</code> enforces per-window and per-origin allow/deny rules at both bridge injection and Go router dispatch, and <code>app.security.csp</code> delivers automatic <code>Content-Security-Policy</code> headers on <code>gouri://</code> responses.</p>
 
       <h2>Honest Tradeoff: Where Electron Wins Today</h2>

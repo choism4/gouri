@@ -106,7 +106,7 @@
         <span class="sep">/</span>
         <span aria-current="page">Rust Tauri v2</span>
       </nav>
-      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Comparison Guide &middot; Gouri v0.5.0 vs Rust Tauri v2</span></div>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Comparison Guide &middot; Gouri v0.6.0 vs Rust Tauri v2</span></div>
       <h1>Gouri vs Rust Tauri v2</h1>
       <p class="doc-lead">Both frameworks render your web UI inside the operating system's native WebView instead of bundling Chromium. The real difference is the backend toolchain: Rust Cargo's per-worktree <code>target/</code> and LLVM pipeline versus Pure Go's lock-free <code>GOCACHE</code> and <code>CGO_ENABLED=0</code> compiler.</p>
     </div>
@@ -126,14 +126,14 @@
           <thead>
             <tr>
               <th>Dimension</th>
-              <th class="highlight">Gouri v0.5.0 (Pure Go)</th>
+              <th class="highlight">Gouri v0.6.0 (Pure Go)</th>
               <th>Rust Tauri v2</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td><strong>Native WebView Engine</strong></td>
-              <td class="highlight">macOS <code>WKWebView</code>, Windows <code>WebView2</code>, Linux <code>WebKitGTK 4.1/4.0</code></td>
+              <td class="highlight">macOS <code>WKWebView</code>, Windows <code>WebView2</code>, Linux <code>WebKitGTK 4.1</code></td>
               <td>macOS <code>WKWebView</code>, Windows <code>WebView2</code>, Linux <code>WebKitGTK</code> (via <code>wry</code>/<code>tao</code>)</td>
             </tr>
             <tr>
@@ -163,7 +163,7 @@
             </tr>
             <tr>
               <td><strong>Starter Bundle Size (macOS <code>.app</code>)</strong></td>
-              <td class="highlight"><span class="num-go">7.50 MiB</span> stripped (Go runtime + GC + reflection)</td>
+              <td class="highlight"><span class="num-go">18.57 MiB</span> stripped (Go runtime + GC + reflection)</td>
               <td><span class="num-rust">3&ndash;10 MiB</span> (minimal apps <code>3&ndash;6 MiB</code>)</td>
             </tr>
             <tr>
@@ -189,7 +189,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Provenance: 756-command desktop app measured on Apple M4 Pro (12-core, Go 1.26 CGO_ENABLED=0). Starter metrics (examples/smoke-app: 7.50 MiB .app, 115.03 MiB RSS, 0.631 s macOS smoke test) are v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement. Tauri starter bundle/RSS ranges are public reference ranges.</p>
+      <p class="provenance-caption">Provenance: 756-command desktop app measured on Apple M4 Pro (12-core, Go 1.26 CGO_ENABLED=0). Starter metrics (examples/smoke-app: 18.57 MiB .app with v0.6.0, 115.03 MiB RSS, 0.631 s macOS smoke test) are v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement. Tauri starter bundle/RSS ranges are public reference ranges.</p>
 
       <h2>Why Parallel Git Worktrees Expose Cargo's <code>target/</code> Bottleneck</h2>
       <p>Modern teams and AI coding agents routinely run 5 to 20 isolated git worktrees simultaneously to build, review, and test features in parallel. Under Cargo, each worktree defaults to its own <code>target/</code> directory. On the 756-command desktop app measured on Apple M4 Pro, 20 worktrees consume <strong>74 GB</strong> (<code>~3.7 GB &times; 20</code>). Pointing all worktrees at one shared <code>CARGO_TARGET_DIR</code> trades disk bloat for Cargo's global build-directory lock, serializing concurrent agents.</p>
@@ -253,7 +253,7 @@
       <p>Binary size depends heavily on what dominates your app: Rust codegen size or embedded frontend assets.</p>
       <ul>
         <li><strong>Large frontend bundles favor Tauri's Brotli compression:</strong> In <strong>ApiArk</strong> (which embeds React 19 + Monaco Editor), Rust Tauri's Brotli asset compression yields a <strong>21.7 MB</strong> release executable versus Gouri's <strong>48.4 MB</strong> executable using uncompressed <code>go:embed</code>.</li>
-        <li><strong>Minimal apps favor Tauri:</strong> A minimal Tauri v2 app lands around <strong>3&ndash;6 MiB</strong>, whereas Gouri's stripped macOS starter <code>.app</code> (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>) is <strong>7.50 MiB</strong> due to Go's runtime, GC, and reflection metadata.</li>
+        <li><strong>Minimal apps favor Tauri:</strong> A minimal Tauri v2 app lands around <strong>3&ndash;6 MiB</strong>, whereas Gouri's stripped macOS starter <code>.app</code> (<code>examples/smoke-app</code>, <code>v0.6.0, measured 2026-12-26</code>) is <strong>18.57 MiB</strong> due to Go's runtime, GC, reflection metadata, and the translated window code of Tauri.</li>
         <li><strong>Heavy Rust crate graphs can favor Go:</strong> In <strong>OpenPencil</strong>, Gouri's stripped binary is <strong>8.11 MiB</strong> versus Rust Tauri's <strong>12.65 MiB</strong> (<code>1.56&times;</code> smaller) because Go does not monomorphize hundreds of generic Rust crates.</li>
         <li><strong>Warm Rust incremental builds narrow the gap on small codebases:</strong> On OpenPencil (<code>3.32 s</code> vs <code>0.54 s</code>) and ApiArk (<code>4.57 s</code> vs <code>1.30 s</code>), warm Rust incremental compiles are already reasonably fast. Go's widest speedup shows up on clean builds (<code>17.3&ndash;59.1&times;</code>), parallel worktrees (<code>323&ndash;708&times;</code> less disk), and large multi-hundred-command workspaces (<code>31&ndash;46&times;</code> faster incremental).</li>
       </ul>

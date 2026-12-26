@@ -62,7 +62,7 @@
             "name": "How does Gouri drive native OS WebViews with CGO_ENABLED=0?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Gouri resolves native OS libraries dynamically at runtime without Cgo: on macOS it uses ebitengine/purego and an Objective-C bridge for AppKit and WKWebView; on Windows it uses pure-Go syscall and hand-built COM vtables for Win32 and Edge WebView2; on Linux it uses purego.Dlopen to call system libgtk-3 and libwebkit2gtk-4.1 or 4.0."
+              "text": "Gouri resolves native OS libraries dynamically at runtime without Cgo: on macOS it uses ebitengine/purego and an Objective-C bridge for AppKit and WKWebView; on Windows it uses pure-Go syscall and hand-built COM vtables for Win32 and Edge WebView2; on Linux it uses purego.Dlopen to call system libgtk-3 and libwebkit2gtk-4.1."
             }
           },
           {
@@ -70,7 +70,7 @@
             "name": "Does Gouri require external runtime libraries on Linux?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes at runtime, not at compile time. Linux end-user machines need system libgtk-3 and libwebkit2gtk-4.1 (or 4.0), which Gouri loads via purego.Dlopen. Compiling or cross-compiling a Linux binary requires zero gcc, headers, or pkg-config."
+              "text": "Yes at runtime, not at compile time. Linux end-user machines need system libgtk-3 and libwebkit2gtk-4.1, which Gouri loads via purego.Dlopen. Compiling or cross-compiling a Linux binary requires zero gcc, headers, or pkg-config."
             }
           },
           {
@@ -174,7 +174,7 @@
             "name": "What license is Gouri released under?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Gouri is open-source under the MIT License, with a single external runtime dependency: github.com/ebitengine/purego (Apache-2.0)."
+              "text": "Gouri is open-source under the MIT License, with two external runtime dependencies: github.com/ebitengine/purego (Apache-2.0) and golang.org/x/net (BSD-3-Clause)."
             }
           }
         ]
@@ -220,7 +220,7 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer</div>
-        <p>Gouri (<code>v0.5.0</code>, MIT License) is a Pure Go (<code>CGO_ENABLED=0</code>) desktop runtime for macOS, Windows, and Linux with one external Go module (<code>ebitengine/purego</code>). It requires zero C/C++ compilers at build time, relies on each OS's system WebView at runtime, supports drop-in Tauri v2 frontend migration, and states its tradeoffs openly &mdash; including desktop-only scope, uncompressed <code>go:embed</code> binary sizes, and hybrid <code>cdylib</code> usage on CC Switch.</p>
+        <p>Gouri (<code>v0.6.0</code>, MIT License) is a Pure Go (<code>CGO_ENABLED=0</code>) desktop runtime for macOS, Windows, and Linux with two external Go modules (<code>ebitengine/purego</code>, <code>golang.org/x/net</code>). It requires zero C/C++ compilers at build time, relies on each OS's system WebView at runtime, supports drop-in Tauri v2 frontend migration, and states its tradeoffs openly &mdash; including desktop-only scope, uncompressed <code>go:embed</code> binary sizes, and hybrid <code>cdylib</code> usage on CC Switch.</p>
       </section>
 
       <h2>15 Canonical Developer Q&amp;As</h2>
@@ -228,14 +228,14 @@
         <details class="faq-item" open>
           <summary>1. How does Gouri drive native OS WebViews with <code>CGO_ENABLED=0</code>?</summary>
           <div class="faq-answer">
-            <p>Gouri resolves native OS symbols dynamically at runtime without Cgo: on macOS it uses <code>ebitengine/purego</code> and an internal Objective-C bridge for <code>AppKit</code> and <code>WKWebView</code>; on Windows it uses pure-Go <code>syscall</code> and hand-built COM vtables for Win32 and Edge <code>WebView2</code>; on Linux it uses <code>purego.Dlopen</code> to call system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> (or <code>4.0</code>).</p>
+            <p>Gouri resolves native OS symbols dynamically at runtime without Cgo: on macOS it uses <code>ebitengine/purego</code> and an internal Objective-C bridge for <code>AppKit</code> and <code>WKWebView</code>; on Windows it uses pure-Go <code>syscall</code> and hand-built COM vtables for Win32 and Edge <code>WebView2</code>; on Linux it uses <code>purego.Dlopen</code> to call system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code>.</p>
           </div>
         </details>
 
         <details class="faq-item">
           <summary>2. Does Gouri require external runtime libraries on Linux?</summary>
           <div class="faq-answer">
-            <p><strong>Yes at runtime, not at build time.</strong> Linux end-user machines must have system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> (or <code>4.0</code>) installed, which Gouri loads dynamically via <code>purego.Dlopen</code>. Compiling or cross-compiling a Linux binary from macOS, Windows, or Linux requires zero <code>gcc</code>, C headers, or <code>pkg-config</code>.</p>
+            <p><strong>Yes at runtime, not at build time.</strong> Linux end-user machines must have system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> installed, which Gouri loads dynamically via <code>purego.Dlopen</code>. Compiling or cross-compiling a Linux binary from macOS, Windows, or Linux requires zero <code>gcc</code>, C headers, or <code>pkg-config</code>.</p>
           </div>
         </details>
 
@@ -326,7 +326,7 @@
         <details class="faq-item">
           <summary>15. What license is Gouri released under?</summary>
           <div class="faq-answer">
-            <p>Gouri is open-source under the <strong>MIT License</strong> (<code>https://github.com/choism4/gouri/blob/main/LICENSE</code>), with <code>github.com/ebitengine/purego</code> (Apache-2.0) as its sole external runtime dependency.</p>
+            <p>Gouri is open-source under the <strong>MIT License</strong> (<code>https://github.com/choism4/gouri/blob/main/LICENSE</code>), with <code>github.com/ebitengine/purego</code> (Apache-2.0) and <code>golang.org/x/net</code> (BSD-3-Clause) as its only external runtime dependencies.</p>
           </div>
         </details>
       </div>

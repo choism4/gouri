@@ -104,9 +104,9 @@
         <span class="sep">/</span>
         <span aria-current="page">Architecture</span>
       </nav>
-      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Internals &amp; Security &middot; Go stdlib + ebitengine/purego</span></div>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Internals &amp; Security &middot; Go stdlib + ebitengine/purego + golang.org/x/net</span></div>
       <h1>Zero-Cgo 3-OS Architecture &amp; Security Model</h1>
-      <p class="doc-lead">Gouri drives macOS <code>WKWebView</code>, Windows Edge <code>WebView2</code>, and Linux <code>WebKitGTK</code> directly from Pure Go with <code>CGO_ENABLED=0</code>, a single external module (<code>ebitengine/purego</code>), raw <code>gouri://</code> HTTP 206 streaming, and defense-in-depth IPC capabilities.</p>
+      <p class="doc-lead">Gouri drives macOS <code>WKWebView</code>, Windows Edge <code>WebView2</code>, and Linux <code>WebKitGTK</code> directly from Pure Go with <code>CGO_ENABLED=0</code>, two external modules (<code>ebitengine/purego</code>, <code>golang.org/x/net</code>), raw <code>gouri://</code> HTTP 206 streaming, and defense-in-depth IPC capabilities.</p>
     </div>
   </header>
 
@@ -114,7 +114,7 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer</div>
-        <p>Gouri eliminates Cgo by resolving native OS symbols dynamically at runtime: <code>ebitengine/purego</code> + an Objective-C runtime bridge on macOS (<code>AppKit</code>/<code>WKWebView</code>), pure-Go <code>syscall</code> COM vtables on Windows (<code>Win32</code>/<code>WebView2</code>), and <code>purego.Dlopen</code> on Linux (<code>libgtk-3</code>/<code>libwebkit2gtk-4.1</code> or <code>4.0</code>).</p>
+        <p>Gouri eliminates Cgo by resolving native OS symbols dynamically at runtime: <code>ebitengine/purego</code> + an Objective-C runtime bridge on macOS (<code>AppKit</code>/<code>WKWebView</code>), pure-Go <code>syscall</code> COM vtables on Windows (<code>Win32</code>/<code>WebView2</code>), and <code>purego.Dlopen</code> on Linux (<code>libgtk-3</code>/<code>libwebkit2gtk-4.1</code>).</p>
         <p>Binary payloads bypass JSON via <code>gouri://</code> custom scheme handlers with RFC 7233 HTTP 206 Range support, untrusted windows are isolated via <code>DisableIPC</code> + fail-closed <code>IPCPolicy</code> + auto-CSP, and auto-updates require Minisign Ed25519 signatures by default.</p>
       </section>
 
@@ -128,7 +128,7 @@
         <article class="info-card accent-top">
           <span class="card-tag">WINDOWS &middot; AMD64 / ARM64</span>
           <h3>Windows Win32 + WebView2</h3>
-          <p><code>pkg/runtime/windows/</code> drives <code>user32.dll</code>, <code>shell32.dll</code>, <code>dwmapi.dll</code>, and Microsoft Edge <code>WebView2</code> via pure-Go <code>syscall</code> and hand-constructed COM vtables. Custom schemes intercept <code>WebResourceRequested</code>; real-hardware verified on <code>WebView2 158.0.4370.61</code>.</p>
+          <p><code>pkg/runtime/windows/</code> drives <code>user32.dll</code>, <code>shell32.dll</code>, <code>dwmapi.dll</code>, and Microsoft Edge <code>WebView2</code> via pure-Go <code>syscall</code> and hand-constructed COM vtables. Custom schemes intercept <code>WebResourceRequested</code>; verified with real windows in CI.</p>
         </article>
         <article class="info-card accent-top">
           <span class="card-tag">LINUX &middot; AMD64 / ARM64</span>

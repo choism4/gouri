@@ -6,7 +6,7 @@ argument-hint: "<app-name> [--dir <path>] [--identifier <bundle-id>]"
 
 # Gouri Greenfield Desktop App Playbook
 
-> **Mission:** Build a new, cross-platform desktop application (`macOS`, `Windows`, `Linux`) from scratch using Pure Go (`CGO_ENABLED=0`, Go 1.25+, `Go stdlib + ebitengine/purego`) for the native host and any web UI (React, Vue, Svelte, or vanilla HTML/JS) inside the OS WebView (`WKWebView`, `WebView2`, `WebKitGTK`).
+> **Mission:** Build a new, cross-platform desktop application (`macOS`, `Windows`, `Linux`) from scratch using Pure Go (`CGO_ENABLED=0`, Go 1.25+, `Go stdlib + ebitengine/purego + golang.org/x/net`) for the native host and any web UI (React, Vue, Svelte, or vanilla HTML/JS) inside the OS WebView (`WKWebView`, `WebView2`, `WebKitGTK`).
 
 Use this playbook for **new** desktop apps. If you are migrating an existing Rust Tauri v2 repository (`src-tauri/`), use `skills/tauri-to-gouri/SKILL.md` instead.
 
@@ -26,10 +26,10 @@ Use this playbook for **new** desktop apps. If you are migrating an existing Rus
 Requires Go 1.25+ on macOS, Windows, or Linux (no Xcode, MSVC, MinGW, gcc, or Rust toolchain required at build time):
 
 ```sh
-# Install Gouri v0.5.0 via Homebrew (macOS) or Zero-Cgo Go (macOS / Windows / Linux)
+# Install Gouri v0.6.0 via Homebrew (macOS) or Zero-Cgo Go (macOS / Windows / Linux)
 brew install choism4/tap/gouri
 # or:
-CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.6.0
 
 # Scaffold a new Pure Go desktop project
 gouri init my-app --identifier com.example.myapp

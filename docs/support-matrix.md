@@ -1,6 +1,7 @@
 # Support Matrix
 
-> Last complete review: gouri `v0.4.1` (2026-12-16). "Not yet verified"
+> Last complete review: gouri `v0.4.1` (2026-12-16); the table of platforms: `v0.6.0`
+> (2026-12-26), whose window code is new. "Not yet verified"
 > below means exactly that — it is a known unknown, not a support promise.
 
 Gouri is a standalone Pure Go desktop runtime. It calls the operating
@@ -14,12 +15,12 @@ what is verified where.
 
 | OS | Architecture | WebView engine | Compile (`CGO_ENABLED=0`) | Runtime verified |
 |---|---|---|---|---|
-| macOS | `arm64` (Apple Silicon) | AppKit + `WKWebView` via `ebitengine/purego` | Verified | **Real hardware** |
+| macOS | `arm64` (Apple Silicon) | AppKit + `WKWebView` via `ebitengine/purego` | Verified | CI (`macos-latest` runners); real hardware up to v0.4.1 |
 | macOS | `amd64` (Intel) | AppKit + `WKWebView` via `purego` | Verified | CI (`macos-15-intel` runners); not yet maintainer-hardware verified |
-| Windows | `amd64` | Win32 + Microsoft Edge `WebView2` (verified against WebView2 `158.0.4370.61`) via pure-Go `syscall` COM vtables | Verified | **Real hardware** |
+| Windows | `amd64` | Win32 + Microsoft Edge `WebView2` via pure-Go `syscall` COM vtables | Verified | CI (`windows-latest` runners); real hardware up to v0.4.1 |
 | Windows | `arm64` | Win32 + `WebView2` via pure-Go `syscall` COM vtables | Not in CI cross-compile matrix | Not yet verified |
-| Linux | `amd64` | GTK3 + `WebKitGTK 4.1` via `purego` | Verified | CI (Ubuntu + xvfb); real-hardware verification is on `arm64` |
-| Linux | `arm64` | GTK3 + `WebKitGTK 4.1` (Ubuntu) via `purego` | Verified | **Real hardware** (Ubuntu, WebKitGTK 4.1) |
+| Linux | `amd64` | GTK3 + `WebKitGTK 4.1` via `purego` | Verified | CI (Ubuntu + xvfb) |
+| Linux | `arm64` | GTK3 + `WebKitGTK 4.1` (Ubuntu) via `purego` | Verified | **Real hardware** (Ubuntu + xvfb, WebKitGTK 4.1) |
 
 Notes:
 

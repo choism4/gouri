@@ -2,13 +2,13 @@
 
 All notable changes to Gouri are documented in this file.
 
-## [Unreleased]
+## [v0.6.0] - 2026-12-26
 
 The window code is new. macOS, Windows and Linux now run on a Go translation of tao, wry, muda, tray-icon and the runtime of Tauri 2.12, which is compared with a real Tauri application in CI. The interfaces of `pkg/core` and the options of `pkg/runtime` stay as they are. A few applications have to change something, see *Changed*.
 
 ### How to update
 1. Install the new `gouri` command.
-2. In the folder of your project that contains `go.mod`, get the new version of `github.com/choism4/gouri` and run `go mod tidy`: the library now also needs `golang.org/x/net`. If the project has a Go `vendor` folder, run `go mod vendor` as well.
+2. In the folder of your project that contains `go.mod`, run `go get github.com/choism4/gouri@v0.6.0` and `go mod tidy`: the library now also needs `golang.org/x/net`. If the project has a Go `vendor` folder, run `go mod vendor` as well.
 3. Make the changes described below, build again, and try your application on every system you publish it for.
 
 There is no switch back to the old window code. If something does not work, stay at v0.5.0 and open an issue.

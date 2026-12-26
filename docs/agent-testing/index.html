@@ -124,7 +124,7 @@
 {"event":"smoke.pass","ipc":"pong: hello","binaryBytes":1048576}</code></pre>
       <ol>
         <li><strong>Incremental Pure-Go compile:</strong> Compiles the app with <code>CGO_ENABLED=0</code> against the shared <code>GOCACHE</code> (<code>0.240 s</code> warm starter rebuild on Apple M4 Pro, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>; <code>1.44 s</code> on the 756-command desktop app).</li>
-        <li><strong>Real OS WebView boot:</strong> Instantiates an actual <code>WKWebView</code> (macOS), Edge <code>WebView2</code> (Windows), or <code>WebKitGTK 4.1</code>/<code>4.0</code> (Linux) window and loads the application entry point over <code>gouri://</code>.</li>
+        <li><strong>Real OS WebView boot:</strong> Instantiates an actual <code>WKWebView</code> (macOS), Edge <code>WebView2</code> (Windows), or <code>WebKitGTK 4.1</code> (Linux) window and loads the application entry point over <code>gouri://</code>.</li>
         <li><strong>End-to-end IPC &amp; binary transfer check:</strong> Executes a JS-to-Go JSON round-trip and fetches a 1 MiB binary payload over <code>gouri://*/binary/*</code> (with RFC 7233 HTTP 206 Range verification).</li>
         <li><strong>Structured JSON telemetry &amp; clean exit:</strong> Emits a single machine-parseable JSON line containing <code>"event":"smoke.pass"</code>, the <code>ipc</code> response, and verified <code>binaryBytes</code>, then shuts down cleanly with exit code <code>0</code>.</li>
       </ol>

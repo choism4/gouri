@@ -106,7 +106,7 @@
         <span class="sep">/</span>
         <span aria-current="page">Wails v2 &amp; v3</span>
       </nav>
-      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Go Desktop Frameworks &middot; Gouri v0.5.0 vs Wails v2 &amp; v3</span></div>
+      <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>Go Desktop Frameworks &middot; Gouri v0.6.0 vs Wails v2 &amp; v3</span></div>
       <h1>Gouri vs Wails v2 &amp; Wails v3</h1>
       <p class="doc-lead">Both Gouri and Wails let Go developers build native WebView desktop apps without Electron. The architectural divide comes down to strict day-one <code>CGO_ENABLED=0</code> across all 3 OSes, Tauri v2 frontend compatibility, raw <code>gouri://</code> HTTP 206 streaming, built-in <code>--smoke-test</code>, and framework maturity.</p>
     </div>
@@ -126,7 +126,7 @@
           <thead>
             <tr>
               <th>Dimension</th>
-              <th class="highlight">Gouri v0.5.0</th>
+              <th class="highlight">Gouri v0.6.0</th>
               <th>Wails v2</th>
               <th>Wails v3 (Alpha)</th>
             </tr>
@@ -176,7 +176,7 @@
             </tr>
             <tr>
               <td><strong>Production Maturity</strong></td>
-              <td class="highlight">Younger (<code>v0.5.0</code>, 4 public MIT showcases verified)</td>
+              <td class="highlight">Younger (<code>v0.6.0</code>, 4 public MIT showcases verified)</td>
               <td><strong>High</strong> (years of production apps &amp; community docs)</td>
               <td>Pre-stable / actively evolving</td>
             </tr>
@@ -187,7 +187,7 @@
 
       <h2>Why Day-One <code>CGO_ENABLED=0</code> Matters in Practice</h2>
       <p>With Cgo enabled (Wails v2), every developer laptop and CI runner must install and maintain platform C toolchains: Xcode Command Line Tools on macOS, <code>gcc</code> and <code>libwebkit2gtk-dev</code> headers on Linux, and MinGW or MSVC on Windows. Cross-compiling a Windows or Linux binary from a macOS laptop typically breaks or requires Dockerized C cross-compilers, and Cgo adds per-build relink overhead (typically <code>1&ndash;4 s</code> on Wails v2).</p>
-      <p>While Wails v3 has introduced an experimental <code>WAILS_PUREGO=1</code> flag, Gouri was built from its first commit around strict <code>CGO_ENABLED=0</code>. Every commit in Gouri's CI runs <code>scripts/gate1.sh</code> to reject any Cgo bridge code and cross-compiles <code>darwin/arm64</code>, <code>linux/amd64</code>, and <code>windows/amd64</code> in a single pure-Go step. On macOS, <code>ebitengine/purego</code> calls <code>AppKit</code> and <code>WKWebView</code> directly; on Windows, pure-Go <code>syscall</code> drives Win32 and Edge <code>WebView2</code> COM vtables; on Linux, <code>purego.Dlopen</code> loads system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code>/<code>4.0</code> at runtime.</p>
+      <p>While Wails v3 has introduced an experimental <code>WAILS_PUREGO=1</code> flag, Gouri was built from its first commit around strict <code>CGO_ENABLED=0</code>. Every commit in Gouri's CI runs <code>scripts/gate1.sh</code> to reject any Cgo bridge code and cross-compiles <code>darwin/arm64</code>, <code>linux/amd64</code>, and <code>windows/amd64</code> in a single pure-Go step. On macOS, <code>ebitengine/purego</code> calls <code>AppKit</code> and <code>WKWebView</code> directly; on Windows, pure-Go <code>syscall</code> drives Win32 and Edge <code>WebView2</code> COM vtables; on Linux, <code>purego.Dlopen</code> loads system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> at runtime.</p>
 
       <h2>Drop-In Tauri v2 Compatibility vs Wails Bindings</h2>
       <p>If you are migrating an existing Tauri v2 application (or want to reuse frontend code written against <code>@tauri-apps/api</code> and official Tauri plugins), Wails requires rewriting frontend IPC calls to Wails' generated runtime. Gouri ships <code>gouri migrate</code> and <code>@gouri-apps/tauri-compat</code>, letting teams move 4 public MIT Tauri v2 apps &mdash; <strong>CC Switch</strong> (Rung 2 hybrid Go shell + zero-Tauri <code>cdylib</code>, 373 cmds), <strong>OpenPencil</strong> (100% Pure Go, 57 cmds), <strong>NeoHtop</strong> (100% Pure Go, 18 cmds), and <strong>ApiArk</strong> (100% Pure Go, 117 cmds) &mdash; with <strong>zero lines edited in <code>src/</code></strong>.</p>
@@ -201,7 +201,7 @@
 
       <h2>Honest Tradeoff: Where Wails Wins Today</h2>
       <div class="callout tradeoff">
-        <p><strong>Ecosystem &amp; production battle-testing:</strong> Wails v2 has years of production deployments, extensive community tutorials, third-party starter templates, and predictable stability for teams that already have Cgo toolchains configured in CI. Gouri (<code>v0.5.0</code>) is newer; while all 3 OS backends are real-hardware verified and 4 public MIT showcases run on <code>v0.4.0</code>, its community ecosystem is still growing.</p>
+        <p><strong>Ecosystem &amp; production battle-testing:</strong> Wails v2 has years of production deployments, extensive community tutorials, third-party starter templates, and predictable stability for teams that already have Cgo toolchains configured in CI. Gouri (<code>v0.6.0</code>) is newer; while all 3 OS backends are verified with real windows in CI and 4 public MIT showcases run on <code>v0.4.0</code>, its community ecosystem is still growing.</p>
       </div>
     </div>
   </main>

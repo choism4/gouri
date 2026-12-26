@@ -2,7 +2,7 @@
 
 [English](README.md) · [한국어](README.ko.md) · **日本語** · [简体中文](README.zh-CN.md) · [公式サイト](https://choism4.github.io/gouri/)
 
-[![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.5.0](https://img.shields.io/badge/version-v0.5.0-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#アーキテクチャ) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
+[![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.6.0](https://img.shields.io/badge/version-v0.6.0-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#アーキテクチャ) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
 
 > デスクトップでは cgo を使用しません。[モバイル実験](mobile/README.md)のみ cgo ブリッジを使用します。
 
@@ -10,9 +10,9 @@
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
-Gouri は `CGO_ENABLED=0` のまま Go から各 OS のネイティブ WebView を直接呼び出します：macOS は [`ebitengine/purego`](https://github.com/ebitengine/purego) 経由の `AppKit`/`WKWebView`、Windows は Pure Go `syscall` COM vtable 経由の `Win32`/`WebView2`、Linux は `purego` 経由の `GTK3`/`WebKitGTK`（`4.1`/`4.0`）。外部 Go モジュール依存は 1 つのみで、ビルド時に Rust・Xcode・MSVC・MinGW・gcc のいずれも不要です。Apple M4 Pro（ウォーム `GOCACHE`）環境では、スターターアプリ（`examples/smoke-app`、`v0.1.0-bootstrap`・2026-12-06 計測・再計測予定 — 詳細はベンチマーク参照）のインクリメンタルビルドが `0.240 s`、756 コマンド規模のアプリでも `1.44 s` で完了し、`vet` + `test` + 実 WebView IPC 検証のフルループが 1 秒未満（macOS `0.960 s`、Windows 実機スモークテスト `0.80 s`）で終わります。
+Gouri は `CGO_ENABLED=0` のまま Go から各 OS のネイティブ WebView を直接呼び出します：macOS は [`ebitengine/purego`](https://github.com/ebitengine/purego) 経由の `AppKit`/`WKWebView`、Windows は Pure Go `syscall` COM vtable 経由の `Win32`/`WebView2`、Linux は `purego` 経由の `GTK3`/`WebKitGTK`（`4.1`）。外部 Go モジュール依存は 2 つのみで、ビルド時に Rust・Xcode・MSVC・MinGW・gcc のいずれも不要です。Apple M4 Pro（ウォーム `GOCACHE`）環境では、スターターアプリ（`examples/smoke-app`、`v0.1.0-bootstrap`・2026-12-06 計測・再計測予定 — 詳細はベンチマーク参照）のインクリメンタルビルドが `0.240 s`、756 コマンド規模のアプリでも `1.44 s` で完了し、`vet` + `test` + 実 WebView IPC 検証のフルループが 1 秒未満（macOS `0.960 s`、Windows 実機スモークテスト `0.80 s`）で終わります。
 
-> **ステータス（`v0.5.0` — `v0.4.0` 以降 3 OS ケイパビリティ分離・WebView フック・Tauri v2 デスクトップ上位互換を達成）：** **macOS**（`arm64` Apple Silicon `WKWebView`）、**Windows**（`amd64` `WebView2 158.0.4370.61`）、**Linux**（`arm64` Ubuntu `WebKitGTK 4.1`）の実機で検証済み — すべて `CGO_ENABLED=0` の Pure Go（`Go stdlib + ebitengine/purego`、外部依存 1 つ）で動作し、ウィンドウ／オリジン単位の IPC ケイパビリティ（`DisableIPC` + `IPCPolicy`）、3 OS 統一のナビゲーション／ダウンロード／ライフサイクル WebView フック、自動 CSP 配信、ゼロ CGO の Tauri v2 互換プラグインを内蔵しています。
+> **ステータス（`v0.6.0` — `v0.4.0` 以降 3 OS ケイパビリティ分離・WebView フック・Tauri v2 デスクトップ上位互換を達成）：** `v0.6.0` でウィンドウのコードが新しくなりました。GitHub の **macOS**（`arm64`・`amd64`、`WKWebView`）、**Windows**（`amd64`、`WebView2`）、**Linux**（`amd64`、`WebKitGTK 4.1`）のマシンと Ubuntu `arm64` マシンで、実際のウィンドウを開いて検証しています。手元の Mac と Windows PC での以前の検証は、変更前のコードによるものです。すべて `CGO_ENABLED=0` の Pure Go（`Go stdlib + ebitengine/purego + golang.org/x/net`、外部依存 2 つ）で動作し、ウィンドウ／オリジン単位の IPC ケイパビリティ（`DisableIPC` + `IPCPolicy`）、3 OS 統一のナビゲーション／ダウンロード／ライフサイクル WebView フック、自動 CSP 配信、ゼロ CGO の Tauri v2 互換プラグインを内蔵しています。
 
 ---
 
@@ -34,6 +34,8 @@ Gouri は `CGO_ENABLED=0` のまま Go から各 OS のネイティブ WebView �
 ## 公開・検証可能な移行ショーケース（クローンして再現可能）
 
 > **公開 MIT ショーケース全 4 本を Gouri `v0.4.0` へアップグレード済み：** [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)（`160k★`）、[`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)（`10.4k★`）、[`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)（`9.6k★`）、[`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)（`1.3k★`）のすべてで **3 OS `CGO_ENABLED=0` コンパイル**（`darwin` / `windows` / `linux`）と **ウィンドウ別ケイパビリティ境界**（`DisableIPC` + `IPCPolicy`）を検証済みです。各表のビルド時間・キャッシュ容量はそれぞれのアプリを Apple M4 Pro（スロットリングなし 12 コア）で個別計測した値であり、756 コマンドアプリのヘッドライン値や他アプリ同士と一致するものではありません。
+>
+> 以下のショーケースのビルド・サイズの数値は `v0.4.0` で計測したものです。`v0.6.0` でビルドしたアプリは約 10 MB 大きくなります。ウィンドウのコードが Tauri のコード全体を Go に移植したものに変わったためです。
 
 ### CC Switch（`farion1231/cc-switch`、160k★ MIT — Claude Code / Codex / OpenCode デスクトップアプリ）
 
@@ -107,16 +109,16 @@ Gouri は `CGO_ENABLED=0` のまま Go から各 OS のネイティブ WebView �
 | **共有ビルドキャッシュ（20 worktree、756 コマンドアプリ、Apple M4 Pro）** | **`185 MB`** 共有 `GOCACHE` | Go + Cgo 共有キャッシュ（約 300–600 MB、参考範囲） | **`~74 GB`**（worktree 毎の `target/`） | worktree 毎の `node_modules` |
 | **クリーンビルド（スターター `examples/smoke-app`）** | **`3.44 s`**（空 `GOCACHE`、`v0.1.0-bootstrap`, 2026-12-06, 再計測予定） | `5–15 s`（Cgo + ヘッダ） | `45–180 s`（`cargo tauri build`） | `10–45 s`（バンドラ） |
 | **開発リロード（1 行編集）** | **`0.24 s`** スターター（`v0.1.0-bootstrap`）· **`1.44 s`**（756 コマンド） | `1–4 s`（Cgo 再リンク） | `2–12 s` スターター · `44–53 s`（756 コマンド） | `0.5–3 s`（JS 再ビルド） |
-| **ランタイムコア** | **`Go stdlib + ebitengine/purego`**（外部依存 `1`、3 OS ゼロ CGO） | Go + Cgo ネイティブ OS バインディング | Rust `wry` / `tao` ランタイム | Chromium + Node.js ランタイム |
-| **スターターバンドル容量（macOS `.app`）** | **`7.50 MiB`** strip 済み `.app`（`v0.1.0-bootstrap`, 2026-12-06, 再計測予定） | `8–15 MiB` | `3–10 MiB` | `120–200+ MiB` |
+| **ランタイムコア** | **`Go stdlib + ebitengine/purego + golang.org/x/net`**（外部依存 `2`、3 OS ゼロ CGO） | Go + Cgo ネイティブ OS バインディング | Rust `wry` / `tao` ランタイム | Chromium + Node.js ランタイム |
+| **スターターバンドル容量（macOS `.app`）** | **`18.57 MiB`** strip 済み `.app`（`v0.1.0-bootstrap`, 2026-12-06, 再計測予定） | `8–15 MiB` | `3–10 MiB` | `120–200+ MiB` |
 | **組み込みエージェント `--smoke-test`** | **あり**（macOS `0.63 s` [`v0.1.0-bootstrap`] · Windows `0.80 s` · Linux `xvfb-run`） | なし（外部 WebDriver） | なし（`tauri-driver` / WebDriver） | なし（Playwright 等） |
 | **Tauri v2 フロントエンド互換性** | **あり**（`@tauri-apps/api` + 公式プラグインシム、`src/` 変更 0） | なし（Wails JS ランタイム） | ネイティブ（`@tauri-apps/api`） | なし（Electron preload/IPC） |
-| **デスクトップ＆プラグイン互換性（`v0.4.0` 以降；現行 `v0.5.0`）** | **フルデスクトップ上位互換**（ウィンドウ/オリジン別 `IPCPolicy` + `DisableIPC`、自動 CSP、3 OS `OnNavigation`/`UserAgent`/`OnPageLoad`/`OnDownload`、ウィンドウ間 `event.emit()`、`opener`、`tray`、`menu` チェックマーク、`vibrancy`、ショートカット、`autostart`、`window-state`、`deep-link`、`updater`、`fs` ウォッチ、`sql`、`os`、実 3 OS `clipboard`/`shell`/`notification`、`single-instance`、`ipc.Channel`、Hardened Runtime/公証/DMG） | コアデスクトップ + メニュー/ダイアログ | 公式 + コミュニティプラグイン全般 | デスクトップ全般 + Node エコシステム |
-| **クロスプラットフォームランタイム（`v0.4.0` 以降；現行 `v0.5.0`）** | **macOS・Windows・Linux**（3 OS 実機検証済み、`CGO_ENABLED=0`） | 成熟（macOS・Windows・Linux） | 成熟（macOS・Windows・Linux・iOS・Android） | 成熟（macOS・Windows・Linux） |
+| **デスクトップ＆プラグイン互換性（`v0.4.0` 以降；現行 `v0.6.0`）** | **フルデスクトップ上位互換**（ウィンドウ/オリジン別 `IPCPolicy` + `DisableIPC`、自動 CSP、3 OS `OnNavigation`/`UserAgent`/`OnPageLoad`/`OnDownload`、ウィンドウ間 `event.emit()`、`opener`、`tray`、`menu` チェックマーク、`vibrancy`、ショートカット、`autostart`、`window-state`、`deep-link`、`updater`、`fs` ウォッチ、`sql`、`os`、実 3 OS `clipboard`/`shell`/`notification`、`single-instance`、`ipc.Channel`、Hardened Runtime/公証/DMG） | コアデスクトップ + メニュー/ダイアログ | 公式 + コミュニティプラグイン全般 | デスクトップ全般 + Node エコシステム |
+| **クロスプラットフォームランタイム（`v0.4.0` 以降；現行 `v0.6.0`）** | **macOS・Windows・Linux**（3 OS とも CI の実ウィンドウで検証済み、`CGO_ENABLED=0`） | 成熟（macOS・Windows・Linux） | 成熟（macOS・Windows・Linux・iOS・Android） | 成熟（macOS・Windows・Linux） |
 
-> **率直なトレードオフ：** Rust Tauri v2 と Wails v2 には長年の本番運用実績と広いサードパーティプラグインエコシステムがあり、Tauri v2 は iOS・Android モバイルもサポートします。Gouri `v0.5.0`（`v0.4.0` 以降デスクトップ機能互換）は、C/C++ ツールチェーン不要の `CGO_ENABLED=0` で macOS（`WKWebView`）・Windows（`WebView2`）・Linux（`WebKitGTK 4.1`）の実機検証済みバックエンド、ウィンドウ／オリジン別 IPC ケイパビリティ、3 OS WebView フック、組み込み Tauri v2 デスクトッププラグインを提供します。CGO なしビルド、サブ秒のコンパイル＆検証ループ、並列エージェント worktree での単一 `GOCACHE` 共有、あるいは Tauri v2 からの Pure Go 移行パスを重視する場合に Gouri を選んでください。
+> **率直なトレードオフ：** Rust Tauri v2 と Wails v2 には長年の本番運用実績と広いサードパーティプラグインエコシステムがあり、Tauri v2 は iOS・Android モバイルもサポートします。Gouri `v0.6.0`（`v0.4.0` 以降デスクトップ機能互換）は、C/C++ ツールチェーン不要の `CGO_ENABLED=0` で macOS（`WKWebView`）・Windows（`WebView2`）・Linux（`WebKitGTK 4.1`）の CI 検証済みバックエンド、ウィンドウ／オリジン別 IPC ケイパビリティ、3 OS WebView フック、組み込み Tauri v2 デスクトッププラグインを提供します。CGO なしビルド、サブ秒のコンパイル＆検証ループ、並列エージェント worktree での単一 `GOCACHE` 共有、あるいは Tauri v2 からの Pure Go 移行パスを重視する場合に Gouri を選んでください。
 
-### 新機能＆Tauri v2 デスクトップ上位互換（`v0.4.0` 以降；現行リリース `v0.5.0`、すべて `CGO_ENABLED=0`）
+### 新機能＆Tauri v2 デスクトップ上位互換（`v0.4.0` 以降；現行リリース `v0.6.0`、すべて `CGO_ENABLED=0`）
 
 すべての組み込みデスクトッププリミティブが `CGO_ENABLED=0` でコンパイルされ、対応する `@gouri-apps/tauri-compat` JS/TS バインディングを同梱しています（移行元 `src/` の変更は `0` 行）：
 
@@ -131,7 +133,7 @@ Gouri は `CGO_ENABLED=0` のまま Go から各 OS のネイティブ WebView �
 
 ## 30 秒クイックスタート
 
-macOS・Windows・Linux 上で Go 1.25+ があればすぐに始められます。ビルド時に Xcode・MSVC・MinGW・gcc コンパイラは不要です（Linux は実行時にシステムの `libgtk-3` と `libwebkit2gtk-4.1`/`4.0` を動的ロード、Windows は Microsoft Edge WebView2 を動的ロードします）。
+macOS・Windows・Linux 上で Go 1.25+ があればすぐに始められます。ビルド時に Xcode・MSVC・MinGW・gcc コンパイラは不要です（Linux は実行時にシステムの `libgtk-3` と `libwebkit2gtk-4.1` を動的ロード、Windows は Microsoft Edge WebView2 を動的ロードします）。
 
 ### 1. `gouri` をインストール
 
@@ -143,7 +145,7 @@ brew install choism4/tap/gouri
 curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
 
 # または macOS / Windows / Linux で Go から直接インストール（ゼロ CGO）
-CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.5.0
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.6.0
 ```
 
 ローカルクローンから直接実行することもできます：
@@ -215,16 +217,16 @@ Apple M4 Pro 上で同一の 756 コマンドデスクトップアプリを Rust
 
 ### 2. 最小スターターアプリ（`examples/smoke-app`）
 
-Apple M4 Pro（12 コア、24 GiB RAM、macOS `arm64`、`go1.26.0`、`CGO_ENABLED=0`）上で Gouri **`v0.1.0-bootstrap`（2026-12-06 計測）** により取得し [`docs/benchmarks/results.json`](docs/benchmarks/results.json) に記録した値です。現行 `v0.5.0` より前の計測であり **再計測予定（pending re-measurement）** のため、引用箇所ごとに計測バージョンを明示しています。Tauri と Electron の列は同一マシン計測ではなく一般的な公開参考レンジです。
+Apple M4 Pro（12 コア、24 GiB RAM、macOS `arm64`、`go1.26.0`、`CGO_ENABLED=0`）上で Gouri **`v0.1.0-bootstrap`（2026-12-06 計測）** により取得し [`docs/benchmarks/results.json`](docs/benchmarks/results.json) に記録した値です。現行 `v0.6.0` より前の計測であり **再計測予定（pending re-measurement）** のため、引用箇所ごとに計測バージョンを明示しています。Tauri と Electron の列は同一マシン計測ではなく一般的な公開参考レンジです。
 
 | 指標 | Gouri `v0.1.0-bootstrap`（2026-12-06 計測・再計測予定） | Tauri v2（参考） | Electron（参考） |
 | --- | --- | --- | --- |
 | クリーンビルド | **3.440 s**（空 `GOCACHE`、`-s -w`） | 45–180 s（`cargo tauri build`） | 10–45 s（バンドラ） |
 | インクリメンタルビルド（1 行編集） | **0.240 s**（ウォーム `GOCACHE`） | 2–12 s（`rustc` 差分 + リンク） | 0.5–3 s（JS 再ビルド） |
 | 検証ループ（ビルド + WebView + IPC） | **0.631 s**（`Gate 2`）/ **0.960 s**（`Gate 1+2`） | 5–20 s | 3–12 s |
-| strip 済み `.app` バンドル | **7.50 MiB**（`7,862,472` B） | **3–10 MiB** | 120–200+ MiB |
+| strip 済み `.app` バンドル | **18.57 MiB**（`19,477,172` B） | **3–10 MiB** | 120–200+ MiB |
 | ホストプロセス RSS（macOS） | **115.03 MiB** *（インプロセス AppKit/WebKit）* | **8–20 MiB** | 150–300+ MiB |
-| ランタイムコア | **`Go stdlib + ebitengine/purego`**（外部依存 `1`） | Rust `wry` + `tao` | Chromium + Node.js |
+| ランタイムコア | **`Go stdlib + ebitengine/purego + golang.org/x/net`**（外部依存 `2`） | Rust `wry` + `tao` | Chromium + Node.js |
 | 1 MiB `gouri://` fetch（`WKWebView`） | **1.00 ms**（`ArrayBuffer`） | — | — |
 | 4 MiB `pkg/protocol` ルータ | **6.917 µs** 中央値 | — | — |
 | クロスコンパイル（`CGO_ENABLED=0`） | `linux/amd64` **93.8 ms** · `windows/amd64` **96.8 ms** | 対象リンカ/SDK 要 | 対象パッケージャ要 |
@@ -245,7 +247,7 @@ bash benchmarks/repro/bench.sh
 ### 現時点で Rust Tauri v2 や Wails v2 が優位な領域
 
 1. **モバイル対応とエコシステムの成熟度（Tauri v2 / Wails v2）。** Tauri v2 はデスクトップに加えて iOS・Android にも対応しており、Tauri v2・Wails v2 ともに長年の本番実績と充実したコミュニティプラグインエコシステムを備えています。
-2. **最小バイナリサイズ（Tauri）。** 最小構成の Tauri v2 アプリは **3–6 MiB** 程度に収まります。Gouri の strip 済み macOS `.app` は Go ランタイム・GC・リフレクションメタデータの分 **7.50 MiB**（`v0.1.0-bootstrap`・2026-12-06 計測・再計測予定）になります。
+2. **最小バイナリサイズ（Tauri）。** 最小構成の Tauri v2 アプリは **3–6 MiB** 程度に収まります。Gouri の strip 済み macOS `.app` は Go ランタイム・GC・リフレクションメタデータの分 **18.57 MiB**（`v0.1.0-bootstrap`・2026-12-06 計測・再計測予定）になります。
 3. **アイドル時のホスト RSS（Tauri）。** WebKit がウィンドウをマップする前の Rust バックエンド RSS は **8–20 MiB** です。一方 Gouri の macOS ホストプロセスは、`WKWebView` 起動および 1 MiB 転送後の RSS が **115.03 MiB** です（Cocoa/AppKit/WebKit フレームワークとバッキングストアが Go ヒープと同一プロセス内に常駐するため）。
 4. **ゼロ GC の CPU バウンドな Rust プラグインと厳密な P99 ループ（Tauri）。** 重い数値計算・DSP・コーデック処理など GC 停止を避けたいタイトなループでは、LLVM ネイティブコードが一般に **2–5×** 優位です。
 
@@ -261,7 +263,7 @@ gouri/
 │   ├── runtime/                  # プラットフォーム中立 App ファクトリ＆メインスレッドディスパッチャ
 │   │   ├── darwin/               # Pure Go macOS AppKit & WKWebView ランタイム（purego + objc/）
 │   │   ├── windows/              # Pure Go Windows Win32 & WebView2 ランタイム（syscall COM vtables）
-│   │   └── linux/                # Pure Go Linux GTK3 & WebKitGTK 4.1/4.0 ランタイム（purego）
+│   │   └── linux/                # Pure Go Linux GTK3 & WebKitGTK 4.1 ランタイム（purego）
 │   ├── ipc/                      # Router, IPCPolicy ケイパビリティ, BindStruct リフレクション, Channel<T>, BinaryRegistry, bridge.js, .d.ts 生成
 │   ├── protocol/                 # gouri:// カスタムスキームルータ, 自動 CSP 配信, FSAssetProvider, DevProxyProvider
 │   ├── plugin/                   # ゼロ CGO プラグイン：window, event, opener, fs (+watch), sql, dialog, clipboard, shell, path, app, process, os, tray, menu, global-shortcut, autostart, window-state, deep-link, notification, single-instance, updater
@@ -275,11 +277,11 @@ gouri/
 └── scripts/                      # gate1.sh, gate2.sh, gate3.sh, install.sh, benchmark/run.sh
 ```
 
-| ターゲット | コンパイル（`CGO_ENABLED=0`） | ネイティブランタイム（`v0.4.0` 以降；現行 `v0.5.0`） |
+| ターゲット | コンパイル（`CGO_ENABLED=0`） | ネイティブランタイム（`v0.4.0` 以降；現行 `v0.6.0`） |
 | --- | --- | --- |
-| macOS（`arm64` Apple Silicon） | 検証済み（`3.440 s` クリーン / `0.240 s` 差分、スターター `v0.1.0-bootstrap`, 2026-12-06, 再計測予定） | **実機検証済み**（`AppKit` + `WKWebView` via `purego`） |
-| Windows（`amd64`, `arm64`） | 検証済み（MSVC/MinGW 不要） | **実機検証済み**（`Win32` + `WebView2 158` via Pure Go `syscall` COM；`0.80 s` スモークテスト） |
-| Linux（`amd64`, `arm64`） | 検証済み（gcc/`pkg-config` 不要） | **実機検証済み**（`GTK3` + `WebKitGTK 4.1`/`4.0` via `purego`；HTTP 206 Range 検証済み） |
+| macOS（`arm64` Apple Silicon） | 検証済み（`3.440 s` クリーン / `0.240 s` 差分、スターター `v0.1.0-bootstrap`, 2026-12-06, 再計測予定） | **CI で検証済み**（`AppKit` + `WKWebView` via `purego`） |
+| Windows（`amd64`, `arm64`） | 検証済み（MSVC/MinGW 不要） | **CI で検証済み**（`amd64`；`Win32` + `WebView2 158` via Pure Go `syscall` COM；`0.80 s` スモークテスト） |
+| Linux（`amd64`, `arm64`） | 検証済み（gcc/`pkg-config` 不要） | **実機検証済み**（`GTK3` + `WebKitGTK 4.1` via `purego`；HTTP 206 Range 検証済み） |
 
 ---
 
