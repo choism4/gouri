@@ -7,9 +7,10 @@ All notable changes to Gouri are documented in this file.
 An application made with v0.6.0 or v0.6.1 needs no change. The plugins of `pkg/plugin` behave as before; the translated plugins below are used only by an application that adds them.
 
 ### Added
-- **Nine official plugins of Tauri as translations of their own Rust code: `gourirt.WithTauriPlugins` and `pkg/tauriplugin`.** clipboard-manager, dialog, notification, opener, process, shell, single-instance, updater and window-state, on macOS, Windows and Linux. Pages use the original `@tauri-apps/plugin-*` packages, or `window.__TAURI__` with `app.withGlobalTauri`. Permissions, scopes and settings have Tauri's names. CI compares them with a real Tauri application on Windows and macOS.
+- **Twelve official plugins of Tauri as translations of their own Rust code: `gourirt.WithTauriPlugins` and `pkg/tauriplugin`.** clipboard-manager, dialog, fs, notification, opener, os, process, shell, single-instance, store, updater and window-state, on macOS, Windows and Linux. Pages use the original `@tauri-apps/plugin-*` packages, or `window.__TAURI__` with `app.withGlobalTauri`. Permissions, scopes and settings have Tauri's names. CI compares them with a real Tauri application on Windows and macOS.
 - Images on the clipboard, with `tauriplugin.ClipboardManager()`. On Linux it needs no `xclip` or `wl-copy`.
-- `gouri migrate` adds these plugins, and autostart, cli, deep-link, global-shortcut, http, log, sql, store, upload and websocket of `pkg/plugin`, when it finds them in `Cargo.toml`. It names what has to be written by hand and the plugins that Gouri does not have.
+- A page can use a file that the person chose in a dialog or dropped on a window, with `tauriplugin.FS()`, as in Tauri. `watch` tells it about changes with the events of Tauri.
+- `gouri migrate` adds these plugins, and autostart, cli, deep-link, global-shortcut, http, log, sql, upload and websocket of `pkg/plugin`, when it finds them in `Cargo.toml`. It names what has to be written by hand and the plugins that Gouri does not have.
 - `pkg/plugin/websocket`, a client that is compatible with tauri-plugin-websocket, and `pkg/plugin/cli`, `getMatches` as in tauri-plugin-cli.
 - `unregister` of `pkg/plugin/deep_link`; `create`, `truncate`, `size` and `readTextFileLines` of `pkg/plugin/fs`.
 - `gourirt.WindowEval` gives a plugin its way to the page.

@@ -41,9 +41,9 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Nine official plugins also exist as translations of Tauri's own Rust code,
-in `pkg/tauriplugin` (macOS, Windows, Linux): clipboard-manager, dialog,
-notification, opener, process, shell, single-instance, updater and
+Twelve official plugins also exist as translations of Tauri's own Rust code,
+in `pkg/tauriplugin` (macOS, Windows, Linux): clipboard-manager, dialog, fs,
+notification, opener, os, process, shell, single-instance, store, updater and
 window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
 ```go
@@ -64,7 +64,7 @@ translated plugin has not been added.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. It
-also adds autostart, cli, deep-link, global-shortcut, http, log, sql, store,
+also adds autostart, cli, deep-link, global-shortcut, http, log, sql,
 upload and websocket of `pkg/plugin`, for pages that use
 `@gouri-apps/tauri-compat`. The callback of single-instance and the options of
 a Rust `Builder` have to be carried over by hand; it warns about them, and
@@ -75,6 +75,8 @@ pass the target to the chosen program as one quoted argument, and on Linux
 `revealItemInDir` opens the folder when no file manager answers on D-Bus.
 `clipboard-manager` also reads some images with which Tauri's fails, such as
 bitmaps of Windows that do not repeat their color masks after the header.
+The options that Rust code gives to the `Builder` of `store` (own formats of
+the files) do not exist, and Go code cannot open its stores yet.
 
 | Plugin | gouri status | Notes |
 |---|---|---|

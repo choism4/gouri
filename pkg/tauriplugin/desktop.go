@@ -6,11 +6,14 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginclipboardmanager"
 	"github.com/choism4/gouri/internal/port/tauriplugindialog"
+	"github.com/choism4/gouri/internal/port/tauripluginfs"
 	"github.com/choism4/gouri/internal/port/tauripluginnotification"
 	"github.com/choism4/gouri/internal/port/tauripluginopener"
+	"github.com/choism4/gouri/internal/port/tauripluginos"
 	"github.com/choism4/gouri/internal/port/tauripluginprocess"
 	"github.com/choism4/gouri/internal/port/tauripluginshell"
 	"github.com/choism4/gouri/internal/port/tauripluginsingleinstance"
+	"github.com/choism4/gouri/internal/port/tauripluginstore"
 	"github.com/choism4/gouri/internal/port/tauripluginupdater"
 	"github.com/choism4/gouri/internal/port/tauripluginwindowstate"
 )
@@ -24,6 +27,10 @@ func ClipboardManager() Plugin { return plugin(tauripluginclipboardmanager.Init(
 // of the pages use them, as in Tauri.
 func Dialog() Plugin { return plugin(tauriplugindialog.Init()) }
 
+// FS is tauri-plugin-fs: a page works with the files that the capabilities name, and with those that the person chose in a
+// dialog of Dialog or dropped on a window. Its settings are in plugins.fs of gouri.conf.json.
+func FS() Plugin { return plugin(tauripluginfs.Init()) }
+
 // Notification is tauri-plugin-notification. It also gives the pages window.Notification.
 func Notification() Plugin { return plugin(tauripluginnotification.Init()) }
 
@@ -31,6 +38,9 @@ func Notification() Plugin { return plugin(tauripluginnotification.Init()) }
 func Opener(opts ...OpenerOption) Plugin {
 	return plugin(tauripluginopener.NewBuilder().OpenJSLinksOnClick(!collect(opts).keepLinks).Build())
 }
+
+// OS is tauri-plugin-os: a page can ask for the system, its version, the language and the name of the computer.
+func OS() Plugin { return plugin(tauripluginos.Init()) }
 
 // Process is tauri-plugin-process: a page can end or restart the application.
 func Process() Plugin { return plugin(tauripluginprocess.Init()) }
@@ -51,6 +61,9 @@ func SingleInstance(started func(args []string, cwd string), opts ...SingleInsta
 	}
 	return plugin(b.Build())
 }
+
+// Store is tauri-plugin-store: a page keeps values in files of the application's data folder.
+func Store() Plugin { return plugin(tauripluginstore.NewBuilder().Build()) }
 
 // Updater is tauri-plugin-updater. Its settings are in plugins.updater of gouri.conf.json.
 func Updater() Plugin { return plugin(tauripluginupdater.Init()) }

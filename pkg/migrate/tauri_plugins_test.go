@@ -58,6 +58,9 @@ name = "app"
 [dependencies]
 tauri = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-os = "2"
+tauri-plugin-store = "2"
 tauri-plugin-sql = "2"
 state = { package = "tauri-plugin-window-state", version = "2" }
 
@@ -68,7 +71,7 @@ version = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 `, `fn run() { b.plugin(tauri_plugin_window_state::Builder::new().with_denylist(&["x"]).build()) }`)
-	want := []string{"single-instance", "window-state", "dialog", "shell", "updater"}
+	want := []string{"single-instance", "window-state", "dialog", "fs", "shell", "os", "store", "updater"}
 	if !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
 	}
@@ -76,7 +79,7 @@ tauri-plugin-single-instance = "2"
 		t.Errorf("%q", report.Plugins)
 	}
 	last := -1
-	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", "tauriplugin.WindowState()", "tauriplugin.Dialog()", "tauriplugin.Shell()", "tauriplugin.Updater()"} {
+	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", "tauriplugin.WindowState()", "tauriplugin.Dialog()", "tauriplugin.FS()", "tauriplugin.Shell()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
 		at := strings.Index(main, call)
 		if at <= last {
 			t.Errorf("%s is missing or in the wrong place", call)
@@ -109,7 +112,7 @@ tauri-plugin-single-instance = "2"
 		t.Error(got)
 	}
 	vetGenerated(t, report.OutputDir)
-	if got := TranslatedPluginModules(report.TauriPlugins); !slices.Equal(got, []string{"@tauri-apps/plugin-window-state", "@tauri-apps/plugin-dialog", "@tauri-apps/plugin-shell", "@tauri-apps/plugin-updater"}) {
+	if got := TranslatedPluginModules(report.TauriPlugins); !slices.Equal(got, []string{"@tauri-apps/plugin-window-state", "@tauri-apps/plugin-dialog", "@tauri-apps/plugin-fs", "@tauri-apps/plugin-shell", "@tauri-apps/plugin-os", "@tauri-apps/plugin-store", "@tauri-apps/plugin-updater"}) {
 		t.Error(got)
 	}
 }
@@ -132,7 +135,7 @@ tauri-plugin-upload = "2"
 tauri-plugin-websocket = "2"
 tauri-plugin-positioner = "2"
 `, "")
-	if want := []string{"autostart", "cli", "deep-link", "global-shortcut", "http", "log", "store", "upload", "websocket"}; !slices.Equal(report.Plugins, want) {
+	if want := []string{"autostart", "cli", "deep-link", "global-shortcut", "http", "log", "upload", "websocket"}; !slices.Equal(report.Plugins, want) {
 		t.Errorf("%q, want %q", report.Plugins, want)
 	}
 	for _, want := range []string{`deep_link.WithSchemes("one", "t\"wo")`, "gourirt.WithOnOpenURLs(deepLinks.HandleOpenURLs)", "deepLinks.HandleArgs(args)", "cli.FromAppConfig(cfg)", "\t\tdeepLinks,\n", "log.WithFile(", "gourirt.WindowEval(app)", "p.RegisterOnRouter(router)"} {

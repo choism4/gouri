@@ -16,15 +16,18 @@ func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 	want := map[string]string{
 		"clipboard-manager": "3d710c3270db8d578f84005d9e84a9c64135877dcfece5bc25c34fcd0196a58c",
 		"dialog":            "de776dfd4433e353fc78aa3d7ce67a4f0d9b205245e0e8d507105850636ec85f",
+		"fs":                "7a4e555809b16225748cade61162a2b8cc192c7c9425c27a05d978c168486fda",
 		"notification":      "e49db3a890dd327934fb91c4c38d7d2c23f8ab6f489d9e32ee10311136de7652",
 		"opener":            "51ec09887edf6813c83d51df1c04aeb684fd4bed0043893c9afb35fb26a55997",
+		"os":                "1c9f85f961f637036689c6f467ba442a6ae8ed88f733dbf9d4ee25fcd76947ec",
 		"process":           "47aaf317d82db5501ac310d2a375eca62d840a8fab676a38d3c14dc0b6e9009c",
 		"shell":             "de15f49cb5114656a0817a70504b08866c7b3f3de99a6b98f831d4e18d047c35",
+		"store":             "a7077257933c79e828aac84316f8dda26c2bf4cf50653d3d65e306fb5c23e44b",
 		"updater":           "2b06134e561371bb2568c6024a90c2cd98362a2f9486d5de682f775abb999f53",
 		"window-state":      "53e57416c05b32aa9124ce995134037bba629f5e09e200ffdc1b47f6dc11f576",
 		"single-instance":   "", // It has no page side.
 	}
-	all := []Plugin{ClipboardManager(), Dialog(), Notification(), Opener(), Process(), Shell(), SingleInstance(nil), Updater(), WindowState()}
+	all := []Plugin{ClipboardManager(), Dialog(), FS(), Notification(), Opener(), OS(), Process(), Shell(), SingleInstance(nil), Store(), Updater(), WindowState()}
 	if len(all) != len(want) {
 		t.Errorf("%d plugins, %d checksums", len(all), len(want))
 	}

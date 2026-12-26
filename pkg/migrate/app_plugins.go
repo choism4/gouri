@@ -30,13 +30,9 @@ var appPlugins = []struct {
 	{name: "sql", pkg: "sql", before: `configDir, err := plugin.NewTauriBaseDirResolver(cfg.Identifier, "")(plugin.BaseDirAppConfig)`,
 		source: "sql.New(sql.WithBaseDir(configDir))",
 		hint:   "main.go has to import a driver of database/sql and name it with sql.WithDriver; migrations have to be run in Go"},
-	{name: "store", pkg: "store", source: "store.New(store.WithIdentifier(cfg.Identifier))"},
 	{name: "upload", pkg: "upload", source: "upload.New(upload.WithWindowEval(gourirt.WindowEval(app)))"},
 	{name: "websocket", pkg: "websocket", source: "websocket.New(websocket.WithWindowEval(gourirt.WindowEval(app)))"},
 }
-
-// alwaysThere are the plugins that every generated main.go has.
-var alwaysThere = []string{"clipboard-manager", "fs", "os"}
 
 // detectAppPlugins returns the names of appPlugins that Cargo.toml has, and warns about plugins that Gouri does not have.
 func detectAppPlugins(crates map[string]crate, cfg core.Config) (names, warnings []string) {
@@ -56,7 +52,7 @@ func detectAppPlugins(crates map[string]crate, cfg core.Config) (names, warnings
 	var missing []string
 	for name := range crates {
 		plugin, ok := strings.CutPrefix(name, "tauri-plugin-")
-		if !ok || slices.Contains(names, plugin) || slices.Contains(alwaysThere, plugin) || plugin == "cli" ||
+		if !ok || slices.Contains(names, plugin) || plugin == "cli" ||
 			slices.ContainsFunc(translatedPlugins, func(p translatedPlugin) bool { return p.name == plugin }) {
 			continue
 		}

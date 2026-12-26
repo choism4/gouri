@@ -27,10 +27,13 @@ var translatedPlugins = []translatedPlugin{
 		})`},
 	{name: "window-state", builder: true, source: "tauriplugin.WindowState()", module: "@tauri-apps/plugin-window-state"},
 	{name: "dialog", source: "tauriplugin.Dialog()", module: "@tauri-apps/plugin-dialog"},
+	{name: "fs", source: "tauriplugin.FS()", module: "@tauri-apps/plugin-fs"},
 	{name: "opener", builder: true, source: "tauriplugin.Opener()", module: "@tauri-apps/plugin-opener"},
 	{name: "shell", source: "tauriplugin.Shell()", module: "@tauri-apps/plugin-shell"},
 	{name: "process", source: "tauriplugin.Process()", module: "@tauri-apps/plugin-process"},
 	{name: "notification", source: "tauriplugin.Notification()", module: "@tauri-apps/plugin-notification"},
+	{name: "os", source: "tauriplugin.OS()", module: "@tauri-apps/plugin-os"},
+	{name: "store", builder: true, source: "tauriplugin.Store()", module: "@tauri-apps/plugin-store"},
 	{name: "clipboard-manager", source: "tauriplugin.ClipboardManager()", module: "@tauri-apps/plugin-clipboard-manager"},
 	{name: "updater", builder: true, source: "tauriplugin.Updater()", module: "@tauri-apps/plugin-updater"},
 }
