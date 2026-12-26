@@ -60,7 +60,7 @@ There is no switch back to the old window code. If something does not work, stay
 - A router passed to `WithAssetProvider` uses the application's content security policy for HTML unless the response already has one.
 - Bundled files under `/asset/` take precedence over files of the same name in a local file root.
 - On Windows, windows created at run time with `UseHTTPSScheme` can read allowed files through the asset protocol over HTTPS.
-- A busy file no longer delays delivery of other changes in a watched folder indefinitely.
+- A debounced watch now waits for each file to settle independently, so a busy file no longer delays unrelated changes.
 - `protocol.ServeLocalFileRange` accepts relative file paths again.
 - On macOS, a scheme handler now receives `StopURLSchemeTask` when WebKit cancels a pending request while the window is open.
 - On macOS, `CreateWindow` returns an error naming the scheme if WebKit refuses an Objective-C scheme handler.
@@ -68,7 +68,7 @@ There is no switch back to the old window code. If something does not work, stay
 - The updater orders numeric prerelease identifiers before alphanumeric ones and compares large numbers without truncation.
 - Closing an update during download now discards its temporary file even if another update reuses its resource ID.
 - When a Linux manifest lists both AppImage and Debian updates and no RPM, apps outside an AppImage now select the Debian package by default.
-- Generated MSI installers now relaunch the app with its arguments when the updater requests it.
+- Generated MSI installers now relaunch the app with its arguments after an update unless the caller sets `restartAfterInstall: false`.
 - On macOS, migrated apps decide when to restart after an update, so in an existing generated `main.go` change `updater.NewBundleInstaller(bundlePath, true)` to `updater.NewBundleInstaller(bundlePath, false)`.
 - On Windows, predefined items in `pkg/plugin/menu` send clicks to the Go handler again, so the application can ask about unsaved work before quitting.
 - A page can use IDs beginning with `gouri-menu-` without losing clicks or running an unrelated Go command.

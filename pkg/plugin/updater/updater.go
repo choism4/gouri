@@ -742,6 +742,10 @@ func (p *Plugin) Download(ctx context.Context, rid uint64, headers map[string]st
 
 // Install executes the configured InstallerFunc on the downloaded artifact for rid.
 func (p *Plugin) Install(ctx context.Context, rid uint64) error {
+	return p.install(ctx, rid, nil)
+}
+
+func (p *Plugin) install(ctx context.Context, rid uint64, restartAfterInstall *bool) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -760,6 +764,7 @@ func (p *Plugin) Install(ctx context.Context, rid uint64) error {
 	ic := installContext{
 		currentVersion:       p.currentVersion,
 		requireSignedVersion: p.requireSignedVersion || entry.requireSignedVersion,
+		restartAfterInstall:  restartAfterInstall == nil || *restartAfterInstall,
 	}
 	if verified {
 		ic.publicKey = firstNonEmpty(entry.publicKeyOverride, p.publicKey)
@@ -821,10 +826,14 @@ func (p *Plugin) defaultInstaller() InstallerFunc {
 
 // DownloadAndInstall performs Download followed by Install for rid.
 func (p *Plugin) DownloadAndInstall(ctx context.Context, rid uint64, headers map[string]string, onEvent ProgressCallback) error {
+	return p.downloadAndInstall(ctx, rid, headers, onEvent, nil)
+}
+
+func (p *Plugin) downloadAndInstall(ctx context.Context, rid uint64, headers map[string]string, onEvent ProgressCallback, restartAfterInstall *bool) error {
 	if _, err := p.Download(ctx, rid, headers, onEvent); err != nil {
 		return err
 	}
-	return p.Install(ctx, rid)
+	return p.install(ctx, rid, restartAfterInstall)
 }
 
 // Close releases the pending update resource for rid and removes any temporary downloaded file.
@@ -947,9 +956,10 @@ func (p *Plugin) emitProgress(callCb ProgressCallback, ev DownloadEvent) {
 }
 
 type ridArgs struct {
-	RID     uint64                      `json:"rid"`
-	Headers map[string]string           `json:"headers,omitempty"`
-	OnEvent *ipc.Channel[DownloadEvent] `json:"onEvent,omitempty"`
+	RID                 uint64                      `json:"rid"`
+	Headers             map[string]string           `json:"headers,omitempty"`
+	OnEvent             *ipc.Channel[DownloadEvent] `json:"onEvent,omitempty"`
+	RestartAfterInstall *bool                       `json:"restartAfterInstall,omitempty"`
 }
 
 func (p *Plugin) handleCheck(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -1012,7 +1022,7 @@ func (p *Plugin) handleInstall(ctx context.Context, payload json.RawMessage) (an
 	if err := decodeRequiredJSON(payload, &args, "updater install"); err != nil {
 		return nil, err
 	}
-	if err := p.Install(ctx, args.RID); err != nil {
+	if err := p.install(ctx, args.RID, args.RestartAfterInstall); err != nil {
 		return nil, err
 	}
 	return nil, nil
@@ -1025,7 +1035,7 @@ func (p *Plugin) handleDownloadAndInstall(ctx context.Context, payload json.RawM
 	}
 	cb, closeChannel := p.buildChannelCallback(ctx, args.OnEvent)
 	defer closeChannel()
-	if err := p.DownloadAndInstall(ctx, args.RID, args.Headers, cb); err != nil {
+	if err := p.downloadAndInstall(ctx, args.RID, args.Headers, cb, args.RestartAfterInstall); err != nil {
 		return nil, err
 	}
 	return nil, nil

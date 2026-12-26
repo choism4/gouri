@@ -10,6 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 // InstallAndRelaunch on Windows runs the NSIS or MSI installer with the restart
@@ -135,5 +138,42 @@ func TestBuiltInWindowsInstallerRunsVerifiedBytes(t *testing.T) {
 	}
 	if len(leftAtExit) != 0 {
 		t.Fatalf("verified copy still present when the app exits: %v", leftAtExit)
+	}
+}
+
+func TestMSIRestartAfterInstall(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMP", tmp)
+	t.Setenv("TEMP", tmp)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(msiBytes) }))
+	defer srv.Close()
+	kp := generateTestMinisignKeypair(t, [8]byte{1})
+	p := New(WithCurrentVersion("1.0.0"), WithDownloadDir(tmp), WithPublicKey(kp.tauriBase64PubKey()))
+	defer p.CloseAll()
+	p.AddPending(UpdateInfo{RID: 1, Version: "2.0.0", DownloadURL: srv.URL, Signature: signedWith(kp, msiBytes, "2.0.0")})
+	r := ipc.NewRouter()
+	if err := p.RegisterOnRouter(r); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{CmdDownloadAndInstall, CmdInstall} {
+		for _, tc := range []struct {
+			args    string
+			restart bool
+		}{
+			{`{"rid":1,"restartAfterInstall":false}`, false},
+			{`{"rid":1}`, true},
+			{`{"rid":1,"restartAfterInstall":true}`, true},
+		} {
+			l := captureLaunch(t)
+			resp := r.Handle(context.Background(), core.InvokeRequest{ID: "install", Cmd: cmd, Args: []byte(tc.args)})
+			if !resp.OK {
+				t.Fatalf("%s: %s", cmd, resp.Error)
+			}
+			if !l.exited || filepath.Base(l.file) != "msiexec.exe" ||
+				strings.Contains(l.params, "AUTOLAUNCHAPP=True") != tc.restart ||
+				strings.Contains(l.params, "LAUNCHAPPARGS=") != tc.restart {
+				t.Errorf("%s %s: launched %q %q, exited=%v", cmd, tc.args, l.file, l.params, l.exited)
+			}
+		}
 	}
 }
