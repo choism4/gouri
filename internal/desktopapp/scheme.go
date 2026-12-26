@@ -18,7 +18,8 @@ import (
 )
 
 // SchemeHandler answers the requests for a custom URL scheme. StartURLSchemeTask runs on the main thread and may answer
-// later, from any goroutine. StopURLSchemeTask follows, on the main thread, if the window closes before that.
+// later, from any goroutine. StopURLSchemeTask follows, on the main thread, if the window closes or WebKit
+// stops the request before that.
 type SchemeHandler interface {
 	StartURLSchemeTask(task SchemeTask)
 	StopURLSchemeTask(task SchemeTask)
@@ -127,10 +128,18 @@ func (a *App) content() Content {
 
 // tasks turns requests into tasks.
 func (a *App) tasks(h SchemeHandler) desktopadapter.AsyncSchemeHandler {
+	return a.tasksOn(h, a.DispatchMainAsync)
+}
+
+func (a *App) tasksOn(h SchemeHandler, dispatch func(func())) desktopadapter.AsyncSchemeHandler {
 	return func(ctx context.Context, method, uri string, headers map[string]string, body []byte, respond func(int, map[string]string, []byte)) {
 		t := &schemeTask{ctx: ctx, method: method, uri: uri, headers: headers, body: body, respond: respond, logger: a.Logger()}
-		t.stop = context.AfterFunc(ctx, func() {
-			a.DispatchMainAsync(func() {
+		pending, ok := ctx.Value((*desktopadapter.AsyncSchemeHandler)(nil)).(context.Context)
+		if !ok {
+			pending = ctx
+		}
+		t.stop = context.AfterFunc(pending, func() {
+			dispatch(func() {
 				if t.finish() {
 					defer a.recovered("scheme_stop_panic", "url", uri)
 					h.StopURLSchemeTask(t)
@@ -179,10 +188,10 @@ func (t *schemeTask) Body() []byte               { return t.body }
 func (t *schemeTask) WindowLabel() string        { return ipc.NativeWindowLabelFromContext(t.ctx) }
 
 func (t *schemeTask) Respond(status int, headers map[string]string, body []byte) error {
-	if !t.finish() {
+	// A stop already queued for the main thread owns the task.
+	if !t.stop() || !t.finish() {
 		return errTaskDone
 	}
-	t.stop()
 	if status == 0 {
 		status = 200
 	}

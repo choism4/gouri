@@ -23,7 +23,8 @@ import (
 type SchemeHandler func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte)
 
 // AsyncSchemeHandler calls respond once, now or later and from any goroutine. Another call does nothing. The context
-// ends with the window or when WebKit stops the request. It runs on the owner thread.
+// ends with the window. On macOS the value at (*AsyncSchemeHandler)(nil) is the context of the pending
+// request, for StopURLSchemeTask. The handler runs on the owner thread.
 type AsyncSchemeHandler func(ctx context.Context, method, uri string, headers map[string]string, body []byte, respond func(int, map[string]string, []byte))
 
 // Later makes a handler that answers when it returns.
@@ -202,9 +203,11 @@ func adaptSchemeWithRequest(
 			headers[name] = string(v.Value.Bytes())
 		}
 		method, uri, data := r.Method.String(), r.URI.String(), slices.Clone(r.Body)
+		pending := ctx
 		if onStop, ok := http.GetExtension[func(context.CancelFunc) func() bool](r.Extensions); ok {
 			var cancel context.CancelFunc
-			ctx, cancel = context.WithCancel(ctx)
+			pending, cancel = context.WithCancel(ctx)
+			ctx = context.WithValue(ctx, (*AsyncSchemeHandler)(nil), pending)
 			unregister := onStop(cancel)
 			send := reply
 			reply = func(out http.Response[[]byte]) {
@@ -217,7 +220,7 @@ func adaptSchemeWithRequest(
 		answer := func(out http.Response[[]byte]) { answered.Do(func() { reply(out) }) }
 		respond := func(status int, fields map[string]string, body []byte) {
 			switch {
-			case ctx.Err() != nil:
+			case pending.Err() != nil:
 				answer(failure(403))
 				return
 			case status < 100 || status > 999:
@@ -240,7 +243,7 @@ func adaptSchemeWithRequest(
 					answer(failure(500))
 				}
 			}()
-			if ctx.Err() != nil {
+			if pending.Err() != nil {
 				answer(failure(403))
 				return
 			}

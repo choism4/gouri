@@ -218,15 +218,27 @@ func TestNativeSchemeStop(t *testing.T) {
 		task, answer = ctx, respond
 	}, func(string) (context.Context, error) { return window, nil }, nil, func(run func()) error { run(); return nil })
 	h("main", r, func(http.Response[[]byte]) {})
+	pending := task.Value((*AsyncSchemeHandler)(nil)).(context.Context)
 	if stop != nil {
 		stop()
 	}
-	if task.Err() == nil || window.Err() != nil {
+	if pending.Err() == nil || task.Err() != nil || window.Err() != nil {
 		t.Fatal("native stop must cancel just the request")
 	}
 	h("main", r, func(http.Response[[]byte]) {})
+	done := task.Done()
+	pending = task.Value((*AsyncSchemeHandler)(nil)).(context.Context)
 	answer(200, nil, nil)
-	if stop != nil || task.Err() == nil || window.Err() != nil {
-		t.Fatal("completed request still registered or window cancelled")
+	if stop != nil || pending.Err() == nil {
+		t.Fatal("completed request still registered")
+	}
+	if err := task.Err(); err != nil {
+		t.Fatalf("successful response ended the handler context: %v", err)
+	}
+	closeWindow()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("handler context survived the window")
 	}
 }
