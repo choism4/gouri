@@ -42,8 +42,16 @@ func TestDragBetweenLists(t *testing.T) {
 		}, 0)
 		return ok
 	}
+	// The press or dragstart reaching the page means the input arrived; a drag
+	// that then never reaches #list-b is a failure, not a retry.
+	started := func(since int) bool {
+		_, ok := a.waitMsg(since, func(m Msg) bool {
+			return m.Kind == "obs" && m.Label == label && (m.Event == "page.pointerdown" || m.Event == "dnd.dragstart")
+		}, 0)
+		return ok
+	}
 	a.RequireFocused(label)
-	since := a.Drag(label, "drag #item-1 to #list-b", from.X, from.Y, to.X, to.Y, overTarget, func() { a.Foreground(label) })
+	since := a.Drag(label, "drag #item-1 to #list-b", from.X, from.Y, to.X, to.Y, overTarget, started, func() { a.Foreground(label) })
 	a.AssertAlive()
 	start := a.WaitObsSince(since, label, "dnd.dragstart", nil, 10*time.Second)
 	if !boolField(start, "trusted") {
@@ -81,7 +89,7 @@ func TestFileDropFromOS(t *testing.T) {
 		}, 0)
 		return ok
 	}
-	since := a.Drag("main", "file drag from the drag source to #drop-zone", src.X, src.Y, target.X, target.Y, entered, src.settle(a))
+	since := a.Drag("main", "file drag from the drag source to #drop-zone", src.X, src.Y, target.X, target.Y, entered, nil, src.settle(a))
 	drop, ok := a.ObsSeen(since, "main", "os.drag-drop", 10*time.Second)
 	if !ok {
 		t.Fatalf("the drag entered the window but no os.drag-drop arrived (drag source events: %v); %s", src.Events(), a.InputState("main"))
@@ -112,7 +120,7 @@ func TestFileDropDragDropDisabled(t *testing.T) {
 		}, 0)
 		return ok
 	}
-	since := a.Drag("main", "file drag from the drag source to #drop-zone", src.X, src.Y, target.X, target.Y, entered, src.settle(a))
+	since := a.Drag("main", "file drag from the drag source to #drop-zone", src.X, src.Y, target.X, target.Y, entered, nil, src.settle(a))
 	drop, ok := a.ObsSeen(since, "main", "dropzone.drop", 10*time.Second)
 	if !ok {
 		t.Fatalf("the drag entered the page but no drop arrived (drag source events: %v); %s", src.Events(), a.InputState("main"))

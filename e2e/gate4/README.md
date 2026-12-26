@@ -108,13 +108,18 @@ reached the target:
 
 - `Drag`: the target never saw the drag enter (`osinput.ErrDragNotEntered`),
   checked once more after the button is released; a drop always counts as
-  reached.
+  reached. When the page saw the gesture start (`page.pointerdown` or
+  `dnd.dragstart` in `TestDragBetweenLists`) but never a dragover, the input
+  arrived and the drag fails without a retry.
 - `ClickFor`: no press reached the page at all (no document-level
   `page.pointerdown`). A press without the element's click event fails.
 - `RequireFocused`: focus was lost before keyboard input.
 
 Each attempt takes its own mark, so an observation the first attempt caused
-cannot make the second count as reached; `Drag` returns the mark of the
+cannot make the second count as reached. Before a retry the harness waits
+until the window has sent nothing for a second (at most five) and looks at
+the first attempt again, so a late enter or press is counted for the attempt
+that caused it instead of landing after the retry's mark; `Drag` returns the mark of the
 attempt that entered, and the caller checks the drop from it. The retry rules
 have unit tests with fake targets (`retry_test.go`, `osinput_test.go`) that
 `scripts/gate4.sh` runs before the scenarios.
