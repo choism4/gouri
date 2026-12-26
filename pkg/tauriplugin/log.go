@@ -82,6 +82,7 @@ type logOptions struct {
 	filters     []func(level slog.Level, target string) bool
 	formatter   func(LogRecord) string
 	local       bool
+	colors      *LogColors
 	keep        *int
 	maxSize     *uint64
 	rotateFirst bool
@@ -117,6 +118,41 @@ func LogFormat(fn func(LogRecord) string) LogOption {
 // level before the target.
 func LogLocalTime() LogOption {
 	return func(o *logOptions) { o.local = true }
+}
+
+// LogColor is a colour in a terminal.
+type LogColor int
+
+// The colours have the numbers of ANSI.
+const (
+	LogBlack LogColor = iota + 30
+	LogRed
+	LogGreen
+	LogYellow
+	LogBlue
+	LogMagenta
+	LogCyan
+	LogWhite
+)
+
+const (
+	LogBrightBlack LogColor = iota + 90
+	LogBrightRed
+	LogBrightGreen
+	LogBrightYellow
+	LogBrightBlue
+	LogBrightMagenta
+	LogBrightCyan
+	LogBrightWhite
+)
+
+// LogColors are the colours of the levels. The ones that are not set are red for Error, yellow for Warn and white.
+type LogColors struct{ Error, Warn, Info, Debug, Trace LogColor }
+
+// LogInColors gives the names of the levels a colour, and puts them before the target. As in Tauri, the file gets the
+// codes of the colours too.
+func LogInColors(colors LogColors) LogOption {
+	return func(o *logOptions) { o.colors = &colors }
 }
 
 // LogMaxFileSize is the number of bytes after which a file is full. The default is 40000.

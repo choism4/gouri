@@ -32,7 +32,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 687	macos,windows,linux,ios,android	method	Builder::target	449119c5a5cc	not-applicable	read			Targets sets the whole list.
 715	macos,windows,linux,ios,android	method	Builder::skip_logger	6fee071694f6	translated	unit		internal/port/tauripluginlog/lib.go#Builder.SkipLogger	Not checked by a second person yet.
 744	macos,windows,linux,ios,android	method	Builder::targets	6b4bdc6bc97c	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Targets	Not checked by a second person yet.
-750	macos,windows,linux,ios,android	method	Builder::with_colors	45f7837c5748	missing	read			A format of the application can write the colours.
+750	macos,windows,linux,ios,android	method	Builder::with_colors	45f7837c5748	translated	unit		internal/port/tauripluginlog/lib.go#Builder.WithColors,internal/port/tauripluginlog/lib.go#Colors.paint	LogInColors of pkg/tauriplugin; the 16 colours with a name, no RGB. Not checked by a second person yet.
 765	macos,windows,linux,ios,android	method	Builder::acquire_logger	c59e2723f365	translated	unit		internal/port/tauripluginlog/lib.go#Builder.acquireLogger	Not checked by a second person yet.
 852	macos,windows,linux,ios,android	handler	Builder::acquire_logger::spawn	e1f041b44b1c	translated	unit		internal/port/tauripluginlog/lib.go#webview	Not checked by a second person yet.
 867	macos,windows,linux,ios,android	method	Builder::plugin_builder	9ad9d6a70ee2	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Build	Not checked by a second person yet.

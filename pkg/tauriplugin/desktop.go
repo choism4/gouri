@@ -84,6 +84,9 @@ func Log(opts ...LogOption) Plugin {
 	if o.local {
 		b.LocalTime(true)
 	}
+	if c := o.colors; c != nil {
+		b.WithColors(tauripluginlog.Colors{Error: int(c.Error), Warn: int(c.Warn), Info: int(c.Info), Debug: int(c.Debug), Trace: int(c.Trace)})
+	}
 	if o.formatter != nil {
 		b.Format(format(o.formatter))
 	}

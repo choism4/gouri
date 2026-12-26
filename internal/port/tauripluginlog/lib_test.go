@@ -122,6 +122,22 @@ func TestLocalTimePutsTheLevelFirst(t *testing.T) {
 	}
 }
 
+func TestColors(t *testing.T) {
+	var b bytes.Buffer
+	log := NewBuilder().WithColors(Colors{Info: 32})
+	log.dispatch.Chain(fern.Writer(&b))
+	for _, l := range []slog.Level{slog.LevelError, slog.LevelWarn, slog.LevelInfo, slog.LevelDebug, slog.LevelDebug - 4} {
+		log.dispatch.Log(fern.Record{Level: l, Target: "app", Message: "m"})
+	}
+	var got string
+	for line := range strings.Lines(b.String()) {
+		got += line[len(timeFormat):]
+	}
+	if want := "[\x1b[31mERROR\x1b[0m][app] m\n[\x1b[33mWARN\x1b[0m][app] m\n[\x1b[32mINFO\x1b[0m][app] m\n[\x1b[37mDEBUG\x1b[0m][app] m\n[\x1b[37mTRACE\x1b[0m][app] m\n"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 func TestSlog(t *testing.T) {
 	var b bytes.Buffer
 	log := NewBuilder().Format(func(r fern.Record) string { return r.Target + "|" + fern.LevelName(r.Level) + "|" + r.Message }).Level(slog.LevelInfo).LevelFor("other", fern.LevelTrace)

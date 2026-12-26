@@ -126,6 +126,34 @@ func (b *Builder) MaxFileSize(n uint64) *Builder { b.maxSize = n; return b }
 
 func (b *Builder) Format(f fern.Format) *Builder { b.dispatch.Format(f); return b }
 
+// Colors are the colours of the levels in a terminal, as numbers of ANSI for the foreground. It is
+// fern::colors::ColoredLevelConfig, whose own colours stand for 0.
+type Colors struct{ Error, Warn, Info, Debug, Trace int }
+
+func (c Colors) paint(l slog.Level) string {
+	color, own := c.Trace, 37
+	switch {
+	case l >= slog.LevelError:
+		color, own = c.Error, 31
+	case l >= slog.LevelWarn:
+		color, own = c.Warn, 33
+	case l >= slog.LevelInfo:
+		color = c.Info
+	case l >= slog.LevelDebug:
+		color = c.Debug
+	}
+	return fmt.Sprintf("\x1b[%dm%s\x1b[0m", cmp.Or(color, own), fern.LevelName(l))
+}
+
+// WithColors is with_colors. Like LocalTime it replaces the format; call it after LocalTime.
+func (b *Builder) WithColors(c Colors) *Builder {
+	enableColors()
+	now := b.now
+	return b.Format(func(r fern.Record) string {
+		return fmt.Sprintf("%s[%s][%s] %s", now().Format(timeFormat), c.paint(r.Level), r.Target, r.Message)
+	})
+}
+
 func (b *Builder) Level(l slog.Level) *Builder { b.dispatch.Level(l); return b }
 
 func (b *Builder) LevelFor(target string, l slog.Level) *Builder {
