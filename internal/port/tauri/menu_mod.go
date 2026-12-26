@@ -189,6 +189,9 @@ type menuInner struct {
 	system menuTarget
 	refs   atomic.Int64
 
+	// desktopadapter releases the click handler with the last owner.
+	dropped []func(string)
+
 	mu    sync.Mutex
 	items []MenuItemKind // of a menu or submenu; changed on the main thread only
 }
@@ -228,6 +231,9 @@ func (h *menuHandle) Close() {
 	}
 	inner := h.inner
 	removeMenuChannel(inner.app, inner.id)
+	for _, drop := range inner.dropped {
+		drop(inner.id)
+	}
 	releaseOnMain(inner.app, inner.native.Close)
 	inner.mu.Lock()
 	items := inner.items
@@ -243,8 +249,16 @@ func (h *menuHandle) ID() string {
 	if h.inner == nil {
 		return ""
 	}
-	return h.inner.id
+	// The manager uses the native menu id for the bar and its accelerators.
+	if _, bar := h.inner.native.(*muda.Menu); bar {
+		return h.inner.id
+	}
+	return menuPageID(h.inner.id)
 }
+
+// The adapter marks native ids with a byte a page cannot send. Keep it for
+// clicks and channel cleanup, but never put it in a JSON string.
+func menuPageID(id string) string { return strings.TrimPrefix(id, "\xff") }
 
 // AppHandle returns the application this belongs to.
 func (h *menuHandle) AppHandle() *AppHandle {

@@ -14,8 +14,13 @@ func NewCheckMenuItem(manager Manager, text string, enabled, checked bool, accel
 }
 
 // NewCheckMenuItemWithID creates a new menu item with the specified id.
-func NewCheckMenuItemWithID(manager Manager, id, text string, enabled, checked bool, accelerator *string) (*CheckMenuItem, error) {
-	return newCheckMenuItem(manager, &id, text, enabled, checked, accelerator)
+// The adapter can release its click handler when the last owner closes the item.
+func NewCheckMenuItemWithID(manager Manager, id, text string, enabled, checked bool, accelerator *string, dropped ...func(string)) (*CheckMenuItem, error) {
+	item, err := newCheckMenuItem(manager, &id, text, enabled, checked, accelerator)
+	if err == nil {
+		item.inner.dropped = dropped
+	}
+	return item, err
 }
 
 func newCheckMenuItem(manager Manager, id *string, text string, enabled, checked bool, accelerator *string) (*CheckMenuItem, error) {
