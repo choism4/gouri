@@ -334,7 +334,18 @@ var notConverted = []string{
 	"Bundle.MacOS.InfoPlist.Path", "Bundle.MacOS.InfoPlist.Values", "Bundle.MacOS.Frameworks",
 	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements", "Bundle.MacOS.HardenedRuntime",
 	"Bundle.Linux.Deb.Depends", "Bundle.Linux.Deb.Recommends", "Bundle.Linux.Deb.Section", "Bundle.Linux.Deb.Priority",
-	"Bundle.Windows.Wix.UpgradeCode", "Bundle.Windows.NSIS.InstallMode",
+	"Bundle.Linux.Deb.DesktopTemplate",
+	"Bundle.Linux.Rpm.Depends", "Bundle.Linux.Rpm.Recommends", "Bundle.Linux.Rpm.Provides", "Bundle.Linux.Rpm.Conflicts",
+	"Bundle.Linux.Rpm.Obsoletes", "Bundle.Linux.Rpm.Release", "Bundle.Linux.Rpm.Epoch", "Bundle.Linux.Rpm.Files",
+	"Bundle.Linux.Rpm.DesktopTemplate", "Bundle.Linux.Rpm.PreInstallScript", "Bundle.Linux.Rpm.PostInstallScript", "Bundle.Linux.Rpm.PreRemoveScript",
+	"Bundle.Linux.Rpm.PostRemoveScript", "Bundle.Linux.Rpm.Compression.Type", "Bundle.Linux.Rpm.Compression.Level",
+	"Bundle.Windows.Wix.UpgradeCode", "Bundle.Windows.AllowDowngrades", "Bundle.Windows.MinimumWebview2Version",
+	"Bundle.Windows.WebviewInstallMode.Type", "Bundle.Windows.WebviewInstallMode.Silent", "Bundle.Windows.WebviewInstallMode.Path",
+	"Bundle.Windows.NSIS.Template", "Bundle.Windows.NSIS.InstallerTarget", "Bundle.Windows.NSIS.HeaderImage",
+	"Bundle.Windows.NSIS.SidebarImage", "Bundle.Windows.NSIS.InstallerIcon", "Bundle.Windows.NSIS.UninstallerIcon",
+	"Bundle.Windows.NSIS.UninstallerHeaderImage", "Bundle.Windows.NSIS.InstallMode", "Bundle.Windows.NSIS.Languages",
+	"Bundle.Windows.NSIS.CustomLanguageFiles", "Bundle.Windows.NSIS.DisplayLanguageSelector", "Bundle.Windows.NSIS.Compression",
+	"Bundle.Windows.NSIS.StartMenuFolder", "Bundle.Windows.NSIS.InstallerHooks", "Bundle.Windows.NSIS.MinimumWebview2Version",
 	"Build.BeforeBuildCommand.Wait", // core.ParseConfig refuses it
 }
 
@@ -356,8 +367,8 @@ func TestEveryFieldIsConverted(t *testing.T) {
 			Bundle: core.BundleConfig{
 				Resources: core.BundleResources{{Source: "a"}},
 				MacOS:     &core.MacOSBundleConfig{InfoPlist: &core.InfoPlistConfig{}},
-				Linux:     &core.LinuxBundleConfig{Deb: &core.DebConfig{}},
-				Windows:   &core.WindowsBundleConfig{Wix: &core.WixConfig{}, NSIS: &core.NSISConfig{}},
+				Linux:     &core.LinuxBundleConfig{Deb: &core.DebConfig{}, Rpm: &core.RpmConfig{Compression: &core.RpmCompression{}}},
+				Windows:   &core.WindowsBundleConfig{Wix: &core.WixConfig{}, NSIS: &core.NSISConfig{}, WebviewInstallMode: &core.WebviewInstallMode{}},
 			},
 			Plugins: &core.PluginsConfig{Updater: &core.UpdaterPluginConfig{Windows: &core.UpdaterWindowsConfig{}}},
 		}
@@ -428,11 +439,15 @@ func change(t *testing.T, path string, v reflect.Value) {
 		v.SetBool(!v.Bool())
 	case reflect.Int:
 		v.SetInt(v.Int() + 7)
-	case reflect.Uint8:
+	case reflect.Uint8, reflect.Uint32:
 		v.SetUint(v.Uint() + 1)
 	case reflect.Float64:
 		v.SetFloat(v.Float() + 0.5)
 	case reflect.Pointer: // *bool, where nil is another word for one of the two
+		if v.Type().Elem().Kind() == reflect.Int {
+			v.Set(reflect.New(v.Type().Elem()))
+			return
+		}
 		b := v.IsNil() || !v.Elem().Bool()
 		if v.IsNil() {
 			b = false
@@ -447,6 +462,8 @@ func change(t *testing.T, path string, v reflect.Value) {
 	case reflect.Map:
 		if v.Type().Elem().Kind() == reflect.Interface {
 			v.Set(reflect.ValueOf(map[string]any{"other": 1}))
+		} else if v.Type().Elem().Kind() == reflect.String {
+			v.Set(reflect.ValueOf(map[string]string{"other": "1"}))
 		} else {
 			v.Set(reflect.ValueOf(map[string]json.RawMessage{"other": json.RawMessage(`1`)}))
 		}

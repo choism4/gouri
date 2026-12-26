@@ -55,7 +55,8 @@ type tauriConfigRaw struct {
 		LongDescription  string                  `json:"longDescription"`
 		License          string                  `json:"license"`
 		Linux            *core.LinuxBundleConfig `json:"linux"`
-		// Only wix.upgradeCode and nsis.installMode are read; the spec reports the rest.
+		LicenseFile      string                  `json:"licenseFile"`
+		// The keys tauriConfigSpec lists are read; the spec reports the rest.
 		Windows *core.WindowsBundleConfig `json:"windows"`
 	} `json:"bundle"`
 	Plugins *struct {
@@ -586,8 +587,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			ShortDescription: raw.Bundle.ShortDescription,
 			LongDescription:  raw.Bundle.LongDescription,
 			License:          raw.Bundle.License,
+			LicenseFile:      tctx.rebase(raw.Bundle.LicenseFile),
 			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
-			Windows:          windowsBundleOrNil(raw.Bundle.Windows),
+			Windows:          tctx.windowsBundleOrNil(raw.Bundle.Windows),
 		}
 	}
 
@@ -754,6 +756,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			License:                bundleMeta.License,
 			Linux:                  bundleMeta.Linux,
 			Windows:                bundleMeta.Windows,
+			LicenseFile:            bundleMeta.LicenseFile,
 		},
 		Plugins: pluginsCfg,
 	}
@@ -842,7 +845,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.UseTauriOrigin = cfg.App.UseTauriOrigin
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
-		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.License != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
+		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
 		out.Bundle = &b
 	}
@@ -1557,20 +1560,43 @@ func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.Linu
 	return out
 }
 
-// windowsBundleOrNil drops a bundle.windows that sets none of the keys Gouri translates, so
-// a Tauri config with only (reported) untranslated Windows keys adds nothing to gouri.conf.json.
-func windowsBundleOrNil(w *core.WindowsBundleConfig) *core.WindowsBundleConfig {
+// windowsBundleOrNil translates bundle.windows, rebasing its paths, and drops it when it
+// sets none of the keys Gouri translates, so a Tauri config with only (reported)
+// untranslated Windows keys adds nothing to gouri.conf.json.
+func (c translateContext) windowsBundleOrNil(w *core.WindowsBundleConfig) *core.WindowsBundleConfig {
 	if w == nil {
 		return nil
 	}
-	out := &core.WindowsBundleConfig{}
+	out := &core.WindowsBundleConfig{
+		MinimumWebview2Version: w.MinimumWebview2Version,
+		AllowDowngrades:        w.AllowDowngrades,
+	}
+	if m := w.WebviewInstallMode; m != nil {
+		cp := *m
+		if cp.Path != "" {
+			cp.Path = c.rebase(cp.Path)
+		}
+		out.WebviewInstallMode = &cp
+	}
 	if w.Wix != nil && w.Wix.UpgradeCode != "" {
 		out.Wix = &core.WixConfig{UpgradeCode: w.Wix.UpgradeCode}
 	}
-	if w.NSIS != nil && w.NSIS.InstallMode != "" {
-		out.NSIS = &core.NSISConfig{InstallMode: w.NSIS.InstallMode}
+	if w.NSIS != nil {
+		n := *w.NSIS
+		for _, p := range []*string{&n.Template, &n.HeaderImage, &n.SidebarImage, &n.InstallerIcon, &n.UninstallerIcon, &n.UninstallerHeaderImage, &n.InstallerHooks} {
+			*p = c.rebase(*p)
+		}
+		if len(n.CustomLanguageFiles) > 0 {
+			n.CustomLanguageFiles = make(map[string]string, len(w.NSIS.CustomLanguageFiles))
+			for lang, p := range w.NSIS.CustomLanguageFiles {
+				n.CustomLanguageFiles[lang] = c.rebase(p)
+			}
+		}
+		if !reflect.ValueOf(n).IsZero() {
+			out.NSIS = &n
+		}
 	}
-	if out.Wix == nil && out.NSIS == nil {
+	if reflect.ValueOf(*out).IsZero() {
 		return nil
 	}
 	return out
