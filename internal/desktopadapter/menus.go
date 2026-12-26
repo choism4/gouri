@@ -283,7 +283,7 @@ func (m *Menus) make(p *menu.Menu) (*nativeMenu, error) {
 	return n, nil
 }
 
-// Menu events carry Go strings. A page can supply only Unicode through JSON.
+// Only native ids have the leading byte. The port leaves it out of the id a page sees.
 const ownID = "\xffgouri-menu-"
 
 func (m *Menus) id() string {
@@ -415,7 +415,7 @@ func (m *Menus) makeNode(root *nativeMenu, item menu.Item) (*menuNode, error) {
 			n.port = s
 		}
 	case *menu.CheckMenuItem:
-		n.port, err = own(tauri.NewCheckMenuItemWithID(m.handle, n.id, n.text, n.enabled, v.IsChecked(), key))
+		n.port, err = own(tauri.NewCheckMenuItemWithID(m.handle, n.id, n.text, n.enabled, v.IsChecked(), key, m.dropClick))
 	case *menu.PredefinedMenuItem:
 		if n.shape == "" && !command {
 			create := predefined[v.Predefined()]
@@ -425,9 +425,9 @@ func (m *Menus) makeNode(root *nativeMenu, item menu.Item) (*menuNode, error) {
 			n.port, err = own(create(m.handle, &n.text))
 			break
 		}
-		n.port, err = own(tauri.NewMenuItemWithID(m.handle, n.id, n.text, n.enabled, key))
+		n.port, err = own(tauri.NewMenuItemWithID(m.handle, n.id, n.text, n.enabled, key, m.dropClick))
 	case *menu.MenuItem:
-		n.port, err = own(tauri.NewMenuItemWithID(m.handle, n.id, n.text, n.enabled, key))
+		n.port, err = own(tauri.NewMenuItemWithID(m.handle, n.id, n.text, n.enabled, key, m.dropClick))
 	default:
 		err = fmt.Errorf("menu: unknown item %T", item)
 	}
@@ -435,7 +435,10 @@ func (m *Menus) makeNode(root *nativeMenu, item menu.Item) (*menuNode, error) {
 		return nil, err
 	}
 	m.nodes[item.RID()] = append(m.nodes[item.RID()], n)
-	m.clicks[n.id] = click{root.menu, item}
+	switch n.port.(type) {
+	case *tauri.MenuItem, *tauri.CheckMenuItem:
+		m.clicks[n.id] = click{root.menu, item}
+	}
 	return n, nil
 }
 
@@ -662,7 +665,7 @@ func (m *Menus) install(n *nativeMenu) error {
 		previous := m.installed
 		m.installed = n
 		if previous != nil && previous != n && !previous.public {
-			// Only the application owned this bar. Public handles live until DestroyMenu.
+			// Give up our copy. A page may still own the bar or some of its items.
 			delete(m.shared, previous.menu)
 			_ = m.whenShut(previous, func() error {
 				m.close(previous)
@@ -919,9 +922,10 @@ func (m *Menus) closeNodes(nodes []*menuNode) {
 		if len(m.nodes[rid]) == 0 {
 			delete(m.nodes, rid)
 		}
-		// A click on the item may still be on its way through the event loop, for example that on a
-		// context menu which is destroyed as soon as it is gone.
-		id := n.id
-		_ = m.app.push(&task{run: func() { delete(m.clicks, id) }, tidy: true})
 	}
+}
+
+// A click may still be on its way through the event loop when the last owner closes the item.
+func (m *Menus) dropClick(id string) {
+	_ = m.app.push(&task{run: func() { delete(m.clicks, id) }, tidy: true})
 }

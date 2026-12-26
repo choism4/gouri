@@ -72,8 +72,13 @@ func NewMenuItem(manager Manager, text string, enabled bool, accelerator *string
 }
 
 // NewMenuItemWithID creates a new menu item with the specified id.
-func NewMenuItemWithID(manager Manager, id, text string, enabled bool, accelerator *string) (*MenuItem, error) {
-	return newMenuItem(manager, &id, text, enabled, accelerator)
+// The adapter can release its click handler when the last owner closes the item.
+func NewMenuItemWithID(manager Manager, id, text string, enabled bool, accelerator *string, dropped ...func(string)) (*MenuItem, error) {
+	item, err := newMenuItem(manager, &id, text, enabled, accelerator)
+	if err == nil {
+		item.inner.dropped = dropped
+	}
+	return item, err
 }
 
 func newMenuItem(manager Manager, id *string, text string, enabled bool, accelerator *string) (*MenuItem, error) {

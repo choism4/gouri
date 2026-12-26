@@ -19,6 +19,7 @@ import (
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/tauri"
+	tauriipc "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -675,6 +676,78 @@ func TestCoreMenuReplacementReleasesOldTree(t *testing.T) {
 				d.t.Error("the public menu lost its native handle")
 			}
 		}
+		d.in(func() {})
+	})
+}
+
+func TestPageRestoresCoreMenu(t *testing.T) {
+	guitest.Headless(t, "menu ownership and clicks in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		if !d.macOS {
+			d.in(func() {})
+			return
+		}
+		file := menu.NewSubmenu(menu.SubmenuOptions{Text: "File", Items: []menu.Item{item("Open")}})
+		d.ok(d.menus.SetAsAppMenu(d.menu("core", file)))
+		page, err := tauri.NewMenu(d.handle)
+		d.ok(err)
+		saved, err := page.SetAsAppMenu()
+		d.ok(err)
+		page.Close()
+		d.ok(d.menus.SetAsAppMenu(d.menu("next", item("Save"))))
+		d.in(func() {
+			old, err := saved.SetAsAppMenu()
+			d.ok(err)
+			old.Close()
+			saved.Close()
+			d.Call(func() {
+				d.shows("main", "[File[Open]]")
+				d.bar("main").Click("Open")
+			})
+			d.events(1)
+			d.want("core Open")
+		})
+	})
+}
+
+func TestPageLooksUpGoMenuItem(t *testing.T) {
+	guitest.Headless(t, "menu items in memory and Tauri IPC serialization")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		d.ok(d.menus.SetAsAppMenu(d.menu("core", item("Open"))))
+		page, err := tauri.NewMenu(d.handle)
+		d.ok(err)
+		var saved *tauri.Menu
+		if d.macOS {
+			saved, err = page.SetAsAppMenu()
+		} else {
+			saved, err = page.SetAsWindowMenu(d.handle.GetWindow("main"))
+		}
+		d.ok(err)
+		page.Close()
+		items, err := saved.Items()
+		d.ok(err)
+		if len(items) != 1 {
+			d.t.Fatalf("got %d items, want one", len(items))
+		}
+		row := items[0]
+		body, err := tauriipc.MarshalIpcResponse(row.ID())
+		d.ok(err)
+		var id string
+		d.ok(body.DeserializeInto(&id))
+		// Removing a page item with the same visible id must leave the Go item.
+		other, err := tauri.NewMenuItemWithID(d.handle, id, "Page", true, nil)
+		d.ok(err)
+		d.ok(saved.Append(other), saved.Remove(other))
+		other.Close()
+		found, ok := saved.Get(id)
+		if !ok || found.ID() != row.ID() {
+			d.t.Errorf("get(%q) did not find %q", id, row.ID())
+		}
+		found.Close()
+		row.Close()
+		saved.Close()
 		d.in(func() {})
 	})
 }

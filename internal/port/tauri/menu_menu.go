@@ -175,7 +175,8 @@ func (m *menuList) Remove(item IsMenuItem) error {
 		defer i.mu.Unlock()
 		var kept []MenuItemKind
 		for _, item := range i.items {
-			if item.ID() == kind.ID() {
+			// Match the ids muda removed, even if two items look the same to the page.
+			if item.innerMuda().ID() == kind.innerMuda().ID() {
 				gone = append(gone, item)
 			} else {
 				kept = append(kept, item)

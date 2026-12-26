@@ -73,7 +73,7 @@ There is no switch back to the old window code. If something does not work, stay
 - On Windows, predefined items in `pkg/plugin/menu` send clicks to the Go handler again, so the application can ask about unsaved work before quitting.
 - A page can use IDs beginning with `gouri-menu-` without losing clicks or running an unrelated Go command.
 - Reinstalling a Go menu restores it after a page replaces it, and Windows shortcuts follow the current menu.
-- On macOS, replacing the menu with `core.App.SetMenu` releases the previous menu and its items.
+- On macOS, replacing the menu with `core.App.SetMenu` releases the application’s copy of the previous menu, and items a page keeps still send clicks to Go.
 - A tray icon receives each menu click once and stops receiving clicks when the menu is detached or the icon is removed.
 - On macOS, an unsupported shortcut such as `MediaPlayPause` is omitted and the rest of the menu still works.
 - On Linux, Gouri’s All Files filter once again includes extensionless files for both `*` and `*.*`.
