@@ -10,7 +10,7 @@ mod native_view;
 use std::io::{BufRead, Write};
 
 use serde_json::{json, Value};
-use tauri::{Emitter, RunEvent, WindowEvent};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 fn write_line(value: Value) {
     let mut line = value.to_string();
@@ -34,6 +34,78 @@ fn trace_obs(window: tauri::WebviewWindow, doc: String, seq: u64, event: String,
 #[tauri::command]
 fn trace_reply(id: u64, ok: bool, data: Value) {
     write_line(json!({ "kind": "reply", "id": id, "ok": ok, "data": data }));
+}
+
+/// What Rust code of an application does with the plugins. nativePlugins of ../../native_plugins.go does the same.
+#[tauri::command]
+async fn native_plugins(app: tauri::AppHandle, step: String) -> Result<Value, String> {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    use tauri_plugin_positioner::{Position, WindowExt};
+    use tauri_plugin_store::StoreExt;
+
+    const KEYS: &str = "CommandOrControl+Alt+Shift+K";
+    let store = || {
+        app.store_builder("native.json")
+            .default("d", 1)
+            .disable_auto_save()
+            .build()
+            .map_err(|e| e.to_string())
+    };
+    let window = || app.get_webview_window("main").ok_or("no window");
+    match step.as_str() {
+        "store" => {
+            let store = store()?;
+            store.set("k", json!({ "a": [1, null, "한국어"] }));
+            let deleted = [store.delete("d"), store.delete("d")];
+            store.save().map_err(|e| e.to_string())?;
+            Ok(json!({ "k": store.get("k"), "none": store.get("none"), "deleted": deleted, "keys": store.keys() }))
+        }
+        "store-set" => {
+            store()?.set("k", 2.5);
+            Ok(Value::Null)
+        }
+        "store-reload" => {
+            let store = store()?;
+            store.reload().map_err(|e| e.to_string())?;
+            Ok(json!({ "k": store.get("k") }))
+        }
+        "store-reset" => {
+            let store = store()?;
+            store.reset();
+            Ok(json!({ "keys": store.keys() }))
+        }
+        "store-close" => {
+            store()?.close_resource();
+            Ok(json!({ "k": store()?.get("k") }))
+        }
+        "shortcut" => app
+            .global_shortcut()
+            .on_shortcut(KEYS, |_, _, event| {
+                host("native-shortcut", json!({ "pressed": event.state == ShortcutState::Pressed }));
+            })
+            .map(|_| Value::Null)
+            .map_err(|e| e.to_string()),
+        "shortcut-end" => {
+            app.global_shortcut().unregister(KEYS).map(|_| Value::Null).map_err(|e| e.to_string())
+        }
+        "move" => window()?.move_window(Position::BottomLeft).map(|_| Value::Null).map_err(|e| e.to_string()),
+        "tray" => {
+            let rect = tauri::Rect {
+                position: tauri::PhysicalPosition::new(700, 40).into(),
+                size: tauri::PhysicalSize::new(24, 22).into(),
+            };
+            tauri_plugin_positioner::on_tray_event(
+                &app,
+                &tauri::tray::TrayIconEvent::Enter { id: "x".into(), position: Default::default(), rect },
+            );
+            window()?.move_window(Position::TrayBottomCenter).map(|_| Value::Null).map_err(|e| e.to_string())
+        }
+        "tray-constrained" => window()?
+            .move_window_constrained(Position::TrayLeft)
+            .map(|_| Value::Null)
+            .map_err(|e| e.to_string()),
+        _ => Err("unknown step".into()),
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -105,7 +177,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![trace_obs, trace_reply, native_view::native_view])
+        .invoke_handler(tauri::generate_handler![trace_obs, trace_reply, native_plugins, native_view::native_view])
         .setup(|app| {
             let handle = app.handle().clone();
             std::thread::spawn(move || {

@@ -12,6 +12,7 @@ package tauripluginpositioner
 
 import (
 	_ "embed"
+	"encoding/json"
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
@@ -38,13 +39,25 @@ type trayRect struct {
 	size     PhysicalSize
 }
 
-// tray has the place of the tray icon, or nil until the page has told it.
-type tray struct {
+// Tray has the place of the tray icon, or nil until something has told it.
+type Tray struct {
 	mu   sync.Mutex
 	rect *trayRect
 }
 
-func (t *tray) get() *trayRect {
+// Set is on_tray_event.
+func (t *Tray) Set(position PhysicalPosition, size PhysicalSize) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.rect = &trayRect{position, size}
+}
+
+// MoveWindow is move_window, or move_window_constrained, of WindowExt.
+func (t *Tray) MoveWindow(w *tauri.Window, p Position, constrained bool) error {
+	return moveWindow(w, t.get(), p, constrained)
+}
+
+func (t *Tray) get() *trayRect {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.rect
@@ -52,19 +65,23 @@ func (t *tray) get() *trayRect {
 
 // Init is init.
 func Init() *tauri.Plugin {
-	var icon tray
+	icon := &Tray{}
 	move := func(constrained bool) plugincommand.Command {
 		return func(c *plugincommand.Call) (any, error) {
 			var p Position
 			if err := c.Args("position", &p); err != nil {
 				return nil, err
 			}
-			return nil, moveWindow(c.Webview.Window(), icon.get(), p, constrained)
+			return nil, icon.MoveWindow(c.Webview.Window(), p, constrained)
 		}
 	}
 	return &tauri.Plugin{
 		Name:      "positioner",
 		GlobalAPI: globalAPI,
+		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
+			tauri.Manage(app, icon)
+			return nil
+		},
 		ExtendAPI: plugincommand.Handler(map[string]plugincommand.Command{
 			"move_window":             move(false),
 			"move_window_constrained": move(true),
@@ -73,9 +90,7 @@ func Init() *tauri.Plugin {
 				if err := c.Args("position", &r.position, "size", &r.size); err != nil {
 					return nil, err
 				}
-				icon.mu.Lock()
-				defer icon.mu.Unlock()
-				icon.rect = &r
+				icon.Set(r.position, r.size)
 				return nil, nil
 			},
 		}, "set_tray_icon_state"),

@@ -79,14 +79,26 @@ A command that the capabilities do not allow is refused with
 `ERR_PERMISSION_DENIED: …` and the permission that is missing, where Tauri says
 `Command … not allowed by ACL`.
 
+Go code uses the same plugins with functions of `pkg/tauriplugin`, once the
+application is built (after its first `CreateWindow`, or while it runs):
+`OpenStore` for `app.store(…)`, `RegisterShortcut` for
+`app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
+`window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`.
+
+```go
+store, err := tauriplugin.OpenStore(app, "settings.json")
+err = store.Set("theme", "dark") // a page that has loaded settings.json gets an event
+err = tauriplugin.RegisterShortcut(app, "CommandOrControl+Shift+K", func(pressed bool) { /* … */ })
+err = tauriplugin.MoveWindow(app, "main", tauriplugin.BottomRight)
+```
+
 Known differences of the translated plugins: on Windows `opener` and `shell`
 pass the target to the chosen program as one quoted argument, and on Linux
 `revealItemInDir` opens the folder when no file manager answers on D-Bus.
 `clipboard-manager` also reads some images with which Tauri's fails, such as
 bitmaps of Windows that do not repeat their color masks after the header.
-`positioner` moves windows for pages; Go code has no function for it.
 The options that Rust code gives to the `Builder` of `store` (own formats of
-the files) do not exist, and Go code cannot open its stores yet. `log` has the
+the files) do not exist. `log` has the
 default logger of `log/slog` in the place of Rust's `log`, and an attribute
 stands behind the message as `key=value`. On Linux `global-shortcut` needs an X
 server, as Tauri's does; without one it registers nothing and reports no error.

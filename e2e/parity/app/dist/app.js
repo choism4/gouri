@@ -418,6 +418,7 @@
       });
     },
     store: function (a) { return outcome(function () { return store[a.name].apply(store, a.args || []); }); },
+    nativePlugins: function (a) { return outcome(function () { return T.core.invoke("native_plugins", { step: a.step }); }); },
     log: function () {
       return outcome(async function () {
         await T.log.attachLogger(function (r) { obs("plugin:log", { level: r.level, message: r.message.replace(/^\[[\d-]+\]\[[\d:]+\]/, "[time]") }); });

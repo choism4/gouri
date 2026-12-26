@@ -45,7 +45,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 568	macos,windows,linux,ios,android	method	Store::reload	d1eef9df65ee	translated	unit		internal/port/tauripluginstore/store.go#Store.reload	Not checked by a second person yet.
 575	macos,windows,linux,ios,android	method	Store::reload_ignore_defaults	a77c5a2afa92	translated	unit		internal/port/tauripluginstore/store.go#Store.reload	Not checked by a second person yet.
 580	macos,windows,linux,ios,android	method	Store::save	1a2a780ad027	translated	unit		internal/port/tauripluginstore/store.go#Store.Save	Not checked by a second person yet.
-588	macos,windows,linux,ios,android	method	Store::close_resource	29b8a702ba1b	missing	read			Go code cannot get at the stores of the page.
+588	macos,windows,linux,ios,android	method	Store::close_resource	29b8a702ba1b	translated	unit		internal/port/tauripluginstore/store.go#Store.CloseResource	Not checked by a second person yet.
 600	macos,windows,linux,ios,android	method	Store::trigger_auto_save	89f167d4adfa	translated	unit		internal/port/tauripluginstore/store.go#Store.triggerAutoSave	Not checked by a second person yet.
 617	macos,windows,linux,ios,android	handler	Store::trigger_auto_save::spawn	992fad4b3091	translated	unit		internal/port/tauripluginstore/store.go#Store.triggerAutoSave	Not checked by a second person yet.
 636	macos,windows,linux,ios,android	method	Store::apply_pending_auto_save	e6a4c459434b	translated	unit		internal/port/tauripluginstore/store.go#Store.applyPendingAutoSave	Not checked by a second person yet.

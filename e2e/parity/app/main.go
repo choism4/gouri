@@ -3,7 +3,7 @@
 // into gouri.conf.json) and capabilities as the Tauri half in src-tauri/.
 //
 // The wiring is what `gouri migrate` generates, minus its smoke-test mode, plus
-// two trace commands, a native view the page can place (nativeview.go) and a
+// two trace commands, one that uses the plugins from Go (native_plugins.go), a native view the page can place (nativeview.go) and a
 // stdin pipe that forwards driver commands to the page. It must stay
 // equivalent to src-tauri/src/main.rs: anything one side
 // does and the other does not would show up as a false runtime difference.
@@ -153,6 +153,15 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	bindNativeView(router, app)
+	router.Bind("native_plugins", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var a struct {
+			Step string `json:"step"`
+		}
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return nil, err
+		}
+		return nativePlugins(app, a.Step)
+	})
 	if err := registerExtraPlugins(router, app, cfg, windowController); err != nil {
 		return err
 	}

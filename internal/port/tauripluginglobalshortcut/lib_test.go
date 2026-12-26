@@ -184,6 +184,47 @@ func TestMainThreadIsGone(t *testing.T) {
 	c.want("unregister_all", `{}`, "error gone")
 }
 
+// Go code can register a shortcut with a function of its own, which is called before the one for all.
+func TestRegisterWithHandler(t *testing.T) {
+	c := newClient(t)
+	var got []string
+	note := func(name string) Handler {
+		return func(_ *tauri.AppHandle, s Shortcut, e Event) {
+			if !c.g.mu.TryLock() {
+				t.Fatal("the lock is held while a handler runs")
+			}
+			c.g.mu.Unlock()
+			got = append(got, fmt.Sprint(name, " ", s, " ", e.Pressed))
+		}
+	}
+	c.g.handler = note("all")
+	keys := make([]Shortcut, 3)
+	for i, name := range []string{"F1", "F2", "F3"} {
+		var err error
+		if keys[i], err = globalhotkey.Parse(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(c.g.Register(keys[:2], note("own")), c.g.Register(keys[2:], nil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.g.Register(keys[:1], nil); err == nil {
+		t.Error("F1 was registered twice")
+	}
+	c.want("is_registered", `{"shortcut":"F2"}`, "true")
+	for _, s := range keys {
+		c.g.dispatch(Event{ID: s.ID, Pressed: true})
+	}
+	if err := c.g.Unregister(keys[1:2]); err != nil {
+		t.Fatal(err)
+	}
+	c.g.dispatch(Event{ID: keys[1].ID})
+	c.g.dispatch(Event{ID: keys[0].ID})
+	if want := []string{"own F1 true", "all F1 true", "own F2 true", "all F2 true", "all F3 true", "own F1 false", "all F1 false"}; !slices.Equal(got, want) {
+		t.Errorf("%q\nwant %q", got, want)
+	}
+}
+
 // The handler of the application gets the shortcuts of the pages too.
 func TestHandler(t *testing.T) {
 	c := newClient(t)

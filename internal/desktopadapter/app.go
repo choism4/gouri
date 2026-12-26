@@ -150,6 +150,16 @@ type App struct {
 	authority     *port.RuntimeAuthority
 }
 
+// TauriHandle is the *tauri.AppHandle for the functions of pkg/tauriplugin, or nil while the application is not built.
+func (a *App) TauriHandle() any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.native == nil {
+		return nil
+	}
+	return a.native.Handle()
+}
+
 // New reserves the process for one application, and only then calls collect, which may run code of
 // the user. If anything fails the process is free again.
 func New(collect func() (Options, error)) (*App, error) {

@@ -38,10 +38,12 @@ type manager interface {
 	Close()
 }
 
-// registered is RegisteredShortcut. The channel is empty for a shortcut that no page has registered.
+// registered is RegisteredShortcut. The channel is empty for a shortcut that no page has registered, and handler is nil
+// for one that no Go code has registered with a function.
 type registered struct {
 	shortcut Shortcut
 	page     ipc.Channel
+	handler  Handler
 }
 
 // GlobalShortcut is GlobalShortcut.
@@ -64,9 +66,17 @@ func (g *GlobalShortcut) run(work func(manager) error) error {
 	return <-done
 }
 
+// Register is on_shortcuts, and register_multiple with a nil handler.
+func (g *GlobalShortcut) Register(shortcuts []Shortcut, handler Handler) error {
+	return g.register(shortcuts, ipc.Channel{}, handler)
+}
+
+// Unregister is unregister_multiple.
+func (g *GlobalShortcut) Unregister(shortcuts []Shortcut) error { return g.unregister(shortcuts) }
+
 // register is register_multiple_internal. Each shortcut keeps the channel open. Upstream holds the lock while it waits
 // for the main thread; here only the main thread has it, which may be about to send an event.
-func (g *GlobalShortcut) register(shortcuts []Shortcut, page ipc.Channel) error {
+func (g *GlobalShortcut) register(shortcuts []Shortcut, page ipc.Channel, handler Handler) error {
 	return g.run(func(m manager) error {
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -75,7 +85,7 @@ func (g *GlobalShortcut) register(shortcuts []Shortcut, page ipc.Channel) error 
 				return err
 			}
 			g.shortcuts[s.ID].page.Close()
-			g.shortcuts[s.ID] = registered{s, page.Clone()}
+			g.shortcuts[s.ID] = registered{s, page.Clone(), handler}
 		}
 		return nil
 	})
@@ -141,6 +151,9 @@ func (g *GlobalShortcut) dispatch(e Event) {
 		}
 		_ = page.SendValue(jsEvent{r.shortcut.String(), e.ID, state})
 	}
+	if r.handler != nil {
+		r.handler(g.app, r.shortcut, e)
+	}
 	if g.handler != nil {
 		g.handler(g.app, r.shortcut, e)
 	}
@@ -170,7 +183,7 @@ func (g *GlobalShortcut) commands() map[string]plugincommand.Command {
 			if err != nil {
 				return nil, err
 			}
-			return nil, g.register(shortcuts, page)
+			return nil, g.register(shortcuts, page, nil)
 		},
 		"unregister": func(c *call) (any, error) {
 			var names []string
@@ -246,6 +259,7 @@ func (b *Builder) Build() *tauri.Plugin {
 				g.shortcuts[s.ID] = registered{shortcut: s}
 				g.mu.Unlock()
 			}
+			tauri.Manage(app, g)
 			return nil
 		},
 	}

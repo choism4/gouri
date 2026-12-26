@@ -76,6 +76,18 @@ func newStoreBuilder(s *state, path string) *StoreBuilder {
 	return &StoreBuilder{state: s, path: path, serialize: s.defaultSerialize, deserialize: s.defaultDeserialize, autoSave: &after}
 }
 
+// Defaults are the values of the keys that the file does not have.
+func (b *StoreBuilder) Defaults(defaults map[string]any) *StoreBuilder {
+	b.defaults = defaults
+	return b
+}
+
+// Build makes the store and reads its file, or returns the one that is open for the path.
+func (b *StoreBuilder) Build() (*Store, error) {
+	store, _, err := b.build()
+	return store, err
+}
+
 // AutoSave saves so long after the last change.
 func (b *StoreBuilder) AutoSave(after time.Duration) *StoreBuilder { b.autoSave = &after; return b }
 
@@ -161,6 +173,13 @@ func (s *Store) Close() {
 	s.state.mu.Unlock()
 	s.mu.Unlock()
 	s.applyPendingAutoSave()
+}
+
+// CloseResource takes the store out of the table of resources, which closes it.
+func (s *Store) CloseResource() {
+	if rid := s.state.rid(s.path); rid != nil {
+		_ = s.state.app.ResourcesTable().Close(*rid)
+	}
 }
 
 func (s *Store) saveLocked() error {
@@ -289,6 +308,9 @@ func (s *Store) Length() int {
 	defer s.mu.Unlock()
 	return len(s.cache)
 }
+
+// Reload reads the file again. What only the memory has stays, except when ignoreDefaults is true.
+func (s *Store) Reload(ignoreDefaults bool) error { return s.reload(ignoreDefaults) }
 
 func (s *Store) reload(ignoreDefaults bool) error {
 	s.mu.Lock()

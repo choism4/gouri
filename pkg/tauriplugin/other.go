@@ -2,6 +2,14 @@
 
 package tauriplugin
 
+import (
+	"errors"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+var errSystem = errors.New("tauriplugin: this system does not have the plugin")
+
 // ClipboardManager does nothing on this system.
 func ClipboardManager() Plugin { return Plugin{Name: "clipboard-manager"} }
 
@@ -48,3 +56,21 @@ func Updater() Plugin { return Plugin{Name: "updater"} }
 
 // WindowState does nothing on this system.
 func WindowState(...WindowStateOption) Plugin { return Plugin{Name: "window-state"} }
+
+// OpenStore is an error on this system.
+func OpenStore(core.App, string, ...StoreOption) (StoreFile, error) { return nil, errSystem }
+
+// RegisterShortcut is an error on this system.
+func RegisterShortcut(core.App, string, func(pressed bool)) error { return errSystem }
+
+// UnregisterShortcut is an error on this system.
+func UnregisterShortcut(core.App, string) error { return errSystem }
+
+// TrayIconAt is an error on this system.
+func TrayIconAt(_ core.App, _, _, _, _ float64) error { return errSystem }
+
+// MoveWindow is an error on this system.
+func MoveWindow(core.App, string, Position) error { return errSystem }
+
+// MoveWindowConstrained is an error on this system.
+func MoveWindowConstrained(core.App, string, Position) error { return errSystem }

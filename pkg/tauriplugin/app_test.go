@@ -1,0 +1,197 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package tauriplugin
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/pkg/core"
+)
+
+type builtApp struct {
+	core.App
+	handle any
+}
+
+func (a builtApp) TauriHandle() any { return a.handle }
+
+// build makes an application on the fake system, with the window "main".
+func build(t *testing.T, plugins ...Plugin) core.App {
+	t.Helper()
+	runtime.LockOSThread()
+	b := tauri.AdapterBuilderForTest(&runtimetest.Fake{})
+	for _, p := range plugins {
+		var err error
+		if b, err = b.Plugin(p.Port.(*tauri.Plugin)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "App"}}
+	c.Config.Identifier = "com.example.app"
+	c.Config.App.Windows = []tauriutils.WindowConfig{tauriutils.DefaultWindowConfig()}
+	app, err := b.Build(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(); runtime.UnlockOSThread() })
+	if err := app.RunIteration(func(*tauri.AppHandle, tauri.RunEvent) {}); err != nil { // makes the window
+		t.Fatal(err)
+	}
+	return builtApp{handle: app.Handle()}
+}
+
+func TestOpenStore(t *testing.T) {
+	app := build(t, Store())
+	path := filepath.Join(t.TempDir(), "settings.json")
+	s, err := OpenStore(app, path, StoreDefaults(map[string]any{"size": 3}), StoreManualSave())
+	if err != nil {
+		t.Fatal(err)
+	}
+	type window struct {
+		Title string  `json:"title"`
+		Scale float64 `json:"scale"`
+	}
+	in := window{"한국어", 1.5}
+	if err := s.Set("window", in); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("bad", func() {}); err == nil {
+		t.Error("a function was taken")
+	}
+	var out window
+	var size int
+	if ok, err := s.Get("window", &out); !ok || err != nil || out != in {
+		t.Errorf("%+v %t %v", out, ok, err)
+	}
+	if ok, err := s.Get("size", &size); !ok || err != nil || size != 3 {
+		t.Error(size, ok, err)
+	}
+	if ok, err := s.Get("size", &out); !ok || err == nil {
+		t.Error("a number became a struct", ok, err)
+	}
+	if ok, err := s.Get("none", &size); ok || err != nil {
+		t.Error(ok, err)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "{\n  \"size\": 3,\n  \"window\": {\n    \"scale\": 1.5,\n    \"title\": \"한국어\"\n  }\n}" {
+		t.Errorf("%s %v", data, err)
+	}
+	// The same path is the same store, also for a page.
+	other, err := OpenStore(app, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !other.Delete("size") || other.Delete("size") || !reflect.DeepEqual(s.Keys(), []string{"window"}) {
+		t.Error(s.Keys())
+	}
+	if err := s.Reload(); err != nil || len(s.Keys()) != 2 {
+		t.Error(s.Keys(), err)
+	}
+	s.Reset()
+	if !reflect.DeepEqual(s.Keys(), []string{"size"}) {
+		t.Error(s.Keys())
+	}
+	if s.Clear(); len(s.Keys()) != 0 {
+		t.Error(s.Keys())
+	}
+	s.Close()
+	s.Close()
+	if s, err = OpenStore(app, path, StoreAutoSave(0)); err != nil || len(s.Keys()) != 2 {
+		t.Fatal(s, err)
+	}
+	if err := s.Set("size", 4); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), `"size": 4`) {
+		t.Errorf("it is not written with the change: %s %v", data, err)
+	}
+}
+
+func TestStoreOptions(t *testing.T) {
+	app := build(t, Store())
+	for name, c := range map[string]struct {
+		opts   []StoreOption
+		writes bool // when the store closes
+	}{
+		"default": {nil, true},
+		"later":   {[]StoreOption{StoreManualSave(), StoreAutoSave(time.Hour)}, true},
+		"manual":  {[]StoreOption{StoreAutoSave(0), StoreManualSave()}, false},
+	} {
+		path := filepath.Join(t.TempDir(), name+".json")
+		s, err := OpenStore(app, path, c.opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Set("a", 1); err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+		if _, err := os.Stat(path); (err == nil) != c.writes {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestMoveWindow(t *testing.T) {
+	app := build(t, Positioner())
+	at := func() [2]int32 {
+		p, err := app.(builtApp).handle.(*tauri.AppHandle).GetWindow("main").OuterPosition()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return [2]int32{p.X, p.Y}
+	}
+	check := func(want [2]int32, err error) {
+		t.Helper()
+		if got := at(); err != nil || got != want {
+			t.Errorf("%v, want %v: %v", got, want, err)
+		}
+	}
+	// The screen of the fake has 1920 x 1080 pixels, its window 800 x 600.
+	check([2]int32{1120, 480}, MoveWindow(app, "main", BottomRight))
+	if err := MoveWindow(app, "main", TrayCenter); err == nil || err.Error() != "Tray position not set" {
+		t.Error(err)
+	}
+	if err := TrayIconAt(app, 1800, 1040, 24, 24); err != nil {
+		t.Fatal(err)
+	}
+	check([2]int32{1412, 440}, MoveWindow(app, "main", TrayCenter))
+	check([2]int32{1120, 440}, MoveWindowConstrained(app, "main", TrayCenter))
+	if MoveWindow(app, "other", Center) == nil || MoveWindow(app, "main", TrayBottomCenter+1) == nil {
+		t.Error("a wrong window or position was taken")
+	}
+}
+
+func TestAppWithoutThePlugin(t *testing.T) {
+	app := build(t)
+	calls := map[string]func(core.App) error{
+		"store": func(a core.App) error { _, err := OpenStore(a, "x.json"); return err },
+		"global-shortcut": func(a core.App) error {
+			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"))
+		},
+		"positioner": func(a core.App) error { return errors.Join(TrayIconAt(a, 0, 0, 0, 0), MoveWindow(a, "main", Center)) },
+	}
+	for plugin, call := range calls {
+		if err := call(app); err == nil || !strings.Contains(err.Error(), "does not have the plugin "+plugin) {
+			t.Errorf("%s: %v", plugin, err)
+		}
+		if err := call(builtApp{}); !errors.Is(err, ErrNotBuilt) {
+			t.Errorf("%s before the start: %v", plugin, err)
+		}
+		if err := call(nil); err == nil {
+			t.Errorf("%s without an application", plugin)
+		}
+	}
+}

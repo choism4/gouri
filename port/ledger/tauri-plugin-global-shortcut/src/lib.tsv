@@ -9,10 +9,10 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 111	macos,windows,linux	macro	run_main_thread!	ff2afeb16979	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.run	Not checked by a second person yet.
 125	macos,windows,linux	method	GlobalShortcut::register_internal	bad065396296	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Not checked by a second person yet.
 140	macos,windows,linux	method	GlobalShortcut::register_multiple_internal	961dde77b778	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Not checked by a second person yet.
-168	macos,windows,linux	method	GlobalShortcut::register	81846c2190ab	missing	read			Go code can register shortcuts only when it makes the plugin.
-183	macos,windows,linux	method	GlobalShortcut::on_shortcut	40d088ef4058	missing	read			Go code can register shortcuts only when it makes the plugin.
-193	macos,windows,linux	method	GlobalShortcut::register_multiple	3cc375db3e07	missing	read			Go code can register shortcuts only when it makes the plugin.
-207	macos,windows,linux	method	GlobalShortcut::on_shortcuts	2c2b4102e9e0	missing	read			Go code can register shortcuts only when it makes the plugin.
+168	macos,windows,linux	method	GlobalShortcut::register	81846c2190ab	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.Register	RegisterShortcut of pkg/tauriplugin. Not checked by a second person yet.
+183	macos,windows,linux	method	GlobalShortcut::on_shortcut	40d088ef4058	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.Register	RegisterShortcut of pkg/tauriplugin. Not checked by a second person yet.
+193	macos,windows,linux	method	GlobalShortcut::register_multiple	3cc375db3e07	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.Register	RegisterShortcut of pkg/tauriplugin. Not checked by a second person yet.
+207	macos,windows,linux	method	GlobalShortcut::on_shortcuts	2c2b4102e9e0	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.Register	RegisterShortcut of pkg/tauriplugin. Not checked by a second person yet.
 222	macos,windows,linux	method	GlobalShortcut::unregister	c854689f0064	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.unregister	Not checked by a second person yet.
 233	macos,windows,linux	method	GlobalShortcut::unregister_multiple	0ad1d0f124f5	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.unregister	Not checked by a second person yet.
 260	macos,windows,linux	method	GlobalShortcut::unregister_all	399bca62b25d	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.unregisterAll	Not checked by a second person yet.

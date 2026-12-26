@@ -288,4 +288,30 @@ func pluginsScenario(r *run) {
 	call("move-to-tray", "positioner", "positioner.moveWindow", trayLeft)
 	call("move-below-tray", "positioner", "positioner.moveWindow", trayBottomCenter)
 	call("move-to-tray-constrained", "positioner", "positioner.moveWindowConstrained", trayLeft)
+
+	// The same plugins from the native code of the application.
+	native := func(name string) {
+		r.step("native-"+name, func() error {
+			_, err := r.ask("native", "nativePlugins", map[string]any{"step": name})
+			return err
+		})
+	}
+	r.step("native-store", func() error {
+		_, err := r.ask("native", "nativePlugins", map[string]any{"step": "store"})
+		r.putFactMap("written", written(r.storage, "native.json"))
+		return err
+	})
+	open("native-store-page", "native.json", nil)
+	native("store-set") // the page gets an event
+	store("native-store-page-get", "get", "k")
+	native("store-reload")
+	native("store-reset")
+	native("store-close")
+	native("shortcut")
+	call("native-shortcut-is-registered", "shortcut", "globalShortcut.isRegistered", keys)
+	r.step("native-shortcut-press", press)
+	native("shortcut-end")
+	native("move")
+	native("tray")
+	native("tray-constrained")
 }

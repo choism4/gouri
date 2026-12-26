@@ -14,13 +14,13 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 220	macos,windows,linux,ios,android	fn	length	cf7b915ff548	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
 226	macos,windows,linux,ios,android	fn	reload	727cf60f21b9	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
 240	macos,windows,linux,ios,android	fn	save	20cdbc19acc5	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
-267	macos,windows,linux,ios,android	trait-fn	trait StoreExt::store	52255f7506c8	missing	read			Go code cannot get at the stores of the page.
-286	macos,windows,linux,ios,android	trait-fn	trait StoreExt::store_builder	b97ab2a0342e	missing	read			Go code cannot get at the stores of the page.
-313	macos,windows,linux,ios,android	trait-fn	trait StoreExt::get_store	2739a5534923	missing	read			Go code cannot get at the stores of the page.
-316	macos,windows,linux,ios,android	impl	<T as StoreExt<R>>	cff661d26fdd	missing	read			Go code cannot get at the stores of the page.
-317	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::store	472b2371bde3	missing	read			Go code cannot get at the stores of the page.
-321	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::store_builder	665213f17d48	missing	read			Go code cannot get at the stores of the page.
-325	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::get_store	ee9178c94285	missing	read			Go code cannot get at the stores of the page.
+267	macos,windows,linux,ios,android	trait-fn	trait StoreExt::store	52255f7506c8	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Build	OpenStore of pkg/tauriplugin. Not checked by a second person yet.
+286	macos,windows,linux,ios,android	trait-fn	trait StoreExt::store_builder	b97ab2a0342e	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Build	OpenStore of pkg/tauriplugin. Not checked by a second person yet.
+313	macos,windows,linux,ios,android	trait-fn	trait StoreExt::get_store	2739a5534923	divergent	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Build	OpenStore returns a store that is open; nothing only looks for one.
+316	macos,windows,linux,ios,android	impl	<T as StoreExt<R>>	cff661d26fdd	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Build	OpenStore of pkg/tauriplugin. Not checked by a second person yet.
+317	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::store	472b2371bde3	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Build	OpenStore of pkg/tauriplugin. Not checked by a second person yet.
+321	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::store_builder	665213f17d48	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Build	OpenStore of pkg/tauriplugin. Not checked by a second person yet.
+325	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::get_store	ee9178c94285	divergent	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Build	OpenStore returns a store that is open; nothing only looks for one.
 339	macos,windows,linux,ios,android	fn	default_serialize	62581d28a82d	translated	unit		internal/port/tauripluginstore/store.go#defaultSerialize	Not checked by a second person yet.
 345	macos,windows,linux,ios,android	fn	default_deserialize	3eab2f7d9683	translated	unit		internal/port/tauripluginstore/store.go#defaultDeserialize	Not checked by a second person yet.
 369	macos,windows,linux,ios,android	impl	<Builder as Default>	027238b56aac	translated	unit		internal/port/tauripluginstore/lib.go#NewBuilder	Not checked by a second person yet.

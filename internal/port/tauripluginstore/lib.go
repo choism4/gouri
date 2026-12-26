@@ -239,6 +239,12 @@ func (s *state) commands() map[string]plugincommand.Command {
 	}
 }
 
+// Stores is what StoreExt gives to Rust code.
+type Stores struct{ s *state }
+
+// Builder is store_builder.
+func (s *Stores) Builder(path string) *StoreBuilder { return newStoreBuilder(s.s, path) }
+
 var errNoStore = errors.New("no store")
 
 // Builder mirrors crate::Builder.
@@ -284,6 +290,7 @@ func (b *Builder) Build() *tauri.Plugin {
 		GlobalAPI: globalAPI,
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
 			s.app = app
+			tauri.Manage(app, &Stores{s})
 			return nil
 		},
 		ExtendAPI: plugincommand.Handler(s.commands()),

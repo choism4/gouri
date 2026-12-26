@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -262,4 +263,31 @@ func TestOwnFormat(t *testing.T) {
 	c.expect("null", "reload", `{"rid":`+named+`}`)
 	c.expect(`["d"]`, "keys", `{"rid":`+named+`}`)
 	c.expect("error Failed to serialize store. no", "save", `{"rid":`+named+`}`)
+}
+
+// Go code and a page that open the same path have the same store.
+func TestStoreOfGoCode(t *testing.T) {
+	c, app, _ := newClient(t, NewBuilder())
+	stores := &Stores{c.s}
+	s, err := stores.Builder("a.json").Defaults(map[string]any{"d": "x"}).DisableAutoSave().Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Set("k", true)
+	rid := c.call("load", `{"path":"a.json"}`)
+	c.expect(`[["d","x"],["k",true]]`, "entries", `{"rid":`+rid+`}`)
+	if other, err := stores.Builder("a.json").Build(); err != nil || other != s {
+		t.Error("not the store that is open", err)
+	}
+	if want := []string{"change k=true true"}; !slices.Equal(app.got(), want) {
+		t.Error("the page did not hear of it")
+	}
+	s.CloseResource()
+	s.CloseResource()
+	if got := c.call("entries", `{"rid":`+rid+`}`); !strings.HasPrefix(got, "error") {
+		t.Error("the store is still open:", got)
+	}
+	if got := file(t, app, "a.json"); got != "error" {
+		t.Error("it was saved:", got)
+	}
 }

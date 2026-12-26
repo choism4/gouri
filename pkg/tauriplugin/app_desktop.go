@@ -1,0 +1,169 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package tauriplugin
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/choism4/gouri/internal/port/globalhotkey"
+	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
+	"github.com/choism4/gouri/internal/port/tauripluginpositioner"
+	"github.com/choism4/gouri/internal/port/tauripluginstore"
+	"github.com/choism4/gouri/pkg/core"
+)
+
+// find returns what the plugin has left with the application.
+func find[T any](app core.App, plugin string) (state T, handle *tauri.AppHandle, err error) {
+	a, ok := app.(interface{ TauriHandle() any })
+	if !ok {
+		return state, nil, fmt.Errorf("tauriplugin: %T is not an application of runtime.NewApp", app)
+	}
+	if handle, ok = a.TauriHandle().(*tauri.AppHandle); !ok {
+		return state, nil, ErrNotBuilt
+	}
+	s, ok := tauri.TryState[T](handle)
+	if !ok {
+		return state, nil, fmt.Errorf("tauriplugin: the application does not have the plugin %s; add it with runtime.WithTauriPlugins", plugin)
+	}
+	return *s.Inner(), handle, nil
+}
+
+// OpenStore opens a store of the plugin Store. A path that is not absolute is in the data folder of the application. A
+// store that a page or Go code has opened before is returned as it is, without the options.
+func OpenStore(app core.App, path string, opts ...StoreOption) (StoreFile, error) {
+	stores, _, err := find[*tauripluginstore.Stores](app, "store")
+	if err != nil {
+		return nil, err
+	}
+	o := collect(opts)
+	b := stores.Builder(path)
+	if o.defaults != nil {
+		defaults, err := toJSON(o.defaults)
+		if err != nil {
+			return nil, err
+		}
+		b.Defaults(defaults.(map[string]any))
+	}
+	switch {
+	case o.manual:
+		b.DisableAutoSave()
+	case o.autoSave != nil:
+		b.AutoSave(max(0, *o.autoSave))
+	}
+	s, err := b.Build()
+	if err != nil {
+		return nil, err
+	}
+	return storeFile{s}, nil
+}
+
+type storeFile struct{ *tauripluginstore.Store }
+
+func (storeFile) sealed() {}
+
+func (s storeFile) Close() { s.Store.CloseResource() }
+
+func (s storeFile) Reload() error { return s.Store.Reload(false) }
+
+func (s storeFile) Get(key string, into any) (bool, error) {
+	v, ok := s.Store.Get(key)
+	if !ok {
+		return false, nil
+	}
+	text, err := serdejson.Marshal(v)
+	if err != nil {
+		return true, err
+	}
+	return true, json.Unmarshal([]byte(text), into)
+}
+
+func (s storeFile) Set(key string, value any) error {
+	v, err := toJSON(value)
+	if err == nil {
+		s.Store.Set(key, v)
+	}
+	return err
+}
+
+// toJSON makes the value that a page would have sent.
+func toJSON(value any) (any, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	v, err := serdejson.Parse(data)
+	return serdejson.Generic(v), err
+}
+
+// RegisterShortcut takes a shortcut from the system, for example "CommandOrControl+Shift+K", with the plugin
+// GlobalShortcut. fn is called when it is pressed and when it is released, before the function of OnShortcut. It may be
+// nil. It should return soon: on macOS and Windows it runs on the main thread.
+func RegisterShortcut(app core.App, name string, fn func(pressed bool)) error {
+	plugin, _, err := find[*tauripluginglobalshortcut.GlobalShortcut](app, "global-shortcut")
+	if err != nil {
+		return err
+	}
+	shortcut, err := globalhotkey.Parse(name)
+	if err != nil {
+		return err
+	}
+	var handler tauripluginglobalshortcut.Handler
+	if fn != nil {
+		handler = func(_ *tauri.AppHandle, _ tauripluginglobalshortcut.Shortcut, e tauripluginglobalshortcut.Event) {
+			fn(e.Pressed)
+		}
+	}
+	return plugin.Register([]tauripluginglobalshortcut.Shortcut{shortcut}, handler)
+}
+
+// UnregisterShortcut gives a shortcut back to the system, also one that a page has registered.
+func UnregisterShortcut(app core.App, name string) error {
+	plugin, _, err := find[*tauripluginglobalshortcut.GlobalShortcut](app, "global-shortcut")
+	if err != nil {
+		return err
+	}
+	shortcut, err := globalhotkey.Parse(name)
+	if err != nil {
+		return err
+	}
+	return plugin.Unregister([]tauripluginglobalshortcut.Shortcut{shortcut})
+}
+
+// TrayIconAt tells the plugin Positioner where the icon in the tray is, in physical pixels. Call it with the Rect of
+// each event of the icon.
+func TrayIconAt(app core.App, x, y, width, height float64) error {
+	tray, _, err := find[*tauripluginpositioner.Tray](app, "positioner")
+	if err == nil {
+		tray.Set(tauripluginpositioner.PhysicalPosition{X: x, Y: y}, tauripluginpositioner.PhysicalSize{Width: width, Height: height})
+	}
+	return err
+}
+
+// MoveWindow moves a window with the plugin Positioner. A position beside the tray needs TrayIconAt, or handleIconState
+// of a page, before.
+func MoveWindow(app core.App, label string, to Position) error {
+	return moveWindow(app, label, to, false)
+}
+
+// MoveWindowConstrained is MoveWindow, but keeps a window beside the tray on the screen that has the icon.
+func MoveWindowConstrained(app core.App, label string, to Position) error {
+	return moveWindow(app, label, to, true)
+}
+
+func moveWindow(app core.App, label string, to Position, constrained bool) error {
+	tray, handle, err := find[*tauripluginpositioner.Tray](app, "positioner")
+	if err != nil {
+		return err
+	}
+	window := handle.GetWindow(label)
+	if window == nil {
+		return fmt.Errorf("tauriplugin: there is no window %q", label)
+	}
+	if to > TrayBottomCenter {
+		return fmt.Errorf("tauriplugin: %d is not a position", to)
+	}
+	return tray.MoveWindow(window, tauripluginpositioner.Position(to), constrained)
+}
