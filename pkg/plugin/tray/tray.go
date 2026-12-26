@@ -131,6 +131,8 @@ type TrayIcon struct {
 	tooltip         string
 	iconBytes       []byte
 	iconAsTemplate  bool
+	menuMu          sync.Mutex
+	menuOnOwner     bool
 	menu            *menu.Menu
 	forwarder       *atomic.Pointer[TrayIcon]
 	menuOnLeftClick bool
@@ -152,6 +154,7 @@ type TrayIcon struct {
 }
 
 // New creates and registers a new native TrayIcon configured with opts.
+// On macOS 26, make the icon once the application is up to reduce the chance of losing the first click.
 func New(opts Options) (*TrayIcon, error) {
 	rid := nextTrayRID.Add(1)
 	id := strings.TrimSpace(opts.ID)
@@ -327,26 +330,38 @@ func (t *TrayIcon) Menu() *menu.Menu {
 
 // SetMenu attaches (or clears, when m is nil) a native menu on the tray icon.
 func (t *TrayIcon) SetMenu(m *menu.Menu) error {
-	t.mu.Lock()
+	// The port publishes the menu on the owner thread. Other backends need
+	// installation and publication to run together here.
+	if !t.menuOnOwner {
+		t.menuMu.Lock()
+		defer t.menuMu.Unlock()
+	}
+	t.mu.RLock()
 	if t.removed {
-		t.mu.Unlock()
+		t.mu.RUnlock()
 		return fmt.Errorf("%s: tray icon %q has been removed", plugin.ErrCodeNotFound, t.id)
 	}
 	h, b := t.handle, t.backend
-	t.mu.Unlock()
+	t.mu.RUnlock()
 
 	if b != nil {
 		if err := b.SetMenu(h, m); err != nil {
 			return err
 		}
 	}
+	if !t.menuOnOwner {
+		t.menuInstalled(m)
+	}
+	return nil
+}
+
+func (t *TrayIcon) menuInstalled(m *menu.Menu) {
 	t.mu.Lock()
 	if !t.removed && t.menu != m {
 		t.menu = m
 		t.attachMenuForwarder(m)
 	}
 	t.mu.Unlock()
-	return nil
 }
 
 // IsVisible reports whether the tray icon is currently visible.

@@ -49,7 +49,7 @@ func (b forTest) Create(icon *tray.TrayIcon) (uintptr, error) {
 			b.d.t.Error("the place of", text, e.Position, e.Rect)
 		}
 		b.d.note("%s", text)
-	})
+	}, nil)
 }
 
 func (d *menuDesk) tray(o tray.Options) (*tray.TrayIcon, *tauri.MemoryTray) {
@@ -141,7 +141,11 @@ func TestAdapterTrayMenu(t *testing.T) {
 	withMenus(t, func(d *menuDesk) {
 		d.create("main")
 		m := d.menu("m", item("a"))
-		icon, native := d.tray(tray.Options{Menu: m})
+		icon, err := tray.New(tray.Options{Menu: m})
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		native := d.native.Trays[len(d.native.Trays)-1]
 		shows := func(want string) {
 			t.Helper()
 			if got := fmt.Sprint(native.Menu()); got != want {
@@ -154,8 +158,12 @@ func TestAdapterTrayMenu(t *testing.T) {
 		d.shows("main", "[a, B]")
 		d.ok(m.Destroy()) // the icon has a native menu of its own
 		shows("[a, B]")
-		d.ok(icon.SetMenu(d.menu("other", item("c"))))
+		other := d.menu("other", item("c"))
+		d.ok(icon.SetMenu(other))
 		shows("[c]")
+		if icon.Menu() != other {
+			d.t.Error("the tray did not publish the installed menu")
+		}
 		if d.ok(icon.SetMenu(nil)); native.Menu() != nil && fmt.Sprint(native.Menu()) != "[]" {
 			t.Error("still a menu:", native.Menu())
 		}
