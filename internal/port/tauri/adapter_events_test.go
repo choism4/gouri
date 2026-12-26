@@ -39,9 +39,9 @@ func (d *desk) inLoop(f func()) {
 	d.t.Helper()
 	go func() {
 		d.running()
+		defer d.Quit() // also after a Fatal, or the loop would go on and hide its message
 		f()
 		d.running()
-		d.Quit()
 	}()
 	d.run(nil)
 }
