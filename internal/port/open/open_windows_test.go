@@ -22,11 +22,14 @@ func TestShellExecuteInfoSize(t *testing.T) {
 }
 
 func TestMissing(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "missing.exe")
-	for _, err := range []error{WithDetached("x", missing), ThatDetached(missing)} {
-		if !errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) {
-			t.Error(err)
-		}
+	file, err := wide(filepath.Join(t.TempDir(), "missing.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// With the mask of the original, Windows shows a message and waits until somebody closes it.
+	const noUI = 0x400
+	if err := execute(shellExecuteInfo{mask: noUI, file: file}); !errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) {
+		t.Error(err)
 	}
 }
 
