@@ -1,0 +1,50 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+42	macos,windows,linux,ios,android	method	FilePath::as_path	77fafd1837b2	not-applicable	read			Conversion of Rust, or for Rust code only.
+54	macos,windows,linux,ios,android	method	FilePath::into_path	c4e547c06a93	not-applicable	read			Conversion of Rust, or for Rust code only.
+64	macos,windows,linux,ios,android	method	FilePath::simplified	5d7ea3957879	not-applicable	read			Conversion of Rust, or for Rust code only.
+77	macos,windows,linux,ios,android	method	SafeFilePath::as_path	69c7576be6a4	not-applicable	read			Conversion of Rust, or for Rust code only.
+89	macos,windows,linux,ios,android	method	SafeFilePath::into_path	1da31d094a8e	translated	unit		internal/port/tauripluginfs/file_path.go#safeFilePath.intoPath	Not checked by a second person yet.
+99	macos,windows,linux,ios,android	method	SafeFilePath::simplified	c15e547af202	not-applicable	read			Conversion of Rust, or for Rust code only.
+110	macos,windows,linux,ios,android	impl	<FilePath as std::fmt::Display>	5c6fbb1fee0c	not-applicable	read			Conversion of Rust, or for Rust code only.
+111	macos,windows,linux,ios,android	method	<FilePath as std::fmt::Display>::fmt	1564c4978e8f	not-applicable	read			Conversion of Rust, or for Rust code only.
+119	macos,windows,linux,ios,android	impl	<SafeFilePath as std::fmt::Display>	ec99ad1dd1ae	not-applicable	read			Conversion of Rust, or for Rust code only.
+120	macos,windows,linux,ios,android	method	<SafeFilePath as std::fmt::Display>::fmt	1564c4978e8f	not-applicable	read			Conversion of Rust, or for Rust code only.
+128	macos,windows,linux,ios,android	impl	<FilePath as serde::Deserialize>	16ee3c299d86	not-applicable	read			Conversion of Rust, or for Rust code only.
+129	macos,windows,linux,ios,android	method	<FilePath as serde::Deserialize>::deserialize	8c14b9ad147e	not-applicable	read			Conversion of Rust, or for Rust code only.
+135	macos,windows,linux,ios,android	impl	<FilePath as serde::Deserialize>::deserialize::<FilePathVisitor as serde::de::Visitor>	94e4bb516894	not-applicable	read			Conversion of Rust, or for Rust code only.
+138	macos,windows,linux,ios,android	fn	<FilePath as serde::Deserialize>::deserialize::<FilePathVisitor as serde::de::Visitor>::expecting	4b963c8e0a0b	not-applicable	read			Conversion of Rust, or for Rust code only.
+142	macos,windows,linux,ios,android	fn	<FilePath as serde::Deserialize>::deserialize::<FilePathVisitor as serde::de::Visitor>::visit_str	12b3132c1900	not-applicable	read			Conversion of Rust, or for Rust code only.
+159	macos,windows,linux,ios,android	impl	<SafeFilePath as serde::Deserialize>	8397ccadd4f6	translated	unit		internal/port/tauripluginfs/file_path.go#safeFilePath.UnmarshalJSON	Not checked by a second person yet.
+160	macos,windows,linux,ios,android	method	<SafeFilePath as serde::Deserialize>::deserialize	02c475edd1eb	translated	unit		internal/port/tauripluginfs/file_path.go#safeFilePath.UnmarshalJSON	Not checked by a second person yet.
+166	macos,windows,linux,ios,android	impl	<SafeFilePath as serde::Deserialize>::deserialize::<SafeFilePathVisitor as serde::de::Visitor>	a55b2d93ad6c	translated	unit		internal/port/tauripluginfs/file_path.go#safeFilePath.UnmarshalJSON	Not checked by a second person yet.
+169	macos,windows,linux,ios,android	fn	<SafeFilePath as serde::Deserialize>::deserialize::<SafeFilePathVisitor as serde::de::Visitor>::expecting	4b963c8e0a0b	translated	unit		internal/port/tauripluginfs/file_path.go#safeFilePath.UnmarshalJSON	Not checked by a second person yet.
+173	macos,windows,linux,ios,android	fn	<SafeFilePath as serde::Deserialize>::deserialize::<SafeFilePathVisitor as serde::de::Visitor>::visit_str	76dbb49f0092	translated	unit		internal/port/tauripluginfs/file_path.go#safeFilePath.UnmarshalJSON	Not checked by a second person yet.
+190	macos,windows,linux,ios,android	impl	<FilePath as FromStr>	0e5690026a6a	not-applicable	read			Conversion of Rust, or for Rust code only.
+192	macos,windows,linux,ios,android	method	<FilePath as FromStr>::from_str	28024a7ca24f	not-applicable	read			Conversion of Rust, or for Rust code only.
+202	macos,windows,linux,ios,android	impl	<SafeFilePath as FromStr>	374822aeb60e	translated	unit		internal/port/tauripluginfs/file_path.go#parseSafeFilePath	Not checked by a second person yet.
+204	macos,windows,linux,ios,android	method	<SafeFilePath as FromStr>::from_str	1b425fefc5f4	translated	unit		internal/port/tauripluginfs/file_path.go#parseSafeFilePath	Not checked by a second person yet.
+219	macos,windows,linux,ios,android	impl	<FilePath as From<PathBuf>>	4673b3f894d0	not-applicable	read			Conversion of Rust, or for Rust code only.
+220	macos,windows,linux,ios,android	method	<FilePath as From<PathBuf>>::from	f9bbc9c9b7ab	not-applicable	read			Conversion of Rust, or for Rust code only.
+225	macos,windows,linux,ios,android	impl	<SafeFilePath as TryFrom<PathBuf>>	6ee51c8664ca	not-applicable	read			Conversion of Rust, or for Rust code only.
+227	macos,windows,linux,ios,android	method	<SafeFilePath as TryFrom<PathBuf>>::try_from	b650ebbfa261	not-applicable	read			Conversion of Rust, or for Rust code only.
+234	macos,windows,linux,ios,android	impl	<FilePath as From<&Path>>	71b3fb683f90	not-applicable	read			Conversion of Rust, or for Rust code only.
+235	macos,windows,linux,ios,android	method	<FilePath as From<&Path>>::from	ac1687912e74	not-applicable	read			Conversion of Rust, or for Rust code only.
+240	macos,windows,linux,ios,android	impl	<SafeFilePath as TryFrom<&Path>>	5517a0529d23	not-applicable	read			Conversion of Rust, or for Rust code only.
+242	macos,windows,linux,ios,android	method	<SafeFilePath as TryFrom<&Path>>::try_from	caec8a2671f9	not-applicable	read			Conversion of Rust, or for Rust code only.
+249	macos,windows,linux,ios,android	impl	<FilePath as From<&PathBuf>>	daee474c067a	not-applicable	read			Conversion of Rust, or for Rust code only.
+250	macos,windows,linux,ios,android	method	<FilePath as From<&PathBuf>>::from	bb585ff336c2	not-applicable	read			Conversion of Rust, or for Rust code only.
+255	macos,windows,linux,ios,android	impl	<SafeFilePath as TryFrom<&PathBuf>>	f81d04c98f92	not-applicable	read			Conversion of Rust, or for Rust code only.
+257	macos,windows,linux,ios,android	method	<SafeFilePath as TryFrom<&PathBuf>>::try_from	e22e1f5ec677	not-applicable	read			Conversion of Rust, or for Rust code only.
+264	macos,windows,linux,ios,android	impl	<FilePath as From<url::Url>>	52de3a59a5b8	not-applicable	read			Conversion of Rust, or for Rust code only.
+265	macos,windows,linux,ios,android	method	<FilePath as From<url::Url>>::from	332e0cbb7f1c	not-applicable	read			Conversion of Rust, or for Rust code only.
+270	macos,windows,linux,ios,android	impl	<SafeFilePath as From<url::Url>>	847d5b5890bf	not-applicable	read			Conversion of Rust, or for Rust code only.
+271	macos,windows,linux,ios,android	method	<SafeFilePath as From<url::Url>>::from	332e0cbb7f1c	not-applicable	read			Conversion of Rust, or for Rust code only.
+276	macos,windows,linux,ios,android	impl	<PathBuf as TryFrom<FilePath>>	fe426f9a96ef	not-applicable	read			Conversion of Rust, or for Rust code only.
+278	macos,windows,linux,ios,android	method	<PathBuf as TryFrom<FilePath>>::try_from	3ef995268efc	not-applicable	read			Conversion of Rust, or for Rust code only.
+283	macos,windows,linux,ios,android	impl	<PathBuf as TryFrom<SafeFilePath>>	0af3094ab2a1	not-applicable	read			Conversion of Rust, or for Rust code only.
+285	macos,windows,linux,ios,android	method	<PathBuf as TryFrom<SafeFilePath>>::try_from	a22a7c9ff7fd	not-applicable	read			Conversion of Rust, or for Rust code only.
+290	macos,windows,linux,ios,android	impl	<FilePath as From<SafeFilePath>>	e94f957797ff	not-applicable	read			Conversion of Rust, or for Rust code only.
+291	macos,windows,linux,ios,android	method	<FilePath as From<SafeFilePath>>::from	8481fcd3e954	not-applicable	read			Conversion of Rust, or for Rust code only.
+299	macos,windows,linux,ios,android	impl	<SafeFilePath as TryFrom<FilePath>>	fb8a40463879	not-applicable	read			Conversion of Rust, or for Rust code only.
+302	macos,windows,linux,ios,android	method	<SafeFilePath as TryFrom<FilePath>>::try_from	2167b566edbf	not-applicable	read			Conversion of Rust, or for Rust code only.
+319	macos,windows,linux,ios,android	test	tests::safe_file_path_from_str	784a71a91f0f	not-applicable	read			Upstream test; fs_test.go has the same cases.

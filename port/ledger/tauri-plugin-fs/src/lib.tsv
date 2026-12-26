@@ -1,0 +1,38 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+93	macos,windows,linux,ios,android	fn	default_true	3cc87f417ef2	translated	unit		internal/port/tauripluginfs/commands.go#openOptions.check,internal/port/tauripluginfs/fs_unix.go#openFile	Not checked by a second person yet.
+97	macos,windows,linux,ios,android	impl	<std::fs::OpenOptions as From<OpenOptions>>	1a5eacd01bbd	translated	unit		internal/port/tauripluginfs/commands.go#openOptions.check,internal/port/tauripluginfs/fs_unix.go#openFile	Not checked by a second person yet.
+98	macos,windows,linux,ios,android	method	<std::fs::OpenOptions as From<OpenOptions>>::from	198cc9904de0	translated	unit		internal/port/tauripluginfs/commands.go#openOptions.check,internal/port/tauripluginfs/fs_unix.go#openFile	Not checked by a second person yet.
+143	macos,windows,linux,ios,android	method	OpenOptions::new	557cf9912624	not-applicable	read			Go code opens files with package os.
+166	macos,windows,linux,ios,android	method	OpenOptions::read	31a7ce63b5e4	not-applicable	read			Go code opens files with package os.
+193	macos,windows,linux,ios,android	method	OpenOptions::write	ad07281d1e63	not-applicable	read			Go code opens files with package os.
+254	macos,windows,linux,ios,android	method	OpenOptions::append	b7c08fbf2219	not-applicable	read			Go code opens files with package os.
+280	macos,windows,linux,ios,android	method	OpenOptions::truncate	a3247394628e	not-applicable	read			Go code opens files with package os.
+305	macos,windows,linux,ios,android	method	OpenOptions::create	99d9d5e60094	not-applicable	read			Go code opens files with package os.
+346	macos,windows,linux,ios,android	method	OpenOptions::create_new	3a40a609696a	not-applicable	read			Go code opens files with package os.
+353	macos,linux,ios,android	impl	<OpenOptions as std::os::unix::fs::OpenOptionsExt>	3c3001efe1fa	not-applicable	read			Go code opens files with package os.
+354	macos,linux,ios,android	method	<OpenOptions as std::os::unix::fs::OpenOptionsExt>::custom_flags	bca50613bd38	not-applicable	read			Go code opens files with package os.
+359	macos,linux,ios,android	method	<OpenOptions as std::os::unix::fs::OpenOptionsExt>::mode	c7352b965c4c	not-applicable	read			Go code opens files with package os.
+372	android	method	OpenOptions::android_mode	6d90d9bffebf	not-applicable	read			Go code opens files with package os.
+395	macos,windows,linux,ios,android	method	Fs::read_to_string	220bf3dabc70	not-applicable	read			Go code opens files with package os.
+415	macos,windows,linux,ios,android	method	Fs::read	8ff60dee6526	not-applicable	read			Go code opens files with package os.
+431	macos,windows,linux,ios,android	impl	<scope::Entry as ScopeObject>	ab29498b41f0	translated	unit		internal/port/tauripluginfs/lib.go#decodeEntry	Not checked by a second person yet.
+433	macos,windows,linux,ios,android	method	<scope::Entry as ScopeObject>::deserialize	ca3585aca272	translated	unit		internal/port/tauripluginfs/lib.go#decodeEntry	Not checked by a second person yet.
+467	ios	method	SecurityScopedResources::new	feafab36677b	not-applicable	read			Only iOS has them.
+473	ios	method	SecurityScopedResources::is_tracked_manually	b54d3337da85	not-applicable	read			Only iOS has them.
+477	ios	method	SecurityScopedResources::track_manually	00dd61364f7f	not-applicable	read			Only iOS has them.
+481	ios	method	SecurityScopedResources::remove	d007130196dc	not-applicable	read			Only iOS has them.
+491	macos,windows,linux,android	method	SecurityScopedResources::new#2	2b9d811a326b	not-applicable	read			Only iOS has them.
+496	macos,windows,linux,android	method	SecurityScopedResources::is_tracked_manually#2	7a7c81662c1c	not-applicable	read			Only iOS has them.
+501	macos,windows,linux,android	method	SecurityScopedResources::track_manually#2	7a4ba2e73f89	not-applicable	read			Only iOS has them.
+504	macos,windows,linux,android	method	SecurityScopedResources::remove#2	ab977b9603db	not-applicable	read			Only iOS has them.
+535	macos,windows,linux,ios,android	trait-fn	trait FsExt::fs_scope	e0e757ff6431	not-applicable	read			Go code opens files with package os.
+538	macos,windows,linux,ios,android	trait-fn	trait FsExt::try_fs_scope	112f4a93d468	translated	read		internal/port/tauripluginfs/lib.go#Scope	Not checked by a second person yet.
+541	macos,windows,linux,ios,android	trait-fn	trait FsExt::fs	9533967f723c	not-applicable	read			Go code opens files with package os.
+544	macos,windows,linux,ios,android	impl	<T as FsExt<R>>	cb5830395dc1	not-applicable	read			Go code opens files with package os.
+545	macos,windows,linux,ios,android	method	<T as FsExt<R>>::fs_scope	a67e9e5dd28b	not-applicable	read			Go code opens files with package os.
+549	macos,windows,linux,ios,android	method	<T as FsExt<R>>::try_fs_scope	f14daa1a2a2c	translated	read		internal/port/tauripluginfs/lib.go#Scope	Not checked by a second person yet.
+553	macos,windows,linux,ios,android	method	<T as FsExt<R>>::fs	404142aa800a	not-applicable	read			Go code opens files with package os.
+559	macos,windows,linux,ios,android	fn	init	1f47ce00d051	translated	unit		internal/port/tauripluginfs/lib.go#Init	Not checked by a second person yet.
+629	macos,windows,linux,ios,android	handler	init::on_event	9d70cb946685	translated	unit		internal/port/tauripluginfs/lib.go#plugin.dropped	Not checked by a second person yet.
+660	macos,windows,linux,ios,android	test	tests::android_modes_are_valid	2bae26f35c15	not-applicable	read			Upstream test; fs_test.go has the cases of the desktop.
+690	macos,windows,linux,ios,android	test	tests::open_options_ignore_custom_flags_from_ipc	bcf76e697e54	not-applicable	read			Upstream test; fs_test.go has the cases of the desktop.

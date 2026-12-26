@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+195	macos	macro	CGEventMaskBit!	fbd599faeba8	not-applicable	read			Binding of Rust.
+204	macos	impl	<CGEvent as RefEncode>	d419799cb15f	not-applicable	read			Binding of Rust.

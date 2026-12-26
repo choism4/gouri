@@ -1,0 +1,23 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	linux	method	GlobalHotKeyManager::new	3b3780620292	translated	live		internal/port/globalhotkey/manager_linux.go#NewManager	Not checked by a second person yet.
+33	linux	handler	GlobalHotKeyManager::new::spawn	8d5ca01b0328	translated	live		internal/port/globalhotkey/manager_linux.go#NewManager	Not checked by a second person yet.
+42	linux	method	GlobalHotKeyManager::register	057a69439223	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.Register	Not checked by a second person yet.
+55	linux	method	GlobalHotKeyManager::unregister	72c2561149bc	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.Unregister	Not checked by a second person yet.
+68	linux	method	GlobalHotKeyManager::register_all	7271ca6f7ac8	not-applicable	read			The plugin registers one after the other.
+81	linux	method	GlobalHotKeyManager::unregister_all	cd1939c9b8e5	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.UnregisterAll	Not checked by a second person yet.
+95	linux	impl	<GlobalHotKeyManager as Drop>	61f6cf9023d5	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.Close	Not checked by a second person yet.
+96	linux	method	<GlobalHotKeyManager as Drop>::drop	0a07ccca04d4	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.Close	Not checked by a second person yet.
+104	linux	fn	ignored_mods	d58712642580	translated	live		internal/port/globalhotkey/manager_linux.go#x11.register	The table of the keys is in keysyms_linux.go, which is generated from upstream. Not checked by a second person yet.
+114	linux	fn	register_hotkey	b32acee412ff	translated	live		internal/port/globalhotkey/manager_linux.go#x11.register	The table of the keys is in keysyms_linux.go, which is generated from upstream. Not checked by a second person yet.
+189	linux	fn	unregister_hotkey	8951e7a37d43	translated	live		internal/port/globalhotkey/manager_linux.go#x11.unregister	Not checked by a second person yet.
+227	linux	fn	events_processor	27d29094a609	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.run	It waits for the events; upstream asks every 50 ms. Not checked by a second person yet.
+259	linux	branch	events_processor::on Event::KeyPress	e29ebd01c65e	translated	live		internal/port/globalhotkey/manager_linux.go#x11.event	Not checked by a second person yet.
+277	linux	branch	events_processor::on Event::KeyRelease	7c4dc0d9905b	translated	live		internal/port/globalhotkey/manager_linux.go#x11.event	Not checked by a second person yet.
+298	linux	branch	events_processor::on ThreadMessage::RegisterHotKey	144d26179dca	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.Register	Not checked by a second person yet.
+301	linux	branch	events_processor::on ThreadMessage::RegisterHotKeys	6c2b76eb4f49	not-applicable	read			The plugin registers one after the other.
+309	linux	branch	events_processor::on ThreadMessage::UnRegisterHotKey	59d2cae82434	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.Unregister	Not checked by a second person yet.
+312	linux	branch	events_processor::on ThreadMessage::UnRegisterHotKeys	b4ad9ea4a91b	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.UnregisterAll	Not checked by a second person yet.
+320	linux	branch	events_processor::on ThreadMessage::DropThread	f62b1338618d	translated	live		internal/port/globalhotkey/manager_linux.go#Manager.Close	Not checked by a second person yet.
+330	linux	fn	keycode_to_x11_keysym	127310a4b439	translated	live		internal/port/globalhotkey/manager_linux.go#x11.register	The table of the keys is in keysyms_linux.go, which is generated from upstream. Not checked by a second person yet.
+450	linux	fn	modifiers_to_x11_mods	72906d99ad9c	translated	live		internal/port/globalhotkey/manager_linux.go#x11Mods	Not checked by a second person yet.
+467	linux	fn	keysym_to_keycode	14ca7e683f31	translated	live		internal/port/globalhotkey/manager_linux.go#x11.keycode	Not checked by a second person yet.

@@ -1,0 +1,26 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+45	windows	impl	<HKeyWrapper as Drop>	0035395bdea3	not-applicable	read			tauri-plugin-os asks for the version only.
+46	windows	method	<HKeyWrapper as Drop>::drop	2e05464b3ae4	not-applicable	read			tauri-plugin-os asks for the version only.
+53	windows	fn	get	c181cbb480d5	translated	live		internal/port/tauripluginos/os_windows.go#version	Only the version. Not checked by a second person yet.
+67	windows	fn	version	801d51f75b0a	translated	live		internal/port/tauripluginos/os_windows.go#version	Only the version. Not checked by a second person yet.
+85	windows	fn	native_system_info	4c4134639adc	not-applicable	read			tauri-plugin-os asks for the version only.
+94	windows	fn	architecture	480f9de480c1	not-applicable	read			tauri-plugin-os asks for the version only.
+109	windows	fn	bitness	a0779bd33869	not-applicable	read			tauri-plugin-os asks for the version only.
+115	windows	fn	bitness#2	96e7d567fdcc	not-applicable	read			tauri-plugin-os asks for the version only.
+146	windows	fn	version_info	bb8a3bd64b6b	translated	live		internal/port/tauripluginos/os_windows.go#version	Only the version. Not checked by a second person yet.
+162	windows	fn	product_name	f6f0363e7186	not-applicable	read			tauri-plugin-os asks for the version only.
+242	windows	fn	to_wide	78eb888548f5	not-applicable	read			tauri-plugin-os asks for the version only.
+248	windows	fn	edition	58314846e19b	not-applicable	read			tauri-plugin-os asks for the version only.
+297	windows	fn	get_proc_address	719e521950e8	not-applicable	read			tauri-plugin-os asks for the version only.
+325	windows	test	tests::version	12e0655ba3d9	not-applicable	read			tauri-plugin-os asks for the version only.
+331	windows	test	tests::get_version_info	b0fa1d961672	not-applicable	read			tauri-plugin-os asks for the version only.
+337	windows	test	tests::get_edition	9132ba7b8d22	not-applicable	read			tauri-plugin-os asks for the version only.
+369	windows	test	tests::get_bitness	c08ea9eb0029	not-applicable	read			tauri-plugin-os asks for the version only.
+376	windows	test	tests::empty_module_name	f954fa22899b	not-applicable	read			tauri-plugin-os asks for the version only.
+382	windows	test	tests::non_zero_terminated_module_name	e79727c6bc55	not-applicable	read			tauri-plugin-os asks for the version only.
+388	windows	test	tests::empty_proc_name	ebfa19ef987c	not-applicable	read			tauri-plugin-os asks for the version only.
+394	windows	test	tests::non_zero_terminated_proc_name	9450b4d888e4	not-applicable	read			tauri-plugin-os asks for the version only.
+399	windows	test	tests::proc_address	08d6b0000945	not-applicable	read			tauri-plugin-os asks for the version only.
+405	windows	test	tests::get_architecture	7931593b23fb	not-applicable	read			tauri-plugin-os asks for the version only.
+424	windows	test	tests::get_product_name	0a90fb2c31c7	not-applicable	read			tauri-plugin-os asks for the version only.
+431	windows	test	tests::to_wide_str	a35bf34cd487	not-applicable	read			tauri-plugin-os asks for the version only.

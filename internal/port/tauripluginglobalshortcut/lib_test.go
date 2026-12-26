@@ -184,6 +184,19 @@ func TestMainThreadIsGone(t *testing.T) {
 	c.want("unregister_all", `{}`, "error gone")
 }
 
+// The handler of the application gets the shortcuts of the pages too.
+func TestHandler(t *testing.T) {
+	c := newClient(t)
+	var got []string
+	c.g.handler = NewBuilder().WithHandler(func(_ *tauri.AppHandle, s Shortcut, e Event) { got = append(got, fmt.Sprint(s, e.Pressed)) }).handler
+	c.want("register", `{"shortcuts":["Ctrl+A"],"handler":"__CHANNEL__:1"}`, "null")
+	c.press("Ctrl+A")
+	c.press("Ctrl+B")
+	if want := []string{"control+KeyA true", "control+KeyA false"}; !slices.Equal(got, want) || len(c.scripts) != 0 {
+		t.Errorf("%q, want %q; page %q", got, want, c.scripts)
+	}
+}
+
 func TestBuilder(t *testing.T) {
 	p := NewBuilder().WithShortcuts("F1", "nokey", "").Build()
 	err := p.Initialize(nil, nil)

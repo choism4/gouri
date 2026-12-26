@@ -1,0 +1,91 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+47	macos,windows,linux,ios,android	impl	<CommandError as From<String>>	8a70b1b0768a	not-applicable	read			Conversion or marker of Rust.
+48	macos,windows,linux,ios,android	method	<CommandError as From<String>>::from	82470776c1ab	not-applicable	read			Conversion or marker of Rust.
+53	macos,windows,linux,ios,android	impl	<CommandError as From<&str>>	996ac63d23a5	not-applicable	read			Conversion or marker of Rust.
+54	macos,windows,linux,ios,android	method	<CommandError as From<&str>>::from	872f0437b3bc	not-applicable	read			Conversion or marker of Rust.
+59	macos,windows,linux,ios,android	impl	<CommandError as Serialize>	0feee9c93c53	translated	unit		internal/port/tauripluginfs/commands.go#on	Go errors; the page gets their text. Not checked by a second person yet.
+60	macos,windows,linux,ios,android	method	<CommandError as Serialize>::serialize	8be350b99e17	translated	unit		internal/port/tauripluginfs/commands.go#on	Go errors; the page gets their text. Not checked by a second person yet.
+85	macos,windows,linux,ios,android	method	PathKind::as_path	5c171962cd31	not-applicable	read			Conversion or marker of Rust.
+94	macos,windows,linux,ios,android	method	PathKind::as_path_buf	01db1c97bcaa	not-applicable	read			Conversion or marker of Rust.
+103	macos,windows,linux,ios,android	impl	<PathKind as AsRef<Path>>	cccf51fcdb15	not-applicable	read			Conversion or marker of Rust.
+104	macos,windows,linux,ios,android	method	<PathKind as AsRef<Path>>::as_ref	13b47f39236c	not-applicable	read			Conversion or marker of Rust.
+109	macos,windows,linux,ios,android	impl	<PathKind as AsRef<PathBuf>>	05035070e828	not-applicable	read			Conversion or marker of Rust.
+110	macos,windows,linux,ios,android	method	<PathKind as AsRef<PathBuf>>::as_ref	2df79389c34a	not-applicable	read			Conversion or marker of Rust.
+127	macos,windows,linux,ios,android	method	FileHandle::path	d15fb8f1dbae	not-applicable	read			Conversion or marker of Rust.
+132	macos,windows,linux,ios,android	impl	<FileHandle as Deref>	ac2c007acb6f	not-applicable	read			Conversion or marker of Rust.
+135	macos,windows,linux,ios,android	method	<FileHandle as Deref>::deref	ee009ec12390	not-applicable	read			Conversion or marker of Rust.
+140	macos,windows,linux,ios,android	impl	<FileHandle as DerefMut>	3d48917b376c	not-applicable	read			Conversion or marker of Rust.
+141	macos,windows,linux,ios,android	method	<FileHandle as DerefMut>::deref_mut	64f34be552b9	not-applicable	read			Conversion or marker of Rust.
+147	ios	impl	<FileHandle as Drop>	448d4575602b	not-applicable	read			Conversion or marker of Rust.
+148	ios	method	<FileHandle as Drop>::drop	5165ba37cd9e	not-applicable	read			Conversion or marker of Rust.
+198	macos,windows,linux,ios,android	method	PathHandle::new	b39849d2c51c	not-applicable	read			Conversion or marker of Rust.
+207	macos,windows,linux,ios,android	impl	<PathHandle as Deref>	26b91725e022	not-applicable	read			Conversion or marker of Rust.
+210	macos,windows,linux,ios,android	method	<PathHandle as Deref>::deref	c5e761fe29da	not-applicable	read			Conversion or marker of Rust.
+215	macos,windows,linux,ios,android	impl	<PathHandle as AsRef<Path>>	0d9c0df39334	not-applicable	read			Conversion or marker of Rust.
+216	macos,windows,linux,ios,android	method	<PathHandle as AsRef<Path>>::as_ref	236e9e4ed2e0	not-applicable	read			Conversion or marker of Rust.
+221	macos,windows,linux,ios,android	impl	<PathHandle as AsRef<PathBuf>>	c9b6d8ddb2ac	not-applicable	read			Conversion or marker of Rust.
+222	macos,windows,linux,ios,android	method	<PathHandle as AsRef<PathBuf>>::as_ref	9ed53c26ca52	not-applicable	read			Conversion or marker of Rust.
+228	ios	impl	<PathHandle as Drop>	b907e8436fb7	not-applicable	read			Conversion or marker of Rust.
+229	ios	method	<PathHandle as Drop>::drop	e6bcd42a9a8e	not-applicable	read			Conversion or marker of Rust.
+270	macos,windows,linux,ios,android	fn	create	2deade7f591e	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+319	macos,windows,linux,ios,android	fn	open	f0b2a6e784ee	translated	unit		internal/port/tauripluginfs/commands.go#plugin.open	Not checked by a second person yet.
+369	macos,windows,linux,ios,android	fn	copy_file	473ba2ad22f7	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+413	macos,windows,linux,ios,android	fn	mkdir	b12d77498bd4	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+461	macos,windows,linux,ios,android	fn	read_dir	f366d1b2b77d	translated	unit		internal/port/tauripluginfs/commands.go#readDir	Not checked by a second person yet.
+489	macos,windows,linux,ios,android	macro	read_dir::method_or_false!	445456f63c61	translated	unit		internal/port/tauripluginfs/commands.go#readDir	Not checked by a second person yet.
+511	macos,windows,linux,ios,android	fn	read	32298bd738ae	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+565	macos,windows,linux,ios,android	fn	capped_read_len	e953f14b3c97	translated	unit		internal/port/tauripluginfs/commands.go#file.cappedReadLen	Not checked by a second person yet.
+585	macos,windows,linux,ios,android	fn	read_file_inner	dc9a1c058e2e	translated	unit		internal/port/tauripluginfs/commands.go#plugin.readFile	Not checked by a second person yet.
+623	macos,windows,linux,ios,android	fn	read_file	b5b706a2fd20	translated	unit		internal/port/tauripluginfs/commands.go#plugin.readFile	Not checked by a second person yet.
+651	macos,windows,linux,ios,android	fn	read_text_file	01f2545a8a04	translated	unit		internal/port/tauripluginfs/commands.go#plugin.readFile	Not checked by a second person yet.
+670	macos,windows,linux,ios,android	fn	read_text_file_lines	ceb6fc02ec90	translated	unit		internal/port/tauripluginfs/commands.go#plugin.readTextFileLines	Not checked by a second person yet.
+709	macos,windows,linux,ios,android	fn	lf_cr_bytes_for_encoding_label	9f4d5a2749a3	translated	unit		internal/port/tauripluginfs/commands.go#lfCRBytes	Not checked by a second person yet.
+731	macos,windows,linux,ios,android	fn	read_text_file_lines_next	0464222ba043	translated	unit		internal/port/tauripluginfs/commands.go#readTextFileLinesNext	Not checked by a second person yet.
+771	macos,windows,linux,ios,android	fn	remove	5171c7d1e78a	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+840	macos,windows,linux,ios,android	fn	rename	b982f250fda1	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+884	macos,windows,linux,ios,android	fn	seek	9a4f7da5ec72	translated	unit		internal/port/tauripluginfs/commands.go#seek	Not checked by a second person yet.
+905	android	fn	get_metadata	ecd74c8f5fc3	not-applicable	read			Conversion or marker of Rust.
+951	macos,windows,linux,ios	fn	get_metadata#2	6d73ef09c537	translated	unit		internal/port/tauripluginfs/commands.go#plugin.stat	Not checked by a second person yet.
+971	macos,windows,linux,ios,android	fn	get_fs_metadata	53fdc4480b94	translated	unit		internal/port/tauripluginfs/commands.go#plugin.stat	Not checked by a second person yet.
+998	macos,windows,linux,ios,android	fn	stat	9a08a18c2664	translated	unit		internal/port/tauripluginfs/commands.go#plugin.stat	Not checked by a second person yet.
+1019	macos,windows,linux,ios,android	fn	lstat	738b871216e8	translated	unit		internal/port/tauripluginfs/commands.go#plugin.stat	Not checked by a second person yet.
+1039	macos,windows,linux,ios,android	fn	fstat	f4f3c56b755c	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+1047	macos,windows,linux,ios,android	fn	truncate	e30bbdd49cd6	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+1083	macos,windows,linux,ios,android	fn	ftruncate	213325be43ba	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+1095	macos,windows,linux,ios,android	fn	write	1e18e4259854	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+1121	macos,windows,linux,ios,android	fn	default_create_value	6d8cb03504fb	translated	unit		internal/port/tauripluginfs/commands.go#parseWriteFileOptions	Not checked by a second person yet.
+1125	macos,windows,linux,ios,android	fn	write_file_inner	9b6828e6cd88	translated	unit		internal/port/tauripluginfs/commands.go#plugin.writeFile	Not checked by a second person yet.
+1215	macos,windows,linux,ios,android	fn	parse_write_file_options	dd48642b5a44	translated	unit		internal/port/tauripluginfs/commands.go#parseWriteFileOptions	Not checked by a second person yet.
+1227	macos,windows,linux,ios,android	fn	write_file	7c116cf8e999	translated	unit		internal/port/tauripluginfs/commands.go#plugin.writeFile	Not checked by a second person yet.
+1238	macos,windows,linux,ios,android	fn	write_text_file	0f7be783c92b	translated	unit		internal/port/tauripluginfs/commands.go#plugin.writeFile	Not checked by a second person yet.
+1255	macos,windows,linux,ios,android	fn	exists	68699b878f8c	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+1274	macos,windows,linux,ios,android	fn	size	462bf501edff	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
+1307	macos,windows,linux,ios,android	fn	start_accessing_security_scoped_resource	2205d80fd73f	translated	unit		internal/port/tauripluginfs/commands.go#securityScoped	Outside iOS both do nothing. Not checked by a second person yet.
+1381	macos,windows,linux,ios,android	fn	stop_accessing_security_scoped_resource	eaade29cd76c	translated	unit		internal/port/tauripluginfs/commands.go#securityScoped	Outside iOS both do nothing. Not checked by a second person yet.
+1435	macos,windows,linux,ios,android	fn	get_dir_size	3105d5f7b865	translated	unit		internal/port/tauripluginfs/commands.go#dirSize	Not checked by a second person yet.
+1453	macos,windows,linux	fn	resolve_file	e3cd943e9d13	translated	unit		internal/port/tauripluginfs/commands.go#plugin.open	Not checked by a second person yet.
+1471	macos,windows,linux,ios,android	fn	resolve_file_in_fs	8a4b66849423	translated	unit		internal/port/tauripluginfs/commands.go#plugin.open	Not checked by a second person yet.
+1512	ios,android	fn	resolve_file#2	7e27a5eee138	not-applicable	read			Conversion or marker of Rust.
+1552	macos,windows,linux,ios,android	fn	resolve_path	bf049da94127	translated	unit		internal/port/tauripluginfs/commands.go#plugin.resolve	Not checked by a second person yet.
+1682	macos,windows,linux,ios,android	fn	resolve_real_path	2c944742e671	translated	unit		internal/port/tauripluginfs/commands.go#resolveRealPath	Not checked by a second person yet.
+1686	macos,windows,linux,ios,android	fn	resolve_real_path_inner	2f74f3bda068	translated	unit		internal/port/tauripluginfs/commands.go#resolveRealPath	Not checked by a second person yet.
+1728	macos,windows,linux,ios,android	fn	matches_forbidden_pattern	abc3b434ae26	translated	unit		internal/port/tauripluginfs/commands.go#plugin.matchesForbidden	Not checked by a second person yet.
+1751	macos,windows,linux,ios,android	method	StdFileResource::new	9315cfa3727b	translated	unit		internal/port/tauripluginfs/commands.go#file.Close,internal/port/tauripluginfs/commands.go#on	Not checked by a second person yet.
+1755	macos,windows,linux,ios,android	method	StdFileResource::with_lock	317b8ea5a754	translated	unit		internal/port/tauripluginfs/commands.go#file.Close,internal/port/tauripluginfs/commands.go#on	Not checked by a second person yet.
+1761	macos,windows,linux,ios,android	impl	<StdFileResource as Resource>	a55884d3123c	translated	unit		internal/port/tauripluginfs/commands.go#file.Close,internal/port/tauripluginfs/commands.go#on	Not checked by a second person yet.
+1771	macos,windows,linux,ios,android	method	LinesBytes::new	3e1757977ed1	translated	unit		internal/port/tauripluginfs/commands.go#lines.Close,internal/port/tauripluginfs/commands.go#plugin.readTextFileLines	Not checked by a second person yet.
+1780	macos,windows,linux,ios,android	impl	<LinesBytes as Iterator>	09906bdb7ce6	translated	unit		internal/port/tauripluginfs/commands.go#lines.next	Not checked by a second person yet.
+1783	macos,windows,linux,ios,android	method	<LinesBytes as Iterator>::next	d921f24454e5	translated	unit		internal/port/tauripluginfs/commands.go#lines.next	Not checked by a second person yet.
+1804	macos,windows,linux,ios,android	fn	read_until_bytes	06434318e442	translated	unit		internal/port/tauripluginfs/commands.go#lines.next	Not checked by a second person yet.
+1832	macos,windows,linux,ios,android	fn	ends_with_aligned	d6b0d8910399	translated	unit		internal/port/tauripluginfs/commands.go#endsWithAligned	Not checked by a second person yet.
+1839	macos,windows,linux,ios,android	method	StdLinesResource::new	892a8211e58f	translated	unit		internal/port/tauripluginfs/commands.go#lines.Close,internal/port/tauripluginfs/commands.go#plugin.readTextFileLines	Not checked by a second person yet.
+1843	macos,windows,linux,ios,android	method	StdLinesResource::with_lock	8ef273f884a4	translated	unit		internal/port/tauripluginfs/commands.go#lines.Close,internal/port/tauripluginfs/commands.go#plugin.readTextFileLines	Not checked by a second person yet.
+1849	macos,windows,linux,ios,android	impl	<StdLinesResource as Resource>	b474009e912a	translated	unit		internal/port/tauripluginfs/commands.go#lines.Close,internal/port/tauripluginfs/commands.go#plugin.readTextFileLines	Not checked by a second person yet.
+1853	macos,windows,linux,ios,android	fn	to_msec	366988a3789a	translated	unit		internal/port/tauripluginfs/commands.go#msec	Not checked by a second person yet.
+1895	macos,windows,linux,ios,android	fn	get_stat	d2746ea975d2	translated	unit		internal/port/tauripluginfs/commands.go#plugin.stat	Not checked by a second person yet.
+1897	macos,windows,linux,ios,android	macro	get_stat::usm!	38508208ee71	translated	unit		internal/port/tauripluginfs/commands.go#plugin.stat	Not checked by a second person yet.
+1974	macos,linux,ios,android	test	test::resolve_real_path_follows_symlinks_of_missing_paths	d4ebb17a88c6	not-applicable	read			Upstream test; fs_test.go has the same cases.
+2022	macos,windows,linux,ios,android	test	test::write_file_options_header	f56635597e8a	not-applicable	read			Upstream test; fs_test.go has the same cases.
+2041	macos,windows,linux,ios,android	test	test::read_len_is_capped_to_the_file	8c774428c0b2	not-applicable	read			Upstream test; fs_test.go has the same cases.
+2062	macos,windows,linux,ios,android	test	test::safe_file_path_parse	750fadf4c552	not-applicable	read			Upstream test; fs_test.go has the same cases.
+2076	macos,windows,linux,ios,android	test	test::test_lines_bytes	ce13a733ae08	not-applicable	read			Upstream test; fs_test.go has the same cases.

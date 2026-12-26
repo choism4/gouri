@@ -1,0 +1,78 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+133	macos,windows,linux,ios,android	method	Dispatch::new	2c40e942bc67	translated	unit		internal/port/fern/fern.go#Dispatch.Log	The zero value of the Go type. Not checked by a second person yet.
+177	macos,windows,linux,ios,android	method	Dispatch::format	875d7a9c4feb	translated	unit		internal/port/fern/fern.go#Dispatch.Format	Not checked by a second person yet.
+204	macos,windows,linux,ios,android	method	Dispatch::chain	e2b24d40cf71	translated	unit		internal/port/fern/fern.go#Dispatch.Chain	Not checked by a second person yet.
+230	macos,windows,linux,ios,android	method	Dispatch::level	636e68845dae	translated	unit		internal/port/fern/fern.go#Dispatch.Level	Not checked by a second person yet.
+292	macos,windows,linux,ios,android	method	Dispatch::level_for	c1245679c518	translated	unit		internal/port/fern/fern.go#Dispatch.LevelFor	Not checked by a second person yet.
+348	macos,windows,linux,ios,android	method	Dispatch::filter	c75792d10a4d	translated	unit		internal/port/fern/fern.go#Dispatch.Filter	Not checked by a second person yet.
+400	macos,windows,linux,ios,android	method	Dispatch::into_shared	1cd03dde5596	not-applicable	read			Not used by tauri-plugin-log.
+413	macos,windows,linux,ios,android	method	Dispatch::into_dispatch	b07f0277f29f	translated	unit		internal/port/fern/fern.go#Dispatch.Least	A Dispatch in Go logs as it is; nothing has to be converted. Not checked by a second person yet.
+634	macos,windows,linux,ios,android	method	Dispatch::into_log	107c8ec820b3	translated	unit		internal/port/fern/fern.go#Dispatch.Least	A Dispatch in Go logs as it is; nothing has to be converted. Not checked by a second person yet.
+651	macos,windows,linux,ios,android	method	Dispatch::apply	954fd258ea69	not-applicable	read			Not used by tauri-plugin-log.
+791	macos,windows,linux,ios,android	impl	<Output as From<Dispatch>>	66eaac95ac29	translated	unit		internal/port/fern/fern.go#Dispatch.Log	A Dispatch is an Output through its method Log. Not checked by a second person yet.
+793	macos,windows,linux,ios,android	method	<Output as From<Dispatch>>::from	83fbc54112aa	translated	unit		internal/port/fern/fern.go#Dispatch.Log	A Dispatch is an Output through its method Log. Not checked by a second person yet.
+798	macos,windows,linux,ios,android	impl	<Output as From<SharedDispatch>>	22785ccdc9b2	not-applicable	read			Not used by tauri-plugin-log.
+800	macos,windows,linux,ios,android	method	<Output as From<SharedDispatch>>::from	24409ef56005	not-applicable	read			Not used by tauri-plugin-log.
+805	macos,windows,linux,ios,android	impl	<Output as From<Box<dynLog>>>	5f59be31b397	not-applicable	read			Not used by tauri-plugin-log.
+807	macos,windows,linux,ios,android	method	<Output as From<Box<dynLog>>>::from	1913ab1c3698	not-applicable	read			Not used by tauri-plugin-log.
+812	macos,windows,linux,ios,android	impl	<Output as From<&dynLog>>	2a1a676eeb99	not-applicable	read			Not used by tauri-plugin-log.
+814	macos,windows,linux,ios,android	method	<Output as From<&dynLog>>::from	419b3d3511fe	not-applicable	read			Not used by tauri-plugin-log.
+819	macos,windows,linux,ios,android	impl	<Output as From<fs::File>>	649a9308427b	not-applicable	read			Not used by tauri-plugin-log.
+824	macos,windows,linux,ios,android	method	<Output as From<fs::File>>::from	50a450d8162a	not-applicable	read			Not used by tauri-plugin-log.
+832	macos,windows,linux,ios,android	impl	<Output as From<Box<dynWrite+Send>>>	6d329f18bc02	translated	unit		internal/port/fern/fern.go#Writer	The end of a line is always \n. Not checked by a second person yet.
+839	macos,windows,linux,ios,android	method	<Output as From<Box<dynWrite+Send>>>::from	b410f0624fda	translated	unit		internal/port/fern/fern.go#Writer	The end of a line is always \n. Not checked by a second person yet.
+848	macos,linux,ios,android	impl	<Output as From<reopen03::Reopen<fs::File>>>	4c785cd0d998	not-applicable	read			Not used by tauri-plugin-log.
+851	macos,linux,ios,android	method	<Output as From<reopen03::Reopen<fs::File>>>::from	28f15151df67	not-applicable	read			Not used by tauri-plugin-log.
+860	macos,linux,ios,android	impl	<Output as From<reopen1::Reopen<fs::File>>>	f2a0e30291e7	not-applicable	read			Not used by tauri-plugin-log.
+863	macos,linux,ios,android	method	<Output as From<reopen1::Reopen<fs::File>>>::from	9a0db6b37a8f	not-applicable	read			Not used by tauri-plugin-log.
+871	macos,windows,linux,ios,android	impl	<Output as From<io::Stdout>>	423f9e563b63	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+874	macos,windows,linux,ios,android	method	<Output as From<io::Stdout>>::from	878fe8f426b2	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+882	macos,windows,linux,ios,android	impl	<Output as From<io::Stderr>>	c362c7a96622	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+885	macos,windows,linux,ios,android	method	<Output as From<io::Stderr>>::from	15bbf5b34e25	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+893	macos,windows,linux,ios,android	impl	<Output as From<Sender<String>>>	cd0fd623fa9d	not-applicable	read			Not used by tauri-plugin-log.
+898	macos,windows,linux,ios,android	method	<Output as From<Sender<String>>>::from	7b77ab895014	not-applicable	read			Not used by tauri-plugin-log.
+907	macos,linux,ios,android	impl	<Output as From<syslog3::Logger>>	522217b55576	not-applicable	read			Not used by tauri-plugin-log.
+915	macos,linux,ios,android	method	<Output as From<syslog3::Logger>>::from	3dae1c67bb8f	not-applicable	read			Not used by tauri-plugin-log.
+921	macos,linux,ios,android	impl	<Output as From<Box<syslog3::Logger>>>	347ef3992a93	not-applicable	read			Not used by tauri-plugin-log.
+934	macos,linux,ios,android	method	<Output as From<Box<syslog3::Logger>>>::from	43f638a14107	not-applicable	read			Not used by tauri-plugin-log.
+940	macos,linux,ios,android	impl	<Output as From<Syslog4Rfc3164Logger>>	a1877cd076f1	not-applicable	read			Not used by tauri-plugin-log.
+953	macos,linux,ios,android	method	<Output as From<Syslog4Rfc3164Logger>>::from	66a8d7d3aa6a	not-applicable	read			Not used by tauri-plugin-log.
+959	macos,linux,ios,android	impl	<Output as From<Syslog6Rfc3164Logger>>	2c1e79fea606	not-applicable	read			Not used by tauri-plugin-log.
+972	macos,linux,ios,android	method	<Output as From<Syslog6Rfc3164Logger>>::from	c83f00c04bdb	not-applicable	read			Not used by tauri-plugin-log.
+978	macos,linux,ios,android	impl	<Output as From<Syslog7Rfc3164Logger>>	f9eb3994aa26	not-applicable	read			Not used by tauri-plugin-log.
+991	macos,linux,ios,android	method	<Output as From<Syslog7Rfc3164Logger>>::from	0093d61f59f7	not-applicable	read			Not used by tauri-plugin-log.
+996	macos,windows,linux,ios,android	impl	<Output as From<Panic>>	e535a74f1665	not-applicable	read			Not used by tauri-plugin-log.
+999	macos,windows,linux,ios,android	method	<Output as From<Panic>>::from	796b1ac0291e	not-applicable	read			Not used by tauri-plugin-log.
+1045	macos,windows,linux,ios,android	method	Output::file	0472cb7f1ccb	not-applicable	read			Not used by tauri-plugin-log.
+1087	macos,windows,linux,ios,android	method	Output::writer	dc0481854a85	translated	unit		internal/port/fern/fern.go#Writer	The end of a line is always \n. Not checked by a second person yet.
+1123	macos,linux,ios,android	method	Output::reopen	01516d09c4d2	not-applicable	read			Not used by tauri-plugin-log.
+1162	macos,linux,ios,android	method	Output::reopen1	71be68b7b14b	not-applicable	read			Not used by tauri-plugin-log.
+1191	macos,windows,linux,ios,android	method	Output::stdout	939892899cec	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+1214	macos,windows,linux,ios,android	method	Output::stderr	7c2735ceb88a	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+1237	macos,windows,linux,ios,android	method	Output::sender	d0ab2f2fdeab	not-applicable	read			Not used by tauri-plugin-log.
+1259	macos,linux,ios,android	method	Output::syslog_5424	39f8f80bc748	not-applicable	read			Not used by tauri-plugin-log.
+1287	macos,linux,ios,android	method	Output::syslog6_5424	3b1b2dd9b010	not-applicable	read			Not used by tauri-plugin-log.
+1315	macos,linux,ios,android	method	Output::syslog7_5424	a713ba60a0ee	not-applicable	read			Not used by tauri-plugin-log.
+1342	macos,windows,linux,ios,android	method	Output::call	736fafd3b688	translated	unit		internal/port/fern/fern.go#Dispatch.Chain	An Output is a function in Go. Not checked by a second person yet.
+1347	macos,windows,linux,ios,android	impl	Output::call::<CallShim as log::Log>	927a5076671e	translated	unit		internal/port/fern/fern.go#Dispatch.Chain	An Output is a function in Go. Not checked by a second person yet.
+1351	macos,windows,linux,ios,android	fn	Output::call::<CallShim as log::Log>::enabled	e0834fa5e6d2	translated	unit		internal/port/fern/fern.go#Dispatch.Chain	An Output is a function in Go. Not checked by a second person yet.
+1354	macos,windows,linux,ios,android	fn	Output::call::<CallShim as log::Log>::log	2815fba5f089	translated	unit		internal/port/fern/fern.go#Dispatch.Chain	An Output is a function in Go. Not checked by a second person yet.
+1357	macos,windows,linux,ios,android	fn	Output::call::<CallShim as log::Log>::flush	6c831bee917e	translated	unit		internal/port/fern/fern.go#Dispatch.Chain	An Output is a function in Go. Not checked by a second person yet.
+1364	macos,windows,linux,ios,android	impl	<Dispatch as Default>	732dc0fdd01b	translated	unit		internal/port/fern/fern.go#Dispatch.Log	The zero value of the Go type. Not checked by a second person yet.
+1370	macos,windows,linux,ios,android	method	<Dispatch as Default>::default	20ab362c3aae	translated	unit		internal/port/fern/fern.go#Dispatch.Log	The zero value of the Go type. Not checked by a second person yet.
+1375	macos,windows,linux,ios,android	impl	<Dispatch as fmt::Debug>	2bdc1d2bf373	not-applicable	read			Not used by tauri-plugin-log.
+1376	macos,windows,linux,ios,android	method	<Dispatch as fmt::Debug>::fmt	a5fa9b8a2ddb	not-applicable	read			Not used by tauri-plugin-log.
+1378	macos,windows,linux,ios,android	impl	<Dispatch as fmt::Debug>::fmt::<LevelsDebug as fmt::Debug>	e0bf965a2ddd	not-applicable	read			Not used by tauri-plugin-log.
+1379	macos,windows,linux,ios,android	fn	<Dispatch as fmt::Debug>::fmt::<LevelsDebug as fmt::Debug>::fmt	e59cdb1d612d	not-applicable	read			Not used by tauri-plugin-log.
+1386	macos,windows,linux,ios,android	impl	<Dispatch as fmt::Debug>::fmt::<FiltersDebug as fmt::Debug>	9d4b6d0352e3	not-applicable	read			Not used by tauri-plugin-log.
+1387	macos,windows,linux,ios,android	fn	<Dispatch as fmt::Debug>::fmt::<FiltersDebug as fmt::Debug>::fmt	8b80ff0cb405	not-applicable	read			Not used by tauri-plugin-log.
+1406	macos,windows,linux,ios,android	impl	<OutputInner as fmt::Debug>	8d19ca875cbe	not-applicable	read			Not used by tauri-plugin-log.
+1407	macos,windows,linux,ios,android	method	<OutputInner as fmt::Debug>::fmt	ce073029b027	not-applicable	read			Not used by tauri-plugin-log.
+1521	macos,windows,linux,ios,android	impl	<Output as fmt::Debug>	af93367c39f5	not-applicable	read			Not used by tauri-plugin-log.
+1522	macos,windows,linux,ios,android	method	<Output as fmt::Debug>::fmt	eecc2c5ca02e	not-applicable	read			Not used by tauri-plugin-log.
+1619	macos,windows,linux,ios,android	method	DateBased::new	8b709e1711ab	not-applicable	read			Not used by tauri-plugin-log.
+1643	macos,windows,linux,ios,android	method	DateBased::line_sep	832274d29f7e	not-applicable	read			Not used by tauri-plugin-log.
+1663	macos,windows,linux,ios,android	method	DateBased::utc_time	91cba8d4a35d	not-applicable	read			Not used by tauri-plugin-log.
+1683	macos,windows,linux,ios,android	method	DateBased::local_time	fda782814967	not-applicable	read			Not used by tauri-plugin-log.
+1690	macos,windows,linux,ios,android	impl	<Output as From<DateBased>>	7e8ee4ac0714	not-applicable	read			Not used by tauri-plugin-log.
+1693	macos,windows,linux,ios,android	method	<Output as From<DateBased>>::from	8072ef7b72c8	not-applicable	read			Not used by tauri-plugin-log.

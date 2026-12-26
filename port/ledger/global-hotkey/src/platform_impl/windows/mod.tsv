@@ -1,0 +1,15 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+26	windows	impl	<GlobalHotKeyManager as Drop>	c055a4ea7a6b	translated	live		internal/port/globalhotkey/manager_windows.go#Manager.Close	Not checked by a second person yet.
+27	windows	method	<GlobalHotKeyManager as Drop>::drop	71d8280d2c1f	translated	live		internal/port/globalhotkey/manager_windows.go#Manager.Close	Not checked by a second person yet.
+33	windows	method	GlobalHotKeyManager::new	2f807027e35e	translated	live		internal/port/globalhotkey/manager_windows.go#NewManager	Not checked by a second person yet.
+77	windows	method	GlobalHotKeyManager::register	6f52b9bd9948	translated	live		internal/port/globalhotkey/manager_windows.go#Manager.Register	The table of the keys is in keys_windows.go, which is generated from upstream. Not checked by a second person yet.
+124	windows	method	GlobalHotKeyManager::unregister	e1ca85075498	translated	live		internal/port/globalhotkey/manager_windows.go#Manager.Unregister	Not checked by a second person yet.
+132	windows	method	GlobalHotKeyManager::register_all	c4fbc6a29017	not-applicable	read			The plugin registers one after the other.
+139	windows	method	GlobalHotKeyManager::unregister_all	ff5dd57ed3d2	translated	live		internal/port/globalhotkey/manager_windows.go#Manager.UnregisterAll	Not checked by a second person yet.
+146	windows	fn	global_hotkey_proc	8fb6dbca21ac	translated	live		internal/port/globalhotkey/manager_windows.go#windowProc	Not checked by a second person yet.
+152	windows	branch	global_hotkey_proc::on WM_HOTKEY	dce9f6a5d1eb	translated	live		internal/port/globalhotkey/manager_windows.go#windowProc	Not checked by a second person yet.
+157	windows	handler	global_hotkey_proc::spawn	e83fe9b25785	translated	live		internal/port/globalhotkey/manager_windows.go#windowProc	Not checked by a second person yet.
+178	windows	fn	HIWORD	f7a931a06ba1	not-applicable	read			A helper of Rust for the Windows API.
+182	windows	fn	encode_wide	6ed51f1ab3b3	not-applicable	read			A helper of Rust for the Windows API.
+188	windows	fn	get_instance_handle	3ce81457a1b7	not-applicable	read			A helper of Rust for the Windows API.
+204	windows	fn	key_to_vk	1c7e518ecf1f	translated	live		internal/port/globalhotkey/manager_windows.go#Manager.Register	The table of the keys is in keys_windows.go, which is generated from upstream. Not checked by a second person yet.

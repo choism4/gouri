@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+13	ios,android	method	GlobalHotKeyManager::new	7b23480d2260	unreviewed				
+17	ios,android	method	GlobalHotKeyManager::register	bee174cff488	unreviewed				
+21	ios,android	method	GlobalHotKeyManager::unregister	4b678a3d72c9	unreviewed				
+25	ios,android	method	GlobalHotKeyManager::register_all	474334f1c4c0	unreviewed				
+32	ios,android	method	GlobalHotKeyManager::unregister_all	acb01e1f8146	unreviewed				

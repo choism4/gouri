@@ -1,0 +1,16 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+17	macos,windows,linux,ios,android	trait-fn	trait FileIdCache::cached_file_id	c0ec4c4dc9aa	translated	read		internal/port/notifydebouncerfull/cache.go#idMap.id	Linux has no ids, as upstream. Not checked by a second person yet.
+22	macos,windows,linux,ios,android	trait-fn	trait FileIdCache::add_path	6c2b5883637c	translated	read		internal/port/notifydebouncerfull/cache.go#idMap.add	Not checked by a second person yet.
+27	macos,windows,linux,ios,android	trait-fn	trait FileIdCache::remove_path	10391e00f428	translated	read		internal/port/notifydebouncerfull/cache.go#idMap.remove	Not checked by a second person yet.
+35	macos,windows,linux,ios,android	trait-fn	trait FileIdCache::rescan	2d4381084351	not-applicable	read			The fs plugin does not use it.
+53	macos,windows,linux,ios,android	method	FileIdMap::new	7fd71778d9d2	translated	unit		internal/port/notifydebouncerfull/cache.go#recommendedCache	Not checked by a second person yet.
+57	macos,windows,linux,ios,android	method	FileIdMap::dir_scan_depth	3fabb8765b1b	translated	read		internal/port/notifydebouncerfull/cache.go#idMap.add	Not checked by a second person yet.
+66	macos,windows,linux,ios,android	impl	<FileIdMap as FileIdCache>	b177881d1b7a	translated	read		internal/port/notifydebouncerfull/cache.go#idMap.id	Linux has no ids, as upstream. Not checked by a second person yet.
+67	macos,windows,linux,ios,android	method	<FileIdMap as FileIdCache>::cached_file_id	19ec9494189d	translated	read		internal/port/notifydebouncerfull/cache.go#idMap.id	Linux has no ids, as upstream. Not checked by a second person yet.
+71	macos,windows,linux,ios,android	method	<FileIdMap as FileIdCache>::add_path	a197001b077d	translated	read		internal/port/notifydebouncerfull/cache.go#idMap.add	Not checked by a second person yet.
+88	macos,windows,linux,ios,android	method	<FileIdMap as FileIdCache>::remove_path	3bb9ba00a06f	translated	read		internal/port/notifydebouncerfull/cache.go#idMap.remove	Not checked by a second person yet.
+101	macos,windows,linux,ios,android	method	NoCache::new	7fd71778d9d2	translated	unit		internal/port/notifydebouncerfull/cache.go#recommendedCache	Not checked by a second person yet.
+106	macos,windows,linux,ios,android	impl	<NoCache as FileIdCache>	067f5b2d17d2	translated	read		internal/port/notifydebouncerfull/cache.go#noCache	Not checked by a second person yet.
+107	macos,windows,linux,ios,android	method	<NoCache as FileIdCache>::cached_file_id	adf661d1c357	translated	read		internal/port/notifydebouncerfull/cache.go#noCache	Not checked by a second person yet.
+111	macos,windows,linux,ios,android	method	<NoCache as FileIdCache>::add_path	9a6c48cefb67	translated	read		internal/port/notifydebouncerfull/cache.go#noCache	Not checked by a second person yet.
+113	macos,windows,linux,ios,android	method	<NoCache as FileIdCache>::remove_path	7a22228e4865	translated	read		internal/port/notifydebouncerfull/cache.go#noCache	Not checked by a second person yet.

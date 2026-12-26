@@ -1,0 +1,13 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+40	macos,windows,linux,ios,android	impl	<OsType as Display>	c8568ab6c926	translated	unit		internal/port/tauripluginos/lib.go#initScript	Not checked by a second person yet.
+41	macos,windows,linux,ios,android	method	<OsType as Display>::fmt	9b7d0ffb02b0	translated	unit		internal/port/tauripluginos/lib.go#initScript	Not checked by a second person yet.
+53	macos,windows,linux,ios,android	fn	platform	6679204a797e	translated	unit		internal/port/tauripluginos/lib.go#platform	Not checked by a second person yet.
+58	macos,windows,linux,ios,android	fn	version	f0044fc62ff0	translated	live		internal/port/tauripluginos/os_linux.go#version,internal/port/tauripluginos/os_darwin.go#version,internal/port/tauripluginos/os_windows.go#version	Not checked by a second person yet.
+63	macos,windows,linux,ios,android	fn	type_	7bb6a4986e84	translated	unit		internal/port/tauripluginos/lib.go#initScript	Not checked by a second person yet.
+83	macos,windows,linux,ios,android	fn	family	171d3fee4767	translated	unit		internal/port/tauripluginos/lib.go#initScript	Not checked by a second person yet.
+88	macos,windows,linux,ios,android	fn	arch	49520a4546b2	translated	unit		internal/port/tauripluginos/lib.go#arch	Not checked by a second person yet.
+93	macos,windows,linux,ios,android	fn	exe_extension	99014844793a	translated	unit		internal/port/tauripluginos/lib.go#initScript	Not checked by a second person yet.
+98	macos,windows,linux,ios,android	fn	locale	187e9cceb913	translated	live		internal/port/tauripluginos/os_linux.go#locale,internal/port/tauripluginos/os_darwin.go#locale,internal/port/tauripluginos/os_windows.go#locale	With what sys-locale 0.3.2 does. Not checked by a second person yet.
+103	macos,windows,linux,ios,android	fn	hostname	9a866e6964a2	translated	live		internal/port/tauripluginos/os_linux.go#hostname,internal/port/tauripluginos/os_darwin.go#hostname,internal/port/tauripluginos/os_windows.go#hostname	With what gethostname 1.1.0 does. Not checked by a second person yet.
+120	macos,windows,linux,ios,android	method	InitJavascript::new	0224d7ddfef4	translated	unit		internal/port/tauripluginos/lib.go#initScript	Not checked by a second person yet.
+137	macos,windows,linux,ios,android	fn	init	1405d5396385	translated	unit		internal/port/tauripluginos/lib.go#Init	Not checked by a second person yet.

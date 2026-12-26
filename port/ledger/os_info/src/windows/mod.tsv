@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+7	windows	fn	current_platform	529bb69cde46	translated	live		internal/port/tauripluginos/os_windows.go#version	Only the version. Not checked by a second person yet.
+21	windows	test	tests::os_type	2759d606bdd1	not-applicable	read			tauri-plugin-os asks for the version only.

@@ -1,0 +1,2 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+8	macos,windows,linux,ios,android	fn	build::now	7d5ef22ec74f	not-applicable	read			The clock of the upstream tests.

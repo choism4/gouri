@@ -101,5 +101,15 @@
    ],
    "dead": ["src/main.rs"]},
   {"name": "open", "version": "5.4.5", "sha256": "8d8c8b8e725ad26404d6896eb2f064294a0a7b4f1d9120210d85544684c4ca95",
-   "paths": ["src/lib.rs", "src/macos.rs", "src/unix.rs", "src/windows.rs", "src/wsl.rs"], "dead": ["src/main.rs", "src/haiku.rs", "src/redox.rs"]}
+   "paths": ["src/lib.rs", "src/macos.rs", "src/unix.rs", "src/windows.rs", "src/wsl.rs"], "dead": ["src/main.rs", "src/haiku.rs", "src/redox.rs"]},
+  {"name": "fern", "version": "0.7.1", "sha256": "4316185f709b23713e41e3195f90edef7fb00c3ed4adc79769cf09cc762a3b29", "paths": ["src/builders.rs", "src/log_impl.rs"]},
+  {"name": "global-hotkey", "version": "0.8.0", "sha256": "8c386b0a4a70cb2d39fffd74480f985b6f0bfbcb934b6a6b6b7e630e448f242e"},
+  {"name": "notify", "version": "8.2.2", "sha256": "c41a04a5f59df9322cc657286dd2d79f90816119b22c5f847607c850110205ab", "paths": ["src/error.rs", "src/fsevent.rs", "src/inotify.rs", "src/lib.rs", "src/windows.rs"], "dead": ["src/test.rs"]},
+  {"name": "notify-debouncer-full", "version": "0.6.0", "sha256": "375bd3a138be7bfeff3480e4a623df4cbfb55b79df617c055cd810ba466fa078", "dead": ["src/testing.rs"]},
+  {"name": "os_info", "version": "3.15.0", "sha256": "9cf20a545b305cf1da722b236b5155c9bb35f1d5ceb28c048bd96ca842f41b5b", "paths": ["src/linux/", "src/macos/", "src/windows/", "src/architecture.rs", "src/bitness.rs", "src/matcher.rs", "src/version.rs", "src/os_type.rs", "src/info.rs", "src/lib.rs", "src/uname.rs"], "dead": ["src/aix/mod.rs", "src/cygwin/mod.rs", "src/dragonfly/mod.rs", "src/emscripten/mod.rs", "src/freebsd/mod.rs", "src/hurd/mod.rs", "src/illumos/mod.rs", "src/netbsd/mod.rs", "src/openbsd/mod.rs", "src/redox/mod.rs", "src/unknown/mod.rs"]},
+  {"name": "tauri-plugin-fs", "version": "2.7.1", "sha256": "5d58eb1d4984e535f47a642ffec09a2da6f5c18a12b5902d12126cb7626d628b"},
+  {"name": "tauri-plugin-global-shortcut", "version": "2.4.1", "sha256": "93ff17919fe09852d269bd37b1d3d2e993b9dbb514afe7acbf3346c1d3627e2d"},
+  {"name": "tauri-plugin-log", "version": "2.10.2", "sha256": "a9d089b339ceba1861450f12c1e43bd270c2a3e6c35a6d700fe8e64f7793c1a6"},
+  {"name": "tauri-plugin-os", "version": "2.4.0", "sha256": "4bd69d272ab772b30462779de12a40f837616831c794c71531bea91474e1061f"},
+  {"name": "tauri-plugin-store", "version": "2.5.1", "sha256": "2981fb70ff65a4d2ffc4e366d8f3e45996a85fdb72af4f7ee274bcbda824fa37"}
 ]

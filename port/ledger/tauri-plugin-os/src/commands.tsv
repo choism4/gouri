@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+6	macos,windows,linux,ios,android	fn	locale	7a099b8c54ad	translated	unit		internal/port/tauripluginos/lib.go#Init	Not checked by a second person yet.
+11	macos,windows,linux,ios,android	fn	hostname	966230b60c41	translated	unit		internal/port/tauripluginos/lib.go#Init	Not checked by a second person yet.

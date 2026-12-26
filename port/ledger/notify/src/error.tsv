@@ -1,0 +1,23 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+55	macos,windows,linux,ios,android	method	Error::add_path	60ab2df0f7b9	translated	read		internal/port/notify/notify.go#ioError	Not checked by a second person yet.
+61	macos,windows,linux,ios,android	method	Error::set_paths	df1a397707a7	not-applicable	read			A way to make an error that the fs plugin does not meet.
+67	macos,windows,linux,ios,android	method	Error::new	695f49a04a01	translated	read		internal/port/notify/notify.go#ioError	Not checked by a second person yet.
+75	macos,windows,linux,ios,android	method	Error::generic	e76d921d0a02	translated	read		internal/port/notify/notify.go#ioError	Not checked by a second person yet.
+80	macos,windows,linux,ios,android	method	Error::io	df6e718ed14c	translated	read		internal/port/notify/notify.go#ioError	Not checked by a second person yet.
+85	macos,windows,linux,ios,android	method	Error::io_watch	4cc069254495	translated	unit		internal/port/notify/notify.go#watchError	Not checked by a second person yet.
+94	macos,windows,linux,ios,android	method	Error::path_not_found	817824a5ce6e	translated	unit		internal/port/notify/notify.go#watchError	Not checked by a second person yet.
+99	macos,windows,linux,ios,android	method	Error::watch_not_found	11be0cb7b66e	not-applicable	read			A way to make an error that the fs plugin does not meet.
+104	macos,windows,linux,ios,android	method	Error::invalid_config	8290f2e51445	not-applicable	read			A way to make an error that the fs plugin does not meet.
+109	macos,windows,linux,ios,android	impl	<Error as fmt::Display>	111176ebcd7e	translated	unit		internal/port/notify/notify.go#Error.Error	Not checked by a second person yet.
+110	macos,windows,linux,ios,android	method	<Error as fmt::Display>::fmt	16e5d1639f90	translated	unit		internal/port/notify/notify.go#Error.Error	Not checked by a second person yet.
+128	macos,windows,linux,ios,android	impl	<Error as StdError>	e188b37500ce	translated	read		internal/port/notify/notify.go#Error.Unwrap	Not checked by a second person yet.
+129	macos,windows,linux,ios,android	method	<Error as StdError>::cause	ddb0f4075def	translated	read		internal/port/notify/notify.go#Error.Unwrap	Not checked by a second person yet.
+137	macos,windows,linux,ios,android	impl	<Error as From<io::Error>>	94405c243af4	not-applicable	read			A way to make an error that the fs plugin does not meet.
+138	macos,windows,linux,ios,android	method	<Error as From<io::Error>>::from	9f8d43868e54	not-applicable	read			A way to make an error that the fs plugin does not meet.
+143	macos,windows,linux,ios,android	impl	<Error as From<std::sync::mpsc::SendError<T>>>	3bf323bef4b0	not-applicable	read			A way to make an error that the fs plugin does not meet.
+144	macos,windows,linux,ios,android	method	<Error as From<std::sync::mpsc::SendError<T>>>::from	4023b3841984	not-applicable	read			A way to make an error that the fs plugin does not meet.
+149	macos,windows,linux,ios,android	impl	<Error as From<std::sync::mpsc::RecvError>>	3b300d539c67	not-applicable	read			A way to make an error that the fs plugin does not meet.
+150	macos,windows,linux,ios,android	method	<Error as From<std::sync::mpsc::RecvError>>::from	11fa7a1caa03	not-applicable	read			A way to make an error that the fs plugin does not meet.
+155	macos,windows,linux,ios,android	impl	<Error as From<std::sync::PoisonError<T>>>	c58fc03e63fa	not-applicable	read			A way to make an error that the fs plugin does not meet.
+156	macos,windows,linux,ios,android	method	<Error as From<std::sync::PoisonError<T>>>::from	0f36f96901e4	not-applicable	read			A way to make an error that the fs plugin does not meet.
+162	macos,windows,linux,ios,android	test	display_formatted_errors	5ea2b1c8a201	not-applicable	read			A way to make an error that the fs plugin does not meet.

@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+55	macos,windows,linux,ios,android	method	Info::unknown	be6842914367	not-applicable	read			tauri-plugin-os asks for the version only.
+82	macos,windows,linux,ios,android	method	Info::with_type	83a543f1e603	not-applicable	read			tauri-plugin-os asks for the version only.
+99	macos,windows,linux,ios,android	method	Info::os_type	8910eb1bb027	not-applicable	read			tauri-plugin-os asks for the version only.
+113	macos,windows,linux,ios,android	method	Info::version	b2e403bcd358	not-applicable	read			tauri-plugin-os asks for the version only.
+126	macos,windows,linux,ios,android	method	Info::edition	124a762d94ce	not-applicable	read			tauri-plugin-os asks for the version only.
+139	macos,windows,linux,ios,android	method	Info::codename	2fc13f8aa628	not-applicable	read			tauri-plugin-os asks for the version only.
+153	macos,windows,linux,ios,android	method	Info::bitness	1ff9ead34e26	not-applicable	read			tauri-plugin-os asks for the version only.
+166	macos,windows,linux,ios,android	method	Info::architecture	0e0d43b10e63	not-applicable	read			tauri-plugin-os asks for the version only.
+171	macos,windows,linux,ios,android	impl	<Info as Default>	c5a22cebcd4c	not-applicable	read			tauri-plugin-os asks for the version only.
+172	macos,windows,linux,ios,android	method	<Info as Default>::default	8032627b34e5	not-applicable	read			tauri-plugin-os asks for the version only.
+177	macos,windows,linux,ios,android	impl	<Info as Display>	379b0529e30e	not-applicable	read			tauri-plugin-os asks for the version only.
+178	macos,windows,linux,ios,android	method	<Info as Display>::fmt	94dc9110efc6	not-applicable	read			tauri-plugin-os asks for the version only.
+199	macos,windows,linux,ios,android	test	tests::unknown	29903a043b18	not-applicable	read			tauri-plugin-os asks for the version only.
+210	macos,windows,linux,ios,android	test	tests::with_type	25708676eff6	not-applicable	read			tauri-plugin-os asks for the version only.
+263	macos,windows,linux,ios,android	test	tests::default	e2cc25f44de2	not-applicable	read			tauri-plugin-os asks for the version only.
+268	macos,windows,linux,ios,android	test	tests::display	faf6e4f8efc0	not-applicable	read			tauri-plugin-os asks for the version only.

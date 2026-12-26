@@ -1,0 +1,53 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+40	macos,windows,linux,ios,android	fn	resolve_store_path	5fead71b556c	translated	unit		internal/port/tauripluginstore/store.go#resolveStorePath	Not checked by a second person yet.
+71	macos,windows,linux,ios,android	method	StoreBuilder::new	b6d6db11057a	translated	unit		internal/port/tauripluginstore/store.go#newStoreBuilder	Not checked by a second person yet.
+104	macos,windows,linux,ios,android	method	StoreBuilder::defaults	205c45253561	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.
+122	macos,windows,linux,ios,android	method	StoreBuilder::default	a50b281acafb	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.
+144	macos,windows,linux,ios,android	method	StoreBuilder::serialize	08651aa5bcce	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.
+162	macos,windows,linux,ios,android	method	StoreBuilder::deserialize	c5a2ee3098d1	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.
+180	macos,windows,linux,ios,android	method	StoreBuilder::auto_save	859e84eb2944	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.AutoSave	Not checked by a second person yet.
+186	macos,windows,linux,ios,android	method	StoreBuilder::disable_auto_save	d5997fd45616	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.DisableAutoSave	Not checked by a second person yet.
+192	macos,windows,linux,ios,android	method	StoreBuilder::create_new	025d628e84a8	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.
+198	macos,windows,linux,ios,android	method	StoreBuilder::override_defaults	6be552910b4c	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.
+203	macos,windows,linux,ios,android	method	StoreBuilder::build_inner	fc2445cd991b	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.build	Not checked by a second person yet.
+278	macos,windows,linux,ios,android	method	StoreBuilder::build	a46028be6091	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.build	Not checked by a second person yet.
+300	macos,windows,linux,ios,android	method	StoreInner::new	0aa1c04906bc	translated	unit		internal/port/tauripluginstore/store.go#newStoreBuilder	Not checked by a second person yet.
+318	macos,windows,linux,ios,android	method	StoreInner::save	67bf2db512fa	translated	unit		internal/port/tauripluginstore/store.go#Store.saveLocked	Not checked by a second person yet.
+330	macos,windows,linux,ios,android	method	StoreInner::load	c4806d32c2ae	translated	unit		internal/port/tauripluginstore/store.go#Store.load	Not checked by a second person yet.
+340	macos,windows,linux,ios,android	method	StoreInner::load_ignore_defaults	e659b342fa75	translated	unit		internal/port/tauripluginstore/store.go#Store.load	Not checked by a second person yet.
+347	macos,windows,linux,ios,android	method	StoreInner::set	7bfecea5489a	translated	unit		internal/port/tauripluginstore/store.go#Store.Set	Not checked by a second person yet.
+355	macos,windows,linux,ios,android	method	StoreInner::get	fc3cea11d2de	translated	unit		internal/port/tauripluginstore/store.go#Store.Get	Not checked by a second person yet.
+360	macos,windows,linux,ios,android	method	StoreInner::has	acffd6645a2c	translated	unit		internal/port/tauripluginstore/store.go#Store.Get	Not checked by a second person yet.
+365	macos,windows,linux,ios,android	method	StoreInner::delete	5f3076ab5f77	translated	unit		internal/port/tauripluginstore/store.go#Store.Delete	Not checked by a second person yet.
+376	macos,windows,linux,ios,android	method	StoreInner::clear	6c7a10157c99	translated	unit		internal/port/tauripluginstore/store.go#Store.Clear	Not checked by a second person yet.
+387	macos,windows,linux,ios,android	method	StoreInner::reset	6b13eff7e7c8	translated	unit		internal/port/tauripluginstore/store.go#Store.Reset	Not checked by a second person yet.
+406	macos,windows,linux,ios,android	method	StoreInner::keys	51068dbc2c26	translated	unit		internal/port/tauripluginstore/store.go#Store.Keys	Not checked by a second person yet.
+411	macos,windows,linux,ios,android	method	StoreInner::values	d8d55bf0947d	translated	unit		internal/port/tauripluginstore/store.go#Store.Entries	Not checked by a second person yet.
+416	macos,windows,linux,ios,android	method	StoreInner::entries	0ad11543267a	translated	unit		internal/port/tauripluginstore/store.go#Store.Entries	Not checked by a second person yet.
+421	macos,windows,linux,ios,android	method	StoreInner::len	513f22b7688e	translated	unit		internal/port/tauripluginstore/store.go#Store.Length	Not checked by a second person yet.
+426	macos,windows,linux,ios,android	method	StoreInner::is_empty	605a60f73be6	not-applicable	read			For Rust code only.
+430	macos,windows,linux,ios,android	method	StoreInner::emit_change_event	83231f9bcf3f	translated	unit		internal/port/tauripluginstore/store.go#Store.emitChange	Not checked by a second person yet.
+448	macos,windows,linux,ios,android	impl	<StoreInner as std::fmt::Debug>	2493f247ee58	not-applicable	read			For Rust code only.
+449	macos,windows,linux,ios,android	method	<StoreInner as std::fmt::Debug>::fmt	004912572c26	not-applicable	read			For Rust code only.
+472	macos,windows,linux,ios,android	impl	<Store as Resource>	1451c045c8db	translated	unit		internal/port/tauripluginstore/store.go#Store.Close	Not checked by a second person yet.
+473	macos,windows,linux,ios,android	method	<Store as Resource>::close	33615a5c5e91	translated	unit		internal/port/tauripluginstore/store.go#Store.Close	Not checked by a second person yet.
+490	macos,windows,linux,ios,android	method	Store::set	9bf46a49a170	translated	unit		internal/port/tauripluginstore/store.go#Store.Set	Not checked by a second person yet.
+496	macos,windows,linux,ios,android	method	Store::get	759de11ca45d	translated	unit		internal/port/tauripluginstore/store.go#Store.Get	Not checked by a second person yet.
+501	macos,windows,linux,ios,android	method	Store::has	4672b6d790ba	translated	unit		internal/port/tauripluginstore/store.go#Store.Get	Not checked by a second person yet.
+506	macos,windows,linux,ios,android	method	Store::delete	27432d058780	translated	unit		internal/port/tauripluginstore/store.go#Store.Delete	Not checked by a second person yet.
+517	macos,windows,linux,ios,android	method	Store::clear	103b213cdf01	translated	unit		internal/port/tauripluginstore/store.go#Store.Clear	Not checked by a second person yet.
+525	macos,windows,linux,ios,android	method	Store::reset	65dbd6dbe21e	translated	unit		internal/port/tauripluginstore/store.go#Store.Reset	Not checked by a second person yet.
+531	macos,windows,linux,ios,android	method	Store::keys	129e5cbcc5e8	translated	unit		internal/port/tauripluginstore/store.go#Store.Keys	Not checked by a second person yet.
+536	macos,windows,linux,ios,android	method	Store::values	1d595801e0b9	translated	unit		internal/port/tauripluginstore/store.go#Store.Entries	Not checked by a second person yet.
+541	macos,windows,linux,ios,android	method	Store::entries	b23a0673dd96	translated	unit		internal/port/tauripluginstore/store.go#Store.Entries	Not checked by a second person yet.
+551	macos,windows,linux,ios,android	method	Store::length	a966df548044	translated	unit		internal/port/tauripluginstore/store.go#Store.Length	Not checked by a second person yet.
+556	macos,windows,linux,ios,android	method	Store::is_empty	609bb7db76d2	not-applicable	read			For Rust code only.
+568	macos,windows,linux,ios,android	method	Store::reload	d1eef9df65ee	translated	unit		internal/port/tauripluginstore/store.go#Store.reload	Not checked by a second person yet.
+575	macos,windows,linux,ios,android	method	Store::reload_ignore_defaults	a77c5a2afa92	translated	unit		internal/port/tauripluginstore/store.go#Store.reload	Not checked by a second person yet.
+580	macos,windows,linux,ios,android	method	Store::save	1a2a780ad027	translated	unit		internal/port/tauripluginstore/store.go#Store.Save	Not checked by a second person yet.
+588	macos,windows,linux,ios,android	method	Store::close_resource	29b8a702ba1b	missing	read			Go code cannot get at the stores of the page.
+600	macos,windows,linux,ios,android	method	Store::trigger_auto_save	89f167d4adfa	translated	unit		internal/port/tauripluginstore/store.go#Store.triggerAutoSave	Not checked by a second person yet.
+617	macos,windows,linux,ios,android	handler	Store::trigger_auto_save::spawn	992fad4b3091	translated	unit		internal/port/tauripluginstore/store.go#Store.triggerAutoSave	Not checked by a second person yet.
+636	macos,windows,linux,ios,android	method	Store::apply_pending_auto_save	e6a4c459434b	translated	unit		internal/port/tauripluginstore/store.go#Store.applyPendingAutoSave	Not checked by a second person yet.
+646	macos,windows,linux,ios,android	impl	<Store as Drop>	521fa84a28a8	translated	unit		internal/port/tauripluginstore/store.go#Store.Close	Not checked by a second person yet.
+647	macos,windows,linux,ios,android	method	<Store as Drop>::drop	ac368185f890	translated	unit		internal/port/tauripluginstore/store.go#Store.Close	Not checked by a second person yet.

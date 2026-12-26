@@ -1,0 +1,9 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+21	macos,linux,ios,android	method	Matcher::find	550b6ccdc43f	translated	unit		internal/port/tauripluginos/os_linux.go#releaseVersion	Not checked by a second person yet.
+33	macos,linux,ios,android	fn	find_by_key	c0be7a93d571	translated	unit		internal/port/tauripluginos/version.go#findByKey	Not checked by a second person yet.
+44	macos,linux,ios,android	fn	find_prefixed_word	03e4926e68f7	translated	unit		internal/port/tauripluginos/version.go#findPrefixedWord	Not checked by a second person yet.
+61	macos,linux,ios,android	fn	is_valid_version	f52328064ce9	translated	unit		internal/port/tauripluginos/version.go#findPrefixedVersion	Not checked by a second person yet.
+71	macos,linux,ios,android	test	tests::trimmed	cd4c9e54af9b	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+89	macos,linux,ios,android	test	tests::prefixed_word	74d06c1960b9	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+109	macos,linux,ios,android	test	tests::prefixed_version	cdaa5f7905fb	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+131	macos,linux,ios,android	test	tests::key_value	8925b1607cb8	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.

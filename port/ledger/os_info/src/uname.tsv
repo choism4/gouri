@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+18	macos,linux	method	UnameField::cli_arg_name	8d6e1a2a4032	not-applicable	read			tauri-plugin-os asks for the version only.
+29	macos,linux	method	UnameField::supports_uname_syscall	3f24c659b62c	not-applicable	read			tauri-plugin-os asks for the version only.
+33	macos,linux	method	UnameField::get_from_syscall	98388a4bc2eb	not-applicable	read			tauri-plugin-os asks for the version only.
+65	macos,linux	fn	uname	febc0b63ab4d	not-applicable	read			tauri-plugin-os asks for the version only.
+71	macos,linux	fn	uname_cli	d987f781b002	not-applicable	read			tauri-plugin-os asks for the version only.
+94	macos,linux	test	tests::uname_nonempty	5bc69d2f9b9b	not-applicable	read			tauri-plugin-os asks for the version only.

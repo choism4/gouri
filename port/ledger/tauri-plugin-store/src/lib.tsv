@@ -1,0 +1,34 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+71	macos,windows,linux,ios,android	fn	builder	e2b777fa0ebb	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Not checked by a second person yet.
+127	macos,windows,linux,ios,android	fn	load	3a309c9bd39e	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+139	macos,windows,linux,ios,android	fn	get_store	782851c2e29d	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+149	macos,windows,linux,ios,android	fn	set	581ad716ac78	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+161	macos,windows,linux,ios,android	fn	get	294de0c5b318	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+173	macos,windows,linux,ios,android	fn	has	1e6b197bb178	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+179	macos,windows,linux,ios,android	fn	delete	58633b70e151	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+185	macos,windows,linux,ios,android	fn	clear	a3f3f3e3fa75	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+192	macos,windows,linux,ios,android	fn	reset	040ac7068534	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+199	macos,windows,linux,ios,android	fn	keys	0881769e7f10	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+205	macos,windows,linux,ios,android	fn	values	83e1a8b8131a	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+211	macos,windows,linux,ios,android	fn	entries	d347971fae0e	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+220	macos,windows,linux,ios,android	fn	length	cf7b915ff548	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+226	macos,windows,linux,ios,android	fn	reload	727cf60f21b9	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+240	macos,windows,linux,ios,android	fn	save	20cdbc19acc5	translated	unit		internal/port/tauripluginstore/lib.go#state.commands	Not checked by a second person yet.
+267	macos,windows,linux,ios,android	trait-fn	trait StoreExt::store	52255f7506c8	missing	read			Go code cannot get at the stores of the page.
+286	macos,windows,linux,ios,android	trait-fn	trait StoreExt::store_builder	b97ab2a0342e	missing	read			Go code cannot get at the stores of the page.
+313	macos,windows,linux,ios,android	trait-fn	trait StoreExt::get_store	2739a5534923	missing	read			Go code cannot get at the stores of the page.
+316	macos,windows,linux,ios,android	impl	<T as StoreExt<R>>	cff661d26fdd	missing	read			Go code cannot get at the stores of the page.
+317	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::store	472b2371bde3	missing	read			Go code cannot get at the stores of the page.
+321	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::store_builder	665213f17d48	missing	read			Go code cannot get at the stores of the page.
+325	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::get_store	ee9178c94285	missing	read			Go code cannot get at the stores of the page.
+339	macos,windows,linux,ios,android	fn	default_serialize	62581d28a82d	translated	unit		internal/port/tauripluginstore/store.go#defaultSerialize	Not checked by a second person yet.
+345	macos,windows,linux,ios,android	fn	default_deserialize	3eab2f7d9683	translated	unit		internal/port/tauripluginstore/store.go#defaultDeserialize	Not checked by a second person yet.
+369	macos,windows,linux,ios,android	impl	<Builder as Default>	027238b56aac	translated	unit		internal/port/tauripluginstore/lib.go#NewBuilder	Not checked by a second person yet.
+370	macos,windows,linux,ios,android	method	<Builder as Default>::default	92bb94da1b05	translated	unit		internal/port/tauripluginstore/lib.go#NewBuilder	Not checked by a second person yet.
+385	macos,windows,linux,ios,android	method	Builder::new	63c4d46fb551	translated	unit		internal/port/tauripluginstore/lib.go#NewBuilder	Not checked by a second person yet.
+407	macos,windows,linux,ios,android	method	Builder::register_serialize_fn	a4ca19bf7fb8	translated	unit		internal/port/tauripluginstore/lib.go#Builder.RegisterSerializeFn	Not checked by a second person yet.
+413	macos,windows,linux,ios,android	method	Builder::register_deserialize_fn	8746056aa951	translated	unit		internal/port/tauripluginstore/lib.go#Builder.RegisterDeserializeFn	Not checked by a second person yet.
+436	macos,windows,linux,ios,android	method	Builder::default_serialize_fn	2fc80932241b	translated	read		internal/port/tauripluginstore/lib.go#Builder.DefaultSerializeFn	Not checked by a second person yet.
+442	macos,windows,linux,ios,android	method	Builder::default_deserialize_fn	85c02657cda5	translated	read		internal/port/tauripluginstore/lib.go#Builder.DefaultDeserializeFn	Not checked by a second person yet.
+459	macos,windows,linux,ios,android	method	Builder::build	5afa4d5bbe23	translated	unit		internal/port/tauripluginstore/lib.go#Builder.Build	Not checked by a second person yet.
+475	macos,windows,linux,ios,android	handler	Builder::build::on_event	9e552719b259	translated	unit		internal/port/tauripluginstore/lib.go#Builder.Build	Not checked by a second person yet.

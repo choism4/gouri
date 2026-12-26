@@ -1,0 +1,12 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+7	macos	fn	current_platform	ce0836da43df	translated	live		internal/port/tauripluginos/os_darwin.go#version	Not checked by a second person yet.
+31	macos	fn	version	2d679226418c	translated	live		internal/port/tauripluginos/os_darwin.go#version	Not checked by a second person yet.
+39	macos	fn	product_version_from_file	baa105bcdbf1	translated	live		internal/port/tauripluginos/os_darwin.go#version	Not checked by a second person yet.
+91	macos	fn	product_version	9aa5978bc4eb	translated	live		internal/port/tauripluginos/os_darwin.go#version	Not checked by a second person yet.
+110	macos	fn	parse	7d9725b7747f	translated	live		internal/port/tauripluginos/os_darwin.go#version	Not checked by a second person yet.
+123	macos	test	tests::os_type	4b1df2a877ef	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+129	macos	test	tests::os_version	07fa8b6d3bc9	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+135	macos	test	tests::string_product_version	22c17f492099	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+141	macos	test	tests::parse_version	d3fb13a7527b	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+153	macos	test	tests::parse_beta_version	3b8aadda98aa	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+165	macos	test	tests::parse_double_digit_patch_version	1c537dcb34be	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
