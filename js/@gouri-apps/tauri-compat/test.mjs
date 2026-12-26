@@ -145,6 +145,7 @@ import {
 import { upload, download, HttpMethod } from '@gouri-apps/tauri-compat/plugin-upload';
 import { fetch as httpFetch } from '@gouri-apps/tauri-compat/plugin-http';
 import WebSocket from '@gouri-apps/tauri-compat/plugin-websocket';
+import { getMatches } from '@gouri-apps/tauri-compat/plugin-cli';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -2119,4 +2120,19 @@ test('plugin-deep-link unregister invokes the upstream command', async () => {
   });
   assert.equal(await unregister('my-scheme'), null);
   assert.deepEqual(calls, [{ cmd: 'plugin:deep-link|unregister', args: { protocol: 'my-scheme' } }]);
+});
+
+test('plugin-cli getMatches invokes plugin:cli|cli_matches with no arguments', async () => {
+  const calls = [];
+  const matches = { args: { verbose: { value: true, occurrences: 1 } }, subcommand: null };
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return matches;
+    },
+  });
+  assert.deepEqual(await getMatches(), matches);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].cmd, 'plugin:cli|cli_matches');
+  assert.ok(calls[0].args === undefined || Object.keys(calls[0].args).length === 0);
 });
