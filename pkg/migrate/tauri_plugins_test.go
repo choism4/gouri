@@ -135,10 +135,10 @@ tauri-plugin-upload = "2"
 tauri-plugin-websocket = "2"
 tauri-plugin-stronghold = "2"
 `, "")
-	if want := []string{"cli", "http", "upload", "websocket"}; !slices.Equal(report.Plugins, want) {
+	if want := []string{"cli", "http", "websocket"}; !slices.Equal(report.Plugins, want) {
 		t.Errorf("%q, want %q", report.Plugins, want)
 	}
-	if want := []string{"single-instance", "deep-link", "store", "clipboard-manager"}; !slices.Equal(report.TauriPlugins, want) {
+	if want := []string{"single-instance", "deep-link", "store", "clipboard-manager", "upload"}; !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
 	}
 	for _, want := range []string{"}, tauriplugin.ForwardDeepLinks()),", "tauriplugin.DeepLink(),", "cli.FromAppConfig(cfg)", "gourirt.WindowEval(app)", "p.RegisterOnRouter(router)"} {

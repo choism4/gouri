@@ -49,6 +49,7 @@ var translatedPlugins = []translatedPlugin{
 		hint: "app.store(…) of Rust code is tauriplugin.OpenStore in Go"},
 	{name: "clipboard-manager", source: "tauriplugin.ClipboardManager()", module: "@tauri-apps/plugin-clipboard-manager"},
 	{name: "updater", builder: true, source: "tauriplugin.Updater()", module: "@tauri-apps/plugin-updater"},
+	{name: "upload", source: "tauriplugin.Upload()", module: "@tauri-apps/plugin-upload"},
 }
 
 // crate is a dependency of Cargo.toml.

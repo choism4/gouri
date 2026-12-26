@@ -61,6 +61,9 @@ func Store() Plugin { return Plugin{Name: "store"} }
 // Updater does nothing on this system.
 func Updater(...UpdaterOption) Plugin { return Plugin{Name: "updater"} }
 
+// Upload does nothing on this system.
+func Upload() Plugin { return Plugin{Name: "upload"} }
+
 // WindowState does nothing on this system.
 func WindowState(...WindowStateOption) Plugin { return Plugin{Name: "window-state"} }
 

@@ -97,11 +97,11 @@ type (
 )
 
 func (m *pickerMode) UnmarshalJSON(data []byte) error {
-	return decodeUnit(data, (*string)(m), "document", "media", "image", "video")
+	return plugincommand.DecodeUnit(data, (*string)(m), "document", "media", "image", "video")
 }
 
 func (m *fileAccessMode) UnmarshalJSON(data []byte) error {
-	return decodeUnit(data, (*string)(m), "copy", "scoped")
+	return plugincommand.DecodeUnit(data, (*string)(m), "copy", "scoped")
 }
 
 // setDefaultPath is set_default_path.
