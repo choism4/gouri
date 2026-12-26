@@ -35,7 +35,7 @@ type rotatingFile struct {
 }
 
 func (f *rotatingFile) open() error {
-	file, err := os.OpenFile(f.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o666)
+	file, err := appendTo(f.path)
 	if err != nil {
 		return err
 	}

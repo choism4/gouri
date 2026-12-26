@@ -13,13 +13,17 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/choism4/gouri/internal/port/fern"
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
 type fakeApp struct {
@@ -133,6 +137,54 @@ func TestSlog(t *testing.T) {
 	}
 }
 
+// The logger of the builder in a real application becomes that of the program.
+func TestPlugin(t *testing.T) {
+	old := slog.Default()
+	defer slog.SetDefault(old)
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"a.log": "of the last start\n"})
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "App"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Close)
+	message := func(r fern.Record) string { return r.Message }
+	noDebug := func(l slog.Level, _ string) bool { return l > slog.LevelDebug }
+	b := NewBuilder().Format(message).Rotation(1).RotateFirst(true).MaxFileSize(12).
+		Filter(func(_ slog.Level, target string) bool { return target != "quiet" }).
+		Targets(Target{Kind: Folder, Path: dir, FileName: "a", Filters: []fern.Filter{noDebug}},
+			Target{Kind: Folder, Path: dir, Format: func(r fern.Record) string { return "<" + r.Message + ">" }})
+	p := b.Build()
+	if err := p.Initialize(app.Handle(), nil); err != nil {
+		t.Fatal(err)
+	}
+	slog.Info("info")
+	slog.Debug("debug")
+	slog.Default().Handler().(*handler).log.Log(fern.Record{Level: slog.LevelError, Target: "quiet", Message: "quiet"})
+	got := files(t, dir)
+	if got["a.log"] != "info\n" || got["App.log"] != "<debug>\n" {
+		t.Errorf("%q", got)
+	}
+	// Each file keeps one older one: that of the last start, and the one that was full.
+	var older []string
+	for name, text := range got {
+		if name != "a.log" && name != "App.log" {
+			older = append(older, text)
+		}
+	}
+	slices.Sort(older)
+	if want := []string{"<info>\n", "of the last start\n"}; !slices.Equal(older, want) {
+		t.Errorf("older files %q, want %q", older, want)
+	}
+
+	if err := NewBuilder().SkipLogger().Build().Initialize(app.Handle(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := slog.Default().Handler().(*handler); !ok || h.log == nil {
+		t.Error("a plugin without a logger took that of the program away")
+	}
+}
+
 func TestSkipLogger(t *testing.T) {
 	var b bytes.Buffer
 	old := slog.Default()
@@ -209,6 +261,24 @@ func TestRotation(t *testing.T) {
 }
 
 // with_extension takes a dot in the name of the application for the begin of an extension.
+// Somebody may clear the logs while the application runs, on Windows too.
+func TestFileInUseCanBeRemoved(t *testing.T) {
+	dir := t.TempDir()
+	f := newFile(t, dir, rotatingFile{maxSize: 100})
+	line(t, f, "one")
+	if err := os.Rename(filepath.Join(dir, "repro.log"), filepath.Join(dir, "b")); err != nil {
+		t.Error(err)
+	}
+	line(t, f, "two")
+	if got := files(t, dir); len(got) != 1 || got["b"] != "one\ntwo\n" {
+		t.Errorf("%q", got)
+	}
+	if err := os.Remove(filepath.Join(dir, "b")); err != nil {
+		t.Error(err)
+	}
+	line(t, f, "three")
+}
+
 func TestFileName(t *testing.T) {
 	for name, want := range map[string]string{"App": "App.log", "App 1.5": "App 1.log", ".app": ".app.log"} {
 		dir := t.TempDir()
