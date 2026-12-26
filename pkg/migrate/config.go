@@ -1523,7 +1523,7 @@ func tauriResourceDest(src string) string {
 	return strings.Join(segs, "/")
 }
 
-// linuxBundleOrNil rebases the paths of bundle.linux.deb and bundle.linux.rpm (Tauri
+// linuxBundleOrNil rebases the paths of bundle.linux.deb, rpm and appimage (Tauri
 // resolves them against src-tauri) onto the gouri.conf.json directory, and drops a
 // bundle.linux that sets none of the keys Gouri translates.
 func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.LinuxBundleConfig {
@@ -1554,7 +1554,20 @@ func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.Linu
 			out.Rpm = &rpm
 		}
 	}
-	if out.Deb == nil && out.Rpm == nil {
+	if l.AppImage != nil {
+		appImage := *l.AppImage
+		if len(appImage.Files) > 0 {
+			files := make(map[string]string, len(appImage.Files))
+			for dest, src := range appImage.Files {
+				files[dest] = c.rebase(src)
+			}
+			appImage.Files = files
+		}
+		if appImage.BundleMediaFramework || len(appImage.Files) > 0 {
+			out.AppImage = &appImage
+		}
+	}
+	if out.Deb == nil && out.Rpm == nil && out.AppImage == nil {
 		return nil
 	}
 	return out

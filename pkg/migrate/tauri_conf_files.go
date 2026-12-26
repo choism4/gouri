@@ -193,6 +193,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 			"deb": {Children: keys("depends", "recommends", "section", "priority", "desktopTemplate")},
 			"rpm": {Children: keys("depends", "recommends", "provides", "conflicts", "obsoletes", "release", "epoch", "files",
 				"desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript", "compression")},
+			"appimage": {Children: keys("bundleMediaFramework", "files")},
 		}},
 		"windows": {Children: withChildren(keys("webviewInstallMode", "minimumWebview2Version", "allowDowngrades"), map[string]*tauriKeySpec{
 			"wix": {Children: keys("upgradeCode")},
