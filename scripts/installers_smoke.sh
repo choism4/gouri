@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds every installer `gouri build` produces on this OS from a generated app, then installs
 # it the way a user would, checks the installed tree, and uninstalls it:
-#   Linux:   .deb (apt install / apt remove) and .AppImage (--appimage-extract, extract-and-run)
+#   Linux:   .deb (apt install / apt remove), .rpm (dnf install / dnf remove in a Fedora
+#            container, see rpm_install_smoke.sh) and .AppImage (--appimage-extract, extract-and-run)
 #   Windows: NSIS setup.exe (/S, uninstall.exe /S) and MSI (msiexec /i /qn, msiexec /x /qn)
 #   macOS:   .dmg (hdiutil attach, copy the .app out, codesign --verify, detach)
 # Each installer is also a signed updater artifact: latest.json and the signatures are checked
@@ -109,7 +110,7 @@ if command -v cargo >/dev/null 2>&1; then
 fi
 
 case "$GOOS" in
-  linux) BUNDLES=deb,appimage OS=linux ;;
+  linux) BUNDLES=deb,rpm,appimage OS=linux ;;
   windows) BUNDLES=nsis,msi OS=windows ;;
   darwin) BUNDLES=dmg OS=darwin ;;
 esac
@@ -142,9 +143,11 @@ case "$GOOS" in
 linux)
   DEB="$OUT/${PRODUCT}_${VERSION}_${DEBARCH}.deb"
   APPIMAGE="$OUT/${PRODUCT}_${VERSION}_${AIARCH}.AppImage"
-  [ -f "$DEB" ] && [ -f "$APPIMAGE" ] || fail "installers missing: $(ls "$OUT")"
+  RPM="$OUT/${PRODUCT}-${VERSION}-1.${UARCH}.rpm"
+  [ -f "$DEB" ] && [ -f "$RPM" ] && [ -f "$APPIMAGE" ] || fail "installers missing: $(ls "$OUT")"
   verify_ref appimage "$APPIMAGE"
   verify_sig "$DEB"
+  verify_sig "$RPM"
   "$REF" "$OUT/latest.json" "$OS" "$UARCH" deb "$DEB" "$PUBKEY" 2>/dev/null && fail "linux-$UARCH must point at the AppImage" || true
 
   echo "==> .deb: inspect, install, probe, remove"
@@ -157,19 +160,32 @@ linux)
     $SUDO apt-get install -y "$DEB"
   fi
   dpkg -s inst-demo | grep -q "Status: install ok installed" || fail "dpkg does not list inst-demo as installed"
-  for f in "/usr/bin/$BIN" "/usr/lib/$PRODUCT/data/hello.txt" "/usr/share/applications/$BIN.desktop"; do
+  for f in "/usr/bin/$BIN" "/usr/lib/$PRODUCT/data/hello.txt" "/usr/share/applications/$PRODUCT.desktop"; do
     [ -e "$f" ] || fail "missing $f"
   done
-  if command -v desktop-file-validate >/dev/null; then desktop-file-validate "/usr/share/applications/$BIN.desktop"; fi
+  if command -v desktop-file-validate >/dev/null; then desktop-file-validate "/usr/share/applications/$PRODUCT.desktop"; fi
   probe_ok "/usr/bin/$BIN"
   [ "$PROBE_DIR" = "/usr/lib/$PRODUCT/data/hello.txt" ] || fail "resource_dir of the .deb install is $PROBE_DIR"
   if [ "$GUI" = 1 ]; then xvfb-run -a "/usr/bin/$BIN" --smoke-test; fi
   $SUDO dpkg --purge inst-demo
   [ ! -e "/usr/bin/$BIN" ] && [ ! -e "/usr/lib/$PRODUCT" ] || fail "files left after removal"
 
+  echo "==> .rpm: install, probe and remove in a Fedora container"
+  if command -v docker >/dev/null 2>&1; then
+    # Docker's seccomp profile blocks the user namespaces WebKitGTK's bubblewrap sandbox
+    # needs, so the container run of --smoke-test turns the web process sandbox off.
+    docker run --rm -e GOURI_GUI_TESTS="$GUI" -e WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+      -v "$OUT:/pkgs:ro" -v "$REPO_ROOT/scripts:/scripts:ro" \
+      "${GOURI_RPM_IMAGE:-fedora:44}" bash /scripts/rpm_install_smoke.sh "/pkgs/$(basename "$RPM")" "$PRODUCT" "$BIN" inst-demo
+  elif [ -n "${CI:-}" ]; then
+    fail "docker is needed to install the .rpm in a Fedora container"
+  else
+    echo "   (no docker: .rpm install skipped)"
+  fi
+
   echo "==> AppImage: extract, run extracted, extract-and-run"
   (cd "$WORK" && "$APPIMAGE" --appimage-extract >/dev/null)
-  for f in AppRun "$BIN.desktop" "usr/bin/$BIN" "usr/lib/$PRODUCT/data/hello.txt"; do
+  for f in AppRun "$PRODUCT.desktop" "usr/bin/$BIN" "usr/lib/$PRODUCT/data/hello.txt"; do
     [ -e "$WORK/squashfs-root/$f" ] || fail "AppImage lacks $f"
   done
   probe_ok "$WORK/squashfs-root/AppRun"
