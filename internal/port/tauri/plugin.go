@@ -38,6 +38,9 @@ type Plugin struct {
 	OnEvent              func(*AppHandle, RunEvent)
 	ExtendAPI            InvokeHandler
 	OnDrop               func(*AppHandle)
+	// GlobalAPI is the api-iife.js of the plugin. It adds the plugin to window.__TAURI__ for app.withGlobalTauri. In Tauri
+	// the build script of the plugin names the file, and generate_context! puts it into the application.
+	GlobalAPI string
 }
 
 type pluginStore struct {

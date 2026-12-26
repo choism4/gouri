@@ -378,6 +378,11 @@ func TestAdapterBootstrap(t *testing.T) {
 	if len(out) != 10 || !strings.Contains(out[4].Script, tauri.GlobalTauriScript()) || !strings.Contains(out[5].Script, ipc.GlobalTauriScript()) || !strings.Contains(out[6].Script, "window.__TAURI_INTERNALS__.invoke") || !out[2].InvokeKeyScript || !out[7].ForMainFrameOnly || out[7].Script != "first" || strings.TrimSpace(out[8].Script) != "own()" || out[9].Script != "second" || out[9].ForMainFrameOnly {
 		t.Fatal("bootstrap order")
 	}
+	d.GlobalAPIs = []string{"plugin one", "plugin two"}
+	with := d.Scripts(v.window, v.label, generated, user)
+	if len(with) != 12 || !strings.Contains(with[4].Script, tauri.GlobalTauriScript()) || !strings.Contains(with[5].Script, "plugin one") || !strings.Contains(with[6].Script, "plugin two") || !strings.Contains(with[7].Script, ipc.GlobalTauriScript()) {
+		t.Fatal("the scripts of the plugins come between those of Tauri and of pkg/ipc")
+	}
 	for i, s := range out {
 		if i >= 7 {
 			continue

@@ -199,12 +199,19 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 			a.mu.Lock()
 			policy := a.policy
 			a.mu.Unlock()
+			var globalAPIs []string
+			for _, p := range a.set.plugins {
+				if p.GlobalAPI != "" {
+					globalAPIs = append(globalAPIs, p.GlobalAPI)
+				}
+			}
 			b, err := desktopadapter.ConnectIPC(desktopadapter.IPCOptions{
 				Policy:       policy,
 				Direct:       a.set.direct,
 				Router:       a.set.router,
 				LocalOrigins: a.set.origins,
 				InitScripts:  scripts,
+				GlobalAPIs:   globalAPIs,
 				Disabled:     func(label string) bool { return a.platform.IPCDisabled(label) },
 				Logger:       a.set.logger,
 				DocumentContext: func(_, view string) context.Context {

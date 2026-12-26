@@ -8,6 +8,7 @@
 package tauripluginclipboardmanager
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -17,6 +18,9 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
+
+//go:embed api-iife.js
+var globalAPI string
 
 // system is what the plugin uses of arboard.Clipboard.
 type system interface {
@@ -127,7 +131,8 @@ func (c *Clipboard) Clear() error { return c.with(system.Clear) }
 func Init() *tauri.Plugin {
 	c := &Clipboard{}
 	return &tauri.Plugin{
-		Name: "clipboard-manager",
+		Name:      "clipboard-manager",
+		GlobalAPI: globalAPI,
 		// Without a clipboard the application starts all the same, and each command gives the error.
 		Initialize: func(*tauri.AppHandle, json.RawMessage) error {
 			c.open()

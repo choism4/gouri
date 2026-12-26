@@ -12,6 +12,7 @@
 package tauripluginupdater
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -21,6 +22,9 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
 
+//go:embed api-iife.js
+var globalAPI string
+
 // updaterState is UpdaterState.
 type updaterState struct{ config Config }
 
@@ -28,7 +32,8 @@ type updaterState struct{ config Config }
 func Init() *tauri.Plugin {
 	var app *tauri.AppHandle
 	return &tauri.Plugin{
-		Name: "updater",
+		Name:      "updater",
+		GlobalAPI: globalAPI,
 		Initialize: func(handle *tauri.AppHandle, raw json.RawMessage) error {
 			var state updaterState
 			if err := state.config.UnmarshalJSON(raw); err != nil {

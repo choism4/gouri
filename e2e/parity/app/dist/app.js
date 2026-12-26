@@ -345,8 +345,7 @@
       );
     },
     clipboardImage: function () {
-      return T.core.invoke("plugin:clipboard-manager|read_image").then(function (rid) {
-        var img = new T.image.Image(rid);
+      return T.clipboardManager.readImage().then(function (img) {
         return Promise.all([img.size(), img.rgba()]).then(function (v) {
           return img.close().then(function () {
             return { ok: true, value: { width: v[0].width, height: v[0].height, rgba: Array.from(v[1]).join(" ") } };
