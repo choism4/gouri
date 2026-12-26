@@ -24,6 +24,7 @@ An application made with v0.6.0 or v0.6.1 needs no change. The plugins of `pkg/p
 
 ### Fixed
 - A command that needs the main thread no longer waits forever when the event loop has ended.
+- **Autostart, updates and deep links on some Macs.** On a Mac where a library of the system changes the environment before the program starts, Go does not find its own program: `os.Executable` fails with "cannot find executable path". `pkg/plugin/autostart` and `pkg/plugin/deep_link` then answered with that error, `pkg/plugin/updater` did not know which application to replace, and `core.ResolveFramework` did not look into the bundle. They ask macOS now. It was seen on macOS 15 with an Intel processor.
 
 ## [v0.6.1] - 2026-12-26
 

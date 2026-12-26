@@ -12,11 +12,11 @@ package tauripluginautostart
 import (
 	_ "embed"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/internal/executable"
 	"github.com/choism4/gouri/internal/port/autolaunch"
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/rustio"
@@ -43,7 +43,7 @@ func (b Builder) Build() *tauri.Plugin {
 			if name == "" {
 				name = app.PackageInfo().Name
 			}
-			exe, err := os.Executable()
+			exe, err := executable.Path()
 			if err != nil {
 				return rustio.Error(err)
 			}

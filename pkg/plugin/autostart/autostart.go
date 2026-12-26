@@ -9,11 +9,11 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
+	"github.com/choism4/gouri/internal/executable"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -37,7 +37,7 @@ type Config struct {
 	Identifier string
 	// AppName is the human-readable display name (used in XDG .desktop Name= and Windows fallback).
 	AppName string
-	// ExecutablePath is the absolute path to the executable (defaults to os.Executable()).
+	// ExecutablePath is the absolute path to the executable (defaults to the running program).
 	ExecutablePath string
 	// Args are optional CLI arguments passed on autostart (e.g. ["--minimized"]).
 	Args []string
@@ -155,7 +155,7 @@ func (p *Plugin) resolvedConfig() (Config, error) {
 	p.mu.RUnlock()
 
 	if cfg.ExecutablePath == "" {
-		exe, err := os.Executable()
+		exe, err := executable.Path()
 		if err != nil {
 			return Config{}, fmt.Errorf("%s: resolve executable: %v", plugin.ErrCodeInternal, err)
 		}

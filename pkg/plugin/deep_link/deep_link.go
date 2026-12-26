@@ -9,12 +9,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"unicode"
 
+	"github.com/choism4/gouri/internal/executable"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -352,7 +352,7 @@ func (p *Plugin) resolvedConfig() (RegistrationConfig, error) {
 	cfg := p.cfg
 	p.mu.RUnlock()
 	if cfg.ExecutablePath == "" {
-		exe, err := os.Executable()
+		exe, err := executable.Path()
 		if err != nil {
 			return RegistrationConfig{}, fmt.Errorf("%s: resolve executable: %v", plugin.ErrCodeInternal, err)
 		}

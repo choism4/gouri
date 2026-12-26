@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/choism4/gouri/internal/executable"
 )
 
 // SwapOption configures atomic .app bundle installation and relaunch behavior.
@@ -597,7 +599,7 @@ func verifiedFromInstallContext(ctx context.Context, artifactPath string, info U
 // CurrentAppBundlePath returns the enclosing macOS .app bundle path for the running
 // executable (e.g. "/Applications/MyApp.app"), or "" when not running inside a .app bundle.
 func CurrentAppBundlePath() string {
-	exe, err := os.Executable()
+	exe, err := executable.Path()
 	if err != nil {
 		return ""
 	}
