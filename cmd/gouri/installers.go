@@ -224,6 +224,13 @@ func validateInstallerConfig(cfg core.Config, targets []string) error {
 			return err
 		}
 	}
+	if hasTarget(targets, core.BundleTargetAppImage) && cfg.Bundle.Linux != nil && cfg.Bundle.Linux.AppImage != nil {
+		for k := range cfg.Bundle.Linux.AppImage.Files {
+			if _, err := appImageFileTarget(k); err != nil {
+				return err
+			}
+		}
+	}
 	if hasTarget(targets, core.BundleTargetDeb) && cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
 		deb := cfg.Bundle.Linux.Deb
 		for field, values := range map[string][]string{"depends": deb.Depends, "recommends": deb.Recommends} {
