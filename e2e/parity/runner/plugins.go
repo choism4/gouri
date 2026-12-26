@@ -31,8 +31,12 @@ func (r *run) ask(name, op string, args map[string]any) (any, error) {
 
 // shorten names the folders of this run, whose names are other ones in the next.
 func (r *run) shorten(v any) any {
-	names := []string{r.storage.root, "<root>"}
-	if long, err := filepath.EvalSymlinks(r.storage.root); err == nil && !strings.Contains(long, r.storage.root) {
+	root := r.app.opts.scratch
+	if r.storage != nil {
+		root = r.storage.root
+	}
+	names := []string{root, "<root>"}
+	if long, err := filepath.EvalSymlinks(root); err == nil && !strings.Contains(long, root) {
 		names = append([]string{long, "<resolved root>"}, names...)
 	}
 	replacer := strings.NewReplacer(names...)

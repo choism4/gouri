@@ -321,11 +321,13 @@ func accelerator(ch rune, m osinput.Mod, ends bool) func(*run) {
 	}
 }
 
+func (r *run) droppedFile() string { return filepath.Join(r.app.opts.scratch, "dropped file.txt") }
+
 // otherApp starts the Gate 4 drag source: a small native window of another
 // process that takes focus when it opens. It returns where to press on it. The
 // process ends with the run.
 func (r *run) otherApp() (point, error) {
-	file := filepath.Join(r.app.opts.scratch, "dropped file.txt")
+	file := r.droppedFile()
 	if err := os.WriteFile(file, []byte("parity\n"), 0o644); err != nil {
 		return point{}, err
 	}
@@ -378,6 +380,14 @@ func fileDrop(r *run) {
 		target, err = r.element("main", "#drop-zone")
 		return err
 	})
+	// The page may use a file only after the person has given it.
+	read := func(name string) {
+		r.step(name, func() error {
+			_, err := r.ask("files", "plugin", map[string]any{"name": "fs.readTextFile", "args": []any{r.droppedFile()}})
+			return err
+		})
+	}
+	read("read-before")
 	outside := func() point { return point{from.X, from.Y - 40} }
 	begin := func() error {
 		if err := r.press(from); err != nil {
@@ -394,6 +404,7 @@ func fileDrop(r *run) {
 	r.step("leave", func() error { return r.travel(target, outside()) })
 	r.step("re-enter", func() error { return r.travel(outside(), target) })
 	r.step("drop", func() error { return r.in.Up(osinput.Left, target.X, target.Y) })
+	read("read-dropped")
 	r.step("click-after", r.click("main", "#btn-noop"))
 }
 

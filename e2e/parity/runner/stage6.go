@@ -231,6 +231,8 @@ func initStage6(o *options, s scenario, tID string) (stDirs *storageDirs, upd *u
 		}
 		tmp := filepath.Dir(filesFolder(stDirs))
 		o.extraEnv = append(o.extraEnv, "PARITY_PLUGINS=1", "TMPDIR="+tmp, "TEMP="+tmp, "TMP="+tmp)
+	case "file-drop":
+		o.extraEnv = append(o.extraEnv, "PARITY_PLUGINS=1")
 	case "window-state":
 		o.extraEnv = append(o.extraEnv, "PARITY_WINDOW_STATE=1")
 	case "single-instance":

@@ -126,10 +126,12 @@
    {"step": "place"},
    {"step": "activate"},
    {"step": "source-opens", "facts": {"page.main.dom.hasFocus": false}},
+   {"step": "read-before", "facts": {"files.ok": false}},
    {"step": "hover", "events": ["runtime:main.tauri://drag-enter"], "inputs": ["down 0", "drag 0"]},
    {"step": "leave", "inputs": ["drag 0"], "darwin": {"events": ["runtime:main.tauri://drag-leave"]}},
    {"step": "re-enter", "events": ["runtime:main.tauri://drag-over"], "inputs": ["drag 0"]},
    {"step": "drop", "events": ["runtime:main.tauri://drag-drop"], "inputs": ["up 0"]},
+   {"step": "read-dropped", "facts": {"files.ok": true, "files.value": "parity\n"}},
    {"step": "click-after", "events": ["dom:main.click"]}
   ],
   "tray": [
