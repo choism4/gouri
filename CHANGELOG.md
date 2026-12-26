@@ -51,7 +51,7 @@ There is no switch back to the old window code. If something does not work, stay
 
 ### Fixed
 - Listing windows during a close no longer calls `OnDestroyed` twice for the same window.
-- A window opened during `Configure` now takes its title and page settings from the same configuration.
+- When `CreateWindow` builds the application during `Configure`, the first window takes its title and global API setting from the same configuration.
 - Closing the last window from Go and the desktop at the same time no longer leaves the application running.
 - Calls on a closed window no longer affect a new window with the same label.
 - After navigation, listeners from the previous page can no longer keep the window open.

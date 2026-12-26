@@ -284,29 +284,29 @@ func (a *App) CreateWindow(o core.WindowOptions) (*NativeWindow, error) {
 }
 
 func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
+	id, _ := a.opts.Thread()
 	a.mu.Lock()
-	a.making++
 	var cfg *core.Config
 	if a.configured {
-		snapshot := a.config
-		cfg = &snapshot
+		cfg = &a.config
 	}
-	settings := a.opts.Settings
-	a.mu.Unlock()
+	// Keep Configure out until build has taken the same settings for the page.
+	config, err := ConvertWindow(cfg, o, a.opts.Settings)
+	if err != nil {
+		a.mu.Unlock()
+		return nil, err
+	}
+	if config.DisableIPC && a.opts.IPC == nil {
+		a.mu.Unlock()
+		return nil, errNoIPCGate
+	}
+	a.making++
 	defer func() {
 		a.mu.Lock()
 		a.making--
 		a.mu.Unlock()
 	}()
-	// Before build, so that options which are refused leave nothing native behind.
-	config, err := ConvertWindow(cfg, o, settings)
-	if err != nil {
-		return nil, err
-	}
-	if config.DisableIPC && a.opts.IPC == nil {
-		return nil, errNoIPCGate
-	}
-	if err := a.build(); err != nil {
+	if err := a.buildLocked(id); err != nil {
 		return nil, err
 	}
 	a.adoptAll()

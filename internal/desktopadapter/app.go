@@ -278,6 +278,11 @@ func (a *App) stopped() error {
 func (a *App) build() error {
 	id, _ := a.opts.Thread()
 	a.mu.Lock()
+	return a.buildLocked(id)
+}
+
+// buildLocked takes the configuration before releasing the lock. It always unlocks.
+func (a *App) buildLocked(id uint64) error {
 	switch {
 	case a.phase == building:
 		a.mu.Unlock()

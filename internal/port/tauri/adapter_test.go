@@ -1424,6 +1424,43 @@ func TestLastWindowDuringDestroyedHook(t *testing.T) {
 	})
 }
 
+func TestConfigureBeforeFirstBuild(t *testing.T) {
+	guitest.Headless(t, "in-memory window")
+	for _, global := range []bool{false, true} {
+		onGlass(t, func(d *desk, o *desktopadapter.Options) {
+			connectPage(d, o, "")
+			thread := o.Thread
+			var calls atomic.Int32
+			o.Thread = func() (uint64, bool) {
+				if calls.Add(1) == 2 { // Call checked the thread once. Now build is about to take the lock.
+					next := core.Config{ProductName: "Next", Identifier: "org.example.demo"}
+					next.App.WithGlobalTauri = global
+					if err := d.Configure(next); err != nil {
+						d.t.Fatal(err)
+					}
+				}
+				return thread()
+			}
+		}, func(d *desk, g *glass) {
+			cfg := core.Config{ProductName: "Demo", Identifier: "org.example.demo"}
+			cfg.App.WithGlobalTauri = !global
+			if err := d.Configure(cfg); err != nil {
+				d.t.Fatal(err)
+			}
+			d.create("main")
+			installed := false
+			for _, s := range g.pages[0].attrs.InitializationScripts {
+				installed = installed || strings.Contains(s.Script, tauri.GlobalTauriScript())
+			}
+			if title := g.panes[0].title; title != "Next" || installed != global {
+				d.t.Errorf("title %q, global script %t, want Next and %t", title, installed, global)
+			}
+			d.Quit()
+			d.run(nil)
+		})
+	}
+}
+
 func TestConfigureDuringWindowConversion(t *testing.T) {
 	guitest.Headless(t, "in-memory window")
 	seen := errors.New("checked the window options")
