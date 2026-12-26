@@ -366,13 +366,9 @@ func (p *Plugin) handleClose(_ context.Context, raw json.RawMessage) (any, error
 	if a.RID == nil {
 		return nil, missing("rid")
 	}
-	s, err := p.storeByRID(*a.RID)
-	if err != nil {
-		return nil, err
-	}
-	s.flushPendingAutoSave()
 	p.mu.Lock()
-	if p.byRID[*a.RID] != s {
+	s := p.byRID[*a.RID]
+	if s == nil {
 		p.mu.Unlock()
 		return nil, fmt.Errorf("resource id %d is invalid", *a.RID)
 	}
@@ -381,6 +377,8 @@ func (p *Plugin) handleClose(_ context.Context, raw json.RawMessage) (any, error
 		delete(p.byPath, s.path)
 	}
 	p.mu.Unlock()
+	// Dropping the last handle of an upstream store applies a pending auto save.
+	s.flushPendingAutoSave()
 	return nil, nil
 }
 
@@ -558,32 +556,29 @@ func (b *Builder) build() (*Store, uint32, error) {
 		}
 	}
 
+	var replaced *Store
 	p.mu.Lock()
-	for {
-		rid, ok := p.byPath[path]
-		if !ok {
-			break
+	if b.createNew {
+		if old, ok := p.byPath[path]; ok {
+			replaced = p.byRID[old]
+			delete(p.byRID, old)
+			delete(p.byPath, path)
 		}
-		old := p.byRID[rid]
-		if !b.createNew {
-			p.mu.Unlock()
-			return old, rid, nil
-		}
-		// Flush before publishing the replacement. The serializer may call
-		// back into the plugin, so check again after dropping the lock.
+	} else if rid, ok := p.byPath[path]; ok && p.byRID[rid] != nil {
 		p.mu.Unlock()
-		old.flushPendingAutoSave()
-		p.mu.Lock()
-		if p.byPath[path] == rid {
-			delete(p.byRID, rid)
-			break
-		}
+		return p.byRID[rid], rid, nil
 	}
 	p.nextRID++
 	rid := p.nextRID
 	p.byRID[rid] = s
 	p.byPath[path] = rid
 	p.mu.Unlock()
+	// Upstream takes the old store out of the resource table, and its Drop
+	// applies a pending auto-save. Flush it now, before the new store is
+	// handed out, so its debounce cannot fire later and overwrite the file.
+	if replaced != nil {
+		replaced.flushPendingAutoSave()
+	}
 	return s, rid, nil
 }
 
@@ -832,13 +827,8 @@ func (s *Store) loadLocked(replace bool) error {
 
 // Save writes the store to disk now and cancels a pending auto save.
 func (s *Store) Save() error {
-	return s.save(false)
-}
-
-func (s *Store) save(pendingOnly bool) error {
 	s.saveMu.Lock()
-	pending := s.saveTimer != nil
-	if pending {
+	if s.saveTimer != nil {
 		s.saveTimer.Stop()
 		s.saveTimer = nil
 	}
@@ -849,9 +839,6 @@ func (s *Store) save(pendingOnly bool) error {
 	s.writeMu.Lock()
 	s.saveMu.Unlock()
 	defer s.writeMu.Unlock()
-	if pendingOnly && !pending {
-		return nil
-	}
 	return s.write()
 }
 
@@ -1003,7 +990,12 @@ func (s *Store) triggerAutoSave() {
 }
 
 func (s *Store) flushPendingAutoSave() {
-	_ = s.save(true)
+	s.saveMu.Lock()
+	pending := s.saveTimer != nil
+	s.saveMu.Unlock()
+	if pending {
+		_ = s.Save()
+	}
 }
 
 // DefaultSerialize writes pretty printed JSON (serde_json::to_vec_pretty).

@@ -81,7 +81,6 @@ There is no switch back to the old window code. If something does not work, stay
 - `relaunch()` from `@tauri-apps/plugin-process` now reaches the process plugin through `plugin:process|restart`.
 - The open and save dialogs now read the options sent by `@tauri-apps/plugin-dialog`.
 - Saving a maximized or minimized window preserves its previously saved size and position.
-- Closing or replacing a store waits for an autosave already in progress so that it cannot overwrite the next store.
 - Windows uses the configured fixed WebView2 runtime even without `WebView2Loader.dll`.
 - On Windows, `Quit` releases the remaining native windows before `Run` returns.
 - On Windows, `OnNavigation` again reports a link that opens a new window as `NavigationLinkClicked`.

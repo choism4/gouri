@@ -223,38 +223,3 @@ func TestSaveRefusesReadOnlyFile(t *testing.T) {
 		t.Fatalf("temp files left behind: %v", entries)
 	}
 }
-
-func TestCreateNewWaitsForClaimedAutoSave(t *testing.T) {
-	entered, release := make(chan struct{}), make(chan struct{})
-	p := New(WithAppDataDir(t.TempDir()))
-	old, err := p.Builder("s.json").AutoSave(time.Millisecond).Serialize(func(m map[string]any) ([]byte, error) {
-		close(entered)
-		<-release
-		return DefaultSerialize(m)
-	}).Build()
-	if err != nil {
-		t.Fatal(err)
-	}
-	old.Set("old", true)
-	<-entered
-	done := make(chan error, 1)
-	go func() {
-		_, err := p.Builder("s.json").CreateNew().Build()
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		close(release)
-		old.writeMu.Lock()
-		old.writeMu.Unlock()
-		t.Fatalf("replacement returned while old write was active: %v", err)
-	case <-time.After(150 * time.Millisecond):
-		if p.Store("s.json") != old {
-			t.Error("replacement published while old write was active")
-		}
-		close(release)
-	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-}
