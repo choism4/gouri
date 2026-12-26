@@ -48,6 +48,7 @@
     "log:default",
     "os:default",
     "os:allow-hostname",
+    "positioner:default",
     "store:default",
     "fs:read-all",
     "fs:write-all",

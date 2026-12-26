@@ -26,6 +26,9 @@ func Opener(...OpenerOption) Plugin { return Plugin{Name: "opener"} }
 // OS does nothing on this system.
 func OS() Plugin { return Plugin{Name: "os"} }
 
+// Positioner does nothing on this system.
+func Positioner() Plugin { return Plugin{Name: "positioner"} }
+
 // Process does nothing on this system.
 func Process() Plugin { return Plugin{Name: "process"} }
 

@@ -275,4 +275,17 @@ func pluginsScenario(r *run) {
 	register("shortcut-unknown", "Ctrl+Nokey")
 	call("shortcut-unregister", "shortcut", "globalShortcut.unregister", keys)
 	r.step("shortcut-press-after", press)
+
+	// The numbers are the Position of the plugin. The facts of each step have the place of the window.
+	for position, name := range []string{"top-left", "top-right", "bottom-left", "bottom-right", "top-center", "bottom-center", "left-center", "right-center", "center"} {
+		call("move-"+name, "positioner", "positioner.moveWindow", position)
+	}
+	const trayLeft, trayBottomCenter, unknown = 9, 14, 15
+	call("move-to-tray-unset", "positioner", "positioner.moveWindow", trayLeft)
+	call("move-unknown", "positioner", "positioner.moveWindow", unknown)
+	call("tray-state", "positioner", "positioner.handleIconState", map[string]any{"rect": map[string]any{
+		"position": map[string]any{"x": 600.5, "y": 30}, "size": map[string]any{"width": 24, "height": 22}}})
+	call("move-to-tray", "positioner", "positioner.moveWindow", trayLeft)
+	call("move-below-tray", "positioner", "positioner.moveWindow", trayBottomCenter)
+	call("move-to-tray-constrained", "positioner", "positioner.moveWindowConstrained", trayLeft)
 }

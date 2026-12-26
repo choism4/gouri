@@ -41,9 +41,9 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Fourteen official plugins also exist as translations of Tauri's own Rust code,
+Fifteen official plugins also exist as translations of Tauri's own Rust code,
 in `pkg/tauriplugin` (macOS, Windows, Linux): clipboard-manager, dialog, fs,
-global-shortcut, log, notification, opener, os, process, shell,
+global-shortcut, log, notification, opener, os, positioner, process, shell,
 single-instance, store, updater and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
 ```go
@@ -84,6 +84,7 @@ pass the target to the chosen program as one quoted argument, and on Linux
 `revealItemInDir` opens the folder when no file manager answers on D-Bus.
 `clipboard-manager` also reads some images with which Tauri's fails, such as
 bitmaps of Windows that do not repeat their color masks after the header.
+`positioner` moves windows for pages; Go code has no function for it.
 The options that Rust code gives to the `Builder` of `store` (own formats of
 the files) do not exist, and Go code cannot open its stores yet. `log` has the
 default logger of `log/slog` in the place of Rust's `log`, and an attribute

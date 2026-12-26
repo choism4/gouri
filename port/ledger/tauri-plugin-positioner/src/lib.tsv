@@ -1,0 +1,10 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+45	macos,windows,linux	fn	on_tray_event	9113d6da48af	missing	read			Go code cannot call the plugin; the page gives it the events with handleIconState.
+48	macos,windows,linux	branch	on_tray_event::on TrayIconEvent::Click	8cfb94345800	missing	read			Go code cannot call the plugin; the page gives it the events with handleIconState.
+49	macos,windows,linux	branch	on_tray_event::on TrayIconEvent::Enter	8cfb94345800	missing	read			Go code cannot call the plugin; the page gives it the events with handleIconState.
+50	macos,windows,linux	branch	on_tray_event::on TrayIconEvent::Leave	8cfb94345800	missing	read			Go code cannot call the plugin; the page gives it the events with handleIconState.
+51	macos,windows,linux	branch	on_tray_event::on TrayIconEvent::Move	8cfb94345800	missing	read			Go code cannot call the plugin; the page gives it the events with handleIconState.
+70	macos,windows,linux	fn	move_window	af5106773570	translated	unit		internal/port/tauripluginpositioner/lib.go#Init	Not checked by a second person yet.
+76	macos,windows,linux	fn	move_window_constrained	455f9acb132c	translated	unit		internal/port/tauripluginpositioner/lib.go#Init	Not checked by a second person yet.
+85	macos,windows,linux	fn	set_tray_icon_state	e9dcf464c01f	translated	unit		internal/port/tauripluginpositioner/lib.go#Init	Not checked by a second person yet.
+98	macos,windows,linux	fn	init	5201d1e03e06	translated	unit		internal/port/tauripluginpositioner/lib.go#Init	Not checked by a second person yet.

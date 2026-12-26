@@ -34,6 +34,8 @@ var translatedPlugins = []translatedPlugin{
 	{name: "shell", source: "tauriplugin.Shell()", module: "@tauri-apps/plugin-shell"},
 	{name: "global-shortcut", builder: true, source: "tauriplugin.GlobalShortcut()", module: "@tauri-apps/plugin-global-shortcut", uses: `\bglobal_shortcut\(\)`,
 		hint: "shortcuts that Rust code registers have to be registered in Go: with tauriplugin.Shortcuts and tauriplugin.OnShortcut at the start, or with pkg/plugin/global_shortcut later"},
+	{name: "positioner", source: "tauriplugin.Positioner()", module: "@tauri-apps/plugin-positioner", uses: `\bmove_window(_constrained)?\(|\bon_tray_event\b`,
+		hint: "what Rust code does with WindowExt and on_tray_event has to be done by the page, with moveWindow and handleIconState"},
 	{name: "process", source: "tauriplugin.Process()", module: "@tauri-apps/plugin-process"},
 	{name: "notification", source: "tauriplugin.Notification()", module: "@tauri-apps/plugin-notification"},
 	{name: "log", builder: true, source: "tauriplugin.Log()", module: "@tauri-apps/plugin-log", uses: `\blog::|\b(trace|debug|info|warn|error)!`,

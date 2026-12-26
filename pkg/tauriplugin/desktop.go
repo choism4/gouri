@@ -13,6 +13,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauripluginnotification"
 	"github.com/choism4/gouri/internal/port/tauripluginopener"
 	"github.com/choism4/gouri/internal/port/tauripluginos"
+	"github.com/choism4/gouri/internal/port/tauripluginpositioner"
 	"github.com/choism4/gouri/internal/port/tauripluginprocess"
 	"github.com/choism4/gouri/internal/port/tauripluginshell"
 	"github.com/choism4/gouri/internal/port/tauripluginsingleinstance"
@@ -108,6 +109,10 @@ func Opener(opts ...OpenerOption) Plugin {
 
 // OS is tauri-plugin-os: a page can ask for the system, its version, the language and the name of the computer.
 func OS() Plugin { return plugin(tauripluginos.Init()) }
+
+// Positioner is tauri-plugin-positioner with its feature tray-icon: a page moves its window to a corner, an edge or the
+// center of the screen, or beside the icon in the tray after it gave the events of the icon to handleIconState.
+func Positioner() Plugin { return plugin(tauripluginpositioner.Init()) }
 
 // Process is tauri-plugin-process: a page can end or restart the application.
 func Process() Plugin { return plugin(tauripluginprocess.Init()) }

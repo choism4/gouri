@@ -60,7 +60,7 @@ func tauriPlugins() []tauriplugin.Plugin {
 		all = append(all, tauriplugin.WindowState())
 	}
 	if os.Getenv("PARITY_PLUGINS") == "1" {
-		all = append(all, tauriplugin.FS(), tauriplugin.OS(), tauriplugin.Store(), tauriplugin.GlobalShortcut(),
+		all = append(all, tauriplugin.FS(), tauriplugin.OS(), tauriplugin.Positioner(), tauriplugin.Store(), tauriplugin.GlobalShortcut(),
 			tauriplugin.Log(tauriplugin.LogFilter(func(_ slog.Level, target string) bool { return strings.HasPrefix(target, "webview") }),
 				tauriplugin.LogTargets(tauriplugin.LogDir(""), tauriplugin.LogWebview())))
 	}

@@ -133,7 +133,7 @@ tauri-plugin-http = "2"
 tauri-plugin-store = "2"
 tauri-plugin-upload = "2"
 tauri-plugin-websocket = "2"
-tauri-plugin-positioner = "2"
+tauri-plugin-stronghold = "2"
 `, "")
 	if want := []string{"autostart", "cli", "deep-link", "http", "upload", "websocket"}; !slices.Equal(report.Plugins, want) {
 		t.Errorf("%q, want %q", report.Plugins, want)
@@ -144,7 +144,7 @@ tauri-plugin-positioner = "2"
 		}
 	}
 	all := strings.Join(report.Warnings, "\n")
-	if !strings.Contains(all, "tauri-plugin-positioner has no counterpart") || strings.Contains(all, "clipboard-manager has no") || strings.Contains(all, "is not supported") {
+	if !strings.Contains(all, "tauri-plugin-stronghold has no counterpart") || strings.Contains(all, "clipboard-manager has no") || strings.Contains(all, "is not supported") {
 		t.Error(all)
 	}
 	vetGenerated(t, report.OutputDir)

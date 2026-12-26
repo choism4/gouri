@@ -346,7 +346,22 @@
    {"step": "shortcut-register-again", "facts": {"shortcut.ok": false}},
    {"step": "shortcut-unknown", "facts": {"shortcut.ok": false}},
    {"step": "shortcut-unregister", "facts": {"shortcut.ok": true}},
-   {"step": "shortcut-press-after", "inputs": ["chord k"]}
+   {"step": "shortcut-press-after", "inputs": ["chord k"]},
+   {"step": "move-top-left", "facts": {"positioner.ok": true}},
+   {"step": "move-top-right", "facts": {"positioner.ok": true}},
+   {"step": "move-bottom-left", "facts": {"positioner.ok": true}},
+   {"step": "move-bottom-right", "facts": {"positioner.ok": true}},
+   {"step": "move-top-center", "facts": {"positioner.ok": true}},
+   {"step": "move-bottom-center", "facts": {"positioner.ok": true}},
+   {"step": "move-left-center", "facts": {"positioner.ok": true}},
+   {"step": "move-right-center", "facts": {"positioner.ok": true}},
+   {"step": "move-center", "facts": {"positioner.ok": true}},
+   {"step": "move-to-tray-unset", "facts": {"positioner.ok": false}},
+   {"step": "move-unknown", "facts": {"positioner.ok": false}},
+   {"step": "tray-state", "facts": {"positioner.ok": true}},
+   {"step": "move-to-tray", "facts": {"positioner.ok": true}},
+   {"step": "move-below-tray", "facts": {"positioner.ok": true}},
+   {"step": "move-to-tray-constrained", "facts": {"positioner.ok": true}}
   ],
   "process-exit": [
    {"step": "exit-42", "facts": {"process.alive": false, "process.exitCode": 42}}
