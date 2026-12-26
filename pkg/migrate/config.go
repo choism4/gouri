@@ -101,6 +101,10 @@ type tauriUpdaterRaw struct {
 	RequireSignedVersion bool                       `json:"requireSignedVersion"`
 	AllowDowngrades      bool                       `json:"allowDowngrades"`
 	Windows              *core.UpdaterWindowsConfig `json:"windows"`
+
+	DangerousInsecureTransportProtocol bool `json:"dangerousInsecureTransportProtocol"`
+	DangerousAcceptInvalidCerts        bool `json:"dangerousAcceptInvalidCerts"`
+	DangerousAcceptInvalidHostnames    bool `json:"dangerousAcceptInvalidHostnames"`
 }
 
 type tauriDeepLinkRaw struct {
@@ -660,6 +664,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 					RequireSignedVersion: rawUpdater.RequireSignedVersion,
 					AllowDowngrades:      rawUpdater.AllowDowngrades,
 					Windows:              rawUpdater.Windows,
+
+					DangerousInsecureTransportProtocol: rawUpdater.DangerousInsecureTransportProtocol,
+					DangerousAcceptInvalidCerts:        rawUpdater.DangerousAcceptInvalidCerts,
+					DangerousAcceptInvalidHostnames:    rawUpdater.DangerousAcceptInvalidHostnames,
 				},
 			}
 		}

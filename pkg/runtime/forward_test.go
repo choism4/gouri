@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/desktopapp"
+	"github.com/choism4/gouri/internal/tauripluginref"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -116,6 +117,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		OnWebContentProcessTerminate: func(string) {},
 		DirectComposition:            true,
 		LocalOrigins:                 []string{"http://127.0.0.1:8080"},
+		TauriPlugins:                 []tauripluginref.Plugin{{Name: "x"}},
 		IPCPolicy:                    &ipc.IPCPolicy{DefaultDeny: true},
 	}
 

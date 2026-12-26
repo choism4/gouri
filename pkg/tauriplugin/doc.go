@@ -1,0 +1,114 @@
+// Package tauriplugin has the official plugins of Tauri, translated to Go. An application adds them one by one, as a
+// Tauri application does with tauri::Builder::plugin:
+//
+//	app, err := runtime.NewApp(
+//		runtime.WithIPCPolicy(policy),
+//		runtime.WithTauriPlugins(
+//			tauriplugin.Dialog(),
+//			tauriplugin.Opener(),
+//			tauriplugin.WindowState(),
+//		),
+//	)
+//
+// A page then calls them with the packages of Tauri, such as @tauri-apps/plugin-dialog, and gets the arguments, answers
+// and errors of Tauri. Their settings are in the section "plugins" of gouri.conf.json, with the names of Tauri. What a
+// page may do is in the capabilities given to runtime.WithIPCPolicy, with the permissions of Tauri: without a
+// permission a command is refused, and a scope that only the router knows does not count for these plugins.
+//
+// The packages under pkg/plugin have plugins of Gouri for the same tasks, with functions for Go code. An application can
+// have both. A command of @tauri-apps goes to the plugin of this package then, and one that comes over window.__GOURI__
+// or @gouri-apps to the plugin of Gouri. The options of the plugins of Gouri, for example WithOpenerAllowedSchemes, have
+// no effect on the plugins of this package.
+//
+// The plugins are for macOS, Windows and Linux. On other systems the functions exist and do nothing.
+package tauriplugin
+
+import "github.com/choism4/gouri/internal/tauripluginref"
+
+// Plugin is a plugin for runtime.WithTauriPlugins.
+type Plugin = tauripluginref.Plugin
+
+// StateFlags says what WindowState saves and restores.
+type StateFlags uint32
+
+const (
+	StateSize StateFlags = 1 << iota
+	StatePosition
+	StateMaximized
+	StateVisible
+	StateDecorations
+	StateFullscreen
+
+	StateAll = StateSize | StatePosition | StateMaximized | StateVisible | StateDecorations | StateFullscreen
+)
+
+type (
+	// OpenerOption is an option of Opener.
+	OpenerOption func(*openerOptions)
+	// SingleInstanceOption is an option of SingleInstance.
+	SingleInstanceOption func(*singleInstanceOptions)
+	// WindowStateOption is an option of WindowState.
+	WindowStateOption func(*windowStateOptions)
+
+	openerOptions         struct{ keepLinks bool }
+	singleInstanceOptions struct{ dbusID string }
+	windowStateOptions    struct {
+		flags    *StateFlags
+		filename string
+		denied   []string
+		skipped  []string
+		filter   func(label string) bool
+		mapLabel func(label string) string
+	}
+)
+
+// OpenLinksOnClick says whether a click on a link with target="_blank", or with Ctrl or Shift, opens it in the program
+// of the system. The default is true, as in Tauri.
+func OpenLinksOnClick(open bool) OpenerOption {
+	return func(o *openerOptions) { o.keepLinks = !open }
+}
+
+// DBusID replaces the identifier of the application in the name that SingleInstance takes on the session bus of Linux.
+func DBusID(id string) SingleInstanceOption {
+	return func(o *singleInstanceOptions) { o.dbusID = id }
+}
+
+// SaveOnly limits what WindowState saves and restores. The default is StateAll.
+func SaveOnly(flags StateFlags) WindowStateOption {
+	return func(o *windowStateOptions) { o.flags = &flags }
+}
+
+// StateFilename replaces ".window-state.json", the name of the file in the configuration folder of the application.
+func StateFilename(name string) WindowStateOption {
+	return func(o *windowStateOptions) { o.filename = name }
+}
+
+// WithoutWindows names windows whose state is neither saved nor restored.
+func WithoutWindows(labels ...string) WindowStateOption {
+	return func(o *windowStateOptions) { o.denied = append(o.denied, labels...) }
+}
+
+// FilterWindows keeps the state of the windows only for which fn returns true.
+func FilterWindows(fn func(label string) bool) WindowStateOption {
+	return func(o *windowStateOptions) { o.filter = fn }
+}
+
+// SkipInitialState names windows that do not get their state when they are made. The page or the application restores it.
+func SkipInitialState(labels ...string) WindowStateOption {
+	return func(o *windowStateOptions) { o.skipped = append(o.skipped, labels...) }
+}
+
+// MapLabel gives windows another name in the file, for example the same one to all windows of a kind.
+func MapLabel(fn func(label string) string) WindowStateOption {
+	return func(o *windowStateOptions) { o.mapLabel = fn }
+}
+
+func collect[O any, F ~func(*O)](opts []F) O {
+	var o O
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&o)
+		}
+	}
+	return o
+}

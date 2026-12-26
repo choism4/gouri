@@ -4,6 +4,7 @@ package desktopapp
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"slices"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/tauripluginref"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -129,6 +132,19 @@ func WithLocalOrigins(origins ...string) Option {
 // WithIPCPolicy sets what the pages of each window and origin may do.
 func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
 	return func(a *App) { a.policy = policy.Clone() }
+}
+
+// WithTauriPlugins adds plugins of pkg/tauriplugin.
+func WithTauriPlugins(plugins ...tauripluginref.Plugin) Option {
+	return func(a *App) {
+		for _, p := range plugins {
+			if port, ok := p.Port.(*tauri.Plugin); ok && port != nil {
+				a.set.plugins = append(a.set.plugins, port)
+			} else {
+				a.set.fail(fmt.Errorf("runtime: %q is not a plugin of pkg/tauriplugin", p.Name))
+			}
+		}
+	}
 }
 
 // WithOnWindowCloseRequested sets the function that decides whether a window may close when the user asks for it.

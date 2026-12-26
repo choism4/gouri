@@ -170,7 +170,8 @@ var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
 // tauriUpdaterSpec is the updater plugin block, read from plugins.updater (v2) and
 // tauri.updater (v1) alike.
 var tauriUpdaterSpec = &tauriKeySpec{Children: withChildren(
-	keys("pubkey", "endpoints", "requireSignedVersion", "allowDowngrades"),
+	keys("pubkey", "endpoints", "requireSignedVersion", "allowDowngrades", "dangerousInsecureTransportProtocol",
+		"dangerousAcceptInvalidCerts", "dangerousAcceptInvalidHostnames"),
 	map[string]*tauriKeySpec{"windows": {Children: keys("installMode", "installerArgs")}},
 )}
 

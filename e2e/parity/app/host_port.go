@@ -6,14 +6,9 @@ import (
 	"os"
 
 	"github.com/choism4/gouri/internal/port/tauri"
-	"github.com/choism4/gouri/internal/port/tauripluginnotification"
-	"github.com/choism4/gouri/internal/port/tauripluginopener"
-	"github.com/choism4/gouri/internal/port/tauripluginprocess"
-	"github.com/choism4/gouri/internal/port/tauripluginshell"
-	"github.com/choism4/gouri/internal/port/tauripluginsingleinstance"
-	"github.com/choism4/gouri/internal/port/tauripluginwindowstate"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/tauriplugin"
 )
 
 // attachHostObserver takes the raw tauri.RunEvent, so that
@@ -48,34 +43,20 @@ func attachHostObserver(app core.App) bool {
 	return true
 }
 
-func attachPortPlugins(app core.App) (bool, error) {
-	reg, ok := app.(interface{ RegisterPortPlugin(*tauri.Plugin) error })
-	if !ok || publicPlugins {
-		return false, nil
+// tauriPlugins returns the plugins of src-tauri/src/main.rs, in its order, as an application adds them.
+func tauriPlugins() []tauriplugin.Plugin {
+	if publicPlugins {
+		return nil
 	}
+	var all []tauriplugin.Plugin
 	if os.Getenv("PARITY_SINGLE_INSTANCE") == "1" {
-		if err := reg.RegisterPortPlugin(tauripluginsingleinstance.Init(func(_ *tauri.AppHandle, args []string, cwd string) {
+		all = append(all, tauriplugin.SingleInstance(func(args []string, cwd string) {
 			host("single-instance", map[string]any{"args": args, "cwd": cwd})
-		})); err != nil {
-			return false, err
-		}
-	}
-	if err := reg.RegisterPortPlugin(tauripluginprocess.Init()); err != nil {
-		return false, err
-	}
-	if err := reg.RegisterPortPlugin(tauripluginshell.Init()); err != nil {
-		return false, err
-	}
-	if err := reg.RegisterPortPlugin(tauripluginopener.Init()); err != nil {
-		return false, err
-	}
-	if err := reg.RegisterPortPlugin(tauripluginnotification.Init()); err != nil {
-		return false, err
+		}))
 	}
 	if os.Getenv("PARITY_WINDOW_STATE") == "1" {
-		if err := reg.RegisterPortPlugin(tauripluginwindowstate.NewBuilder().Build()); err != nil {
-			return false, err
-		}
+		all = append(all, tauriplugin.WindowState())
 	}
-	return true, attachPortInstallers(reg)
+	return append(all, tauriplugin.Dialog(), tauriplugin.Shell(), tauriplugin.Opener(), tauriplugin.Process(),
+		tauriplugin.Notification(), tauriplugin.Updater())
 }

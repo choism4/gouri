@@ -4,4 +4,4 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 61	macos,windows,linux,ios,android	impl	<Program as Deserialize>	54e8b39793a4	translated	read		internal/port/tauripluginshell/open.go#Open	Translated Program parsing and openDetached without shell interpolation.
 62	macos,windows,linux,ios,android	method	<Program as Deserialize>::deserialize	90c0185465b6	translated	read		internal/port/tauripluginshell/open.go#Open	Translated Program parsing and openDetached without shell interpolation.
 72	macos,windows,linux,ios,android	method	Program::name	060bbfd1b881	translated	read		internal/port/tauripluginshell/open.go#Open	Translated Program parsing and openDetached without shell interpolation.
-122	macos,windows,linux,ios,android	fn	open	559fdf96e6f4	translated	read		internal/port/tauripluginshell/open.go#Open	Translated Program parsing and openDetached without shell interpolation.
+122	macos,windows,linux,ios,android	fn	open	559fdf96e6f4	translated	read		internal/port/tauripluginshell/open.go#Open	Over internal/port/open.

@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+106	linux,android	fn	option_safe_path	2dc770fff975	translated	unit		internal/port/open/unix.go#optionSafePath	Not checked by a second person yet.
+118	linux,android	fn	launchers	180dae18cbf2	translated	unit		internal/port/open/unix.go#commands	Not checked by a second person yet.
+152	linux,android	fn	with_command	469b3ae38e0d	translated	unit		internal/port/open/unix.go#withCommand	Not checked by a second person yet.
+168	linux,android	test	tests::protects_dash_leading_paths_from_launcher_option_parsing	294ee41c03ca	not-applicable	read			Upstream test; open_linux_test.go has the same cases.
+209	linux,android	test	tests::leaves_urls_and_regular_paths_unchanged	bfc504fb34e0	not-applicable	read			Upstream test; open_linux_test.go has the same cases.

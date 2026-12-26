@@ -1,0 +1,29 @@
+//go:build !((darwin && !ios) || windows || (linux && !android))
+
+package tauriplugin
+
+// Dialog does nothing on this system.
+func Dialog() Plugin { return Plugin{Name: "dialog"} }
+
+// Notification does nothing on this system.
+func Notification() Plugin { return Plugin{Name: "notification"} }
+
+// Opener does nothing on this system.
+func Opener(...OpenerOption) Plugin { return Plugin{Name: "opener"} }
+
+// Process does nothing on this system.
+func Process() Plugin { return Plugin{Name: "process"} }
+
+// Shell does nothing on this system.
+func Shell() Plugin { return Plugin{Name: "shell"} }
+
+// SingleInstance does nothing on this system.
+func SingleInstance(func(args []string, cwd string), ...SingleInstanceOption) Plugin {
+	return Plugin{Name: "single-instance"}
+}
+
+// Updater does nothing on this system.
+func Updater() Plugin { return Plugin{Name: "updater"} }
+
+// WindowState does nothing on this system.
+func WindowState(...WindowStateOption) Plugin { return Plugin{Name: "window-state"} }

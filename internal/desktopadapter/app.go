@@ -693,10 +693,8 @@ func (a *App) SetRunEventObserver(fn func(tauri.RunEvent)) {
 // its Initialize, WindowCreated, and OnEvent hooks run in Tauri's order;
 // after Build runs it delegates directly to AppHandle.Plugin.
 //
-// Three things have to be settled before an option for applications may use it. It goes before the plugin of pkg/plugin
-// of the same name over __TAURI_INTERNALS__, and does not ask that one's options nor the scopes of a router's policy, only
-// those of WithIPCPolicy. Its commands that wait for the user, a process or a server are not in needLoop. And twice
-// refuses environment variables that differ only in the case, such as http_proxy beside HTTP_PROXY.
+// It goes before the plugin of pkg/plugin of the same name over __TAURI_INTERNALS__, and does not ask that one's options
+// nor the scopes of a router's policy, only those of WithIPCPolicy. See Bindings.DecidesItself for its commands that wait.
 func (a *App) RegisterPortPlugin(p *tauri.Plugin) error {
 	a.mu.Lock()
 	switch a.phase {

@@ -1,0 +1,28 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+195	macos,windows,linux,ios,android	fn	that	6fa85d7d44a7	translated	unit		internal/port/open/lib.go#status	Only what the detached functions need of it.
+222	macos,windows,linux,ios,android	fn	with	017a33344001	not-applicable	read			No plugin of Tauri uses it.
+240	macos,windows,linux,ios,android	fn	commands	d33e6f15fb85	translated	read		internal/port/open/open_darwin.go#commands,internal/port/open/unix.go#commands	Not public; the lists are in the files of the systems.
+266	macos,windows,linux,ios,android	fn	launchers	681d7f5bdb74	translated	unit		internal/port/open/lib.go#tryLaunchers	The lists are in the files of the systems.
+300	macos,windows,linux,ios,android	fn	try_launchers	245e8810c611	translated	unit		internal/port/open/lib.go#tryLaunchers	Not checked by a second person yet.
+343	macos,windows,linux,ios,android	fn	with_command	fc1627dac09c	translated	read		internal/port/open/open_darwin.go#commands,internal/port/open/unix.go#commands	Not public; the lists are in the files of the systems.
+350	macos,windows,linux,ios,android	fn	that_in_background	e7673251c7ac	not-applicable	read			No plugin of Tauri uses it.
+352	macos,windows,linux,ios,android	handler	that_in_background::spawn	e2d87b17efb4	not-applicable	read			No plugin of Tauri uses it.
+360	macos,windows,linux,ios,android	fn	with_in_background	7ccdf4d98dce	not-applicable	read			No plugin of Tauri uses it.
+366	macos,windows,linux,ios,android	handler	with_in_background::spawn	50b17ddd427c	not-applicable	read			No plugin of Tauri uses it.
+388	macos,windows,linux,ios,android	fn	that_detached	b481c78eeb9a	translated	read		internal/port/open/lib.go#ThatDetached	Not checked by a second person yet.
+433	macos,windows,linux,ios,android	fn	that_detached_with_timeout	f8c19bed256e	translated	unit		internal/port/open/lib.go#statusWithTimeout	Not checked by a second person yet.
+444	macos,windows,linux,ios,android	fn	with_detached	d35da1aa1632	translated	read		internal/port/open/lib.go#WithDetached	On Windows the target is quoted as one argument, see windows.rs.
+467	macos,windows,linux,ios,android	trait-fn	trait IntoResult::into_result	55b8155bf396	translated	unit		internal/port/open/lib.go#exitError	Not checked by a second person yet.
+470	macos,windows,linux,ios,android	impl	<io::Result as IntoResult<io::Result<()>>>	79af55916044	translated	unit		internal/port/open/lib.go#exitError	Not checked by a second person yet.
+471	macos,windows,linux,ios,android	method	<io::Result as IntoResult<io::Result<()>>>::into_result	f4ada0568d34	translated	unit		internal/port/open/lib.go#exitError	Not checked by a second person yet.
+484	macos,windows,linux,ios,android	trait-fn	trait CommandExt::status_without_output	cfa5aea35535	not-applicable	read			The trait of the methods below.
+485	macos,windows,linux,ios,android	trait-fn	trait CommandExt::status_detached_with_timeout	011d368bdbca	not-applicable	read			The trait of the methods below.
+490	macos,windows,linux,ios,android	trait-fn	trait CommandExt::spawn_detached	83debc959c01	not-applicable	read			The trait of the methods below.
+493	macos,windows,linux,ios,android	impl	<Command as CommandExt>	b5ff6d354dab	not-applicable	read			The trait of the methods below.
+494	macos,windows,linux,ios,android	method	<Command as CommandExt>::status_without_output	a201ccef82e6	translated	unit		internal/port/open/lib.go#status	Not checked by a second person yet.
+501	macos,windows,linux,ios,android	method	<Command as CommandExt>::status_detached_with_timeout	32b8d99fe28d	translated	unit		internal/port/open/lib.go#statusWithTimeout	Not checked by a second person yet.
+513	macos,windows,linux,ios,android	handler	<Command as CommandExt>::status_detached_with_timeout::spawn	f13607047bf3	translated	unit		internal/port/open/lib.go#statusWithTimeout	Not checked by a second person yet.
+575	macos,windows,linux,ios,android	method	<Command as CommandExt>::spawn_detached	2ddc152cc3d2	translated	unit		internal/port/open/lib.go#spawnDetached	A session of its own without the second fork; a goroutine reaps the child.
+687	macos,windows,linux,ios,android	test	command_ext_tests::unreliable_failure_stops_fallback	9bbce545ce24	not-applicable	read			Upstream test; open_test.go has the same cases.
+709	macos,windows,linux,ios,android	test	command_ext_tests::status_observation_error_does_not_launch_twice	92bb8a19a23a	not-applicable	read			Upstream test; open_test.go has the same cases.
+734	macos,windows,linux,ios,android	test	command_ext_tests::spawn_detached_does_not_wait_for_target	77a550c07cc5	not-applicable	read			Upstream test; open_test.go has the same cases.

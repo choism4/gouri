@@ -108,6 +108,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if opts.IPCPolicy != nil {
 		out = append(out, desktopapp.WithIPCPolicy(opts.IPCPolicy))
 	}
+	if len(opts.TauriPlugins) > 0 {
+		out = append(out, desktopapp.WithTauriPlugins(opts.TauriPlugins...))
+	}
 	return append(out, onlyHere(opts)...)
 }
 

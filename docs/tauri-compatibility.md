@@ -41,6 +41,31 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
+Eight official plugins also exist as translations of Tauri's own Rust code,
+in `pkg/tauriplugin` (macOS, Windows, Linux): dialog, notification, opener,
+process, shell, single-instance, updater and window-state. An application adds
+them the way a Tauri application does with `Builder::plugin`:
+
+```go
+gourirt.WithTauriPlugins(
+	tauriplugin.SingleInstance(func(args []string, cwd string) { /* show the window */ }),
+	tauriplugin.WindowState(),
+	tauriplugin.Dialog(),
+	tauriplugin.Opener(),
+)
+```
+
+Pages then use the original npm packages, such as `@tauri-apps/plugin-dialog`.
+Permissions and scopes come from the capabilities, and settings from `plugins`
+in `gouri.conf.json`, both with Tauri's names. The plugins of
+`pkg/plugin` in the table below stay as they are: they answer calls that come
+over `@gouri-apps/*` or `window.__GOURI__`, and all calls when the
+translated plugin has not been added.
+
+Known differences of the translated plugins: on Windows `opener` and `shell`
+pass the target to the chosen program as one quoted argument, and on Linux
+`revealItemInDir` opens the folder when no file manager answers on D-Bus.
+
 | Plugin | gouri status | Notes |
 |---|---|---|
 | `plugin-opener` | Implemented | `openUrl`/`openPath`/`revealItemInDir` with scheme validation |

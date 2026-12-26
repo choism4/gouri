@@ -97,5 +97,7 @@
      "src/mobile/ios/xcode_script.rs",
      "src/mobile/mod.rs"
    ],
-   "dead": ["src/main.rs"]}
+   "dead": ["src/main.rs"]},
+  {"name": "open", "version": "5.4.5", "sha256": "8d8c8b8e725ad26404d6896eb2f064294a0a7b4f1d9120210d85544684c4ca95",
+   "paths": ["src/lib.rs", "src/macos.rs", "src/unix.rs", "src/windows.rs", "src/wsl.rs"], "dead": ["src/main.rs", "src/haiku.rs", "src/redox.rs"]}
 ]

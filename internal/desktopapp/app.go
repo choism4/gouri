@@ -56,6 +56,7 @@ type settings struct {
 	router      RouterFunc
 	direct      ipc.DirectIPCHandler
 	mainThread  map[string]bool // commands, see WithMainThreadCommands
+	plugins     []*tauri.Plugin // see WithTauriPlugins
 	settings    desktopadapter.Settings
 	smoke       desktopadapter.Options // SmokeTimeout alone
 	origins     []string
@@ -107,6 +108,12 @@ func New(serve Serve, opts ...Option) (*App, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	for _, p := range a.set.plugins {
+		if err := inner.RegisterPortPlugin(p); err != nil {
+			return nil, err
+		}
+		a.bindings.DecidesItself(p.Name)
 	}
 	a.platform = platform{App: inner}
 	a.mu.Lock()

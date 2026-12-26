@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+3	macos	fn	commands	2763ba7de69a	translated	read		internal/port/open/open_darwin.go#commands	Not checked by a second person yet.
+9	macos	fn	with_command	a6dafa6a3bf8	translated	read		internal/port/open/open_darwin.go#withCommand	Not checked by a second person yet.
+41	macos	test	tests::that_detached_does_not_leave_zombie_children	96924e63a59e	not-applicable	read			Upstream test; open_darwin_test.go has the same cases.
+59	macos	test	tests::separates_paths_from_open_options	0eb5514f1e0a	not-applicable	read			Upstream test; open_darwin_test.go has the same cases.
