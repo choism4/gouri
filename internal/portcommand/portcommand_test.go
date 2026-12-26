@@ -13,6 +13,7 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
 	"github.com/choism4/gouri/pkg/plugin/autostart"
+	"github.com/choism4/gouri/pkg/plugin/cli"
 	"github.com/choism4/gouri/pkg/plugin/deep_link"
 	"github.com/choism4/gouri/pkg/plugin/global_shortcut"
 	"github.com/choism4/gouri/pkg/plugin/http"
@@ -24,6 +25,7 @@ import (
 	"github.com/choism4/gouri/pkg/plugin/tray"
 	"github.com/choism4/gouri/pkg/plugin/updater"
 	"github.com/choism4/gouri/pkg/plugin/upload"
+	"github.com/choism4/gouri/pkg/plugin/websocket"
 	"github.com/choism4/gouri/pkg/plugin/window_state"
 )
 
@@ -33,10 +35,15 @@ func TestEveryPluginGivesWay(t *testing.T) {
 	if err := plugin.RegisterAllOnRouter(router); err != nil {
 		t.Fatal(err)
 	}
+	arguments, err := cli.New(&cli.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	own := map[string]plugin.RouterPlugin{
 		"autostart": autostart.New(), "deep_link": deep_link.New(), "global_shortcut": global_shortcut.New(), "http": http.New(), "log": log.New(),
 		"menu": menu.NewPlugin(), "notification": notification.New(), "sql": sql.New(), "store": store.New(), "tray": tray.NewPlugin(),
 		"updater": updater.New(), "upload": upload.New(), "window_state": window_state.New(),
+		"cli": arguments, "websocket": websocket.New(),
 	}
 	for name, p := range own {
 		if err := p.RegisterOnRouter(router); err != nil {

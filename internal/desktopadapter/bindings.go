@@ -188,6 +188,7 @@ func (b *Bindings) encode(response core.InvokeResponse, envelope bool) ipc.Respo
 type commandView interface {
 	port.ProtocolView
 	RunOnMainThread(func()) error
+	OnMainThread(work, lost func()) error
 }
 
 type document struct {
@@ -512,7 +513,7 @@ func (b *Bindings) native(ctx context.Context, d document, w *tauri.Webview, com
 	if main {
 		resolver = resolver.AtOnce()
 	}
-	if d.view.RunOnMainThread(func() {
+	_ = d.view.OnMainThread(func() {
 		defer func() {
 			if recover() != nil {
 				say(answer{known: true, err: errors.New("Command handler panicked")})
@@ -525,9 +526,7 @@ func (b *Bindings) native(ctx context.Context, d document, w *tauri.Webview, com
 		} else if !next(args, resolver) {
 			say(answer{})
 		}
-	}) != nil {
-		return nil, true, errGone
-	}
+	}, func() { say(answer{known: true, err: errGone}) })
 	if main {
 		// It waits for the event loop, which would be for ever here.
 		say(answer{known: true, err: fmt.Errorf("%s: %s has begun, but its result cannot be waited for on the main thread", ipc.ErrCodeInternal, command)})

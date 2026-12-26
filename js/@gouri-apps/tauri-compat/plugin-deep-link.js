@@ -53,3 +53,15 @@ export async function register(protocol) {
 export async function isRegistered(protocol) {
   return Boolean(await invoke('plugin:deep-link|is_registered', { protocol }));
 }
+
+/**
+ * Unregisters the application as the OS handler for the given URL scheme
+ * (Windows and Linux; on macOS it rejects with "unsupported platform", as
+ * upstream does).
+ *
+ * @param {string} protocol
+ * @returns {Promise<null>}
+ */
+export async function unregister(protocol) {
+  return await invoke('plugin:deep-link|unregister', { protocol });
+}
