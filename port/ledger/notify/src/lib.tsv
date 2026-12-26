@@ -1,0 +1,34 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+176	macos,windows,linux,ios,android	fn	unbounded	4ff0e6f0d9a8	not-applicable	read			The fs plugin does not use it.
+182	windows,linux,android	fn	bounded	a28b0ee7be58	not-applicable	read			The fs plugin does not use it.
+249	macos,windows,linux,ios,android	trait-fn	trait EventHandler::handle_event	a9a3bc2d8539	translated	live		internal/port/notify/notify.go#Handler	A function in Go. Not checked by a second person yet.
+252	macos,windows,linux,ios,android	impl	<F as EventHandler>	ad0c6ba29329	translated	live		internal/port/notify/notify.go#Handler	A function in Go. Not checked by a second person yet.
+256	macos,windows,linux,ios,android	method	<F as EventHandler>::handle_event	6afc14860ed1	translated	live		internal/port/notify/notify.go#Handler	A function in Go. Not checked by a second person yet.
+262	macos,windows,linux,ios,android	impl	<crossbeam_channel::Sender as EventHandler>	995a2713efd8	not-applicable	read			The fs plugin does not use it.
+263	macos,windows,linux,ios,android	method	<crossbeam_channel::Sender as EventHandler>::handle_event	03b9d8c9ff4e	not-applicable	read			The fs plugin does not use it.
+269	macos,windows,linux,ios,android	impl	<flume::Sender as EventHandler>	6fee27aa51cb	not-applicable	read			The fs plugin does not use it.
+270	macos,windows,linux,ios,android	method	<flume::Sender as EventHandler>::handle_event	24f56397a434	not-applicable	read			The fs plugin does not use it.
+275	macos,windows,linux,ios,android	impl	<std::sync::mpsc::Sender as EventHandler>	460b7c251a72	not-applicable	read			The fs plugin does not use it.
+276	macos,windows,linux,ios,android	method	<std::sync::mpsc::Sender as EventHandler>::handle_event	d6a04b9ad302	not-applicable	read			The fs plugin does not use it.
+304	macos,windows,linux,ios,android	trait-fn	trait PathsMut::add	50512ee8cc30	not-applicable	read			The fs plugin does not use it.
+307	macos,windows,linux,ios,android	trait-fn	trait PathsMut::remove	485bad0b0210	not-applicable	read			The fs plugin does not use it.
+313	macos,windows,linux,ios,android	trait-fn	trait PathsMut::commit	dac033158972	not-applicable	read			The fs plugin does not use it.
+323	macos,windows,linux,ios,android	trait-fn	trait Watcher::new	786776795759	translated	live		internal/port/notify/inotify_linux.go#New,internal/port/notify/fsevent_darwin.go#New,internal/port/notify/readdirectorychanges_windows.go#New	Not checked by a second person yet.
+341	macos,windows,linux,ios,android	trait-fn	trait Watcher::watch	00e1016dbe4d	translated	live		internal/port/notify/inotify_linux.go#Watcher.Watch,internal/port/notify/fsevent_darwin.go#Watcher.Watch,internal/port/notify/readdirectorychanges_windows.go#Watcher.Watch	Not checked by a second person yet.
+349	macos,windows,linux,ios,android	trait-fn	trait Watcher::unwatch	b47b2e02e16e	not-applicable	read			The fs plugin does not use it.
+371	macos,windows,linux,ios,android	trait-fn	trait Watcher::paths_mut	3d73929e4814	not-applicable	read			The fs plugin does not use it.
+373	macos,windows,linux,ios,android	impl	trait Watcher::paths_mut::<DefaultPathsMut as PathsMut>	01c952ed9fbf	not-applicable	read			The fs plugin does not use it.
+374	macos,windows,linux,ios,android	fn	trait Watcher::paths_mut::<DefaultPathsMut as PathsMut>::add	f7b752b4060a	not-applicable	read			The fs plugin does not use it.
+377	macos,windows,linux,ios,android	fn	trait Watcher::paths_mut::<DefaultPathsMut as PathsMut>::remove	5bf3133c5fa3	not-applicable	read			The fs plugin does not use it.
+380	macos,windows,linux,ios,android	fn	trait Watcher::paths_mut::<DefaultPathsMut as PathsMut>::commit	f4f073f35a79	not-applicable	read			The fs plugin does not use it.
+396	macos,windows,linux,ios,android	trait-fn	trait Watcher::configure	3a4db89c0cc2	not-applicable	read			The fs plugin does not use it.
+401	macos,windows,linux,ios,android	trait-fn	trait Watcher::kind	59f16bdbc37b	not-applicable	read			The fs plugin does not use it.
+440	macos,windows,linux,ios,android	fn	recommended_watcher	7e71e9b6dc1d	translated	live		internal/port/notify/inotify_linux.go#New,internal/port/notify/fsevent_darwin.go#New,internal/port/notify/readdirectorychanges_windows.go#New	Not checked by a second person yet.
+465	macos,windows,linux,ios,android	test	tests::test_object_safe	c6ddd52f6343	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+470	macos,windows,linux,ios,android	test	tests::test_debug_impl	d277f71c2ca1	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+505	macos,windows,linux,ios,android	test	tests::integration	9c0e1bad43a5	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+534	macos,windows,linux,ios,android	test	tests::test_paths_mut	41cd337afa36	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+606	macos,windows,linux,ios,android	test	tests::create_file	65a7ab94a150	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+618	macos,windows,linux,ios,android	test	tests::create_dir	77b1bdf1de93	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+630	macos,windows,linux,ios,android	test	tests::modify_file	ee73b5259770	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+644	macos,windows,linux,ios,android	test	tests::remove_file	22093a03227d	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.

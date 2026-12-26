@@ -7,9 +7,7 @@
 package tauripluginshell
 
 import (
-	"os/exec"
-	"runtime"
-
+	"github.com/choism4/gouri/internal/port/open"
 	"github.com/choism4/gouri/internal/port/tauripluginshell/program"
 )
 
@@ -39,33 +37,12 @@ func ParseProgram(s string) (Program, error) {
 	return p, nil
 }
 
-// openDetached mirrors open::that_detached / open::with_detached without shell interpolation.
+// openDetached is open::that_detached or open::with_detached.
 func openDetached(path string, program string) error {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		if program != "" {
-			cmd = exec.Command("/usr/bin/open", "-a", program, "--", path)
-		} else {
-			cmd = exec.Command("/usr/bin/open", "--", path)
-		}
-	case "windows":
-		if program != "" {
-			cmd = exec.Command("cmd", "/c", "start", "", program, path)
-		} else {
-			cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", path)
-		}
-	default:
-		if program != "" {
-			cmd = exec.Command(program, path)
-		} else {
-			cmd = exec.Command("xdg-open", path)
-		}
+	if program != "" {
+		return open.WithDetached(path, program)
 	}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
+	return open.ThatDetached(path)
 }
 
 // Open mirrors open::open.

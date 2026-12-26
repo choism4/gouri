@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+28	macos,windows,linux,ios,android	impl	<WatcherKind as Resource>	4fc23725e037	translated	unit		internal/port/tauripluginfs/watcher.go#watcher.Close	Not checked by a second person yet.
+40	macos,windows,linux,ios,android	fn	watch	0aaccbe634f6	translated	unit		internal/port/tauripluginfs/watcher.go#plugin.watch	Not checked by a second person yet.

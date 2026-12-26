@@ -4,13 +4,18 @@ package desktopapp
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/tauripluginref"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -111,6 +116,18 @@ func WithUserAgent(userAgent string) Option {
 	return func(a *App) { a.set.settings.UserAgent = userAgent }
 }
 
+// WithDataDirectory sets the directory in which the pages keep their data, instead of the one of the application. WebKit
+// on macOS has no such directory.
+func WithDataDirectory(dir string) Option {
+	return func(a *App) {
+		if !filepath.IsAbs(dir) {
+			a.set.err = errors.Join(a.set.err, fmt.Errorf("the data directory %q is not an absolute path", dir))
+			return
+		}
+		a.set.dataDirectory = dir
+	}
+}
+
 // WithLocalOrigins names servers whose pages belong to the application besides its gouri:// protocol, for example a
 // local HTTP server that delivers the user interface. Each origin is exact, such as "http://127.0.0.1:8080".
 func WithLocalOrigins(origins ...string) Option {
@@ -129,6 +146,19 @@ func WithLocalOrigins(origins ...string) Option {
 // WithIPCPolicy sets what the pages of each window and origin may do.
 func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
 	return func(a *App) { a.policy = policy.Clone() }
+}
+
+// WithTauriPlugins adds plugins of pkg/tauriplugin.
+func WithTauriPlugins(plugins ...tauripluginref.Plugin) Option {
+	return func(a *App) {
+		for _, p := range plugins {
+			if port, ok := p.Port.(*tauri.Plugin); ok && port != nil {
+				a.set.plugins = append(a.set.plugins, port)
+			} else {
+				a.set.fail(fmt.Errorf("runtime: %q is not a plugin of pkg/tauriplugin", p.Name))
+			}
+		}
+	}
 }
 
 // WithOnWindowCloseRequested sets the function that decides whether a window may close when the user asks for it.

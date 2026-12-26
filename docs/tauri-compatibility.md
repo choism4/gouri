@@ -41,29 +41,114 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
+Twenty-four official plugins also exist as translations of Tauri's own Rust code,
+in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, cli, clipboard-manager, deep-link, dialog, fs,
+global-shortcut, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell,
+single-instance, sql, store, updater, upload, websocket and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
+
+```go
+gourirt.WithTauriPlugins(
+	tauriplugin.SingleInstance(func(args []string, cwd string) { /* show the window */ }),
+	tauriplugin.WindowState(),
+	tauriplugin.Dialog(),
+	tauriplugin.Opener(),
+)
+```
+
+Pages then use the original npm packages, such as `@tauri-apps/plugin-dialog`.
+Permissions and scopes come from the capabilities, and settings from `plugins`
+in `gouri.conf.json`, both with Tauri's names. The plugins of
+`pkg/plugin` in the table below stay as they are: they answer calls that come
+over `@gouri-apps/*` or `window.__GOURI__`, and all calls when the
+translated plugin has not been added.
+
+`gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
+`main.go` and prints which npm packages have to keep their original name. It
+also adds sql of `pkg/plugin` for an application that has tauri-plugin-sql for
+MySQL or PostgreSQL only; its pages use `@gouri-apps/tauri-compat`. The callback of single-instance and the options of
+a Rust `Builder` have to be carried over by hand; it warns about them, and
+about plugins that have no counterpart.
+
+`gouri migrate` also sets `app.useTauriOrigin`, so the pages keep the address
+that they have in Tauri (`tauri://localhost`, on Windows
+`http://tauri.localhost`), and with it their `localStorage` and IndexedDB and
+what a server knows as their `Origin`. Without the setting the address is
+`gouri://localhost`, as in applications that began with Gouri.
+
+For an application with a policy in `app.security.csp`, it also sets
+`app.security.dangerousDisableAssetCspModification` to the value that it has in
+Tauri, which is `false` when nothing is written. Gouri then adds the hashes of
+the application's scripts to `script-src`, and a nonce for each `<style>` to
+`style-src`. As in Tauri, `'unsafe-inline'` has no effect in a directive with a
+nonce or a hash: put the directive on the list, such as `["style-src"]`, if the
+pages need it.
+
+A command that the capabilities do not allow is refused with
+`ERR_PERMISSION_DENIED: …` and the permission that is missing, where Tauri says
+`Command … not allowed by ACL`.
+
+Go code uses the same plugins with functions of `pkg/tauriplugin`, once the
+application is built (after its first `CreateWindow`, or while it runs):
+`OpenStore` for `app.store(…)`, `RegisterShortcut` for
+`app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
+`window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and
+`SetAutostart` and `AutostartEnabled` for `app.autolaunch()`. `OpenedURLs`,
+`OnOpenURLs`, `RegisterScheme`, `RegisterSchemes`, `UnregisterScheme` and
+`SchemeRegistered` stand for `app.deep_link()`. `CheckUpdate` is
+`app.updater()?.check()`; it returns an `Update` with `Download` and `Install`,
+and `RestoreUpdate` is `restore_update`. What Rust code gives to
+`updater_builder()`, such as other endpoints, headers or a proxy, are options of
+`CheckUpdate`, or of `Updater` for every check.
+
+```go
+store, err := tauriplugin.OpenStore(app, "settings.json")
+err = store.Set("theme", "dark") // a page that has loaded settings.json gets an event
+err = tauriplugin.RegisterShortcut(app, "CommandOrControl+Shift+K", func(pressed bool) { /* … */ })
+err = tauriplugin.MoveWindow(app, "main", tauriplugin.BottomRight)
+```
+
+Known differences of the translated plugins: on Windows `opener` and `shell`
+pass the target to the chosen program as one quoted argument, and on Linux
+`revealItemInDir` opens the folder when no file manager answers on D-Bus.
+`clipboard-manager` also reads some images with which Tauri's fails, such as
+bitmaps of Windows that do not repeat their color masks after the header.
+The options that Rust code gives to the `Builder` of `store` (own formats of
+the files) do not exist. `log` has the
+default logger of `log/slog` in the place of Rust's `log`, and an attribute
+stands behind the message as `key=value`. On Linux `global-shortcut` needs an X
+server, as Tauri's does; without one it registers nothing and reports no error.
+`http`, `upload` and `websocket` trust the certificates of the system, where Tauri's
+bring a list of their own; `tauriplugin.WebSocketTLS` sets others.
+`persisted-scope` keeps the files and folders that a person has opened in the
+same file as Tauri's. Add it after `fs`, as in Rust. `localhost` has to be added
+by hand, with the port of the Rust code; as in Tauri, every program on the
+computer can then read the pages.
+
 | Plugin | gouri status | Notes |
 |---|---|---|
 | `plugin-opener` | Implemented | `openUrl`/`openPath`/`revealItemInDir` with scheme validation |
-| `plugin-fs` | Partial | Scoped fs, recursive/debounced/immediate watch; audit full fs API surface |
+| `plugin-fs` | Partial | Scoped fs, recursive/debounced/immediate watch, `create`/`truncate`/`size`/`readTextFileLines`; no security-scoped bookmarks of macOS |
 | `plugin-dialog` | Partial | Built-in dialog plugin; audit message/ask/confirm/open/save option parity per OS |
-| `plugin-clipboard-manager` | Partial | Real 3-OS clipboard (NSPasteboard / Win32 / Wayland+X11 tools); audit image/secret variants |
+| `plugin-clipboard-manager` | Partial | Text, HTML and secrets (NSPasteboard / Win32 / Wayland+X11 tools). Images need the translated plugin, `tauriplugin.ClipboardManager()`, which also needs no tools on Linux |
 | `plugin-shell` | Partial | `open` plus `execute`/`spawn`/`kill`/`stdin_write` in the compat layer; permission scopes are enforced through the capability ACL, parity depth not yet fully audited |
 | `plugin-notification` | Partial | macOS native, Windows toast, Linux freedesktop; audit scheduling/channels/actions depth |
-| `plugin-global-shortcut` | Partial | Built-in; audit Wayland limitations explicitly |
-| `plugin-autostart` | Partial | Built-in; audit per-OS registration mechanism |
+| `plugin-global-shortcut` | Partial | Built-in. On Linux the keys come from the X server; a Wayland desktop needs a hook of `global_shortcut.SetLinuxHook` |
+| `plugin-autostart` | Partial | `tauriplugin.Autostart()` makes the same entry as Tauri, with the name of the application, so it finds the one of an earlier version made with Tauri. `pkg/plugin/autostart` names its entry after the identifier |
 | `plugin-window-state` | Partial | Built-in; audit saved-state coverage |
-| `plugin-deep-link` | Partial | Built-in incl. unregister; audit scheme registration per OS/installer |
+| `plugin-deep-link` | Partial | `tauriplugin.DeepLink()` makes the same entries in the registry and in `~/.local/share/applications` as Tauri. On Windows and Linux a URL starts a second process; add `tauriplugin.ForwardDeepLinks()` to `SingleInstance` to pass it to the first, as the feature `deep-link` of the crate does. macOS takes the schemes from the bundle |
 | `plugin-single-instance` | Partial | Built-in; audit argv/cwd forwarding semantics. To bring the window forward call show, unminimize and set focus in the callback: as in Tauri, none of them implies the others |
 | `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
 | `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
-| `plugin-sql` | Partial | Zero-Cgo over Go `database/sql`; the only bundled driver is a built-in in-memory driver (`gouri_memory`) — real databases are bring-your-own `database/sql` driver |
-| `plugin-http` | Partial | Fetch-compatible client with URLPattern scopes; audit streaming/redirect/cookie behavior |
-| `plugin-websocket` | Not yet | No Gouri backend plugin (listed in `conformance/unsupported.json`; imports fail at build time instead of resolving to a stub) |
-| `plugin-upload` | Partial | Upload/download with progress; audit resume/cancel behavior |
+| `plugin-sql` | Partial | `tauriplugin.SQL()` for the original npm package: SQLite, with the migrations, addresses and errors of sqlx 0.8.6, compared with the plugin in 104,701 random calls. It uses the SQLite of the system, so functions that SQLite got later may be missing on an older one; `tauriplugin.SQLLibrary` names one that comes with the application. Go code uses `tauriplugin.OpenSQL`. MySQL and PostgreSQL are not there: for them, `pkg/plugin/sql` takes a driver of `database/sql`, for `@gouri-apps/tauri-compat` |
+| `plugin-http` | Implemented | `tauriplugin.HTTP()` for the original npm package: streams, redirects, proxies, `data:` addresses, and cookies in the same file as Tauri, so an application that was made with Tauri keeps them. The features `dangerous-settings`, `unsafe-headers` and `cookies` are options; `gzip`, `brotli`, `deflate` and `zstd` do not exist. `pkg/plugin/http` has its own client |
+| `plugin-websocket` | Implemented | `connect`, `send`, `disconnect` and listeners over an RFC 6455 client in Go; `tauriplugin.WebSocket()` for the original npm package, or `pkg/plugin/websocket` with `WithWindowEval`, where a capability can limit the URLs |
+| `plugin-upload` | Implemented | Upload and download with progress. As in Tauri, `tauriplugin.Upload()` has no scope: a page with the permission can send and write every file that the application can |
+| `plugin-persisted-scope` | Implemented | `tauriplugin.PersistedScope()`, with `tauriplugin.PersistedAssetScope()` for the feature `protocol-asset`; the state was compared with the plugin in 22,000 random runs. It has no page side |
+| `plugin-localhost` | Implemented | `tauriplugin.Localhost(port)`, with the headers that Tauri's sends. It has no page side |
 | `plugin-log` | Partial | Built-in log plugin; audit targets/levels parity |
 | `plugin-os` | Partial | Built-in; audit field coverage |
 | `plugin-process` | Partial | Exit/relaunch; audit per-OS relaunch behavior |
-| `plugin-cli` | Not yet | No Gouri backend plugin (listed in `conformance/unsupported.json`; imports fail at build time instead of resolving to a stub) |
+| `plugin-cli` | Implemented | `tauriplugin.CLI()` for the original npm package: `getMatches`, help and the texts of errors as with clap, compared in 180,000 random command lines. Go code uses `tauriplugin.CommandLine`. `pkg/plugin/cli` with `cli.FromAppConfig` is another parser, for `@gouri-apps/tauri-compat` |
 | `plugin-notification` (mobile channels etc.) | Not yet | Mobile-only surfaces wait for mobile targets |
 | Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`, `plugin-haptics`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
 | Community plugins (Rust crates) | Not yet | Rust plugin code does not run in gouri; the JS API may be shimmed only if a Go equivalent is written. This is the biggest ecosystem gap vs Tauri today. |
@@ -131,7 +216,8 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 `gouri migrate ./your-tauri-app` will:
 
 1. Scan config, capabilities, and Rust command signatures.
-2. Generate the Go backend and compat shims.
+2. Generate the Go backend and compat shims, and add the translated plugins of
+   `Cargo.toml` to `main.go`.
 3. **Warn on every unimplemented config key** (above).
 4. Leave you a bootable app you can verify immediately with
    `gouri dev --dir ./gouri-backend --smoke-test` — a real WebView boot +

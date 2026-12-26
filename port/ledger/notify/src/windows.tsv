@@ -1,0 +1,50 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+61	windows	method	ReadDirectoryRequest::unwatch	4662f47f6e40	not-applicable	read			The plugin closes the whole watcher instead.
+96	windows	method	ReadDirectoryChangesServer::start	05138b52dece	translated	live		internal/port/notify/readdirectorychanges_windows.go#Watcher.run	One goroutine for each watched path. Not checked by a second person yet.
+107	windows	handler	ReadDirectoryChangesServer::start::spawn	78a15e423020	translated	live		internal/port/notify/readdirectorychanges_windows.go#Watcher.run	One goroutine for each watched path. Not checked by a second person yet.
+126	windows	method	ReadDirectoryChangesServer::run	96ebdb702e83	translated	live		internal/port/notify/readdirectorychanges_windows.go#Watcher.run	One goroutine for each watched path. Not checked by a second person yet.
+170	windows	method	ReadDirectoryChangesServer::add_watch	1a92b0073870	translated	live		internal/port/notify/readdirectorychanges_windows.go#Watcher.Watch	Not checked by a second person yet.
+249	windows	method	ReadDirectoryChangesServer::remove_watch	b648f220aae0	not-applicable	read			The plugin closes the whole watcher instead.
+255	windows	method	ReadDirectoryChangesServer::configure_raw_mode	44a4600d3cfe	not-applicable	read			The fs plugin does not use it.
+261	windows	fn	stop_watch	3e5d620aa186	translated	live		internal/port/notify/readdirectorychanges_windows.go#reader.stop,internal/port/notify/readdirectorychanges_windows.go#reader.close	Not checked by a second person yet.
+285	windows	fn	start_read	6bd6b0980627	translated	live		internal/port/notify/readdirectorychanges_windows.go#reader.start	Not checked by a second person yet.
+346	windows	fn	handle_event	c79614148584	translated	live		internal/port/notify/readdirectorychanges_windows.go#reader.translate	Not checked by a second person yet.
+438	windows	fn	handle_event::emit_event	739cc035afad	translated	live		internal/port/notify/readdirectorychanges_windows.go#reader.translate	Not checked by a second person yet.
+497	windows	method	ReadDirectoryChangesWatcher::create	783e4c9c9283	translated	live		internal/port/notify/readdirectorychanges_windows.go#New	Not checked by a second person yet.
+518	windows	method	ReadDirectoryChangesWatcher::wakeup_server	2789c7cc879f	not-applicable	read			No messages: Watch starts the first read itself before it returns.
+527	windows	method	ReadDirectoryChangesWatcher::send_action_require_ack	945886f6c47b	not-applicable	read			No messages: Watch starts the first read itself before it returns.
+552	windows	method	ReadDirectoryChangesWatcher::watch_inner	be5fb4f4c450	translated	live		internal/port/notify/readdirectorychanges_windows.go#Watcher.Watch	Not checked by a second person yet.
+568	windows	method	ReadDirectoryChangesWatcher::unwatch_inner	deff03846f50	not-applicable	read			The plugin closes the whole watcher instead.
+584	windows	impl	<ReadDirectoryChangesWatcher as Watcher>	e81a750196d6	translated	live		internal/port/notify/readdirectorychanges_windows.go#New	Not checked by a second person yet.
+585	windows	method	<ReadDirectoryChangesWatcher as Watcher>::new	a5021059555f	translated	live		internal/port/notify/readdirectorychanges_windows.go#New	Not checked by a second person yet.
+593	windows	method	<ReadDirectoryChangesWatcher as Watcher>::watch	e478ff33748d	translated	live		internal/port/notify/readdirectorychanges_windows.go#Watcher.Watch	Not checked by a second person yet.
+597	windows	method	<ReadDirectoryChangesWatcher as Watcher>::unwatch	cd003b82a2ea	not-applicable	read			The plugin closes the whole watcher instead.
+601	windows	method	<ReadDirectoryChangesWatcher as Watcher>::configure	2394247fc1d2	not-applicable	read			The fs plugin does not use it.
+607	windows	method	<ReadDirectoryChangesWatcher as Watcher>::kind	ba6127bbac15	not-applicable	read			The fs plugin does not use it.
+612	windows	impl	<ReadDirectoryChangesWatcher as Drop>	d33eed684180	translated	live		internal/port/notify/readdirectorychanges_windows.go#Watcher.Close	Not checked by a second person yet.
+613	windows	method	<ReadDirectoryChangesWatcher as Drop>::drop	9b2e5c0bfde6	translated	live		internal/port/notify/readdirectorychanges_windows.go#Watcher.Close	Not checked by a second person yet.
+622	windows	impl	<ReadDirectoryChangesWatcher as Send>	4461c13ab749	not-applicable	read			Marker of Rust.
+624	windows	impl	<ReadDirectoryChangesWatcher as Sync>	21d6153fd45b	not-applicable	read			Marker of Rust.
+639	windows	test	tests::trash_dir	8085df4c4d20	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+657	windows	test	tests::watcher_is_send_and_sync	9c19043ba380	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+663	windows	test	tests::stopped_watch_does_not_rearm_queued_successful_completion	ae58214a1fb2	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+734	windows	test	tests::stop_watch_closes_handles_after_queued_completion	679471e65759	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+852	windows	test	tests::create_file	83a49b250251	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+865	windows	test	tests::write_file	59ee66fb45a2	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+880	windows	test	tests::chmod_file	e980af8f66a7	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+897	windows	test	tests::rename_file	0dcf63ca4ca8	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+917	windows	test	tests::delete_file	445151cf0a49	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+932	windows	test	tests::delete_self_file	8738de2786b7	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+946	windows	test	tests::create_write_overwrite	2a85b6116d8d	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+970	windows	test	tests::create_dir	b885c5f90595	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+983	windows	test	tests::chmod_dir	24b2fcb54533	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1000	windows	test	tests::rename_dir	7837867c7d70	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1020	windows	test	tests::delete_dir	25b483a5a96c	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1035	windows	test	tests::rename_dir_twice	4ec56234d959	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1058	windows	test	tests::move_out_of_watched_dir	dee7d37a770a	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1078	windows	test	tests::create_write_write_rename_write_remove	cc522617492f	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1106	windows	test	tests::rename_twice	57a2d9dd2326	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1130	windows	test	tests::set_file_mtime	4adb773a9cd0	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1151	windows	test	tests::write_file_non_recursive_watch	6e2cc92719d2	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1167	windows	test	tests::write_to_a_hardlink_pointed_to_the_file_in_the_watched_dir_doesnt_trigger_an_event	9a0d7670f115	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1188	windows	test	tests::recursive_creation	acdcee2aa15e	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.

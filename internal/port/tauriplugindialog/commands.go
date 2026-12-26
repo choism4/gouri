@@ -11,11 +11,13 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/rfd"
 	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/tauripluginfs"
 )
 
 // paths is the system whose paths the dialogs give.
@@ -34,75 +36,58 @@ type OpenDialogOptions struct {
 	Filters              []DialogFilter
 	Multiple             bool
 	Directory            bool
-	DefaultPath          *string
+	DefaultPath          *pathBuf
 	Recursive            bool
 	CanCreateDirectories *bool
 	PickerMode           *pickerMode
 	FileAccessMode       *fileAccessMode
 }
 
-// optionsField is a field of the options with the place it goes to.
-type optionsField struct {
-	name     string
-	optional bool // Option, or else serde(default)
-	dst      any
-}
-
-func decodeOptions(data []byte, name string, fields []optionsField) error {
-	names := make([]serdejson.Field, len(fields))
-	for i, f := range fields {
-		names[i] = serdejson.Field{Name: f.name, Optional: f.optional, Default: !f.optional}
-	}
-	if v, err := serdejson.Parse(data); err != nil {
-		return err
-	} else if _, object := v.(*serdejson.Object); !object {
-		if _, sequence := v.([]any); !sequence {
-			return ipc.InvalidType(v, "struct "+name)
-		}
-	}
-	values, err := serdejson.DecodeNamedStruct(data, name, names...)
-	if err != nil {
-		return err
-	}
-	for _, f := range fields {
-		if v, ok := values[f.name]; ok {
-			if err := ipc.DecodeValue(v, f.dst); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 func (o *OpenDialogOptions) UnmarshalJSON(data []byte) error {
-	return decodeOptions(data, "OpenDialogOptions", []optionsField{
-		{"title", true, &o.Title},
-		{"filters", false, &o.Filters},
-		{"multiple", false, &o.Multiple},
-		{"directory", false, &o.Directory},
-		{"defaultPath", true, &o.DefaultPath},
-		{"recursive", false, &o.Recursive},
-		{"canCreateDirectories", true, &o.CanCreateDirectories},
-		{"pickerMode", false, &o.PickerMode},
-		{"fileAccessMode", false, &o.FileAccessMode},
-	})
+	return plugincommand.DecodeStruct(data, "OpenDialogOptions",
+		plugincommand.Option("title", &o.Title),
+		plugincommand.Default("filters", &o.Filters),
+		plugincommand.Default("multiple", &o.Multiple),
+		plugincommand.Default("directory", &o.Directory),
+		plugincommand.Option("defaultPath", &o.DefaultPath),
+		plugincommand.Default("recursive", &o.Recursive),
+		plugincommand.Option("canCreateDirectories", &o.CanCreateDirectories),
+		plugincommand.Default("pickerMode", &o.PickerMode),
+		plugincommand.Default("fileAccessMode", &o.FileAccessMode),
+	)
 }
 
 // SaveDialogOptions is commands::SaveDialogOptions.
 type SaveDialogOptions struct {
 	Title                *string
 	Filters              []DialogFilter
-	DefaultPath          *string
+	DefaultPath          *pathBuf
 	CanCreateDirectories *bool
 }
 
 func (o *SaveDialogOptions) UnmarshalJSON(data []byte) error {
-	return decodeOptions(data, "SaveDialogOptions", []optionsField{
-		{"title", true, &o.Title},
-		{"filters", false, &o.Filters},
-		{"defaultPath", true, &o.DefaultPath},
-		{"canCreateDirectories", true, &o.CanCreateDirectories},
-	})
+	return plugincommand.DecodeStruct(data, "SaveDialogOptions",
+		plugincommand.Option("title", &o.Title),
+		plugincommand.Default("filters", &o.Filters),
+		plugincommand.Option("defaultPath", &o.DefaultPath),
+		plugincommand.Option("canCreateDirectories", &o.CanCreateDirectories),
+	)
+}
+
+// pathBuf is PathBuf.
+type pathBuf string
+
+func (p *pathBuf) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	s, ok := v.(string)
+	if !ok {
+		return ipc.InvalidType(v, "path string")
+	}
+	*p = pathBuf(s)
+	return nil
 }
 
 // pickerMode is PickerMode and fileAccessMode is FileAccessMode, both of src/lib.rs.
@@ -112,11 +97,11 @@ type (
 )
 
 func (m *pickerMode) UnmarshalJSON(data []byte) error {
-	return decodeUnit(data, (*string)(m), "document", "media", "image", "video")
+	return plugincommand.DecodeUnit(data, (*string)(m), "document", "media", "image", "video")
 }
 
 func (m *fileAccessMode) UnmarshalJSON(data []byte) error {
-	return decodeUnit(data, (*string)(m), "copy", "scoped")
+	return plugincommand.DecodeUnit(data, (*string)(m), "copy", "scoped")
 }
 
 // setDefaultPath is set_default_path.
@@ -152,7 +137,7 @@ func componentsOf(path string) string {
 
 // fileDialog is what open and save make of the options they share, with From<FileDialogBuilder> for
 // AsyncFileDialog.
-func fileDialog(parent *rfd.RawWindowHandle, title, defaultPath *string, can *bool, filters []DialogFilter) rfd.AsyncFileDialog {
+func fileDialog(parent *rfd.RawWindowHandle, title *string, defaultPath *pathBuf, can *bool, filters []DialogFilter) rfd.AsyncFileDialog {
 	d := rfd.NewAsyncFileDialog(false).SetCanCreateDirectories(can == nil || *can)
 	if parent != nil {
 		d = d.SetParent(*parent)
@@ -161,7 +146,7 @@ func fileDialog(parent *rfd.RawWindowHandle, title, defaultPath *string, can *bo
 		d = d.SetTitle(*title)
 	}
 	if defaultPath != nil {
-		d = setDefaultPath(d, *defaultPath)
+		d = setDefaultPath(d, string(*defaultPath))
 	}
 	for _, f := range filters {
 		d = d.AddFilter(f.Name, f.Extensions)
@@ -169,7 +154,7 @@ func fileDialog(parent *rfd.RawWindowHandle, title, defaultPath *string, can *bo
 	return d
 }
 
-// openCommand is open. The scope of tauri-plugin-fs is not asked, as that plugin is not translated.
+// openCommand is open.
 func (d *Dialog) openCommand(window *tauri.Window, options OpenDialogOptions) (any, error) {
 	dialog := fileDialog(windowHandle(window), options.Title, options.DefaultPath, options.CanCreateDirectories, options.Filters)
 	picked, err := blocking(d, func() rfd.DialogFutureType[[]string] { return d.open(dialog, options.Directory, options.Multiple) })
@@ -177,8 +162,9 @@ func (d *Dialog) openCommand(window *tauri.Window, options OpenDialogOptions) (a
 		return nil, err
 	}
 	for i, path := range picked {
-		// tauri_scope.allow_directory(&path, options.directory) and allow_file
-		d.allow(path, options.Directory, options.Directory)
+		if err := d.allow(path, options.Directory, options.Recursive); err != nil {
+			return nil, err
+		}
 		picked[i] = paths.Simplified(path)
 	}
 	if options.Multiple {
@@ -187,11 +173,20 @@ func (d *Dialog) openCommand(window *tauri.Window, options OpenDialogOptions) (a
 	return picked[0], nil
 }
 
-// allow adds what the person chose to the scope of tauri, which is that of the asset protocol.
-func (d *Dialog) allow(path string, directory, recursive bool) {
-	if scopes, ok := tauri.TryState[tauri.Scopes](d.app); ok && scopes.Get().AllowDrop != nil {
-		scopes.Get().AllowDrop(path, directory, recursive)
+// allow adds what the person chose to the scope of tauri-plugin-fs, if the application has it, and to that of tauri, which
+// is that of the asset protocol. A folder is always added to the latter with all that is below.
+func (d *Dialog) allow(path string, directory, recursive bool) (err error) {
+	if s := tauripluginfs.Scope(d.app); s != nil {
+		if directory {
+			err = s.AllowDirectory(path, recursive)
+		} else {
+			err = s.AllowFile(path)
+		}
 	}
+	if scopes, ok := tauri.TryState[tauri.Scopes](d.app); err == nil && ok && scopes.Get().AllowDrop != nil {
+		scopes.Get().AllowDrop(path, directory, directory)
+	}
+	return err
 }
 
 // saveCommand is save.
@@ -201,8 +196,7 @@ func (d *Dialog) saveCommand(window *tauri.Window, options SaveDialogOptions) (a
 	if err != nil || path == nil {
 		return nil, err
 	}
-	d.allow(*path, false, false)
-	return paths.Simplified(*path), nil
+	return paths.Simplified(*path), d.allow(*path, false, false)
 }
 
 // messageCommand is message.

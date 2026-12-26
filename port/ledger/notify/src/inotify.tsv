@@ -1,0 +1,54 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+61	linux,android	fn	add_watch_by_event	266405d05a7b	translated	unit		internal/port/notify/inotify_linux.go#Watcher.batch,internal/port/notify/inotify_linux.go#Watcher.translate	Not checked by a second person yet.
+79	linux,android	fn	remove_watch_by_event	b4d587e6fe97	translated	unit		internal/port/notify/inotify_linux.go#Watcher.batch,internal/port/notify/inotify_linux.go#Watcher.translate	Not checked by a second person yet.
+90	linux,android	method	EventLoop::new	95d8b6aadbda	translated	unit		internal/port/notify/inotify_linux.go#New	Not checked by a second person yet.
+122	linux,android	method	EventLoop::run	11a36a4c7d77	translated	unit		internal/port/notify/inotify_linux.go#Watcher.run	A goroutine reads; there are no messages to it. Not checked by a second person yet.
+125	linux,android	handler	EventLoop::run::spawn	0c59cd44e627	translated	unit		internal/port/notify/inotify_linux.go#Watcher.run	A goroutine reads; there are no messages to it. Not checked by a second person yet.
+128	linux,android	method	EventLoop::event_loop_thread	956299a4a7b4	translated	unit		internal/port/notify/inotify_linux.go#Watcher.run	A goroutine reads; there are no messages to it. Not checked by a second person yet.
+154	linux,android	method	EventLoop::handle_event	1e0481cf220e	translated	unit		internal/port/notify/inotify_linux.go#Watcher.run	A goroutine reads; there are no messages to it. Not checked by a second person yet.
+168	linux,android	method	EventLoop::handle_messages	b84da49f9212	translated	unit		internal/port/notify/inotify_linux.go#Watcher.run	A goroutine reads; there are no messages to it. Not checked by a second person yet.
+192	linux,android	method	EventLoop::configure_raw_mode	e499782684d1	not-applicable	read			The fs plugin does not use it.
+197	linux,android	method	EventLoop::handle_inotify	1bf9a04b0b23	translated	unit		internal/port/notify/inotify_linux.go#Watcher.batch,internal/port/notify/inotify_linux.go#Watcher.translate	Not checked by a second person yet.
+402	linux,android	method	EventLoop::add_watch	c7906b2e794e	translated	unit		internal/port/notify/inotify_linux.go#Watcher.add	Not checked by a second person yet.
+421	linux,android	method	EventLoop::add_single_watch	fcb33b3b2739	translated	unit		internal/port/notify/inotify_linux.go#Watcher.addOne	Not checked by a second person yet.
+475	linux,android	method	EventLoop::remove_watch	d6ab68d1931e	translated	live		internal/port/notify/inotify_linux.go#Watcher.remove	Not checked by a second person yet.
+527	linux,android	method	EventLoop::remove_single_descriptor	567d822b63c7	translated	live		internal/port/notify/inotify_linux.go#Watcher.remove	Not checked by a second person yet.
+533	linux,android	method	EventLoop::remove_all_watches	97343afb7b6c	not-applicable	read			The plugin closes the whole watcher instead.
+549	linux,android	fn	filter_dir	27c2bb6b29f9	translated	unit		internal/port/notify/inotify_linux.go#Watcher.add	Not checked by a second person yet.
+561	linux,android	method	INotifyWatcher::from_event_handler	3395a4218815	translated	unit		internal/port/notify/inotify_linux.go#New	Not checked by a second person yet.
+573	linux,android	method	INotifyWatcher::watch_inner	df3440d96bf5	translated	unit		internal/port/notify/inotify_linux.go#Watcher.Watch	Not checked by a second person yet.
+589	linux,android	method	INotifyWatcher::unwatch_inner	4cd4fd4320b2	not-applicable	read			The plugin closes the whole watcher instead.
+606	linux,android	impl	<INotifyWatcher as Watcher>	b336874ea6fb	translated	unit		internal/port/notify/inotify_linux.go#New	Not checked by a second person yet.
+608	linux,android	method	<INotifyWatcher as Watcher>::new	945bace071ed	translated	unit		internal/port/notify/inotify_linux.go#New	Not checked by a second person yet.
+612	linux,android	method	<INotifyWatcher as Watcher>::watch	5688514e4e81	translated	unit		internal/port/notify/inotify_linux.go#Watcher.Watch	Not checked by a second person yet.
+616	linux,android	method	<INotifyWatcher as Watcher>::unwatch	18d901150bcb	not-applicable	read			The plugin closes the whole watcher instead.
+620	linux,android	method	<INotifyWatcher as Watcher>::configure	a37d5c986615	not-applicable	read			The fs plugin does not use it.
+627	linux,android	method	<INotifyWatcher as Watcher>::kind	dfc0d0ef4345	not-applicable	read			The fs plugin does not use it.
+632	linux,android	impl	<INotifyWatcher as Drop>	b548ee804cec	translated	unit		internal/port/notify/inotify_linux.go#Watcher.Close	Not checked by a second person yet.
+633	linux,android	method	<INotifyWatcher as Drop>::drop	641b0bf27efb	translated	unit		internal/port/notify/inotify_linux.go#Watcher.Close	Not checked by a second person yet.
+658	linux,android	test	tests::inotify_watcher_is_send_and_sync	0eb465b0366a	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+664	linux,android	test	tests::native_error_type_on_missing_path	0d776e4ced80	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+690	linux,android	test	tests::recursive_watch_calls_handler_if_creating_a_file_raises_max_files_watch	2958897806be	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+743	linux,android	test	tests::race_condition_on_unwatch_and_pending_events_with_deleted_descriptor	04be056104d0	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+802	linux,android	test	tests::remove_a_subdir_in_a_recursively_watched_parent	34bd7959f3fa	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+824	linux,android	test	tests::create_file	402e92c25c04	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+840	linux,android	test	tests::write_file	98dbff4df43f	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+859	linux,android	test	tests::chmod_file	e8390afaedab	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+875	linux,android	test	tests::rename_file	2f79f1bcd5ef	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+897	linux,android	test	tests::delete_file	deefa044c4a8	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+911	linux,android	test	tests::delete_self_file	ddacc2d4bd12	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+928	linux,android	test	tests::create_write_overwrite	d89710b8b16f	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+957	linux,android	test	tests::create_dir	af253b5f673a	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+969	linux,android	test	tests::chmod_dir	f1c298b6e4c1	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+990	linux,android	test	tests::rename_dir	0a2089a7b182	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1012	linux,android	test	tests::delete_dir	50cad3e7f3d1	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1030	linux,android	test	tests::rename_dir_twice	b86df3ab0bc8	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1057	linux,android	test	tests::move_out_of_watched_dir	d8f5e5f4d0ee	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1079	linux,android	test	tests::create_write_write_rename_write_remove	dae551c3d605	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1115	linux,android	test	tests::rename_twice	7e79d62b7918	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1144	linux,android	test	tests::set_file_mtime	c57e95524d48	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1165	linux,android	test	tests::write_file_non_recursive_watch	1f5a28100590	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1185	linux,android	test	tests::watch_recursively_then_unwatch_child_stops_events_from_child	01e7515633eb	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1219	linux,android	test	tests::write_to_a_hardlink_pointed_to_the_watched_file_triggers_an_event	e8c1f668e14a	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1243	linux,android	test	tests::write_to_a_hardlink_pointed_to_the_file_in_the_watched_dir_doesnt_trigger_an_event	0d0c8c8a04e0	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1265	linux,android	test	tests::recursive_creation	ddb30d6838ff	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.

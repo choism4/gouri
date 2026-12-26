@@ -1,0 +1,354 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package tauriplugin
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/pkg/core"
+)
+
+type builtApp struct {
+	core.App
+	handle any
+}
+
+func (a builtApp) TauriHandle() any { return a.handle }
+
+// build makes an application on the fake system, with the window "main".
+func build(t *testing.T, plugins ...Plugin) core.App {
+	t.Helper()
+	app, err := buildWith(t, nil, plugins...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app
+}
+
+// buildWith is build with the section "plugins" of the configuration.
+func buildWith(t *testing.T, config tauriutils.PluginConfig, plugins ...Plugin) (core.App, error) {
+	t.Helper()
+	runtime.LockOSThread()
+	b := tauri.AdapterBuilderForTest(&runtimetest.Fake{})
+	for _, p := range plugins {
+		var err error
+		if b, err = b.Plugin(p.Port.(*tauri.Plugin)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "App", Version: "1.0.0"}}
+	c.Config.Plugins = config
+	c.Config.Identifier = "com.example.app"
+	c.Config.App.Windows = []tauriutils.WindowConfig{tauriutils.DefaultWindowConfig()}
+	app, err := b.Build(c)
+	if err != nil {
+		runtime.UnlockOSThread()
+		return nil, err
+	}
+	t.Cleanup(func() { app.Close(); runtime.UnlockOSThread() })
+	if err := app.RunIteration(func(*tauri.AppHandle, tauri.RunEvent) {}); err != nil { // makes the window
+		t.Fatal(err)
+	}
+	return builtApp{handle: app.Handle()}, nil
+}
+
+func TestOpenStore(t *testing.T) {
+	app := build(t, Store())
+	path := filepath.Join(t.TempDir(), "settings.json")
+	s, err := OpenStore(app, path, StoreDefaults(map[string]any{"size": 3}), StoreManualSave())
+	if err != nil {
+		t.Fatal(err)
+	}
+	type window struct {
+		Title string  `json:"title"`
+		Scale float64 `json:"scale"`
+	}
+	in := window{"한국어", 1.5}
+	if err := s.Set("window", in); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("bad", func() {}); err == nil {
+		t.Error("a function was taken")
+	}
+	var out window
+	var size int
+	if ok, err := s.Get("window", &out); !ok || err != nil || out != in {
+		t.Errorf("%+v %t %v", out, ok, err)
+	}
+	if ok, err := s.Get("size", &size); !ok || err != nil || size != 3 {
+		t.Error(size, ok, err)
+	}
+	if ok, err := s.Get("size", &out); !ok || err == nil {
+		t.Error("a number became a struct", ok, err)
+	}
+	if ok, err := s.Get("none", &size); ok || err != nil {
+		t.Error(ok, err)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "{\n  \"size\": 3,\n  \"window\": {\n    \"scale\": 1.5,\n    \"title\": \"한국어\"\n  }\n}" {
+		t.Errorf("%s %v", data, err)
+	}
+	// The same path is the same store, also for a page.
+	other, err := OpenStore(app, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !other.Delete("size") || other.Delete("size") || !reflect.DeepEqual(s.Keys(), []string{"window"}) {
+		t.Error(s.Keys())
+	}
+	if err := s.Reload(); err != nil || len(s.Keys()) != 2 {
+		t.Error(s.Keys(), err)
+	}
+	s.Reset()
+	if !reflect.DeepEqual(s.Keys(), []string{"size"}) {
+		t.Error(s.Keys())
+	}
+	if s.Clear(); len(s.Keys()) != 0 {
+		t.Error(s.Keys())
+	}
+	s.Close()
+	s.Close()
+	if s, err = OpenStore(app, path, StoreAutoSave(0)); err != nil || len(s.Keys()) != 2 {
+		t.Fatal(s, err)
+	}
+	if err := s.Set("size", 4); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), `"size": 4`) {
+		t.Errorf("it is not written with the change: %s %v", data, err)
+	}
+}
+
+func TestOpenSQL(t *testing.T) {
+	home := t.TempDir() // Loading a database makes the config folder.
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	if runtime.GOOS == "windows" {
+		if config, err := os.UserConfigDir(); err == nil {
+			defer os.Remove(filepath.Join(config, "com.example.app")) // if it is empty
+		}
+	}
+	const db = "sqlite:file:app?mode=memory&cache=shared"
+	steps := []SQLMigration{{Version: 1, Description: "people", SQL: "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT UNIQUE, data BLOB, size REAL)"},
+		{Version: 2, Description: "undo", SQL: "DROP TABLE people", Down: true}}
+	app := build(t, SQL(SQLMigrations(db, steps...)))
+	people, err := OpenSQL(app, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type name string
+	r, err := people.Execute("INSERT INTO people (name, data, size) VALUES ($1, $2, $3), (?4, ?5, ?6)", name("한국어"), []byte{1, 0}, float32(1.5), true, nil, uint8(7))
+	if err != nil || r != (SQLResult{RowsAffected: 2, LastInsertID: 2}) {
+		t.Errorf("%+v %v", r, err)
+	}
+	got, err := people.Select("SELECT * FROM people ORDER BY id")
+	if want := []map[string]any{{"id": int64(1), "name": "한국어", "data": []byte{1, 0}, "size": 1.5}, {"id": int64(2), "name": "1", "data": nil, "size": 7.0}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%#v %v", got, err)
+	}
+	// It is the same database as before, and no rows are no error.
+	again, err := OpenSQL(app, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := again.Select("SELECT * FROM people WHERE id > 2"); got == nil || len(got) != 0 || err != nil {
+		t.Errorf("%#v %v", got, err)
+	}
+	if _, err := again.Execute("INSERT INTO people (name) VALUES (1)"); SQLErrorCode(err) != 2067 || SQLErrorCode(errors.New("x")) != 0 {
+		t.Errorf("%d %v", SQLErrorCode(err), err)
+	}
+	for _, bad := range []any{struct{}{}, uint64(1 << 63), []int{1}, &r} {
+		if _, err := again.Execute("SELECT ?", bad); err == nil {
+			t.Errorf("%T was taken", bad)
+		}
+		if _, err := again.Select("SELECT ?", bad); err == nil {
+			t.Errorf("%T was taken", bad)
+		}
+	}
+	if _, err := again.Select("SELECT"); SQLErrorCode(err) != 1 {
+		t.Error(err)
+	}
+	if _, err := OpenSQL(app, "postgres://localhost/a"); err == nil || err.Error() != "invalid connection url: postgres://localhost/a" {
+		t.Error(err)
+	}
+	if _, err := OpenSQL(build(t), db); err == nil || !strings.Contains(err.Error(), "does not have the plugin sql") {
+		t.Error(err)
+	}
+	if _, err := OpenSQL(build(t, SQL(SQLLibrary("/no/sqlite3"))), "sqlite::memory:"); err == nil || !strings.Contains(err.Error(), "SQLite cannot be loaded") {
+		t.Error(err)
+	}
+}
+
+func TestStoreOptions(t *testing.T) {
+	app := build(t, Store())
+	for name, c := range map[string]struct {
+		opts   []StoreOption
+		writes bool // when the store closes
+	}{
+		"default": {nil, true},
+		"later":   {[]StoreOption{StoreManualSave(), StoreAutoSave(time.Hour)}, true},
+		"manual":  {[]StoreOption{StoreAutoSave(0), StoreManualSave()}, false},
+	} {
+		path := filepath.Join(t.TempDir(), name+".json")
+		s, err := OpenStore(app, path, c.opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Set("a", 1); err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+		if _, err := os.Stat(path); (err == nil) != c.writes {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestMoveWindow(t *testing.T) {
+	app := build(t, Positioner())
+	at := func() [2]int32 {
+		p, err := app.(builtApp).handle.(*tauri.AppHandle).GetWindow("main").OuterPosition()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return [2]int32{p.X, p.Y}
+	}
+	check := func(want [2]int32, err error) {
+		t.Helper()
+		if got := at(); err != nil || got != want {
+			t.Errorf("%v, want %v: %v", got, want, err)
+		}
+	}
+	// The screen of the fake has 1920 x 1080 pixels, its window 800 x 600.
+	check([2]int32{1120, 480}, MoveWindow(app, "main", BottomRight))
+	if err := MoveWindow(app, "main", TrayCenter); err == nil || err.Error() != "Tray position not set" {
+		t.Error(err)
+	}
+	if err := TrayIconAt(app, 1800, 1040, 24, 24); err != nil {
+		t.Fatal(err)
+	}
+	check([2]int32{1412, 440}, MoveWindow(app, "main", TrayCenter))
+	check([2]int32{1120, 440}, MoveWindowConstrained(app, "main", TrayCenter))
+	if MoveWindow(app, "other", Center) == nil || MoveWindow(app, "main", TrayBottomCenter+1) == nil {
+		t.Error("a wrong window or position was taken")
+	}
+}
+
+func TestAutostart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test of autolaunch uses the registry with a name of its own")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.Mkdir(filepath.Join(home, "Library"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	app := build(t, Autostart(AutostartName("Other"), AutostartArgs("a", "b"), AutostartArgs("c")))
+	for _, on := range []bool{true, false} {
+		if err := SetAutostart(app, on); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := AutostartEnabled(app); got != on || err != nil {
+			t.Error(got, err)
+		}
+		files, _ := filepath.Glob(home + "/Library/LaunchAgents/Other.plist")
+		linux, _ := filepath.Glob(home + "/.config/autostart/Other.desktop")
+		if (len(files)+len(linux) == 1) != on {
+			t.Error(on, files, linux)
+		}
+	}
+}
+
+func TestDeepLinks(t *testing.T) {
+	app := build(t, DeepLink())
+	var heard [][]string
+	if err := OnOpenURLs(app, func(urls []string) { heard = append(heard, urls) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.(interface{ TauriHandle() any }).TauriHandle().(*tauri.AppHandle).Emit("deep-link://new-url", []string{"my-app://a"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard) != 1 || !slices.Equal(heard[0], []string{"my-app://a"}) {
+		t.Error(heard)
+	}
+	if urls, err := OpenedURLs(app); urls != nil || err != nil {
+		t.Error(urls, err)
+	}
+	if err := RegisterSchemes(app); err != nil { // there are none
+		t.Error(err)
+	}
+}
+
+func TestCommandLine(t *testing.T) {
+	config := func(s string) tauriutils.PluginConfig { return tauriutils.PluginConfig{"cli": json.RawMessage(s)} }
+	app, err := buildWith(t, config(`{"args": [{"name": "quiet", "short": "q"}, {"name": "file", "index": 1, "takesValue": true, "multiple": true}],
+		"subcommands": {"run": {"args": [{"name": "mode", "takesValue": true}]}}}`), CLI())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ParseCommandLine(app, []string{"app", "-qq", "a", "b"})
+	if want := (Arguments{Args: map[string]Argument{"quiet": {true, 2}, "file": {[]string{"a", "b"}, 2}}}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	got, err = ParseCommandLine(app, []string{"app", "run", "--mode", "x"})
+	run := &Subcommand{"run", Arguments{Args: map[string]Argument{"mode": {"x", 1}}}}
+	if want := (Arguments{map[string]Argument{"quiet": {false, 0}, "file": {nil, 0}}, run}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if _, err := ParseCommandLine(app, []string{"app", "--what"}); err == nil || !strings.HasPrefix(err.Error(), "failed to parse arguments: error: unexpected argument '--what' found\n") {
+		t.Error(err)
+	}
+	saved := os.Args
+	defer func() { os.Args = saved }()
+	os.Args = []string{"app", "-q"}
+	if got, err := CommandLine(app); err != nil || got.Args["quiet"].Occurrences != 1 {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+func TestAppWithoutThePlugin(t *testing.T) {
+	app := build(t)
+	calls := map[string]func(core.App) error{
+		"cli":       func(a core.App) error { _, err := CommandLine(a); return err },
+		"autostart": func(a core.App) error { _, err := AutostartEnabled(a); return errors.Join(err, SetAutostart(a, true)) },
+		"deep-link": func(a core.App) error {
+			_, opened := OpenedURLs(a)
+			_, registered := SchemeRegistered(a, "x")
+			return errors.Join(opened, registered, OnOpenURLs(a, nil), RegisterScheme(a, "x"), RegisterSchemes(a), UnregisterScheme(a, "x"))
+		},
+		"store": func(a core.App) error { _, err := OpenStore(a, "x.json"); return err },
+		"global-shortcut": func(a core.App) error {
+			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"))
+		},
+		"updater": func(a core.App) error {
+			_, checked := CheckUpdate(t.Context(), a)
+			_, restored := RestoreUpdate(a, nil)
+			return errors.Join(checked, restored)
+		},
+		"positioner": func(a core.App) error { return errors.Join(TrayIconAt(a, 0, 0, 0, 0), MoveWindow(a, "main", Center)) },
+	}
+	for plugin, call := range calls {
+		if err := call(app); err == nil || !strings.Contains(err.Error(), "does not have the plugin "+plugin) {
+			t.Errorf("%s: %v", plugin, err)
+		}
+		if err := call(builtApp{}); !errors.Is(err, ErrNotBuilt) {
+			t.Errorf("%s before the start: %v", plugin, err)
+		}
+		if err := call(nil); err == nil {
+			t.Errorf("%s without an application", plugin)
+		}
+	}
+}

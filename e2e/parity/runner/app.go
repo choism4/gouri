@@ -98,7 +98,7 @@ func startApp(opts options, bin, windows, sentinel string) (*app, error) {
 	}
 	a := &app{opts: opts, scratch: scratch, aliases: aliases(opts, scratch, sentinel), exited: make(chan struct{})}
 	a.state, a.capture = a.nativeState, captureScreen
-	a.cmd = exec.Command(bin)
+	a.cmd = exec.Command(bin, opts.args...)
 	env := append(append(os.Environ(), "PARITY_WINDOWS="+windows), a.prepareLaunch()...)
 	a.cmd.Env = append(env, opts.extraEnv...)
 	if err := a.launch(); err != nil {

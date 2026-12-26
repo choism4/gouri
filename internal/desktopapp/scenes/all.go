@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"testing/fstest"
 	"time"
 
 	"github.com/choism4/gouri/internal/desktopadapter/publicassets"
@@ -21,10 +23,10 @@ import (
 	"github.com/choism4/gouri/internal/desktopcontract"
 	"github.com/choism4/gouri/internal/desktopdialog"
 	"github.com/choism4/gouri/internal/guitest"
-	"github.com/choism4/gouri/internal/port/tauripluginopener"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
+	"github.com/choism4/gouri/pkg/tauriplugin"
 )
 
 // The scenes that every system plays.
@@ -49,14 +51,16 @@ const (
 	Commands    = "commands"     // where the commands of a page run
 	Asked       = "asked"        // the application is asked before a command of the runtime runs
 	Both        = "both"         // the port and pkg/plugin have a plugin of the same name
+	OnlyTauri   = "only tauri"   // plugins of pkg/tauriplugin without those of pkg/plugin
 	TwoHTML     = "two html"     // LoadHTML again before the first document is there
 	LiveResize  = "live resize"  // the user resizes a window; not on Linux
 	Stores      = "stores"       // the data stores of WebKit; only on macOS
+	Data        = "data"         // the directory for what pages store; not on macOS
 )
 
 // Everywhere lists the scenes above, but for Pages and Contract, which the packages report under names of their own, and
-// for LiveResize and Stores.
-var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Elsewhere, Menu, Before, Geometry, Commands, Asked, Both, TwoHTML, "blocked-large", "blocked-receipt", "blocked-view"}
+// for LiveResize, Stores and Data.
+var Everywhere = []string{Smoke, Timeout, Scripts, Closing, Dialogs, EarlyDialog, Hooks, Gone, Requests, QuitEarly, WrongThread, Elsewhere, Menu, Before, Geometry, Commands, Asked, Both, OnlyTauri, TwoHTML, "blocked-large", "blocked-receipt", "blocked-view"}
 
 var all = map[string]func() error{
 	Pages: pages, Contract: contract, Smoke: smoke, Timeout: timeout, Scripts: scripts, Closing: closing, Dialogs: dialogs, EarlyDialog: earlyDialog, Hooks: hooks,
@@ -64,7 +68,7 @@ var all = map[string]func() error{
 	"blocked-view":    blockedView,
 	"blocked-large":   func() error { return blockedLarge("'none'") },
 	"blocked-receipt": func() error { return blockedLarge("ipc: http://ipc.localhost https://ipc.localhost") },
-	TwoHTML:           twoHTML, Commands: commands, Asked: asked, Both: both, LiveResize: liveResize, Stores: stores,
+	TwoHTML:           twoHTML, Commands: commands, Asked: asked, Both: both, OnlyTauri: onlyTauri, LiveResize: liveResize, Stores: stores, Data: data,
 	"CancelLoad": cancelLoad,
 }
 
@@ -369,6 +373,32 @@ const { invoke } = window.__TAURI_INTERNALS__;
 </script>`}))
 }
 
+// data has a page store something, and looks for it in the directory that the application chose.
+func data() error {
+	dir, err := os.MkdirTemp("", "gouri-data")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }() // The processes of the webview may still have files open.
+	dir = filepath.Join(dir, "not there yet")
+	return Play(nil, func(app *desktopapp.App) error {
+		w, err := app.CreateWindow(core.WindowOptions{Label: "data", Visible: Hidden()})
+		if err != nil {
+			return err
+		}
+		stored := false
+		for range 100 {
+			stored = stored || Ask(app, w, `(localStorage.setItem("gouri", "kept"), localStorage.getItem("gouri"))`) == "kept"
+			files, _ := os.ReadDir(dir)
+			if stored && len(files) > 0 {
+				return nil
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		return fmt.Errorf("stored: %t, but nothing is in %s", stored, dir)
+	}, desktopapp.WithDataDirectory(dir), desktopapp.WithIPCPolicy(ipc.AllowAll()), desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><title>data</title>`}))
+}
+
 // asked has a CapabilityChecker wait for the main thread, and a function in front of the router refuse a command. Both
 // are commands that the runtime carries out itself.
 func asked() error {
@@ -419,6 +449,46 @@ Promise.all([invoke("` + checked + `", { label: "asked" }), invoke("` + refused 
 </script>`}))
 }
 
+// onlyTauri has plugins of Tauri and a router that knows none of their commands. The capabilities decide.
+func onlyTauri() error {
+	policy, err := ipc.ParseTauriCapabilitiesFS(fstest.MapFS{"capabilities/main.json": {Data: []byte(`{"identifier":"main","windows":["only"],
+		"permissions":["core:default","window-state:allow-filename","notification:allow-is-permission-granted","shell:allow-execute",
+			{"identifier":"opener:allow-open-url","allow":[{"url":"https://*.example.invalid/*"}]}]}`)}}, "capabilities")
+	if err != nil {
+		return err
+	}
+	reported := make(chan string, 1)
+	return Play(func(app *desktopapp.App) error {
+		app.Bind("report", func(_ context.Context, args json.RawMessage) (any, error) {
+			reported <- string(args)
+			return nil, nil
+		})
+		return nil
+	}, func(app *desktopapp.App) error {
+		if _, err := app.CreateWindow(core.WindowOptions{Label: "only", Visible: Hidden()}); err != nil {
+			return err
+		}
+		select {
+		case got := <-reported:
+			if want := `{"got":["state.json","boolean","Not allowed to open url https://example.com/",` +
+				`"program not allowed on the configured shell scope: sh","ERR_PERMISSION_DENIED","function"]}`; got != want {
+				return fmt.Errorf("the page got %s, want %s", got, want)
+			}
+			return nil
+		case <-time.After(20 * time.Second):
+			return errors.New("the page does not report")
+		}
+	}, desktopapp.WithIPCPolicy(policy), desktopapp.WithTauriPlugins(tauriplugin.WindowState(tauriplugin.StateFilename("state.json"), tauriplugin.WithoutWindows("only")),
+		tauriplugin.Notification(), tauriplugin.Opener(), tauriplugin.Shell(), tauriplugin.Process()),
+		desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><script>
+const { invoke } = window.__TAURI_INTERNALS__, said = (cmd, args) => invoke(cmd, args).catch(e => String(e).replace(/^(ERR_PERMISSION_DENIED): .*/, "$1"));
+Promise.all([said("plugin:window-state|filename"), said("plugin:notification|is_permission_granted").then(x => typeof x === "boolean" || x === null ? "boolean" : x),
+  said("plugin:opener|open_url", { url: "https://example.com/" }), said("plugin:shell|execute", { program: "sh", args: [], options: {} }),
+  said("plugin:process|exit", { code: 3 }), typeof window.Notification])
+  .then(got => invoke("report", { got }));
+</script>`}))
+}
+
 // both has the opener of Tauri and that of pkg/plugin. The bridge says which one the page means, and the application is
 // asked about both.
 func both() error {
@@ -431,7 +501,7 @@ func both() error {
 		return nil, nil
 	})
 	return Play(func(app *desktopapp.App) error {
-		return errors.Join(app.RegisterPortPlugin(tauripluginopener.Init()), plugin.RegisterAllOnRouter(router))
+		return plugin.RegisterAllOnRouter(router)
 	}, func(app *desktopapp.App) error {
 		if _, err := app.CreateWindow(core.WindowOptions{Label: "both", Visible: Hidden()}); err != nil {
 			return err
@@ -448,7 +518,7 @@ func both() error {
 			return fmt.Errorf("the application was asked %d times", n)
 		}
 		return nil
-	}, desktopapp.WithIPCPolicy(ipc.AllowAll()), desktopapp.WithDirectIPCHandler(func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
+	}, desktopapp.WithIPCPolicy(ipc.AllowAll()), desktopapp.WithTauriPlugins(tauriplugin.Opener()), desktopapp.WithDirectIPCHandler(func(ctx context.Context, r core.InvokeRequest) core.InvokeResponse {
 		if r.Cmd == open {
 			asked.Add(1)
 		}

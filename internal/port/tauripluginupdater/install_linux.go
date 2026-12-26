@@ -15,23 +15,37 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
-// installInner is install_inner. Tauri asks the type of the bundle that the program came in, which gouri does
-// not write into it, so the update says what it is.
+// installInner is install_inner. A package of another tool than gouri build does not say what it is. There the update
+// decides, where Tauri would only take an AppImage.
 func (u *Update) installInner(data []byte) error {
+	bundle := bundleType()
 	switch {
-	case isDeb(data):
-		return u.tryTmpLocations(data, "dpkg", "-i", "deb")
-	case isRpm(data):
-		return u.tryTmpLocations(data, "rpm", "-U", "rpm")
+	case bundle == tauriutils.BundleTypeDeb, bundle == "" && isDeb(data):
+		return u.installPackage(data, isDeb, "dpkg", "-i", "deb")
+	case bundle == tauriutils.BundleTypeRpm, bundle == "" && isRpm(data):
+		return u.installPackage(data, isRpm, "rpm", "-U", "rpm")
 	}
 	return ioError(u.installAppimage(data))
+}
+
+// installPackage is install_deb and install_rpm.
+func (u *Update) installPackage(data []byte, valid func([]byte) bool, installCmd, installArg, extension string) error {
+	// First verify the bytes are actually such a package
+	if !valid(data) {
+		slog.Warn("update is not a valid " + extension + " package")
+		return ErrInvalidUpdaterFormat
+	}
+	return u.tryTmpLocations(data, installCmd, installArg, extension)
 }
 
 func device(info os.FileInfo) uint64 { return uint64(info.Sys().(*syscall.Stat_t).Dev) }
@@ -44,6 +58,7 @@ func (u *Update) installAppimage(data []byte) error {
 	}
 	// check the payload before touching the current AppImage, which is an ELF executable
 	if !isGz(data) && !isElf(data) {
+		slog.Error("the update is neither an AppImage nor a compressed AppImage")
 		return ErrInvalidUpdaterFormat
 	}
 	for _, location := range u.tmpDirLocations() {

@@ -12,7 +12,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
 // TestInstallAppimage has the tests of install_appimage upstream.
@@ -69,5 +72,45 @@ func TestInstallAppimage(t *testing.T) {
 	}
 	if err := (&Update{extractPath: filepath.Join(t.TempDir(), "gone")}).installInner(payload); err == nil || err.Error() != "No such file or directory (os error 2)" {
 		t.Errorf("an app that is gone: %v", err)
+	}
+}
+
+// TestInstallPackage: the kind of the installed program decides, and only one that is not known asks the update.
+func TestInstallPackage(t *testing.T) {
+	dir := t.TempDir()
+	// pkexec notes its arguments and stands for the system.
+	if err := os.WriteFile(filepath.Join(dir, "pkexec"), []byte("#!/bin/sh\necho \"$1 $2 ${3##*.}\" > "+dir+"/ran\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	app := filepath.Join(dir, "app")
+	if err := os.WriteFile(app, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	deb := []byte("!<arch>\ndebian-binary and more")
+	rpm := append([]byte("\xED\xAB\xEE\xDB"), make([]byte, 100)...)
+	for _, tc := range []struct {
+		bundle tauriutils.BundleType
+		data   []byte
+		want   string
+	}{
+		{tauriutils.BundleTypeDeb, deb, "dpkg -i deb"},
+		{tauriutils.BundleTypeDeb, rpm, ""},
+		{tauriutils.BundleTypeRpm, rpm, "rpm -U rpm"},
+		{tauriutils.BundleTypeRpm, deb, ""},
+		{tauriutils.BundleTypeAppImage, deb, ""},
+		{"", deb, "dpkg -i deb"},
+		{"", rpm, "rpm -U rpm"},
+	} {
+		_ = os.Remove(filepath.Join(dir, "ran"))
+		setBundleType(t, tc.bundle)
+		err := (&Update{extractPath: app}).installInner(tc.data)
+		ran, _ := os.ReadFile(filepath.Join(dir, "ran"))
+		if got := strings.TrimSpace(string(ran)); got != tc.want || (tc.want == "") != (err == ErrInvalidUpdaterFormat) {
+			t.Errorf("%q with %.12q: ran %q, %v", tc.bundle, tc.data, got, err)
+		}
+	}
+	if raw, err := os.ReadFile(app); err != nil || string(raw) != "old" {
+		t.Errorf("the program is %q, %v", raw, err)
 	}
 }

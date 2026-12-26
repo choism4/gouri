@@ -8,6 +8,7 @@ import (
 	"os/exec"
 
 	"github.com/choism4/gouri/internal/desktopowner"
+	"github.com/choism4/gouri/internal/executable"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -134,7 +135,7 @@ func (b *defaultProcessBackend) Relaunch(_ context.Context) error {
 	if svc := desktopowner.ProcessService(); svc != nil {
 		return svc.Restart()
 	}
-	exe, err := os.Executable()
+	exe, err := executable.Path()
 	if err != nil {
 		return codedErrf(ErrCodeInternal, "resolve executable: %v", err)
 	}

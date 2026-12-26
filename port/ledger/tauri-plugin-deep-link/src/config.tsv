@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+30	macos,windows,linux,ios,android	method	AssociatedDomain::is_web_link	95d335d67642	not-applicable	read			For building an application for a phone.
+35	macos,windows,linux,ios,android	method	AssociatedDomain::is_app_link	6320fe577bb2	not-applicable	read			For building an application for a phone.
+44	macos,windows,linux,ios,android	method	AssociatedDomain::custom_schemes	f713d70e8b1a	not-applicable	read			For building an application for a phone.
+48	macos,windows,linux,ios,android	method	AssociatedDomain::validate	6bdaae3eba5e	not-applicable	read			For building an application for a phone.
+72	macos,windows,linux,ios,android	fn	default_schemes	b09c3b96f953	not-applicable	read			For building an application for a phone.
+76	macos,windows,linux,ios,android	fn	deserialize_associated_host	dc2af75a61a9	translated	unit		internal/port/tauriplugindeeplink/config.go#associatedDomain	Not checked by a second person yet.
+119	macos,windows,linux,ios,android	method	Config::ios_associated_domains	d5bb5b5634cc	not-applicable	read			For building an application for a phone.
+139	macos,windows,linux,ios,android	method	Config::ios_url_types	2dfddf2d5777	not-applicable	read			For building an application for a phone.
+159	macos,windows,linux,ios,android	impl	<DesktopProtocol as Default>	de6d11fdd226	translated	unit		internal/port/tauriplugindeeplink/config.go#config.UnmarshalJSON	Not checked by a second person yet.
+160	macos,windows,linux,ios,android	method	<DesktopProtocol as Default>::default	f0321f80081d	translated	unit		internal/port/tauriplugindeeplink/config.go#config.UnmarshalJSON	Not checked by a second person yet.
+167	macos,windows,linux,ios,android	method	DesktopProtocol::contains_scheme	2dc1de977253	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.HandleCLIArguments	Not checked by a second person yet.
+177	macos,windows,linux,ios,android	method	DesktopProtocol::schemes	b57724d32849	translated	unit		internal/port/tauriplugindeeplink/config.go#config.UnmarshalJSON	Not checked by a second person yet.
+197	macos,windows,linux,ios,android	test	tests::ios_url_types_only_register_custom_schemes	ebe932bd4495	not-applicable	read			For building an application for a phone.
+228	macos,windows,linux,ios,android	test	tests::ios_associated_domains_only_include_app_links	c8956d9c69e8	not-applicable	read			For building an application for a phone.
+243	macos,windows,linux,ios,android	test	tests::ios_associated_domains_replace_app_links_and_keep_other_entries	35bf3cbba4a4	not-applicable	read			For building an application for a phone.
+268	macos,windows,linux,ios,android	test	tests::ios_associated_domains_keep_other_entries_without_app_links	623ee654e979	not-applicable	read			For building an application for a phone.

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/buildmode"
+	"github.com/choism4/gouri/internal/tauripluginref"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -99,8 +100,11 @@ type AppOptions struct {
 	OnWindowDPIChanged           func(label string, scaleFactor float64)
 	OnWebContentProcessTerminate func(label string)
 	DirectComposition            bool
+	DataDirectory                string
 	IPCPolicy                    *ipc.IPCPolicy
 	LocalOrigins                 []string
+	// TauriPlugins is what WithTauriPlugins adds.
+	TauriPlugins []tauripluginref.Plugin
 }
 
 // AppOption configures a platform-native core.App created via NewApp.
@@ -357,6 +361,20 @@ func WithOnWebContentProcessTerminate(fn func(label string)) AppOption {
 	}
 }
 
+// WithDataDirectory sets the directory in which the webviews keep what pages store: cookies, localStorage, IndexedDB
+// and the cache. It must be an absolute path. Without it Gouri takes a directory of the application, which two
+// programs with the same identifier share:
+//
+//	gourirt.WithDataDirectory(filepath.Join(home, "webview"))
+//
+// Pages do not find what they stored before in a new directory. The option has no effect on macOS, where WebKit
+// chooses the place.
+func WithDataDirectory(dir string) AppOption {
+	return func(o *AppOptions) {
+		o.DataDirectory = dir
+	}
+}
+
 // WithDirectComposition is refused by NewApp on Windows with ErrPortUnavailable:
 // WebView2 is hosted in a window, as in Tauri. On macOS and Linux this option is
 // a no-op.
@@ -390,6 +408,15 @@ func IsDevelopment() bool { return buildmode.Development() }
 func WithIPCPolicy(policy *ipc.IPCPolicy) AppOption {
 	return func(o *AppOptions) {
 		o.IPCPolicy = policy.Clone()
+	}
+}
+
+// WithTauriPlugins adds official plugins of Tauri, which are in pkg/tauriplugin, in this order. A plugin replaces an
+// earlier one of the same name. A page needs a permission in the policy of WithIPCPolicy for each of their commands.
+// They decide themselves which of their commands wait for something, so WithMainThreadCommands does not count for them.
+func WithTauriPlugins(plugins ...tauripluginref.Plugin) AppOption {
+	return func(o *AppOptions) {
+		o.TauriPlugins = append(o.TauriPlugins, plugins...)
 	}
 }
 

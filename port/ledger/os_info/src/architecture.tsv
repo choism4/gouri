@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+3	macos,linux	fn	get	96b164a981e3	not-applicable	read			tauri-plugin-os asks for the version only.
+12	macos,linux	test	tests::uname_nonempty	f2df4e56300e	not-applicable	read			tauri-plugin-os asks for the version only.

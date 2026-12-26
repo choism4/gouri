@@ -1,0 +1,152 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+58	macos,windows,linux,ios,android	fn	is_method_token	de009afa16e6	not-applicable	read			The parser of a request, which only a server needs.
+74	macos,windows,linux,ios,android	fn	is_uri_token	054cbbd29322	not-applicable	read			The parser of a request, which only a server needs.
+85	macos,windows,linux,ios,android	fn	is_header_name_token	515568bf6fe5	translated	unit		internal/port/httparse/httparse.go#isToken	Not checked by anyone but its translator yet.
+96	macos,windows,linux,ios,android	fn	is_header_value_token	005fb0c6ccb3	translated	unit		internal/port/httparse/httparse.go#isValue	Not checked by anyone but its translator yet.
+121	macos,windows,linux,ios,android	method	Error::description_str	58279358530e	translated	unit		internal/port/httparse/httparse.go#Error.Error	Not checked by anyone but its translator yet.
+134	macos,windows,linux,ios,android	impl	<Error as fmt::Display>	906ce2835c34	translated	unit		internal/port/httparse/httparse.go#Error.Error	Not checked by anyone but its translator yet.
+135	macos,windows,linux,ios,android	method	<Error as fmt::Display>::fmt	ec6bb1ae5c7d	translated	unit		internal/port/httparse/httparse.go#Error.Error	Not checked by anyone but its translator yet.
+141	macos,windows,linux,ios,android	impl	<Error as std::error::Error>	abbccaac91fc	not-applicable	read			Go has it in another form.
+142	macos,windows,linux,ios,android	method	<Error as std::error::Error>::description	49fc64d1e1a0	not-applicable	read			Go has it in another form.
+152	macos,windows,linux,ios,android	impl	<InvalidChunkSize as fmt::Display>	6f14ab9d660a	not-applicable	read			For a body in chunks, which the answer of a WebSocket has not.
+153	macos,windows,linux,ios,android	method	<InvalidChunkSize as fmt::Display>::fmt	71d1355a4286	not-applicable	read			For a body in chunks, which the answer of a WebSocket has not.
+181	macos,windows,linux,ios,android	method	Status::is_complete	486793f07b96	not-applicable	read			Go has it in another form.
+190	macos,windows,linux,ios,android	method	Status::is_partial	aa7e14a8e02b	not-applicable	read			Go has it in another form.
+200	macos,windows,linux,ios,android	method	Status::unwrap	82b6d60eeede	not-applicable	read			Go has it in another form.
+222	macos,windows,linux,ios,android	method	ParserConfig::allow_spaces_after_header_name_in_responses	ac559bb38be6	not-applicable	read			An option that tungstenite does not set.
+243	macos,windows,linux,ios,android	method	ParserConfig::allow_multiple_spaces_in_request_line_delimiters	3ceaa1a00e05	not-applicable	read			An option that tungstenite does not set.
+249	macos,windows,linux,ios,android	method	ParserConfig::multiple_spaces_in_request_line_delimiters_are_allowed	d6fe75b2eb2c	not-applicable	read			An option that tungstenite does not set.
+267	macos,windows,linux,ios,android	method	ParserConfig::allow_multiple_spaces_in_response_status_delimiters	e76f1b1b7d7c	not-applicable	read			An option that tungstenite does not set.
+273	macos,windows,linux,ios,android	method	ParserConfig::multiple_spaces_in_response_status_delimiters_are_allowed	c79b1980203b	not-applicable	read			An option that tungstenite does not set.
+300	macos,windows,linux,ios,android	method	ParserConfig::allow_obsolete_multiline_headers_in_responses	4fb36e370705	not-applicable	read			An option that tungstenite does not set.
+309	macos,windows,linux,ios,android	method	ParserConfig::obsolete_multiline_headers_in_responses_are_allowed	cfc89e17aa73	not-applicable	read			An option that tungstenite does not set.
+336	macos,windows,linux,ios,android	method	ParserConfig::allow_space_before_first_header_name	e98bf1f7f181	not-applicable	read			An option that tungstenite does not set.
+342	macos,windows,linux,ios,android	method	ParserConfig::space_before_first_header_name_are_allowed	c2232668b1c8	not-applicable	read			An option that tungstenite does not set.
+347	macos,windows,linux,ios,android	method	ParserConfig::parse_request	9131f3ab87db	not-applicable	read			The parser of a request, which only a server needs.
+356	macos,windows,linux,ios,android	method	ParserConfig::parse_request_with_uninit_headers	8c841ca319c6	not-applicable	read			The parser of a request, which only a server needs.
+395	macos,windows,linux,ios,android	method	ParserConfig::ignore_invalid_headers_in_responses	3b5065ef23d5	not-applicable	read			An option that tungstenite does not set.
+404	macos,windows,linux,ios,android	method	ParserConfig::ignore_invalid_headers_in_requests	ddfed1fab5e0	not-applicable	read			An option that tungstenite does not set.
+413	macos,windows,linux,ios,android	method	ParserConfig::parse_response	c3ce56205258	translated	unit		internal/port/httparse/httparse.go#ParseResponse,internal/port/httparse/httparse.go#parser.response	Not checked by anyone but its translator yet.
+422	macos,windows,linux,ios,android	method	ParserConfig::parse_response_with_uninit_headers	dfafface59d5	translated	unit		internal/port/httparse/httparse.go#ParseResponse,internal/port/httparse/httparse.go#parser.response	Not checked by anyone but its translator yet.
+472	macos,windows,linux,ios,android	method	Request::new	e5c097ce0c83	not-applicable	read			The parser of a request, which only a server needs.
+481	macos,windows,linux,ios,android	method	Request::parse_with_config_and_uninit_headers	bbe63170f2b4	not-applicable	read			The parser of a request, which only a server needs.
+523	macos,windows,linux,ios,android	method	Request::parse_with_uninit_headers	ee80f4be50f6	not-applicable	read			The parser of a request, which only a server needs.
+531	macos,windows,linux,ios,android	method	Request::parse_with_config	5a3b6f9322ed	not-applicable	read			The parser of a request, which only a server needs.
+552	macos,windows,linux,ios,android	method	Request::parse	a6b7e34501ca	not-applicable	read			The parser of a request, which only a server needs.
+558	macos,windows,linux,ios,android	fn	skip_empty_lines	25c909bcf9e8	translated	unit		internal/port/httparse/httparse.go#parser.skipEmptyLines	Not checked by anyone but its translator yet.
+583	macos,windows,linux,ios,android	fn	skip_spaces	37dc5bbb773e	not-applicable	read			The parser of a request, which only a server needs.
+620	macos,windows,linux,ios,android	method	Response::new	7f2bc8dbbcb9	translated	unit		internal/port/httparse/httparse.go#ParseResponse,internal/port/httparse/httparse.go#parser.response	Not checked by anyone but its translator yet.
+630	macos,windows,linux,ios,android	method	Response::parse	f80aed8043ea	translated	unit		internal/port/httparse/httparse.go#ParseResponse,internal/port/httparse/httparse.go#parser.response	Not checked by anyone but its translator yet.
+634	macos,windows,linux,ios,android	method	Response::parse_with_config	5a3b6f9322ed	translated	unit		internal/port/httparse/httparse.go#ParseResponse,internal/port/httparse/httparse.go#parser.response	Not checked by anyone but its translator yet.
+653	macos,windows,linux,ios,android	method	Response::parse_with_config_and_uninit_headers	69dabaf5bc75	translated	unit		internal/port/httparse/httparse.go#ParseResponse,internal/port/httparse/httparse.go#parser.response	Not checked by anyone but its translator yet.
+731	macos,windows,linux,ios,android	impl	<Header as fmt::Debug>	c782c8b27da1	not-applicable	read			Go has it in another form.
+732	macos,windows,linux,ios,android	method	<Header as fmt::Debug>::fmt	b9193e88197e	not-applicable	read			Go has it in another form.
+758	macos,windows,linux,ios,android	fn	parse_version	b88e99eeaa1f	translated	unit		internal/port/httparse/httparse.go#parser.version	Not checked by anyone but its translator yet.
+796	macos,windows,linux,ios,android	fn	parse_method	a97b41d4891a	not-applicable	read			The parser of a request, which only a server needs.
+839	macos,windows,linux,ios,android	fn	parse_reason	31f7df2ca6ad	translated	unit		internal/port/httparse/httparse.go#parser.reason	Not checked by anyone but its translator yet.
+887	macos,windows,linux,ios,android	fn	parse_token	e9b19091dd96	not-applicable	read			The parser of a request, which only a server needs.
+911	macos,windows,linux,ios,android	fn	parse_uri	b84929711a01	not-applicable	read			The parser of a request, which only a server needs.
+933	macos,windows,linux,ios,android	fn	parse_code	67491eb573ed	translated	unit		internal/port/httparse/httparse.go#parser.response	Not checked by anyone but its translator yet.
+961	macos,windows,linux,ios,android	fn	parse_headers	1f3d5506611e	translated	unit		internal/port/httparse/httparse.go#parser.header	Not checked by anyone but its translator yet.
+971	macos,windows,linux,ios,android	fn	parse_headers_iter	5cd2a62a8e27	translated	unit		internal/port/httparse/httparse.go#parser.header	Not checked by anyone but its translator yet.
+984	macos,windows,linux,ios,android	fn	deinit_slice_mut	7e5bce1f2145	not-applicable	read			Go has it in another form.
+989	macos,windows,linux,ios,android	fn	assume_init_slice	8ac1ed3ec739	not-applicable	read			Go has it in another form.
+1012	macos,windows,linux,ios,android	fn	parse_headers_iter_uninit	bb9cf778115f	translated	unit		internal/port/httparse/httparse.go#parser.header	Not checked by anyone but its translator yet.
+1027	macos,windows,linux,ios,android	impl	parse_headers_iter_uninit::<ShrinkOnDrop as Drop>	c8ae8ca70832	translated	unit		internal/port/httparse/httparse.go#parser.header	Not checked by anyone but its translator yet.
+1028	macos,windows,linux,ios,android	fn	parse_headers_iter_uninit::<ShrinkOnDrop as Drop>::drop	965a11860b67	translated	unit		internal/port/httparse/httparse.go#parser.header	Not checked by anyone but its translator yet.
+1048	macos,windows,linux,ios,android	macro	parse_headers_iter_uninit::maybe_continue_after_obsolete_line_folding!	c47883d6572e	not-applicable	read			An option that tungstenite does not set.
+1077	macos,windows,linux,ios,android	macro	parse_headers_iter_uninit::handle_invalid_char!	149593cafbe7	translated	unit		internal/port/httparse/httparse.go#parser.header	Not checked by anyone but its translator yet.
+1263	macos,windows,linux,ios,android	fn	parse_chunk_size	62485a137812	not-applicable	read			For a body in chunks, which the answer of a WebSocket has not.
+1367	macos,windows,linux,ios,android	test	tests::test_request_simple	89a0a6adb4c4	not-applicable	read			The parser of a request, which only a server needs.
+1378	macos,windows,linux,ios,android	test	tests::test_request_simple_with_query_params	b2f2eeb008bf	not-applicable	read			The parser of a request, which only a server needs.
+1389	macos,windows,linux,ios,android	test	tests::test_request_simple_with_whatwg_query_params	1510ce1df8f3	not-applicable	read			The parser of a request, which only a server needs.
+1400	macos,windows,linux,ios,android	test	tests::test_request_headers	2875c498bc22	not-applicable	read			The parser of a request, which only a server needs.
+1415	macos,windows,linux,ios,android	test	tests::test_request_headers_optional_whitespace	a90dac2536a0	not-applicable	read			The parser of a request, which only a server needs.
+1430	macos,windows,linux,ios,android	test	tests::test_request_header_value_htab_short	8b7161bfa0dc	not-applicable	read			The parser of a request, which only a server needs.
+1444	macos,windows,linux,ios,android	test	tests::test_request_header_value_htab_med	ffffe1d2fe08	not-applicable	read			The parser of a request, which only a server needs.
+1458	macos,windows,linux,ios,android	test	tests::test_request_header_value_htab_long	ddb47cb70947	not-applicable	read			The parser of a request, which only a server needs.
+1472	macos,windows,linux,ios,android	test	tests::test_request_header_no_space_after_colon	378e6883f6d3	not-applicable	read			The parser of a request, which only a server needs.
+1486	macos,windows,linux,ios,android	test	tests::test_request_headers_max	9ea99ddbfaf7	not-applicable	read			The parser of a request, which only a server needs.
+1494	macos,windows,linux,ios,android	test	tests::test_request_multibyte	79333a5f3f03	not-applicable	read			The parser of a request, which only a server needs.
+1510	macos,windows,linux,ios,android	test	tests::test_request_one_byte_method	e7eefd70165a	not-applicable	read			The parser of a request, which only a server needs.
+1517	macos,windows,linux,ios,android	test	tests::test_request_partial_method	9c1eaf0c33c7	not-applicable	read			The parser of a request, which only a server needs.
+1524	macos,windows,linux,ios,android	test	tests::test_request_method_no_delimiter	cc8d84aecbcc	not-applicable	read			The parser of a request, which only a server needs.
+1532	macos,windows,linux,ios,android	test	tests::test_request_method_only	3bd8c90ffcd1	not-applicable	read			The parser of a request, which only a server needs.
+1538	macos,windows,linux,ios,android	test	tests::test_request_partial	fc9d5d860946	not-applicable	read			The parser of a request, which only a server needs.
+1544	macos,windows,linux,ios,android	test	tests::test_request_partial_version	4637c9e453bd	not-applicable	read			The parser of a request, which only a server needs.
+1550	macos,windows,linux,ios,android	test	tests::test_request_method_path_no_delimiter	a5e584c66986	not-applicable	read			The parser of a request, which only a server needs.
+1556	macos,windows,linux,ios,android	test	tests::test_request_method_path_only	acd470e3bc28	not-applicable	read			The parser of a request, which only a server needs.
+1562	macos,windows,linux,ios,android	test	tests::test_request_partial_parses_headers_as_much_as_it_can	05f420f703ab	not-applicable	read			The parser of a request, which only a server needs.
+1576	macos,windows,linux,ios,android	test	tests::test_request_newlines	c430d9f881f3	not-applicable	read			The parser of a request, which only a server needs.
+1582	macos,windows,linux,ios,android	test	tests::test_request_empty_lines_prefix	a96c30292295	not-applicable	read			The parser of a request, which only a server needs.
+1593	macos,windows,linux,ios,android	test	tests::test_request_empty_lines_prefix_lf_only	722f353314d1	not-applicable	read			The parser of a request, which only a server needs.
+1604	macos,windows,linux,ios,android	test	tests::test_request_path_backslash	e87ac85b3005	not-applicable	read			The parser of a request, which only a server needs.
+1615	macos,windows,linux,ios,android	test	tests::test_request_with_invalid_token_delimiter	0fce02a9dd92	not-applicable	read			The parser of a request, which only a server needs.
+1623	macos,windows,linux,ios,android	test	tests::test_request_with_invalid_but_short_version	e9a3ad5f2381	not-applicable	read			The parser of a request, which only a server needs.
+1630	macos,windows,linux,ios,android	test	tests::test_request_with_empty_method	7fe0aa155df7	not-applicable	read			The parser of a request, which only a server needs.
+1637	macos,windows,linux,ios,android	test	tests::test_request_with_empty_path	45887e2ec95a	not-applicable	read			The parser of a request, which only a server needs.
+1644	macos,windows,linux,ios,android	test	tests::test_request_with_empty_method_and_path	7194a7498a43	not-applicable	read			The parser of a request, which only a server needs.
+1671	macos,windows,linux,ios,android	test	tests::test_response_simple	c58d625d0b5b	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1681	macos,windows,linux,ios,android	test	tests::test_response_newlines	d6b0a55af550	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1687	macos,windows,linux,ios,android	test	tests::test_response_reason_missing	7a12c51a2c3c	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1697	macos,windows,linux,ios,android	test	tests::test_response_reason_missing_no_space	cdd5e7361386	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1707	macos,windows,linux,ios,android	test	tests::test_response_reason_missing_no_space_with_headers	a41d0e818a8f	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1720	macos,windows,linux,ios,android	test	tests::test_response_reason_with_space_and_tab	05a0bb692918	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1731	macos,windows,linux,ios,android	test	tests::test_response_reason_with_obsolete_text_byte	113c5c291036	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1742	macos,windows,linux,ios,android	test	tests::test_response_reason_with_nul_byte	a0f3fe2641af	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1749	macos,windows,linux,ios,android	test	tests::test_response_version_missing_space	c4d16cc4c7f0	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1756	macos,windows,linux,ios,android	test	tests::test_response_code_missing_space	61892ba8f238	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1763	macos,windows,linux,ios,android	test	tests::test_response_partial_parses_headers_as_much_as_it_can	f072e75fc260	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1777	macos,windows,linux,ios,android	test	tests::test_response_empty_lines_prefix_lf_only	aad269d9a34a	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1783	macos,windows,linux,ios,android	test	tests::test_response_no_cr	597e36330fc3	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1798	macos,windows,linux,ios,android	test	tests::partial_permutations	b338809bb341	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1818	macos,windows,linux,ios,android	test	tests::test_forbid_response_with_whitespace_between_header_name_and_colon	d8acb1d0664c	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1827	macos,windows,linux,ios,android	test	tests::test_allow_response_with_whitespace_between_header_name_and_colon	2e4d812070ed	not-applicable	read			An option that tungstenite does not set.
+1846	macos,windows,linux,ios,android	test	tests::test_ignore_header_line_with_whitespaces_after_header_name_in_response	6bd74954109a	not-applicable	read			An option that tungstenite does not set.
+1866	macos,windows,linux,ios,android	test	tests::test_forbid_request_with_whitespace_between_header_name_and_colon	61f3d97a2b53	not-applicable	read			The parser of a request, which only a server needs.
+1875	macos,windows,linux,ios,android	test	tests::test_ignore_header_line_with_whitespaces_after_header_name_in_request	43b64bffa4af	not-applicable	read			The parser of a request, which only a server needs.
+1889	macos,windows,linux,ios,android	test	tests::test_forbid_response_with_obsolete_line_folding_at_start	55ce2a362302	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1898	macos,windows,linux,ios,android	test	tests::test_allow_response_with_obsolete_line_folding_at_start	5ece3c7183d5	not-applicable	read			An option that tungstenite does not set.
+1918	macos,windows,linux,ios,android	test	tests::test_forbid_response_with_obsolete_line_folding_at_end	514db82d7f0a	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1927	macos,windows,linux,ios,android	test	tests::test_allow_response_with_obsolete_line_folding_at_end	b3888733e8c7	not-applicable	read			An option that tungstenite does not set.
+1947	macos,windows,linux,ios,android	test	tests::test_forbid_response_with_obsolete_line_folding_in_middle	df719bdfaeac	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1956	macos,windows,linux,ios,android	test	tests::test_allow_response_with_obsolete_line_folding_in_middle	ce3ca0669d0f	not-applicable	read			An option that tungstenite does not set.
+1976	macos,windows,linux,ios,android	test	tests::test_forbid_response_with_obsolete_line_folding_in_empty_header	135f3285ca17	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+1985	macos,windows,linux,ios,android	test	tests::test_allow_response_with_obsolete_line_folding_in_empty_header	25252c3f6f9c	not-applicable	read			An option that tungstenite does not set.
+2002	macos,windows,linux,ios,android	test	tests::test_chunk_size	deca5da2c6ed	not-applicable	read			For a body in chunks, which the answer of a WebSocket has not.
+2023	macos,windows,linux,ios,android	test	tests::test_forbid_response_with_multiple_space_delimiters	d3c99a94ee95	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2032	macos,windows,linux,ios,android	test	tests::test_allow_response_with_multiple_space_delimiters	c91535373c58	not-applicable	read			An option that tungstenite does not set.
+2052	macos,windows,linux,ios,android	test	tests::test_forbid_response_with_weird_whitespace_delimiters	3aff5d95a11e	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2061	macos,windows,linux,ios,android	test	tests::test_still_forbid_response_with_weird_whitespace_delimiters	8448c938ab8a	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2074	macos,windows,linux,ios,android	test	tests::test_forbid_request_with_multiple_space_delimiters	513ac932cefd	not-applicable	read			The parser of a request, which only a server needs.
+2083	macos,windows,linux,ios,android	test	tests::test_allow_request_with_multiple_space_delimiters	d57192a89ebe	not-applicable	read			The parser of a request, which only a server needs.
+2103	macos,windows,linux,ios,android	test	tests::test_forbid_request_with_weird_whitespace_delimiters	ef63521a871b	not-applicable	read			The parser of a request, which only a server needs.
+2112	macos,windows,linux,ios,android	test	tests::test_still_forbid_request_with_weird_whitespace_delimiters	3e326b595e16	not-applicable	read			The parser of a request, which only a server needs.
+2124	macos,windows,linux,ios,android	test	tests::test_request_with_multiple_spaces_and_bad_path	26d4ec54f0e7	not-applicable	read			The parser of a request, which only a server needs.
+2139	macos,windows,linux,ios,android	test	tests::test_request_with_del_in_path	d156c71ec7df	not-applicable	read			The parser of a request, which only a server needs.
+2150	macos,windows,linux,ios,android	test	tests::test_all_utf8_char_in_paths	159c5c8bd94d	not-applicable	read			The parser of a request, which only a server needs.
+2252	macos,windows,linux,ios,android	test	tests::test_response_with_spaces_in_code	fd9f3edc1b5a	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2262	macos,windows,linux,ios,android	test	tests::test_response_with_empty_header_name	1d47099b0a75	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2288	macos,windows,linux,ios,android	test	tests::test_request_with_empty_header_name	5c58604d3f66	not-applicable	read			The parser of a request, which only a server needs.
+2306	macos,windows,linux,ios,android	test	tests::test_request_with_whitespace_between_header_name_and_colon	973c16daabfa	not-applicable	read			The parser of a request, which only a server needs.
+2326	macos,windows,linux,ios,android	test	tests::test_response_with_invalid_char_between_header_name_and_colon	d2c2353b49ee	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2352	macos,windows,linux,ios,android	test	tests::test_request_with_invalid_char_between_header_name_and_colon	24d5428b3b33	not-applicable	read			The parser of a request, which only a server needs.
+2370	macos,windows,linux,ios,android	test	tests::test_ignore_header_line_with_missing_colon_in_response	456850e57e61	not-applicable	read			An option that tungstenite does not set.
+2395	macos,windows,linux,ios,android	test	tests::test_ignore_header_line_with_missing_colon_in_request	f84769090bbe	not-applicable	read			The parser of a request, which only a server needs.
+2413	macos,windows,linux,ios,android	test	tests::test_response_header_with_missing_colon_with_folding	c9fec8ae95bd	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2440	macos,windows,linux,ios,android	test	tests::test_request_header_with_missing_colon_with_folding	0b99f9f81be1	not-applicable	read			The parser of a request, which only a server needs.
+2458	macos,windows,linux,ios,android	test	tests::test_response_header_with_nul_in_header_name	5b802d4b909a	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2476	macos,windows,linux,ios,android	test	tests::test_request_header_with_nul_in_header_name	139df4bdd315	not-applicable	read			The parser of a request, which only a server needs.
+2494	macos,windows,linux,ios,android	test	tests::test_header_with_cr_in_header_name	08fcc4e6bf71	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2527	macos,windows,linux,ios,android	test	tests::test_header_with_nul_in_whitespace_before_colon	c92ea2b5a0c4	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2558	macos,windows,linux,ios,android	test	tests::test_header_with_nul_in_value	eafd733fbb66	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2591	macos,windows,linux,ios,android	test	tests::test_header_with_invalid_char_in_value	6ff61fdf9da2	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2638	macos,windows,linux,ios,android	test	tests::test_header_with_invalid_char_in_value_with_folding	b8ca59b67fe4	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2685	macos,windows,linux,ios,android	test	tests::test_method_within_buffer	df04f9a47397	not-applicable	read			The parser of a request, which only a server needs.
+2707	macos,windows,linux,ios,android	test	tests::test_forbid_response_with_space_before_first_header	d08eca03b972	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2716	macos,windows,linux,ios,android	test	tests::test_allow_response_response_with_space_before_first_header	7453f5924fb1	not-applicable	read			An option that tungstenite does not set.
+2738	macos,windows,linux,ios,android	test	tests::test_no_space_after_colon	0f0ca4cd7896	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse has such cases.
+2754	macos,windows,linux,ios,android	test	tests::test_request_with_leading_space	bc5fd816faa7	not-applicable	read			The parser of a request, which only a server needs.
+2764	macos,windows,linux,ios,android	test	tests::test_request_with_invalid_method	cb4244704b07	not-applicable	read			The parser of a request, which only a server needs.
+2774	macos,windows,linux,ios,android	test	tests::test_utf8_in_path_ok	9f4074c92101	not-applicable	read			The parser of a request, which only a server needs.
+2790	macos,windows,linux,ios,android	test	tests::test_bad_utf8_in_path	7b31bf6e9b90	not-applicable	read			The parser of a request, which only a server needs.

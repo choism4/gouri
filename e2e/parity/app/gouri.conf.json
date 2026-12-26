@@ -12,7 +12,8 @@
           ]
         }
       },
-      "csp": "default-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost; img-src 'self' asset: http://asset.localhost data:; media-src 'self' asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost; img-src 'self' asset: http://asset.localhost data:; media-src 'self' asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost; style-src 'self' 'unsafe-inline'",
+      "dangerousDisableAssetCspModification": false
     },
     "useTauriOrigin": true,
     "windows": [
@@ -36,13 +37,68 @@
       "src-tauri/icons/icon.icns",
       "src-tauri/icons/icon.ico"
     ],
+    "macOS": {
+      "infoPlist": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLName": "io.github.choism4.gouri.parity",
+            "CFBundleURLSchemes": [
+              "parity-app"
+            ]
+          }
+        ]
+      }
+    },
     "targets": [
       "app"
     ]
   },
   "identifier": "io.github.choism4.gouri.parity",
   "plugins": {
+    "cli": {
+      "args": [
+        {
+          "name": "verbose",
+          "short": "v"
+        },
+        {
+          "global": true,
+          "multiple": true,
+          "name": "file",
+          "short": "f",
+          "takesValue": true
+        },
+        {
+          "name": "missing",
+          "takesValue": true
+        }
+      ],
+      "description": "Compares Tauri and Gouri",
+      "subcommands": {
+        "run": {
+          "args": [
+            {
+              "index": 1,
+              "name": "mode",
+              "possibleValues": [
+                "fast",
+                "slow"
+              ],
+              "takesValue": true
+            }
+          ]
+        }
+      }
+    },
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "parity-app"
+        ]
+      }
+    },
     "updater": {
+      "dangerousInsecureTransportProtocol": true,
       "endpoints": [
         "http://127.0.0.1:1/update.json"
       ],

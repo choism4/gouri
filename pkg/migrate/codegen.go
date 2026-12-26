@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -264,15 +265,24 @@ func Run(opts Options) (Report, error) {
 	}
 
 	var mainGoPath string
+	var tauriPlugins, others []string
 	if shouldEmitMain {
+		var pluginWarnings, otherWarnings []string
+		crates := cratesOf(srcTauriDir)
+		tauriPlugins, pluginWarnings = detectTauriPlugins(crates, rustText(filepath.Join(srcTauriDir, "src")), cfg)
+		others, otherWarnings = detectAppPlugins(crates, cfg)
+		pluginWarnings = append(pluginWarnings, otherWarnings...)
 		var mainWritten []string
-		mainGoPath, mainWritten, err = EnsureMainGoWithConfig(outDir, cfg, scanRes.Menus)
+		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, tauriPlugins, others, crates)
 		if err != nil {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
 		if len(mainWritten) == 0 {
 			filesKept = append(filesKept, mainGoPath)
+			tauriPlugins, others = nil, nil // the file that is there may not add them
+		} else {
+			warnings = append(warnings, pluginWarnings...)
 		}
 
 		distWritten, distErr := EnsurePlaceholderDist(outDir, cfg.ProductName)
@@ -291,6 +301,12 @@ func Run(opts Options) (Report, error) {
 		}
 		filesWritten = append(filesWritten, capWritten...)
 		warnings = append(warnings, capSyncWarnings...)
+	}
+
+	for _, name := range []string{"opener", "shell"} {
+		if cfg.PluginConfig(name) != nil && !slices.Contains(tauriPlugins, name) {
+			warnings = append(warnings, fmt.Sprintf("gouri.conf.json: plugins.%s has an effect only when main.go adds the translated plugin with gourirt.WithTauriPlugins", name))
+		}
 	}
 
 	structs := scanRes.Structs
@@ -325,6 +341,8 @@ func Run(opts Options) (Report, error) {
 		MainGoPath:          mainGoPath,
 		GouriRepoReplace:    gouriReplace,
 		Config:              cfg,
+		TauriPlugins:        tauriPlugins,
+		Plugins:             others,
 		Commands:            commands,
 		Structs:             structs,
 		Enums:               enums,

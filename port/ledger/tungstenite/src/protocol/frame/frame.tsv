@@ -1,0 +1,38 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	macos,windows,linux,ios,android	impl	<CloseFrame as fmt::Display>	507e0f094cb5	not-applicable	read			The Go type frame has fields for it.
+32	macos,windows,linux,ios,android	method	<CloseFrame as fmt::Display>::fmt	63f0109d5d98	not-applicable	read			The Go type frame has fields for it.
+55	macos,windows,linux,ios,android	impl	<FrameHeader as Default>	2c3d9a320f39	not-applicable	read			The Go type frame has fields for it.
+56	macos,windows,linux,ios,android	method	<FrameHeader as Default>::default	bb07dcc2e727	not-applicable	read			The Go type frame has fields for it.
+76	macos,windows,linux,ios,android	method	FrameHeader::parse	f6bb2dac3c61	translated	unit		internal/port/tungstenite/protocol.go#parseHeader	Not checked by anyone but its translator yet.
+89	macos,windows,linux,ios,android	method	FrameHeader::len	8b0fc997adf9	translated	unit		internal/port/tungstenite/protocol.go#frame.size	Not checked by anyone but its translator yet.
+94	macos,windows,linux,ios,android	method	FrameHeader::format	f084df1b2a4d	translated	unit		internal/port/tungstenite/protocol.go#frame.appendTo	Not checked by anyone but its translator yet.
+129	macos,windows,linux,ios,android	method	FrameHeader::set_random_mask	e79188f4a618	translated	unit		internal/port/tungstenite/protocol.go#frame.appendTo	Not checked by anyone but its translator yet.
+138	macos,windows,linux,ios,android	method	FrameHeader::parse_internal	8439935479d5	translated	unit		internal/port/tungstenite/protocol.go#parseHeader	Not checked by anyone but its translator yet.
+217	macos,windows,linux,ios,android	method	Frame::len	9442cfa74cde	translated	unit		internal/port/tungstenite/protocol.go#frame.size	Not checked by anyone but its translator yet.
+224	macos,windows,linux,ios,android	method	Frame::is_empty	2749a009f7a4	not-applicable	read			The Go type frame has fields for it.
+230	macos,windows,linux,ios,android	method	Frame::header	7dd83c273964	not-applicable	read			The Go type frame has fields for it.
+236	macos,windows,linux,ios,android	method	Frame::header_mut	47627f974ac1	not-applicable	read			The Go type frame has fields for it.
+242	macos,windows,linux,ios,android	method	Frame::payload	32879fbf5b5d	not-applicable	read			The Go type frame has fields for it.
+248	macos,windows,linux,ios,android	method	Frame::is_masked	b0e8c545d879	not-applicable	read			The Go type frame has fields for it.
+257	macos,windows,linux,ios,android	method	Frame::set_random_mask	3f07d2dda037	translated	unit		internal/port/tungstenite/protocol.go#frame.appendTo	Not checked by anyone but its translator yet.
+263	macos,windows,linux,ios,android	method	Frame::into_text	1f0a5641957d	translated	unit		internal/port/tungstenite/utf8.go#checkText	Not checked by anyone but its translator yet.
+269	macos,windows,linux,ios,android	method	Frame::into_payload	32ab2e44dee8	not-applicable	read			The Go type frame has fields for it.
+275	macos,windows,linux,ios,android	method	Frame::to_text	0176c6a2fdfe	not-applicable	read			The Go type frame has fields for it.
+281	macos,windows,linux,ios,android	method	Frame::into_close	ab7f0c348078	translated	unit		internal/port/tungstenite/protocol.go#Conn.doClose	Not checked by anyone but its translator yet.
+295	macos,windows,linux,ios,android	method	Frame::message	e9d047bc4767	not-applicable	read			The Go type frame has fields for it.
+305	macos,windows,linux,ios,android	method	Frame::pong	32d63c450f98	not-applicable	read			The Go type frame has fields for it.
+317	macos,windows,linux,ios,android	method	Frame::ping	e30d265a2959	not-applicable	read			The Go type frame has fields for it.
+329	macos,windows,linux,ios,android	method	Frame::close	d45ca6b3c841	translated	unit		internal/port/tungstenite/protocol.go#closeFrame	Not checked by anyone but its translator yet.
+343	macos,windows,linux,ios,android	method	Frame::from_payload	dfaabf667de6	not-applicable	read			The Go type frame has fields for it.
+348	macos,windows,linux,ios,android	method	Frame::format	469f63d2902f	translated	unit		internal/port/tungstenite/protocol.go#frame.appendTo	Not checked by anyone but its translator yet.
+362	macos,windows,linux,ios,android	method	Frame::format_into_buf	1f93268214b9	translated	unit		internal/port/tungstenite/protocol.go#frame.appendTo	Not checked by anyone but its translator yet.
+376	macos,windows,linux,ios,android	impl	<Frame as fmt::Display>	14054ea433c2	not-applicable	read			The Go type frame has fields for it.
+377	macos,windows,linux,ios,android	method	<Frame as fmt::Display>::fmt	50a98cdb8f9a	not-applicable	read			The Go type frame has fields for it.
+417	macos,windows,linux,ios,android	method	LengthFormat::for_length	b6e972001816	translated	unit		internal/port/tungstenite/protocol.go#frame.size	Not checked by anyone but its translator yet.
+429	macos,windows,linux,ios,android	method	LengthFormat::extra_bytes	c97c03245e0e	translated	unit		internal/port/tungstenite/protocol.go#frame.size	Not checked by anyone but its translator yet.
+439	macos,windows,linux,ios,android	method	LengthFormat::length_byte	53ca862316ae	translated	unit		internal/port/tungstenite/protocol.go#frame.appendTo	Not checked by anyone but its translator yet.
+449	macos,windows,linux,ios,android	method	LengthFormat::for_byte	ed348715e3a0	translated	unit		internal/port/tungstenite/protocol.go#parseHeader	Not checked by anyone but its translator yet.
+466	macos,windows,linux,ios,android	test	tests::parse	a4b574c5c1d2	not-applicable	read			Upstream test; TestRead, TestSend and TestSizeOfFrames of internal/port/tungstenite have such frames.
+478	macos,windows,linux,ios,android	test	tests::format	138679698fc9	not-applicable	read			Upstream test; TestRead, TestSend and TestSizeOfFrames of internal/port/tungstenite have such frames.
+486	macos,windows,linux,ios,android	test	tests::format_into_buf	0fe360543039	not-applicable	read			Upstream test; TestRead, TestSend and TestSizeOfFrames of internal/port/tungstenite have such frames.
+494	macos,windows,linux,ios,android	test	tests::display	06a1cc3b6f29	not-applicable	read			Upstream test; TestRead, TestSend and TestSizeOfFrames of internal/port/tungstenite have such frames.

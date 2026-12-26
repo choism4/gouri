@@ -1,0 +1,4 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+48	linux	fn	inspect_command_error	be4350f5df6b	not-applicable	read			Writes to tracing, which nothing reads unless the application subscribes. The page gets the error.
+54	macos,windows,linux,ios,android	impl	<Error as Serialize>	905282c7c38e	not-applicable	read			plugincommand answers with the text of an error.
+55	macos,windows,linux,ios,android	method	<Error as Serialize>::serialize	6d840971c81b	not-applicable	read			plugincommand answers with the text of an error.

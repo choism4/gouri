@@ -1,0 +1,21 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+40	macos	impl	<GlobalHotKeyManager as Send>	2c61c103afbb	not-applicable	read			Marker of Rust.
+41	macos	impl	<GlobalHotKeyManager as Sync>	586f6c43c8c2	not-applicable	read			Marker of Rust.
+44	macos	method	GlobalHotKeyManager::new	aee6158c94fc	translated	live		internal/port/globalhotkey/manager_darwin.go#NewManager	Not checked by a second person yet.
+83	macos	method	GlobalHotKeyManager::register	b0a39794ee01	translated	live		internal/port/globalhotkey/manager_darwin.go#Manager.Register	Not checked by a second person yet.
+156	macos	method	GlobalHotKeyManager::unregister	d9977dfe0cc4	translated	live		internal/port/globalhotkey/manager_darwin.go#Manager.Unregister	Not checked by a second person yet.
+170	macos	method	GlobalHotKeyManager::register_all	c2a9e135f2be	not-applicable	read			The plugin registers one after the other.
+177	macos	method	GlobalHotKeyManager::unregister_all	0e013ee55934	translated	live		internal/port/globalhotkey/manager_darwin.go#Manager.UnregisterAll	Not checked by a second person yet.
+184	macos	method	GlobalHotKeyManager::unregister_hotkey_ptr	4c4410ef7c8c	translated	live		internal/port/globalhotkey/manager_darwin.go#Manager.Unregister	Not checked by a second person yet.
+196	macos	method	GlobalHotKeyManager::start_watching_media_keys	689dedd2845c	translated	read		internal/port/globalhotkey/manager_darwin.go#Manager.startWatchingMediaKeys	Not checked by a second person yet.
+238	macos	method	GlobalHotKeyManager::stop_watching_media_keys	99fe46a22a91	translated	read		internal/port/globalhotkey/manager_darwin.go#Manager.stopWatchingMediaKeys	Not checked by a second person yet.
+263	macos	impl	<NX_KEYTYPE as TryFrom<isize>>	181db1285961	translated	live		internal/port/globalhotkey/manager_darwin.go#mediaKey	Not checked by a second person yet.
+266	macos	method	<NX_KEYTYPE as TryFrom<isize>>::try_from	be0393674368	translated	live		internal/port/globalhotkey/manager_darwin.go#mediaKey	Not checked by a second person yet.
+278	macos	impl	<Code as From<NX_KEYTYPE>>	1869223856bd	translated	live		internal/port/globalhotkey/manager_darwin.go#mediaKey	Not checked by a second person yet.
+279	macos	method	<Code as From<NX_KEYTYPE>>::from	1623383802ea	translated	live		internal/port/globalhotkey/manager_darwin.go#mediaKey	Not checked by a second person yet.
+290	macos	impl	<GlobalHotKeyManager as Drop>	9028c6f6f37e	translated	live		internal/port/globalhotkey/manager_darwin.go#Manager.Close	Not checked by a second person yet.
+291	macos	method	<GlobalHotKeyManager as Drop>::drop	fb4c12f5db13	translated	live		internal/port/globalhotkey/manager_darwin.go#Manager.Close	Not checked by a second person yet.
+303	macos	fn	hotkey_handler	ea7a484acb7c	translated	live		internal/port/globalhotkey/manager_darwin.go#onHotKey	It leaves hotkeys with the signature of another library alone; upstream reports them as its own. Not checked by a second person yet.
+340	macos	fn	media_key_event_callback	dc42fcfee5f3	translated	live		internal/port/globalhotkey/manager_darwin.go#onMedia,internal/port/globalhotkey/manager_darwin.go#mediaKey	Not checked by a second person yet.
+411	macos	fn	key_to_scancode	3293d9c20510	translated	live		internal/port/globalhotkey/manager_darwin.go#Manager.Register	The table is in keys_darwin.go, which is generated from upstream. Not checked by a second person yet.
+522	macos	fn	is_media_key	412eea26d71d	translated	read		internal/port/globalhotkey/manager_darwin.go#isMediaKey	Not checked by a second person yet.

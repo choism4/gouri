@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+40	macos,windows,linux,ios,android	fn	encryption::native_tls::wrap_stream	f2322c3adac7	not-applicable	read			The plugin is built with rustls.
+79	macos,windows,linux,ios,android	fn	encryption::rustls::wrap_stream	c97ba1258fd9	translated	unit		internal/port/tungstenite/connect.go#handshake	The certificates of the system decide, see Departures. Not checked by anyone but its translator yet.
+157	macos,windows,linux,ios,android	fn	encryption::plain::wrap_stream	ee7d864cd3a8	translated	unit		internal/port/tungstenite/connect.go#handshake	Not checked by anyone but its translator yet.
+172	macos,windows,linux,ios,android	fn	client_async_tls	5e399ae23e0a	translated	unit		internal/port/tungstenite/connect.go#handshake	Not checked by anyone but its translator yet.
+189	macos,windows,linux,ios,android	fn	client_async_tls_with_config	5fbafa2280c4	translated	unit		internal/port/tungstenite/connect.go#handshake	Not checked by anyone but its translator yet.

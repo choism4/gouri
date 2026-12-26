@@ -9,9 +9,9 @@ package tauriplugindialog
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/rfd"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -30,7 +30,7 @@ func (k *MessageDialogKind) UnmarshalJSON(data []byte) error {
 	if err := ipc.DecodeValue(v, &s); err != nil {
 		return err
 	}
-	switch strings.ToLower(s) {
+	switch strings.ToLower(strings.ReplaceAll(s, "\u0130", "i\u0307")) { // as Rust does it
 	case "warning":
 		*k = MessageDialogKind(rfd.Warning)
 	case "error":
@@ -58,57 +58,9 @@ var buttonVariants = []struct {
 	{"YesNoCancelCustom", rfd.YesNoCancelCustom, 3},
 }
 
-// variant reads the variant of an enum as serde_json does from a Value: a string, or a map with one key. The
-// content is nil for a string.
-func variant(data []byte) (name string, content any, unit bool, err error) {
-	v, err := serdejson.Parse(data)
-	if err != nil {
-		return "", nil, false, err
-	}
-	switch v := v.(type) {
-	case string:
-		return v, nil, true, nil
-	case *serdejson.Object:
-		if len(v.Pairs) != 1 {
-			return "", nil, false, errors.New("invalid value: map, expected map with a single key")
-		}
-		return v.Pairs[0].Key, v.Pairs[0].Val, false, nil
-	default:
-		return "", nil, false, ipc.InvalidType(v, "string or map")
-	}
-}
-
-func unknownVariant(name string, known []string) error {
-	quoted := make([]string, len(known))
-	for i, k := range known {
-		quoted[i] = "`" + k + "`"
-	}
-	expected := "one of " + strings.Join(quoted, ", ")
-	if len(known) == 2 {
-		expected = quoted[0] + " or " + quoted[1]
-	}
-	return fmt.Errorf("unknown variant `%s`, expected %s", name, expected)
-}
-
-// decodeUnit reads an enum that has only unit variants.
-func decodeUnit(data []byte, dst *string, known ...string) error {
-	name, content, _, err := variant(data)
-	if err != nil {
-		return err
-	}
-	if !slices.Contains(known, name) {
-		return unknownVariant(name, known)
-	}
-	if content != nil {
-		return ipc.InvalidType(content, "unit")
-	}
-	*dst = name
-	return nil
-}
-
 // UnmarshalJSON is what serde derives, with the errors of serde_json for a Value.
 func (b *MessageDialogButtons) UnmarshalJSON(data []byte) error {
-	name, content, unit, err := variant(data)
+	name, content, unit, err := plugincommand.Variant(data)
 	if err != nil {
 		return err
 	}
@@ -135,6 +87,9 @@ func (b *MessageDialogButtons) UnmarshalJSON(data []byte) error {
 		if !ok {
 			return ipc.InvalidType(content, "tuple variant")
 		}
+		if len(labels) == 0 {
+			return errors.New("invalid type: unit value, expected tuple variant MessageDialogButtons::" + name)
+		}
 		for n := range variant.labels {
 			if n >= len(labels) {
 				return fmt.Errorf("invalid length %d, expected tuple variant MessageDialogButtons::%s with %d elements", n, name, variant.labels)
@@ -148,7 +103,7 @@ func (b *MessageDialogButtons) UnmarshalJSON(data []byte) error {
 		}
 		return nil
 	}
-	return unknownVariant(name, names)
+	return plugincommand.UnknownVariant(name, names)
 }
 
 // messageDialogResult is From<rfd::MessageDialogResult> and Serialize for models::MessageDialogResult.

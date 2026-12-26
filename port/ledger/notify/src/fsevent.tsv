@@ -1,0 +1,59 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+73	macos	impl	<FsEventWatcher as fmt::Debug>	e6f0b67ca0ed	not-applicable	read			Marker, text or memory of Rust.
+74	macos	method	<FsEventWatcher as fmt::Debug>::fmt	5f4d396d2e57	not-applicable	read			Marker, text or memory of Rust.
+89	macos	impl	<FsEventWatcher as Send>	31e5f5daa335	not-applicable	read			Marker, text or memory of Rust.
+92	macos	impl	<FsEventWatcher as Sync>	edae327e1557	not-applicable	read			Marker, text or memory of Rust.
+94	macos	fn	translate_flags	6dc910e40cd1	translated	live		internal/port/notify/fsevent_darwin.go#translateFlags	Not checked by a second person yet.
+250	macos	fn	release_context	d39d5d3e1093	not-applicable	read			Marker, text or memory of Rust.
+266	macos	method	FsEventPathsMut::new	12bc8044f97b	not-applicable	read			The fs plugin does not use it.
+271	macos	impl	<FsEventPathsMut as PathsMut>	c443430e4a73	not-applicable	read			The fs plugin does not use it.
+272	macos	method	<FsEventPathsMut as PathsMut>::add	495a4797e004	not-applicable	read			The fs plugin does not use it.
+276	macos	method	<FsEventPathsMut as PathsMut>::remove	596f5ac2b64b	not-applicable	read			The fs plugin does not use it.
+280	macos	method	<FsEventPathsMut as PathsMut>::commit	5201c33e694b	not-applicable	read			The fs plugin does not use it.
+286	macos	method	FsEventWatcher::from_event_handler	92b9de27f647	translated	live		internal/port/notify/fsevent_darwin.go#New	Not checked by a second person yet.
+298	macos	method	FsEventWatcher::watch_inner	9983d6905020	translated	live		internal/port/notify/fsevent_darwin.go#Watcher.Watch	Not checked by a second person yet.
+305	macos	method	FsEventWatcher::unwatch_inner	0fa89235b342	not-applicable	read			The plugin closes the whole watcher instead.
+313	macos	method	FsEventWatcher::is_running	d91f893b87e0	translated	live		internal/port/notify/fsevent_darwin.go#Watcher.stop	Not checked by a second person yet.
+317	macos	method	FsEventWatcher::stop	8e0a8a2b9873	translated	live		internal/port/notify/fsevent_darwin.go#Watcher.stop	Not checked by a second person yet.
+334	macos	method	FsEventWatcher::remove_path	9ef4eb9f2962	not-applicable	read			The plugin closes the whole watcher instead.
+372	macos	method	FsEventWatcher::append_path	aee571ccd8c2	translated	live		internal/port/notify/fsevent_darwin.go#Watcher.Watch	Not checked by a second person yet.
+393	macos	method	FsEventWatcher::run	dd504e9d2295	translated	live		internal/port/notify/fsevent_darwin.go#Watcher.run	Not checked by a second person yet.
+433	macos	impl	FsEventWatcher::run::<CFRunLoopSendWrapper as Send>	676fe7bdcda1	not-applicable	read			Marker, text or memory of Rust.
+440	macos	impl	FsEventWatcher::run::<FSEventStreamSendWrapper as Send>	3664592bce95	not-applicable	read			Marker, text or memory of Rust.
+450	macos	handler	FsEventWatcher::run::spawn	7cab109d5efd	translated	live		internal/port/notify/fsevent_darwin.go#Watcher.run	Not checked by a second person yet.
+501	macos	method	FsEventWatcher::configure_raw_mode	df6fd67c2686	not-applicable	read			The fs plugin does not use it.
+507	macos	fn	callback	451f80bcd3d4	translated	live		internal/port/notify/fsevent_darwin.go#onEvents	Not checked by a second person yet.
+527	macos	fn	callback_impl	3cfe72e2a6c4	translated	live		internal/port/notify/fsevent_darwin.go#onEvents	Not checked by a second person yet.
+580	macos	impl	<FsEventWatcher as Watcher>	bf2670409861	translated	live		internal/port/notify/fsevent_darwin.go#New	Not checked by a second person yet.
+582	macos	method	<FsEventWatcher as Watcher>::new	83f264f733b1	translated	live		internal/port/notify/fsevent_darwin.go#New	Not checked by a second person yet.
+586	macos	method	<FsEventWatcher as Watcher>::watch	a0b75eef416e	translated	live		internal/port/notify/fsevent_darwin.go#Watcher.Watch	Not checked by a second person yet.
+590	macos	method	<FsEventWatcher as Watcher>::paths_mut	8413353a40a7	not-applicable	read			The fs plugin does not use it.
+594	macos	method	<FsEventWatcher as Watcher>::unwatch	5832064c1e9c	not-applicable	read			The plugin closes the whole watcher instead.
+598	macos	method	<FsEventWatcher as Watcher>::configure	d8e323d7b0fa	not-applicable	read			The fs plugin does not use it.
+604	macos	method	<FsEventWatcher as Watcher>::kind	a6b0b983bff3	not-applicable	read			The fs plugin does not use it.
+609	macos	impl	<FsEventWatcher as Drop>	8b390e7b6243	translated	live		internal/port/notify/fsevent_darwin.go#Watcher.Close	Not checked by a second person yet.
+610	macos	method	<FsEventWatcher as Drop>::drop	1ceb76ab3a24	translated	live		internal/port/notify/fsevent_darwin.go#Watcher.Close	Not checked by a second person yet.
+618	macos	fn	path_to_cfstring_ref	a73f1f645c76	translated	live		internal/port/notify/fsevent_darwin.go#Watcher.Watch	Not checked by a second person yet.
+666	macos	test	tests::test_fsevent_watcher_drop	9dd13dd952e9	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+696	macos	test	tests::test_steam_context_info_send_and_sync	967227c5875d	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+702	macos	test	tests::does_not_crash_with_empty_path	afdb52f3d12e	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+731	macos	test	tests::create_file	42d12c72e64a	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+743	macos	test	tests::write_file	514b1da469ec	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+759	macos	test	tests::chmod_file	5e1aaffae641	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+775	macos	test	tests::rename_file	c850b5833a36	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+791	macos	test	tests::delete_file	66c5c566f1ba	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+805	macos	test	tests::delete_self_file	e850f7d2d006	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+819	macos	test	tests::create_write_overwrite	87433bac45c1	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+841	macos	test	tests::create_dir	dbbefd86080a	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+853	macos	test	tests::chmod_dir	bd426881f3dd	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+869	macos	test	tests::rename_dir	c87300424c5a	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+887	macos	test	tests::delete_dir	74d273386269	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+901	macos	test	tests::rename_dir_twice	a0a408168fb3	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+922	macos	test	tests::move_out_of_watched_dir	6a535855517e	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+941	macos	test	tests::create_write_write_rename_write_remove	6b7a3d223706	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+969	macos	test	tests::rename_twice	7591f80c8bb6	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+991	macos	test	tests::set_file_mtime	ac9190165574	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1011	macos	test	tests::write_file_non_recursive_watch	ed792f839081	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1026	macos	test	tests::write_to_a_hardlink_pointed_to_the_watched_file_triggers_an_event	fdb4b6f4ead6	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1046	macos	test	tests::recursive_creation	6ad0bda501fd	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.
+1081	macos	test	tests::error_properly_on_stream_start_failure	0fcccf6819ba	not-applicable	read			Upstream test; notify_test.go compares with recorded events of the crate.

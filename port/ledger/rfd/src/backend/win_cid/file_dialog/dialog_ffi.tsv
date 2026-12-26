@@ -1,17 +1,17 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-30	windows	method	DialogInner::new	221e6680c436	unreviewed				
-61	windows	method	DialogInner::open	ad18c4ed1754	unreviewed				
-66	windows	method	DialogInner::save	fb721e744b05	unreviewed				
-71	windows	method	DialogInner::fd	13622b9b7869	unreviewed				
-79	windows	method	DialogInner::set_options	51c2a8489786	unreviewed				
-85	windows	method	DialogInner::set_title	71a02f907c6f	unreviewed				
-91	windows	method	DialogInner::set_default_extension	9818c7cbbe7f	unreviewed				
-97	windows	method	DialogInner::set_file_types	33bfd112b0f5	unreviewed				
-103	windows	method	DialogInner::set_filename	d4bc2f51cbf7	unreviewed				
-109	windows	method	DialogInner::set_folder	f485dc533863	unreviewed				
-115	windows	method	DialogInner::show	331aea6c8c66	unreviewed				
-121	windows	method	DialogInner::get_result	049008facc7c	unreviewed				
-130	windows	method	DialogInner::get_results	7d278a7aadd1	unreviewed				
+30	windows	method	DialogInner::new	221e6680c436	translated	read		internal/port/rfd/win_cid_windows.go#newIDialog	Second reader: no difference. Same classes, interfaces and CLSCTX_INPROC_SERVER.
+61	windows	method	DialogInner::open	ad18c4ed1754	translated	read		internal/port/rfd/win_cid_windows.go#newIDialog	Second reader: no difference.
+66	windows	method	DialogInner::save	fb721e744b05	translated	read		internal/port/rfd/win_cid_windows.go#newIDialog	Second reader: no difference.
+71	windows	method	DialogInner::fd	13622b9b7869	translated	read		internal/port/rfd/win_cid_windows.go#comObject.call	Second reader: no difference. The slots of IFileDialog hold for both classes.
+79	windows	method	DialogInner::set_options	51c2a8489786	translated	read		internal/port/rfd/win_cid_windows.go#fileDialogKind.build	Second reader: no difference. The options replace those of the system in both, and a dialog for one file or for saving keeps those of the system.
+85	windows	method	DialogInner::set_title	71a02f907c6f	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.setText	Second reader: no difference.
+91	windows	method	DialogInner::set_default_extension	9818c7cbbe7f	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.addFilters	Second reader: no difference. It is the first extension of the first filter, also if that is *.
+97	windows	method	DialogInner::set_file_types	33bfd112b0f5	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.addFilters	Second reader: no difference.
+103	windows	method	DialogInner::set_filename	d4bc2f51cbf7	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.setText	Second reader: no difference.
+109	windows	method	DialogInner::set_folder	f485dc533863	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.setPath	Second reader: no difference.
+115	windows	method	DialogInner::show	331aea6c8c66	translated	read		internal/port/rfd/win_cid_windows.go#showFileDialog	Second reader: no difference.
+121	windows	method	DialogInner::get_result	049008facc7c	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.getResult	Second reader: no difference.
+130	windows	method	DialogInner::get_results	7d278a7aadd1	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.getResults	Second reader: no difference.
 151	windows	method	IDialog::new_open_dialog	dae174f74d25	translated	read		internal/port/rfd/win_cid_windows.go#newIDialog	Not checked by anyone but its translator yet.
 163	windows	method	IDialog::new_save_dialog	e53a9e7b278e	translated	read		internal/port/rfd/win_cid_windows.go#newIDialog	Not checked by anyone but its translator yet.
 175	windows	method	IDialog::add_filters	ba771971fcc9	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.addFilters	Not checked by anyone but its translator yet.

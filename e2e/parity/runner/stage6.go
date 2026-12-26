@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -152,10 +153,10 @@ func newUpdaterFixture() (*updaterFixture, error) {
 			artURL := srv.URL + "/artifact.bin"
 			entry := map[string]any{"url": artURL, "signature": sig}
 			body := map[string]any{
-				"version":  "9.9.9",
-				"notes":    "Parity test release",
-				"pub_date": "2026-12-01T00:00:00Z",
-				"url":      artURL,
+				"version":   "9.9.9",
+				"notes":     "Parity test release",
+				"pub_date":  "2026-12-01T00:00:00Z",
+				"url":       artURL,
 				"signature": sig,
 				"platforms": map[string]any{
 					"darwin-x86_64":  entry,
@@ -214,7 +215,7 @@ func initStage6(o *options, s scenario, tID string) (stDirs *storageDirs, upd *u
 			cleanups[i]()
 		}
 	}
-	needStorage := s.name == "storage" || s.name == "window-state" || s.name == "single-instance" || s.name == "asset-protocol"
+	needStorage := s.name == "storage" || s.name == "window-state" || s.name == "single-instance" || s.name == "asset-protocol" || s.name == "files" || s.name == "plugins"
 	if needStorage {
 		stDirs, err = newStorageDirs(o.scratch, tID)
 		if err != nil {
@@ -224,6 +225,33 @@ func initStage6(o *options, s scenario, tID string) (stDirs *storageDirs, upd *u
 		o.extraEnv = append(o.extraEnv, stDirs.env()...)
 	}
 	switch s.name {
+	case "files", "plugins":
+		if err := os.MkdirAll(filesFolder(stDirs), 0o755); err != nil {
+			cleanup()
+			return nil, nil, "", nil, err
+		}
+		tmp := filepath.Dir(filesFolder(stDirs))
+		o.extraEnv = append(o.extraEnv, "PARITY_PLUGINS=1", "TMPDIR="+tmp, "TEMP="+tmp, "TMP="+tmp)
+		if s.name == "files" {
+			err = keepScope(stDirs)
+		} else {
+			var port int
+			port, err = freePort()
+			o.extraEnv = append(o.extraEnv, fmt.Sprintf("PARITY_LOCALHOST=%d", port))
+		}
+		if err != nil {
+			cleanup()
+			return nil, nil, "", nil, err
+		}
+	case "file-drop":
+		// tauri-plugin-persisted-scope would open the file of the last run. The file itself is not in this folder.
+		own, err := newStorageDirs(o.scratch, tID)
+		if err != nil {
+			cleanup()
+			return nil, nil, "", nil, err
+		}
+		cleanups = append(cleanups, func() { _ = os.RemoveAll(own.root) })
+		o.extraEnv = append(append(o.extraEnv, own.env()...), "PARITY_PLUGINS=1")
 	case "window-state":
 		o.extraEnv = append(o.extraEnv, "PARITY_WINDOW_STATE=1")
 	case "single-instance":
@@ -291,6 +319,10 @@ func stage6Scenarios() []scenario {
 		{name: "asset-protocol", title: "Asset protocol convertFileSrc, ranges, scope, and Unicode", do: assetProtocolScenario},
 		{name: "dialog", title: "Native dialogs (message, ask, confirm, open, save)", do: dialogScenario},
 		{name: "shell-opener", title: "Shell spawn/kill/scope and opener URL refusal", do: shellOpenerScenario},
+		{name: "clipboard", title: "Clipboard text, HTML, secret and images, with other programs", do: clipboardScenario},
+		{name: "files", title: "Files, their scope, watching them and what stays open after a restart (tauri-plugin-fs, tauri-plugin-persisted-scope)", do: filesScenario},
+		{name: "plugins", title: "Plugins os, store, log, global-shortcut, positioner, autostart, deep-link, upload, websocket, http, cli, sql and localhost", do: pluginsScenario,
+			args: []string{"-vv", "--file=a b", "run", "-f", "한국어", "slow"}},
 		{name: "process-exit", title: "Process exit code", do: processExitScenario},
 		{name: "process-relaunch", title: "Process relaunch", do: processRelaunchScenario},
 		{name: "updater", title: "Updater check (none, available, bad signature, server error)", do: updaterScenario},
@@ -453,68 +485,82 @@ func windowStateHandoff(r *run, writerBin, readerBin, prefix string) error {
 }
 
 func singleInstanceScenario(r *run) {
-	r.step("second-start", func() error {
-		cwd2 := filepath.Join(r.storage.root, "cwd2")
-		if err := os.MkdirAll(cwd2, 0o755); err != nil {
+	r.step("second-start", func() error { return r.secondStart("--parity-arg", "hello-instance") })
+	// On Windows and Linux the system gives a URL to a new process. The page learns of it from tauri-plugin-deep-link.
+	r.step("second-start-url", func() error {
+		if err := r.secondStart("parity-app://open/a b?q=é"); err != nil {
 			return err
 		}
-		cmd := exec.Command(r.readerBin, "--parity-arg", "hello-instance")
-		cmd.Dir = cwd2
-		cmd.Env = append(append(os.Environ(), "PARITY_WINDOWS="+mainWindowJSON()), r.opts.extraEnv...)
-		if err := cmd.Start(); err != nil {
-			return err
-		}
-		done := make(chan error, 1)
-		go func() { done <- cmd.Wait() }()
-		exited := false
-		exitCode := -999
-		select {
-		case <-done:
-			exited = true
-			if cmd.ProcessState != nil {
-				exitCode = cmd.ProcessState.ExitCode()
-			}
-		case <-time.After(10 * time.Second):
-			_ = cmd.Process.Kill()
-			<-done
-		}
-		time.Sleep(500 * time.Millisecond)
-		r.putFact("second.exited", exited)
-		r.putFact("second.exitCode", float64(exitCode))
-		// Check whether primary received host("single-instance") message.
-		r.app.mu.Lock()
-		var gotArgs []string
-		var gotCwd string
-		gotEvent := false
-		for _, m := range r.app.messages {
-			if m.Kind == "host" && m.Event == "single-instance" {
-				gotEvent = true
-				var p struct {
-					Args []string `json:"args"`
-					Cwd  string   `json:"cwd"`
-				}
-				if json.Unmarshal(m.Data, &p) == nil {
-					for _, a := range p.Args {
-						if a == r.readerBin {
-							gotArgs = append(gotArgs, "<bin>")
-						} else {
-							gotArgs = append(gotArgs, a)
-						}
-					}
-					gotCwd = strings.ReplaceAll(p.Cwd, "\\", "/")
-					cwdNorm := strings.ReplaceAll(cwd2, "\\", "/")
-					if strings.EqualFold(gotCwd, cwdNorm) {
-						gotCwd = "<cwd2>"
-					}
-				}
-			}
-		}
-		r.app.mu.Unlock()
-		r.putFact("primary.gotCallback", gotEvent)
-		r.putFact("primary.args", strings.Join(gotArgs, " "))
-		r.putFact("primary.cwd", gotCwd)
-		return nil
+		_, err := r.ask("link", "plugin", map[string]any{"name": "deepLink.getCurrent", "args": []any{}})
+		return err
 	})
+}
+
+// secondStart starts the application again while it runs.
+func (r *run) secondStart(args ...string) error {
+	r.app.mu.Lock()
+	before := len(r.app.messages)
+	r.app.mu.Unlock()
+	cwd2 := filepath.Join(r.storage.root, "cwd2")
+	if err := os.MkdirAll(cwd2, 0o755); err != nil {
+		return err
+	}
+	cmd := exec.Command(r.readerBin, args...)
+	cmd.Dir = cwd2
+	cmd.Env = append(append(os.Environ(), "PARITY_WINDOWS="+mainWindowJSON()), r.opts.extraEnv...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	exited := false
+	exitCode := -999
+	select {
+	case <-done:
+		exited = true
+		if cmd.ProcessState != nil {
+			exitCode = cmd.ProcessState.ExitCode()
+		}
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		<-done
+	}
+	time.Sleep(500 * time.Millisecond)
+	r.putFact("second.exited", exited)
+	r.putFact("second.exitCode", float64(exitCode))
+	// Check whether primary received host("single-instance") message.
+	r.app.mu.Lock()
+	var gotArgs []string
+	var gotCwd string
+	gotEvent := false
+	for _, m := range r.app.messages[before:] {
+		if m.Kind == "host" && m.Event == "single-instance" {
+			gotEvent = true
+			var p struct {
+				Args []string `json:"args"`
+				Cwd  string   `json:"cwd"`
+			}
+			if json.Unmarshal(m.Data, &p) == nil {
+				for _, a := range p.Args {
+					if a == r.readerBin {
+						gotArgs = append(gotArgs, "<bin>")
+					} else {
+						gotArgs = append(gotArgs, a)
+					}
+				}
+				gotCwd = strings.ReplaceAll(p.Cwd, "\\", "/")
+				cwdNorm := strings.ReplaceAll(cwd2, "\\", "/")
+				if strings.EqualFold(gotCwd, cwdNorm) {
+					gotCwd = "<cwd2>"
+				}
+			}
+		}
+	}
+	r.app.mu.Unlock()
+	r.putFact("primary.gotCallback", gotEvent)
+	r.putFact("primary.args", strings.Join(gotArgs, " "))
+	r.putFact("primary.cwd", gotCwd)
+	return nil
 }
 
 func assetProtocolScenario(r *run) {
@@ -676,6 +722,29 @@ func dialogScenario(r *run) {
 	}, osinput.KeyEscape)
 }
 
+// streamsApart puts the lines of stdout before those of stderr. They come through two pipes that are read at the same
+// time, so which line is first differs from run to run, with Tauri too. The lines of one stream keep their order, and so
+// does what comes before and after them.
+func streamsApart(answer any) any {
+	m, _ := answer.(map[string]any)
+	events, _ := m["events"].([]any)
+	name := func(e any) string {
+		event, _ := e.(map[string]any)
+		s, _ := event["event"].(string)
+		return s
+	}
+	line := func(e any) bool { return name(e) == "Stdout" || name(e) == "Stderr" }
+	for i := 0; i < len(events); i++ {
+		end := i
+		for end < len(events) && line(events[end]) {
+			end++
+		}
+		slices.SortStableFunc(events[i:end], func(a, b any) int { return strings.Compare(name(b), name(a)) })
+		i = max(i, end-1)
+	}
+	return answer
+}
+
 func shellOpenerScenario(r *run) {
 	prog, args, exitArgs := "parity-sh", []string{"-c", "echo out-line; echo err-line >&2; sleep 3"}, []string{"-c", "echo bye; exit 7"}
 	if win {
@@ -688,7 +757,7 @@ func shellOpenerScenario(r *run) {
 		if err != nil {
 			return err
 		}
-		r.putFactMap("shell", r.app.tidy(v))
+		r.putFactMap("shell", streamsApart(r.app.tidy(v)))
 		return nil
 	})
 	r.step("execute-exit-code", func() error {

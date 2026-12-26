@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"syscall"
 
@@ -92,6 +93,9 @@ func ioError(err error) error {
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
 		return osError{errno}
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return osError{syscall.ENOENT}
 	}
 	return err
 }

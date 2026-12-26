@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+15	macos,windows,linux,ios,android	fn	load	c566b94048cf	translated	unit		internal/port/cookiestore/store.go#Load	Not checked by anyone but its translator yet.
+26	macos,windows,linux,ios,android	fn	load_all	4f82c97ba9ea	not-applicable	read			For other Rust programs; the plugin does not use it.
+35	macos,windows,linux,ios,android	fn	load_from	91fcd743dac5	translated	unit		internal/port/cookiestore/store.go#Load	Not checked by anyone but its translator yet.
+56	macos,windows,linux,ios,android	fn	save	3ba30c13bf76	translated	unit		internal/port/cookiestore/store.go#Store.Save	Not checked by anyone but its translator yet.
+78	macos,windows,linux,ios,android	fn	save_incl_expired_and_nonpersistent	d7dc9b54f5e3	not-applicable	read			For other Rust programs; the plugin does not use it.

@@ -1,0 +1,18 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+129	macos,windows,linux,ios,android	method	FollowRedirectLayer::new	13722ceb62c7	not-applicable	read			How services of tower are put together.
+136	macos,windows,linux,ios,android	method	FollowRedirectLayer::with_policy	31d836eeb5fa	not-applicable	read			How services of tower are put together.
+141	macos,windows,linux,ios,android	impl	<FollowRedirectLayer as Layer<S>>	8a3a750d1231	not-applicable	read			How services of tower are put together.
+148	macos,windows,linux,ios,android	method	<FollowRedirectLayer as Layer<S>>::layer	128c2710589b	not-applicable	read			How services of tower are put together.
+164	macos,windows,linux,ios,android	method	FollowRedirect::new	b8d3608d8f8f	not-applicable	read			How services of tower are put together.
+171	macos,windows,linux,ios,android	method	FollowRedirect::layer	d9f7581f8838	not-applicable	read			How services of tower are put together.
+181	macos,windows,linux,ios,android	method	FollowRedirect::with_policy	81f29a5d689a	not-applicable	read			How services of tower are put together.
+189	macos,windows,linux,ios,android	method	FollowRedirect::layer_with_policy	3a89a7b53112	not-applicable	read			How services of tower are put together.
+196	macos,windows,linux,ios,android	impl	<FollowRedirect as Service<Request<ReqBody>>>	95dc3adcb23e	translated	unit		internal/port/reqwest/client.go#Client.follow	With the policy of reqwest. Secrets stay away for good after a redirect has left their server, see Departures. Not checked by anyone but its translator yet.
+206	macos,windows,linux,ios,android	method	<FollowRedirect as Service<Request<ReqBody>>>::poll_ready	7e891e0ed80b	not-applicable	read			How services of tower are put together.
+210	macos,windows,linux,ios,android	method	<FollowRedirect as Service<Request<ReqBody>>>::call	55d04ceb038a	translated	unit		internal/port/reqwest/client.go#Client.follow	With the policy of reqwest. Secrets stay away for good after a redirect has left their server, see Departures. Not checked by anyone but its translator yet.
+249	macos,windows,linux,ios,android	impl	<ResponseFuture as Future>	60d4afcbafd9	translated	unit		internal/port/reqwest/client.go#Client.follow	With the policy of reqwest. Secrets stay away for good after a redirect has left their server, see Departures. Not checked by anyone but its translator yet.
+257	macos,windows,linux,ios,android	method	<ResponseFuture as Future>::poll	bf3eaa99c46e	translated	unit		internal/port/reqwest/client.go#Client.follow	With the policy of reqwest. Secrets stay away for good after a redirect has left their server, see Departures. Not checked by anyone but its translator yet.
+359	macos,windows,linux,ios,android	method	BodyRepr::take	22800587b6e5	not-applicable	read			A body in Go is bytes, which can be sent again, or a stream, which cannot: the variable repeatable of follow.
+370	macos,windows,linux,ios,android	method	BodyRepr::try_clone_from	4b356079f1ca	not-applicable	read			A body in Go is bytes, which can be sent again, or a stream, which cannot: the variable repeatable of follow.
+385	macos,windows,linux,ios,android	fn	clone_body	71378b076362	not-applicable	read			A body in Go is bytes, which can be sent again, or a stream, which cannot: the variable repeatable of follow.
+398	macos,windows,linux,ios,android	fn	resolve_uri	a863689da407	translated	unit		internal/port/reqwest/client.go#resolve	Not checked by anyone but its translator yet.

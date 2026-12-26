@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/choism4/gouri/internal/bundletype"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -49,6 +50,31 @@ type builtApp struct {
 	dir        string // folder holding the files below
 	binaryName string // file name of the main executable
 	claims     outputClaims
+	marked     string // copy of the main executable that names its installer, see markBinary
+}
+
+// markBinary copies the main executable into dir and writes into the copy which installer it goes into. The updater and
+// getBundleType of @tauri-apps/api/app read it there.
+func (b builtApp) markBinary(dir, target string, stderr io.Writer) (builtApp, error) {
+	files, err := b.filesOfKind(claimKindBinary)
+	if err != nil {
+		return b, err
+	}
+	for _, f := range files {
+		program, err := os.ReadFile(f.src)
+		if err != nil {
+			return b, err
+		}
+		if !bundletype.Set(program, target) {
+			fmt.Fprintf(stderr, "gouri build: warning: the program has no place for the kind of its installer (%s), so its updater takes the update for any kind; go get the version of Gouri that this command has\n", target)
+			return b, nil
+		}
+		b.marked = filepath.Join(dir, target+filepath.Ext(f.src))
+		if err := os.WriteFile(b.marked, program, 0o755); err != nil {
+			return b, err
+		}
+	}
+	return b, nil
 }
 
 // installEntry is one file of an installer payload: src on disk, rel its slash-separated
@@ -73,6 +99,9 @@ func (b builtApp) filesOfKind(kind string) ([]installEntry, error) {
 		info, err := os.Stat(p)
 		if err != nil {
 			return nil, fmt.Errorf("stat bundled file: %w", err)
+		}
+		if kind == claimKindBinary && b.marked != "" {
+			p = b.marked
 		}
 		out = append(out, installEntry{src: p, rel: filepath.ToSlash(rel), exec: info.Mode().Perm()&0o111 != 0})
 	}
@@ -297,11 +326,18 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 	goarch := resolveTargetArch()
 	var built []string
 	var artifacts []updaterArtifact
+	marks, err := os.MkdirTemp("", "gouri-installers-*")
+	if err != nil {
+		return nil, nil, err
+	}
+	defer os.RemoveAll(marks)
+	portable := app
 	for _, target := range opts.installers {
-		var (
-			p   string
-			err error
-		)
+		app, err := portable.markBinary(marks, target, stderr)
+		if err != nil {
+			return nil, nil, fmt.Errorf("bundle %s: %w", target, err)
+		}
+		var p string
 		switch target {
 		case core.BundleTargetDeb:
 			p, err = buildDeb(appDir, outDir, cfg, app, goarch)

@@ -50,4 +50,4 @@ func (imp impNotification) showOrTrack(s *shared, _ func()) error {
 }
 
 // closeTracked is close: notify-rust cannot remove a shown notification here.
-func closeTracked(*shared, []int32) {}
+func closeTracked(*shared, func(int32) bool) {}

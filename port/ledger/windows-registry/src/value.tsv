@@ -1,0 +1,31 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+12	windows	method	Value::ty	f63020dbc365	not-applicable	read			The plugins do not use it.
+17	windows	method	Value::set_ty	825cee40acd5	not-applicable	read			The plugins do not use it.
+22	windows	method	Value::as_wide	005301504ab6	translated	read		internal/port/windowsregistry/key_windows.go#Key.String	Not checked by a second person yet.
+27	windows	impl	<Value as core::ops::Deref>	f823df2f931f	not-applicable	read			The plugins do not use it.
+30	windows	method	<Value as core::ops::Deref>::deref	12a73bb9f5d6	not-applicable	read			The plugins do not use it.
+35	windows	impl	<Value as AsRef<[u8]>>	f6e7f1655b53	not-applicable	read			The plugins do not use it.
+36	windows	method	<Value as AsRef<[u8]>>::as_ref	8d6352ce66ea	not-applicable	read			The plugins do not use it.
+41	windows	impl	<Value as From<u32>>	b4b011909d15	not-applicable	read			The plugins do not use it.
+42	windows	method	<Value as From<u32>>::from	d4e789961786	not-applicable	read			The plugins do not use it.
+50	windows	impl	<u32 as TryFrom<Value>>	1beeb8120df1	not-applicable	read			The plugins do not use it.
+52	windows	method	<u32 as TryFrom<Value>>::try_from	e0a06fa7fc0e	not-applicable	read			The plugins do not use it.
+57	windows	impl	<Value as From<u64>>	dbe94c64c228	not-applicable	read			The plugins do not use it.
+58	windows	method	<Value as From<u64>>::from	9e4ba9200262	not-applicable	read			The plugins do not use it.
+66	windows	impl	<u64 as TryFrom<Value>>	8f1d1e186580	not-applicable	read			The plugins do not use it.
+68	windows	method	<u64 as TryFrom<Value>>::try_from	6a6177dfd841	not-applicable	read			The plugins do not use it.
+73	windows	impl	<String as TryFrom<Value>>	fdbcff868666	translated	read		internal/port/windowsregistry/key_windows.go#Key.String	Not checked by a second person yet.
+75	windows	method	<String as TryFrom<Value>>::try_from	2f5466659427	translated	read		internal/port/windowsregistry/key_windows.go#Key.String	Not checked by a second person yet.
+83	windows	impl	<Value as From<&str>>	c20691796d05	not-applicable	read			The plugins do not use it.
+84	windows	method	<Value as From<&str>>::from	4c8ec4c41ce4	not-applicable	read			The plugins do not use it.
+92	windows	impl	<Vec as TryFrom<Value>>	1ec8b517a35d	not-applicable	read			The plugins do not use it.
+94	windows	method	<Vec as TryFrom<Value>>::try_from	3c289d223b4f	not-applicable	read			The plugins do not use it.
+107	windows	impl	<HSTRING as TryFrom<Value>>	a2765099b873	not-applicable	read			The plugins do not use it.
+109	windows	method	<HSTRING as TryFrom<Value>>::try_from	288b4a494f83	not-applicable	read			The plugins do not use it.
+117	windows	impl	<Value as From<&HSTRING>>	11b32691bf27	not-applicable	read			The plugins do not use it.
+118	windows	method	<Value as From<&HSTRING>>::from	bc59ae3cda94	not-applicable	read			The plugins do not use it.
+126	windows	impl	<Value as From<&[u8]>>	e4ea800d0a00	not-applicable	read			The plugins do not use it.
+127	windows	method	<Value as From<&[u8]>>::from	3f8517ffe7d8	not-applicable	read			The plugins do not use it.
+135	windows	impl	<Value as From<[u8;N]>>	fbf860bf3cc4	not-applicable	read			The plugins do not use it.
+136	windows	method	<Value as From<[u8;N]>>::from	1dfa9bc8b351	not-applicable	read			The plugins do not use it.
+144	windows	fn	trim	74525bba45c0	translated	read		internal/port/windowsregistry/key_windows.go#Key.String	Not checked by a second person yet.

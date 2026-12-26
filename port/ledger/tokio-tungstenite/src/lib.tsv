@@ -1,0 +1,27 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+81	macos,windows,linux,ios,android	fn	client_async	c3d604cbb2a9	translated	unit		internal/port/tungstenite/connect.go#Handshake	Not checked by anyone but its translator yet.
+95	macos,windows,linux,ios,android	fn	client_async_with_config	6dfade87de5d	translated	unit		internal/port/tungstenite/connect.go#Handshake	Not checked by anyone but its translator yet.
+127	macos,windows,linux,ios,android	fn	accept_async	fce7f2584af3	not-applicable	read			Only for a server.
+137	macos,windows,linux,ios,android	fn	accept_async_with_config	738bf9cc4a7f	not-applicable	read			Only for a server.
+153	macos,windows,linux,ios,android	fn	accept_hdr_async	928370bcef34	not-applicable	read			Only for a server.
+164	macos,windows,linux,ios,android	fn	accept_hdr_async_with_config	45e0d85f2b65	not-applicable	read			Only for a server.
+206	macos,windows,linux,ios,android	method	WebSocketStream::from_raw_socket	c5565b15ebe1	not-applicable	read			For other Rust programs; the plugin does not use it.
+218	macos,windows,linux,ios,android	method	WebSocketStream::from_partially_read	dc073b0e8d94	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+233	macos,windows,linux,ios,android	method	WebSocketStream::new	3434cb3c0879	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+237	macos,windows,linux,ios,android	method	WebSocketStream::with_context	01417c0be1e3	not-applicable	read			For other Rust programs; the plugin does not use it.
+251	macos,windows,linux,ios,android	method	WebSocketStream::into_inner	8ac101723fba	not-applicable	read			For other Rust programs; the plugin does not use it.
+256	macos,windows,linux,ios,android	method	WebSocketStream::get_ref	734feefb5e45	not-applicable	read			For other Rust programs; the plugin does not use it.
+264	macos,windows,linux,ios,android	method	WebSocketStream::get_mut	f0c727a76b01	not-applicable	read			For other Rust programs; the plugin does not use it.
+272	macos,windows,linux,ios,android	method	WebSocketStream::get_config	0f92f8613bf0	not-applicable	read			For other Rust programs; the plugin does not use it.
+277	macos,windows,linux,ios,android	method	WebSocketStream::close	7af627c72fb7	not-applicable	read			For other Rust programs; the plugin does not use it.
+285	macos,windows,linux,ios,android	impl	<WebSocketStream as Stream>	2fb65ab18f69	translated	unit		internal/port/tungstenite/protocol.go#Conn.Read	Not checked by anyone but its translator yet.
+291	macos,windows,linux,ios,android	method	<WebSocketStream as Stream>::poll_next	d519dbfd82cd	translated	unit		internal/port/tungstenite/protocol.go#Conn.Read	Not checked by anyone but its translator yet.
+318	macos,windows,linux,ios,android	impl	<WebSocketStream as FusedStream>	84ede1da46c9	not-applicable	read			For other Rust programs; the plugin does not use it.
+322	macos,windows,linux,ios,android	method	<WebSocketStream as FusedStream>::is_terminated	c5c144a5c361	not-applicable	read			For other Rust programs; the plugin does not use it.
+327	macos,windows,linux,ios,android	impl	<WebSocketStream as Sink<Message>>	3b88b6dce35c	translated	unit		internal/port/tungstenite/protocol.go#Conn.Send	A call in Go waits, so ready, send and flush are one. Not checked by anyone but its translator yet.
+333	macos,windows,linux,ios,android	method	<WebSocketStream as Sink<Message>>::poll_ready	1388ae176a29	translated	unit		internal/port/tungstenite/protocol.go#Conn.Send	A call in Go waits, so ready, send and flush are one. Not checked by anyone but its translator yet.
+345	macos,windows,linux,ios,android	method	<WebSocketStream as Sink<Message>>::start_send	7946c6c63104	translated	unit		internal/port/tungstenite/protocol.go#Conn.Send	A call in Go waits, so ready, send and flush are one. Not checked by anyone but its translator yet.
+365	macos,windows,linux,ios,android	method	<WebSocketStream as Sink<Message>>::poll_flush	4d98924a88ad	translated	unit		internal/port/tungstenite/protocol.go#Conn.Send	A call in Go waits, so ready, send and flush are one. Not checked by anyone but its translator yet.
+376	macos,windows,linux,ios,android	method	<WebSocketStream as Sink<Message>>::poll_close	4621460e952e	translated	unit		internal/port/tungstenite/protocol.go#Conn.Send	A call in Go waits, so ready, send and flush are one. Not checked by anyone but its translator yet.
+404	macos,windows,linux,ios,android	fn	domain	baa70a57c013	translated	unit		internal/port/tungstenite/connect.go#NewRequest	Not checked by anyone but its translator yet.
+432	macos,windows,linux,ios,android	test	tests::web_socket_stream_has_traits	66629dc499d4	not-applicable	read			Upstream test; it is about traits of Rust.

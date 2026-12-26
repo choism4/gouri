@@ -1,0 +1,43 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+48	ios	fn	ios::tauri_log	deee8f1d571f	unreviewed				
+113	macos,windows,linux,ios,android	impl	<log::Level as From<LogLevel>>	7d4680925631	translated	unit		internal/port/tauripluginlog/lib.go#logLevel.level	Not checked by a second person yet.
+114	macos,windows,linux,ios,android	method	<log::Level as From<LogLevel>>::from	52e04deb458e	translated	unit		internal/port/tauripluginlog/lib.go#logLevel.level	Not checked by a second person yet.
+125	macos,windows,linux,ios,android	impl	<LogLevel as From<log::Level>>	1d0dc341b74e	translated	unit		internal/port/tauripluginlog/lib.go#levelOf	Not checked by a second person yet.
+126	macos,windows,linux,ios,android	method	<LogLevel as From<log::Level>>::from	fd8d2a150b5f	translated	unit		internal/port/tauripluginlog/lib.go#levelOf	Not checked by a second person yet.
+159	macos,windows,linux,ios,android	method	TimezoneStrategy::get_now	e0886d16b543	translated	unit		internal/port/tauripluginlog/lib.go#Builder.LocalTime	Not checked by a second person yet.
+195	macos,windows,linux,ios,android	method	RotatingFile::new	01b0d44892df	translated	unit		internal/port/tauripluginlog/rotating.go#rotatingFile.start	Not checked by a second person yet.
+232	macos,windows,linux,ios,android	method	RotatingFile::open_file	bc9cea76906d	translated	unit		internal/port/tauripluginlog/rotating.go#rotatingFile.open	Not checked by a second person yet.
+242	macos,windows,linux,ios,android	method	RotatingFile::rotate	296fb82850cb	translated	unit		internal/port/tauripluginlog/rotating.go#rotatingFile.rotate	Not checked by a second person yet.
+268	macos,windows,linux,ios,android	method	RotatingFile::remove_old_files	ad9ff3ebcba0	translated	unit		internal/port/tauripluginlog/rotating.go#rotatingFile.removeOld	Not checked by a second person yet.
+303	macos,windows,linux,ios,android	method	RotatingFile::rename_file_to_dated	a4709ee0e342	translated	unit		internal/port/tauripluginlog/rotating.go#rotatingFile.rename	Not checked by a second person yet.
+332	macos,windows,linux,ios,android	impl	<RotatingFile as Write>	ba64115fa769	translated	unit		internal/port/tauripluginlog/rotating.go#rotatingFile.Write	Not checked by a second person yet.
+333	macos,windows,linux,ios,android	method	<RotatingFile as Write>::write	2c0f3a4366b9	translated	unit		internal/port/tauripluginlog/rotating.go#rotatingFile.Write	Not checked by a second person yet.
+338	macos,windows,linux,ios,android	method	<RotatingFile as Write>::flush	1ece5e0dc16a	not-applicable	read			Go writes each line at once, so there is nothing to flush.
+418	macos,windows,linux,ios,android	method	Target::new	627df7256935	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Targets	Fields in Go. Not checked by a second person yet.
+429	macos,windows,linux,ios,android	method	Target::filter	c75792d10a4d	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Targets	Fields in Go. Not checked by a second person yet.
+440	macos,windows,linux,ios,android	method	Target::format	994cbc0f0302	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Targets	Fields in Go. Not checked by a second person yet.
+461	macos,windows,linux,ios,android	impl	<Builder as Default>	5bcc0ff35ad1	translated	unit		internal/port/tauripluginlog/lib.go#NewBuilder	Not checked by a second person yet.
+462	macos,windows,linux,ios,android	method	<Builder as Default>::default	2b65f61bf37c	translated	unit		internal/port/tauripluginlog/lib.go#NewBuilder	Not checked by a second person yet.
+496	macos,windows,linux,ios,android	method	Builder::new	7fd71778d9d2	translated	unit		internal/port/tauripluginlog/lib.go#NewBuilder	Not checked by a second person yet.
+503	macos,windows,linux,ios,android	method	Builder::rotation_strategy	6c1134d235f1	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Rotation	Not checked by a second person yet.
+512	macos,windows,linux,ios,android	method	Builder::timezone_strategy	e6d6bdc5eb6d	translated	unit		internal/port/tauripluginlog/lib.go#Builder.LocalTime	Not checked by a second person yet.
+531	macos,windows,linux,ios,android	method	Builder::file_open_strategy	8a1f5fd2f799	translated	unit		internal/port/tauripluginlog/lib.go#Builder.RotateFirst	Not checked by a second person yet.
+542	macos,windows,linux,ios,android	method	Builder::max_file_size	4bc0661576d1	translated	unit		internal/port/tauripluginlog/lib.go#Builder.MaxFileSize	Not checked by a second person yet.
+550	macos,windows,linux,ios,android	method	Builder::clear_format	4fc34d16e4b6	not-applicable	read			Format with a function of its own does it.
+588	macos,windows,linux,ios,android	method	Builder::format	5ea2e024d51b	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Format	Not checked by a second person yet.
+602	macos,windows,linux,ios,android	method	Builder::level	27787723e8f0	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Level	Not checked by a second person yet.
+634	macos,windows,linux,ios,android	method	Builder::level_for	1c08e0af4dd2	translated	unit		internal/port/tauripluginlog/lib.go#Builder.LevelFor	Not checked by a second person yet.
+653	macos,windows,linux,ios,android	method	Builder::filter	b62142625d46	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Filter	Not checked by a second person yet.
+662	macos,windows,linux,ios,android	method	Builder::clear_targets	71f811fac188	not-applicable	read			Targets sets the whole list.
+687	macos,windows,linux,ios,android	method	Builder::target	449119c5a5cc	not-applicable	read			Targets sets the whole list.
+715	macos,windows,linux,ios,android	method	Builder::skip_logger	6fee071694f6	translated	unit		internal/port/tauripluginlog/lib.go#Builder.SkipLogger	Not checked by a second person yet.
+744	macos,windows,linux,ios,android	method	Builder::targets	6b4bdc6bc97c	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Targets	Not checked by a second person yet.
+750	macos,windows,linux,ios,android	method	Builder::with_colors	45f7837c5748	translated	unit		internal/port/tauripluginlog/lib.go#Builder.WithColors,internal/port/tauripluginlog/lib.go#Colors.paint	LogInColors of pkg/tauriplugin; the 16 colours with a name, no RGB. Not checked by a second person yet.
+765	macos,windows,linux,ios,android	method	Builder::acquire_logger	c59e2723f365	translated	unit		internal/port/tauripluginlog/lib.go#Builder.acquireLogger	Not checked by a second person yet.
+852	macos,windows,linux,ios,android	handler	Builder::acquire_logger::spawn	e1f041b44b1c	translated	unit		internal/port/tauripluginlog/lib.go#webview	Not checked by a second person yet.
+867	macos,windows,linux,ios,android	method	Builder::plugin_builder	9ad9d6a70ee2	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Build	Not checked by a second person yet.
+881	macos,windows,linux,ios,android	method	Builder::split	217908a1a8ac	not-applicable	read			For an application that puts the logger into another one; in Go it takes slog.Default().
+904	macos,windows,linux,ios,android	method	Builder::build	2c4309280316	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Build	Not checked by a second person yet.
+926	macos,windows,linux,ios,android	fn	attach_logger	a74dde80b476	translated	unit		internal/port/tauripluginlog/lib.go#Builder.Build	The logger of the program is that of log/slog. Not checked by a second person yet.
+955	macos,windows,linux,ios,android	test	tests::remove_old_files_counts_log_bak_files	dfb0aa1385f3	not-applicable	read			Upstream test; lib_test.go has the same cases.
+994	macos,windows,linux,ios,android	test	tests::same_second_rotation_never_overwrites	e3225eb84b05	not-applicable	read			Upstream test; lib_test.go has the same cases.

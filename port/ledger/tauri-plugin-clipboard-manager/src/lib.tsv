@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+38	macos,windows,linux,ios,android	trait-fn	trait ClipboardExt::clipboard	d98f4ac7baf0	not-applicable	read			state for Rust code of the application; Go code has no access to the plugin yet
+41	macos,windows,linux,ios,android	impl	<T as crate::ClipboardExt<R>>	e87049b9b344	not-applicable	read			state for Rust code of the application; Go code has no access to the plugin yet
+42	macos,windows,linux,ios,android	method	<T as crate::ClipboardExt<R>>::clipboard	d98e2f17422d	not-applicable	read			state for Rust code of the application; Go code has no access to the plugin yet
+48	macos,windows,linux,ios,android	fn	init	7fb10dbb0f10	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Init	Not checked by a second person yet.
+67	macos,windows,linux,ios,android	handler	init::on_event	97c778314586	translated	unit		internal/port/tauripluginclipboardmanager/lib.go#Init	Not checked by a second person yet.

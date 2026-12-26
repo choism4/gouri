@@ -27,7 +27,7 @@ var (
 	sharedLinuxBackend     *linuxBackend
 )
 
-func defaultBackend() Backend {
+func hookBackend() *linuxBackend {
 	sharedLinuxBackendOnce.Do(func() {
 		sharedLinuxBackend = &linuxBackend{
 			entries: make(map[uint32]Accelerator),
@@ -36,9 +36,10 @@ func defaultBackend() Backend {
 	return sharedLinuxBackend
 }
 
-// SetLinuxHook installs an optional X11/Portal backend hook on Linux.
+// SetLinuxHook replaces the keys of the X server by another source, for example the GlobalShortcuts portal of a Wayland
+// desktop, for the shortcuts that are registered from then on.
 func SetLinuxHook(hook LinuxHook) {
-	b := defaultBackend().(*linuxBackend)
+	b := hookBackend()
 	b.mu.Lock()
 	b.hook = hook
 	b.mu.Unlock()
@@ -49,7 +50,7 @@ func (b *linuxBackend) Register(id uint32, accel Accelerator, onTrigger func(sta
 	hook := b.hook
 	if hook == nil {
 		b.mu.Unlock()
-		return fmt.Errorf("%s: global shortcuts on linux need a key-grab backend (X11 or the GlobalShortcuts portal); install one with global_shortcut.SetLinuxHook", plugin.ErrCodeUnsupported)
+		return fmt.Errorf("%s: global shortcuts on linux need an X server or a hook of global_shortcut.SetLinuxHook, for example for the GlobalShortcuts portal", plugin.ErrCodeUnsupported)
 	}
 	b.entries[id] = accel
 	b.mu.Unlock()

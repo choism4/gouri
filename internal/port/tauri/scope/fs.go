@@ -533,6 +533,14 @@ func tryResolveSymlinkAndCanonicalize(path string, isWindows bool) (string, erro
 	return canonicalizePath(p, isWindows)
 }
 
+// Canonicalize is std::fs::canonicalize.
+func Canonicalize(path string) (string, error) {
+	return canonicalizePath(path, runtime.GOOS == "windows")
+}
+
+// IsSymlink is Path::is_symlink. On Windows a junction is one too.
+func IsSymlink(path string) bool { return isSymlink(path) }
+
 func canonicalizePath(path string, isWindows bool) (string, error) {
 	if isWindows {
 		return canonicalizeWindowsPath(path)

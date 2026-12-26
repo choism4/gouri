@@ -1,0 +1,20 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+12	windows	fn	is_running_under_wine	57b88f52d4a5	not-applicable	read			Not compiled into the detached functions with the feature shellexecute-on-windows, which the plugins of Tauri have.
+20	windows	fn	winebrowser_command	f3456db60579	not-applicable	read			Not compiled into the detached functions with the feature shellexecute-on-windows, which the plugins of Tauri have.
+28	windows	fn	option_safe_path	f024c09d10d6	not-applicable	read			Not compiled into the detached functions with the feature shellexecute-on-windows, which the plugins of Tauri have.
+59	windows	fn	is_explorer_option	4351b8ebb2d9	not-applicable	read			Not compiled into the detached functions with the feature shellexecute-on-windows, which the plugins of Tauri have.
+66	windows	fn	commands	fe8538390e2a	not-applicable	read			Not compiled into the detached functions with the feature shellexecute-on-windows, which the plugins of Tauri have.
+95	windows	fn	with_command	1ff8481e14c6	not-applicable	read			Not compiled into the detached functions with the feature shellexecute-on-windows, which the plugins of Tauri have.
+108	windows	fn	resolve_app_path	76356089f40d	not-applicable	read			Not compiled into the detached functions with the feature shellexecute-on-windows, which the plugins of Tauri have.
+117	windows	fn	app_path_from_registry	a6bebfc287b0	not-applicable	read			Not compiled into the detached functions with the feature shellexecute-on-windows, which the plugins of Tauri have.
+185	windows	fn	legacy_cmd_command	2f4af0848dc6	not-applicable	read			Not compiled into the detached functions with the feature shellexecute-on-windows, which the plugins of Tauri have.
+197	windows	fn	wrap_in_quotes	08bfb813806c	not-applicable	read			Not compiled into the detached functions with the feature shellexecute-on-windows, which the plugins of Tauri have.
+209	windows	test	tests::default_open_does_not_embed_the_target_in_shell_code	c7fa87a22e71	not-applicable	read			Upstream test of the launchers that are not used.
+260	windows	test	tests::custom_application_receives_the_target_as_one_argument	b63a95d7bb72	not-applicable	read			Upstream test of the launchers that are not used.
+280	windows	test	tests::legacy_cmd_matches_the_insecure_feature	a06b8e66f2bc	not-applicable	read			Upstream test of the launchers that are not used.
+293	windows	fn	that_detached	1952e170f0b7	translated	read		internal/port/open/windows.go#thatDetached	Not checked by a second person yet.
+322	windows	fn	shell_open_folder	053213f40c04	translated	read		internal/port/open/windows.go#openFolder	COM is given back afterwards.
+336	windows	fn	with_detached	76bb1d953891	divergent	read		internal/port/open/windows.go#withDetached	The target is quoted as one argument. Upstream gives it as it is, so that a target with a space becomes several arguments of the program.
+354	windows	fn	wide	fc15b3af93d5	translated	read		internal/port/open/windows.go#wide	Not checked by a second person yet.
+368	windows	fn	ShellExecuteExW	2296e9c9e8aa	translated	read		internal/port/open/windows.go#execute	Not checked by a second person yet.
+384	windows	fn	SHOpenFolderAndSelectItems	054c4a7d7279	translated	read		internal/port/open/windows.go#SelectItems	Not checked by a second person yet.

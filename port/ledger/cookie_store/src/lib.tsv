@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+35	macos,windows,linux,ios,android	impl	<IdnaErrors as std::fmt::Display>	13a6873089f4	not-applicable	read			The plugin leaves out a cookie that is not valid and says nothing.
+36	macos,windows,linux,ios,android	method	<IdnaErrors as std::fmt::Display>::fmt	43f18b25d5cf	not-applicable	read			The plugin leaves out a cookie that is not valid and says nothing.
+41	macos,windows,linux,ios,android	impl	<IdnaErrors as std::error::Error>	af63a2fe11f7	not-applicable	read			The plugin leaves out a cookie that is not valid and says nothing.
+43	macos,windows,linux,ios,android	impl	<IdnaErrors as From<idna::Errors>>	e28ded18a827	not-applicable	read			The plugin leaves out a cookie that is not valid and says nothing.
+44	macos,windows,linux,ios,android	method	<IdnaErrors as From<idna::Errors>>::from	7e91e1956ac1	not-applicable	read			The plugin leaves out a cookie that is not valid and says nothing.
+58	macos,windows,linux,ios,android	fn	rfc3339_fmt::serialize	2db02f9e0aab	translated	unit		internal/port/cookiestore/store.go#Store.Save	Not checked by anyone but its translator yet.
+75	macos,windows,linux,ios,android	fn	rfc3339_fmt::deserialize	91202a4cb6a3	translated	unit		internal/port/cookiestore/store.go#stored.UnmarshalJSON	Not checked by anyone but its translator yet.

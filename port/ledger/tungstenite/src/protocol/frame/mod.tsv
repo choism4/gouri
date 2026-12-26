@@ -1,0 +1,23 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+38	macos,windows,linux,ios,android	method	FrameSocket::new	003374dd968b	not-applicable	read			For other Rust programs; the plugin does not use it.
+43	macos,windows,linux,ios,android	method	FrameSocket::from_partially_read	8bc1e95bc1b0	not-applicable	read			For other Rust programs; the plugin does not use it.
+48	macos,windows,linux,ios,android	method	FrameSocket::into_inner	c0a8894aefab	not-applicable	read			For other Rust programs; the plugin does not use it.
+53	macos,windows,linux,ios,android	method	FrameSocket::get_ref	280267306bc4	not-applicable	read			For other Rust programs; the plugin does not use it.
+58	macos,windows,linux,ios,android	method	FrameSocket::get_mut	64f50aa619b6	not-applicable	read			For other Rust programs; the plugin does not use it.
+68	macos,windows,linux,ios,android	method	FrameSocket::read	129b90e92640	not-applicable	read			For other Rust programs; the plugin does not use it.
+79	macos,windows,linux,ios,android	method	FrameSocket::send	cd786286673d	not-applicable	read			For other Rust programs; the plugin does not use it.
+91	macos,windows,linux,ios,android	method	FrameSocket::write	1e86e604c2a9	not-applicable	read			For other Rust programs; the plugin does not use it.
+96	macos,windows,linux,ios,android	method	FrameSocket::flush	5ea2fe83de9a	not-applicable	read			For other Rust programs; the plugin does not use it.
+124	macos,windows,linux,ios,android	method	FrameCodec::new	38fbba11e8c1	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+136	macos,windows,linux,ios,android	method	FrameCodec::from_partially_read	84a443a5f5ec	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+150	macos,windows,linux,ios,android	method	FrameCodec::set_max_out_buffer_len	51f8e82d6a95	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+156	macos,windows,linux,ios,android	method	FrameCodec::set_out_buffer_write_len	ac0daea233b9	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+161	macos,windows,linux,ios,android	method	FrameCodec::read_frame	3e415f16b242	translated	unit		internal/port/tungstenite/protocol.go#frameReader.next	Not checked by anyone but its translator yet.
+233	macos,windows,linux,ios,android	method	FrameCodec::read_in	0e5da143c1db	translated	unit		internal/port/tungstenite/protocol.go#frameReader.next	Not checked by anyone but its translator yet.
+249	macos,windows,linux,ios,android	method	FrameCodec::buffer_frame	8095a76dd125	translated	unit		internal/port/tungstenite/protocol.go#Conn.bufferFrame	Not checked by anyone but its translator yet.
+272	macos,windows,linux,ios,android	method	FrameCodec::write_out_buffer	55b81b7aa7d6	translated	unit		internal/port/tungstenite/protocol.go#Conn.writeOut	Not checked by anyone but its translator yet.
+303	macos,windows,linux,ios,android	test	tests::read_frames	a64912101099	not-applicable	read			Upstream test; TestRead, TestSend and TestSizeOfFrames of internal/port/tungstenite have such cases.
+324	macos,windows,linux,ios,android	test	tests::from_partially_read	6209b6363e5a	not-applicable	read			Upstream test; TestRead, TestSend and TestSizeOfFrames of internal/port/tungstenite have such cases.
+334	macos,windows,linux,ios,android	test	tests::write_frames	f2d10500c1fe	not-applicable	read			Upstream test; TestRead, TestSend and TestSizeOfFrames of internal/port/tungstenite have such cases.
+348	macos,windows,linux,ios,android	test	tests::parse_overflow	baa25d5e0acb	not-applicable	read			Upstream test; TestRead, TestSend and TestSizeOfFrames of internal/port/tungstenite have such cases.
+357	macos,windows,linux,ios,android	test	tests::size_limit_hit	49c6f563bab5	not-applicable	read			Upstream test; TestRead, TestSend and TestSizeOfFrames of internal/port/tungstenite have such cases.

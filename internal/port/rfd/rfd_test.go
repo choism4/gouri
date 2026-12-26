@@ -39,8 +39,11 @@ func TestAnswersOfAnAlert(t *testing.T) {
 			t.Errorf("%v: no button answers %v", tc.buttons, got)
 		}
 	}
-	if got := userAlertButtons(MessageButtons{Kind: OkCancel}); got != [3]string{"", "Cancel"} {
-		t.Errorf("titles of the alert of the system: %q", got)
+	if got := userAlertButtons(MessageButtons{Kind: OkCancel}); got[0] != nil || got[1] == nil || *got[1] != "Cancel" || got[2] != nil {
+		t.Errorf("titles of the alert of the system: %v", got)
+	}
+	if got := userAlertButtons(MessageButtons{Kind: OkCustom}); got[0] == nil || *got[0] != "" {
+		t.Errorf("an empty title: %v", got)
 	}
 }
 

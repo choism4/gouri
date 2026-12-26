@@ -7,6 +7,7 @@
 package tauriutils
 
 import (
+	"github.com/choism4/gouri/internal/bundletype"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -205,10 +206,12 @@ func resourceDirFromOS(goos, exe string, packageInfo PackageInfo, env Env, isCar
 	}
 }
 
-// BundleTypeFromMarker mirrors platform::bundle_type's lookup table for the
-// linker-patched __TAURI_BUNDLE_TYPE marker string.
-// Difference from upstream: Go does not patch a static mutable marker inside
-// compiled binaries; callers pass the marker string explicitly.
+// CurrentBundleType is platform::bundle_type. It reports false where that is None.
+func CurrentBundleType() (BundleType, bool) {
+	return BundleTypeFromMarker(bundletype.Mark(), runtime.GOOS)
+}
+
+// BundleTypeFromMarker is the table of platform::bundle_type.
 func BundleTypeFromMarker(marker string, goos string) (BundleType, bool) {
 	switch marker {
 	case "__TAURI_BUNDLE_TYPE_VAR_DEB":

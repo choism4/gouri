@@ -23,6 +23,7 @@ type run struct {
 	storageToken   string
 	storage        *storageDirs
 	updater        *updaterFixture
+	address        string // of the server of networkPlugins, whose port is another one in each run
 	relaunchMarker string
 	extraFacts     map[string]any
 	stepProblems   []string

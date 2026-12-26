@@ -1,0 +1,33 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+43	macos,windows,linux,ios,android	fn	connect_with_config	a0752bd23d94	not-applicable	read			The blocking client. The plugin uses that of tokio-tungstenite.
+48	macos,windows,linux,ios,android	fn	connect_with_config::try_client_handshake	1a817aa935eb	not-applicable	read			The blocking client. The plugin uses that of tokio-tungstenite.
+81	macos,windows,linux,ios,android	fn	connect_with_config::create_request	3d11ec55a99e	not-applicable	read			The blocking client. The plugin uses that of tokio-tungstenite.
+124	macos,windows,linux,ios,android	fn	connect	526f3872fece	not-applicable	read			The blocking client. The plugin uses that of tokio-tungstenite.
+130	macos,windows,linux,ios,android	fn	connect_to_some	0b2b8f4cb04f	not-applicable	read			The blocking client. The plugin uses that of tokio-tungstenite.
+144	macos,windows,linux,ios,android	fn	uri_mode	4d72eee830fe	not-applicable	read			The blocking client. The plugin uses that of tokio-tungstenite.
+158	macos,windows,linux,ios,android	fn	client_with_config	feeaebb7625b	not-applicable	read			The blocking client. The plugin uses that of tokio-tungstenite.
+175	macos,windows,linux,ios,android	fn	client	6c006bc12de3	not-applicable	read			The blocking client. The plugin uses that of tokio-tungstenite.
+196	macos,windows,linux,ios,android	trait-fn	trait IntoClientRequest::into_client_request	63240bc1c8d2	not-applicable	read			The plugin begins with the text of an address.
+199	macos,windows,linux,ios,android	impl	<&str as IntoClientRequest>	0902b144608b	translated	unit		internal/port/tungstenite/connect.go#NewRequest	Not checked by anyone but its translator yet.
+200	macos,windows,linux,ios,android	method	<&str as IntoClientRequest>::into_client_request	b74f41cae765	translated	unit		internal/port/tungstenite/connect.go#NewRequest	Not checked by anyone but its translator yet.
+205	macos,windows,linux,ios,android	impl	<&String as IntoClientRequest>	f855a7dc10ad	not-applicable	read			The plugin begins with the text of an address.
+206	macos,windows,linux,ios,android	method	<&String as IntoClientRequest>::into_client_request	faf7ee41b54f	not-applicable	read			The plugin begins with the text of an address.
+211	macos,windows,linux,ios,android	impl	<String as IntoClientRequest>	be0e3e81d009	not-applicable	read			The plugin begins with the text of an address.
+212	macos,windows,linux,ios,android	method	<String as IntoClientRequest>::into_client_request	9260d597d576	not-applicable	read			The plugin begins with the text of an address.
+217	macos,windows,linux,ios,android	impl	<&Uri as IntoClientRequest>	f7eeb4d9e93c	translated	unit		internal/port/tungstenite/connect.go#NewRequest	Not checked by anyone but its translator yet.
+218	macos,windows,linux,ios,android	method	<&Uri as IntoClientRequest>::into_client_request	d79eafea7f5b	translated	unit		internal/port/tungstenite/connect.go#NewRequest	Not checked by anyone but its translator yet.
+223	macos,windows,linux,ios,android	impl	<Uri as IntoClientRequest>	87badbc9e5ec	translated	unit		internal/port/tungstenite/connect.go#NewRequest	Not checked by anyone but its translator yet.
+224	macos,windows,linux,ios,android	method	<Uri as IntoClientRequest>::into_client_request	ce1995dfacea	translated	unit		internal/port/tungstenite/connect.go#NewRequest	Not checked by anyone but its translator yet.
+249	macos,windows,linux,ios,android	impl	<&url::Url as IntoClientRequest>	26639131cd24	not-applicable	read			The plugin begins with the text of an address.
+250	macos,windows,linux,ios,android	method	<&url::Url as IntoClientRequest>::into_client_request	42c727c80274	not-applicable	read			The plugin begins with the text of an address.
+256	macos,windows,linux,ios,android	impl	<url::Url as IntoClientRequest>	e67b0cff326f	not-applicable	read			The plugin begins with the text of an address.
+257	macos,windows,linux,ios,android	method	<url::Url as IntoClientRequest>::into_client_request	42c727c80274	not-applicable	read			The plugin begins with the text of an address.
+262	macos,windows,linux,ios,android	impl	<Request as IntoClientRequest>	c49ceea6df20	not-applicable	read			The plugin begins with the text of an address.
+263	macos,windows,linux,ios,android	method	<Request as IntoClientRequest>::into_client_request	2425928643ba	not-applicable	read			The plugin begins with the text of an address.
+268	macos,windows,linux,ios,android	impl	<httparse::Request as IntoClientRequest>	5d9dae3a172d	not-applicable	read			The plugin begins with the text of an address.
+269	macos,windows,linux,ios,android	method	<httparse::Request as IntoClientRequest>::into_client_request	49414b4e58d1	not-applicable	read			The plugin begins with the text of an address.
+304	macos,windows,linux,ios,android	method	ClientRequestBuilder::new	223469b8cbed	not-applicable	read			The plugin begins with the text of an address.
+309	macos,windows,linux,ios,android	method	ClientRequestBuilder::with_header	5caee6f1c85d	not-applicable	read			The plugin begins with the text of an address.
+319	macos,windows,linux,ios,android	method	ClientRequestBuilder::with_sub_protocol	f0e292e23ea1	not-applicable	read			The plugin begins with the text of an address.
+328	macos,windows,linux,ios,android	impl	<ClientRequestBuilder as IntoClientRequest>	a1203bf2a408	not-applicable	read			The plugin begins with the text of an address.
+329	macos,windows,linux,ios,android	method	<ClientRequestBuilder as IntoClientRequest>::into_client_request	18c1c594edf2	not-applicable	read			The plugin begins with the text of an address.

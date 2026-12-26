@@ -3,17 +3,15 @@
 package main
 
 import (
+	"log/slog"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/choism4/gouri/internal/port/tauri"
-	"github.com/choism4/gouri/internal/port/tauripluginnotification"
-	"github.com/choism4/gouri/internal/port/tauripluginopener"
-	"github.com/choism4/gouri/internal/port/tauripluginprocess"
-	"github.com/choism4/gouri/internal/port/tauripluginshell"
-	"github.com/choism4/gouri/internal/port/tauripluginsingleinstance"
-	"github.com/choism4/gouri/internal/port/tauripluginwindowstate"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/tauriplugin"
 )
 
 // attachHostObserver takes the raw tauri.RunEvent, so that
@@ -48,34 +46,38 @@ func attachHostObserver(app core.App) bool {
 	return true
 }
 
-func attachPortPlugins(app core.App) (bool, error) {
-	reg, ok := app.(interface{ RegisterPortPlugin(*tauri.Plugin) error })
-	if !ok {
-		return false, nil
+// tauriPlugins returns the plugins of src-tauri/src/main.rs, in its order, as an application adds them.
+func tauriPlugins() []tauriplugin.Plugin {
+	if publicPlugins {
+		return nil
 	}
+	var all []tauriplugin.Plugin
 	if os.Getenv("PARITY_SINGLE_INSTANCE") == "1" {
-		if err := reg.RegisterPortPlugin(tauripluginsingleinstance.Init(func(_ *tauri.AppHandle, args []string, cwd string) {
+		all = append(all, tauriplugin.SingleInstance(func(args []string, cwd string) {
 			host("single-instance", map[string]any{"args": args, "cwd": cwd})
-		})); err != nil {
-			return false, err
-		}
-	}
-	if err := reg.RegisterPortPlugin(tauripluginprocess.Init()); err != nil {
-		return false, err
-	}
-	if err := reg.RegisterPortPlugin(tauripluginshell.Init()); err != nil {
-		return false, err
-	}
-	if err := reg.RegisterPortPlugin(tauripluginopener.Init()); err != nil {
-		return false, err
-	}
-	if err := reg.RegisterPortPlugin(tauripluginnotification.Init()); err != nil {
-		return false, err
+		}, tauriplugin.ForwardDeepLinks()), tauriplugin.DeepLink())
 	}
 	if os.Getenv("PARITY_WINDOW_STATE") == "1" {
-		if err := reg.RegisterPortPlugin(tauripluginwindowstate.NewBuilder().Build()); err != nil {
-			return false, err
-		}
+		all = append(all, tauriplugin.WindowState())
 	}
-	return true, attachPortInstallers(reg)
+	if os.Getenv("PARITY_PLUGINS") == "1" {
+		all = append(all, tauriplugin.Autostart(tauriplugin.AutostartArgs("--quiet", "two words")), tauriplugin.CLI(), tauriplugin.DeepLink(), tauriplugin.FS(), tauriplugin.PersistedScope(), tauriplugin.HTTP(), tauriplugin.OS(), tauriplugin.Positioner(), tauriplugin.Store(),
+			tauriplugin.SQL(tauriplugin.SQLMigrations("sqlite:parity.db",
+				tauriplugin.SQLMigration{Version: 1, Description: "people", SQL: "CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT UNIQUE, size REAL, data)"},
+				tauriplugin.SQLMigration{Version: 2, Description: "the first two", SQL: "INSERT INTO people (name) VALUES ('한국어');\nINSERT INTO people (name, size) VALUES ('b', 2)"},
+				tauriplugin.SQLMigration{Version: 3, Description: "back", SQL: "DROP TABLE people", Down: true})),
+			tauriplugin.Upload(), tauriplugin.WebSocket(), tauriplugin.GlobalShortcut(),
+			tauriplugin.Log(tauriplugin.LogFilter(func(_ slog.Level, target string) bool { return strings.HasPrefix(target, "webview") }),
+				tauriplugin.LogTargets(tauriplugin.LogDir(""), tauriplugin.LogWebview())))
+	}
+	if port, err := strconv.ParseUint(os.Getenv("PARITY_LOCALHOST"), 10, 16); err == nil {
+		all = append(all, tauriplugin.Localhost(uint16(port), tauriplugin.LocalhostOnRequest(func(url string, header map[string]string) {
+			header["X-Parity"] = url
+			if strings.Contains(url, "keep") {
+				header["Cache-Control"] = "max-age=1"
+			}
+		})))
+	}
+	return append(all, tauriplugin.Dialog(), tauriplugin.Shell(), tauriplugin.Opener(), tauriplugin.Process(),
+		tauriplugin.Notification(), tauriplugin.ClipboardManager(), tauriplugin.Updater())
 }

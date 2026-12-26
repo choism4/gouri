@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+3	windows	fn	build_command_line	3457b0a9f1f9	translated	unit		internal/port/autolaunch/windows.go#buildCommandLine	Cases of the upstream tests too. Not checked by a second person yet.
+31	windows	fn	push_argument	370e55ec1f4c	translated	unit		internal/port/autolaunch/windows.go#pushArgument	Cases of the upstream tests too. Not checked by a second person yet.
+65	windows	test	tests::quotes_executable_with_and_without_arguments	e4b998eae969	not-applicable	read			Upstream test; autolaunch_test.go has the same cases.
+77	windows	test	tests::accepts_one_surrounding_quote_pair	33b37366493c	not-applicable	read			Upstream test; autolaunch_test.go has the same cases.
+96	windows	test	tests::preserves_argument_boundaries_and_literals	d27ef1a11971	not-applicable	read			Upstream test; autolaunch_test.go has the same cases.
+120	windows	test	tests::rejects_inputs_that_cannot_be_represented	7d888879d155	not-applicable	read			Upstream test; autolaunch_test.go has the same cases.

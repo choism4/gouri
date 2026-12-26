@@ -1,0 +1,59 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+95	macos,windows,linux,ios,android	impl	<WebSocketConfig as Default>	eefcdf7adba3	translated	unit		internal/port/tungstenite/protocol.go#DefaultConfig	Not checked by anyone but its translator yet.
+96	macos,windows,linux,ios,android	method	<WebSocketConfig as Default>::default	69d6bb788f6e	translated	unit		internal/port/tungstenite/protocol.go#DefaultConfig	Not checked by anyone but its translator yet.
+110	macos,windows,linux,ios,android	method	WebSocketConfig::read_buffer_size	d4c03703234f	not-applicable	read			The fields of the Go type Config.
+116	macos,windows,linux,ios,android	method	WebSocketConfig::write_buffer_size	3705f12201fd	not-applicable	read			The fields of the Go type Config.
+122	macos,windows,linux,ios,android	method	WebSocketConfig::max_write_buffer_size	72ad0241178e	not-applicable	read			The fields of the Go type Config.
+128	macos,windows,linux,ios,android	method	WebSocketConfig::max_message_size	9804c7ebbd1b	not-applicable	read			The fields of the Go type Config.
+134	macos,windows,linux,ios,android	method	WebSocketConfig::max_frame_size	401425b23e1c	not-applicable	read			The fields of the Go type Config.
+140	macos,windows,linux,ios,android	method	WebSocketConfig::accept_unmasked_frames	c9972825fd7c	not-applicable	read			The fields of the Go type Config.
+146	macos,windows,linux,ios,android	method	WebSocketConfig::assert_valid	a7b262800e71	translated	unit		internal/port/tungstenite/protocol.go#NewConn	An error and no panic, see Departures. Not checked by anyone but its translator yet.
+178	macos,windows,linux,ios,android	method	WebSocket::from_raw_socket	e17e32a78789	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+190	macos,windows,linux,ios,android	method	WebSocket::from_partially_read	7f73f8ff61db	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+203	macos,windows,linux,ios,android	method	WebSocket::into_inner	98c7bc5a9f62	not-applicable	read			For other Rust programs; the plugin does not use it.
+208	macos,windows,linux,ios,android	method	WebSocket::get_ref	2ef0500962ec	not-applicable	read			For other Rust programs; the plugin does not use it.
+212	macos,windows,linux,ios,android	method	WebSocket::get_mut	c8a5e02e684b	not-applicable	read			For other Rust programs; the plugin does not use it.
+220	macos,windows,linux,ios,android	method	WebSocket::set_config	1b7c9ce8d7ea	not-applicable	read			For other Rust programs; the plugin does not use it.
+225	macos,windows,linux,ios,android	method	WebSocket::get_config	94444083c362	not-applicable	read			For other Rust programs; the plugin does not use it.
+233	macos,windows,linux,ios,android	method	WebSocket::can_read	83ba0c81d6bb	not-applicable	read			For other Rust programs; the plugin does not use it.
+240	macos,windows,linux,ios,android	method	WebSocket::can_write	2b3464cb6ac3	not-applicable	read			For other Rust programs; the plugin does not use it.
+259	macos,windows,linux,ios,android	method	WebSocket::read	a280607bdbc1	translated	unit		internal/port/tungstenite/protocol.go#Conn.Read	Not checked by anyone but its translator yet.
+265	macos,windows,linux,ios,android	method	WebSocket::send	dc887048e570	translated	unit		internal/port/tungstenite/protocol.go#Conn.Send	Not checked by anyone but its translator yet.
+304	macos,windows,linux,ios,android	method	WebSocket::write	fad224737516	translated	unit		internal/port/tungstenite/protocol.go#Conn.Send	Not checked by anyone but its translator yet.
+312	macos,windows,linux,ios,android	method	WebSocket::flush	3b33f5ca361e	translated	unit		internal/port/tungstenite/protocol.go#Conn.Send	Not checked by anyone but its translator yet.
+337	macos,windows,linux,ios,android	method	WebSocket::close	b5b98172065f	not-applicable	read			For other Rust programs; the plugin does not use it.
+343	macos,windows,linux,ios,android	method	WebSocket::read_message	69dbaa79f19a	not-applicable	read			For other Rust programs; the plugin does not use it.
+349	macos,windows,linux,ios,android	method	WebSocket::write_message	24a8d6f2b851	not-applicable	read			For other Rust programs; the plugin does not use it.
+355	macos,windows,linux,ios,android	method	WebSocket::write_pending	8096af5cb672	not-applicable	read			For other Rust programs; the plugin does not use it.
+385	macos,windows,linux,ios,android	method	WebSocketContext::new	d7207570172b	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+394	macos,windows,linux,ios,android	method	WebSocketContext::from_partially_read	c491d9e2b431	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+399	macos,windows,linux,ios,android	method	WebSocketContext::_new	ec76581ba999	translated	unit		internal/port/tungstenite/protocol.go#NewConn	Not checked by anyone but its translator yet.
+418	macos,windows,linux,ios,android	method	WebSocketContext::set_config	9e66495db8d8	not-applicable	read			For other Rust programs; the plugin does not use it.
+426	macos,windows,linux,ios,android	method	WebSocketContext::get_config	c5cf71449aaf	not-applicable	read			For other Rust programs; the plugin does not use it.
+434	macos,windows,linux,ios,android	method	WebSocketContext::can_read	074535eb41c2	not-applicable	read			For other Rust programs; the plugin does not use it.
+441	macos,windows,linux,ios,android	method	WebSocketContext::can_write	d6424efc52ac	not-applicable	read			For other Rust programs; the plugin does not use it.
+449	macos,windows,linux,ios,android	method	WebSocketContext::read	51a97c9df8b7	translated	unit		internal/port/tungstenite/protocol.go#Conn.Read	Not checked by anyone but its translator yet.
+491	macos,windows,linux,ios,android	method	WebSocketContext::write	1d5ec5153f85	translated	unit		internal/port/tungstenite/protocol.go#Conn.write,internal/port/tungstenite/protocol.go#Conn.bufferAdditional	Not checked by anyone but its translator yet.
+504	macos,windows,linux,ios,android	branch	WebSocketContext::write::on Message::Text	0f6e4055c930	translated	unit		internal/port/tungstenite/protocol.go#Conn.write,internal/port/tungstenite/protocol.go#Conn.bufferAdditional	Not checked by anyone but its translator yet.
+505	macos,windows,linux,ios,android	branch	WebSocketContext::write::on Message::Binary	4bf8956b2bd5	translated	unit		internal/port/tungstenite/protocol.go#Conn.write,internal/port/tungstenite/protocol.go#Conn.bufferAdditional	Not checked by anyone but its translator yet.
+506	macos,windows,linux,ios,android	branch	WebSocketContext::write::on Message::Ping	b63317c6222d	translated	unit		internal/port/tungstenite/protocol.go#Conn.write,internal/port/tungstenite/protocol.go#Conn.bufferAdditional	Not checked by anyone but its translator yet.
+507	macos,windows,linux,ios,android	branch	WebSocketContext::write::on Message::Pong	dd9ac0dffd5e	translated	unit		internal/port/tungstenite/protocol.go#Conn.write,internal/port/tungstenite/protocol.go#Conn.bufferAdditional	Not checked by anyone but its translator yet.
+512	macos,windows,linux,ios,android	branch	WebSocketContext::write::on Message::Close	420e47a7834f	translated	unit		internal/port/tungstenite/protocol.go#Conn.write,internal/port/tungstenite/protocol.go#Conn.bufferAdditional	Not checked by anyone but its translator yet.
+513	macos,windows,linux,ios,android	branch	WebSocketContext::write::on Message::Frame	ced5b12a7284	not-applicable	read			The plugin sends no raw frames.
+528	macos,windows,linux,ios,android	method	WebSocketContext::flush	0ac7b061ca76	translated	unit		internal/port/tungstenite/protocol.go#Conn.Send	Not checked by anyone but its translator yet.
+544	macos,windows,linux,ios,android	method	WebSocketContext::_write	0535c8a38a5e	translated	unit		internal/port/tungstenite/protocol.go#Conn.write,internal/port/tungstenite/protocol.go#Conn.bufferAdditional	Not checked by anyone but its translator yet.
+597	macos,windows,linux,ios,android	method	WebSocketContext::close	4211df0d3167	translated	unit		internal/port/tungstenite/protocol.go#Conn.write,internal/port/tungstenite/protocol.go#closeFrame	Not checked by anyone but its translator yet.
+610	macos,windows,linux,ios,android	method	WebSocketContext::read_message_frame	452435646e62	translated	unit		internal/port/tungstenite/protocol.go#Conn.readMessageFrame	Not checked by anyone but its translator yet.
+718	macos,windows,linux,ios,android	method	WebSocketContext::do_close	8f5d7be2ca13	translated	unit		internal/port/tungstenite/protocol.go#Conn.doClose	Not checked by anyone but its translator yet.
+755	macos,windows,linux,ios,android	method	WebSocketContext::buffer_frame	0ba8ffd48c6c	translated	unit		internal/port/tungstenite/protocol.go#Conn.bufferFrame	Not checked by anyone but its translator yet.
+773	macos,windows,linux,ios,android	method	WebSocketContext::set_additional	4d2023f824a9	translated	unit		internal/port/tungstenite/protocol.go#Conn.setAdditional	Not checked by anyone but its translator yet.
+784	macos,windows,linux,ios,android	fn	check_max_size	9bdcd1ac1696	translated	unit		internal/port/tungstenite/utf8.go#incompleteMessage.extend	Not checked by anyone but its translator yet.
+810	macos,windows,linux,ios,android	method	WebSocketState::is_active	ecf634094b8a	translated	unit		internal/port/tungstenite/protocol.go#Conn.write	Not checked by anyone but its translator yet.
+817	macos,windows,linux,ios,android	method	WebSocketState::can_read	204b755a1f77	translated	unit		internal/port/tungstenite/protocol.go#state.canRead	Not checked by anyone but its translator yet.
+822	macos,windows,linux,ios,android	method	WebSocketState::check_not_terminated	ee2036943e0d	translated	unit		internal/port/tungstenite/protocol.go#Conn.write	Not checked by anyone but its translator yet.
+832	macos,windows,linux,ios,android	trait-fn	trait CheckConnectionReset::check_connection_reset	8fa65bcf7c27	translated	unit		internal/port/tungstenite/protocol.go#Conn.checkReset	Not checked by anyone but its translator yet.
+835	macos,windows,linux,ios,android	impl	<Result as CheckConnectionReset>	f0804b73a32d	translated	unit		internal/port/tungstenite/protocol.go#Conn.checkReset	Not checked by anyone but its translator yet.
+836	macos,windows,linux,ios,android	method	<Result as CheckConnectionReset>::check_connection_reset	60a08491a14a	translated	unit		internal/port/tungstenite/protocol.go#Conn.checkReset	Not checked by anyone but its translator yet.
+875	macos,windows,linux,ios,android	test	tests::receive_messages	d575787ac640	not-applicable	read			Upstream test; TestRead of internal/port/tungstenite has its cases.
+889	macos,windows,linux,ios,android	test	tests::size_limiting_text_fragmented	7ff53c306d37	not-applicable	read			Upstream test; TestRead of internal/port/tungstenite has its cases.
+904	macos,windows,linux,ios,android	test	tests::size_limiting_binary	b85d42e2531b	not-applicable	read			Upstream test; TestRead of internal/port/tungstenite has its cases.

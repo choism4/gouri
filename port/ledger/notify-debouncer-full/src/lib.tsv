@@ -1,0 +1,41 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+117	macos,windows,linux,ios,android	trait-fn	trait DebounceEventHandler::handle_event	f801152016ed	translated	unit		internal/port/notifydebouncerfull/debouncer.go#New	Not checked by a second person yet.
+120	macos,windows,linux,ios,android	impl	<F as DebounceEventHandler>	5e160c6271bb	translated	unit		internal/port/notifydebouncerfull/debouncer.go#New	Not checked by a second person yet.
+124	macos,windows,linux,ios,android	method	<F as DebounceEventHandler>::handle_event	b00b9a6e553f	translated	unit		internal/port/notifydebouncerfull/debouncer.go#New	Not checked by a second person yet.
+130	macos,windows,linux,ios,android	impl	<crossbeam_channel::Sender as DebounceEventHandler>	bc39c698be56	not-applicable	read			The fs plugin does not use it.
+131	macos,windows,linux,ios,android	method	<crossbeam_channel::Sender as DebounceEventHandler>::handle_event	9ed74db45d3e	not-applicable	read			The fs plugin does not use it.
+137	macos,windows,linux,ios,android	impl	<flume::Sender as DebounceEventHandler>	f875e29ac3b1	not-applicable	read			The fs plugin does not use it.
+138	macos,windows,linux,ios,android	method	<flume::Sender as DebounceEventHandler>::handle_event	468013ae2e57	not-applicable	read			The fs plugin does not use it.
+143	macos,windows,linux,ios,android	impl	<std::sync::mpsc::Sender as DebounceEventHandler>	b4556728ba3d	not-applicable	read			The fs plugin does not use it.
+144	macos,windows,linux,ios,android	method	<std::sync::mpsc::Sender as DebounceEventHandler>::handle_event	3fd573c2ab5c	not-applicable	read			The fs plugin does not use it.
+165	macos,windows,linux,ios,android	method	Queue::was_created	db7e418bb2a5	translated	unit		internal/port/notifydebouncerfull/debouncer.go#queue.created	Not checked by a second person yet.
+174	macos,windows,linux,ios,android	method	Queue::was_removed	70e13680ae58	translated	unit		internal/port/notifydebouncerfull/debouncer.go#queue.removed	Not checked by a second person yet.
+196	macos,windows,linux,ios,android	method	DebounceDataInner::new	7b85c6187530	translated	unit		internal/port/notifydebouncerfull/debouncer.go#newData	Not checked by a second person yet.
+209	macos,windows,linux,ios,android	method	DebounceDataInner::debounced_events	4e88366b56a7	translated	unit		internal/port/notifydebouncerfull/debouncer.go#data.debounced	Not checked by a second person yet.
+261	macos,windows,linux,ios,android	method	DebounceDataInner::errors	a9ba517e3d0c	translated	read		internal/port/notifydebouncerfull/debouncer.go#New	Not checked by a second person yet.
+266	macos,windows,linux,ios,android	method	DebounceDataInner::add_error	8c7503347caa	translated	read		internal/port/notifydebouncerfull/debouncer.go#New	Not checked by a second person yet.
+273	macos,windows,linux,ios,android	method	DebounceDataInner::add_event	f655baec2841	translated	unit		internal/port/notifydebouncerfull/debouncer.go#data.add	Not checked by a second person yet.
+339	macos,windows,linux,ios,android	method	DebounceDataInner::recursive_mode	4d94c662ad57	translated	unit		internal/port/notifydebouncerfull/debouncer.go#data.recursive	Not checked by a second person yet.
+352	macos,windows,linux,ios,android	method	DebounceDataInner::handle_rename_from	c2b0d0d27150	translated	unit		internal/port/notifydebouncerfull/debouncer.go#data.renameFrom	Not checked by a second person yet.
+365	macos,windows,linux,ios,android	method	DebounceDataInner::handle_rename_to	75ccbf52b050	translated	unit		internal/port/notifydebouncerfull/debouncer.go#data.renameTo	Not checked by a second person yet.
+407	macos,windows,linux,ios,android	method	DebounceDataInner::push_rename_event	547efc6f4b96	translated	unit		internal/port/notifydebouncerfull/debouncer.go#data.pushRename	Not checked by a second person yet.
+486	macos,windows,linux,ios,android	method	DebounceDataInner::push_remove_event	64461422c402	translated	unit		internal/port/notifydebouncerfull/debouncer.go#data.pushRemove	Not checked by a second person yet.
+508	macos,windows,linux,ios,android	method	DebounceDataInner::push_event	91306b4dfe5f	translated	unit		internal/port/notifydebouncerfull/debouncer.go#data.push	Not checked by a second person yet.
+549	macos,windows,linux,ios,android	method	Debouncer::stop	3a419641602f	translated	unit		internal/port/notifydebouncerfull/debouncer.go#Debouncer.Close	Not checked by a second person yet.
+557	macos,windows,linux,ios,android	method	Debouncer::stop_nonblocking	6d4dfe29bd8a	translated	unit		internal/port/notifydebouncerfull/debouncer.go#Debouncer.Close	Not checked by a second person yet.
+561	macos,windows,linux,ios,android	method	Debouncer::set_stop	36a437dcb687	translated	unit		internal/port/notifydebouncerfull/debouncer.go#Debouncer.Close	Not checked by a second person yet.
+566	macos,windows,linux,ios,android	method	Debouncer::watcher	ed9db8ca91d9	not-applicable	read			The fs plugin does not use it.
+569	macos,windows,linux,ios,android	method	Debouncer::cache	ab1a29b98db3	not-applicable	read			The fs plugin does not use it.
+571	macos,windows,linux,ios,android	method	Debouncer::add_root	cb90428a6d38	translated	unit		internal/port/notifydebouncerfull/debouncer.go#Debouncer.Watch	Not checked by a second person yet.
+586	macos,windows,linux,ios,android	method	Debouncer::remove_root	86de9afaa51f	not-applicable	read			The plugin closes the whole watcher instead.
+594	macos,windows,linux,ios,android	method	Debouncer::watch	afd5a6368c64	translated	unit		internal/port/notifydebouncerfull/debouncer.go#Debouncer.Watch	Not checked by a second person yet.
+604	macos,windows,linux,ios,android	method	Debouncer::unwatch	085769461f3f	not-applicable	read			The plugin closes the whole watcher instead.
+610	macos,windows,linux,ios,android	method	Debouncer::configure	4c21a1d19e0d	not-applicable	read			The fs plugin does not use it.
+614	macos,windows,linux,ios,android	method	Debouncer::kind	a6594d45d943	not-applicable	read			The fs plugin does not use it.
+622	macos,windows,linux,ios,android	impl	<Debouncer as Drop>	d45dd29c19f7	translated	unit		internal/port/notifydebouncerfull/debouncer.go#Debouncer.Close	Not checked by a second person yet.
+623	macos,windows,linux,ios,android	method	<Debouncer as Drop>::drop	0253d9888323	translated	unit		internal/port/notifydebouncerfull/debouncer.go#Debouncer.Close	Not checked by a second person yet.
+633	macos,windows,linux,ios,android	fn	new_debouncer_opt	d1264074362e	translated	unit		internal/port/notifydebouncerfull/debouncer.go#New	Not checked by a second person yet.
+664	macos,windows,linux,ios,android	handler	new_debouncer_opt::spawn	e4f1ab69aaa2	translated	unit		internal/port/notifydebouncerfull/debouncer.go#New	Not checked by a second person yet.
+713	macos,windows,linux,ios,android	fn	new_debouncer	9bcb91dbe29b	translated	unit		internal/port/notifydebouncerfull/debouncer.go#New	Not checked by a second person yet.
+727	macos,windows,linux,ios,android	fn	sort_events	15aaf12de407	translated	unit		internal/port/notifydebouncerfull/debouncer.go#sorted	Not checked by a second person yet.
+917	macos,windows,linux,ios,android	test	tests::integration	62d9847b1f0f	not-applicable	read			Upstream test; debouncer_test.go has the same cases, from its own data.

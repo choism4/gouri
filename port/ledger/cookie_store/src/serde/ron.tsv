@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+9	macos,windows,linux,ios,android	fn	load	25fed75f28b2	not-applicable	read			The feature serde_ron is off.
+14	macos,windows,linux,ios,android	fn	load_all	a415a68d8be0	not-applicable	read			The feature serde_ron is off.
+20	macos,windows,linux,ios,android	fn	save	4b4eebb9a1d1	not-applicable	read			The feature serde_ron is off.
+27	macos,windows,linux,ios,android	fn	save_incl_expired_and_nonpersistent	bd509ee59810	not-applicable	read			The feature serde_ron is off.
+68	macos,windows,linux,ios,android	test	tests::check_count	f90249cb9b97	not-applicable	read			Upstream test; the feature serde_ron is off.
+101	macos,windows,linux,ios,android	test	tests::check_count_expired	ba353a22cfb4	not-applicable	read			Upstream test; the feature serde_ron is off.

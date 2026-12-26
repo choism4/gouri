@@ -1,0 +1,20 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+17	macos,windows,linux,ios,android	method	Mime::new	03456efb03df	not-applicable	read			For other Rust programs; the plugin does not use it.
+27	macos,windows,linux,ios,android	method	Mime::matches	f478e95b2762	not-applicable	read			For other Rust programs; the plugin does not use it.
+31	macos,windows,linux,ios,android	method	Mime::get_parameter	c3f4f5b9f6b8	not-applicable	read			For other Rust programs; the plugin does not use it.
+45	macos,windows,linux,ios,android	impl	<MimeParsingError as fmt::Display>	823aa4a2228e	not-applicable	read			For other Rust programs; the plugin does not use it.
+46	macos,windows,linux,ios,android	method	<MimeParsingError as fmt::Display>::fmt	ab5173cca0c5	not-applicable	read			For other Rust programs; the plugin does not use it.
+52	macos,windows,linux,ios,android	impl	<MimeParsingError as std::error::Error>	9b6a05cc784f	not-applicable	read			For other Rust programs; the plugin does not use it.
+55	macos,windows,linux,ios,android	impl	<Mime as FromStr>	76062328a328	translated	unit		internal/port/dataurl/dataurl.go#ParseMIME	Not checked by anyone but its translator yet.
+58	macos,windows,linux,ios,android	method	<Mime as FromStr>::from_str	ef45ee348256	translated	unit		internal/port/dataurl/dataurl.go#ParseMIME	Not checked by anyone but its translator yet.
+63	macos,windows,linux,ios,android	fn	parse	78969a7008b5	translated	unit		internal/port/dataurl/dataurl.go#ParseMIME	Not checked by anyone but its translator yet.
+85	macos,windows,linux,ios,android	fn	split2	efd6f72ddb33	translated	unit		internal/port/dataurl/dataurl.go#ParseMIME	Not checked by anyone but its translator yet.
+91	macos,windows,linux,ios,android	fn	parse_parameters	14354698f457	translated	unit		internal/port/dataurl/dataurl.go#ParseMIME	Not checked by anyone but its translator yet.
+152	macos,windows,linux,ios,android	fn	contains	d4d121156403	translated	unit		internal/port/dataurl/dataurl.go#MIME.has	Not checked by anyone but its translator yet.
+156	macos,windows,linux,ios,android	fn	valid_value	3f90f5668f1a	translated	unit		internal/port/dataurl/dataurl.go#validValue	Not checked by anyone but its translator yet.
+164	macos,windows,linux,ios,android	impl	<Mime as fmt::Display>	35da663f28ce	translated	unit		internal/port/dataurl/dataurl.go#MIME.String	Not checked by anyone but its translator yet.
+165	macos,windows,linux,ios,android	method	<Mime as fmt::Display>::fmt	1a85539e0913	translated	unit		internal/port/dataurl/dataurl.go#MIME.String	Not checked by anyone but its translator yet.
+190	macos,windows,linux,ios,android	fn	http_whitespace	7994da460664	translated	unit		internal/port/dataurl/dataurl.go#onlyToken	Not checked by anyone but its translator yet.
+194	macos,windows,linux,ios,android	fn	only_http_token_code_points	00e928a62587	translated	unit		internal/port/dataurl/dataurl.go#onlyToken	Not checked by anyone but its translator yet.
+198	macos,windows,linux,ios,android	macro	byte_map!	0f0ca5e71e43	translated	unit		internal/port/dataurl/dataurl.go#onlyToken	Not checked by anyone but its translator yet.
+226	macos,windows,linux,ios,android	test	test_basic_mime	3762f05353a4	not-applicable	read			Upstream test; TestLikeTheCrate of internal/port/dataurl compares with the crate itself.

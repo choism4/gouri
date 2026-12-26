@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+137	macos,windows,linux,ios,android	impl	<Type as Default>	cb3e5496c0a1	not-applicable	read			tauri-plugin-os asks for the version only.
+138	macos,windows,linux,ios,android	method	<Type as Default>::default	611693f701aa	not-applicable	read			tauri-plugin-os asks for the version only.
+143	macos,windows,linux,ios,android	impl	<Type as Display>	59a880763600	not-applicable	read			tauri-plugin-os asks for the version only.
+144	macos,windows,linux,ios,android	method	<Type as Display>::fmt	7f7bf8a10db9	not-applicable	read			tauri-plugin-os asks for the version only.
+193	macos,windows,linux,ios,android	test	tests::default	006244977199	not-applicable	read			tauri-plugin-os asks for the version only.
+198	macos,windows,linux,ios,android	test	tests::display	b4cd5ed2f1a1	not-applicable	read			tauri-plugin-os asks for the version only.

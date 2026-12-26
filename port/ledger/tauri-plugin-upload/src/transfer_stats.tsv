@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+19	macos,windows,linux,ios,android	method	TransferStats::start	98bb18f67833	translated	unit		internal/port/tauripluginupload/transfer_stats.go#startTransfer	Not checked by anyone but its translator yet.
+30	macos,windows,linux,ios,android	method	TransferStats::record_chunk_transfer	61825669c83c	translated	unit		internal/port/tauripluginupload/transfer_stats.go#transferStats.recordChunkTransfer	Not checked by anyone but its translator yet.
+51	macos,windows,linux,ios,android	impl	<TransferStats as Default>	e9a51faff5d6	translated	unit		internal/port/tauripluginupload/transfer_stats.go#startTransfer	Not checked by anyone but its translator yet.
+52	macos,windows,linux,ios,android	method	<TransferStats as Default>::default	6228c18717fd	translated	unit		internal/port/tauripluginupload/transfer_stats.go#startTransfer	Not checked by anyone but its translator yet.

@@ -1,0 +1,241 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+94	macos,windows,linux,ios,android	method	EscapePolicy::escape_basics	37da013026cc	not-applicable	read			The plugin does not use it.
+98	macos,windows,linux,ios,android	method	EscapePolicy::escape_reserved	3ff32522401b	not-applicable	read			The plugin does not use it.
+108	macos,windows,linux,ios,android	method	EscapePolicy::escape_unicode	06223701cdcb	not-applicable	read			The plugin does not use it.
+119	macos,windows,linux,ios,android	method	EscapePolicy::escape_unicode_extended	93cd4fdcac4a	not-applicable	read			The plugin does not use it.
+128	macos,windows,linux,ios,android	method	EscapePolicy::should_escape	79aebaf75c5b	not-applicable	read			The plugin does not use it.
+157	macos,windows,linux,ios,android	fn	escape_str	9802d90ccf56	not-applicable	read			The plugin does not use it.
+239	macos,windows,linux,ios,android	impl	<ParseOption as Default>	4af2139b8ec3	not-applicable	read			The plugin does not use it.
+240	macos,windows,linux,ios,android	method	<ParseOption as Default>::default	85d46b647287	not-applicable	read			The plugin does not use it.
+274	macos,windows,linux,ios,android	impl	<LineSeparator as fmt::Display>	7fe826de99fb	not-applicable	read			The plugin does not use it.
+275	macos,windows,linux,ios,android	method	<LineSeparator as fmt::Display>::fmt	6ffd340672b8	not-applicable	read			The plugin does not use it.
+282	macos,windows,linux,ios,android	method	LineSeparator::as_str	9c46c8b3f24b	not-applicable	read			The plugin does not use it.
+304	macos,windows,linux,ios,android	impl	<WriteOption as Default>	f5627812d4e0	not-applicable	read			The plugin does not use it.
+305	macos,windows,linux,ios,android	method	<WriteOption as Default>::default	1d412c5a1111	not-applicable	read			The plugin does not use it.
+321	macos,windows,linux,ios,android	macro	property_get_key!	d4ffa4fa8510	not-applicable	read			The plugin does not use it.
+327	macos,windows,linux,ios,android	macro	property_insert_key!	022e8c2970dd	not-applicable	read			The plugin does not use it.
+333	macos,windows,linux,ios,android	macro	section_key!	272b07c7a384	not-applicable	read			The plugin does not use it.
+345	macos,windows,linux,ios,android	macro	property_get_key!#2	0e68dc11cc57	not-applicable	read			The plugin does not use it.
+351	macos,windows,linux,ios,android	macro	property_insert_key!#2	7c88786fb832	not-applicable	read			The plugin does not use it.
+357	macos,windows,linux,ios,android	macro	section_key!#2	700955a9896c	not-applicable	read			The plugin does not use it.
+372	macos,windows,linux,ios,android	method	SectionSetter::new	ed4c96d771a5	not-applicable	read			The plugin does not use it.
+377	macos,windows,linux,ios,android	method	SectionSetter::set	0e3ba56a49b7	not-applicable	read			The plugin does not use it.
+392	macos,windows,linux,ios,android	method	SectionSetter::add	03db473f9a7c	not-applicable	read			The plugin does not use it.
+407	macos,windows,linux,ios,android	method	SectionSetter::delete	549585ee46e3	not-applicable	read			The plugin does not use it.
+420	macos,windows,linux,ios,android	method	SectionSetter::get	733721c904cd	not-applicable	read			The plugin does not use it.
+436	macos,windows,linux,ios,android	method	Properties::new	8cdd24683847	not-applicable	read			The plugin does not use it.
+441	macos,windows,linux,ios,android	method	Properties::len	af3d51d7ba4f	not-applicable	read			The plugin does not use it.
+446	macos,windows,linux,ios,android	method	Properties::is_empty	3da4abd7f2ed	not-applicable	read			The plugin does not use it.
+451	macos,windows,linux,ios,android	method	Properties::iter	e43fbf3a1f54	not-applicable	read			The plugin does not use it.
+458	macos,windows,linux,ios,android	method	Properties::iter_mut	7cef2c1830c9	not-applicable	read			The plugin does not use it.
+465	macos,windows,linux,ios,android	method	Properties::contains_key	6bb04a95c7cf	not-applicable	read			The plugin does not use it.
+470	macos,windows,linux,ios,android	method	Properties::insert	442181bcd36b	translated	unit		internal/port/ini/ini.go#Section.Insert	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+479	macos,windows,linux,ios,android	method	Properties::append	5893fb2c30c4	not-applicable	read			The plugin does not use it.
+488	macos,windows,linux,ios,android	method	Properties::get	165496f09e0d	translated	unit		internal/port/ini/ini.go#Section.Get	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+493	macos,windows,linux,ios,android	method	Properties::get_all	12534a5778ce	not-applicable	read			The plugin does not use it.
+498	macos,windows,linux,ios,android	method	Properties::remove	fc7cadaa179c	translated	unit		internal/port/ini/ini.go#Section.Remove	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+503	macos,windows,linux,ios,android	method	Properties::remove_all	5aee48a34630	not-applicable	read			The plugin does not use it.
+507	macos,windows,linux,ios,android	method	Properties::get_mut	889c9bacd95b	not-applicable	read			The plugin does not use it.
+512	macos,windows,linux,ios,android	impl	<Properties as Index<S>>	16521a534e75	not-applicable	read			The plugin does not use it.
+515	macos,windows,linux,ios,android	method	<Properties as Index<S>>::index	2366fa71af0e	not-applicable	read			The plugin does not use it.
+528	macos,windows,linux,ios,android	impl	<PropertyIter as Iterator>	00b64501f0dc	not-applicable	read			The plugin does not use it.
+531	macos,windows,linux,ios,android	method	<PropertyIter as Iterator>::next	afe0b691e3b1	not-applicable	read			The plugin does not use it.
+535	macos,windows,linux,ios,android	method	<PropertyIter as Iterator>::size_hint	dbebf0f3208b	not-applicable	read			The plugin does not use it.
+540	macos,windows,linux,ios,android	impl	<PropertyIter as DoubleEndedIterator>	fa58f9bf8ecc	not-applicable	read			The plugin does not use it.
+541	macos,windows,linux,ios,android	method	<PropertyIter as DoubleEndedIterator>::next_back	343dd8391971	not-applicable	read			The plugin does not use it.
+551	macos,windows,linux,ios,android	impl	<PropertyIterMut as Iterator>	9f58d1811d73	not-applicable	read			The plugin does not use it.
+554	macos,windows,linux,ios,android	method	<PropertyIterMut as Iterator>::next	cee593cfffa3	not-applicable	read			The plugin does not use it.
+558	macos,windows,linux,ios,android	method	<PropertyIterMut as Iterator>::size_hint	dbebf0f3208b	not-applicable	read			The plugin does not use it.
+563	macos,windows,linux,ios,android	impl	<PropertyIterMut as DoubleEndedIterator>	d157bc3c4b14	not-applicable	read			The plugin does not use it.
+564	macos,windows,linux,ios,android	method	<PropertyIterMut as DoubleEndedIterator>::next_back	c173f4352b8a	not-applicable	read			The plugin does not use it.
+573	macos,windows,linux,ios,android	impl	<PropertiesIntoIter as Iterator>	e7c0daa229ba	not-applicable	read			The plugin does not use it.
+577	macos,windows,linux,ios,android	method	<PropertiesIntoIter as Iterator>::next	b345b32aef21	not-applicable	read			The plugin does not use it.
+581	macos,windows,linux,ios,android	method	<PropertiesIntoIter as Iterator>::size_hint	dbebf0f3208b	not-applicable	read			The plugin does not use it.
+586	macos,windows,linux,ios,android	impl	<PropertiesIntoIter as DoubleEndedIterator>	c69a48318ec7	not-applicable	read			The plugin does not use it.
+588	macos,windows,linux,ios,android	method	<PropertiesIntoIter as DoubleEndedIterator>::next_back	669a59e07bbb	not-applicable	read			The plugin does not use it.
+593	macos,windows,linux,ios,android	impl	<&Properties as IntoIterator>	503eafabc248	not-applicable	read			The plugin does not use it.
+597	macos,windows,linux,ios,android	method	<&Properties as IntoIterator>::into_iter	5b2494857e3f	not-applicable	read			The plugin does not use it.
+602	macos,windows,linux,ios,android	impl	<&mut Properties as IntoIterator>	1e8ead9b4cae	not-applicable	read			The plugin does not use it.
+606	macos,windows,linux,ios,android	method	<&mut Properties as IntoIterator>::into_iter	aa18baca72e0	not-applicable	read			The plugin does not use it.
+611	macos,windows,linux,ios,android	impl	<Properties as IntoIterator>	ef883ae234e5	not-applicable	read			The plugin does not use it.
+615	macos,windows,linux,ios,android	method	<Properties as IntoIterator>::into_iter	1e448547a5ba	not-applicable	read			The plugin does not use it.
+629	macos,windows,linux,ios,android	method	SectionVacantEntry::insert	9d806595d450	not-applicable	read			The plugin does not use it.
+641	macos,windows,linux,ios,android	method	SectionOccupiedEntry::into_mut	664732b8367a	not-applicable	read			The plugin does not use it.
+646	macos,windows,linux,ios,android	method	SectionOccupiedEntry::append	5e5ca8703d63	not-applicable	read			The plugin does not use it.
+650	macos,windows,linux,ios,android	method	SectionOccupiedEntry::last_mut	39034cb2a36f	not-applicable	read			The plugin does not use it.
+666	macos,windows,linux,ios,android	method	SectionEntry::or_insert	63bdfd16369a	not-applicable	read			The plugin does not use it.
+674	macos,windows,linux,ios,android	method	SectionEntry::or_insert_with	cbe9d2b3ee51	not-applicable	read			The plugin does not use it.
+682	macos,windows,linux,ios,android	impl	<SectionEntry as From<Entry<,SectionKey,Properties>>>	facc13e259cc	not-applicable	read			The plugin does not use it.
+683	macos,windows,linux,ios,android	method	<SectionEntry as From<Entry<,SectionKey,Properties>>>::from	b53f87167b56	not-applicable	read			The plugin does not use it.
+699	macos,windows,linux,ios,android	method	Ini::new	61062262802f	translated	unit		internal/port/ini/ini.go#Parse	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+704	macos,windows,linux,ios,android	method	Ini::with_section	b64417c07664	not-applicable	read			The plugin does not use it.
+712	macos,windows,linux,ios,android	method	Ini::with_general_section	6845be4e1e27	not-applicable	read			The plugin does not use it.
+717	macos,windows,linux,ios,android	method	Ini::general_section	f915ea61755a	not-applicable	read			The plugin does not use it.
+723	macos,windows,linux,ios,android	method	Ini::general_section_mut	8f6792be55db	not-applicable	read			The plugin does not use it.
+729	macos,windows,linux,ios,android	method	Ini::section	62cebf9f2273	not-applicable	read			The plugin does not use it.
+737	macos,windows,linux,ios,android	method	Ini::section_mut	8edfa8798967	translated	unit		internal/port/ini/ini.go#Ini.Section	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+745	macos,windows,linux,ios,android	method	Ini::section_all	6620f775b697	not-applicable	read			The plugin does not use it.
+753	macos,windows,linux,ios,android	method	Ini::section_all_mut	c2792f508002	not-applicable	read			The plugin does not use it.
+762	macos,windows,linux,ios,android	method	Ini::entry	31d8c898ca44	not-applicable	read			The plugin does not use it.
+768	macos,windows,linux,ios,android	method	Ini::entry#2	947f6322e213	not-applicable	read			The plugin does not use it.
+773	macos,windows,linux,ios,android	method	Ini::clear	8ba7139d73f9	not-applicable	read			The plugin does not use it.
+778	macos,windows,linux,ios,android	method	Ini::sections	f3b00b3c9445	not-applicable	read			The plugin does not use it.
+783	macos,windows,linux,ios,android	method	Ini::set_to	4689f868fa1c	not-applicable	read			The plugin does not use it.
+800	macos,windows,linux,ios,android	method	Ini::get_from	1b697725544e	not-applicable	read			The plugin does not use it.
+817	macos,windows,linux,ios,android	method	Ini::get_from_or	46b87debfaee	not-applicable	read			The plugin does not use it.
+825	macos,windows,linux,ios,android	method	Ini::get_from_mut	ddc7ba261835	not-applicable	read			The plugin does not use it.
+835	macos,windows,linux,ios,android	method	Ini::delete	2394a0c7d972	not-applicable	read			The plugin does not use it.
+844	macos,windows,linux,ios,android	method	Ini::delete_from	e4192e1b2cdf	not-applicable	read			The plugin does not use it.
+852	macos,windows,linux,ios,android	method	Ini::len	e4726c6b7c45	not-applicable	read			The plugin does not use it.
+857	macos,windows,linux,ios,android	method	Ini::is_empty	854fcad3193e	not-applicable	read			The plugin does not use it.
+862	macos,windows,linux,ios,android	impl	<Ini as Default>	8107d360b28c	translated	unit		internal/port/ini/ini.go#Parse	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+865	macos,windows,linux,ios,android	method	<Ini as Default>::default	ac7424e1e23f	translated	unit		internal/port/ini/ini.go#Parse	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+876	macos,windows,linux,ios,android	impl	<Ini as Index<Option<S>>>	50874611386e	not-applicable	read			The plugin does not use it.
+879	macos,windows,linux,ios,android	method	<Ini as Index<Option<S>>>::index	aa7dfc93d4ae	not-applicable	read			The plugin does not use it.
+887	macos,windows,linux,ios,android	impl	<Ini as IndexMut<Option<S>>>	e8d7f9069544	not-applicable	read			The plugin does not use it.
+888	macos,windows,linux,ios,android	method	<Ini as IndexMut<Option<S>>>::index_mut	c464c35b8abd	not-applicable	read			The plugin does not use it.
+896	macos,windows,linux,ios,android	impl	<Ini as Index<&str>>	3c3bf688ac81	not-applicable	read			The plugin does not use it.
+899	macos,windows,linux,ios,android	method	<Ini as Index<&str>>::index	d2d013a656de	not-applicable	read			The plugin does not use it.
+907	macos,windows,linux,ios,android	impl	<Ini as IndexMut<&str>>	e2850e588568	not-applicable	read			The plugin does not use it.
+908	macos,windows,linux,ios,android	method	<Ini as IndexMut<&str>>::index_mut	9216af26d666	not-applicable	read			The plugin does not use it.
+918	macos,windows,linux,ios,android	method	Ini::write_to_file	9498d88d6848	not-applicable	read			The plugin does not use it.
+923	macos,windows,linux,ios,android	method	Ini::write_to_file_policy	406f9bb42b02	translated	unit		internal/port/tauriplugindeeplink/xdg.go#write	Not checked by a second person yet.
+933	macos,windows,linux,ios,android	method	Ini::write_to_file_opt	253091b04588	not-applicable	read			The plugin does not use it.
+943	macos,windows,linux,ios,android	method	Ini::write_to	1505553fcedf	not-applicable	read			The plugin does not use it.
+948	macos,windows,linux,ios,android	method	Ini::write_to_policy	cdfe473dd1f1	translated	unit		internal/port/ini/ini.go#Ini.String	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+959	macos,windows,linux,ios,android	method	Ini::write_to_opt	9e924e7a5339	translated	unit		internal/port/ini/ini.go#Ini.String	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+992	macos,windows,linux,ios,android	method	Ini::load_from_str	934e751a03b6	not-applicable	read			The plugin does not use it.
+997	macos,windows,linux,ios,android	method	Ini::load_from_str_noescape	377ff55df750	not-applicable	read			The plugin does not use it.
+1008	macos,windows,linux,ios,android	method	Ini::load_from_str_opt	7969ca19937a	translated	unit		internal/port/ini/ini.go#Parse	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1014	macos,windows,linux,ios,android	method	Ini::read_from	a0e31e1ca57d	not-applicable	read			The plugin does not use it.
+1019	macos,windows,linux,ios,android	method	Ini::read_from_noescape	90cf2936be81	not-applicable	read			The plugin does not use it.
+1030	macos,windows,linux,ios,android	method	Ini::read_from_opt	4c1c1bd48176	translated	unit		internal/port/ini/ini.go#Parse	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1041	macos,windows,linux,ios,android	method	Ini::load_from_file	5cc58040df51	not-applicable	read			The plugin does not use it.
+1046	macos,windows,linux,ios,android	method	Ini::load_from_file_noescape	5bc928c1cd0a	not-applicable	read			The plugin does not use it.
+1057	macos,windows,linux,ios,android	method	Ini::load_from_file_opt	2e67cdec85a1	translated	unit		internal/port/tauriplugindeeplink/xdg.go#loadDesktop	Not checked by a second person yet.
+1088	macos,windows,linux,ios,android	impl	<SectionIter as Iterator>	d3c921e86e46	not-applicable	read			The plugin does not use it.
+1091	macos,windows,linux,ios,android	method	<SectionIter as Iterator>::next	cefefece082b	not-applicable	read			The plugin does not use it.
+1095	macos,windows,linux,ios,android	method	<SectionIter as Iterator>::size_hint	dbebf0f3208b	not-applicable	read			The plugin does not use it.
+1100	macos,windows,linux,ios,android	impl	<SectionIter as DoubleEndedIterator>	c3fb4a2964bf	not-applicable	read			The plugin does not use it.
+1101	macos,windows,linux,ios,android	method	<SectionIter as DoubleEndedIterator>::next_back	880fc7de6951	not-applicable	read			The plugin does not use it.
+1111	macos,windows,linux,ios,android	impl	<SectionIterMut as Iterator>	4838936e04da	not-applicable	read			The plugin does not use it.
+1114	macos,windows,linux,ios,android	method	<SectionIterMut as Iterator>::next	cefefece082b	not-applicable	read			The plugin does not use it.
+1118	macos,windows,linux,ios,android	method	<SectionIterMut as Iterator>::size_hint	dbebf0f3208b	not-applicable	read			The plugin does not use it.
+1123	macos,windows,linux,ios,android	impl	<SectionIterMut as DoubleEndedIterator>	e3cf53b6b5cf	not-applicable	read			The plugin does not use it.
+1124	macos,windows,linux,ios,android	method	<SectionIterMut as DoubleEndedIterator>::next_back	880fc7de6951	not-applicable	read			The plugin does not use it.
+1134	macos,windows,linux,ios,android	impl	<SectionIntoIter as Iterator>	c6e72ca70671	not-applicable	read			The plugin does not use it.
+1137	macos,windows,linux,ios,android	method	<SectionIntoIter as Iterator>::next	c0106413a991	not-applicable	read			The plugin does not use it.
+1141	macos,windows,linux,ios,android	method	<SectionIntoIter as Iterator>::size_hint	dbebf0f3208b	not-applicable	read			The plugin does not use it.
+1146	macos,windows,linux,ios,android	impl	<SectionIntoIter as DoubleEndedIterator>	396b104ccfbf	not-applicable	read			The plugin does not use it.
+1147	macos,windows,linux,ios,android	method	<SectionIntoIter as DoubleEndedIterator>::next_back	f882f7bb8557	not-applicable	read			The plugin does not use it.
+1154	macos,windows,linux,ios,android	method	Ini::iter	ed15abc96354	not-applicable	read			The plugin does not use it.
+1162	macos,windows,linux,ios,android	method	Ini::mut_iter	9a6bc4ba5b1f	not-applicable	read			The plugin does not use it.
+1167	macos,windows,linux,ios,android	method	Ini::iter_mut	33289503d166	not-applicable	read			The plugin does not use it.
+1174	macos,windows,linux,ios,android	impl	<&Ini as IntoIterator>	1217b00ec752	not-applicable	read			The plugin does not use it.
+1178	macos,windows,linux,ios,android	method	<&Ini as IntoIterator>::into_iter	5b2494857e3f	not-applicable	read			The plugin does not use it.
+1183	macos,windows,linux,ios,android	impl	<&mut Ini as IntoIterator>	5d310150ab39	not-applicable	read			The plugin does not use it.
+1187	macos,windows,linux,ios,android	method	<&mut Ini as IntoIterator>::into_iter	aa18baca72e0	not-applicable	read			The plugin does not use it.
+1192	macos,windows,linux,ios,android	impl	<Ini as IntoIterator>	fad2106cf6f8	translated	unit		internal/port/ini/ini.go#Ini.String	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1196	macos,windows,linux,ios,android	method	<Ini as IntoIterator>::into_iter	581491405b76	translated	unit		internal/port/ini/ini.go#Ini.String	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1220	macos,windows,linux,ios,android	impl	<ParseError as Display>	4e1d75a4d568	translated	unit		internal/port/ini/ini.go#ParseError.Error	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1221	macos,windows,linux,ios,android	method	<ParseError as Display>::fmt	2e2dbbcb1683	translated	unit		internal/port/ini/ini.go#ParseError.Error	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1226	macos,windows,linux,ios,android	impl	<ParseError as error::Error>	4b67d2f5f393	not-applicable	read			The plugin does not use it.
+1235	macos,windows,linux,ios,android	impl	<Error as Display>	6fa0bfa8b7eb	translated	unit		internal/port/ini/ini.go#ParseError.Error	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1236	macos,windows,linux,ios,android	method	<Error as Display>::fmt	02fc0eccb771	translated	unit		internal/port/ini/ini.go#ParseError.Error	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1244	macos,windows,linux,ios,android	impl	<Error as error::Error>	b571e502c00f	not-applicable	read			The plugin does not use it.
+1245	macos,windows,linux,ios,android	method	<Error as error::Error>::source	7c3247d4afc4	not-applicable	read			The plugin does not use it.
+1253	macos,windows,linux,ios,android	impl	<Error as From<io::Error>>	7af34f943677	not-applicable	read			The plugin does not use it.
+1254	macos,windows,linux,ios,android	method	<Error as From<io::Error>>::from	1869738d35d0	not-applicable	read			The plugin does not use it.
+1261	macos,windows,linux,ios,android	method	Parser::new	0a130f2de7c3	translated	unit		internal/port/ini/ini.go#Parse	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1273	macos,windows,linux,ios,android	method	Parser::bump	cd1eaa963198	translated	unit		internal/port/ini/ini.go#parser.bump	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1289	macos,windows,linux,ios,android	method	Parser::error	eee0f2af4b44	translated	unit		internal/port/ini/ini.go#parser.err	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1298	macos,windows,linux,ios,android	method	Parser::eof_error	40656a1df644	translated	unit		internal/port/ini/ini.go#parser.until	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1302	macos,windows,linux,ios,android	method	Parser::char_or_eof	170b2b5ebe9b	translated	unit		internal/port/ini/ini.go#parser.until	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1328	macos,windows,linux,ios,android	method	Parser::parse_whitespace_preserve_line_leading	17dec7684533	translated	unit		internal/port/ini/ini.go#parser.space	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1362	macos,windows,linux,ios,android	method	Parser::parse_whitespace_except_line_break	00d978dc20ed	translated	unit		internal/port/ini/ini.go#parser.value	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1372	macos,windows,linux,ios,android	method	Parser::parse	01b439c4d9a8	translated	unit		internal/port/ini/ini.go#Parse	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1519	macos,windows,linux,ios,android	method	Parser::parse_comment	7cc46aa47e23	translated	unit		internal/port/ini/ini.go#parser.comment	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1528	macos,windows,linux,ios,android	method	Parser::parse_str_until	f2d2e0b54e41	translated	unit		internal/port/ini/ini.go#parser.read	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1625	macos,windows,linux,ios,android	method	Parser::parse_section	39bf3806aa50	translated	unit		internal/port/ini/ini.go#Parse	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1669	macos,windows,linux,ios,android	method	Parser::parse_key	741066601285	translated	unit		internal/port/ini/ini.go#parser.until	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1673	macos,windows,linux,ios,android	method	Parser::parse_val	81283aa5e99c	translated	unit		internal/port/ini/ini.go#parser.value	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1788	macos,windows,linux,ios,android	method	Parser::parse_str_until_eol	a5c7b349e0ec	translated	unit		internal/port/ini/ini.go#parser.value	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1793	macos,windows,linux,ios,android	fn	trim_in_place	47266ff4b183	translated	unit		internal/port/ini/ini.go#Parse	testdata/lists.json has 919 answers of the Rust code. Not checked by a second person yet.
+1798	macos,windows,linux,ios,android	fn	trim_end_in_place	49ebf7c3dfbc	not-applicable	read			The plugin does not use it.
+1802	macos,windows,linux,ios,android	fn	trim_line_feeds	ce447255e3f6	not-applicable	read			The plugin does not use it.
+1817	macos,windows,linux,ios,android	test	test::property_replace	8f9a5ab98842	not-applicable	read			The plugin does not use it.
+1833	macos,windows,linux,ios,android	test	test::property_get_vec	118d6f4e9264	not-applicable	read			The plugin does not use it.
+1851	macos,windows,linux,ios,android	test	test::property_remove	ab05636d558f	not-applicable	read			The plugin does not use it.
+1862	macos,windows,linux,ios,android	test	test::load_from_str_with_empty_general_section	6a053d53a153	not-applicable	read			The plugin does not use it.
+1881	macos,windows,linux,ios,android	test	test::load_from_str_with_empty_input	186e5f3257c3	not-applicable	read			The plugin does not use it.
+1893	macos,windows,linux,ios,android	test	test::load_from_str_with_empty_lines	643bcf7514b8	not-applicable	read			The plugin does not use it.
+1906	macos,windows,linux,ios,android	test	test::load_from_str_with_valid_input	09f7447b9225	not-applicable	read			The plugin does not use it.
+1930	macos,windows,linux,ios,android	test	test::load_from_str_with_valid_input#2	ee6f2249370a	not-applicable	read			The plugin does not use it.
+1954	macos,windows,linux,ios,android	test	test::load_from_str_without_ending_newline	ed0ed362cdc8	not-applicable	read			The plugin does not use it.
+1962	macos,windows,linux,ios,android	test	test::load_from_str_without_ending_newline#2	be608a24c138	not-applicable	read			The plugin does not use it.
+1969	macos,windows,linux,ios,android	test	test::parse_error_numbers	5ba46c62b7e2	not-applicable	read			The plugin does not use it.
+1986	macos,windows,linux,ios,android	test	test::parse_comment	1a374a2fab29	not-applicable	read			The plugin does not use it.
+1994	macos,windows,linux,ios,android	test	test::inline_comment_not_supported	3c6da681c627	not-applicable	read			The plugin does not use it.
+2007	macos,windows,linux,ios,android	test	test::inline_comment	257b8ce8d722	not-applicable	read			The plugin does not use it.
+2028	macos,windows,linux,ios,android	test	test::sharp_comment	6cf1b4534931	not-applicable	read			The plugin does not use it.
+2039	macos,windows,linux,ios,android	test	test::iter	adf48646b706	not-applicable	read			The plugin does not use it.
+2053	macos,windows,linux,ios,android	test	test::colon	4fabc9a6ade4	not-applicable	read			The plugin does not use it.
+2065	macos,windows,linux,ios,android	test	test::string	11c3b61ac405	not-applicable	read			The plugin does not use it.
+2076	macos,windows,linux,ios,android	test	test::string_multiline	6acfb5589191	not-applicable	read			The plugin does not use it.
+2088	macos,windows,linux,ios,android	test	test::string_multiline_escape	cac07379382c	not-applicable	read			The plugin does not use it.
+2108	macos,windows,linux,ios,android	test	test::string_multiline_inline_comment	d34050f542f8	not-applicable	read			The plugin does not use it.
+2130	macos,windows,linux,ios,android	test	test::string_comment	f3a9d7ed391e	not-applicable	read			The plugin does not use it.
+2145	macos,windows,linux,ios,android	test	test::string_single	8b6ff2cd0edc	not-applicable	read			The plugin does not use it.
+2157	macos,windows,linux,ios,android	test	test::string_includes_quote	b4c1dfa16501	not-applicable	read			The plugin does not use it.
+2168	macos,windows,linux,ios,android	test	test::string_single_multiline	078d2a28f222	not-applicable	read			The plugin does not use it.
+2181	macos,windows,linux,ios,android	test	test::string_single_comment	caf6b05174d5	not-applicable	read			The plugin does not use it.
+2195	macos,windows,linux,ios,android	test	test::load_from_str_with_valid_empty_input	2039c22102a0	not-applicable	read			The plugin does not use it.
+2217	macos,windows,linux,ios,android	test	test::load_from_str_with_crlf	c230b6b18846	not-applicable	read			The plugin does not use it.
+2238	macos,windows,linux,ios,android	test	test::load_from_str_with_cr	e0f16f95a5e2	not-applicable	read			The plugin does not use it.
+2260	macos,windows,linux,ios,android	test	test::load_from_file_with_bom	6e3cc31307f8	not-applicable	read			The plugin does not use it.
+2276	macos,windows,linux,ios,android	test	test::load_from_file_with_bom#2	6d04c726664d	not-applicable	read			The plugin does not use it.
+2292	macos,windows,linux,ios,android	test	test::load_from_file_without_bom	2a10f4701a93	not-applicable	read			The plugin does not use it.
+2308	macos,windows,linux,ios,android	test	test::load_from_file_without_bom#2	f974e0e7f175	not-applicable	read			The plugin does not use it.
+2323	macos,windows,linux,ios,android	test	test::get_with_non_static_key	7d7d80080ab9	not-applicable	read			The plugin does not use it.
+2334	macos,windows,linux,ios,android	test	test::load_from_str_noescape	4b75ee7adcb9	not-applicable	read			The plugin does not use it.
+2345	macos,windows,linux,ios,android	test	test::partial_quoting_double	f818c90c810a	not-applicable	read			The plugin does not use it.
+2358	macos,windows,linux,ios,android	test	test::partial_quoting_single	17402c9d004f	not-applicable	read			The plugin does not use it.
+2371	macos,windows,linux,ios,android	test	test::parse_without_quote	bf76ac9ff6f9	not-applicable	read			The plugin does not use it.
+2391	macos,windows,linux,ios,android	test	test::case_insensitive	490837a984fb	not-applicable	read			The plugin does not use it.
+2404	macos,windows,linux,ios,android	test	test::preserve_order_section	2e6fe0202589	not-applicable	read			The plugin does not use it.
+2429	macos,windows,linux,ios,android	test	test::preserve_order_property	97b2c54f2c5c	not-applicable	read			The plugin does not use it.
+2442	macos,windows,linux,ios,android	test	test::preserve_order_property_in_section	85f61a2452dc	not-applicable	read			The plugin does not use it.
+2456	macos,windows,linux,ios,android	test	test::preserve_order_write	512ace7755fd	not-applicable	read			The plugin does not use it.
+2481	macos,windows,linux,ios,android	test	test::write_new	9007768b1c8b	not-applicable	read			The plugin does not use it.
+2497	macos,windows,linux,ios,android	test	test::write_line_separator	f1ede8cb1f8f	not-applicable	read			The plugin does not use it.
+2568	macos,windows,linux,ios,android	test	test::write_kv_separator	837e1410baf5	not-applicable	read			The plugin does not use it.
+2607	macos,windows,linux,ios,android	test	test::duplicate_sections	41a13ee11329	not-applicable	read			The plugin does not use it.
+2649	macos,windows,linux,ios,android	test	test::add_properties_api	80c19ac3e13b	not-applicable	read			The plugin does not use it.
+2680	macos,windows,linux,ios,android	test	test::new_has_empty_general_section	755c5404209c	not-applicable	read			The plugin does not use it.
+2689	macos,windows,linux,ios,android	test	test::fix_issue63	54a6888484a1	not-applicable	read			The plugin does not use it.
+2712	macos,windows,linux,ios,android	test	test::fix_issue64	09dddad3d5c8	not-applicable	read			The plugin does not use it.
+2724	macos,windows,linux,ios,android	test	test::invalid_codepoint	23f50ded5ed6	not-applicable	read			The plugin does not use it.
+2738	macos,windows,linux,ios,android	test	test::fix_issue84	7f9990ff5b48	not-applicable	read			The plugin does not use it.
+2753	macos,windows,linux,ios,android	test	test::fix_issue84_brackets_inside	26524317647f	not-applicable	read			The plugin does not use it.
+2768	macos,windows,linux,ios,android	test	test::fix_issue84_whitespaces_after_bracket	994aadd1815a	not-applicable	read			The plugin does not use it.
+2783	macos,windows,linux,ios,android	test	test::fix_issue84_not_whitespaces_after_bracket	aa237cbcdc0e	not-applicable	read			The plugin does not use it.
+2794	macos,windows,linux,ios,android	test	test::escape_str_nothing_policy	32dc3321a23e	not-applicable	read			The plugin does not use it.
+2802	macos,windows,linux,ios,android	test	test::escape_str_basics	49781fba6089	not-applicable	read			The plugin does not use it.
+2833	macos,windows,linux,ios,android	test	test::escape_str_reserved	7d68e0c737e4	not-applicable	read			The plugin does not use it.
+2863	macos,windows,linux,ios,android	test	test::escape_str_unicode	1c88beb91d92	not-applicable	read			The plugin does not use it.
+2900	macos,windows,linux,ios,android	test	test::iter_mut_preserve_order_in_section	a3829add2aab	not-applicable	read			The plugin does not use it.
+2916	macos,windows,linux,ios,android	test	test::preserve_order_properties_into_iter	ad09f5ecd3ee	not-applicable	read			The plugin does not use it.
+2936	macos,windows,linux,ios,android	test	test::section_setter_chain	7561ffefabf3	not-applicable	read			The plugin does not use it.
+2969	macos,windows,linux,ios,android	test	test::parse_enabled_indented_mutiline_value	9de170ea1ca8	not-applicable	read			The plugin does not use it.
+3008	macos,windows,linux,ios,android	test	test::whitespace_inside_quoted_value_should_not_be_trimed	257b07e57038	not-applicable	read			The plugin does not use it.
+3027	macos,windows,linux,ios,android	test	test::preserve_leading_whitespace_in_keys	0a5b11a995f0	not-applicable	read			The plugin does not use it.
+3053	macos,windows,linux,ios,android	test	test::preserve_leading_whitespace_mixed_indentation	13352b173a67	not-applicable	read			The plugin does not use it.
+3080	macos,windows,linux,ios,android	test	test::preserve_leading_whitespace_tabs_get_escaped	18711715f909	not-applicable	read			The plugin does not use it.
+3107	macos,windows,linux,ios,android	test	test::preserve_leading_whitespace_with_trailing_spaces	b06020aaa6f9	not-applicable	read			The plugin does not use it.
+3126	macos,windows,linux,ios,android	test	test::section_after_whitespace_bug_reproduction	5bb12e321cde	not-applicable	read			The plugin does not use it.
+3160	macos,windows,linux,ios,android	test	test::section_after_tabs_and_spaces	6f596e1992ef	not-applicable	read			The plugin does not use it.
+3177	macos,windows,linux,ios,android	test	test::multiple_sections_with_whitespace	c18c6547628a	not-applicable	read			The plugin does not use it.
+3193	macos,windows,linux,ios,android	test	test::section_after_whitespace_bug_reproduction_preserve_enabled	8f9043593150	not-applicable	read			The plugin does not use it.
+3211	macos,windows,linux,ios,android	test	test::section_after_tabs_and_spaces_preserve_enabled	39ad8fd8351d	not-applicable	read			The plugin does not use it.
+3229	macos,windows,linux,ios,android	test	test::multiple_sections_with_whitespace_preserve_enabled	097a0caec306	not-applicable	read			The plugin does not use it.
+3246	macos,windows,linux,ios,android	test	test::general_section_with_key_leading_whitespace	9e6dcc24ca8c	not-applicable	read			The plugin does not use it.

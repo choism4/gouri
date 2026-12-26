@@ -66,6 +66,9 @@ type Application struct {
 
 	// UseTauriOrigin mirrors core.AppConfig.UseTauriOrigin.
 	UseTauriOrigin bool
+	// PolicyOfTauri names the scripts and styles of the pages in their policy. See
+	// core.SecurityConfig.DangerousDisableAssetCSPModification.
+	PolicyOfTauri bool
 	// GOOS is the target OS used during conversion (empty defaults to runtime.GOOS).
 	GOOS string
 	// DevURL is the active dev server URL, when development mode selects one.
@@ -142,6 +145,7 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		Assets:           cfg.Assets,
 		DisableIPC:       map[string]bool{},
 		UseTauriOrigin:   cfg.App.UseTauriOrigin,
+		PolicyOfTauri:    cfg.App.Security.DangerousDisableAssetCSPModification != nil,
 		GOOS:             s.GOOS,
 		DevURL:           activeDevURL(&cfg, s),
 		WindowHTTPS:      map[string]bool{},
@@ -426,6 +430,9 @@ func convertSecurity(c core.SecurityConfig) (tauriutils.SecurityConfig, error) {
 	out := tauriutils.DefaultSecurityConfig()
 	if csp := strings.TrimSpace(c.CSP); csp != "" {
 		out.Csp = &tauriutils.Csp{IsPolicy: true, Policy: gouricsp.AllowCommands(csp)}
+	}
+	if d := c.DangerousDisableAssetCSPModification; d != nil {
+		out.DangerousDisableAssetCspModification = tauriutils.DisabledCspModificationKind{IsList: d.Directives != nil, Flag: d.All, List: clone(d.Directives)}
 	}
 	if p := c.AssetProtocol; p != nil {
 		out.AssetProtocol.Enable = p.Enable

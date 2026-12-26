@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -708,6 +710,105 @@ func (a *app) trayPoint() (point, error) {
 }
 
 func prepareMachine() error { return nil }
+
+var (
+	kernel32 = syscall.NewLazyDLL("kernel32.dll")
+
+	pOpenClipboard       = user32.NewProc("OpenClipboard")
+	pCloseClipboard      = user32.NewProc("CloseClipboard")
+	pEmptyClipboard      = user32.NewProc("EmptyClipboard")
+	pEnumClipboardFormat = user32.NewProc("EnumClipboardFormats")
+	pClipboardFormatName = user32.NewProc("GetClipboardFormatNameW")
+	pGetClipboardData    = user32.NewProc("GetClipboardData")
+	pSetClipboardData    = user32.NewProc("SetClipboardData")
+	pGlobalAlloc         = kernel32.NewProc("GlobalAlloc")
+	pGlobalLock          = kernel32.NewProc("GlobalLock")
+	pGlobalUnlock        = kernel32.NewProc("GlobalUnlock")
+	pGlobalSize          = kernel32.NewProc("GlobalSize")
+	pRtlMoveMemory       = kernel32.NewProc("RtlMoveMemory")
+)
+
+func withClipboard(f func() error) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		r, _, err := pOpenClipboard.Call(0)
+		if r != 0 {
+			break
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("OpenClipboard: %w", err)
+		}
+	}
+	defer pCloseClipboard.Call()
+	return f()
+}
+
+// readClipboard returns the content of every format on the clipboard, also of those that Windows makes of others.
+func readClipboard() (map[string][]byte, error) {
+	all := map[string][]byte{}
+	return all, withClipboard(func() error {
+		for format := uintptr(0); ; {
+			if format, _, _ = pEnumClipboardFormat.Call(format); format == 0 {
+				return nil
+			}
+			name := fmt.Sprintf("CF %d", format)
+			var buf [256]uint16
+			if n, _, _ := pClipboardFormatName.Call(format, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); n > 0 {
+				name = syscall.UTF16ToString(buf[:n])
+			}
+			all[name] = nil
+			switch format {
+			case 2, 3, 9, 14: // handles of a bitmap, a metafile, a palette and an enhanced metafile
+				continue
+			}
+			h, _, err := pGetClipboardData.Call(format)
+			if h == 0 {
+				return fmt.Errorf("GetClipboardData(%s): %w", name, err)
+			}
+			p, _, err := pGlobalLock.Call(h)
+			if p == 0 {
+				return fmt.Errorf("GlobalLock(%s): %w", name, err)
+			}
+			size, _, _ := pGlobalSize.Call(h)
+			b := make([]byte, size+1)
+			_, _, _ = pRtlMoveMemory.Call(uintptr(unsafe.Pointer(&b[0])), p, size)
+			_, _, _ = pGlobalUnlock.Call(h)
+			all[name] = b[:size]
+		}
+	})
+}
+
+// setClipboardImage copies an image as a program does that offers only a bitmap without transparency (CF_DIB).
+func setClipboardImage() error {
+	const w, h = 4, 2
+	b := make([]byte, 40+4*w*h)
+	for at, v := range map[int]uint32{0: 40, 4: w, 8: h, 12: 1 | 32<<16} {
+		binary.LittleEndian.PutUint32(b[at:], v)
+	}
+	for i := range w * h {
+		x, y := i%w, h-1-i/w // The lowest row comes first.
+		c := foreignColor(x, y)
+		copy(b[40+4*i:], []byte{c.B, c.G, c.R, 0})
+	}
+	return withClipboard(func() error {
+		_, _, _ = pEmptyClipboard.Call()
+		m, _, err := pGlobalAlloc.Call(0x42, uintptr(len(b))) // GHND
+		if m == 0 {
+			return fmt.Errorf("GlobalAlloc: %w", err)
+		}
+		p, _, err := pGlobalLock.Call(m)
+		if p == 0 {
+			return fmt.Errorf("GlobalLock: %w", err)
+		}
+		_, _, _ = pRtlMoveMemory.Call(p, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
+		_, _, _ = pGlobalUnlock.Call(m)
+		if r, _, err := pSetClipboardData.Call(8, m); r == 0 {
+			return fmt.Errorf("SetClipboardData: %w", err)
+		}
+		return nil
+	})
+}
 
 func setClipboard(text string) error {
 	set := exec.Command("clip.exe")

@@ -347,8 +347,11 @@ func TestEveryFieldIsConverted(t *testing.T) {
 			ProductName: "p", Identifier: "i",
 			Build: core.BuildConfig{FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}},
 			App: core.AppConfig{
-				Windows:  []core.WindowOptions{{Label: "w", TrafficLightPosition: &core.Position{X: 1, Y: 1}}},
-				Security: core.SecurityConfig{AssetProtocol: &core.AssetProtocolConfig{Scope: core.FsScopeConfig{RequireLiteralLeadingDot: &no}}},
+				Windows: []core.WindowOptions{{Label: "w", TrafficLightPosition: &core.Position{X: 1, Y: 1}}},
+				Security: core.SecurityConfig{
+					AssetProtocol:                        &core.AssetProtocolConfig{Scope: core.FsScopeConfig{RequireLiteralLeadingDot: &no}},
+					DangerousDisableAssetCSPModification: &core.DisabledCSPModification{},
+				},
 			},
 			Bundle: core.BundleConfig{
 				Resources: core.BundleResources{{Source: "a"}},

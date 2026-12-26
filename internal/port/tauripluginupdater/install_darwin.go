@@ -14,7 +14,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,15 +90,15 @@ func (u *Update) installInner(data []byte) error {
 			// Use AppleScript to swap the bundles, or move them where the file system cannot swap, with admin
 			// privileges.
 			script := "do shell script " + applescriptString(privilegedInstallCommand(u.extractPath, extractDir, backup)) + " with administrator privileges"
-			if u.runScript(script) == nil {
-				err = nil
-			} else {
+			if err = u.runScript(script); err != nil {
+				slog.Error("failed to move the new app into place: " + err.Error())
 				err = errors.New("Failed to move the new app into place")
 			}
 		}
 		if err != nil {
 			home, _ := os.UserHomeDir()
 			if kept, ok := keepBackupIfNotRestored(u.extractPath, backup, home); ok {
+				slog.Error("failed to install the update: " + err.Error())
 				keepBackupDir = kept == backup
 				return PreviousAppNotRestoredError(kept)
 			}
@@ -113,6 +115,9 @@ func device(info os.FileInfo) int32 { return info.Sys().(*syscall.Stat_t).Dev }
 // dir for a path with "..", which no bundle has.
 func extractBundle(data []byte, dir string) error {
 	decoder, err := gzip.NewReader(bytes.NewReader(data))
+	if errors.Is(err, gzip.ErrHeader) {
+		return errors.New("invalid gzip header")
+	}
 	if err != nil {
 		return err
 	}
@@ -167,22 +172,14 @@ func unpack(content io.Reader, header *tar.Header, path string) error {
 	case header.Typeflag == tar.TypeSymlink:
 		err := os.Symlink(header.Linkname, path)
 		if errors.Is(err, os.ErrExist) {
-			if err = os.Remove(path); err == nil {
+			if err = removeFile(path); err == nil {
 				err = os.Symlink(header.Linkname, path)
 			}
 		}
 		return err
 	default:
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-		if err != nil {
-			return err
-		}
-		_, err = io.Copy(file, content)
-		if err := errors.Join(err, file.Close()); err != nil {
-			return err
+		if err := writeNewFile(content, path); err != nil {
+			return fmt.Errorf("failed to unpack `%s` into `%s`", header.Name, path)
 		}
 	}
 	modified := header.ModTime
@@ -193,6 +190,27 @@ func unpack(content io.Reader, header *tar.Header, path string) error {
 		return err
 	}
 	return os.Chmod(path, mode)
+}
+
+func writeNewFile(content io.Reader, path string) error {
+	if err := removeFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(file, content)
+	return errors.Join(err, file.Close())
+}
+
+// removeFile is remove_file of Rust. Unlike os.Remove it leaves a directory: the one that the bundle goes into has to
+// stay when the archive has a file in its place.
+func removeFile(path string) error {
+	if err := syscall.Unlink(path); err != nil {
+		return &os.PathError{Op: "unlink", Path: path, Err: err}
+	}
+	return nil
 }
 
 // swapBundle is swap_bundle. renamex_np is this system call with the directory that the program is in. It is

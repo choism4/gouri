@@ -1,0 +1,58 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+9	linux	fn	get	236d8f9f153e	translated	unit		internal/port/tauripluginos/os_linux.go#releaseVersion	Only the version, and whether the distribution is known. Not checked by a second person yet.
+13	linux	fn	retrieve	8a7a03d69ad6	translated	unit		internal/port/tauripluginos/os_linux.go#releaseVersion	Only the version, and whether the distribution is known. Not checked by a second person yet.
+76	linux	impl	<ReleaseInfo as fmt::Debug>	bd393aa79fa7	not-applicable	read			tauri-plugin-os asks for the version only.
+77	linux	method	<ReleaseInfo as fmt::Debug>::fmt	ddb1d8ffed61	not-applicable	read			tauri-plugin-os asks for the version only.
+92	linux	static	DISTRIBUTIONS	3388260b4b4d	translated	unit		internal/port/tauripluginos/os_linux.go#releaseVersion	Only the version, and whether the distribution is known. Not checked by a second person yet.
+246	linux	test	tests::almalinux_9_0_release	1a70145741df	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+257	linux	test	tests::alpaquita_os_release	914d6d15810f	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+268	linux	test	tests::alpine_3_12_os_release	ecc82594d5b7	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+279	linux	test	tests::alpine_release	2766bc16a141	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+290	linux	test	tests::alt_p11_os_release	8d5eaa76ecdd	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+301	linux	test	tests::amazon_1_os_release	17013171e63f	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+312	linux	test	tests::amazon_2_os_release	43eccebfba28	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+323	linux	test	tests::aosc_os_release	c427d9a0e66b	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+334	linux	test	tests::arch_os_release	4c9ea7bd7473	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+345	linux	test	tests::archarm_os_release	ed35a6b6a7c5	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+356	linux	test	tests::artix_os_release	d57531bc2197	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+367	linux	test	tests::bazzite_os_release	0f986e273ae4	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+378	linux	test	tests::bluefin_os_release	5deedf73eb4b	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+389	linux	test	tests::instant_os_release	d106e1cbb715	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+400	linux	test	tests::centos_7_os_release	eec96b8cac40	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+411	linux	test	tests::centos_stream_os_release	ca4602da527d	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+422	linux	test	tests::centos_release	5e3d042b8b23	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+433	linux	test	tests::centos_release_unknown	3d00a65eb63a	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+444	linux	test	tests::debian_11_os_release	a39c105ee6d6	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+455	linux	test	tests::fedora_32_os_release	f2c22e73f5ed	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+466	linux	test	tests::fedora_35_os_release	6f64c0480059	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+477	linux	test	tests::fedora_release	81d4962e908d	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+488	linux	test	tests::fedora_release_unknown	f568cbe7c465	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+499	linux	test	tests::kali_2023_2_os_release	69bc85428bd6	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+510	linux	test	tests::kde_neon_release	cdc4bd55cd2b	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+521	linux	test	tests::manjaro_arm_release	dada5be719a8	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+532	linux	test	tests::mariner_release	3c9569e5cd3a	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+543	linux	test	tests::mariner_release_unknown	dfdc34c2519f	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+554	linux	test	tests::mint_os_release	10e30c78cc87	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+565	linux	test	tests::nixos_os_release	2951d2016395	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+579	linux	test	tests::nobara_os_release	51f2c849f911	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+590	linux	test	tests::uos_os_release	1c0ffe7d1122	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+601	linux	test	tests::none_invalid_os_release	2d434029b552	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+609	linux	test	tests::none_no_release	a772b55d6fd0	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+617	linux	test	tests::none_no_path	c6e297362a52	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+625	linux	test	tests::opencloudos_os_release	5f66743d27de	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+636	linux	test	tests::openeuler_os_release	ba6d4a31da2a	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+647	linux	test	tests::opensuse_tumbleweed_os_release	1bbfdf4f42e2	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+658	linux	test	tests::oracle_linux_os_release	d14092a98571	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+669	linux	test	tests::rhel_8_os_release	a0958e275997	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+680	linux	test	tests::rhel_7_os_release	215b87868855	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+691	linux	test	tests::redhat_release	a810dc8f9eb2	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+702	linux	test	tests::redhat_release_unknown	2cea84402e44	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+713	linux	test	tests::rocky_9_2_release	468905a1a0dc	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+724	linux	test	tests::suse_12_os_release	2ec627c3a0ff	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+735	linux	test	tests::suse_15_os_release	ddcaa0554c47	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+746	linux	test	tests::ubuntu_os_release	19cbb7bab77a	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+757	linux	test	tests::ultramarine_os_release	6cf2624e6ccb	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+768	linux	test	tests::void_os_release	9d1060412c7f	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+779	linux	test	tests::cachy_os_release	e9e82e68d359	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+790	linux	test	tests::pika_os_release	f15742914555	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+801	linux	test	tests::release_info_debug	a2dfdf5e823e	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.

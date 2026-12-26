@@ -402,6 +402,25 @@ func TestSomeCommandsNeedTheLoop(t *testing.T) {
 			t.Errorf("%s: %v", cmd, got)
 		}
 	}
+	all.DecidesItself("dialog")
+	for cmd, beside := range map[string]bool{"plugin:dialog|open": true, "plugin:dialogs|open": false, "dialog": false} {
+		if got := all.BesideForTest(cmd); got != beside {
+			t.Errorf("%s: %v", cmd, got)
+		}
+	}
+}
+
+func TestVariablesOfAProgramAreNotTwice(t *testing.T) {
+	const env = `{"program":"x","options":{"env":{"http_proxy":"a","HTTP_PROXY":"b"},"cwd":null}}`
+	for args, want := range map[string]string{env: "", `{"program":"x","Program":"y"}`: "Program", `{"options":{"cwd":"a","CWD":"b"}}`: "CWD",
+		`{"options":{"env":{}},"Options":{}}`: "Options"} {
+		if got := d.TwiceForTest("plugin:shell|spawn", []byte(args)); got != want {
+			t.Errorf("%s: %q, want %q", args, got, want)
+		}
+	}
+	if d.TwiceForTest("plugin:other|spawn", []byte(env)) == "" {
+		t.Error("another plugin can mean something else with it")
+	}
 }
 
 // TestAHandlerNeedNotWait longer than it wants for a command that does not answer.

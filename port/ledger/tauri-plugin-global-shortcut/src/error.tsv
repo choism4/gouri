@@ -1,0 +1,7 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+25	macos,windows,linux	impl	<Error as Serialize>	fd8d8ff656fa	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Go errors; the page gets their text. Not checked by a second person yet.
+26	macos,windows,linux	method	<Error as Serialize>::serialize	4f016122e2d3	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Go errors; the page gets their text. Not checked by a second person yet.
+34	macos,windows,linux	impl	<Error as From<global_hotkey::Error>>	453dc095f5fc	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Go errors; the page gets their text. Not checked by a second person yet.
+35	macos,windows,linux	method	<Error as From<global_hotkey::Error>>::from	fc4c8a411e64	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Go errors; the page gets their text. Not checked by a second person yet.
+40	macos,windows,linux	impl	<Error as From<global_hotkey::hotkey::HotKeyParseError>>	c51ca875af63	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Go errors; the page gets their text. Not checked by a second person yet.
+41	macos,windows,linux	method	<Error as From<global_hotkey::hotkey::HotKeyParseError>>::from	23987df25eb7	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Go errors; the page gets their text. Not checked by a second person yet.

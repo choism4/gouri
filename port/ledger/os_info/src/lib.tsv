@@ -1,0 +1,2 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+144	macos,windows,linux,ios,android	fn	get	676e42076151	translated	live		internal/port/tauripluginos/os_linux.go#version,internal/port/tauripluginos/os_darwin.go#version,internal/port/tauripluginos/os_windows.go#version	Only the version. Not checked by a second person yet.

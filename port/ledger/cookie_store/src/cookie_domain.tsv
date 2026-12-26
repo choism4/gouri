@@ -1,0 +1,18 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+15	macos,windows,linux,ios,android	fn	is_match	6e17ccb9d99f	translated	unit		internal/port/cookiestore/store.go#cookie.matchesDomain	Not checked by anyone but its translator yet.
+57	macos,windows,linux,ios,android	method	CookieDomain::host_only	b97cb495493e	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+69	macos,windows,linux,ios,android	method	CookieDomain::matches	df819621e556	translated	unit		internal/port/cookiestore/store.go#cookie.matchesDomain	Not checked by anyone but its translator yet.
+87	macos,windows,linux,ios,android	method	CookieDomain::host_is_identical	594286476198	translated	unit		internal/port/cookiestore/store.go#cookie.matchesDomain	Not checked by anyone but its translator yet.
+102	macos,windows,linux,ios,android	method	CookieDomain::is_public_suffix	d764f02c406d	not-applicable	read			The plugin gives the store no list of public suffixes.
+117	macos,windows,linux,ios,android	method	CookieDomain::as_cow	5cebea23158f	translated	unit		internal/port/cookiestore/store.go#Store.Set	Not checked by anyone but its translator yet.
+129	macos,windows,linux,ios,android	impl	<CookieDomain as TryFrom<&str>>	778eb88851b7	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+131	macos,windows,linux,ios,android	method	<CookieDomain as TryFrom<&str>>::try_from	2a357f052867	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+153	macos,windows,linux,ios,android	impl	<CookieDomain as TryFrom<&RawCookie<>>>	71c480c45648	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+155	macos,windows,linux,ios,android	method	<CookieDomain as TryFrom<&RawCookie<>>>::try_from	4f2e3e4fd45c	translated	unit		internal/port/cookiestore/store.go#fromRaw	Not checked by anyone but its translator yet.
+173	macos,windows,linux,ios,android	impl	<String as From<&CookieDomain>>	3635038ad8d8	translated	unit		internal/port/cookiestore/store.go#Store.Set	Not checked by anyone but its translator yet.
+174	macos,windows,linux,ios,android	method	<String as From<&CookieDomain>>::from	1a37e55fad2b	translated	unit		internal/port/cookiestore/store.go#Store.Set	Not checked by anyone but its translator yet.
+214	macos,windows,linux,ios,android	test	tests::matches_hostonly	72f4038773b7	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+252	macos,windows,linux,ios,android	test	tests::from_strs	a3197b4fef74	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+285	macos,windows,linux,ios,android	test	tests::from_raw_cookie	29ffb6cf1245	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+318	macos,windows,linux,ios,android	test	tests::matches_suffix	c24dfd83f609	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+396	macos,windows,linux,ios,android	test	serde_json_tests::serde	deb649989f05	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.

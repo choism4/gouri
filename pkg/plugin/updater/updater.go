@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/choism4/gouri/internal/bundletype"
 	"github.com/choism4/gouri/internal/httpsecret"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
@@ -1085,7 +1086,9 @@ func resolvePlatformArtifact(m Manifest, overrideTarget string) (url string, sha
 			candidates = append(candidates, overrideTarget)
 		} else {
 			key := DefaultTarget()
-			if runtime.GOOS == "linux" {
+			if name := bundletype.Name(); name != "" {
+				candidates = append(candidates, key+"-"+name)
+			} else if runtime.GOOS == "linux" {
 				// Gouri lists the AppImage under the plain key too. Outside an
 				// AppImage, prefer the deb only when no rpm competes with it.
 				if os.Getenv("APPIMAGE") != "" {

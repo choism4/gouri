@@ -1,0 +1,14 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+17	macos,windows,linux,ios,android	fn	parse_url_pattern	bfd08435ba2d	translated	unit		internal/port/tauripluginhttp/scope.go#parseURLPattern	Not checked by anyone but its translator yet.
+43	macos,windows,linux,ios,android	impl	<Entry as Deserialize>	4af74e5f12f0	translated	unit		internal/port/tauripluginhttp/scope.go#decodeEntry	Not checked by anyone but its translator yet.
+44	macos,windows,linux,ios,android	method	<Entry as Deserialize>::deserialize	fe6d11fbb440	translated	unit		internal/port/tauripluginhttp/scope.go#decodeEntry	Not checked by anyone but its translator yet.
+71	macos,windows,linux,ios,android	method	Scope::new	4e7a0b29e705	translated	unit		internal/port/tauripluginhttp/scope.go#scope.isAllowed	Not checked by anyone but its translator yet.
+76	macos,windows,linux,ios,android	method	Scope::is_allowed	70e86b84e55c	translated	unit		internal/port/tauripluginhttp/scope.go#scope.isAllowed	Not checked by anyone but its translator yet.
+111	macos,windows,linux,ios,android	test	tests::denied_takes_precedence	5a83ff6257b0	not-applicable	read			Upstream test; TestScope of internal/port/tauripluginhttp has its cases.
+120	macos,windows,linux,ios,android	test	tests::fixed_url	5b5b83a5ea16	not-applicable	read			Upstream test; TestScope of internal/port/tauripluginhttp has its cases.
+136	macos,windows,linux,ios,android	test	tests::fixed_path	4909646c39b7	not-applicable	read			Upstream test; TestScope of internal/port/tauripluginhttp has its cases.
+150	macos,windows,linux,ios,android	test	tests::pattern_wildcard	d260ff90a328	not-applicable	read			Upstream test; TestScope of internal/port/tauripluginhttp has its cases.
+169	macos,windows,linux,ios,android	test	tests::domain_wildcard	41192dbcca0c	not-applicable	read			Upstream test; TestScope of internal/port/tauripluginhttp has its cases.
+195	macos,windows,linux,ios,android	test	tests::scheme_wildcard	f082bea72fc2	not-applicable	read			Upstream test; TestScope of internal/port/tauripluginhttp has its cases.
+216	macos,windows,linux,ios,android	test	tests::validate_query	de895bafe81c	not-applicable	read			Upstream test; TestScope of internal/port/tauripluginhttp has its cases.
+226	macos,windows,linux,ios,android	test	tests::validate_hash	dcf34fa26918	not-applicable	read			Upstream test; TestScope of internal/port/tauripluginhttp has its cases.

@@ -1,0 +1,20 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+42	macos,windows,linux,ios,android	method	ClientHandshake::start	fe83b5204834	translated	unit		internal/port/tungstenite/connect.go#Handshake	Not checked by anyone but its translator yet.
+80	macos,windows,linux,ios,android	impl	<ClientHandshake as HandshakeRole>	dddfb3d66935	translated	unit		internal/port/tungstenite/connect.go#Handshake	Not checked by anyone but its translator yet.
+84	macos,windows,linux,ios,android	method	<ClientHandshake as HandshakeRole>::stage_finished	5ee8421430dd	translated	unit		internal/port/tungstenite/connect.go#Handshake	Not checked by anyone but its translator yet.
+112	macos,windows,linux,ios,android	fn	generate_request	546d143cca7b	translated	unit		internal/port/tungstenite/connect.go#generateRequest	Not checked by anyone but its translator yet.
+201	macos,windows,linux,ios,android	fn	extract_subprotocols_from_request	367b12785c0c	translated	unit		internal/port/tungstenite/connect.go#verify	Not checked by anyone but its translator yet.
+220	macos,windows,linux,ios,android	method	VerifyData::verify_response	b37a64dd085d	translated	unit		internal/port/tungstenite/connect.go#verify	Not checked by anyone but its translator yet.
+298	macos,windows,linux,ios,android	impl	<Response as TryParse>	f21da5c330bd	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+299	macos,windows,linux,ios,android	method	<Response as TryParse>::try_parse	3cb375961d0c	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+309	macos,windows,linux,ios,android	impl	<Response as FromHttparse<httparse::Response<,>>>	66f14e729e14	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+310	macos,windows,linux,ios,android	method	<Response as FromHttparse<httparse::Response<,>>>::from_httparse	ed51165b7ded	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+329	macos,windows,linux,ios,android	fn	generate_key	db690ecd561e	translated	unit		internal/port/tungstenite/connect.go#NewRequest	Not checked by anyone but its translator yet.
+342	macos,windows,linux,ios,android	test	tests::random_keys	e304900027f7	not-applicable	read			Upstream test; TestGenerateRequest and TestConnectErrors of internal/port/tungstenite have their cases.
+372	macos,windows,linux,ios,android	test	tests::request_formatting	9f3003b18803	not-applicable	read			Upstream test; TestGenerateRequest and TestConnectErrors of internal/port/tungstenite have their cases.
+380	macos,windows,linux,ios,android	test	tests::request_formatting_with_host	c94ef61f77e6	not-applicable	read			Upstream test; TestGenerateRequest and TestConnectErrors of internal/port/tungstenite have their cases.
+388	macos,windows,linux,ios,android	test	tests::request_formatting_with_at	9b127d43b535	not-applicable	read			Upstream test; TestGenerateRequest and TestConnectErrors of internal/port/tungstenite have their cases.
+396	macos,windows,linux,ios,android	test	tests::response_parsing	4c6ec44d084c	not-applicable	read			Upstream test; TestGenerateRequest and TestConnectErrors of internal/port/tungstenite have their cases.
+404	macos,windows,linux,ios,android	test	tests::invalid_custom_request	dd5503748f62	not-applicable	read			Upstream test; TestGenerateRequest and TestConnectErrors of internal/port/tungstenite have their cases.
+410	macos,windows,linux,ios,android	test	tests::request_with_non_ascii_header	443b46eb670c	not-applicable	read			Upstream test; TestGenerateRequest and TestConnectErrors of internal/port/tungstenite have their cases.
+434	macos,windows,linux,ios,android	test	tests::request_with_latin1_header	9be90e4f0a32	not-applicable	read			Upstream test; TestGenerateRequest and TestConnectErrors of internal/port/tungstenite have their cases.

@@ -1,16 +1,16 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-11	macos,windows,linux,ios,android	impl	<Receiver as Unpin>	a0094b2e3302	unreviewed				
-14	macos,windows,linux,ios,android	impl	<Sender as Unpin>	cec79e1a68db	unreviewed				
-31	macos,windows,linux,ios,android	fn	channel	8b54b7c13254	unreviewed				
-37	macos,windows,linux,ios,android	method	Channel::new	aac0df642afc	unreviewed				
-44	macos,windows,linux,ios,android	method	Channel::send	28a3f252aaf5	unreviewed				
-56	macos,windows,linux,ios,android	method	Channel::drop_tx	addf3c47fab0	unreviewed				
-75	macos,windows,linux,ios,android	method	Channel::recv	7425c63bc5c1	unreviewed				
-97	macos,windows,linux,ios,android	method	Sender::send	51defe3886c1	unreviewed				
-104	macos,windows,linux,ios,android	impl	<Sender as Drop>	9a84ae4492f0	unreviewed				
-105	macos,windows,linux,ios,android	method	<Sender as Drop>::drop	92eca46d292b	unreviewed				
-113	macos,windows,linux,ios,android	impl	<Canceled as fmt::Display>	5f16b9c5eb89	unreviewed				
-114	macos,windows,linux,ios,android	method	<Canceled as fmt::Display>::fmt	94ef26e2ec64	unreviewed				
-119	macos,windows,linux,ios,android	impl	<Canceled as std::error::Error>	59cf00eaab44	unreviewed				
-121	macos,windows,linux,ios,android	impl	<Receiver as Future>	f8513b8f93a1	unreviewed				
-124	macos,windows,linux,ios,android	method	<Receiver as Future>::poll	554939cc6e7a	unreviewed				
+11	macos,windows,linux,ios,android	impl	<Receiver as Unpin>	a0094b2e3302	not-applicable	read			Rust marker trait
+14	macos,windows,linux,ios,android	impl	<Sender as Unpin>	cec79e1a68db	not-applicable	read			Rust marker trait
+31	macos,windows,linux,ios,android	fn	channel	8b54b7c13254	not-applicable	read			A Go channel for one value does this. Only the thread of a dialog sends, and it always does; if it panics, a Go process ends, where upstream answers that the dialog was cancelled.
+37	macos,windows,linux,ios,android	method	Channel::new	aac0df642afc	not-applicable	read			A Go channel for one value does this. Only the thread of a dialog sends, and it always does; if it panics, a Go process ends, where upstream answers that the dialog was cancelled.
+44	macos,windows,linux,ios,android	method	Channel::send	28a3f252aaf5	not-applicable	read			A Go channel for one value does this. Only the thread of a dialog sends, and it always does; if it panics, a Go process ends, where upstream answers that the dialog was cancelled.
+56	macos,windows,linux,ios,android	method	Channel::drop_tx	addf3c47fab0	not-applicable	read			A Go channel for one value does this. Only the thread of a dialog sends, and it always does; if it panics, a Go process ends, where upstream answers that the dialog was cancelled.
+75	macos,windows,linux,ios,android	method	Channel::recv	7425c63bc5c1	not-applicable	read			A Go channel for one value does this. Only the thread of a dialog sends, and it always does; if it panics, a Go process ends, where upstream answers that the dialog was cancelled.
+97	macos,windows,linux,ios,android	method	Sender::send	51defe3886c1	not-applicable	read			A Go channel for one value does this. Only the thread of a dialog sends, and it always does; if it panics, a Go process ends, where upstream answers that the dialog was cancelled.
+104	macos,windows,linux,ios,android	impl	<Sender as Drop>	9a84ae4492f0	not-applicable	read			A Go channel for one value does this. Only the thread of a dialog sends, and it always does; if it panics, a Go process ends, where upstream answers that the dialog was cancelled.
+105	macos,windows,linux,ios,android	method	<Sender as Drop>::drop	92eca46d292b	not-applicable	read			A Go channel for one value does this. Only the thread of a dialog sends, and it always does; if it panics, a Go process ends, where upstream answers that the dialog was cancelled.
+113	macos,windows,linux,ios,android	impl	<Canceled as fmt::Display>	5f16b9c5eb89	not-applicable	read			The error of a sender that is gone, which a Go channel does not have.
+114	macos,windows,linux,ios,android	method	<Canceled as fmt::Display>::fmt	94ef26e2ec64	not-applicable	read			The error of a sender that is gone, which a Go channel does not have.
+119	macos,windows,linux,ios,android	impl	<Canceled as std::error::Error>	59cf00eaab44	not-applicable	read			The error of a sender that is gone, which a Go channel does not have.
+121	macos,windows,linux,ios,android	impl	<Receiver as Future>	f8513b8f93a1	not-applicable	read			A Go channel for one value does this. Only the thread of a dialog sends, and it always does; if it panics, a Go process ends, where upstream answers that the dialog was cancelled.
+124	macos,windows,linux,ios,android	method	<Receiver as Future>::poll	554939cc6e7a	not-applicable	read			A Go channel for one value does this. Only the thread of a dialog sends, and it always does; if it panics, a Go process ends, where upstream answers that the dialog was cancelled.

@@ -9,11 +9,12 @@ package rfd
 
 import (
 	"os"
-	"path/filepath"
+	"strings"
 	"sync"
 	"unicode/utf8"
 	"unsafe"
 
+	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/sys/gobject"
 	"github.com/ebitengine/purego"
 )
@@ -256,19 +257,26 @@ func newGtkFileDialog(opt *AsyncFileDialog, title string, action int32, multiple
 	if action != gtkActionSelectFolder {
 		addGtkFilters(dialog, opt.filters, opt.gtkAllFiles)
 	}
-	if opt.startingDirectory != nil {
+	// CString::new refuses a text with a zero in it, and the dialog does without it.
+	isC := func(text string) bool { return !strings.Contains(text, "\x00") }
+	if opt.startingDirectory != nil && isC(*opt.startingDirectory) {
 		gtk.setCurrentFolder(dialog, *opt.startingDirectory)
 	}
 	if opt.fileName == nil {
 		return gtkFileDialog(dialog)
 	}
-	path := *opt.fileName
-	if opt.startingDirectory != nil && !filepath.IsAbs(path) {
-		path = filepath.Join(*opt.startingDirectory, path)
+	path, edited := *opt.fileName, action != gtkActionSave
+	if opt.startingDirectory != nil {
+		path = rustpath.Unix.Join(*opt.startingDirectory, path) // which keeps ".." for the system
+		if !edited {
+			_, err := os.Stat(path)
+			edited = err == nil
+		}
 	}
-	if action != gtkActionSave {
-		gtk.setFilename(dialog, path)
-	} else if _, err := os.Stat(path); err == nil && opt.startingDirectory != nil {
+	if !isC(*opt.fileName) || edited && !isC(path) {
+		return gtkFileDialog(dialog)
+	}
+	if edited {
 		// the user edited an existing document
 		gtk.setFilename(dialog, path)
 	} else {
@@ -281,9 +289,15 @@ func newGtkFileDialog(opt *AsyncFileDialog, title string, action int32, multiple
 // addGtkFilters is add_filters.
 func addGtkFilters(dialog uintptr, filters []Filter, allFiles bool) {
 	for _, f := range filters {
+		if strings.Contains(f.Name, "\x00") {
+			continue
+		}
 		filter := gtk.filterNew()
 		gtk.filterSetName(filter, f.Name)
 		for _, ext := range f.Extensions {
+			if strings.Contains(ext, "\x00") {
+				continue
+			}
 			pattern := "*." + ext
 			if allFiles && ext == "*" {
 				pattern = "*"

@@ -1,0 +1,38 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+48	macos,windows,linux	impl	<ShortcutWrapper as From<Shortcut>>	709f00cc7b8f	not-applicable	read			Conversion or marker of Rust.
+49	macos,windows,linux	method	<ShortcutWrapper as From<Shortcut>>::from	0816a15b3717	not-applicable	read			Conversion or marker of Rust.
+54	macos,windows,linux	impl	<ShortcutWrapper as TryFrom<&str>>	01226220e67e	not-applicable	read			Conversion or marker of Rust.
+56	macos,windows,linux	method	<ShortcutWrapper as TryFrom<&str>>::try_from	b59e1596b4fa	not-applicable	read			Conversion or marker of Rust.
+71	macos,windows,linux	fn	dispatch_shortcut_event	92cd6b35ac40	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.dispatch	Not checked by a second person yet.
+95	macos,windows,linux	impl	<GlobalHotKeyManager as Send>	136c9aae8722	not-applicable	read			Conversion or marker of Rust.
+97	macos,windows,linux	impl	<GlobalHotKeyManager as Sync>	7add09dd1385	not-applicable	read			Conversion or marker of Rust.
+111	macos,windows,linux	macro	run_main_thread!	ff2afeb16979	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.run	Not checked by a second person yet.
+125	macos,windows,linux	method	GlobalShortcut::register_internal	bad065396296	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Not checked by a second person yet.
+140	macos,windows,linux	method	GlobalShortcut::register_multiple_internal	961dde77b778	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Not checked by a second person yet.
+168	macos,windows,linux	method	GlobalShortcut::register	81846c2190ab	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.Register	RegisterShortcut of pkg/tauriplugin. Not checked by a second person yet.
+183	macos,windows,linux	method	GlobalShortcut::on_shortcut	40d088ef4058	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.Register	RegisterShortcut of pkg/tauriplugin. Not checked by a second person yet.
+193	macos,windows,linux	method	GlobalShortcut::register_multiple	3cc375db3e07	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.Register	RegisterShortcut of pkg/tauriplugin. Not checked by a second person yet.
+207	macos,windows,linux	method	GlobalShortcut::on_shortcuts	2c2b4102e9e0	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.Register	RegisterShortcut of pkg/tauriplugin. Not checked by a second person yet.
+222	macos,windows,linux	method	GlobalShortcut::unregister	c854689f0064	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.unregister	Not checked by a second person yet.
+233	macos,windows,linux	method	GlobalShortcut::unregister_multiple	0ad1d0f124f5	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.unregister	Not checked by a second person yet.
+260	macos,windows,linux	method	GlobalShortcut::unregister_all	399bca62b25d	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.unregisterAll	Not checked by a second person yet.
+272	macos,windows,linux	method	GlobalShortcut::is_registered	5eb84dd4debe	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.isRegistered	Not checked by a second person yet.
+306	macos,windows,linux	trait-fn	trait GlobalShortcutExt::global_shortcut	e0ffcfed1711	not-applicable	read			How Rust gets at a plugin.
+309	macos,windows,linux	impl	<T as GlobalShortcutExt<R>>	9b88cca86aa0	not-applicable	read			How Rust gets at a plugin.
+310	macos,windows,linux	method	<T as GlobalShortcutExt<R>>::global_shortcut	7203db89c1cd	not-applicable	read			How Rust gets at a plugin.
+315	macos,windows,linux	fn	parse_shortcut	727177df8c29	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.commands	Not checked by a second person yet.
+319	macos,windows,linux	fn	try_into_shortcut	efda879b76ea	not-applicable	read			Conversion or marker of Rust.
+337	macos,windows,linux	fn	register	895e657fed59	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Not checked by a second person yet.
+354	macos,windows,linux	handler	register::Some	05c1958898f1	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.register	Not checked by a second person yet.
+368	macos,windows,linux	fn	unregister	b4088865b4ae	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.unregister	Not checked by a second person yet.
+381	macos,windows,linux	fn	unregister_all	fc1d252f0f9d	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.unregisterAll	Not checked by a second person yet.
+389	macos,windows,linux	fn	is_registered	577a4b924170	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.isRegistered	Not checked by a second person yet.
+422	macos,windows,linux	impl	<Builder as Default>	9a4aeecb5f2d	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#NewBuilder	Not checked by a second person yet.
+423	macos,windows,linux	method	<Builder as Default>::default	1c2e1ef5c5c0	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#NewBuilder	Not checked by a second person yet.
+433	macos,windows,linux	method	Builder::new	3191cc5b95ca	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#NewBuilder	Not checked by a second person yet.
+438	macos,windows,linux	method	Builder::with_shortcut	0c21faedd2ab	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#Builder.WithShortcuts	Not checked by a second person yet.
+448	macos,windows,linux	method	Builder::with_shortcuts	5511e8657cd1	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#Builder.WithShortcuts	Not checked by a second person yet.
+462	macos,windows,linux	method	Builder::with_handler	6bdfac501b1f	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#Builder.WithHandler	Not checked by a second person yet.
+475	macos,windows,linux	method	Builder::build	c42612d194b6	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#Builder.Build	Not checked by a second person yet.
+503	macos,windows,linux	handler	Builder::build::set_event_handler	7d8be9315c4e	translated	unit		internal/port/tauripluginglobalshortcut/lib.go#GlobalShortcut.dispatch	Not checked by a second person yet.
+525	macos,windows,linux	test	tests::handlers_run_without_holding_the_shortcuts_lock	4b58f1f02571	not-applicable	read			Upstream test; lib_test.go has the same case.

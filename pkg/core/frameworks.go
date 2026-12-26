@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/choism4/gouri/internal/executable"
 )
 
 // ErrFrameworkNotFound is returned when a native dynamic library cannot be
@@ -18,7 +20,7 @@ var ErrFrameworkNotFound = errors.New("core: dynamic library not found")
 // working/build directories so purego.Dlopen bridges resolve identically in dev
 // and packaged builds.
 func ResolveFramework(nameOrPath string) (string, error) {
-	exePath, _ := os.Executable()
+	exePath, _ := executable.Path()
 	workDir, _ := os.Getwd()
 	return ResolveFrameworkFrom(nameOrPath, exePath, workDir)
 }

@@ -30,6 +30,7 @@ type IPCOptions struct {
 	Router          func(context.Context, []byte) (string, error)
 	LocalOrigins    []string
 	InitScripts     []string
+	GlobalAPIs      []string // of the plugins of the port, see tauri.Plugin
 	WindowHTTPS     func(label string) bool
 	Disabled        func(label string) bool
 	Logger          *slog.Logger // nil is slog.Default
@@ -41,6 +42,7 @@ type IPCOptions struct {
 func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) (*tauri.Builder, error) {
 	o.Policy = copyPolicy(o.Policy)
 	o.InitScripts = slices.Clone(o.InitScripts)
+	o.GlobalAPIs = slices.Clone(o.GlobalAPIs)
 	o.LocalOrigins = slices.Clone(o.LocalOrigins)
 	return func(b *tauri.Builder, c *tauri.Context, app Application) (*tauri.Builder, error) {
 		if c == nil || c.Authority == nil {
@@ -356,7 +358,10 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		// modifying any upstream function.
 		if d.global {
 			addBridge(rt.InitializationScript{Script: upstreamGlobal})
-			// In Tauri each plugin adds its part, as fs or dialog. Here one script of pkg/ipc has them all.
+			// Each plugin adds its part, as in Tauri. One script of pkg/ipc has the parts of those that the port does not have.
+			for _, s := range d.GlobalAPIs {
+				addBridge(rt.InitializationScript{Script: s})
+			}
 			addBridge(rt.InitializationScript{Script: "(function () {\nconst tauri = window.__TAURI__;\n" + legacyGlobal + `
 const own = window.__TAURI__;
 window.__TAURI__ = tauri;

@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+31	macos,windows,linux,ios,android	fn	connect_async	58e7719050d1	translated	unit		internal/port/tungstenite/connect.go#Connect	Not checked by anyone but its translator yet.
+44	macos,windows,linux,ios,android	fn	connect_async_with_config	1d26c8fc9280	translated	unit		internal/port/tungstenite/connect.go#Connect	Not checked by anyone but its translator yet.
+61	macos,windows,linux,ios,android	fn	connect_async_tls_with_config	de410467a4ae	translated	unit		internal/port/tungstenite/connect.go#Connect	Not checked by anyone but its translator yet.
+73	macos,windows,linux,ios,android	fn	connect	2ffa35dbad99	translated	unit		internal/port/tungstenite/connect.go#Connect	Not checked by anyone but its translator yet.

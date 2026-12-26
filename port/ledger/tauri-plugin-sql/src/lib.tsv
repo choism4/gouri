@@ -1,0 +1,10 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+85	macos,windows,linux,ios,android	impl	<MigrationType as From<MigrationKind>>	c77ed752e59d	translated	unit		internal/port/tauripluginsql/lib.go#Builder.AddMigrations	Not checked by anyone but its translator yet.
+86	macos,windows,linux,ios,android	method	<MigrationType as From<MigrationKind>>::from	4d73af7899ad	translated	unit		internal/port/tauripluginsql/lib.go#Builder.AddMigrations	Not checked by anyone but its translator yet.
+118	macos,windows,linux,ios,android	impl	<MigrationList as MigrationSource>	bea616e92f7c	translated	unit		internal/port/tauripluginsql/lib.go#Builder.AddMigrations	Not checked by anyone but its translator yet.
+119	macos,windows,linux,ios,android	method	<MigrationList as MigrationSource>::resolve	603cf4e99ad2	translated	unit		internal/port/tauripluginsql/lib.go#Builder.AddMigrations	Not checked by anyone but its translator yet.
+139	macos,windows,linux,ios,android	fn	run_async_command	7411223eb60b	not-applicable	read			Commands run on a goroutine of their own, which may wait.
+159	macos,windows,linux,ios,android	method	Builder::new	8aee82235b5a	not-applicable	read			A Builder that is empty is ready.
+170	macos,windows,linux,ios,android	method	Builder::add_migrations	bf8bc6022a55	translated	unit		internal/port/tauripluginsql/lib.go#Builder.AddMigrations	Not checked by anyone but its translator yet.
+204	macos,windows,linux,ios,android	method	Builder::build	2b7560271102	translated	unit		internal/port/tauripluginsql/lib.go#Builder.Build	Not checked by anyone but its translator yet.
+241	macos,windows,linux,ios,android	handler	Builder::build::on_event	3a17044941b2	translated	unit		internal/port/tauripluginsql/lib.go#Builder.Build	Not checked by anyone but its translator yet.

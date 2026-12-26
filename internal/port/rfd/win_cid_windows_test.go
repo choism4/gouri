@@ -47,6 +47,19 @@ func TestDialogThreadEnds(t *testing.T) {
 	}
 }
 
+func TestFromUTF16(t *testing.T) {
+	for text, want := range map[string][]uint16{"": {0}, "a\U0001F600b": {'a', 0xD83D, 0xDE00, 'b', 0}, "\uFFFD": {0xFFFD, 0}} {
+		if got, ok := fromUTF16(&want[0]); !ok || got != text {
+			t.Errorf("%q, %v, want %q", got, ok, text)
+		}
+	}
+	for _, name := range [][]uint16{{'a', 0xD83D, 0}, {0xDE00, 'b', 0}} {
+		if got, ok := fromUTF16(&name[0]); ok {
+			t.Errorf("%x is %q", name, got)
+		}
+	}
+}
+
 // ownerWindow shows a window on a thread that pumps messages until the test ends.
 func ownerWindow(t *testing.T) uintptr {
 	t.Helper()

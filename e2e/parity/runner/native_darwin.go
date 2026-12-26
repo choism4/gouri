@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -349,6 +350,41 @@ func prepareMachine() error {
 	out, err := exec.Command("/usr/bin/defaults", "write", "io.github.choism4.gouri.parity", "ApplePersistenceIgnoreState", "-bool", "YES").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("defaults write: %w: %s", err, out)
+	}
+	return nil
+}
+
+// readClipboard returns the content of every type on the general pasteboard. A type of which the system makes others is
+// there with all of them.
+func readClipboard() (map[string][]byte, error) {
+	out, err := exec.Command("/usr/bin/osascript", "-l", "JavaScript", "-e", `
+ObjC.import("AppKit");
+const p = $.NSPasteboard.generalPasteboard, all = {};
+for (const t of ObjC.deepUnwrap(p.types) || []) {
+	const d = p.dataForType(t);
+	all[t] = d.isNil() ? null : d.base64EncodedStringWithOptions(0).js;
+}
+JSON.stringify(all);`).Output()
+	if err != nil {
+		return nil, fmt.Errorf("osascript: %w", err)
+	}
+	all := map[string][]byte{}
+	return all, json.Unmarshal(out, &all)
+}
+
+// setClipboardImage copies an image as a program does that offers only PNG.
+func setClipboardImage() error {
+	b, err := foreignPNG()
+	if err != nil {
+		return err
+	}
+	out, err := exec.Command("/usr/bin/osascript", "-l", "JavaScript", "-e", `
+ObjC.import("AppKit");
+const p = $.NSPasteboard.generalPasteboard;
+p.clearContents;
+p.setDataForType($.NSData.alloc.initWithBase64EncodedStringOptions("`+base64.StdEncoding.EncodeToString(b)+`", 0), "public.png");`).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "true" {
+		return fmt.Errorf("osascript: %w: %s", err, out)
 	}
 	return nil
 }

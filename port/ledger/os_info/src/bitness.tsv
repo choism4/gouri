@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+32	macos,windows,linux,ios,android	impl	<Bitness as Display>	080ef7a3778a	not-applicable	read			tauri-plugin-os asks for the version only.
+33	macos,windows,linux,ios,android	method	<Bitness as Display>::fmt	1d22c3c01eca	not-applicable	read			tauri-plugin-os asks for the version only.
+50	macos,linux	fn	get	90bc61c2f977	not-applicable	read			tauri-plugin-os asks for the version only.
+125	macos,linux	test	tests::get_bitness	c430d3fcb2a3	not-applicable	read			tauri-plugin-os asks for the version only.
+131	macos,linux	test	tests::display	cd53d3e8e823	not-applicable	read			tauri-plugin-os asks for the version only.

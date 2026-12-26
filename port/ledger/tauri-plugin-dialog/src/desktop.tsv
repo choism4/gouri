@@ -1,20 +1,20 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 18	macos,windows,linux	fn	init	a7f19cd56f85	translated	unit		internal/port/tauriplugindialog/desktop.go#newDialog	Not checked by anyone but its translator yet.
-29	macos,windows,linux	impl	<Dialog as Clone>	95dd91a3c696	unreviewed				
-30	macos,windows,linux	method	<Dialog as Clone>::clone	1f7629dfaa81	unreviewed				
-36	macos,windows,linux	method	Dialog::app_handle	98b16323ccb4	unreviewed				
-41	macos,windows,linux	impl	<rfd::MessageLevel as From<MessageDialogKind>>	335423de3271	unreviewed				
+29	macos,windows,linux	impl	<Dialog as Clone>	95dd91a3c696	not-applicable	read			Go shares the pointer.
+30	macos,windows,linux	method	<Dialog as Clone>::clone	1f7629dfaa81	not-applicable	read			Go shares the pointer.
+36	macos,windows,linux	method	Dialog::app_handle	98b16323ccb4	not-applicable	read			the field app of Dialog
+41	macos,windows,linux	impl	<rfd::MessageLevel as From<MessageDialogKind>>	335423de3271	translated	unit		internal/port/tauriplugindialog/models.go#MessageDialogKind.UnmarshalJSON	A kind is the level of rfd. A second reader compared it with upstream and found no difference.
 42	macos,windows,linux	method	<rfd::MessageLevel as From<MessageDialogKind>>::from	8cfe12d7d871	translated	unit		internal/port/tauriplugindialog/models.go#MessageDialogKind.UnmarshalJSON	Not checked by anyone but its translator yet. A kind is the level of rfd.
 58	macos,windows,linux	method	WindowHandle::new	015ea11686b4	translated	read		internal/port/tauriplugindialog/desktop.go#windowHandle	Not checked by anyone but its translator yet.
-66	macos,windows,linux	impl	<WindowHandle as HasWindowHandle>	09d2a4bb4655	unreviewed				
+66	macos,windows,linux	impl	<WindowHandle as HasWindowHandle>	09d2a4bb4655	translated	read		internal/port/tauriplugindialog/desktop.go#windowHandle	A second reader compared it with upstream and found no difference.
 67	macos,windows,linux	method	<WindowHandle as HasWindowHandle>::window_handle	c7fcc71acc4b	translated	read		internal/port/tauriplugindialog/desktop.go#windowHandle	Not checked by anyone but its translator yet.
-74	macos,windows,linux	impl	<WindowHandle as HasDisplayHandle>	c00864bec2c9	unreviewed				
-75	macos,windows,linux	method	<WindowHandle as HasDisplayHandle>::display_handle	a99c211f6e5a	unreviewed				
-82	macos,windows,linux	impl	<AsyncFileDialog as From<FileDialogBuilder<R>>>	1e00265d6500	unreviewed				
+74	macos,windows,linux	impl	<WindowHandle as HasDisplayHandle>	c00864bec2c9	not-applicable	read			rfd reads the display only in its backend for desktop portals, which the plugin does not build by default.
+75	macos,windows,linux	method	<WindowHandle as HasDisplayHandle>::display_handle	a99c211f6e5a	not-applicable	read			rfd reads the display only in its backend for desktop portals, which the plugin does not build by default.
+82	macos,windows,linux	impl	<AsyncFileDialog as From<FileDialogBuilder<R>>>	1e00265d6500	translated	unit		internal/port/tauriplugindialog/commands.go#fileDialog	A second reader compared it with upstream and found no difference.
 83	macos,windows,linux	method	<AsyncFileDialog as From<FileDialogBuilder<R>>>::from	95fbb8991677	translated	unit		internal/port/tauriplugindialog/commands.go#fileDialog	Not checked by anyone but its translator yet.
-110	macos,windows,linux	impl	<rfd::MessageButtons as From<MessageDialogButtons>>	0c21341c48c9	unreviewed				
+110	macos,windows,linux	impl	<rfd::MessageButtons as From<MessageDialogButtons>>	0c21341c48c9	translated	unit		internal/port/tauriplugindialog/models.go#MessageDialogButtons.UnmarshalJSON	The buttons are those of rfd. A second reader compared it with upstream and found no difference.
 111	macos,windows,linux	method	<rfd::MessageButtons as From<MessageDialogButtons>>::from	880fc00bffb4	translated	unit		internal/port/tauriplugindialog/models.go#MessageDialogButtons.UnmarshalJSON	Not checked by anyone but its translator yet. The buttons are those of rfd.
-126	macos,windows,linux	impl	<AsyncMessageDialog as From<MessageDialogBuilder<R>>>	fb60ab969052	unreviewed				
+126	macos,windows,linux	impl	<AsyncMessageDialog as From<MessageDialogBuilder<R>>>	fb60ab969052	translated	unit		internal/port/tauriplugindialog/commands.go#Dialog.messageCommand	A second reader compared it with upstream and found no difference.
 127	macos,windows,linux	method	<AsyncMessageDialog as From<MessageDialogBuilder<R>>>::from	170dccded6c8	translated	unit		internal/port/tauriplugindialog/commands.go#Dialog.messageCommand	Not checked by anyone but its translator yet.
 142	macos,windows,linux	fn	pick_file	0648ad98e26a	translated	read		internal/port/tauriplugindialog/desktop.go#pick,internal/port/tauriplugindialog/desktop.go#blocking	Not checked by anyone but its translator yet.
 148	macos,windows,linux	handler	pick_file::run_on_main_thread	dce609b6be01	translated	read		internal/port/tauriplugindialog/desktop.go#pick,internal/port/tauriplugindialog/desktop.go#blocking	Not checked by anyone but its translator yet.

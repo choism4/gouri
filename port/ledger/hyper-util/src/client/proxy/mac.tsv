@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+13	macos	fn	with_system	6c221497fe48	translated	read		internal/port/reqwest/proxy_darwin.go#proxies.addSystem	Not checked by anyone but its translator yet.
+52	macos	fn	parse_setting_from_dynamic_store	06e067242ebe	translated	read		internal/port/reqwest/proxy_darwin.go#proxySetting	Not checked by anyone but its translator yet.

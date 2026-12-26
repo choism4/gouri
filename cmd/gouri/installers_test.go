@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/bundletype"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/plugin/updater"
 )
@@ -40,7 +41,7 @@ func newInstallerFixture(t *testing.T, exeName, libName string) (appDir string, 
 			t.Fatal(err)
 		}
 	}
-	add(exeName, "main-binary", "the app executable", 0o755)
+	add(exeName, "main-binary "+bundletype.Mark(), "the app executable", 0o755)
 	add("helper"+filepath.Ext(exeName), "sidecar", `externalBin "bin/helper"`, 0o755)
 	add("assets/data/a$b.txt", "resource", `bundle.resources "assets"`, 0o644)
 	add("lib/"+libName, "library", "a bundled shared library", 0o755)
@@ -458,6 +459,55 @@ func TestResolveInstallerTargets(t *testing.T) {
 // With createUpdaterArtifacts the installer itself is the Tauri v2 updater artifact: the
 // .deb is signed and listed under linux-<arch>-deb, and Gouri's updater plugin finds it
 // and verifies its signature.
+// TestInstallersNameTheirKind: each installer has a program that knows it, and the portable one stays as it is.
+func TestInstallersNameTheirKind(t *testing.T) {
+	appDir, app := newInstallerFixture(t, "demo-app", "libx.so")
+	t.Setenv("GOARCH", "amd64")
+	built, _, err := buildInstallers(appDir, t.TempDir(), installerTestConfig(), app, "linux", platformBuildOpts{installers: []string{core.BundleTargetDeb}}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(built[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	program := readTarGz(t, readAr(t, raw)[2].data)["./usr/bin/demo-app"]
+	if string(program.data) != "main-binary __TAURI_BUNDLE_TYPE_VAR_DEB" || program.hdr.Mode != 0o755 {
+		t.Errorf("the program of the package: %q %o", program.data, program.hdr.Mode)
+	}
+	if raw, err := os.ReadFile(filepath.Join(app.dir, "demo-app")); err != nil || string(raw) != "main-binary "+bundletype.Mark() {
+		t.Errorf("the portable program: %q, %v", raw, err)
+	}
+
+	_, app = newInstallerFixture(t, "demo.exe", "x.dll")
+	for target, want := range map[string]string{core.BundleTargetNSIS: "NSS", core.BundleTargetMSI: "MSI"} {
+		marked, err := app.markBinary(t.TempDir(), target, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := windowsPayload(marked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range payload {
+			raw, err := os.ReadFile(f.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f.rel == "demo.exe" && string(raw) != "main-binary __TAURI_BUNDLE_TYPE_VAR_"+want {
+				t.Errorf("%s: %q", target, raw)
+			}
+		}
+	}
+
+	// an application with an older library
+	writeTestFile(t, filepath.Join(app.dir, "demo.exe"), "old")
+	var notes bytes.Buffer
+	if marked, err := app.markBinary(t.TempDir(), core.BundleTargetNSIS, &notes); err != nil || marked.marked != "" || !strings.Contains(notes.String(), "warning") {
+		t.Errorf("%v %q %v", marked.marked, &notes, err)
+	}
+}
+
 func TestInstallersAreSignedUpdaterArtifacts(t *testing.T) {
 	pubkey := newUpdaterKeyEnv(t, "pw")
 	appDir, app := newInstallerFixture(t, "demo-app", "libx.so")

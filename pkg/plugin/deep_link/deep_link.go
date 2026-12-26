@@ -9,11 +9,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"unicode"
 
+	"github.com/choism4/gouri/internal/executable"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -32,6 +33,7 @@ const (
 	CmdGetCurrent   = "plugin:deep-link|get_current"
 	CmdRegister     = "plugin:deep-link|register"
 	CmdIsRegistered = "plugin:deep-link|is_registered"
+	CmdUnregister   = "plugin:deep-link|unregister"
 )
 
 // Handler is invoked whenever deep-link URLs arrive via OS open-URL or second-instance forwarding.
@@ -50,6 +52,13 @@ type RegistrationConfig struct {
 type Backend interface {
 	Register(scheme string, cfg RegistrationConfig) error
 	IsRegistered(scheme string, cfg RegistrationConfig) (bool, error)
+}
+
+// Unregisterer is implemented by backends that can remove a registration
+// (Windows and Linux, as upstream). Without it unregister reports
+// "unsupported platform", as upstream does on macOS.
+type Unregisterer interface {
+	Unregister(scheme string, cfg RegistrationConfig) error
 }
 
 // Option configures a deep_link Plugin.
@@ -177,6 +186,7 @@ func (p *Plugin) registerOn(b plugin.CommandBinder) error {
 	b.Bind(CmdGetCurrent, p.handleGetCurrent)
 	b.Bind(CmdRegister, p.handleRegister)
 	b.Bind(CmdIsRegistered, p.handleIsRegistered)
+	b.Bind(CmdUnregister, p.handleUnregister)
 	return nil
 }
 
@@ -314,12 +324,35 @@ func (p *Plugin) IsRegistered(scheme string) (bool, error) {
 	return b.IsRegistered(norm, cfg)
 }
 
+// UnregisterScheme removes the application's registration as the OS handler
+// for scheme: on Windows the Software\Classes\<scheme> tree under HKCU and,
+// when present, HKLM; on Linux the handler .desktop file and its
+// mimeapps.list associations.
+func (p *Plugin) UnregisterScheme(scheme string) error {
+	norm, err := NormalizeScheme(scheme)
+	if err != nil {
+		return err
+	}
+	cfg, err := p.resolvedConfig()
+	if err != nil {
+		return err
+	}
+	p.mu.RLock()
+	b := p.backend
+	p.mu.RUnlock()
+	u, ok := b.(Unregisterer)
+	if !ok {
+		return fmt.Errorf("%s: unsupported platform", plugin.ErrCodeUnsupported)
+	}
+	return u.Unregister(norm, cfg)
+}
+
 func (p *Plugin) resolvedConfig() (RegistrationConfig, error) {
 	p.mu.RLock()
 	cfg := p.cfg
 	p.mu.RUnlock()
 	if cfg.ExecutablePath == "" {
-		exe, err := os.Executable()
+		exe, err := executable.Path()
 		if err != nil {
 			return RegistrationConfig{}, fmt.Errorf("%s: resolve executable: %v", plugin.ErrCodeInternal, err)
 		}
@@ -349,6 +382,14 @@ func (p *Plugin) handleRegister(_ context.Context, payload json.RawMessage) (any
 		return nil, err
 	}
 	return nil, p.RegisterScheme(scheme)
+}
+
+func (p *Plugin) handleUnregister(_ context.Context, payload json.RawMessage) (any, error) {
+	scheme, err := decodeSchemeArg(payload)
+	if err != nil {
+		return nil, err
+	}
+	return nil, p.UnregisterScheme(scheme)
 }
 
 func (p *Plugin) handleIsRegistered(_ context.Context, payload json.RawMessage) (any, error) {
@@ -433,4 +474,61 @@ func cleanURLs(urls []string) []string {
 		}
 	}
 	return out
+}
+
+// removeMimeappsAssociation is upstream's remove_mimeapps_association: it
+// drops desktopFile from mimeType in the [Default Applications] and [Added
+// Associations] groups of a mimeapps.list, line by line so the user's
+// comments and formatting survive. It reports whether anything changed.
+func removeMimeappsAssociation(mimeapps, mimeType, desktopFile string) (string, bool) {
+	group := ""
+	changed := false
+	var out strings.Builder
+	for _, line := range strings.SplitAfter(mimeapps, "\n") {
+		if line == "" {
+			continue
+		}
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
+			group = trimmed[1 : len(trimmed)-1]
+		} else if group == "Default Applications" || group == "Added Associations" {
+			if key, value, ok := strings.Cut(trimmed, "="); ok && strings.TrimRightFunc(key, unicode.IsSpace) == mimeType {
+				if remaining, found := removeFromList(strings.TrimLeftFunc(value, unicode.IsSpace), desktopFile); found {
+					changed = true
+					if remaining != "" {
+						out.WriteString(key + "=" + remaining)
+						if strings.HasSuffix(line, "\n") {
+							out.WriteString("\n")
+						}
+					}
+					continue
+				}
+			}
+		}
+		out.WriteString(line)
+	}
+	return out.String(), changed
+}
+
+// removeFromList returns the ;-separated list without item and whether it
+// contained it.
+func removeFromList(list, item string) (string, bool) {
+	found := false
+	var keep []string
+	for _, e := range strings.Split(list, ";") {
+		if e == item {
+			found = true
+			continue
+		}
+		if e != "" {
+			keep = append(keep, e)
+		}
+	}
+	if !found {
+		return "", false
+	}
+	if len(keep) == 0 {
+		return "", true
+	}
+	return strings.Join(keep, ";") + ";", true
 }

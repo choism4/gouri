@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+10	macos,windows,linux,ios,android	fn	get_current	b082b5ab1629	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.plugin	Not checked by a second person yet.
+19	macos,windows,linux,ios,android	fn	register	0167164771f2	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.plugin	Not checked by a second person yet.
+29	macos,windows,linux,ios,android	fn	unregister	85d450cf40ac	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.plugin	Not checked by a second person yet.
+39	macos,windows,linux,ios,android	fn	is_registered	9651334ad346	translated	unit		internal/port/tauriplugindeeplink/lib.go#DeepLink.plugin	Not checked by a second person yet.

@@ -1,0 +1,37 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+25	linux,ios	fn	into_unknown	7ed04c718b89	translated	unit		internal/port/arboard/common.go#unknown	Not checked by a second person yet.
+30	linux,ios	fn	encode_as_png	4f7060274f35	translated	unit		internal/port/arboard/common.go#encodePNG	Not checked by a second person yet.
+51	linux,ios	fn	paths_from_uri_list	29814826fc34	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+61	linux,ios	fn	paths_to_uri_list	8191c5629ef1	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+132	linux,ios	method	Clipboard::new	bae65879f266	translated	live		internal/port/arboard/clipboard_linux.go#New	Not checked by a second person yet.
+159	linux,ios	method	Get::new	2f7d0e8660fc	not-applicable	read			the builders are functions of Clipboard in Go
+163	linux,ios	method	Get::text	018ff3a3a0b5	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.Text,internal/port/arboard/wayland_linux.go#waylandClipboard.Text	Not checked by a second person yet.
+172	linux,ios	method	Get::image	3c7eb70e667c	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.Image,internal/port/arboard/wayland_linux.go#waylandClipboard.Image	Not checked by a second person yet.
+180	linux,ios	method	Get::html	d6abc459844e	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+188	linux,ios	method	Get::file_list	c49813106b58	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+203	linux,ios	trait-fn	trait GetExtLinux::clipboard	61be4ca08a6f	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+206	linux,ios	impl	<crate::Get as GetExtLinux>	27d31257edc3	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+207	linux,ios	method	<crate::Get as GetExtLinux>::clipboard	38b46d104943	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+238	linux,ios	method	Set::new	b963977a6788	not-applicable	read			the builders are functions of Clipboard in Go
+247	linux,ios	method	Set::text	63bf33f96140	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.SetText,internal/port/arboard/wayland_linux.go#waylandClipboard.SetText	Not checked by a second person yet.
+260	linux,ios	method	Set::html	f89e88f10513	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.SetHTML,internal/port/arboard/wayland_linux.go#waylandClipboard.SetHTML	Not checked by a second person yet.
+274	linux,ios	method	Set::image	664deea6cf0e	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.SetImage,internal/port/arboard/wayland_linux.go#waylandClipboard.SetImage	Not checked by a second person yet.
+287	linux,ios	method	Set::file_list	6e93805e9c5b	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+334	linux,ios	trait-fn	trait SetExtLinux::wait	b4fc9241e11c	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+344	linux,ios	trait-fn	trait SetExtLinux::wait_until	74a9653a6d96	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+351	linux,ios	trait-fn	trait SetExtLinux::wait_once	a6545a8fc21c	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+373	linux,ios	trait-fn	trait SetExtLinux::clipboard	61be4ca08a6f	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+380	linux,ios	trait-fn	trait SetExtLinux::exclude_from_history	3c8e0c853cd2	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.SetSecret,internal/port/arboard/wayland_linux.go#waylandClipboard.SetSecret	Not checked by a second person yet.
+383	linux,ios	impl	<crate::Set as SetExtLinux>	4c02f52e9d39	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+384	linux,ios	method	<crate::Set as SetExtLinux>::wait	5c88accd3393	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+389	linux,ios	method	<crate::Set as SetExtLinux>::clipboard	38b46d104943	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+394	linux,ios	method	<crate::Set as SetExtLinux>::wait_until	1042532d6b4c	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+399	linux,ios	method	<crate::Set as SetExtLinux>::wait_once	4ef22660ccfb	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+404	linux,ios	method	<crate::Set as SetExtLinux>::exclude_from_history	eed630dbf1b4	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.SetSecret,internal/port/arboard/wayland_linux.go#waylandClipboard.SetSecret	Not checked by a second person yet.
+415	linux,ios	method	Clear::new	83dd8d33de2b	not-applicable	read			the builders are functions of Clipboard in Go
+419	linux,ios	method	Clear::clear	d26fd287db48	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.Clear,internal/port/arboard/wayland_linux.go#waylandClipboard.Clear	Not checked by a second person yet.
+423	linux,ios	method	Clear::clear_inner	bd36ba8de6bc	translated	live		internal/port/arboard/x11_linux.go#x11Clipboard.Clear,internal/port/arboard/wayland_linux.go#waylandClipboard.Clear	Not checked by a second person yet.
+452	linux,ios	trait-fn	trait ClearExtLinux::clipboard	f70caf6486cb	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+455	linux,ios	impl	<crate::Clear as ClearExtLinux>	9ed72be8924a	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+456	linux,ios	method	<crate::Clear as ClearExtLinux>::clipboard	672167f8bc52	not-applicable	read			tauri-plugin-clipboard-manager does not use it
+466	linux,ios	test	tests::test_decoding_uri_list	41bf64287858	not-applicable	read			tauri-plugin-clipboard-manager does not use it

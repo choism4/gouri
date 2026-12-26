@@ -1,0 +1,15 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+25	windows	method	AutoLaunch::new	6832b7a883c4	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+46	windows	method	AutoLaunch::enable	db9499dd1bbb	translated	unit		internal/port/autolaunch/windows.go#AutoLaunch.enableWindows	With WindowsEnableMode::Dynamic, the one of the plugin. Not checked by a second person yet.
+69	windows	method	AutoLaunch::enable_with_root_key	cf2c9ec788a3	translated	unit		internal/port/autolaunch/windows.go#AutoLaunch.enableWithRoot	Not checked by a second person yet.
+104	windows	method	AutoLaunch::disable	3fd89081eeb4	translated	unit		internal/port/autolaunch/windows.go#AutoLaunch.disableWindows	Not checked by a second person yet.
+123	windows	method	AutoLaunch::disable_as_admin	bf16ce73d52d	translated	unit		internal/port/autolaunch/windows.go#AutoLaunch.disableWindows	Not checked by a second person yet.
+127	windows	method	AutoLaunch::disable_as_current_user	814de2d788b2	translated	unit		internal/port/autolaunch/windows.go#AutoLaunch.disableWindows	Not checked by a second person yet.
+131	windows	method	AutoLaunch::disable_with_root_key	76bbad4c7631	translated	unit		internal/port/autolaunch/windows.go#AutoLaunch.disableWindows	Not checked by a second person yet.
+145	windows	method	AutoLaunch::is_enabled	5be3bc99b459	translated	unit		internal/port/autolaunch/windows.go#AutoLaunch.isEnabledWindows	Not checked by a second person yet.
+156	windows	method	AutoLaunch::is_registered	cbda42870d97	translated	unit		internal/port/autolaunch/windows.go#AutoLaunch.isEnabledWindows	Not checked by a second person yet.
+170	windows	method	AutoLaunch::is_task_manager_enabled	b8ea8d65f3b0	translated	unit		internal/port/autolaunch/windows.go#AutoLaunch.isEnabledWindows	Not checked by a second person yet.
+185	windows	fn	last_eight_bytes_all_zeros	e2550449d9dd	translated	unit		internal/port/autolaunch/windows.go#AutoLaunch.isEnabledWindows	Not checked by a second person yet.
+198	windows	test	tests::test_last_eight_bytes_all_zeros_true	e722e9f4e183	not-applicable	read			Upstream test; TestWindows has the cases that a registry can have.
+204	windows	test	tests::test_last_eight_bytes_all_zeros_false	b62085ae2d41	not-applicable	read			Upstream test; TestWindows has the cases that a registry can have.
+210	windows	test	tests::test_last_eight_bytes_all_zeros_too_short	8d403e854f04	not-applicable	read			Upstream test; TestWindows has the cases that a registry can have.

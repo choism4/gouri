@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+25	macos,windows,linux,ios,android	impl	<Error as Serialize>	905282c7c38e	not-applicable	read			an error is its text in Go
+26	macos,windows,linux,ios,android	method	<Error as Serialize>::serialize	6d840971c81b	not-applicable	read			an error is its text in Go
+35	macos,windows,linux	impl	<Error as From<arboard::Error>>	eeee59faff86	not-applicable	read			an error is its text in Go
+36	macos,windows,linux	method	<Error as From<arboard::Error>>::from	5093dd70988f	not-applicable	read			an error is its text in Go

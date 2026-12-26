@@ -10,6 +10,7 @@ package tauripluginsingleinstance
 import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
+	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
 )
 
 // Callback mirrors SingleInstanceCallback<R>.
@@ -43,6 +44,8 @@ func manageInstanceLock(app *tauri.AppHandle, lock resources.Resource) {
 type Builder struct {
 	callback Callback
 	dbusID   *string
+	// DeepLink is the feature deep-link of the crate: tauri-plugin-deep-link gets the arguments before the callback.
+	DeepLink bool
 }
 
 // NewBuilder mirrors Builder::new.
@@ -68,9 +71,18 @@ func (b *Builder) DBusID(id string) *Builder {
 
 // Build mirrors Builder::build.
 func (b *Builder) Build() *tauri.Plugin {
-	cb := b.callback
-	if cb == nil {
-		cb = func(*tauri.AppHandle, []string, string) {}
+	return platformInit(b.started(), b.dbusID)
+}
+
+// started is what a second instance calls.
+func (b *Builder) started() Callback {
+	if !b.DeepLink {
+		return b.callback
 	}
-	return platformInit(cb, b.dbusID)
+	return func(app *tauri.AppHandle, args []string, cwd string) {
+		if links, ok := tauri.TryState[*tauriplugindeeplink.DeepLink](app); ok {
+			(*links.Inner()).HandleCLIArguments(args)
+		}
+		b.callback(app, args, cwd)
+	}
 }

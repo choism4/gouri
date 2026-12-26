@@ -1,0 +1,4 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+12	macos,windows,linux,ios,android	fn	log	f0cc5fb9ab88	translated	unit		internal/port/tauripluginlog/lib.go#plugin.log	Not checked by a second person yet.
+45	macos,windows,linux,ios,android	fn	emit_trace	4234e5d3cb3a	translated	unit		internal/port/tauripluginlog/lib.go#plugin.log	Not checked by a second person yet.
+53	macos,windows,linux,ios,android	macro	emit_trace::emit_event!	9d8510cbabab	translated	unit		internal/port/tauripluginlog/lib.go#plugin.log	Not checked by a second person yet.

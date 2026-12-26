@@ -32,6 +32,7 @@
     if (typeof v === "number") return isFinite(v) ? v : { $number: String(v) };
     if (typeof v !== "object") return { $kind: typeof v, text: v === undefined ? "" : String(v) };
     if (typeof v.toJSON === "function") return encode(v.toJSON(), depth + 1);
+    if (v instanceof Uint8Array) return "bytes " + Array.from(v).join(" ");
     if (Array.isArray(v)) return v.map(function (e) { return encode(e, depth + 1); });
     var out = {};
     Object.keys(v).forEach(function (k) { out[k.charAt(0) === "$" ? "$" + k : k] = encode(v[k], depth + 1); });
@@ -39,6 +40,20 @@
   }
   function message(e) { return String(e && e.message ? e.message : e); }
   function rejected(e) { return new Mark({ $rejected: message(e) }); }
+
+  // Functions of plugins take and give bytes, which JSON does not have.
+  // revive makes what JSON has not: bytes, and a function that notes what it is called with.
+  function revive(v) {
+    if (v && v.$bytes) return new Uint8Array(v.$bytes);
+    return v && v.$note ? function (x) { obs(v.$note, x); } : v;
+  }
+  function outcome(run) {
+    return Promise.resolve().then(run).then(
+      function (v) { return { ok: true, value: plain(v === undefined ? null : v) }; },
+      function (e) { return { ok: false, error: message(e) }; }
+    );
+  }
+  var store, socket, messages;
 
   function obs(event, data) {
     seq += 1;
@@ -343,6 +358,144 @@
         function (v) { return { ok: true, value: plain(v) }; },
         function (e) { return { ok: false, error: message(e) }; }
       );
+    },
+    clipboardImage: function () {
+      return T.clipboardManager.readImage().then(function (img) {
+        return Promise.all([img.size(), img.rgba()]).then(function (v) {
+          return img.close().then(function () {
+            return { ok: true, value: { width: v[0].width, height: v[0].height, rgba: Array.from(v[1]).join(" ") } };
+          });
+        });
+      }).catch(function (e) { return { ok: false, error: message(e) }; });
+    },
+    // plugin calls a function of a plugin, "fs.exists" with args. The answer says what it gave or the error.
+    plugin: function (a) {
+      return outcome(function () {
+        return a.name.split(".").reduce(function (o, k) { return o[k]; }, T).apply(null, (a.args || []).map(revive));
+      });
+    },
+    // fileHandle does to one open file all that a handle can do.
+    fileHandle: function (a) {
+      return outcome(async function () {
+        var f = await T.fs.open(a.path, { read: true, write: true, create: true }), out = [];
+        out.push(await f.write(new TextEncoder().encode("0123456789")));
+        out.push(await f.seek(-4, 2), await f.seek(1, 1), await f.seek(2, 0));
+        var part = new Uint8Array(3);
+        out.push(await f.read(part), part, (await f.stat()).size);
+        await f.truncate(4);
+        out.push((await f.stat()).size, await f.read(part), await f.seek(0, 0), await f.read(part), part);
+        await f.close();
+        try { await f.read(part); } catch (e) { out.push(message(e).replace(/\d+/g, "N")); }
+        return out;
+      });
+    },
+    fileLines: function (a) {
+      return outcome(async function () {
+        var out = [];
+        for await (var line of await T.fs.readTextFileLines(a.path)) out.push(line);
+        return out;
+      });
+    },
+    // watch waits until the change of a file is reported, not how: macOS itself puts changes together as it likes.
+    watch: function (a) {
+      return outcome(async function () {
+        var seen, change = new Promise(function (ok) { seen = ok; });
+        var stop = await T.fs[a.name](a.dir, function (e) {
+          if (e.paths.some(function (p) { return p.endsWith(a.file); })) seen(Object.keys(e).sort());
+        }, { recursive: true, delayMs: 200 });
+        await T.fs.writeTextFile(a.dir + "/" + a.file, "new");
+        var late = new Promise(function (ok) { setTimeout(function () { ok("nothing"); }, 8000); });
+        var keys = await Promise.race([change, late]);
+        stop();
+        return keys;
+      });
+    },
+    openStore: function (a) {
+      return outcome(async function () {
+        store = await T.store.load(a.path, a.options);
+        await store.onChange(function (key, value) { obs("plugin:store", { key: key, value: value }); });
+        return store.length();
+      });
+    },
+    store: function (a) { return outcome(function () { return store[a.name].apply(store, a.args || []); }); },
+    // sql calls a function of the database a.db: load, execute, select or close.
+    sql: function (a) {
+      return outcome(function () { return a.name === "load" ? T.sql.load(a.db) : T.sql.get(a.db)[a.name].apply(T.sql.get(a.db), a.args || []); });
+    },
+    nativePlugins: function (a) { return outcome(function () { return T.core.invoke("native_plugins", { step: a.step }); }); },
+    // transfer is upload or download. How a download is cut into parts depends on the network.
+    transfer: function (a) {
+      return outcome(async function () {
+        var parts = [], last = {}, done = 0;
+        var answer = await T.upload[a.name](a.url, a.path, function (e) { parts.push(e.progress); done += e.progress; last = e; },
+          new Map(Object.entries(a.headers || {})), a.last === null ? undefined : a.last);
+        for (var i = 0; i < 100 && (done < a.size || last.total > done); i++) await new Promise(function (ok) { setTimeout(ok, 50); });
+        return { answer: answer, parts: a.name === "upload" ? parts : done, keys: Object.keys(last).sort(), total: last.total, progressTotal: last.progressTotal };
+      });
+    },
+    // policy says what the policy of the page lets through: a script in its HTML, one that is added later, its <style>,
+    // and the attribute style, which style-src with a nonce does not allow in spite of 'unsafe-inline'.
+    policy: function () {
+      var script = document.createElement("script"), p = document.createElement("p");
+      script.textContent = 'window.addedScript = "ran";';
+      p.innerHTML = '<b style="color: rgb(1, 2, 3)">x</b>';
+      document.body.append(script, p);
+      var out = { inline: window.inlineScript || "did not run", added: window.addedScript || "did not run",
+        style: getComputedStyle(document.getElementById("drag-region")).position, attribute: getComputedStyle(p.firstChild).color };
+      script.remove();
+      p.remove();
+      return out;
+    },
+    // fetched is the fetch of plugin-http. It can end the request, or the answer after its first part.
+    // An error in the options has a place in the JSON of the plugin, which gouri leaves out.
+    fetched: function (a) {
+      return outcome(async function () {
+        var o = Object.assign({}, a.options || {}), end = new AbortController();
+        if (a.bytes) o.body = new Uint8Array(a.bytes);
+        if (a.abort) { o.signal = end.signal; setTimeout(function () { end.abort(); }, 500); }
+        var r = await T.http.fetch(a.url, o).catch(function (e) { throw message(e).replace(/ at line 1 column \d+$/, ""); }), body = "";
+        if (a.first) {
+          var reader = r.body.getReader();
+          body = new TextDecoder().decode((await reader.read()).value);
+          await reader.cancel();
+        } else {
+          body = r.body === null ? null : await r.text();
+        }
+        return { status: r.status, text: r.statusText, url: r.url, body: body,
+          headers: Array.from(r.headers.entries()).filter(function (h) { return h[0] !== "date"; }) };
+      });
+    },
+    socketOpen: function (a) {
+      return outcome(async function () {
+        socket = null;
+        socket = await T.websocket.connect(a.url, a.options || undefined);
+        messages = [];
+        socket.addListener(function (m) { messages.push(m); });
+        return typeof socket.id;
+      });
+    },
+    // socketSend waits for as many messages as the other side sends back.
+    socketSend: function (a) {
+      return outcome(async function () {
+        try { await socket.send(a.message); } catch (e) { throw message(e).replace(/\d+/g, "N"); }
+        for (var i = 0; i < 100 && messages.length < a.answers; i++) await new Promise(function (ok) { setTimeout(ok, 50); });
+        return messages.splice(0).map(plain);
+      });
+    },
+    log: function () {
+      return outcome(async function () {
+        await T.log.attachLogger(function (r) { obs("plugin:log", { level: r.level, message: r.message.replace(/^\[[\d-]+\]\[[\d:]+\]/, "[time]") }); });
+        await T.log.error("an error");
+        await T.log.warn("a warning", { file: "app.js", line: 7, keyValues: { a: "b" } });
+        await T.log.info("two\nlines");
+        await T.log.debug("한국어");
+        await T.log.trace("");
+      });
+    },
+    shortcuts: function (a) {
+      return outcome(function () {
+        return T.globalShortcut.register(a.keys, function (e) { obs("plugin:shortcut", e); });
+      });
     },
     dialogAsync: function (a) {
       T.core.invoke(a.cmd, a.args || {}).then(

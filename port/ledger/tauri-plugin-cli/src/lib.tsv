@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+35	macos,windows,linux,ios,android	method	Cli::matches	183108cd8f05	translated	unit		internal/port/tauriplugincli/lib.go#CLI.Matches	Not checked by anyone but its translator yet.
+41	macos,windows,linux,ios,android	method	Cli::matches_from	34b86d2f1160	translated	unit		internal/port/tauriplugincli/lib.go#CLI.MatchesFrom	Not checked by anyone but its translator yet.
+49	macos,windows,linux,ios,android	trait-fn	trait CliExt::cli	571f74aeb2b1	translated	unit		internal/port/tauriplugincli/lib.go#Init	Not checked by anyone but its translator yet.
+52	macos,windows,linux,ios,android	impl	<T as CliExt<R>>	29900099b256	translated	unit		internal/port/tauriplugincli/lib.go#Init	Not checked by anyone but its translator yet.
+53	macos,windows,linux,ios,android	method	<T as CliExt<R>>::cli	c05fbb2d6137	translated	unit		internal/port/tauriplugincli/lib.go#Init	Not checked by anyone but its translator yet.
+59	macos,windows,linux,ios,android	fn	cli_matches	5bc93172b2a5	translated	unit		internal/port/tauriplugincli/lib.go#Init	Not checked by anyone but its translator yet.
+65	macos,windows,linux,ios,android	fn	init	7f9956221726	translated	unit		internal/port/tauriplugincli/lib.go#Init	Not checked by anyone but its translator yet.

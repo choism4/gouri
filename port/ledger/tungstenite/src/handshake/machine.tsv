@@ -1,0 +1,9 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+22	macos,windows,linux,ios,android	method	HandshakeMachine::start_read	2b1e9bc41da4	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+26	macos,windows,linux,ios,android	method	HandshakeMachine::start_write	717f6ec57219	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+30	macos,windows,linux,ios,android	method	HandshakeMachine::get_ref	b40ba4b2a724	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+34	macos,windows,linux,ios,android	method	HandshakeMachine::get_mut	7048a5366348	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+41	macos,windows,linux,ios,android	method	HandshakeMachine::single_round	7386eb032dad	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+131	macos,windows,linux,ios,android	trait-fn	trait TryParse::try_parse	42d650f33781	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+157	macos,windows,linux,ios,android	method	AttackCheck::new	b7bac56c626a	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+163	macos,windows,linux,ios,android	method	AttackCheck::check_incoming_packet_size	dc658105794a	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.

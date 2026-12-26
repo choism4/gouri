@@ -5,13 +5,12 @@
 // Translated from tauri-plugin-updater 2.14.1, src/lib.rs.
 
 // Package tauripluginupdater translates tauri-plugin-updater 2.14.1: the commands check, download, install and
-// download_and_install, with the installers for macOS, Windows and Linux.
-//
-// What a Rust program can change with Builder and UpdaterBuilder is not here, as Go programs have
-// pkg/plugin/updater for that. The configuration is plugins.updater of the configuration of Tauri.
+// download_and_install, with the installers for macOS, Windows and Linux. The configuration is plugins.updater of the
+// configuration of Tauri.
 package tauripluginupdater
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -21,33 +20,42 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
 
-// updaterState is UpdaterState.
-type updaterState struct{ config Config }
+//go:embed api-iife.js
+var globalAPI string
 
-// Init mirrors tauri_plugin_updater::Builder::new().build().
-func Init() *tauri.Plugin {
+// State is UpdaterState, which the plugin leaves with the application.
+type State struct {
+	config    Config
+	configure func(*UpdaterBuilder) error
+}
+
+// Init is Builder::new().build(). What an application gives to the Builder of Tauri, configure gives to the builder of
+// each check, and it can give everything else too. An error of it stops the start of the application.
+func Init(configure func(*UpdaterBuilder) error) *tauri.Plugin {
 	var app *tauri.AppHandle
 	return &tauri.Plugin{
-		Name: "updater",
+		Name:      "updater",
+		GlobalAPI: globalAPI,
 		Initialize: func(handle *tauri.AppHandle, raw json.RawMessage) error {
-			var state updaterState
+			state := State{configure: configure}
 			if err := state.config.UnmarshalJSON(raw); err != nil {
 				return fmt.Errorf("Error deserializing 'plugins.updater' within your Tauri configuration: %w", err)
 			}
 			app = handle
 			tauri.Manage(handle, state)
-			return nil
+			_, err := NewUpdaterBuilder(handle)
+			return err
 		},
 		ExtendAPI: func(i ipc.Invoke) bool {
-			return extendAPI(func() *UpdaterBuilder { return updaterBuilder(app) }, i)
+			return extendAPI(func() (*UpdaterBuilder, error) { return NewUpdaterBuilder(app) }, i)
 		},
 	}
 }
 
-// updaterBuilder is UpdaterExt::updater_builder.
-func updaterBuilder(app *tauri.AppHandle) *UpdaterBuilder {
-	config := tauri.ManagedState[updaterState](app).Get().config
-	env := app.Env()
+// NewUpdaterBuilder is UpdaterExt::updater_builder, for an application that has the plugin.
+func NewUpdaterBuilder(app *tauri.AppHandle) (*UpdaterBuilder, error) {
+	state := tauri.ManagedState[State](app).Get()
+	config, env := state.config, app.Env()
 	b := &UpdaterBuilder{
 		currentVersion: app.PackageInfo().Version,
 		headers:        http.Header{},
@@ -60,11 +68,19 @@ func updaterBuilder(app *tauri.AppHandle) *UpdaterBuilder {
 			restartAfterInstall: true,
 		},
 	}
+	if w := config.Windows; w != nil {
+		b.InstallerArgs(w.InstallerArgs...)
+	}
 	if runtime.GOOS == "linux" {
 		b.executablePath = env.AppImage
 	}
 	if config.AllowDowngrades {
 		b.versionComparator = func(current Version, release *RemoteRelease) bool { return release.Version != current }
 	}
-	return b
+	if state.configure != nil {
+		if err := state.configure(b); err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
 }

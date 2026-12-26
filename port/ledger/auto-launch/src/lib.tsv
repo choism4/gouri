@@ -1,0 +1,17 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+244	macos,windows,linux,ios,android	method	AutoLaunch::is_support	f63e36ee0181	not-applicable	read			The plugin does not use it.
+254	macos,windows,linux,ios,android	method	AutoLaunch::get_app_name	9afa249bfc02	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+259	macos,windows,linux,ios,android	method	AutoLaunch::get_app_path	b7539ead8247	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+264	macos,windows,linux,ios,android	method	AutoLaunch::get_args	31cd62908a66	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+352	macos,windows,linux,ios,android	method	AutoLaunchBuilder::new	3d6712305425	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+357	macos,windows,linux,ios,android	method	AutoLaunchBuilder::set_app_name	3ed42fe50b60	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+363	macos,windows,linux,ios,android	method	AutoLaunchBuilder::set_app_path	9411ce3ce526	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+370	macos,windows,linux,ios,android	method	AutoLaunchBuilder::set_macos_launch_mode	86d0ac44e848	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+378	macos,windows,linux,ios,android	method	AutoLaunchBuilder::set_use_launch_agent	5a5652dff93c	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+389	macos,windows,linux,ios,android	method	AutoLaunchBuilder::set_bundle_identifiers	6ebba70add2a	not-applicable	read			The plugin leaves them empty.
+402	macos,windows,linux,ios,android	method	AutoLaunchBuilder::set_agent_extra_config	9296945614ad	not-applicable	read			The plugin leaves them empty.
+409	macos,windows,linux,ios,android	method	AutoLaunchBuilder::set_windows_enable_mode	3827943f9b15	not-applicable	read			The plugin uses the defaults, Dynamic and XdgAutostart.
+416	macos,windows,linux,ios,android	method	AutoLaunchBuilder::set_linux_launch_mode	82943ec22bac	not-applicable	read			The plugin uses the defaults, Dynamic and XdgAutostart.
+422	macos,windows,linux,ios,android	method	AutoLaunchBuilder::set_args	200e03d8d007	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+434	macos,windows,linux,ios,android	method	AutoLaunchBuilder::build	5e6bdcb9d14d	translated	unit		internal/port/autolaunch/lib.go#AutoLaunch.system	The fields of AutoLaunch in Go. Not checked by a second person yet.
+477	macos,windows,linux,ios,android	fn	app_name_path	6ac74e68903e	not-applicable	read			A macro of Rust that checks for a missing name; the plugin always gives one.

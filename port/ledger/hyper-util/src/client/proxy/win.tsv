@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+10	windows	method	WinProxyParser::parse	6e19dff6e797	translated	unit		internal/port/reqwest/proxy_registry.go#parseProxyServer	Not checked by anyone but its translator yet.
+51	windows	fn	ipv4_wildcard_to_cidr	2c64b404e345	translated	unit		internal/port/reqwest/proxy_registry.go#ipv4WildcardToCIDR	Not checked by anyone but its translator yet.
+74	windows	fn	normalize_proxy_override	19653cba5e5f	translated	unit		internal/port/reqwest/proxy_registry.go#normalizeProxyOverride	Not checked by anyone but its translator yet.
+86	windows	fn	with_system	1c7748aa6cc0	translated	read		internal/port/reqwest/proxy_windows.go#proxies.addSystem,internal/port/reqwest/proxy_registry.go#proxies.addRegistry	Not checked by anyone but its translator yet.
+130	windows	test	tests::per_scheme_values_go_to_their_own_slots	74effb02b15a	not-applicable	read			Upstream test; TestRegistry of internal/port/reqwest has its cases.
+138	windows	test	tests::all_schemes_together	24ff4e79b132	not-applicable	read			Upstream test; TestRegistry of internal/port/reqwest has its cases.
+147	windows	test	tests::single_proxy_without_scheme_goes_to_all	430383703169	not-applicable	read			Upstream test; TestRegistry of internal/port/reqwest has its cases.
+155	windows	test	tests::unknown_schemes_are_ignored	49b0751748b9	not-applicable	read			Upstream test; TestRegistry of internal/port/reqwest has its cases.
+163	windows	test	tests::whitespace_and_empty_segments_are_ignored	4c6cd2402b05	not-applicable	read			Upstream test; TestRegistry of internal/port/reqwest has its cases.
+171	windows	test	tests::trailing_separator	683cd6a05af3	not-applicable	read			Upstream test; TestRegistry of internal/port/reqwest has its cases.

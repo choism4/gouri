@@ -96,17 +96,9 @@
    "readImage": "no Gouri backend command yet",
    "writeImage": "no Gouri backend command yet"
   },
-  "@tauri-apps/plugin-deep-link": {
-   "unregister": "no Gouri backend command yet"
-  },
   "@tauri-apps/plugin-fs": {
-   "FileHandle.prototype.truncate": "no Gouri backend command yet",
-   "create": "no Gouri backend command yet",
-   "readTextFileLines": "no Gouri backend command yet",
-   "size": "no Gouri backend command yet",
    "startAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented",
-   "stopAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented",
-   "truncate": "no Gouri backend command yet"
+   "stopAccessingSecurityScopedResource": "iOS/macOS sandbox security-scoped bookmarks; not implemented"
   },
   "@tauri-apps/plugin-notification": {
    "Importance": "no Gouri backend command yet",
@@ -137,12 +129,10 @@
   "@tauri-apps/api/image": "no plugin:image backend (Image resources) in Gouri",
   "@tauri-apps/plugin-barcode-scanner": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-biometric": "mobile-only plugin (Android/iOS); Gouri targets desktop",
-  "@tauri-apps/plugin-cli": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
   "@tauri-apps/plugin-geolocation": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-haptics": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-nfc": "mobile-only plugin (Android/iOS); Gouri targets desktop",
   "@tauri-apps/plugin-positioner": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
-  "@tauri-apps/plugin-stronghold": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub",
-  "@tauri-apps/plugin-websocket": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub"
+  "@tauri-apps/plugin-stronghold": "no Gouri backend plugin; imports fail at build time instead of resolving to a stub"
  }
 }

@@ -1,0 +1,10 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+77	macos,windows,linux,ios,android	impl	<Error as Serialize>	905282c7c38e	translated	unit		internal/port/tauripluginupload/lib.go#httpErrorCode.Error	An error is its text for the page. Not checked by anyone but its translator yet.
+78	macos,windows,linux,ios,android	method	<Error as Serialize>::serialize	6d840971c81b	translated	unit		internal/port/tauripluginupload/lib.go#httpErrorCode.Error	An error is its text for the page. Not checked by anyone but its translator yet.
+96	macos,windows,linux,ios,android	fn	download	4dd944c0c07c	translated	unit		internal/port/tauripluginupload/lib.go#download	Not checked by anyone but its translator yet.
+103	macos,windows,linux,ios,android	handler	download::spawn	21b7f58b32b7	translated	unit		internal/port/tauripluginupload/lib.go#download	Not checked by anyone but its translator yet.
+147	macos,windows,linux,ios,android	fn	upload	b7287f73c9f3	translated	unit		internal/port/tauripluginupload/lib.go#upload,internal/port/tauripluginupload/lib.go#send	Not checked by anyone but its translator yet.
+154	macos,windows,linux,ios,android	handler	upload::spawn	48f4f69284bd	translated	unit		internal/port/tauripluginupload/lib.go#upload,internal/port/tauripluginupload/lib.go#send	Not checked by anyone but its translator yet.
+192	macos,windows,linux,ios,android	fn	file_to_body	c6522e5d8205	translated	unit		internal/port/tauripluginupload/lib.go#fileBody.Read,internal/port/tauripluginupload/lib.go#progress.chunk	Not checked by anyone but its translator yet.
+198	macos,windows,linux,ios,android	handler	file_to_body::Box::new	2c71c4b08bd8	translated	unit		internal/port/tauripluginupload/lib.go#fileBody.Read,internal/port/tauripluginupload/lib.go#progress.chunk	Not checked by anyone but its translator yet.
+211	macos,windows,linux,ios,android	fn	init	cc953768c1a7	translated	unit		internal/port/tauripluginupload/lib.go#Init	Not checked by anyone but its translator yet.

@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+72	macos,windows,linux	trait-fn	trait WindowExt::move_window	aa23953ae4e2	translated	unit		internal/port/tauripluginpositioner/ext.go#moveWindow	Not checked by a second person yet.
+80	macos,windows,linux	trait-fn	trait WindowExt::move_window_constrained	4b482b34a48e	translated	unit		internal/port/tauripluginpositioner/ext.go#constrain	testdata/positions.txt has 8640 answers of the Rust code. Not checked by a second person yet.
+83	macos,windows,linux	impl	<WebviewWindow as WindowExt>	150a0cea8672	translated	unit		internal/port/tauripluginpositioner/lib.go#Tray.MoveWindow	MoveWindow and MoveWindowConstrained of pkg/tauriplugin. Not checked by a second person yet.
+84	macos,windows,linux	method	<WebviewWindow as WindowExt>::move_window	1754fe811f4c	translated	unit		internal/port/tauripluginpositioner/lib.go#Tray.MoveWindow	MoveWindow and MoveWindowConstrained of pkg/tauriplugin. Not checked by a second person yet.
+89	macos,windows,linux	method	<WebviewWindow as WindowExt>::move_window_constrained	80d1f59f446b	translated	unit		internal/port/tauripluginpositioner/lib.go#Tray.MoveWindow	MoveWindow and MoveWindowConstrained of pkg/tauriplugin. Not checked by a second person yet.
+94	macos,windows,linux	impl	<Window as WindowExt>	de7d7e998479	translated	unit		internal/port/tauripluginpositioner/ext.go#moveWindow	Not checked by a second person yet.
+96	macos,windows,linux	method	<Window as WindowExt>::move_window_constrained	7b57d799fc8f	translated	unit		internal/port/tauripluginpositioner/ext.go#constrain	testdata/positions.txt has 8640 answers of the Rust code. Not checked by a second person yet.
+152	macos,windows,linux	method	<Window as WindowExt>::move_window	c49d72d5fe84	translated	unit		internal/port/tauripluginpositioner/ext.go#moveWindow	Not checked by a second person yet.
+160	macos,windows,linux	fn	get_monitor_for_tray_icon	0305a75fcb03	translated	unit		internal/port/tauripluginpositioner/ext.go#constrain	testdata/positions.txt has 8640 answers of the Rust code. Not checked by a second person yet.
+174	macos,windows,linux	fn	calculate_position	2633ccfe9612	translated	unit		internal/port/tauripluginpositioner/ext.go#calculatePosition	testdata/positions.txt has 8640 answers of the Rust code. Not checked by a second person yet.

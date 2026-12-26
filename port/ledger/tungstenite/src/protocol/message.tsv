@@ -1,0 +1,68 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+20	macos,windows,linux,ios,android	method	string_collect::StringCollector::new	52a48e0aea59	translated	unit		internal/port/tungstenite/utf8.go#incompleteMessage.extend,internal/port/tungstenite/utf8.go#incompleteMessage.complete	Not checked by anyone but its translator yet.
+24	macos,windows,linux,ios,android	method	string_collect::StringCollector::len	b860452082e5	translated	unit		internal/port/tungstenite/utf8.go#incompleteMessage.extend,internal/port/tungstenite/utf8.go#incompleteMessage.complete	Not checked by anyone but its translator yet.
+30	macos,windows,linux,ios,android	method	string_collect::StringCollector::extend	04ea2146f35a	translated	unit		internal/port/tungstenite/utf8.go#incompleteMessage.extend,internal/port/tungstenite/utf8.go#incompleteMessage.complete	Not checked by anyone but its translator yet.
+69	macos,windows,linux,ios,android	method	string_collect::StringCollector::into_string	f4d3642ed57f	translated	unit		internal/port/tungstenite/utf8.go#incompleteMessage.extend,internal/port/tungstenite/utf8.go#incompleteMessage.complete	Not checked by anyone but its translator yet.
+96	macos,windows,linux,ios,android	method	IncompleteMessage::new	8daaf8616f75	translated	unit		internal/port/tungstenite/utf8.go#incompleteMessage.extend,internal/port/tungstenite/utf8.go#incompleteMessage.complete	Not checked by anyone but its translator yet.
+106	macos,windows,linux,ios,android	method	IncompleteMessage::len	8daad18bdae6	translated	unit		internal/port/tungstenite/utf8.go#incompleteMessage.extend,internal/port/tungstenite/utf8.go#incompleteMessage.complete	Not checked by anyone but its translator yet.
+114	macos,windows,linux,ios,android	method	IncompleteMessage::extend	7c322c6315bc	translated	unit		internal/port/tungstenite/utf8.go#incompleteMessage.extend,internal/port/tungstenite/utf8.go#incompleteMessage.complete	Not checked by anyone but its translator yet.
+138	macos,windows,linux,ios,android	method	IncompleteMessage::complete	20963ef6d19e	translated	unit		internal/port/tungstenite/utf8.go#incompleteMessage.extend,internal/port/tungstenite/utf8.go#incompleteMessage.complete	Not checked by anyone but its translator yet.
+178	macos,windows,linux,ios,android	method	Message::text	3dbceb5c6c66	not-applicable	read			The Go type Message has a kind and bytes.
+186	macos,windows,linux,ios,android	method	Message::binary	9a8700af0700	not-applicable	read			The Go type Message has a kind and bytes.
+194	macos,windows,linux,ios,android	method	Message::is_text	b9566dfeb68f	not-applicable	read			The Go type Message has a kind and bytes.
+199	macos,windows,linux,ios,android	method	Message::is_binary	2822bb4f40ce	not-applicable	read			The Go type Message has a kind and bytes.
+204	macos,windows,linux,ios,android	method	Message::is_ping	33c2d28eccc9	not-applicable	read			The Go type Message has a kind and bytes.
+209	macos,windows,linux,ios,android	method	Message::is_pong	4ff244ff66bf	not-applicable	read			The Go type Message has a kind and bytes.
+214	macos,windows,linux,ios,android	method	Message::is_close	403284291d20	not-applicable	read			The Go type Message has a kind and bytes.
+219	macos,windows,linux,ios,android	method	Message::len	3556e62343ea	not-applicable	read			The Go type Message has a kind and bytes.
+221	macos,windows,linux,ios,android	branch	Message::len::on Message::Text	4ff96ed18db1	not-applicable	read			The Go type Message has a kind and bytes.
+222	macos,windows,linux,ios,android	branch	Message::len::on Message::Binary	e42bcc5849a3	not-applicable	read			The Go type Message has a kind and bytes.
+222	macos,windows,linux,ios,android	branch	Message::len::on Message::Ping	e42bcc5849a3	not-applicable	read			The Go type Message has a kind and bytes.
+222	macos,windows,linux,ios,android	branch	Message::len::on Message::Pong	e42bcc5849a3	not-applicable	read			The Go type Message has a kind and bytes.
+225	macos,windows,linux,ios,android	branch	Message::len::on Message::Close	d8d2638e7532	not-applicable	read			The Go type Message has a kind and bytes.
+226	macos,windows,linux,ios,android	branch	Message::len::on Message::Frame	37aac50c5e7e	not-applicable	read			The Go type Message has a kind and bytes.
+232	macos,windows,linux,ios,android	method	Message::is_empty	6b44c384a445	not-applicable	read			The Go type Message has a kind and bytes.
+237	macos,windows,linux,ios,android	method	Message::into_data	082dec6caaa4	not-applicable	read			The Go type Message has a kind and bytes.
+239	macos,windows,linux,ios,android	branch	Message::into_data::on Message::Text	98f9240f76fe	not-applicable	read			The Go type Message has a kind and bytes.
+240	macos,windows,linux,ios,android	branch	Message::into_data::on Message::Binary	ab6ad8dc5f8f	not-applicable	read			The Go type Message has a kind and bytes.
+240	macos,windows,linux,ios,android	branch	Message::into_data::on Message::Ping	ab6ad8dc5f8f	not-applicable	read			The Go type Message has a kind and bytes.
+240	macos,windows,linux,ios,android	branch	Message::into_data::on Message::Pong	ab6ad8dc5f8f	not-applicable	read			The Go type Message has a kind and bytes.
+241	macos,windows,linux,ios,android	branch	Message::into_data::on Message::Close	c69061cd3ec5	not-applicable	read			The Go type Message has a kind and bytes.
+242	macos,windows,linux,ios,android	branch	Message::into_data::on Message::Close#2	f3f9d482055a	not-applicable	read			The Go type Message has a kind and bytes.
+243	macos,windows,linux,ios,android	branch	Message::into_data::on Message::Frame	8b6ffcb39a81	not-applicable	read			The Go type Message has a kind and bytes.
+248	macos,windows,linux,ios,android	method	Message::into_text	ffc5757a906a	not-applicable	read			The Go type Message has a kind and bytes.
+250	macos,windows,linux,ios,android	branch	Message::into_text::on Message::Text	58fb799b56f7	not-applicable	read			The Go type Message has a kind and bytes.
+251	macos,windows,linux,ios,android	branch	Message::into_text::on Message::Binary	bbf72f591bcf	not-applicable	read			The Go type Message has a kind and bytes.
+251	macos,windows,linux,ios,android	branch	Message::into_text::on Message::Ping	bbf72f591bcf	not-applicable	read			The Go type Message has a kind and bytes.
+251	macos,windows,linux,ios,android	branch	Message::into_text::on Message::Pong	bbf72f591bcf	not-applicable	read			The Go type Message has a kind and bytes.
+254	macos,windows,linux,ios,android	branch	Message::into_text::on Message::Close	76a11a0894db	not-applicable	read			The Go type Message has a kind and bytes.
+255	macos,windows,linux,ios,android	branch	Message::into_text::on Message::Close#2	a744a9358d3b	not-applicable	read			The Go type Message has a kind and bytes.
+256	macos,windows,linux,ios,android	branch	Message::into_text::on Message::Frame	833d87922496	not-applicable	read			The Go type Message has a kind and bytes.
+262	macos,windows,linux,ios,android	method	Message::to_text	34fb6760325c	not-applicable	read			The Go type Message has a kind and bytes.
+264	macos,windows,linux,ios,android	branch	Message::to_text::on Message::Text	56d67976daca	not-applicable	read			The Go type Message has a kind and bytes.
+265	macos,windows,linux,ios,android	branch	Message::to_text::on Message::Binary	f67f4361f4f5	not-applicable	read			The Go type Message has a kind and bytes.
+265	macos,windows,linux,ios,android	branch	Message::to_text::on Message::Ping	f67f4361f4f5	not-applicable	read			The Go type Message has a kind and bytes.
+265	macos,windows,linux,ios,android	branch	Message::to_text::on Message::Pong	f67f4361f4f5	not-applicable	read			The Go type Message has a kind and bytes.
+268	macos,windows,linux,ios,android	branch	Message::to_text::on Message::Close	d9d12dd95e75	not-applicable	read			The Go type Message has a kind and bytes.
+269	macos,windows,linux,ios,android	branch	Message::to_text::on Message::Close#2	3d2c87342172	not-applicable	read			The Go type Message has a kind and bytes.
+270	macos,windows,linux,ios,android	branch	Message::to_text::on Message::Frame	57283898418e	not-applicable	read			The Go type Message has a kind and bytes.
+275	macos,windows,linux,ios,android	impl	<Message as From<String>>	5961ee2f4b9c	not-applicable	read			The Go type Message has a kind and bytes.
+277	macos,windows,linux,ios,android	method	<Message as From<String>>::from	2398f1b81e2f	not-applicable	read			The Go type Message has a kind and bytes.
+282	macos,windows,linux,ios,android	impl	<Message as From<&str>>	7cc0815ab479	not-applicable	read			The Go type Message has a kind and bytes.
+284	macos,windows,linux,ios,android	method	<Message as From<&str>>::from	146fe3a04308	not-applicable	read			The Go type Message has a kind and bytes.
+289	macos,windows,linux,ios,android	impl	<Message as From<&[u8]>>	a0364781f503	not-applicable	read			The Go type Message has a kind and bytes.
+291	macos,windows,linux,ios,android	method	<Message as From<&[u8]>>::from	bdec31a074a8	not-applicable	read			The Go type Message has a kind and bytes.
+296	macos,windows,linux,ios,android	impl	<Message as From<Bytes>>	3ad7f5155640	not-applicable	read			The Go type Message has a kind and bytes.
+297	macos,windows,linux,ios,android	method	<Message as From<Bytes>>::from	5dd1c8a1ed98	not-applicable	read			The Go type Message has a kind and bytes.
+302	macos,windows,linux,ios,android	impl	<Message as From<Vec<u8>>>	4c451e31ae2e	not-applicable	read			The Go type Message has a kind and bytes.
+304	macos,windows,linux,ios,android	method	<Message as From<Vec<u8>>>::from	fbc1c5dd653a	not-applicable	read			The Go type Message has a kind and bytes.
+309	macos,windows,linux,ios,android	impl	<Bytes as From<Message>>	e8ef7d52275e	not-applicable	read			The Go type Message has a kind and bytes.
+311	macos,windows,linux,ios,android	method	<Bytes as From<Message>>::from	e3cb8028dbdb	not-applicable	read			The Go type Message has a kind and bytes.
+316	macos,windows,linux,ios,android	impl	<Message as fmt::Display>	851beee4a360	not-applicable	read			The Go type Message has a kind and bytes.
+317	macos,windows,linux,ios,android	method	<Message as fmt::Display>::fmt	57b756e972c6	not-applicable	read			The Go type Message has a kind and bytes.
+331	macos,windows,linux,ios,android	test	tests::display	76f8fb7b5961	not-applicable	read			Upstream test; it is about conversions that the Go type does not need.
+340	macos,windows,linux,ios,android	test	tests::binary_convert	e4f8e1e7a44b	not-applicable	read			Upstream test; it is about conversions that the Go type does not need.
+348	macos,windows,linux,ios,android	test	tests::binary_convert_bytes	c175f2e1cd72	not-applicable	read			Upstream test; it is about conversions that the Go type does not need.
+356	macos,windows,linux,ios,android	test	tests::binary_convert_vec	11923f179051	not-applicable	read			Upstream test; it is about conversions that the Go type does not need.
+364	macos,windows,linux,ios,android	test	tests::binary_convert_into_bytes	6b811d763c8b	not-applicable	read			Upstream test; it is about conversions that the Go type does not need.
+373	macos,windows,linux,ios,android	test	tests::text_convert	11e185d1e6a2	not-applicable	read			Upstream test; it is about conversions that the Go type does not need.

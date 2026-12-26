@@ -1,27 +1,84 @@
 package desktopadapter
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/choism4/gouri/internal/port/tauri"
-	"github.com/choism4/gouri/internal/port/tauri/path"
+	tauripath "github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	"github.com/choism4/gouri/internal/port/tauri/scope"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/tauriutils/html2"
 	"github.com/choism4/gouri/internal/scopedfile"
 	"github.com/choism4/gouri/pkg/core"
 )
 
 // Only the static filesystem backs tauri://. A router, development proxy
 // or scoped file handler must never become an alternate embedded store.
-type staticAssets struct{ provider core.FSAssetProvider }
+type staticAssets struct {
+	provider core.FSAssetProvider
+	policy   *pagePolicy // nil if the pages stay as they are
+}
+
+// pagePolicy does at run time what tauri-codegen does when it embeds the pages: map_core_assets and
+// CspHashes::add_if_applicable.
+type pagePolicy struct {
+	disabled tauriutils.DisabledCspModificationKind
+	once     sync.Once
+	scripts  []tauriutils.CspHash
+}
+
+// newPagePolicy needs the setting. Tauri does without it what it does with false, but an application that has always been
+// one of Gouri may rely on a policy that stays as it is written.
+func newPagePolicy(app Application) *pagePolicy {
+	c := app.Config.App.Security
+	d := c.DangerousDisableAssetCspModification
+	if !app.PolicyOfTauri || c.Csp == nil || !d.CanModify("script-src") && !d.CanModify("style-src") {
+		return nil
+	}
+	return &pagePolicy{disabled: d}
+}
+
+func scriptHash(script []byte) tauriutils.CspHash {
+	sum := sha256.Sum256(html2.NormalizeScriptForCSP(script))
+	return tauriutils.CspHash{Kind: tauriutils.CspHashScript, Value: "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"}
+}
+
+// page is the page with places for the numbers, and the hashes of the scripts in it.
+func (p *pagePolicy) page(data []byte) ([]byte, []tauriutils.CspHash) {
+	doc, err := html2.ParseDoc(html2.FromUTF8Lossy(data))
+	if err != nil {
+		return data, nil
+	}
+	html2.InjectNonceToken(doc, p.disabled.CanModify("script-src"), p.disabled.CanModify("style-src"))
+	var hashes []tauriutils.CspHash
+	if p.disabled.CanModify("script-src") {
+		for _, script := range html2.SelectScriptTextsNotEmpty(doc) {
+			hashes = append(hashes, scriptHash([]byte(script)))
+		}
+	}
+	return html2.SerializeDoc(doc), hashes
+}
 
 func (a staticAssets) Get(key tauriutils.AssetKey) ([]byte, bool) {
+	data, ok := a.read(key)
+	if ok && a.policy != nil && path.Ext(key.String()) == ".html" {
+		data, _ = a.policy.page(data)
+	}
+	return data, ok
+}
+
+func (a staticAssets) read(key tauriutils.AssetKey) ([]byte, bool) {
 	name := strings.TrimPrefix(key.String(), "/")
 	if !fs.ValidPath(name) {
 		return nil, false
@@ -50,8 +107,32 @@ func (a staticAssets) Iter() (entries []tauriutils.AssetEntry) {
 	return
 }
 
-// Gouri's embedded files carry no hashes from tauri-codegen.
-func (staticAssets) CspHashes(tauriutils.AssetKey) []tauriutils.CspHash { return nil }
+// CspHashes has the hashes of all script files, and of the scripts in the page.
+func (a staticAssets) CspHashes(key tauriutils.AssetKey) []tauriutils.CspHash {
+	if a.policy == nil {
+		return nil
+	}
+	a.policy.once.Do(func() {
+		if !a.policy.disabled.CanModify("script-src") {
+			return
+		}
+		_ = fs.WalkDir(a.provider.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+			if ext := path.Ext(name); err == nil && d.Type().IsRegular() && (ext == ".js" || ext == ".mjs") {
+				if data, ok := a.read(tauriutils.NewAssetKey(name)); ok {
+					a.policy.scripts = append(a.policy.scripts, scriptHash(data))
+				}
+			}
+			return nil
+		})
+		slices.SortFunc(a.policy.scripts, func(a, b tauriutils.CspHash) int { return strings.Compare(a.Value, b.Value) })
+	})
+	hashes := slices.Clone(a.policy.scripts)
+	if data, ok := a.read(key); ok && path.Ext(key.String()) == ".html" {
+		_, own := a.policy.page(data)
+		hashes = append(hashes, own...)
+	}
+	return hashes
+}
 
 type scopeConfig struct{ config tauriutils.FsScope }
 
@@ -61,8 +142,11 @@ func (s scopeConfig) RequireLiteralLeadingDot() *bool { return s.config.RequireL
 
 type fileScope struct{ *scope.Scope }
 
+// FsScope is for the plugin persisted-scope.
+func (s fileScope) FsScope() *scope.Scope { return s.Scope }
+
 func (fileScope) SafePath(name string) (string, error) {
-	p, err := path.NewSafePathBuf(name)
+	p, err := tauripath.NewSafePathBuf(name)
 	return p.String(), err
 }
 
@@ -138,7 +222,7 @@ func configureFiles(ctx *tauri.Context, app Application, parser scope.PathParser
 		return nil
 	}
 	if parser == nil {
-		parser = path.NewPathResolver(app.Config.Identifier, app.Package.Name)
+		parser = tauripath.NewPathResolver(app.Config.Identifier, app.Package.Name)
 	}
 	s, err := scope.New(parser, scopeConfig{cfg.Scope})
 	if err != nil {

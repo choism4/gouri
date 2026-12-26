@@ -1,0 +1,9 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+15	macos,windows,linux,ios,android	trait-fn	trait FromHttparse::from_httparse	93d3555f06cc	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+18	macos,windows,linux,ios,android	impl	<HeaderMap as FromHttparse<&[httparse::Header<>]>>	de8abbc9ca50	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+19	macos,windows,linux,ios,android	method	<HeaderMap as FromHttparse<&[httparse::Header<>]>>::from_httparse	54e2996840fe	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+31	macos,windows,linux,ios,android	impl	<HeaderMap as TryParse>	eff6bfc44d2c	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+32	macos,windows,linux,ios,android	method	<HeaderMap as TryParse>::try_parse	62471e98929f	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+47	macos,windows,linux,ios,android	test	tests::headers	737630b27452	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse and TestConnectErrors have such headers.
+59	macos,windows,linux,ios,android	test	tests::headers_iter	65d0d4fec4fe	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse and TestConnectErrors have such headers.
+74	macos,windows,linux,ios,android	test	tests::headers_incomplete	7d15f5fbb185	not-applicable	read			Upstream test; TestParseResponse of internal/port/httparse and TestConnectErrors have such headers.

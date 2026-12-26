@@ -1,0 +1,70 @@
+package migrate
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+// appPlugins are the packages of pkg/plugin that plugin.RegisterAllOnRouter does not have, by the name of the plugin. sql is
+// for MySQL and PostgreSQL; translatedPlugins has the one for SQLite.
+var appPlugins = []struct {
+	name, pkg string
+	before    string // statements before the list, which fail with err
+	source    string // the element of the list in main.go
+	hint      string // what has to be carried over by hand
+}{
+	{name: "sql", pkg: "sql", before: `configDir, err := plugin.NewTauriBaseDirResolver(cfg.Identifier, "")(plugin.BaseDirAppConfig)`,
+		source: "sql.New(sql.WithBaseDir(configDir))",
+		hint:   "main.go has to import a driver of database/sql and name it with sql.WithDriver; migrations have to be run in Go"},
+}
+
+// detectAppPlugins returns the names of appPlugins that Cargo.toml has, and warns about plugins that Gouri does not have.
+func detectAppPlugins(crates map[string]crate, cfg core.Config) (names, warnings []string) {
+	for _, p := range appPlugins {
+		if c, ok := crates["tauri-plugin-"+p.name]; !ok || p.name == "sql" && !c.onlyServers() {
+			continue
+		}
+		names = append(names, p.name)
+		if p.hint != "" {
+			warnings = append(warnings, "tauri-plugin-"+p.name+": "+p.hint)
+		}
+	}
+	var missing []string
+	for name := range crates {
+		plugin, ok := strings.CutPrefix(name, "tauri-plugin-")
+		if !ok || slices.Contains(names, plugin) ||
+			slices.ContainsFunc(translatedPlugins, func(p translatedPlugin) bool { return p.name == plugin }) {
+			continue
+		}
+		missing = append(missing, name)
+	}
+	slices.Sort(missing)
+	for _, name := range missing {
+		warnings = append(warnings, fmt.Sprintf("%s has no counterpart in Gouri: its commands answer with an error until there is one in Go", name))
+	}
+	return names, warnings
+}
+
+// appPluginBlock is the part of main.go that adds the plugins, and its imports.
+func appPluginBlock(names []string) (block, imports string) {
+	var before, list strings.Builder
+	for _, p := range appPlugins {
+		if !slices.Contains(names, p.name) {
+			continue
+		}
+		imports += "\n\t\"github.com/choism4/gouri/pkg/plugin/" + p.pkg + "\""
+		if p.before != "" {
+			before.WriteString("\t" + p.before + "\n\tif err != nil {\n\t\tlogger.Error(\"" + p.pkg + "_failed\", \"error\", err.Error())\n\t\tos.Exit(1)\n\t}\n")
+		}
+		list.WriteString("\t\t" + p.source + ",\n")
+	}
+	if imports == "" {
+		return "", ""
+	}
+	return "\n\n\t// The other plugins of Cargo.toml. The pages call them with @gouri-apps/tauri-compat. They send their events with app.\n" + before.String() +
+		"\tfor _, p := range []plugin.RouterPlugin{\n" + list.String() + "\t} {\n" +
+		"\t\tif err := errors.Join(p.Register(app), p.RegisterOnRouter(router)); err != nil {\n\t\t\tlogger.Error(\"register_plugin_failed\", \"plugin\", p.Name(), \"error\", err.Error())\n\t\t\tos.Exit(1)\n\t\t}\n\t}", imports
+}

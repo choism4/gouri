@@ -1,0 +1,3 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+16	macos,windows,linux	fn	path_or_err	244e3bcfe780	translated	unit		internal/port/tauripluginfs/commands.go#plugin.open	For the commands. Go code opens files with package os. Not checked by a second person yet.
+36	macos,windows,linux	method	Fs::open	dc9e12c4c81e	translated	unit		internal/port/tauripluginfs/commands.go#plugin.open	For the commands. Go code opens files with package os. Not checked by a second person yet.

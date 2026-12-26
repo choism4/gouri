@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 10	macos	method	FocusManager::new	31af3b36fc2a	translated	read		internal/port/rfd/macos_darwin.go#newFocusManager	Not checked by anyone but its translator yet.
-18	macos	impl	<FocusManager as Drop>	da85ef551824	unreviewed				
+18	macos	impl	<FocusManager as Drop>	da85ef551824	translated	read		internal/port/rfd/macos_darwin.go#focusManager.drop	A second reader compared it with upstream and found no difference.
 19	macos	method	<FocusManager as Drop>::drop	b20409af5fcf	translated	read		internal/port/rfd/macos_darwin.go#focusManager.drop	Not checked by anyone but its translator yet.

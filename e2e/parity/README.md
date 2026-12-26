@@ -190,7 +190,7 @@ them:
 
 * several webviews in one window (child webviews);
 * native dialogs (open, save, message);
-* the clipboard API. Copy and paste by keyboard are covered;
+* the clipboard API on Linux;
 * deep links and single-instance delivery;
 * restarting the app and restoring its windows;
 * downloads;

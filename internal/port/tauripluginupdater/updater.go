@@ -3,8 +3,7 @@
 // SPDX-License-Identifier: MIT
 //
 // Translated from tauri-plugin-updater 2.14.1, src/updater.rs, for all systems. The installers are in
-// install_darwin.go, install_windows.go and install_linux.go, with what they share in install.go. The HTTP
-// client is that of reqwest 0.13.5, as far as the plugin sees it.
+// install_darwin.go, install_windows.go and install_linux.go, with what they share in install.go.
 
 package tauripluginupdater
 
@@ -16,10 +15,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
-	neturl "net/url"
-	"os"
 	"runtime"
 	"slices"
 	"strconv"
@@ -27,9 +25,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/choism4/gouri/internal/httpsecret"
 	porthttp "github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/minisignverify"
+	"github.com/choism4/gouri/internal/port/reqwest"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -57,13 +55,9 @@ func installerName(bundle tauriutils.BundleType) string {
 	return ""
 }
 
-// bundleType is tauri::utils::platform::bundle_type. The bundler of Tauri writes the type into the executable
-// and that of gouri does not. The AppImage runtime sets APPIMAGE.
-func bundleType() tauriutils.BundleType {
-	if runtime.GOOS == "linux" && os.Getenv("APPIMAGE") != "" {
-		return tauriutils.BundleTypeAppImage
-	}
-	bundle, _ := tauriutils.BundleTypeFromMarker("", runtime.GOOS)
+// bundleType is tauri::utils::platform::bundle_type. Tests replace it.
+var bundleType = func() tauriutils.BundleType {
+	bundle, _ := tauriutils.CurrentBundleType()
 	return bundle
 }
 
@@ -160,14 +154,14 @@ func (r *RemoteRelease) platform(target string) (ReleaseManifestPlatform, error)
 // installers for macOS and Windows.
 type updaterContext struct {
 	config Config
-	// configureClient changes the client of a request. Only tests have one.
-	configureClient func(*http.Client)
 
 	runOnMainThread     func(func()) error
 	appName             string
 	currentExeArgs      []string
 	onBeforeExit        func()
+	installerArgs       []string
 	restartAfterInstall bool
+	configureClient     func(*http.Transport)
 }
 
 // UpdaterBuilder is UpdaterBuilder.
@@ -180,14 +174,79 @@ type UpdaterBuilder struct {
 	headers           http.Header
 	timeout           *time.Duration
 	proxy             *url.URL
+	noProxy           bool
 	context           updaterContext
 }
 
-// header is UpdaterBuilder::header.
-func (b *UpdaterBuilder) header(name, value string) error {
+// VersionComparator is UpdaterBuilder::version_comparator.
+func (b *UpdaterBuilder) VersionComparator(f func(current Version, release *RemoteRelease) bool) {
+	b.versionComparator = f
+}
+
+// ExecutablePath is UpdaterBuilder::executable_path.
+func (b *UpdaterBuilder) ExecutablePath(path string) { b.executablePath = path }
+
+// OnBeforeExit is UpdaterBuilder::on_before_exit.
+func (b *UpdaterBuilder) OnBeforeExit(f func()) { b.context.onBeforeExit = f }
+
+// ConfigureClient is UpdaterBuilder::configure_client.
+func (b *UpdaterBuilder) ConfigureClient(f func(*http.Transport)) { b.context.configureClient = f }
+
+// Target is UpdaterBuilder::target.
+func (b *UpdaterBuilder) Target(target string) { b.target = &target }
+
+// Endpoints is UpdaterBuilder::endpoints.
+func (b *UpdaterBuilder) Endpoints(endpoints ...string) error {
+	parsed := make([]*url.URL, len(endpoints))
+	for i, endpoint := range endpoints {
+		u, err := url.Parse(endpoint)
+		if err != nil {
+			return err
+		}
+		parsed[i] = u
+	}
+	if err := validateEndpoints(parsed, b.context.config.DangerousInsecureTransportProtocol); err != nil {
+		return err
+	}
+	b.context.config.Endpoints = parsed
+	return nil
+}
+
+// Header is UpdaterBuilder::header.
+func (b *UpdaterBuilder) Header(name, value string) error {
+	return insertHeader(b.headers, name, value)
+}
+
+// Timeout is UpdaterBuilder::timeout.
+func (b *UpdaterBuilder) Timeout(d time.Duration) { b.timeout = &d }
+
+// Proxy is UpdaterBuilder::proxy.
+func (b *UpdaterBuilder) Proxy(proxy string) error {
+	u, err := url.Parse(proxy)
+	if err == nil {
+		b.proxy = u
+	}
+	return err
+}
+
+// NoProxy is UpdaterBuilder::no_proxy.
+func (b *UpdaterBuilder) NoProxy() { b.noProxy = true }
+
+// Pubkey is UpdaterBuilder::pubkey.
+func (b *UpdaterBuilder) Pubkey(key string) { b.context.config.Pubkey = key }
+
+// InstallerArgs is UpdaterBuilder::installer_args.
+func (b *UpdaterBuilder) InstallerArgs(args ...string) {
+	b.context.installerArgs = append(b.context.installerArgs, args...)
+}
+
+// RestartAfterInstall is UpdaterBuilder::restart_after_install.
+func (b *UpdaterBuilder) RestartAfterInstall(restart bool) { b.context.restartAfterInstall = restart }
+
+func insertHeader(headers http.Header, name, value string) error {
 	key, content, err := parseHeader(name, value)
 	if err == nil {
-		b.headers.Set(key, content)
+		headers.Set(key, content)
 	}
 	return err
 }
@@ -197,7 +256,7 @@ func parseHeader(name, value string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	content, err := porthttp.ParseHeaderValue(value)
+	content, err := porthttp.HeaderValueFromStr(value)
 	if err != nil {
 		return "", "", err
 	}
@@ -266,33 +325,36 @@ func (u *Updater) Check(ctx context.Context) (*Update, error) {
 		if err != nil {
 			return nil, err
 		}
-		r := request{u.context, address, headers, u.timeout, u.proxy}
-		response, done, err := r.send(ctx)
+		r := request{u.context, address, headers, u.timeout, u.proxy, u.noProxy}
+		response, err := r.send(ctx)
 		if err != nil {
+			slog.Error("failed to check for updates: " + err.Error())
 			lastError = err
 			continue
 		}
 		if response.StatusCode == http.StatusNoContent {
-			done()
+			response.Body.Close()
 			return nil, nil // no updates found!
 		}
 		if !isSuccess(response) {
-			done()
+			slog.Error("update endpoint did not respond with a successful status code")
+			response.Body.Close()
 			continue
 		}
 		body, err := io.ReadAll(response.Body)
-		done()
+		response.Body.Close()
 		if err != nil {
-			return nil, requestError{"error decoding response body", response.Request.URL.String(), err}
+			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: response.URL, Cause: err}
 		}
 		value, err := serdejson.Parse(body)
 		if err != nil {
-			return nil, requestError{"error decoding response body", response.Request.URL.String(), err}
+			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: response.URL, Cause: err}
 		}
 		rawJSON = jsonValue(value)
 		if release, lastError = decodeRemoteRelease(rawJSON); lastError == nil {
 			break // we found a release
 		}
+		slog.Error("failed to deserialize update response: " + lastError.Error())
 	}
 	// Last error is cleaned on success.
 	if lastError != nil {
@@ -310,7 +372,7 @@ func setDefault(h http.Header, name, value string) {
 	}
 }
 
-func isSuccess(r *http.Response) bool { return r.StatusCode >= 200 && r.StatusCode < 300 }
+func isSuccess(r *reqwest.Response) bool { return r.StatusCode >= 200 && r.StatusCode < 300 }
 
 // jsonValue is what serde_json::Value keeps of an object: the last value of a key, and the keys in order.
 func jsonValue(v any) any {
@@ -333,6 +395,38 @@ func jsonValue(v any) any {
 		return out
 	}
 	return v
+}
+
+// RestoreUpdate is Updater::restore_update: it makes an update of an Update.RawJSON that was kept, without a request. The
+// text could have been changed, so the package has to be signed for its version, as with requireSignedVersion.
+func (u *Updater) RestoreUpdate(rawJSON []byte) (*Update, error) {
+	target, err := u.currentTarget()
+	if err != nil {
+		return nil, err
+	}
+	value, err := serdejson.Parse(rawJSON)
+	if err != nil {
+		return nil, err
+	}
+	value = jsonValue(value)
+	release, err := decodeRemoteRelease(value)
+	if err != nil {
+		return nil, err
+	}
+	update, err := u.updateFromRelease(release, value, target)
+	if update != nil {
+		update.context.config.RequireSignedVersion = true
+	}
+	return update, err
+}
+
+// Target is target: the name of the platform in a manifest, or "" where there is none.
+func Target() string {
+	system, arch := updaterOS(runtime.GOOS), updaterArch(runtime.GOARCH)
+	if system == "" || arch == "" {
+		return ""
+	}
+	return system + "-" + arch
 }
 
 func (u *Updater) currentTarget() (string, error) {
@@ -361,7 +455,7 @@ func (u *Updater) updateFromRelease(release *RemoteRelease, rawJSON any, target 
 	return &Update{
 		Body: release.Notes, CurrentVersion: u.version.String(), Version: release.Version.String(), Date: release.PubDate,
 		DownloadURL: platform.URL, Signature: platform.Signature, RawJSON: rawJSON,
-		proxy: u.proxy, headers: u.headers.Clone(), extractPath: u.extractPath, context: u.context,
+		proxy: u.proxy, noProxy: u.noProxy, headers: u.headers.Clone(), extractPath: u.extractPath, context: u.context,
 	}, nil
 }
 
@@ -377,15 +471,6 @@ func (u *Updater) getURLs(release *RemoteRelease, installer string) (ReleaseMani
 		return ReleaseManifestPlatform{}, ErrUnsupportedOs
 	}
 	target := system + "-" + u.arch
-	// Gouri's combined manifest defaults to the AppImage even for a deb install.
-	if system == "linux" && installer == "" {
-		_, appImage := release.Platforms[target+"-appimage"]
-		_, deb := release.Platforms[target+"-deb"]
-		_, rpm := release.Platforms[target+"-rpm"]
-		if appImage && deb && !rpm {
-			installer = "deb"
-		}
-	}
 	targets := TargetsNotFoundError{target}
 	if installer != "" {
 		targets = TargetsNotFoundError{target + "-" + installer, target}
@@ -410,6 +495,7 @@ type Update struct {
 
 	timeout     *time.Duration
 	proxy       *url.URL
+	noProxy     bool
 	headers     http.Header
 	extractPath string
 	context     updaterContext
@@ -423,12 +509,15 @@ func (u *Update) Close()               {}
 func (u *Update) Download(ctx context.Context, onChunk func(length int, contentLength *uint64), onDownloadFinish func()) ([]byte, error) {
 	headers := u.headers.Clone()
 	setDefault(headers, "Accept", "application/octet-stream")
-	r := request{u.context, u.DownloadURL, headers, u.timeout, u.proxy}
-	response, done, err := r.send(ctx)
+	if u.DownloadURL.Scheme() != "https" && !u.context.config.DangerousInsecureTransportProtocol {
+		slog.Warn("the update download URL " + u.DownloadURL.String() + " does not use the `https` protocol")
+	}
+	r := request{u.context, u.DownloadURL, headers, u.timeout, u.proxy, u.noProxy}
+	response, err := r.send(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer done()
+	defer response.Body.Close()
 	if !isSuccess(response) {
 		status := fmt.Sprint(response.StatusCode, " <unknown status code>")
 		if s, err := porthttp.StatusCodeFromUint16(uint16(response.StatusCode)); err == nil {
@@ -452,7 +541,7 @@ func (u *Update) Download(ctx context.Context, onChunk func(length int, contentL
 			break
 		}
 		if err != nil {
-			return nil, requestError{"error decoding response body", "", err}
+			return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
 		}
 	}
 	onDownloadFinish()
@@ -488,93 +577,21 @@ type request struct {
 	headers http.Header
 	timeout *time.Duration
 	proxy   *url.URL
+	noProxy bool
 }
 
-// requestError is reqwest::Error, whose text names the address and leaves the cause to its source.
-type requestError struct {
-	what, url string
-	cause     error
-}
-
-func (e requestError) Unwrap() error { return e.cause }
-func (e requestError) Error() string {
-	if e.url == "" {
-		return e.what
+// send does the request.
+func (r request) send(ctx context.Context) (*reqwest.Response, error) {
+	client := reqwest.Client{Proxy: r.proxy, NoProxy: r.noProxy, Timeout: r.timeout, Transport: r.context.configureClient}
+	// Upstream both options need the feature native-tls: with rustls the second one alone ends in a builder error.
+	if config := &r.context.config; config.DangerousAcceptInvalidCerts {
+		client.TLS = &tls.Config{InsecureSkipVerify: true}
+	} else if config.DangerousAcceptInvalidHostnames {
+		client.TLS = &tls.Config{InsecureSkipVerify: true, VerifyConnection: verifyAnyHostname}
 	}
-	return e.what + " for url (" + e.url + ")"
-}
-
-type tooManyRedirects struct{ url string }
-
-func (tooManyRedirects) Error() string { return "too many redirects" }
-
-// send does the request. The caller calls done when it is finished with the body.
-//
-// Without a proxy of its own a request uses that of the environment, which net/http does not do for the own
-// computer. reqwest reads the settings of macOS and Windows after that, and Go does not.
-func (r request) send(ctx context.Context) (response *http.Response, done func(), err error) {
-	address := r.url.String()
 	headers := r.headers.Clone()
-	if u, err := neturl.Parse(address); err == nil && u.User != nil { // extract_authority of reqwest
-		password, _ := u.User.Password()
-		setDefault(headers, "Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(u.User.Username()+":"+password)))
-		u.User = nil
-		address = u.String()
-	}
-	transport := &http.Transport{Proxy: http.ProxyFromEnvironment, DisableCompression: true, DisableKeepAlives: true}
-	if r.proxy != nil {
-		proxy, err := neturl.Parse(r.proxy.String())
-		if err != nil {
-			return nil, nil, requestError{"builder error", "", err}
-		}
-		transport.Proxy = http.ProxyURL(proxy)
-	}
-	config := &r.context.config
-	if config.DangerousAcceptInvalidCerts || config.DangerousAcceptInvalidHostnames {
-		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-		if !config.DangerousAcceptInvalidCerts {
-			transport.TLSClientConfig.VerifyConnection = verifyAnyHostname
-		}
-	}
-	client := &http.Client{Transport: transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
-		if len(via) > 10 {
-			return tooManyRedirects{next.URL.String()}
-		}
-		// reqwest looks at the last hop only and sends the headers again on the next one; here they stay away.
-		httpsecret.Strip(next, via)
-		return nil
-	}}
-	if r.context.configureClient != nil {
-		r.context.configureClient(client)
-	}
-	// The time is for the whole request with its body. None at all has passed at once, as it has upstream.
-	cancel := context.CancelFunc(func() {})
-	if r.timeout != nil {
-		ctx, cancel = context.WithTimeout(ctx, *r.timeout)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
-	if err != nil {
-		cancel()
-		return nil, nil, requestError{"builder error", address, err}
-	}
-	req.Header = headers
-	setDefault(req.Header, "User-Agent", updaterUserAgent)
-	if host := req.Header.Get("Host"); host != "" {
-		req.Host = host
-	}
-	response, err = client.Do(req)
-	if err != nil {
-		cancel()
-		if response != nil {
-			response.Body.Close()
-		}
-		var many tooManyRedirects
-		if errors.As(err, &many) {
-			return nil, nil, requestError{"error following redirect", many.url, err}
-		}
-		return nil, nil, requestError{"error sending request", address, err}
-	}
-	return response, func() { response.Body.Close(); cancel() }, nil
+	setDefault(headers, "User-Agent", updaterUserAgent)
+	return client.Do(ctx, reqwest.Request{Method: http.MethodGet, URL: r.url, Header: headers})
 }
 
 // verifyAnyHostname checks the chain of a server and leaves out its name.

@@ -1,0 +1,22 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+62	macos,windows,linux,ios,android	impl	<HotKey as serde::Deserialize>	f3e238d2ed0f	not-applicable	read			Serde of Rust; the plugin sends the text.
+63	macos,windows,linux,ios,android	method	<HotKey as serde::Deserialize>::deserialize	279920f98a86	not-applicable	read			Serde of Rust; the plugin sends the text.
+75	macos,windows,linux,ios,android	impl	<HotKey as serde::Serialize>	42d5280c5b14	not-applicable	read			Serde of Rust; the plugin sends the text.
+76	macos,windows,linux,ios,android	method	<HotKey as serde::Serialize>::serialize	ae58b5d66b81	not-applicable	read			Serde of Rust; the plugin sends the text.
+87	macos,windows,linux,ios,android	method	HotKey::new	507a3e830b14	translated	unit		internal/port/globalhotkey/globalhotkey.go#NewHotKey	Not checked by a second person yet.
+103	macos,windows,linux,ios,android	method	HotKey::id	6e91cf0ccd4b	translated	unit		internal/port/globalhotkey/globalhotkey.go#NewHotKey	Not checked by a second person yet.
+108	macos,windows,linux,ios,android	method	HotKey::matches	c27c96ae6dde	not-applicable	read			The plugin does not use it.
+117	macos,windows,linux,ios,android	method	HotKey::into_string	bb2967999d92	translated	unit		internal/port/globalhotkey/globalhotkey.go#HotKey.String	Not checked by a second person yet.
+136	macos,windows,linux,ios,android	impl	<HotKey as Display>	3b7739d7a28f	translated	unit		internal/port/globalhotkey/globalhotkey.go#HotKey.String	Not checked by a second person yet.
+137	macos,windows,linux,ios,android	method	<HotKey as Display>::fmt	df06339c1ae7	translated	unit		internal/port/globalhotkey/globalhotkey.go#HotKey.String	Not checked by a second person yet.
+145	macos,windows,linux,ios,android	impl	<HotKey as FromStr>	f217e543d200	translated	unit		internal/port/globalhotkey/globalhotkey.go#Parse	testdata/parse.json has the answers of the crate to 840 texts. Not checked by a second person yet.
+147	macos,windows,linux,ios,android	method	<HotKey as FromStr>::from_str	a5bb0903b4b3	translated	unit		internal/port/globalhotkey/globalhotkey.go#Parse	testdata/parse.json has the answers of the crate to 840 texts. Not checked by a second person yet.
+152	macos,windows,linux,ios,android	impl	<HotKey as TryFrom<&str>>	04350a860229	translated	unit		internal/port/globalhotkey/globalhotkey.go#Parse	testdata/parse.json has the answers of the crate to 840 texts. Not checked by a second person yet.
+155	macos,windows,linux,ios,android	method	<HotKey as TryFrom<&str>>::try_from	97eb71de45ba	translated	unit		internal/port/globalhotkey/globalhotkey.go#Parse	testdata/parse.json has the answers of the crate to 840 texts. Not checked by a second person yet.
+160	macos,windows,linux,ios,android	impl	<HotKey as TryFrom<String>>	599dd3507bc5	translated	unit		internal/port/globalhotkey/globalhotkey.go#Parse	testdata/parse.json has the answers of the crate to 840 texts. Not checked by a second person yet.
+163	macos,windows,linux,ios,android	method	<HotKey as TryFrom<String>>::try_from	221fcde950c6	translated	unit		internal/port/globalhotkey/globalhotkey.go#Parse	testdata/parse.json has the answers of the crate to 840 texts. Not checked by a second person yet.
+168	macos,windows,linux,ios,android	fn	parse_hotkey	ae37f90a0ea6	translated	unit		internal/port/globalhotkey/globalhotkey.go#Parse	testdata/parse.json has the answers of the crate to 840 texts. Not checked by a second person yet.
+233	macos,windows,linux,ios,android	fn	parse_key	c646e014148d	translated	unit		internal/port/globalhotkey/globalhotkey.go#parseKey	testdata/parse.json has the answers of the crate to 840 texts. Not checked by a second person yet.
+359	macos,windows,linux,ios,android	test	test_parse_hotkey	a6ebd73f433a	not-applicable	read			Upstream test; hotkey_test.go has the same cases.
+360	macos,windows,linux,ios,android	macro	test_parse_hotkey::assert_parse_hotkey!	6c2969c19f88	not-applicable	read			Upstream test; hotkey_test.go has the same cases.
+459	macos,windows,linux,ios,android	test	test_equality	80aaf59c600a	not-applicable	read			Upstream test; hotkey_test.go has the same cases.

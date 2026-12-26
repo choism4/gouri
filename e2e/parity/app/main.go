@@ -3,7 +3,7 @@
 // into gouri.conf.json) and capabilities as the Tauri half in src-tauri/.
 //
 // The wiring is what `gouri migrate` generates, minus its smoke-test mode, plus
-// two trace commands, a native view the page can place (nativeview.go) and a
+// two trace commands, one that uses the plugins from Go (native_plugins.go), a native view the page can place (nativeview.go) and a
 // stdin pipe that forwards driver commands to the page. It must stay
 // equivalent to src-tauri/src/main.rs: anything one side
 // does and the other does not would show up as a false runtime difference.
@@ -83,6 +83,7 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	cfg.Assets = distFS
+	configureUpdater(&cfg)
 
 	router := ipc.NewRouter()
 	policy, err := ipc.ParseTauriCapabilitiesFS(embeddedCapabilities, "src-tauri/capabilities")
@@ -100,6 +101,7 @@ func run(logger *slog.Logger) error {
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
 		gourirt.WithIPCPolicy(policy),
+		gourirt.WithTauriPlugins(tauriPlugins()...),
 		gourirt.WithInitScript(ipc.BridgeScript()),
 		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
 			return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, raw))
@@ -151,11 +153,19 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	bindNativeView(router, app)
-	portPlugins, err := registerExtraPlugins(router, app, cfg, windowController)
-	if err != nil {
+	router.Bind("native_plugins", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var a struct {
+			Step string `json:"step"`
+		}
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return nil, err
+		}
+		return nativePlugins(app, a.Step)
+	})
+	if err := registerExtraPlugins(router, app, cfg, windowController); err != nil {
 		return err
 	}
-	if !portPlugins && os.Getenv("PARITY_SINGLE_INSTANCE") == "1" {
+	if publicPlugins && os.Getenv("PARITY_SINGLE_INSTANCE") == "1" {
 		si := single_instance.NewPlugin(cfg.Identifier, single_instance.WithOnSecondInstance(func(args []string, cwd string) {
 			host("single-instance", map[string]any{"args": args, "cwd": cwd})
 		}))
@@ -279,11 +289,30 @@ func registerTray(router *ipc.Router, app core.App) error {
 	return nil
 }
 
+// configureUpdater takes the server and the key of the runner, as src-tauri/src/main.rs does.
+func configureUpdater(cfg *core.Config) {
+	endpoint := os.Getenv("PARITY_UPDATER_ENDPOINT")
+	if endpoint == "" {
+		return
+	}
+	if cfg.Plugins == nil {
+		cfg.Plugins = &core.PluginsConfig{}
+	}
+	if cfg.Plugins.Updater == nil {
+		cfg.Plugins.Updater = &core.UpdaterPluginConfig{}
+	}
+	u := cfg.Plugins.Updater
+	u.Endpoints, u.DangerousInsecureTransportProtocol = []string{endpoint}, true
+	if key, ok := os.LookupEnv("PARITY_UPDATER_PUBKEY"); ok {
+		u.PubKey = key
+	}
+}
+
 // registerExtraPlugins wires the Stage 6 plugins matching src-tauri/src/main.rs.
-func registerExtraPlugins(router *ipc.Router, app core.App, cfg core.Config, windowController plugin.WindowController) (bool, error) {
+func registerExtraPlugins(router *ipc.Router, app core.App, cfg core.Config, windowController plugin.WindowController) error {
 	notif := notification.New(notification.WithIdentifier(cfg.Identifier))
 	if err := notif.RegisterOnRouter(router); err != nil {
-		return false, fmt.Errorf("register notification plugin: %w", err)
+		return fmt.Errorf("register notification plugin: %w", err)
 	}
 	var updCfg updater.Config
 	if cfg.Plugins != nil && cfg.Plugins.Updater != nil {
@@ -293,28 +322,18 @@ func registerExtraPlugins(router *ipc.Router, app core.App, cfg core.Config, win
 	if updCfg.CurrentVersion == "" {
 		updCfg.CurrentVersion = cfg.Version
 	}
-	if endpoint := os.Getenv("PARITY_UPDATER_ENDPOINT"); endpoint != "" {
-		updCfg.Endpoints = []string{endpoint}
-	}
-	if pk := os.Getenv("PARITY_UPDATER_PUBKEY"); pk != "" {
-		updCfg.PublicKey = pk
-	}
 	upd := updater.New(updater.WithConfig(updCfg), updater.WithApp(app))
 	if err := upd.RegisterOnRouter(router); err != nil {
-		return false, fmt.Errorf("register updater plugin: %w", err)
+		return fmt.Errorf("register updater plugin: %w", err)
 	}
-	portPlugins, err := attachPortPlugins(app)
-	if err != nil {
-		return false, fmt.Errorf("register port plugins: %w", err)
-	}
-	if !portPlugins && os.Getenv("PARITY_WINDOW_STATE") == "1" {
+	if publicPlugins && os.Getenv("PARITY_WINDOW_STATE") == "1" {
 		ws := window_state.New(
 			window_state.WithAppIdentifier(cfg.Identifier),
 			window_state.WithWindowController(windowController),
 		)
 		if err := ws.RegisterOnRouter(router); err != nil {
-			return false, fmt.Errorf("register window-state plugin: %w", err)
+			return fmt.Errorf("register window-state plugin: %w", err)
 		}
 	}
-	return portPlugins, nil
+	return nil
 }

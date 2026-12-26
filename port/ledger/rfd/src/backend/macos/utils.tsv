@@ -1,4 +1,4 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 15	macos	fn	activate_cocoa_multithreading	248046b20d37	translated	read		internal/port/rfd/macos_darwin.go#activateCocoaMultithreading	Not checked by anyone but its translator yet.
-20	macos	fn	run_on_main	18ffd11c8d83	unreviewed				
+20	macos	fn	run_on_main	18ffd11c8d83	divergent	read		internal/port/sys/objc/dispatch.go#DispatchMainSync	If the loop of the application does not run, a call from another thread waits for ever, where upstream panics (tried in a test binary). Upstream uses it only for the blocking dialogs, which Go code calls on the main thread.
 34	macos	fn	window_from_raw_window_handle	8991462c2eff	translated	read		internal/port/rfd/macos_darwin.go#windowFromRawWindowHandle	Not checked by anyone but its translator yet.

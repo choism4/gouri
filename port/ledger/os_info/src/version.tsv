@@ -1,0 +1,11 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+38	macos,windows,linux,ios,android	method	Version::from_string	d751177a498b	translated	unit		internal/port/tauripluginos/version.go#versionText	Not checked by a second person yet.
+49	macos,windows,linux,ios,android	impl	<Version as Default>	cc2025c33258	translated	unit		internal/port/tauripluginos/version.go#versionText	Not checked by a second person yet.
+50	macos,windows,linux,ios,android	method	<Version as Default>::default	d7ee77942e35	translated	unit		internal/port/tauripluginos/version.go#versionText	Not checked by a second person yet.
+55	macos,windows,linux,ios,android	impl	<Version as Display>	d203ccb33280	translated	unit		internal/port/tauripluginos/version.go#versionText	Not checked by a second person yet.
+56	macos,windows,linux,ios,android	method	<Version as Display>::fmt	e92c18cdec38	translated	unit		internal/port/tauripluginos/version.go#versionText	Not checked by a second person yet.
+72	macos,windows,linux,ios,android	fn	parse_version	a3a9801780f2	translated	unit		internal/port/tauripluginos/version.go#versionText	Not checked by a second person yet.
+92	macos,windows,linux,ios,android	test	tests::parse_semantic_version	ab2979710615	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+116	macos,windows,linux,ios,android	test	tests::from_string	6ef4a5da193e	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+131	macos,windows,linux,ios,android	test	tests::default	8b54edadd3e1	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.
+136	macos,windows,linux,ios,android	test	tests::display	34b8d5e51f45	not-applicable	read			Upstream test; os_test.go and os_linux_test.go have cases of the versions.

@@ -1,0 +1,90 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+123	macos,windows,linux,ios,android	method	CookieStr::indexed	d79d8aa1aa52	not-applicable	read			Of the memory of Rust.
+147	macos,windows,linux,ios,android	method	CookieStr::to_str	1eb11a6eaa1f	not-applicable	read			Of the memory of Rust.
+159	macos,windows,linux,ios,android	method	CookieStr::to_raw_str	46b5dd31e346	not-applicable	read			Of the memory of Rust.
+171	macos,windows,linux,ios,android	method	CookieStr::into_owned	e97e9af9d8e2	not-applicable	read			Of the memory of Rust.
+184	macos,windows,linux,ios,android	fn	truncate_attribute	c6dbef760867	not-applicable	read			For other Rust programs; the plugin does not use it.
+269	macos,windows,linux,ios,android	method	Cookie::new	d45531c4d95a	not-applicable	read			For other Rust programs; the plugin does not use it.
+305	macos,windows,linux,ios,android	method	Cookie::named	200e11d56e4b	not-applicable	read			For other Rust programs; the plugin does not use it.
+340	macos,windows,linux,ios,android	method	Cookie::build	c2a0c46794b8	not-applicable	read			For other Rust programs; the plugin does not use it.
+362	macos,windows,linux,ios,android	method	Cookie::parse	f4445126c22c	translated	unit		internal/port/cookiestore/cookie.go#Parse	Not checked by anyone but its translator yet.
+396	macos,windows,linux,ios,android	method	Cookie::parse_encoded	42043a9c65d3	not-applicable	read			For other Rust programs; the plugin does not use it.
+431	macos,windows,linux,ios,android	method	Cookie::split_parse	4d751d09b194	not-applicable	read			For other Rust programs; the plugin does not use it.
+472	macos,windows,linux,ios,android	method	Cookie::split_parse_encoded	3b61f94748d8	not-applicable	read			For other Rust programs; the plugin does not use it.
+494	macos,windows,linux,ios,android	method	Cookie::into_owned	d54f2f3837bd	not-applicable	read			For other Rust programs; the plugin does not use it.
+521	macos,windows,linux,ios,android	method	Cookie::name	94023182dd22	not-applicable	read			For other Rust programs; the plugin does not use it.
+542	macos,windows,linux,ios,android	method	Cookie::value	28ea10829ab5	not-applicable	read			For other Rust programs; the plugin does not use it.
+576	macos,windows,linux,ios,android	method	Cookie::value_trimmed	cdb19e7a78a9	not-applicable	read			For other Rust programs; the plugin does not use it.
+578	macos,windows,linux,ios,android	fn	Cookie::value_trimmed::trim_quotes	48a43ac57ba6	not-applicable	read			For other Rust programs; the plugin does not use it.
+604	macos,windows,linux,ios,android	method	Cookie::name_value	b4fe1a4031d2	not-applicable	read			For other Rust programs; the plugin does not use it.
+620	macos,windows,linux,ios,android	method	Cookie::name_value_trimmed	82103dbc1440	not-applicable	read			For other Rust programs; the plugin does not use it.
+652	macos,windows,linux,ios,android	method	Cookie::http_only	17b789e50fd1	not-applicable	read			For other Rust programs; the plugin does not use it.
+684	macos,windows,linux,ios,android	method	Cookie::secure	b8b1d660764c	not-applicable	read			For other Rust programs; the plugin does not use it.
+699	macos,windows,linux,ios,android	method	Cookie::same_site	856cacb5a134	not-applicable	read			For other Rust programs; the plugin does not use it.
+736	macos,windows,linux,ios,android	method	Cookie::partitioned	38f78f0b67fc	not-applicable	read			For other Rust programs; the plugin does not use it.
+754	macos,windows,linux,ios,android	method	Cookie::max_age	7c728f309d63	not-applicable	read			For other Rust programs; the plugin does not use it.
+775	macos,windows,linux,ios,android	method	Cookie::path	01d854eb942b	not-applicable	read			For other Rust programs; the plugin does not use it.
+807	macos,windows,linux,ios,android	method	Cookie::domain	511e05e16233	translated	unit		internal/port/cookiestore/cookie.go#Raw.domain	Not checked by anyone but its translator yet.
+837	macos,windows,linux,ios,android	method	Cookie::expires	70b4960af0af	not-applicable	read			For other Rust programs; the plugin does not use it.
+861	macos,windows,linux,ios,android	method	Cookie::expires_datetime	cacb690630e6	not-applicable	read			For other Rust programs; the plugin does not use it.
+878	macos,windows,linux,ios,android	method	Cookie::set_name	3c0d12af6963	not-applicable	read			For other Rust programs; the plugin does not use it.
+895	macos,windows,linux,ios,android	method	Cookie::set_value	086f32a5d79c	not-applicable	read			For other Rust programs; the plugin does not use it.
+920	macos,windows,linux,ios,android	method	Cookie::set_http_only	6e37c8fefa42	not-applicable	read			For other Rust programs; the plugin does not use it.
+945	macos,windows,linux,ios,android	method	Cookie::set_secure	3153f25bc13a	not-applicable	read			For other Rust programs; the plugin does not use it.
+984	macos,windows,linux,ios,android	method	Cookie::set_same_site	95ed70f1899b	not-applicable	read			For other Rust programs; the plugin does not use it.
+1021	macos,windows,linux,ios,android	method	Cookie::set_partitioned	61d3778382ca	not-applicable	read			For other Rust programs; the plugin does not use it.
+1047	macos,windows,linux,ios,android	method	Cookie::set_max_age	02703dffd4a7	not-applicable	read			For other Rust programs; the plugin does not use it.
+1080	macos,windows,linux,ios,android	method	Cookie::set_path	0d49226eb444	not-applicable	read			For other Rust programs; the plugin does not use it.
+1100	macos,windows,linux,ios,android	method	Cookie::unset_path	beabbc374257	not-applicable	read			For other Rust programs; the plugin does not use it.
+1133	macos,windows,linux,ios,android	method	Cookie::set_domain	e11876bf3adf	not-applicable	read			For other Rust programs; the plugin does not use it.
+1153	macos,windows,linux,ios,android	method	Cookie::unset_domain	eaeae594a52a	not-applicable	read			For other Rust programs; the plugin does not use it.
+1179	macos,windows,linux,ios,android	method	Cookie::set_expires	c194e3e18d72	not-applicable	read			For other Rust programs; the plugin does not use it.
+1203	macos,windows,linux,ios,android	method	Cookie::unset_expires	aac05abbfd4c	not-applicable	read			For other Rust programs; the plugin does not use it.
+1227	macos,windows,linux,ios,android	method	Cookie::make_permanent	983c03ea8628	not-applicable	read			For other Rust programs; the plugin does not use it.
+1254	macos,windows,linux,ios,android	method	Cookie::make_removal	25b0690b81aa	not-applicable	read			For other Rust programs; the plugin does not use it.
+1260	macos,windows,linux,ios,android	method	Cookie::fmt_parameters	1d0a76c2a901	translated	unit		internal/port/cookiestore/cookie.go#Raw.String	Not checked by anyone but its translator yet.
+1325	macos,windows,linux,ios,android	method	Cookie::name_raw	0e7b28c60e71	not-applicable	read			For other Rust programs; the plugin does not use it.
+1355	macos,windows,linux,ios,android	method	Cookie::value_raw	12efb76741b4	not-applicable	read			For other Rust programs; the plugin does not use it.
+1386	macos,windows,linux,ios,android	method	Cookie::path_raw	44ac28494bb3	not-applicable	read			For other Rust programs; the plugin does not use it.
+1424	macos,windows,linux,ios,android	method	Cookie::domain_raw	bb64846da80d	not-applicable	read			For other Rust programs; the plugin does not use it.
+1453	macos,windows,linux,ios,android	method	Cookie::encoded	bdcd5689b411	not-applicable	read			For other Rust programs; the plugin does not use it.
+1477	macos,windows,linux,ios,android	method	Cookie::stripped	d3b91706d881	not-applicable	read			For other Rust programs; the plugin does not use it.
+1494	macos,windows,linux,ios,android	impl	<SplitCookies as Iterator>	f228b15eb8e7	not-applicable	read			For other Rust programs; the plugin does not use it.
+1497	macos,windows,linux,ios,android	method	<SplitCookies as Iterator>::next	e744976b610f	not-applicable	read			For other Rust programs; the plugin does not use it.
+1562	macos,windows,linux,ios,android	fn	encoding::encode	430d57f52461	not-applicable	read			For other Rust programs; the plugin does not use it.
+1596	macos,windows,linux,ios,android	impl	<Display as fmt::Display>	bf026b7e30df	translated	unit		internal/port/cookiestore/cookie.go#Raw.String	Not checked by anyone but its translator yet.
+1597	macos,windows,linux,ios,android	method	<Display as fmt::Display>::fmt	14305cb2fd02	translated	unit		internal/port/cookiestore/cookie.go#Raw.String	Not checked by anyone but its translator yet.
+1621	macos,windows,linux,ios,android	method	Display::new_encoded	147a1ee308e5	not-applicable	read			For other Rust programs; the plugin does not use it.
+1625	macos,windows,linux,ios,android	method	Display::new_stripped	6876aa1e835d	not-applicable	read			For other Rust programs; the plugin does not use it.
+1633	macos,windows,linux,ios,android	method	Display::encoded	eda5a4ba4c6d	not-applicable	read			For other Rust programs; the plugin does not use it.
+1640	macos,windows,linux,ios,android	method	Display::stripped	987cc5f0b6c2	not-applicable	read			For other Rust programs; the plugin does not use it.
+1646	macos,windows,linux,ios,android	impl	<Cookie as fmt::Display>	05ee82ae5b75	translated	unit		internal/port/cookiestore/cookie.go#Raw.String	Not checked by anyone but its translator yet.
+1660	macos,windows,linux,ios,android	method	<Cookie as fmt::Display>::fmt	506256b93ef4	translated	unit		internal/port/cookiestore/cookie.go#Raw.String	Not checked by anyone but its translator yet.
+1666	macos,windows,linux,ios,android	impl	<Cookie as FromStr>	5da88f83557f	not-applicable	read			For other Rust programs; the plugin does not use it.
+1669	macos,windows,linux,ios,android	method	<Cookie as FromStr>::from_str	64973f781ff3	not-applicable	read			For other Rust programs; the plugin does not use it.
+1674	macos,windows,linux,ios,android	impl	<Cookie as PartialEq<Cookie<>>>	78bbf81eacf3	not-applicable	read			For other Rust programs; the plugin does not use it.
+1675	macos,windows,linux,ios,android	method	<Cookie as PartialEq<Cookie<>>>::eq	659baaffe9f4	not-applicable	read			For other Rust programs; the plugin does not use it.
+1704	macos,windows,linux,ios,android	impl	<Cookie as From<&str>>	d41aa98ef9d9	not-applicable	read			For other Rust programs; the plugin does not use it.
+1705	macos,windows,linux,ios,android	method	<Cookie as From<&str>>::from	e0a02a2adcd1	not-applicable	read			For other Rust programs; the plugin does not use it.
+1710	macos,windows,linux,ios,android	impl	<Cookie as From<String>>	112af6739a37	not-applicable	read			For other Rust programs; the plugin does not use it.
+1711	macos,windows,linux,ios,android	method	<Cookie as From<String>>::from	8b00ccdaa18a	not-applicable	read			For other Rust programs; the plugin does not use it.
+1716	macos,windows,linux,ios,android	impl	<Cookie as From<Cow<,str>>>	08f9d9817d98	not-applicable	read			For other Rust programs; the plugin does not use it.
+1717	macos,windows,linux,ios,android	method	<Cookie as From<Cow<,str>>>::from	94e596c31b84	not-applicable	read			For other Rust programs; the plugin does not use it.
+1722	macos,windows,linux,ios,android	impl	<Cookie as From<(N,V)>>	f1c7d3c2a1e3	not-applicable	read			For other Rust programs; the plugin does not use it.
+1726	macos,windows,linux,ios,android	method	<Cookie as From<(N,V)>>::from	588dae0a069f	not-applicable	read			For other Rust programs; the plugin does not use it.
+1731	macos,windows,linux,ios,android	impl	<Cookie as From<CookieBuilder<>>>	5a25dcd0805d	not-applicable	read			For other Rust programs; the plugin does not use it.
+1732	macos,windows,linux,ios,android	method	<Cookie as From<CookieBuilder<>>>::from	30b364d640be	not-applicable	read			For other Rust programs; the plugin does not use it.
+1737	macos,windows,linux,ios,android	impl	<Cookie as AsRef<Cookie<>>>	e7f9930397d5	not-applicable	read			For other Rust programs; the plugin does not use it.
+1738	macos,windows,linux,ios,android	method	<Cookie as AsRef<Cookie<>>>::as_ref	1e7bf3faeb56	not-applicable	read			For other Rust programs; the plugin does not use it.
+1743	macos,windows,linux,ios,android	impl	<Cookie as AsMut<Cookie<>>>	8e5b67423a07	not-applicable	read			For other Rust programs; the plugin does not use it.
+1744	macos,windows,linux,ios,android	method	<Cookie as AsMut<Cookie<>>>::as_mut	090c0f1c9ccd	not-applicable	read			For other Rust programs; the plugin does not use it.
+1755	macos,windows,linux,ios,android	test	tests::format	3170d3a78202	not-applicable	read			Upstream test; for what other Rust programs use, or in the comparison of TestLikeTheCrates.
+1817	macos,windows,linux,ios,android	test	tests::attributes_truncated	01cf0bafb3e7	not-applicable	read			Upstream test; for what other Rust programs use, or in the comparison of TestLikeTheCrates.
+1854	macos,windows,linux,ios,android	test	tests::attributes_cannot_inject	6d94d1daf38d	not-applicable	read			Upstream test; for what other Rust programs use, or in the comparison of TestLikeTheCrates.
+1877	macos,windows,linux,ios,android	test	tests::format_date_wraps	0429536f028b	not-applicable	read			Upstream test; for what other Rust programs use, or in the comparison of TestLikeTheCrates.
+1888	macos,windows,linux,ios,android	test	tests::cookie_string_long_lifetimes	d7549c324c0f	not-applicable	read			Upstream test; for what other Rust programs use, or in the comparison of TestLikeTheCrates.
+1903	macos,windows,linux,ios,android	test	tests::owned_cookie_string	efa29666b2fc	not-applicable	read			Upstream test; for what other Rust programs use, or in the comparison of TestLikeTheCrates.
+1918	macos,windows,linux,ios,android	test	tests::owned_cookie_struct	7ee54466ef21	not-applicable	read			Upstream test; for what other Rust programs use, or in the comparison of TestLikeTheCrates.
+1935	macos,windows,linux,ios,android	test	tests::format_encoded	559963cc48df	not-applicable	read			Upstream test; for what other Rust programs use, or in the comparison of TestLikeTheCrates.
+1945	macos,windows,linux,ios,android	test	tests::split_parse	046f004b0ec6	not-applicable	read			Upstream test; for what other Rust programs use, or in the comparison of TestLikeTheCrates.
+1980	macos,windows,linux,ios,android	test	tests::split_parse_encoded	f91995e2fb30	not-applicable	read			Upstream test; for what other Rust programs use, or in the comparison of TestLikeTheCrates.

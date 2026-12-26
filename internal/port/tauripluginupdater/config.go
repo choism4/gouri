@@ -8,9 +8,11 @@ package tauripluginupdater
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 
+	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/url"
@@ -108,6 +110,7 @@ func (c *Config) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
+	v = jsonValue(v)
 	flag := func(name, alias string) serdejson.Field {
 		return serdejson.Field{Name: name, Aliases: []string{alias}, Default: true}
 	}
@@ -126,11 +129,20 @@ func (c *Config) UnmarshalJSON(data []byte) error {
 	return validateEndpoints(c.Endpoints, c.DangerousInsecureTransportProtocol)
 }
 
-// validateEndpoints is validate_endpoints as it is in a release build. A debug build of Tauri only warns; Go
-// has no such build.
+// validateEndpoints is validate_endpoints. A debug build of Tauri only warns, and here a program of gouri dev.
 func validateEndpoints(endpoints []*url.URL, dangerousInsecureTransportProtocol bool) error {
-	if !dangerousInsecureTransportProtocol && slices.ContainsFunc(endpoints, func(u *url.URL) bool { return u.Scheme() != "https" }) {
-		return ErrInsecureTransportProtocol
+	if dangerousInsecureTransportProtocol {
+		return nil
+	}
+	for _, u := range endpoints {
+		if u.Scheme() == "https" {
+			continue
+		}
+		if !buildmode.Development() {
+			return ErrInsecureTransportProtocol
+		}
+		fmt.Fprintf(os.Stderr, "[\x1b[33mWARNING\x1b[0m] The updater endpoint \"%s\" doesn't use `https` protocol. This is allowed in development but will fail in release builds.\n", u)
+		fmt.Fprintln(os.Stderr, "[\x1b[33mWARNING\x1b[0m] if this is a desired behavior, you can enable `dangerousInsecureTransportProtocol` in the plugin configuration")
 	}
 	return nil
 }
@@ -141,36 +153,48 @@ type field struct {
 	dst any
 }
 
-// decodeStruct is what serde derives for a struct, for a value that serdejson.Parse returned.
+// decodeStruct is what serde derives for a struct, for a value that serdejson.Parse returned. The first wrong value counts.
 func decodeStruct(v any, name string, fields ...field) error {
-	switch v.(type) {
-	case *serdejson.Object, []any:
-	default:
-		return ipc.InvalidType(v, "struct "+name)
+	decode := func(f field, value any) error {
+		if f.Optional && value == nil {
+			return nil
+		}
+		if take, ok := f.dst.(func(any) error); ok {
+			return take(value)
+		}
+		return ipc.DecodeValue(value, f.dst)
 	}
 	names := make([]serdejson.Field, len(fields))
 	for i, f := range fields {
 		names[i] = f.Field
 	}
-	values, err := serdejson.Struct(v, names...)
-	if err != nil {
-		return err
+	switch v := v.(type) {
+	case *serdejson.Object:
+		seen := make([]bool, len(fields))
+		for _, pair := range v.Pairs {
+			i := slices.IndexFunc(names, func(f serdejson.Field) bool { return f.Name == pair.Key || slices.Contains(f.Aliases, pair.Key) })
+			if i < 0 {
+				continue
+			}
+			if seen[i] {
+				return fmt.Errorf("duplicate field `%s`", names[i].Name)
+			}
+			seen[i] = true
+			if err := decode(fields[i], pair.Val); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for i := range min(len(v), len(fields)) {
+			if err := decode(fields[i], v[i]); err != nil {
+				return err
+			}
+		}
+	default:
+		return ipc.InvalidType(v, "struct "+name)
 	}
-	for _, f := range fields {
-		value, ok := values[f.Name]
-		if !ok || f.Optional && value == nil {
-			continue
-		}
-		if take, ok := f.dst.(func(any) error); ok {
-			err = take(value)
-		} else {
-			err = ipc.DecodeValue(value, f.dst)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err := serdejson.NamedStruct(v, name, names...) // what is missing or too much
+	return err
 }
 
 func decodeURL(v any, dst **url.URL) error {
@@ -180,7 +204,7 @@ func decodeURL(v any, dst **url.URL) error {
 	}
 	u, err := url.Parse(text)
 	if err != nil {
-		return fmt.Errorf("invalid value: string %s, expected %w", ipc.DebugString(text), err)
+		return fmt.Errorf("%w: %s", err, ipc.DebugString(text))
 	}
 	*dst = u
 	return nil

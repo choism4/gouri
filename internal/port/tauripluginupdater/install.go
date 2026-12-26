@@ -60,10 +60,10 @@ func extractPathFromExecutable(executablePath, goos string) (string, error) {
 // of NSIS. currentExeArgs starts with the program.
 func (c *updaterContext) windowsParameters(msi string) string {
 	var mode WindowsUpdateInstallMode
-	var own []string
 	if w := c.config.Windows; w != nil {
-		mode, own = w.InstallMode, w.InstallerArgs
+		mode = w.InstallMode
 	}
+	own := c.installerArgs
 	var current []string
 	if len(c.currentExeArgs) > 0 {
 		current = c.currentExeArgs[1:]

@@ -41,6 +41,7 @@ type options struct {
 	recording    string
 	storageToken string
 	extraEnv     []string
+	args         []string          // of the command line of the app
 	builds       map[string]string // hash of the binary, by runtime
 	only         *regexp.Regexp
 	shard, of    int
@@ -246,6 +247,7 @@ func prepare(o options, in *hands, s scenario, u *undo, bin, sentinel string) (a
 			return nil, err
 		}
 	}
+	o.args = s.args
 	return startApp(o, bin, s.config(), sentinel)
 }
 

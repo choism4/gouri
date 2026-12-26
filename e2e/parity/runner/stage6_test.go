@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"image/png"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -108,5 +109,27 @@ func TestWaitDialogResult(t *testing.T) {
 	a.receive([]byte(`{"kind":"page","event":"dialog:result","data":{"tag":"ask","ok":false}}`))
 	if got := a.waitDialogResult("ask", 0); got["ok"] != false || len(a.messages) != 4 || a.cutMessages != 1 {
 		t.Errorf("rejection lost or trace consumed: %v", got)
+	}
+}
+
+func TestStreamsApart(t *testing.T) {
+	event := func(name, payload string) any { return map[string]any{"event": name, "payload": payload} }
+	for _, order := range [][]any{
+		{event("Stdout", "1"), event("Stdout", "2"), event("Stderr", "3"), event("Stderr", "4"), event("Terminated", "")},
+		{event("Stderr", "3"), event("Stdout", "1"), event("Stderr", "4"), event("Stdout", "2"), event("Terminated", "")},
+	} {
+		got := streamsApart(map[string]any{"events": order, "killOk": true})
+		want := map[string]any{"events": []any{event("Stdout", "1"), event("Stdout", "2"), event("Stderr", "3"), event("Stderr", "4"), event("Terminated", "")}, "killOk": true}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%v", got)
+		}
+	}
+	// An end before the last line is wrong, and stays visible.
+	early := []any{event("Stderr", "1"), event("Terminated", ""), event("Stdout", "2")}
+	if got := streamsApart(map[string]any{"events": early}).(map[string]any)["events"].([]any); !reflect.DeepEqual(got, early) || got[1].(map[string]any)["event"] != "Terminated" {
+		t.Errorf("%v", got)
+	}
+	if got := streamsApart("no map"); got != "no map" {
+		t.Errorf("%v", got)
 	}
 }

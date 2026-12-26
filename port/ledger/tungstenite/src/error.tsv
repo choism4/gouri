@@ -1,0 +1,24 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+78	macos,windows,linux,ios,android	impl	<Error as From<str::Utf8Error>>	e5fedc5a6a21	translated	unit		internal/port/tungstenite/utf8.go#checkText	Not checked by anyone but its translator yet.
+79	macos,windows,linux,ios,android	method	<Error as From<str::Utf8Error>>::from	825641b36cc3	translated	unit		internal/port/tungstenite/utf8.go#checkText	Not checked by anyone but its translator yet.
+84	macos,windows,linux,ios,android	impl	<Error as From<string::FromUtf8Error>>	edf4e2ac209e	translated	unit		internal/port/tungstenite/utf8.go#checkText	Not checked by anyone but its translator yet.
+85	macos,windows,linux,ios,android	method	<Error as From<string::FromUtf8Error>>::from	6aa697ea62e0	translated	unit		internal/port/tungstenite/utf8.go#checkText	Not checked by anyone but its translator yet.
+91	macos,windows,linux,ios,android	impl	<Error as From<http::header::InvalidHeaderValue>>	30ad292d9772	not-applicable	read			The headers that tungstenite sets itself are always valid.
+92	macos,windows,linux,ios,android	method	<Error as From<http::header::InvalidHeaderValue>>::from	4fa9a8bc7595	not-applicable	read			The headers that tungstenite sets itself are always valid.
+98	macos,windows,linux,ios,android	impl	<Error as From<http::header::InvalidHeaderName>>	e9b203e137d4	not-applicable	read			The headers that tungstenite sets itself are always valid.
+99	macos,windows,linux,ios,android	method	<Error as From<http::header::InvalidHeaderName>>::from	25d39fb46c3e	not-applicable	read			The headers that tungstenite sets itself are always valid.
+105	macos,windows,linux,ios,android	impl	<Error as From<http::header::ToStrError>>	1af96b298ff6	translated	unit		internal/port/tungstenite/connect.go#generateRequest	Not checked by anyone but its translator yet.
+106	macos,windows,linux,ios,android	method	<Error as From<http::header::ToStrError>>::from	fbf6e4174df5	translated	unit		internal/port/tungstenite/connect.go#generateRequest	Not checked by anyone but its translator yet.
+112	macos,windows,linux,ios,android	impl	<Error as From<http::uri::InvalidUri>>	e66384085028	translated	unit		internal/port/tungstenite/connect.go#NewRequest	Not checked by anyone but its translator yet.
+113	macos,windows,linux,ios,android	method	<Error as From<http::uri::InvalidUri>>::from	3acb2029b285	translated	unit		internal/port/tungstenite/connect.go#NewRequest	Not checked by anyone but its translator yet.
+119	macos,windows,linux,ios,android	impl	<Error as From<http::status::InvalidStatusCode>>	623e075cd340	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+120	macos,windows,linux,ios,android	method	<Error as From<http::status::InvalidStatusCode>>::from	1bffd638eb1e	translated	unit		internal/port/tungstenite/connect.go#readResponse	Not checked by anyone but its translator yet.
+126	macos,windows,linux,ios,android	impl	<Error as From<httparse::Error>>	6a9231053cab	translated	unit		internal/port/tungstenite/error.go#httparseError	Not checked by anyone but its translator yet.
+127	macos,windows,linux,ios,android	method	<Error as From<httparse::Error>>::from	acde0de586a7	translated	unit		internal/port/tungstenite/error.go#httparseError	Not checked by anyone but its translator yet.
+304	macos,windows,linux,ios,android	impl	<TlsError as From<native_tls_crate::Error>>	e73bbfa9c0b5	not-applicable	read			The plugin is built with rustls.
+305	macos,windows,linux,ios,android	method	<TlsError as From<native_tls_crate::Error>>::from	b128ab320d9e	not-applicable	read			The plugin is built with rustls.
+311	macos,windows,linux,ios,android	impl	<TlsError as From<rustls::Error>>	5c7c8d1521a9	translated	unit		internal/port/tungstenite/connect.go#tlsError	Not checked by anyone but its translator yet.
+312	macos,windows,linux,ios,android	method	<TlsError as From<rustls::Error>>::from	929eab301e58	translated	unit		internal/port/tungstenite/connect.go#tlsError	Not checked by anyone but its translator yet.
+320	macos,windows,linux,ios,android	test	test::error_size	a1b42fd1f6fa	not-applicable	read			Upstream test; it is about the size of Rust types.
+326	macos,windows,linux,ios,android	test	test::tls_error_size	0353a0bfeaae	not-applicable	read			Upstream test; it is about the size of Rust types.
+332	macos,windows,linux,ios,android	test	test::protocol_error_size	f61072d2257b	not-applicable	read			Upstream test; it is about the size of Rust types.

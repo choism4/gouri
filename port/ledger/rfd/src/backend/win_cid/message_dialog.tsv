@@ -1,10 +1,10 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-29	windows	impl	<WinMessageDialog as Send>	a588b61da5c6	unreviewed				
+29	windows	impl	<WinMessageDialog as Send>	a588b61da5c6	not-applicable	read			Rust marker trait.
 32	windows	method	WinMessageDialog::new	d9a19075626c	translated	unit		internal/port/rfd/win_cid_message_dialog.go#newWinMessageDialog	Not checked by anyone but its translator yet.
 71	windows	method	WinMessageDialog::run	3d54a0f215f8	translated	unit		internal/port/rfd/win_cid_message_dialog.go#winMessageDialog.run,internal/port/rfd/win_cid_message_dialog.go#winMessageDialog.taskDialogConfig	Not checked by anyone but its translator yet. Upstream picks one of the two when it is compiled. Here a program without version 6 of comctl32.dll in its manifest takes the message box, and Tauri would not start.
 205	windows	method	WinMessageDialog::run#2	277247d8edc5	translated	unit		internal/port/rfd/win_cid_message_dialog.go#winMessageDialog.run,internal/port/rfd/win_cid_message_dialog.go#winMessageDialog.taskDialogConfig	Not checked by anyone but its translator yet. Upstream picks one of the two when it is compiled. Here a program without version 6 of comctl32.dll in its manifest takes the message box, and Tauri would not start.
-227	windows	impl	<MessageDialog as MessageDialogImpl>	9c9a011381a9	unreviewed				
-228	windows	method	<MessageDialog as MessageDialogImpl>::show	1c70947f4e24	unreviewed				
-237	windows	impl	<MessageDialog as AsyncMessageDialogImpl>	14caae3eb51b	unreviewed				
+227	windows	impl	<MessageDialog as MessageDialogImpl>	9c9a011381a9	not-applicable	read			Rust impl header. Its methods have separate rows.
+228	windows	method	<MessageDialog as MessageDialogImpl>::show	1c70947f4e24	translated	read		internal/port/rfd/win_cid_windows.go#showAsync,internal/port/rfd/win_cid_message_dialog.go#newWinMessageDialog,internal/port/rfd/win_cid_message_dialog.go#winMessageDialog.run	Second reader: new and run, as upstream. For a program without version 6 of comctl32.dll see the rows of run.
+237	windows	impl	<MessageDialog as AsyncMessageDialogImpl>	14caae3eb51b	not-applicable	read			Rust impl header. Its methods have separate rows.
 238	windows	method	<MessageDialog as AsyncMessageDialogImpl>::show_async	2e7b09ea9e21	translated	read		internal/port/rfd/win_cid_windows.go#showAsync,internal/port/rfd/backend.go#onThread	Not checked by anyone but its translator yet.
 242	windows	handler	<MessageDialog as AsyncMessageDialogImpl>::show_async::spawn	756fbd14a734	translated	read		internal/port/rfd/win_cid_windows.go#showAsync,internal/port/rfd/backend.go#onThread	Not checked by anyone but its translator yet.

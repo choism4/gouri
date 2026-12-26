@@ -8,11 +8,15 @@
 package tauripluginopener
 
 import (
+	_ "embed"
 	"encoding/json"
 
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
+
+//go:embed api-iife.js
+var globalAPI string
 
 const initIIFE = `!function(){"use strict";"function"==typeof SuppressedError&&SuppressedError,window.addEventListener("click",function(e){if(e.defaultPrevented||0!==e.button||e.metaKey||e.altKey)return;const t=e.composedPath().find(e=>e instanceof Node&&"A"===e.nodeName.toUpperCase()),r=t?.getAttribute("target")??t?.ownerDocument.querySelector("base[target]")?.getAttribute("target");if(!t||!t.href||"_blank"!==r&&!e.ctrlKey&&!e.shiftKey)return;const n=new URL(t.href);["http:","https:","mailto:","tel:"].every(e=>n.protocol!==e)||(e.preventDefault(),async function(e,t={},r){window.__TAURI_INTERNALS__.invoke(e,t,r)}("plugin:opener|open_url",{url:n}))})}();`
 
@@ -54,7 +58,8 @@ func (b *Builder) OpenJSLinksOnClick(open bool) *Builder {
 func (b *Builder) Build() *tauri.Plugin {
 	o := &Opener{}
 	p := &tauri.Plugin{
-		Name: "opener",
+		Name:      "opener",
+		GlobalAPI: globalAPI,
 		Initialize: func(_ *tauri.AppHandle, raw json.RawMessage) error {
 			if len(raw) > 0 && string(raw) != "null" {
 				var cfg Config

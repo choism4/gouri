@@ -144,6 +144,8 @@ import {
 
 import { upload, download, HttpMethod } from '@gouri-apps/tauri-compat/plugin-upload';
 import { fetch as httpFetch } from '@gouri-apps/tauri-compat/plugin-http';
+import WebSocket from '@gouri-apps/tauri-compat/plugin-websocket';
+import { getMatches } from '@gouri-apps/tauri-compat/plugin-cli';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -2068,4 +2070,131 @@ test('mocks subpath implements mockIPC, mockWindows, mockConvertFileSrc, and cle
   } finally {
     clearMocks();
   }
+});
+
+test('plugin-websocket connect passes a Channel and header pairs, fans messages out to listeners, and sends upstream message shapes', async () => {
+  const calls = [];
+  const win = installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args: JSON.parse(JSON.stringify(args)) });
+      if (cmd === 'plugin:websocket|connect') return 77;
+      return null;
+    },
+  });
+  const ws = await WebSocket.connect('wss://echo.example/socket', { headers: { Authorization: 'Bearer t' }, maxMessageSize: 'none' });
+  assert.equal(ws.id, 77);
+  const connectArgs = calls[0].args;
+  assert.equal(connectArgs.url, 'wss://echo.example/socket');
+  assert.match(connectArgs.onMessage, /^__CHANNEL__:\d+$/);
+  assert.deepEqual(connectArgs.config, { headers: [['authorization', 'Bearer t']], maxMessageSize: 'none' });
+
+  const seen = [];
+  const un = ws.addListener((m) => seen.push(m));
+  const cbId = Number(connectArgs.onMessage.split(':')[1]);
+  win[`__gouri_cb_${cbId}`]({ message: { type: 'Text', data: 'hi' }, index: 0 });
+  un();
+  win[`__gouri_cb_${cbId}`]({ message: { type: 'Text', data: 'ignored' }, index: 1 });
+  assert.deepEqual(seen, [{ type: 'Text', data: 'hi' }]);
+
+  await ws.send('hello');
+  await ws.send([1, 2]);
+  await ws.send({ type: 'Ping', data: [] });
+  await ws.disconnect();
+  await assert.rejects(() => ws.send(42), /invalid `message` type/);
+  assert.deepEqual(calls.slice(1).map((c) => c.args), [
+    { id: 77, message: { type: 'Text', data: 'hello' } },
+    { id: 77, message: { type: 'Binary', data: [1, 2] } },
+    { id: 77, message: { type: 'Ping', data: [] } },
+    { id: 77, message: { type: 'Close', data: { code: 1000, reason: 'Disconnected by client' } } },
+  ]);
+});
+
+test('plugin-deep-link unregister invokes the upstream command', async () => {
+  const { unregister } = await import('@gouri-apps/tauri-compat/plugin-deep-link');
+  const calls = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return null;
+    },
+  });
+  assert.equal(await unregister('my-scheme'), null);
+  assert.deepEqual(calls, [{ cmd: 'plugin:deep-link|unregister', args: { protocol: 'my-scheme' } }]);
+});
+
+test('plugin-cli getMatches invokes plugin:cli|cli_matches with no arguments', async () => {
+  const calls = [];
+  const matches = { args: { verbose: { value: true, occurrences: 1 } }, subcommand: null };
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      return matches;
+    },
+  });
+  assert.deepEqual(await getMatches(), matches);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].cmd, 'plugin:cli|cli_matches');
+  assert.ok(calls[0].args === undefined || Object.keys(calls[0].args).length === 0);
+});
+
+test('plugin-fs create, truncate, size and readTextFileLines use the upstream commands', async () => {
+  const { create, truncate, size, readTextFileLines, FileHandle } = await import('@gouri-apps/tauri-compat/plugin-fs');
+  const calls = [];
+  const utf16 = (s) => Array.from(new TextEncoder().encode(s)).flatMap((b) => [b, 0]);
+  let queue = [];
+  installMockWindow({
+    async invoke(cmd, args) {
+      calls.push({ cmd, args });
+      switch (cmd) {
+        case 'plugin:fs|create': return 5;
+        case 'plugin:fs|size': return 42;
+        case 'plugin:fs|read_text_file_lines': return 9;
+        case 'plugin:fs|read_text_file_lines_next': return queue.shift();
+        default: return null;
+      }
+    },
+  });
+
+  const fh = await create('out.txt', { baseDir: 4 });
+  assert.ok(fh instanceof FileHandle);
+  assert.equal(fh.rid, 5);
+  await fh.truncate(3);
+  await fh.truncate();
+  await truncate(new URL('file:///tmp/t.txt'), 7, { baseDir: 4 });
+  assert.equal(await size('dir'), 42);
+  await assert.rejects(size(new URL('https://example.com/x')), /Must be a file URL/);
+  assert.deepEqual(calls.slice(0, 5).map((c) => [c.cmd, c.args]), [
+    ['plugin:fs|create', { path: 'out.txt', baseDir: 4 }],
+    ['plugin:fs|ftruncate', { rid: 5, len: 3 }],
+    ['plugin:fs|ftruncate', { rid: 5, len: undefined }],
+    ['plugin:fs|truncate', { path: 'file:///tmp/t.txt', len: 7, baseDir: 4 }],
+    ['plugin:fs|size', { path: 'dir' }],
+  ]);
+
+  // Each next() returns the line bytes plus a done flag; the iterator
+  // restarts after the end, and every response shape decodes.
+  calls.length = 0;
+  queue = [new Uint8Array([104, 105, 0]).buffer, [0xc3, 0xa9, 0], { __gouri_binary_b64__: 'AQ==' }];
+  const lines = [];
+  for await (const line of await readTextFileLines('a.txt')) lines.push(line);
+  assert.deepEqual(lines, ['hi', 'é']);
+  assert.deepEqual(calls[0], { cmd: 'plugin:fs|read_text_file_lines', args: { path: 'a.txt', encoding: 'utf-8' } });
+  assert.deepEqual(calls.slice(1).map((c) => c.args), [{ rid: 9 }, { rid: 9 }, { rid: 9 }]);
+
+  // The normalized encoding label is sent, and lines decode with it.
+  calls.length = 0;
+  queue = [[...utf16('ab'), 0], [1]];
+  const it = await readTextFileLines('w.txt', { encoding: 'UTF-16LE', baseDir: 2 });
+  assert.deepEqual(await it.next(), { value: 'ab', done: false });
+  assert.deepEqual(await it.next(), { value: null, done: true });
+  assert.deepEqual(calls[0].args, { path: 'w.txt', encoding: 'utf-16le', baseDir: 2 });
+
+  // break closes the reader on the backend.
+  calls.length = 0;
+  queue = [[120, 0], [121, 0]];
+  for await (const line of await readTextFileLines('b.txt')) {
+    assert.equal(line, 'x');
+    break;
+  }
+  assert.deepEqual(calls.at(-1), { cmd: 'plugin:fs|close', args: { rid: 9 } });
 });

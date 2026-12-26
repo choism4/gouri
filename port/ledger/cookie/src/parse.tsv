@@ -1,0 +1,29 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+55	macos,windows,linux,ios,android	method	ParseError::as_str	4f6c0ebd50e2	translated	unit		internal/port/cookiestore/cookie.go#Parse	Not checked by anyone but its translator yet.
+70	macos,windows,linux,ios,android	impl	<ParseError as fmt::Display>	87ba8d1da7f7	translated	unit		internal/port/cookiestore/cookie.go#Parse	Not checked by anyone but its translator yet.
+71	macos,windows,linux,ios,android	method	<ParseError as fmt::Display>::fmt	81bf8330aff6	translated	unit		internal/port/cookiestore/cookie.go#Parse	Not checked by anyone but its translator yet.
+76	macos,windows,linux,ios,android	impl	<ParseError as From<Utf8Error>>	cf4606200ef5	translated	unit		internal/port/tauripluginhttp/cookies.go#cookieJar.SetCookies	Not checked by anyone but its translator yet.
+77	macos,windows,linux,ios,android	method	<ParseError as From<Utf8Error>>::from	cc84430644c5	translated	unit		internal/port/tauripluginhttp/cookies.go#cookieJar.SetCookies	Not checked by anyone but its translator yet.
+82	macos,windows,linux,ios,android	impl	<ParseError as Error>	2d9028956f44	not-applicable	read			For other Rust programs; the plugin does not use it.
+83	macos,windows,linux,ios,android	method	<ParseError as Error>::description	85138881e6d0	not-applicable	read			For other Rust programs; the plugin does not use it.
+92	macos,windows,linux,ios,android	fn	has_prefix	cca2bb726061	translated	unit		internal/port/cookiestore/cookie.go#trimName	Not checked by anyone but its translator yet.
+97	macos,windows,linux,ios,android	fn	trim_name	f9c639b18de5	translated	unit		internal/port/cookiestore/cookie.go#trimName	Not checked by anyone but its translator yet.
+115	macos,windows,linux,ios,android	fn	name_val_decoded	31d5b529a2e6	not-applicable	read			The feature percent-encode is off for the plugin.
+139	macos,windows,linux,ios,android	fn	name_val_decoded#2	410211748013	not-applicable	read			The feature percent-encode is off for the plugin.
+150	macos,windows,linux,ios,android	fn	parse_inner	e943c1f88816	translated	unit		internal/port/cookiestore/cookie.go#Parse	Not checked by anyone but its translator yet.
+268	macos,windows,linux,ios,android	fn	parse_cookie	3ba5b1cc7372	translated	unit		internal/port/cookiestore/cookie.go#Parse	Not checked by anyone but its translator yet.
+280	macos,windows,linux,ios,android	fn	parse_fmt2	1f6607cbaefb	translated	unit		internal/port/cookiestore/cookie.go#twoDigitYear	Not checked by anyone but its translator yet.
+305	macos,windows,linux,ios,android	fn	parse_date	77dfc57c518b	translated	unit		internal/port/cookiestore/cookie.go#parseDate	Not checked by anyone but its translator yet.
+345	macos,windows,linux,ios,android	test	tests::parse_same_site	b88adb24cbf9	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+368	macos,windows,linux,ios,android	test	tests::parse	61b84af44f23	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+507	macos,windows,linux,ios,android	test	tests::whitespace_before_prefix	aadfe644f0a3	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+539	macos,windows,linux,ios,android	test	tests::parse_max_age	e703dd15e6e9	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+557	macos,windows,linux,ios,android	test	tests::parse_abbreviated_years	3878cfd4d5e5	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+577	macos,windows,linux,ios,android	test	tests::long_weekday_requires_two_digit_year	cb74d2b81a77	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+586	macos,windows,linux,ios,android	test	tests::parse_variant_date_fmts	59d34676e4f8	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+605	macos,windows,linux,ios,android	test	tests::parse_very_large_max_ages	59ac302e7b9a	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+628	macos,windows,linux,ios,android	test	tests::odd_characters	0a05672ab798	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+635	macos,windows,linux,ios,android	test	tests::parse_encoded_prefix	89c7b089122f	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+685	macos,windows,linux,ios,android	test	tests::encoded_prefix_roundtrips	e1ff7a00eddd	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+698	macos,windows,linux,ios,android	test	tests::odd_characters_encoded	d5c0042b9897	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.
+709	macos,windows,linux,ios,android	test	tests::do_not_panic_on_large_max_ages	b23aa6af60b5	not-applicable	read			Upstream test; TestLikeTheCrates of internal/port/cookiestore compares with the crate itself.

@@ -170,7 +170,8 @@ var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
 // tauriUpdaterSpec is the updater plugin block, read from plugins.updater (v2) and
 // tauri.updater (v1) alike.
 var tauriUpdaterSpec = &tauriKeySpec{Children: withChildren(
-	keys("pubkey", "endpoints", "requireSignedVersion", "allowDowngrades"),
+	keys("pubkey", "endpoints", "requireSignedVersion", "allowDowngrades", "dangerousInsecureTransportProtocol",
+		"dangerousAcceptInvalidCerts", "dangerousAcceptInvalidHostnames"),
 	map[string]*tauriKeySpec{"windows": {Children: keys("installMode", "installerArgs")}},
 )}
 
@@ -183,7 +184,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		"withGlobalTauri": leafKey,
 		"macOSPrivateApi": leafKey,
 		"windows":         {Elem: tauriWindowSpec},
-		"security":        {Children: keys("csp", "capabilities")},
+		"security":        {Children: keys("csp", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
 	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
 		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription"), map[string]*tauriKeySpec{
@@ -199,6 +200,9 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 	"plugins": {Children: map[string]*tauriKeySpec{
 		"updater":   tauriUpdaterSpec,
 		"deep-link": {Children: keys("desktop")},
+		"cli":       leafKey,
+		"opener":    leafKey,
+		"shell":     leafKey,
 	}},
 	// Tauri v1 fallbacks.
 	"package": {Children: keys("productName", "version")},
@@ -208,7 +212,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 		})},
 		"updater":  tauriUpdaterSpec,
 		"windows":  {Elem: tauriWindowSpec},
-		"security": {Children: keys("csp")},
+		"security": {Children: keys("csp", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
 })}
 
@@ -216,26 +220,23 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 // for keys Gouri does not translate. A key set to its default changes nothing, so it is
 // not reported.
 var tauriDefaults = map[string]any{
-	"app.windows[].create":                              true,
-	"app.windows[].focus":                               true,
-	"app.windows[].focusable":                           true,
-	"app.windows[].closable":                            true,
-	"app.windows[].browserAcceleratorKeys":              true,
-	"app.windows[].allowLinkPreview":                    true,
-	"app.windows[].generalAutofillEnabled":              true,
-	"app.windows[].scrollBarStyle":                      "default",
-	"app.windows[].onNewWindow":                         map[string]any{"action": "deny"},
-	"app.security.pattern":                              map[string]any{"use": "brownfield"},
-	"app.security.assetProtocol":                        map[string]any{"enable": false, "scope": []any{}},
-	"app.security.assetProtocol.enable":                 false,
-	"bundle.active":                                     true,
-	"bundle.macOS.dmg":                                  nil,
-	"build.windows":                                     map[string]any{"staticVCRuntime": true},
-	"build.additionalWatchFolders":                      []any{},
-	"tauri.bundle.active":                               true,
-	"tauri.bundle.targets":                              "all",
-	"tauri.allowlist":                                   nil,
-	"app.security.dangerousDisableAssetCspModification": false,
+	"app.windows[].create":                 true,
+	"app.windows[].focus":                  true,
+	"app.windows[].focusable":              true,
+	"app.windows[].closable":               true,
+	"app.windows[].browserAcceleratorKeys": true,
+	"app.windows[].allowLinkPreview":       true,
+	"app.windows[].generalAutofillEnabled": true,
+	"app.windows[].scrollBarStyle":         "default",
+	"app.windows[].onNewWindow":            map[string]any{"action": "deny"},
+	"app.security.pattern":                 map[string]any{"use": "brownfield"},
+	"bundle.active":                        true,
+	"bundle.macOS.dmg":                     nil,
+	"build.windows":                        map[string]any{"staticVCRuntime": true},
+	"build.additionalWatchFolders":         []any{},
+	"tauri.bundle.active":                  true,
+	"tauri.bundle.targets":                 "all",
+	"tauri.allowlist":                      nil,
 }
 
 // tauriKeyHints explains the consequence of dropping specific Tauri keys.

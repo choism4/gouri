@@ -1,0 +1,116 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+208	macos,windows,linux,ios,android	method	DateBasedState::new	c1f20c06c9a2	not-applicable	read			Not used by tauri-plugin-log.
+215	macos,windows,linux,ios,android	method	DateBasedState::replace_file	0a5e25bb4112	not-applicable	read			Not used by tauri-plugin-log.
+226	macos,windows,linux,ios,android	method	DateBasedConfig::new	94ea675265be	not-applicable	read			Not used by tauri-plugin-log.
+240	macos,windows,linux,ios,android	method	DateBasedConfig::compute_current_suffix	b991735000dd	not-applicable	read			Not used by tauri-plugin-log.
+247	macos,windows,linux,ios,android	method	DateBasedConfig::compute_file_path	b328f5df29fe	not-applicable	read			Not used by tauri-plugin-log.
+255	macos,windows,linux,ios,android	method	DateBasedConfig::open_log_file	9b91b5c1a9ca	not-applicable	read			Not used by tauri-plugin-log.
+259	macos,windows,linux,ios,android	method	DateBasedConfig::open_current_log_file	4bce5cdcab7e	not-applicable	read			Not used by tauri-plugin-log.
+264	macos,windows,linux,ios,android	impl	<LevelConfiguration as From<Vec<(Cow<,str>,log::LevelFilter)>>>	3dad33ab7e35	translated	unit		internal/port/fern/fern.go#Dispatch.LevelFor	Always a map; upstream has a list for few targets. Not checked by a second person yet.
+265	macos,windows,linux,ios,android	method	<LevelConfiguration as From<Vec<(Cow<,str>,log::LevelFilter)>>>::from	0cdf413f246b	translated	unit		internal/port/fern/fern.go#Dispatch.LevelFor	Always a map; upstream has a list for few targets. Not checked by a second person yet.
+282	macos,windows,linux,ios,android	method	LevelConfiguration::find_module	10555ff622e5	translated	unit		internal/port/fern/fern.go#Dispatch.levelOf	Not checked by a second person yet.
+316	macos,windows,linux,ios,android	method	LevelConfiguration::find_exact	409a701b0ab3	translated	unit		internal/port/fern/fern.go#Dispatch.levelOf	Not checked by a second person yet.
+328	macos,windows,linux,ios,android	impl	<Output as Log>	a032b2da0b1e	translated	unit		internal/port/fern/fern.go#Dispatch.Log	Not checked by a second person yet.
+329	macos,windows,linux,ios,android	method	<Output as Log>::enabled	4c074c3411bf	translated	unit		internal/port/fern/fern.go#Dispatch.Enabled	Not checked by a second person yet.
+364	macos,windows,linux,ios,android	method	<Output as Log>::log	8b30d0ad6a78	translated	unit		internal/port/fern/fern.go#Dispatch.Log	Not checked by a second person yet.
+399	macos,windows,linux,ios,android	method	<Output as Log>::flush	f79ea68956db	not-applicable	read			Go writes each line at once, so there is nothing to flush.
+435	macos,windows,linux,ios,android	impl	<Null as Log>	25b85c8d2e56	not-applicable	read			Not used by tauri-plugin-log.
+436	macos,windows,linux,ios,android	method	<Null as Log>::enabled	e49893370c79	not-applicable	read			Not used by tauri-plugin-log.
+440	macos,windows,linux,ios,android	method	<Null as Log>::log	d542cadea1fa	not-applicable	read			Not used by tauri-plugin-log.
+442	macos,windows,linux,ios,android	method	<Null as Log>::flush	6c831bee917e	not-applicable	read			Not used by tauri-plugin-log.
+445	macos,windows,linux,ios,android	impl	<Dispatch as Log>	0542e1b84d46	translated	unit		internal/port/fern/fern.go#Dispatch.Log	Not checked by a second person yet.
+446	macos,windows,linux,ios,android	method	<Dispatch as Log>::enabled	49482db52bd4	translated	unit		internal/port/fern/fern.go#Dispatch.Enabled	Not checked by a second person yet.
+450	macos,windows,linux,ios,android	method	<Dispatch as Log>::log	1b3795b977df	translated	unit		internal/port/fern/fern.go#Dispatch.Log	Not checked by a second person yet.
+479	macos,windows,linux,ios,android	method	<Dispatch as Log>::flush	06291346653d	not-applicable	read			Go writes each line at once, so there is nothing to flush.
+487	macos,windows,linux,ios,android	method	Dispatch::finish_logging	2609244ae4ab	translated	unit		internal/port/fern/fern.go#Dispatch.Log	Not checked by a second person yet.
+494	macos,windows,linux,ios,android	method	Dispatch::shallow_enabled	1428deab89f5	translated	unit		internal/port/fern/fern.go#Dispatch.Enabled	Not checked by a second person yet.
+507	macos,windows,linux,ios,android	method	Dispatch::deep_enabled	a779645401a3	translated	unit		internal/port/fern/fern.go#Dispatch.Enabled	Not checked by a second person yet.
+531	macos,windows,linux,ios,android	method	FormatCallback::finish	baac24e42b00	translated	unit		internal/port/fern/fern.go#Dispatch.Log	Not checked by a second person yet.
+554	macos,windows,linux,ios,android	macro	std_log_impl!	fd6e544913b1	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+586	macos,windows,linux,ios,android	impl	<Stdout as Log>	4dd529e365e4	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+586	macos,windows,linux,ios,android	method	<Stdout as Log>::enabled	e0834fa5e6d2	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+586	macos,windows,linux,ios,android	method	<Stdout as Log>::log	49640e072a45	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+586	macos,windows,linux,ios,android	method	<Stdout as Log>::flush	f3f825e6be79	not-applicable	read			Go writes each line at once, so there is nothing to flush.
+587	macos,windows,linux,ios,android	impl	<Stderr as Log>	6838748a4d65	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+587	macos,windows,linux,ios,android	method	<Stderr as Log>::enabled	e0834fa5e6d2	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+587	macos,windows,linux,ios,android	method	<Stderr as Log>::log	49640e072a45	translated	read		internal/port/fern/fern.go#Std	Not checked by a second person yet.
+587	macos,windows,linux,ios,android	method	<Stderr as Log>::flush	f3f825e6be79	not-applicable	read			Go writes each line at once, so there is nothing to flush.
+589	macos,windows,linux,ios,android	macro	writer_log_impl!	84c832a166d9	translated	unit		internal/port/fern/fern.go#Writer	Not checked by a second person yet.
+632	macos,windows,linux,ios,android	impl	<File as Log>	422d03bdacaa	not-applicable	read			Not used by tauri-plugin-log.
+632	macos,windows,linux,ios,android	method	<File as Log>::enabled	e0834fa5e6d2	not-applicable	read			Not used by tauri-plugin-log.
+632	macos,windows,linux,ios,android	method	<File as Log>::log	fd835ea1e8dd	not-applicable	read			Not used by tauri-plugin-log.
+632	macos,windows,linux,ios,android	method	<File as Log>::flush	900c3587c2bb	not-applicable	read			Not used by tauri-plugin-log.
+633	macos,windows,linux,ios,android	impl	<Writer as Log>	bfffa33d08dc	translated	unit		internal/port/fern/fern.go#Writer	Not checked by a second person yet.
+633	macos,windows,linux,ios,android	method	<Writer as Log>::enabled	e0834fa5e6d2	translated	unit		internal/port/fern/fern.go#Writer	Not checked by a second person yet.
+633	macos,windows,linux,ios,android	method	<Writer as Log>::log	fd835ea1e8dd	translated	unit		internal/port/fern/fern.go#Writer	Not checked by a second person yet.
+633	macos,windows,linux,ios,android	method	<Writer as Log>::flush	900c3587c2bb	not-applicable	read			Go writes each line at once, so there is nothing to flush.
+636	macos,linux,ios,android	impl	<Reopen as Log>	3188aa801670	not-applicable	read			Not used by tauri-plugin-log.
+636	macos,linux,ios,android	method	<Reopen as Log>::enabled	061421f5f923	not-applicable	read			Not used by tauri-plugin-log.
+636	macos,linux,ios,android	method	<Reopen as Log>::log	e418c5270caf	not-applicable	read			Not used by tauri-plugin-log.
+636	macos,linux,ios,android	method	<Reopen as Log>::flush	6436e3839835	not-applicable	read			Not used by tauri-plugin-log.
+639	macos,linux,ios,android	impl	<Reopen1 as Log>	b46e4bfc8670	not-applicable	read			Not used by tauri-plugin-log.
+639	macos,linux,ios,android	method	<Reopen1 as Log>::enabled	5bf507bdf7b5	not-applicable	read			Not used by tauri-plugin-log.
+639	macos,linux,ios,android	method	<Reopen1 as Log>::log	32d3d3b78646	not-applicable	read			Not used by tauri-plugin-log.
+639	macos,linux,ios,android	method	<Reopen1 as Log>::flush	ba6a49e60ddd	not-applicable	read			Not used by tauri-plugin-log.
+641	macos,windows,linux,ios,android	impl	<Sender as Log>	8806840af2c7	not-applicable	read			Not used by tauri-plugin-log.
+642	macos,windows,linux,ios,android	method	<Sender as Log>::enabled	e0834fa5e6d2	not-applicable	read			Not used by tauri-plugin-log.
+646	macos,windows,linux,ios,android	method	<Sender as Log>::log	f94200dcb9f4	not-applicable	read			Not used by tauri-plugin-log.
+657	macos,windows,linux,ios,android	method	<Sender as Log>::flush	6c831bee917e	not-applicable	read			Not used by tauri-plugin-log.
+669	macos,linux,ios,android	macro	send_syslog!	8aec9ddd861d	not-applicable	read			Not used by tauri-plugin-log.
+682	macos,linux,ios,android	impl	<Syslog3 as Log>	31a344c9463f	not-applicable	read			Not used by tauri-plugin-log.
+683	macos,linux,ios,android	method	<Syslog3 as Log>::enabled	4dcd1d422e49	not-applicable	read			Not used by tauri-plugin-log.
+687	macos,linux,ios,android	method	<Syslog3 as Log>::log	5d968c5df313	not-applicable	read			Not used by tauri-plugin-log.
+695	macos,linux,ios,android	method	<Syslog3 as Log>::flush	0c05ace84fdd	not-applicable	read			Not used by tauri-plugin-log.
+699	macos,linux,ios,android	impl	<Syslog4Rfc3164 as Log>	fcd8b982c49d	not-applicable	read			Not used by tauri-plugin-log.
+700	macos,linux,ios,android	method	<Syslog4Rfc3164 as Log>::enabled	3270069bab50	not-applicable	read			Not used by tauri-plugin-log.
+704	macos,linux,ios,android	method	<Syslog4Rfc3164 as Log>::log	1a618d2d38ca	not-applicable	read			Not used by tauri-plugin-log.
+713	macos,linux,ios,android	method	<Syslog4Rfc3164 as Log>::flush	007121b731fb	not-applicable	read			Not used by tauri-plugin-log.
+717	macos,linux,ios,android	impl	<Syslog4Rfc5424 as Log>	5f847196d298	not-applicable	read			Not used by tauri-plugin-log.
+718	macos,linux,ios,android	method	<Syslog4Rfc5424 as Log>::enabled	3270069bab50	not-applicable	read			Not used by tauri-plugin-log.
+722	macos,linux,ios,android	method	<Syslog4Rfc5424 as Log>::log	56462bff8934	not-applicable	read			Not used by tauri-plugin-log.
+731	macos,linux,ios,android	method	<Syslog4Rfc5424 as Log>::flush	007121b731fb	not-applicable	read			Not used by tauri-plugin-log.
+735	macos,linux,ios,android	impl	<Syslog6Rfc3164 as Log>	a82106d473c7	not-applicable	read			Not used by tauri-plugin-log.
+736	macos,linux,ios,android	method	<Syslog6Rfc3164 as Log>::enabled	3836de047d8d	not-applicable	read			Not used by tauri-plugin-log.
+740	macos,linux,ios,android	method	<Syslog6Rfc3164 as Log>::log	e53337e6667f	not-applicable	read			Not used by tauri-plugin-log.
+749	macos,linux,ios,android	method	<Syslog6Rfc3164 as Log>::flush	fc9d363c338c	not-applicable	read			Not used by tauri-plugin-log.
+753	macos,linux,ios,android	impl	<Syslog6Rfc5424 as Log>	050dd230cc0e	not-applicable	read			Not used by tauri-plugin-log.
+754	macos,linux,ios,android	method	<Syslog6Rfc5424 as Log>::enabled	3836de047d8d	not-applicable	read			Not used by tauri-plugin-log.
+758	macos,linux,ios,android	method	<Syslog6Rfc5424 as Log>::log	1d2e365eb5af	not-applicable	read			Not used by tauri-plugin-log.
+767	macos,linux,ios,android	method	<Syslog6Rfc5424 as Log>::flush	fc9d363c338c	not-applicable	read			Not used by tauri-plugin-log.
+771	macos,linux,ios,android	impl	<Syslog7Rfc3164 as Log>	17891f5a1a7d	not-applicable	read			Not used by tauri-plugin-log.
+772	macos,linux,ios,android	method	<Syslog7Rfc3164 as Log>::enabled	0e49101446c0	not-applicable	read			Not used by tauri-plugin-log.
+776	macos,linux,ios,android	method	<Syslog7Rfc3164 as Log>::log	246a521f0e6c	not-applicable	read			Not used by tauri-plugin-log.
+785	macos,linux,ios,android	method	<Syslog7Rfc3164 as Log>::flush	50d81d87f626	not-applicable	read			Not used by tauri-plugin-log.
+789	macos,linux,ios,android	impl	<Syslog7Rfc5424 as Log>	e113782864e7	not-applicable	read			Not used by tauri-plugin-log.
+790	macos,linux,ios,android	method	<Syslog7Rfc5424 as Log>::enabled	0e49101446c0	not-applicable	read			Not used by tauri-plugin-log.
+794	macos,linux,ios,android	method	<Syslog7Rfc5424 as Log>::log	4c2d9caad0b7	not-applicable	read			Not used by tauri-plugin-log.
+803	macos,linux,ios,android	method	<Syslog7Rfc5424 as Log>::flush	50d81d87f626	not-applicable	read			Not used by tauri-plugin-log.
+806	macos,windows,linux,ios,android	impl	<Panic as Log>	a16f87ac7f79	not-applicable	read			Not used by tauri-plugin-log.
+807	macos,windows,linux,ios,android	method	<Panic as Log>::enabled	e0834fa5e6d2	not-applicable	read			Not used by tauri-plugin-log.
+811	macos,windows,linux,ios,android	method	<Panic as Log>::log	415ba7968cba	not-applicable	read			Not used by tauri-plugin-log.
+815	macos,windows,linux,ios,android	method	<Panic as Log>::flush	6c831bee917e	not-applicable	read			Not used by tauri-plugin-log.
+819	macos,windows,linux,ios,android	impl	<DateBased as Log>	54eb206d1e42	not-applicable	read			Not used by tauri-plugin-log.
+820	macos,windows,linux,ios,android	method	<DateBased as Log>::enabled	d38b37617c9f	not-applicable	read			Not used by tauri-plugin-log.
+824	macos,windows,linux,ios,android	method	<DateBased as Log>::log	c0cffda23d82	not-applicable	read			Not used by tauri-plugin-log.
+864	macos,windows,linux,ios,android	method	<DateBased as Log>::flush	cf725bef2919	not-applicable	read			Not used by tauri-plugin-log.
+874	macos,windows,linux,ios,android	fn	fallback_on_error	5cc8d4ca87b4	translated	read		internal/port/fern/fern.go#Writer,internal/port/fern/fern.go#Std	Not checked by a second person yet.
+883	macos,windows,linux,ios,android	fn	backup_logging	668c1186b82b	translated	read		internal/port/fern/fern.go#Writer,internal/port/fern/fern.go#Std	Not checked by a second person yet.
+922	macos,windows,linux,ios,android	impl	<LogError as fmt::Display>	f4edcb57fef1	not-applicable	read			Not used by tauri-plugin-log.
+923	macos,windows,linux,ios,android	method	<LogError as fmt::Display>::fmt	cdc427d358c4	not-applicable	read			Not used by tauri-plugin-log.
+937	macos,windows,linux,ios,android	impl	<LogError as From<io::Error>>	079b8fa48b92	not-applicable	read			Not used by tauri-plugin-log.
+938	macos,windows,linux,ios,android	method	<LogError as From<io::Error>>::from	2d6219f74b0c	not-applicable	read			Not used by tauri-plugin-log.
+943	macos,windows,linux,ios,android	impl	<LogError as From<mpsc::SendError<String>>>	66117fa19c45	not-applicable	read			Not used by tauri-plugin-log.
+944	macos,windows,linux,ios,android	method	<LogError as From<mpsc::SendError<String>>>::from	7a282b691310	not-applicable	read			Not used by tauri-plugin-log.
+950	macos,linux,ios,android	impl	<LogError as From<syslog4::Error>>	414454d36140	not-applicable	read			Not used by tauri-plugin-log.
+951	macos,linux,ios,android	method	<LogError as From<syslog4::Error>>::from	124aece97f4f	not-applicable	read			Not used by tauri-plugin-log.
+957	macos,linux,ios,android	impl	<LogError as From<syslog6::Error>>	406079f94d73	not-applicable	read			Not used by tauri-plugin-log.
+958	macos,linux,ios,android	method	<LogError as From<syslog6::Error>>::from	495453d64dfd	not-applicable	read			Not used by tauri-plugin-log.
+964	macos,linux,ios,android	impl	<LogError as From<syslog7::Error>>	acc86f827b59	not-applicable	read			Not used by tauri-plugin-log.
+965	macos,linux,ios,android	method	<LogError as From<syslog7::Error>>::from	70a404e36e3e	not-applicable	read			Not used by tauri-plugin-log.
+976	macos,windows,linux,ios,android	test	test::test_level_config_find_exact_minimal	642f0ac098bc	not-applicable	read			Upstream test; fern_test.go has the same cases.
+990	macos,windows,linux,ios,android	test	test::test_level_config_find_exact_many	3c4528e75d9a	not-applicable	read			Upstream test; fern_test.go has the same cases.
+1004	macos,windows,linux,ios,android	test	test::test_level_config_simple_hierarchy	f66c334fe919	not-applicable	read			Upstream test; fern_test.go has the same cases.
+1018	macos,windows,linux,ios,android	test	test::test_level_config_hierarchy_correct	439d62afdb96	not-applicable	read			Upstream test; fern_test.go has the same cases.
+1059	macos,windows,linux,ios,android	test	test::test_level_config_similar_names_are_not_same	0375f0aca73a	not-applicable	read			Upstream test; fern_test.go has the same cases.
+1076	macos,windows,linux,ios,android	test	test::test_level_config_single_colon_is_not_double_colon	5f94b4f26c1d	not-applicable	read			Upstream test; fern_test.go has the same cases.
+1102	macos,windows,linux,ios,android	test	test::test_level_config_all_chars	1139ca8b54dd	not-applicable	read			Upstream test; fern_test.go has the same cases.

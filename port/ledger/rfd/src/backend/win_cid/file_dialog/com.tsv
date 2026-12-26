@@ -1,17 +1,17 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-16	windows	fn	wrap_err	39a84ba16335	unreviewed				
-25	windows	fn	read_to_string	61fbcd0bdc78	unreviewed				
-43	windows	method	Interface::vtbl	696f78e0dde2	unreviewed				
-58	windows	fn	drop_impl	73841816a82d	unreviewed				
-93	windows	method	IShellItem::get_path	c675fcfcc737	unreviewed				
-112	windows	impl	<IShellItem as Drop>	6bc7e0524155	unreviewed				
-113	windows	method	<IShellItem as Drop>::drop	bfcbafe10a95	unreviewed				
-146	windows	method	IShellItemArray::get_count	e24c94944005	unreviewed				
-155	windows	method	IShellItemArray::get_item_at	63f11a08ac36	unreviewed				
-168	windows	impl	<IShellItemArray as Drop>	51630a47ced2	unreviewed				
-169	windows	method	<IShellItemArray as Drop>::drop	bfcbafe10a95	unreviewed				
-230	windows	impl	<IFileDialog as Drop>	508966267d17	unreviewed				
-231	windows	method	<IFileDialog as Drop>::drop	bfcbafe10a95	unreviewed				
-252	windows	method	IFileOpenDialog::get_results	8cb5b74d03b1	unreviewed				
-264	windows	impl	<IFileOpenDialog as Drop>	f099470da4f7	unreviewed				
-265	windows	method	<IFileOpenDialog as Drop>::drop	bfcbafe10a95	unreviewed				
+16	windows	fn	wrap_err	39a84ba16335	translated	read		internal/port/rfd/win_cid_windows.go#hresult.failed	Second reader: no difference. S_FALSE and other positive codes are success in both.
+25	windows	fn	read_to_string	61fbcd0bdc78	translated	read		internal/port/rfd/win_cid_windows.go#fromUTF16	A second reader found a difference, which is gone; TestFromUTF16 runs on Windows.
+43	windows	method	Interface::vtbl	696f78e0dde2	translated	read		internal/port/rfd/win_cid_windows.go#comObject.call	Second reader: no difference. The slots are those of the structs in com.rs.
+58	windows	fn	drop_impl	73841816a82d	translated	read		internal/port/rfd/win_cid_windows.go#comObject.release	Second reader: no difference.
+93	windows	method	IShellItem::get_path	c675fcfcc737	translated	read		internal/port/rfd/win_cid_windows.go#comObject.itemPath	Second reader: same calls. The difference for an unpaired surrogate is in the row of read_to_string.
+112	windows	impl	<IShellItem as Drop>	6bc7e0524155	not-applicable	read			Rust impl header. Its methods have separate rows.
+113	windows	method	<IShellItem as Drop>::drop	bfcbafe10a95	translated	read		internal/port/rfd/win_cid_windows.go#comObject.release,internal/port/rfd/win_cid_windows.go#iDialog.getResult	Second reader: released once and at the same point, also when a call fails.
+146	windows	method	IShellItemArray::get_count	e24c94944005	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.getResults	Second reader: no difference.
+155	windows	method	IShellItemArray::get_item_at	63f11a08ac36	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.getResults	Second reader: no difference.
+168	windows	impl	<IShellItemArray as Drop>	51630a47ced2	not-applicable	read			Rust impl header. Its methods have separate rows.
+169	windows	method	<IShellItemArray as Drop>::drop	bfcbafe10a95	translated	read		internal/port/rfd/win_cid_windows.go#comObject.release,internal/port/rfd/win_cid_windows.go#iDialog.getResults	Second reader: released once and at the same point, also when a call fails.
+230	windows	impl	<IFileDialog as Drop>	508966267d17	not-applicable	read			Rust impl header. Its methods have separate rows.
+231	windows	method	<IFileDialog as Drop>::drop	bfcbafe10a95	translated	read		internal/port/rfd/win_cid_windows.go#comObject.release,internal/port/rfd/win_cid_windows.go#showFileDialog	Second reader: released once and at the same point, also when a call fails.
+252	windows	method	IFileOpenDialog::get_results	8cb5b74d03b1	translated	read		internal/port/rfd/win_cid_windows.go#iDialog.getResults	Second reader: no difference.
+264	windows	impl	<IFileOpenDialog as Drop>	f099470da4f7	not-applicable	read			Rust impl header. Its methods have separate rows.
+265	windows	method	<IFileOpenDialog as Drop>::drop	bfcbafe10a95	translated	read		internal/port/rfd/win_cid_windows.go#comObject.release,internal/port/rfd/win_cid_windows.go#showFileDialog	Second reader: released once and at the same point, also when a call fails.
