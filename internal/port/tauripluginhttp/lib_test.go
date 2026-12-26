@@ -598,6 +598,9 @@ func TestCookies(t *testing.T) {
 
 // TestInApplication starts the plugin as an application does, and ends it.
 func TestInApplication(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not take the folder of the application from the environment: this would write to that of the user")
+	}
 	home := t.TempDir()
 	for _, name := range []string{"HOME", "XDG_CACHE_HOME", "LOCALAPPDATA"} {
 		t.Setenv(name, home)

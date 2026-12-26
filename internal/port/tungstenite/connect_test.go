@@ -224,7 +224,8 @@ func TestSecureConnection(t *testing.T) {
 		t.Error(err)
 	}
 	silent := answer(t, func(c net.Conn, r *bufio.Reader) { _, _ = r.ReadByte() })
-	if _, err := connect("wss://"+silent, nil, nil); err == nil || err.Error() != "IO error: tls handshake eof" && !strings.Contains(err.Error(), "reset by peer") {
+	if _, err := connect("wss://"+silent, nil, nil); err == nil || err.Error() != "IO error: tls handshake eof" &&
+		!strings.Contains(err.Error(), "reset by peer") && !strings.HasSuffix(err.Error(), "(os error 10053)") && !strings.HasSuffix(err.Error(), "(os error 10054)") {
 		t.Error(err)
 	}
 }
