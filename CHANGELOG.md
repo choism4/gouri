@@ -2,6 +2,12 @@
 
 All notable changes to Gouri are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **The build cache of Go stays small.** Go keeps every compiled package for five days, without a limit for the size, and the compiled package of an application contains its pages. So every saved page left another copy of the whole frontend in the cache: ten changes to a frontend of 20 MB added 193 MB, and now nothing. `gouri dev` and `gouri build` remove the copy that a new build replaces. They touch only packages of the application's own module.
+- **`gouri dev` builds with `-trimpath`, as `gouri build` does.** What it compiles now also serves `gouri build` and other folders with the same project, such as git worktrees. The first `gouri build` after `gouri dev` took 5.8 s and 270 MB in the example application, now 0.6 s and nothing. In a panic of a development build, the files are named by package instead of by folder. If your debugger needs the folders, run `GOFLAGS=-trimpath=false gouri dev`.
+
 ## [v0.6.0] - 2026-12-26
 
 The window code is new. macOS, Windows and Linux now run on a Go translation of tao, wry, muda, tray-icon and the runtime of Tauri 2.12, which is compared with a real Tauri application in CI. The interfaces of `pkg/core` and the options of `pkg/runtime` stay as they are. A few applications have to change something, see *Changed*.

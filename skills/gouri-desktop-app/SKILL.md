@@ -180,6 +180,8 @@ gouri dev --dir . --smoke-test
 
 Confirm stdout/stderr includes `"event":"smoke.pass"` and the command exits `0`. Across parallel git worktrees, Go's shared lock-free `GOCACHE` keeps rebuilds fast without duplicating multi-gigabyte build directories.
 
+Go keeps what it compiles for each folder separately when you call `go test`, `go vet` or `go build` yourself. With many worktrees or agents, run `go env -w GOFLAGS=-trimpath` once on the computer: then they share it, and the cache does not grow with every folder. `gouri dev` and `gouri build` do this by themselves.
+
 ---
 
 ## Step 5: Packaging Native 3-OS Installers (`gouri build`)

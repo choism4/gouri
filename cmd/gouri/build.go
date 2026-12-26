@@ -384,11 +384,23 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 	return nil
 }
 
-func goBuildArgs(projectDir, outputBin string, release bool) []string {
-	args := []string{"build"}
+// goBuildFlags returns the flags that decide what a compiled package contains.
+func goBuildFlags(projectDir string, release bool) []string {
+	var flags []string
 	if needsModModFallback(projectDir) {
-		args = append(args, "-mod=mod")
+		flags = append(flags, "-mod=mod")
 	}
+	// Without the paths of this computer in it, a compiled package serves every
+	// copy of the project, and gouri build after gouri dev. GOFLAGS=-trimpath=false
+	// gives gouri dev the full paths back, for a debugger that needs them.
+	if release || !strings.Contains(os.Getenv("GOFLAGS"), "-trimpath") {
+		flags = append(flags, "-trimpath")
+	}
+	return flags
+}
+
+func goBuildArgs(projectDir, outputBin string, release bool) []string {
+	args := append([]string{"build"}, goBuildFlags(projectDir, release)...)
 	if release {
 		// The mark makes the program ignore GOURI_DEV, GOURI_DEV_URL and devUrl.
 		ldflags := "-s -w " + buildmode.LinkerFlag
@@ -397,14 +409,15 @@ func goBuildArgs(projectDir, outputBin string, release bool) []string {
 			// every launch of the packaged app also opens a console window.
 			ldflags += " -H=windowsgui"
 		}
-		args = append(args, "-trimpath", "-ldflags="+ldflags)
+		args = append(args, "-ldflags="+ldflags)
 	}
 	args = append(args, "-o", outputBin, ".")
 	return args
 }
 
 // runGoBuild compiles the application and warns on stderr when it contains an
-// old Gouri library.
+// old Gouri library. After a development build the caller calls
+// dropReplacedCopies, so that the application starts without waiting for it.
 func runGoBuild(projectDir, outputBin string, release bool, stderr io.Writer) error {
 	env := goEnv()
 	ensureGoSumIfMissing(projectDir, env)
@@ -425,6 +438,9 @@ func runGoBuild(projectDir, outputBin string, release bool, stderr io.Writer) er
 		return fmt.Errorf("go build failed: %w", err)
 	}
 	warnOldGouri(outputBin, stderr)
+	if release {
+		dropReplacedCopies(projectDir, true)
+	}
 	return nil
 }
 

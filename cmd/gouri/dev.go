@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -65,7 +66,8 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	proj := devProject{dir: absDir, overrides: overrides}
+	proj := devProject{dir: absDir, overrides: overrides, tidying: new(sync.WaitGroup)}
+	defer proj.tidying.Wait()
 
 	// Handle Ctrl-C / SIGTERM for the whole session, including the beforeDevCommand run and
 	// the dev-server wait: the background hook runs in its own process group, so without
@@ -97,34 +99,63 @@ type devProject struct {
 	// requireDist is false while a dev server serves the frontend (frontendDist need not
 	// be built yet, as in tauri dev).
 	requireDist bool
+	// tidying is the removal of replaced copies that runs beside the application.
+	// Without it, build does that before it returns.
+	tidying *sync.WaitGroup
+}
+
+// tidy removes the copies that the last build replaced.
+func (p devProject) tidy() {
+	if p.tidying == nil {
+		dropReplacedCopies(p.dir, false)
+		return
+	}
+	p.tidying.Go(func() { dropReplacedCopies(p.dir, false) })
 }
 
 // build stages frontend assets and compiles the app with the current config layers.
 func (p devProject) build(binPath string, stderr io.Writer) error {
+	if p.tidying != nil {
+		p.tidying.Wait()
+	}
 	targetOS := resolveTargetOS()
 	targetArch := resolveTargetArch()
 	cfg, cliPatch, err := loadProjectConfig(p.dir, targetOS, p.overrides)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return runGoBuild(p.dir, binPath, false, stderr)
+			if err := runGoBuild(p.dir, binPath, false, stderr); err != nil {
+				return err
+			}
+			p.tidy()
+			return nil
 		}
 		return err
 	}
 	if _, _, err := syncFrontendAssets(p.dir, cfg.Build, p.requireDist); err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
+	// Windows resources and --config are files that exist only during the build.
+	passing := targetOS == "windows" || cliPatch != nil
 	compile := func() error {
-		return runGoBuild(p.dir, binPath, false, stderr)
+		if err := runGoBuild(p.dir, binPath, false, stderr); err != nil {
+			return err
+		}
+		if passing {
+			dropReplacedCopies(p.dir, false)
+		}
+		return nil
 	}
+	build := compile
 	if targetOS == "windows" {
-		compile = func() error {
-			return withWindowsResources(p.dir, cfg, targetArch, func(string) error {
-				return runGoBuild(p.dir, binPath, false, stderr)
-			})
+		build = func() error {
+			return withWindowsResources(p.dir, cfg, targetArch, func(string) error { return compile() })
 		}
 	}
-	if err := withCLIOverrideFile(p.dir, cliPatch, compile); err != nil {
+	if err := withCLIOverrideFile(p.dir, cliPatch, build); err != nil {
 		return err
+	}
+	if !passing {
+		p.tidy()
 	}
 	// Like tauri dev (which copies them into target/debug), resources and sidecars sit next
 	// to the dev executable, where resolveResource and sidecar lookups find them.
