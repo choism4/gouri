@@ -34,15 +34,6 @@ func TestConfigIsTheTranslatedTauriConfig(t *testing.T) {
 	// TranslateConfigBytes leaves paths relative to src-tauri/; this app lives
 	// one directory up.
 	want["build"] = map[string]any{"frontendDist": "./dist"}
-	// Comparison app opts into tauri.localhost origin; migrate default stays false,
-	// so keep Tauri's own CSP verbatim rather than migrate's gouri:-widened CSP.
-	var tauriDoc map[string]any
-	if err := json.Unmarshal(raw, &tauriDoc); err != nil {
-		t.Fatal(err)
-	}
-	wantApp := want["app"].(map[string]any)
-	wantApp["useTauriOrigin"] = true
-	wantApp["security"].(map[string]any)["csp"] = tauriDoc["app"].(map[string]any)["security"].(map[string]any)["csp"]
 	bundle := want["bundle"].(map[string]any)
 	icons := bundle["icon"].([]any)
 	for i, icon := range icons {

@@ -16,6 +16,9 @@ An application made with v0.6.0 or v0.6.1 needs no change. The plugins of `pkg/p
 - `unregister` of `pkg/plugin/deep_link`; `create`, `truncate`, `size` and `readTextFileLines` of `pkg/plugin/fs`.
 - `gourirt.WindowEval` gives a plugin its way to the page.
 
+### Changed
+- `gouri migrate` sets `app.useTauriOrigin`, so the pages of a migrated application keep the address that they have in Tauri, and with it what they stored in `localStorage` and IndexedDB. A project that was migrated before stays as it is.
+
 ### Fixed
 - A command that needs the main thread no longer waits forever when the event loop has ended.
 

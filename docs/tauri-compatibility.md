@@ -69,10 +69,15 @@ also adds autostart, cli, deep-link, http, sql, upload and websocket of `pkg/plu
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
 
-The address of the pages is `gouri://localhost`, where Tauri has
-`tauri://localhost`. A server that checks the `Origin` of a request has to
-allow it, and what a Tauri application had in `localStorage` or IndexedDB does
-not come along.
+`gouri migrate` also sets `app.useTauriOrigin`, so the pages keep the address
+that they have in Tauri (`tauri://localhost`, on Windows
+`http://tauri.localhost`), and with it their `localStorage` and IndexedDB and
+what a server knows as their `Origin`. Without the setting the address is
+`gouri://localhost`, as in applications that began with Gouri.
+
+A command that the capabilities do not allow is refused with
+`ERR_PERMISSION_DENIED: …` and the permission that is missing, where Tauri says
+`Command … not allowed by ACL`.
 
 Known differences of the translated plugins: on Windows `opener` and `shell`
 pass the target to the chosen program as one quoted argument, and on Linux

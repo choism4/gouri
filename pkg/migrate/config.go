@@ -521,9 +521,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		capabilities = raw.App.Security.Capabilities
 	}
 
-	// A migrated project has the origin of Gouri. app.useTauriOrigin keeps the one of Tauri, and with it
-	// what the pages stored there.
-	useTauriOrigin := false
+	// The pages keep the origin that they had, and with it what they stored there and what servers know them by.
+	useTauriOrigin := true
 	csp, cspWarnings := normalizeCSP(rawCSP, useTauriOrigin)
 	warnings = append(warnings, cspWarnings...)
 	// app.withGlobalTauri (build.withGlobalTauri in v1) carries over: Gouri
