@@ -1,14 +1,14 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 29	macos	method	Alert::new	363b22305701	translated	read		internal/port/rfd/macos_darwin.go#newAlert,internal/port/rfd/macos.go#alertButtons	Not checked by anyone but its translator yet.
-85	macos	method	Alert::run	890c096621aa	unreviewed				
+85	macos	method	Alert::run	890c096621aa	divergent	read		internal/port/rfd/macos_darwin.go#showAsync,internal/port/rfd/macos_darwin.go#newModalFuture	Blocking is the counterpart. With a parent upstream shows a sheet on that window and ends runModal from its completion handler; here the alert is no sheet but a window of its own, modal to the application. Without a parent upstream shows the alert of the system (CFUserNotificationDisplayAlert), here it is an NSAlert. The plugin does not use it: only Go code that asks on the main thread gets here.
 105	macos	fn	dialog_result	9653d6c60a57	translated	unit		internal/port/rfd/macos.go#alertResult	Not checked by anyone but its translator yet.
-139	macos	impl	<Alert as AsModal>	d2024028e69b	unreviewed				
-140	macos	method	<Alert as AsModal>::inner_modal	53e1d2765fd4	unreviewed				
-145	macos	impl	<NSAlert as InnerModal>	6eb745d2e52f	unreviewed				
+139	macos	impl	<Alert as AsModal>	d2024028e69b	not-applicable	read			the field id of the Go type modal
+140	macos	method	<Alert as AsModal>::inner_modal	53e1d2765fd4	not-applicable	read			the field id of the Go type modal
+145	macos	impl	<NSAlert as InnerModal>	6eb745d2e52f	translated	read		internal/port/rfd/macos_darwin.go#newModalFuture	A second reader compared it with upstream and found no difference.
 146	macos	method	<NSAlert as InnerModal>::begin_modal	41604c2ae716	translated	read		internal/port/rfd/macos_darwin.go#newModalFuture	Not checked by anyone but its translator yet.
 150	macos	method	<NSAlert as InnerModal>::run_modal	a6545b844a62	translated	read		internal/port/rfd/macos_darwin.go#newModalFuture	Not checked by anyone but its translator yet.
-156	macos	impl	<MessageDialog as MessageDialogImpl>	70e4c8ed6f0e	unreviewed				
-157	macos	method	<MessageDialog as MessageDialogImpl>::show	32e331b6ee4b	unreviewed				
-159	macos	handler	<MessageDialog as MessageDialogImpl>::show::run_on_main	6f2155ca72c7	unreviewed				
-172	macos	impl	<MessageDialog as AsyncMessageDialogImpl>	8b6fe97c2cbb	unreviewed				
+156	macos	impl	<MessageDialog as MessageDialogImpl>	70e4c8ed6f0e	divergent	read		internal/port/rfd/macos_darwin.go#showAsync,internal/port/rfd/macos_darwin.go#newModalFuture	Blocking is the counterpart. With a parent upstream shows a sheet on that window and ends runModal from its completion handler; here the alert is no sheet but a window of its own, modal to the application. Without a parent upstream shows the alert of the system (CFUserNotificationDisplayAlert), here it is an NSAlert. The plugin does not use it: only Go code that asks on the main thread gets here.
+157	macos	method	<MessageDialog as MessageDialogImpl>::show	32e331b6ee4b	divergent	read		internal/port/rfd/macos_darwin.go#showAsync,internal/port/rfd/macos_darwin.go#newModalFuture	Blocking is the counterpart. With a parent upstream shows a sheet on that window and ends runModal from its completion handler; here the alert is no sheet but a window of its own, modal to the application. Without a parent upstream shows the alert of the system (CFUserNotificationDisplayAlert), here it is an NSAlert. The plugin does not use it: only Go code that asks on the main thread gets here.
+159	macos	handler	<MessageDialog as MessageDialogImpl>::show::run_on_main	6f2155ca72c7	divergent	read		internal/port/rfd/macos_darwin.go#showAsync,internal/port/rfd/macos_darwin.go#newModalFuture	Blocking is the counterpart. With a parent upstream shows a sheet on that window and ends runModal from its completion handler; here the alert is no sheet but a window of its own, modal to the application. Without a parent upstream shows the alert of the system (CFUserNotificationDisplayAlert), here it is an NSAlert. The plugin does not use it: only Go code that asks on the main thread gets here.
+172	macos	impl	<MessageDialog as AsyncMessageDialogImpl>	8b6fe97c2cbb	translated	read		internal/port/rfd/macos_darwin.go#showAsync	A second reader compared it with upstream and found no difference.
 173	macos	method	<MessageDialog as AsyncMessageDialogImpl>::show_async	85c9e8bf99e3	translated	read		internal/port/rfd/macos_darwin.go#showAsync	Not checked by anyone but its translator yet.

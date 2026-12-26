@@ -1,0 +1,48 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+95	macos,windows,linux,ios,android	method	Matcher::from_env	57e296d451f0	translated	unit		internal/port/reqwest/proxy.go#proxiesFromEnv	Not checked by anyone but its translator yet.
+109	macos,windows,linux,ios,android	method	Matcher::from_system	f11a02279896	translated	read		internal/port/reqwest/proxy.go#systemMatcher	Not checked by anyone but its translator yet.
+114	macos,windows,linux,ios,android	method	Matcher::builder	226ebbd59743	not-applicable	read			The fields of the Go type proxies.
+122	macos,windows,linux,ios,android	method	Matcher::intercept	9347ce5c2436	translated	unit		internal/port/reqwest/proxy.go#matcher.intercept	Not checked by anyone but its translator yet.
+136	macos,windows,linux,ios,android	impl	<Matcher as fmt::Debug>	ce258507370d	not-applicable	read			Text for a person who debugs, which nothing writes.
+137	macos,windows,linux,ios,android	method	<Matcher as fmt::Debug>::fmt	955915a11fdc	not-applicable	read			Text for a person who debugs, which nothing writes.
+159	macos,windows,linux,ios,android	method	Intercept::uri	f6ddbf985a55	not-applicable	read			The address of the proxy keeps its login, and net/http makes the header of it.
+181	macos,windows,linux,ios,android	method	Intercept::basic_auth	126af42ad142	not-applicable	read			The address of the proxy keeps its login, and net/http makes the header of it.
+207	macos,windows,linux,ios,android	method	Intercept::raw_auth	3ded5fd62e07	not-applicable	read			The address of the proxy keeps its login, and net/http makes the header of it.
+216	macos,windows,linux,ios,android	impl	<Intercept as fmt::Debug>	34edef98574e	not-applicable	read			Text for a person who debugs, which nothing writes.
+217	macos,windows,linux,ios,android	method	<Intercept as fmt::Debug>::fmt	77b26f6e49a4	not-applicable	read			Text for a person who debugs, which nothing writes.
+228	macos,windows,linux,ios,android	method	Builder::from_env	5e5bcea68fc8	translated	unit		internal/port/reqwest/proxy.go#proxiesFromEnv	Not checked by anyone but its translator yet.
+238	macos,windows,linux,ios,android	method	Builder::from_system	93d88a73e7a3	translated	read		internal/port/reqwest/proxy.go#systemMatcher	Not checked by anyone but its translator yet.
+252	macos,windows,linux,ios,android	method	Builder::all	e30c44e380a3	not-applicable	read			The fields of the Go type proxies.
+261	macos,windows,linux,ios,android	method	Builder::http	649044f3088b	not-applicable	read			The fields of the Go type proxies.
+270	macos,windows,linux,ios,android	method	Builder::https	294af6132ac4	not-applicable	read			The fields of the Go type proxies.
+295	macos,windows,linux,ios,android	method	Builder::no	b6de61085007	not-applicable	read			The fields of the Go type proxies.
+304	macos,windows,linux,ios,android	method	Builder::build	61ff66de7e1b	translated	unit		internal/port/reqwest/proxy.go#proxies.build	Not checked by anyone but its translator yet.
+323	macos,windows,linux,ios,android	fn	get_first_env	7dfc28aa74a1	translated	unit		internal/port/reqwest/proxy.go#proxiesFromEnv	Not checked by anyone but its translator yet.
+333	macos,windows,linux,ios,android	fn	parse_env_uri	493cbf906a63	translated	unit		internal/port/reqwest/proxy.go#parseEnvURI	Not checked by anyone but its translator yet.
+390	macos,windows,linux,ios,android	fn	encode_basic_auth	cf09b580c991	not-applicable	read			The address of the proxy keeps its login, and net/http makes the header of it.
+419	macos,windows,linux,ios,android	method	NoProxy::empty	29c08239db7a	not-applicable	read			The fields of the Go type proxies.
+445	macos,windows,linux,ios,android	method	NoProxy::from_string	eeda5ce5c8c4	translated	unit		internal/port/reqwest/proxy.go#parseNoProxy	Not checked by anyone but its translator yet.
+470	macos,windows,linux,ios,android	method	NoProxy::contains	3290e6678e5e	translated	unit		internal/port/reqwest/proxy.go#noProxy.contains	Not checked by anyone but its translator yet.
+481	macos,windows,linux,ios,android	method	NoProxy::is_empty	b99a1b5f7297	not-applicable	read			The fields of the Go type proxies.
+487	macos,windows,linux,ios,android	method	IpMatcher::contains	003f8f4eda2f	translated	unit		internal/port/reqwest/proxy.go#noProxy.contains	Not checked by anyone but its translator yet.
+510	macos,windows,linux,ios,android	method	DomainMatcher::contains	46bc547239da	translated	unit		internal/port/reqwest/proxy.go#matchDomain	Not checked by anyone but its translator yet.
+545	macos,windows,linux,ios,android	trait-fn	builder::trait IntoValue::into_value	238d4dc8d568	not-applicable	read			The fields of the Go type proxies.
+548	macos,windows,linux,ios,android	impl	builder::<String as IntoValue>	779c814c1e37	not-applicable	read			The fields of the Go type proxies.
+550	macos,windows,linux,ios,android	method	builder::<String as IntoValue>::into_value	344337c256d5	not-applicable	read			The fields of the Go type proxies.
+555	macos,windows,linux,ios,android	impl	builder::<&String as IntoValue>	87927c2e9311	not-applicable	read			The fields of the Go type proxies.
+557	macos,windows,linux,ios,android	method	builder::<&String as IntoValue>::into_value	e16e0c9b4fee	not-applicable	read			The fields of the Go type proxies.
+562	macos,windows,linux,ios,android	impl	builder::<&str as IntoValue>	12744e283922	not-applicable	read			The fields of the Go type proxies.
+564	macos,windows,linux,ios,android	method	builder::<&str as IntoValue>::into_value	e16e0c9b4fee	not-applicable	read			The fields of the Go type proxies.
+575	macos,windows,linux,ios,android	test	tests::test_domain_matcher	2cad48f8cb39	not-applicable	read			Upstream test; TestNoProxy of internal/port/reqwest has its cases.
+601	macos,windows,linux,ios,android	test	tests::test_no_proxy_wildcard	61981262c9fd	not-applicable	read			Upstream test; TestNoProxy of internal/port/reqwest has its cases.
+607	macos,windows,linux,ios,android	test	tests::test_no_proxy_ip_ranges	fc5cdf4c9321	not-applicable	read			Upstream test; TestNoProxy of internal/port/reqwest has its cases.
+658	windows	test	tests::test_windows_proxy_override_ip_wildcard	3b212c4e7cbc	not-applicable	read			Upstream test; TestNoProxy of internal/port/reqwest has its cases.
+689	macos,windows,linux,ios,android	test	tests::test_all_proxy	ccddebbd9481	not-applicable	read			Upstream test; TestMatcher of internal/port/reqwest has its cases.
+700	macos,windows,linux,ios,android	test	tests::test_specific_overrides_all	c29418dd52b8	not-applicable	read			Upstream test; TestMatcher of internal/port/reqwest has its cases.
+713	macos,windows,linux,ios,android	test	tests::test_parse_no_scheme_defaults_to_http	5c5da4af5605	not-applicable	read			Upstream test; TestMatcher of internal/port/reqwest has its cases.
+727	macos,windows,linux,ios,android	test	tests::test_parse_http_auth	cbe79aa971cf	not-applicable	read			Upstream test; TestMatcher of internal/port/reqwest has its cases.
+741	macos,windows,linux,ios,android	test	tests::test_parse_http_auth_without_password	3b38da59b0dc	not-applicable	read			Upstream test; TestMatcher of internal/port/reqwest has its cases.
+754	macos,windows,linux,ios,android	test	tests::test_parse_http_auth_without_scheme	bbb4aedb1cc4	not-applicable	read			Upstream test; TestMatcher of internal/port/reqwest has its cases.
+768	macos,windows,linux,ios,android	test	tests::test_dont_parse_http_when_is_cgi	c3bfba4dedca	not-applicable	read			Upstream test; TestMatcher of internal/port/reqwest has its cases.
+778	macos,windows,linux,ios,android	test	tests::test_domain_matcher_case_insensitive	86f52e70c53b	not-applicable	read			Upstream test; TestNoProxy of internal/port/reqwest has its cases.
+792	macos,windows,linux,ios,android	test	tests::test_no_proxy_case_insensitive	87d9b91933da	not-applicable	read			Upstream test; TestNoProxy of internal/port/reqwest has its cases.

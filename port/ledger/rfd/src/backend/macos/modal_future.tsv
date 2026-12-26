@@ -1,12 +1,12 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-15	macos	trait-fn	trait AsModal::inner_modal	26d3c1a91b12	unreviewed				
-19	macos	trait-fn	trait InnerModal::begin_modal	ae5f535e5e27	unreviewed				
-20	macos	trait-fn	trait InnerModal::run_modal	9ce46df40c7e	unreviewed				
-29	macos	impl	<FutureState as Send>	fc7b7d4136bf	unreviewed				
-35	macos	impl	<ModalFuture as Send>	4f9b846c2135	unreviewed				
+15	macos	trait-fn	trait AsModal::inner_modal	26d3c1a91b12	not-applicable	read			The trait of alerts and panels; Go has one type for both, modal.
+19	macos	trait-fn	trait InnerModal::begin_modal	ae5f535e5e27	not-applicable	read			The trait of alerts and panels; Go has one type for both, modal.
+20	macos	trait-fn	trait InnerModal::run_modal	9ce46df40c7e	not-applicable	read			The trait of alerts and panels; Go has one type for both, modal.
+29	macos	impl	<FutureState as Send>	fc7b7d4136bf	not-applicable	read			Rust marker trait
+35	macos	impl	<ModalFuture as Send>	4f9b846c2135	not-applicable	read			Rust marker trait
 38	macos	method	ModalFuture::new	1da3b5b40f87	translated	read		internal/port/rfd/macos_darwin.go#newModalFuture	Not checked by anyone but its translator yet.
-84	macos	impl	ModalFuture::new::<WindowWrapper as Send>	7f017d9e2bd1	unreviewed				
+84	macos	impl	ModalFuture::new::<WindowWrapper as Send>	7f017d9e2bd1	not-applicable	read			Rust marker trait
 87	macos	handler	ModalFuture::new::run_on_main	4e7cfc924935	translated	read		internal/port/rfd/macos_darwin.go#newModalFuture	Not checked by anyone but its translator yet.
 92	macos	block	ModalFuture::new::RcBlock	d937a18dbc3f	translated	read		internal/port/rfd/macos_darwin.go#newModalFuture	Not checked by anyone but its translator yet.
-125	macos	impl	<ModalFuture as std::future::Future>	1cc416539f1e	unreviewed				
+125	macos	impl	<ModalFuture as std::future::Future>	1cc416539f1e	translated	read		internal/port/rfd/macos_darwin.go#newModalFuture	The future waits at a Go channel for one value. A second reader compared it with upstream and found no difference.
 128	macos	method	<ModalFuture as std::future::Future>::poll	590538161512	translated	read		internal/port/rfd/macos_darwin.go#newModalFuture	Not checked by anyone but its translator yet.

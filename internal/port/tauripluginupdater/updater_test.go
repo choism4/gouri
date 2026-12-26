@@ -106,6 +106,105 @@ func newPage(t *testing.T, config map[string]any) *page {
 	}}
 }
 
+func TestBuilder(t *testing.T) {
+	s := newServer(t)
+	builder := func(configure func(*UpdaterBuilder) error) *UpdaterBuilder {
+		t.Helper()
+		b, err := newPage(t, s.config("windows", map[string]any{"installerArgs": []any{"/A"}})).builder()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := configure(b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	check := func(b *UpdaterBuilder) (*Update, error) {
+		t.Helper()
+		u, err := b.Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Check(t.Context())
+	}
+	exited, transports := 0, 0
+	executable := filepath.Join(t.TempDir(), "program")
+	b := builder(func(b *UpdaterBuilder) error {
+		b.InstallerArgs("/B")
+		b.RestartAfterInstall(false)
+		b.OnBeforeExit(func() { exited++ })
+		b.ExecutablePath(executable)
+		b.ConfigureClient(func(*http.Transport) { transports++ })
+		b.NoProxy()
+		b.Timeout(time.Minute)
+		b.Target(ownTarget())
+		return b.Endpoints(s.URL+"/missing", s.URL+"/release/{{target}}")
+	})
+	u, err := check(b)
+	if err != nil || u == nil {
+		t.Fatal(u, err)
+	}
+	u.context.onBeforeExit()
+	if c := u.context; !slices.Equal(c.installerArgs, []string{"/A", "/B"}) || c.restartAfterInstall || exited != 1 || transports != 2 || !u.noProxy {
+		t.Errorf("%+v, %d clients, %d exits", c, transports, exited)
+	}
+	if want := map[bool]string{true: executable, false: filepath.Dir(executable)}[runtime.GOOS == "linux"]; u.extractPath != want {
+		t.Errorf("replaces %s, want %s", u.extractPath, want)
+	}
+	if last := s.requests[len(s.requests)-1].URL.Path; last != "/release/"+ownTarget() || Target() != ownTarget() {
+		t.Errorf("%s, %s", last, Target())
+	}
+	raw, err := serdejson.Marshal(u.RawJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The answer that was kept is an update as long as the application has not that version.
+	restore := func(b *UpdaterBuilder, raw string) (*Update, error) {
+		t.Helper()
+		u, err := b.Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.RestoreUpdate([]byte(raw))
+	}
+	kept, err := restore(b, raw)
+	if err != nil || kept == nil || kept.Version != "2.0.0" || !kept.context.config.RequireSignedVersion || b.context.config.RequireSignedVersion {
+		t.Errorf("%+v, %v", kept, err)
+	}
+	b.currentVersion = "2.0.0"
+	if kept, err := restore(b, raw); kept != nil || err != nil {
+		t.Error("the version of the application", kept, err)
+	}
+	b.VersionComparator(func(current Version, r *RemoteRelease) bool { return current == r.Version })
+	b.Pubkey("other")
+	if kept, err := restore(b, raw); err != nil || kept == nil || kept.context.config.Pubkey != "other" {
+		t.Error("a comparator", kept, err)
+	}
+	for raw, want := range map[string]string{"{": "EOF while parsing an object at line 1 column 1", "{}": "missing field `version`"} {
+		if _, err := restore(b, raw); err == nil || err.Error() != want {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+
+	for name, err := range map[string]error{
+		"relative URL without a base": b.Endpoints("x"),
+		"invalid HTTP header name":    b.Header("a b", ""),
+		ErrInsecureTransportProtocol.Error(): func() error {
+			b.context.config.DangerousInsecureTransportProtocol = false
+			return b.Endpoints("http://a.example")
+		}(),
+	} {
+		if err == nil || err.Error() != name {
+			t.Errorf("%v, want %s", err, name)
+		}
+	}
+	t.Setenv("GOURI_DEV", "1")
+	if err := b.Endpoints("http://a.example"); err != nil {
+		t.Errorf("in development: %v", err)
+	}
+}
+
 // invoke gives the JSON of the answer, or of the error with "error " before it.
 func (p *page) invoke(cmd, args string) string {
 	p.t.Helper()
@@ -249,6 +348,9 @@ func TestCheckAnswers(t *testing.T) {
 		{"a wrong date", 200, `{"version":"2.0.0","pub_date":"yesterday"}`, `{}`, "error invalid value for `pub_date`: the 'year' component could not be parsed"},
 		{"a wrong address", 200, `{"version":"2.0.0","url":"x","signature":""}`, `{}`, `error relative URL without a base: "x"`},
 		{"a list", 200, `["2.0.0"]`, `{}`, "error invalid length 1, expected struct InnerRemoteRelease with 6 elements"},
+		{"a list of others", 200, `[1]`, `{}`, "error invalid type: integer `1`, expected a string"},
+		{"two faults", 200, `{"version":1,"notes":2}`, `{}`, "error invalid type: integer `2`, expected a string"},
+		{"two names", 200, `{"version":"2.0.0","name":"2.0.0"}`, `{}`, "error duplicate field `version`"},
 		{"no address", 200, `{"version":"2.0.0","signature":""}`, `{}`, "error the `url` field was not set on the updater response"},
 		{"no signature", 200, `{"version":"2.0.0","url":"https://example.invalid"}`, `{}`, "error the `signature` field was not set on the updater response"},
 		{"no time", 200, "", `{"timeout":0}`, "error error sending request for url (" + s.URL + "/release)"},

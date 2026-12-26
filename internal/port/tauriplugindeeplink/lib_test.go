@@ -163,3 +163,9 @@ func TestSchemesOnMacOS(t *testing.T) {
 		t.Error("register_all")
 	}
 }
+
+func TestRegisterAllOfNothing(t *testing.T) {
+	if err := (&DeepLink{}).RegisterAll(); err != nil {
+		t.Error(err)
+	}
+}

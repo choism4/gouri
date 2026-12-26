@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/sys/win32"
@@ -68,6 +69,8 @@ func future[T any](blocking bool, fn func() T) DialogFutureType[T] {
 
 type hresult int32
 
+const eFail hresult = -0x7fffbffb // E_FAIL
+
 func (hr hresult) failed() bool { return hr < 0 }
 
 // initCom is init_com: COM lives as long as f.
@@ -123,14 +126,30 @@ func (o comObject) call(slot uintptr, args ...uintptr) hresult {
 // release is the drop of an interface.
 func (o comObject) release() { o.call(slotRelease) }
 
-// itemPath is IShellItem::get_path.
+// itemPath is IShellItem::get_path. A name that is no UTF-16, which NTFS allows, ends the thread of the dialog upstream,
+// and the page reads that nothing was chosen.
 func (o comObject) itemPath() (string, hresult) {
 	var name *uint16
 	if hr := o.call(slotGetDisplayName, sigdnFileSysPath, uintptr(unsafe.Pointer(&name))); hr.failed() {
 		return "", hr
 	}
 	defer func() { _, _, _ = win32.ProcCoTaskMemFree.Call(uintptr(unsafe.Pointer(name))) }()
-	return win32.UTF16PtrToString(name), 0
+	path, ok := fromUTF16(name)
+	if !ok {
+		return "", eFail
+	}
+	return path, 0
+}
+
+func fromUTF16(p *uint16) (string, bool) {
+	text := win32.UTF16PtrToString(p)
+	for _, unit := range utf16.Encode([]rune(text)) {
+		if unit != *p {
+			return "", false
+		}
+		p = (*uint16)(unsafe.Add(unsafe.Pointer(p), 2))
+	}
+	return text, true
 }
 
 var (

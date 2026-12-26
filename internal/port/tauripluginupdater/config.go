@@ -9,6 +9,7 @@ package tauripluginupdater
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/internal/buildmode"
@@ -109,6 +110,7 @@ func (c *Config) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
+	v = jsonValue(v)
 	flag := func(name, alias string) serdejson.Field {
 		return serdejson.Field{Name: name, Aliases: []string{alias}, Default: true}
 	}
@@ -151,36 +153,48 @@ type field struct {
 	dst any
 }
 
-// decodeStruct is what serde derives for a struct, for a value that serdejson.Parse returned.
+// decodeStruct is what serde derives for a struct, for a value that serdejson.Parse returned. The first wrong value counts.
 func decodeStruct(v any, name string, fields ...field) error {
-	switch v.(type) {
-	case *serdejson.Object, []any:
-	default:
-		return ipc.InvalidType(v, "struct "+name)
+	decode := func(f field, value any) error {
+		if f.Optional && value == nil {
+			return nil
+		}
+		if take, ok := f.dst.(func(any) error); ok {
+			return take(value)
+		}
+		return ipc.DecodeValue(value, f.dst)
 	}
 	names := make([]serdejson.Field, len(fields))
 	for i, f := range fields {
 		names[i] = f.Field
 	}
-	values, err := serdejson.NamedStruct(v, name, names...)
-	if err != nil {
-		return err
+	switch v := v.(type) {
+	case *serdejson.Object:
+		seen := make([]bool, len(fields))
+		for _, pair := range v.Pairs {
+			i := slices.IndexFunc(names, func(f serdejson.Field) bool { return f.Name == pair.Key || slices.Contains(f.Aliases, pair.Key) })
+			if i < 0 {
+				continue
+			}
+			if seen[i] {
+				return fmt.Errorf("duplicate field `%s`", names[i].Name)
+			}
+			seen[i] = true
+			if err := decode(fields[i], pair.Val); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for i := range min(len(v), len(fields)) {
+			if err := decode(fields[i], v[i]); err != nil {
+				return err
+			}
+		}
+	default:
+		return ipc.InvalidType(v, "struct "+name)
 	}
-	for _, f := range fields {
-		value, ok := values[f.Name]
-		if !ok || f.Optional && value == nil {
-			continue
-		}
-		if take, ok := f.dst.(func(any) error); ok {
-			err = take(value)
-		} else {
-			err = ipc.DecodeValue(value, f.dst)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err := serdejson.NamedStruct(v, name, names...) // what is missing or too much
+	return err
 }
 
 func decodeURL(v any, dst **url.URL) error {

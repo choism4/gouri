@@ -63,12 +63,14 @@ func alertButtons(b MessageButtons) []string {
 	}
 }
 
-// userAlertButtons are the titles of UserAlert::new, where an empty one is None: the system then says OK in its
-// own language, or has no such button.
-func userAlertButtons(b MessageButtons) (titles [3]string) {
-	copy(titles[:], alertButtons(b))
+// userAlertButtons are the titles of UserAlert::new. Without one, the system says OK in its own language or has no
+// such button.
+func userAlertButtons(b MessageButtons) (titles [3]*string) {
+	for i, title := range alertButtons(b) {
+		titles[i] = &title
+	}
 	if b.Kind == Ok || b.Kind == OkCancel {
-		titles[0] = ""
+		titles[0] = nil
 	}
 	return titles
 }

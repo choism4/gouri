@@ -3,9 +3,9 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 36	windows	method	WindowsUpdateInstallMode::msi_restart_after_install_args	93609349b832	translated	unit		internal/port/tauripluginupdater/config.go#WindowsUpdateInstallMode.msiRestartAfterInstallArgs	Not checked by anyone but its translator yet.
 41	macos,windows,linux,ios,android	method	WindowsUpdateInstallMode::nsis_args	b6f159d11a6c	translated	unit		internal/port/tauripluginupdater/config.go#WindowsUpdateInstallMode.nsisArgs	Not checked by anyone but its translator yet.
 53	windows	method	WindowsUpdateInstallMode::nsis_restart_after_install_args	c7ec1798f61e	translated	unit		internal/port/tauripluginupdater/config.go#WindowsUpdateInstallMode.nsisRestartAfterInstallArgs	Not checked by anyone but its translator yet.
-61	macos,windows,linux,ios,android	impl	<WindowsUpdateInstallMode as Display>	207a622a616b	unreviewed				
-62	macos,windows,linux,ios,android	method	<WindowsUpdateInstallMode as Display>::fmt	a64f93200fc6	unreviewed				
+61	macos,windows,linux,ios,android	impl	<WindowsUpdateInstallMode as Display>	207a622a616b	not-applicable	read			For Rust code of an application only: the plugin never writes the mode as text.
+62	macos,windows,linux,ios,android	method	<WindowsUpdateInstallMode as Display>::fmt	a64f93200fc6	not-applicable	read			For Rust code of an application only: the plugin never writes the mode as text.
 94	macos,windows,linux,ios,android	fn	deserialize_os_string	8e997ec74f51	translated	unit		internal/port/tauripluginupdater/config.go#WindowsConfig.UnmarshalJSON	Not checked by anyone but its translator yet.
-153	macos,windows,linux,ios,android	impl	<Config as Deserialize>	bfc58c1a0e65	unreviewed				
+153	macos,windows,linux,ios,android	impl	<Config as Deserialize>	bfc58c1a0e65	translated	unit		internal/port/tauripluginupdater/config.go#Config.UnmarshalJSON	A second reader found a difference, which is gone. The map form {"quiet":null} of installMode is refused.
 154	macos,windows,linux,ios,android	method	<Config as Deserialize>::deserialize	74581bb3e84c	translated	unit		internal/port/tauripluginupdater/config.go#Config.UnmarshalJSON	Not checked by anyone but its translator yet.
 198	macos,windows,linux,ios,android	fn	validate_endpoints	e0f10c2fa64c	translated	unit		internal/port/tauripluginupdater/config.go#validateEndpoints	Not checked by anyone but its translator yet. It is that of a release build: Go has no debug build, in which upstream only warns.

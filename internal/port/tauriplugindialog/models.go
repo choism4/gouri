@@ -30,7 +30,7 @@ func (k *MessageDialogKind) UnmarshalJSON(data []byte) error {
 	if err := ipc.DecodeValue(v, &s); err != nil {
 		return err
 	}
-	switch strings.ToLower(s) {
+	switch strings.ToLower(strings.ReplaceAll(s, "\u0130", "i\u0307")) { // as Rust does it
 	case "warning":
 		*k = MessageDialogKind(rfd.Warning)
 	case "error":
@@ -134,6 +134,9 @@ func (b *MessageDialogButtons) UnmarshalJSON(data []byte) error {
 		labels, ok := content.([]any)
 		if !ok {
 			return ipc.InvalidType(content, "tuple variant")
+		}
+		if len(labels) == 0 {
+			return errors.New("invalid type: unit value, expected tuple variant MessageDialogButtons::" + name)
 		}
 		for n := range variant.labels {
 			if n >= len(labels) {

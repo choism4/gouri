@@ -1,6 +1,6 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-37	macos	method	UserAlert::new	a6e28de64792	translated	read		internal/port/rfd/macos_darwin.go#asyncPopDialog,internal/port/rfd/macos.go#userAlertButtons	Not checked by anyone but its translator yet.
-80	macos	method	UserAlert::run	18880c55565d	translated	read		internal/port/rfd/macos_darwin.go#asyncPopDialog,internal/port/rfd/macos.go#userAlertButtons	Not checked by anyone but its translator yet.
-173	macos	fn	sync_pop_dialog	4ca113f2f0d9	unreviewed				
+37	macos	method	UserAlert::new	a6e28de64792	translated	unit		internal/port/rfd/macos.go#userAlertButtons	A second reader found a difference, which is gone. An empty title is passed on.
+80	macos	method	UserAlert::run	18880c55565d	translated	read		internal/port/rfd/macos_darwin.go#asyncPopDialog	A second reader found a difference, which is gone.
+173	macos	fn	sync_pop_dialog	4ca113f2f0d9	divergent	read		internal/port/rfd/macos_darwin.go#showAsync,internal/port/rfd/macos_darwin.go#newModalFuture	Blocking is the counterpart. With a parent upstream shows a sheet on that window and ends runModal from its completion handler; here the alert is no sheet but a window of its own, modal to the application. Without a parent upstream shows the alert of the system (CFUserNotificationDisplayAlert), here it is an NSAlert. The plugin does not use it: only Go code that asks on the main thread gets here.
 177	macos	fn	async_pop_dialog	61ddbdbe5c4e	translated	read		internal/port/rfd/macos_darwin.go#asyncPopDialog,internal/port/rfd/macos.go#userAlertButtons	Not checked by anyone but its translator yet.
 180	macos	handler	async_pop_dialog::spawn	941bc6fc3665	translated	read		internal/port/rfd/macos_darwin.go#asyncPopDialog,internal/port/rfd/macos.go#userAlertButtons	Not checked by anyone but its translator yet.

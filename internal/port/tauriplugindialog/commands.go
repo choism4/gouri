@@ -14,6 +14,7 @@ import (
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/rfd"
 	"github.com/choism4/gouri/internal/port/rustpath"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauripluginfs"
@@ -35,7 +36,7 @@ type OpenDialogOptions struct {
 	Filters              []DialogFilter
 	Multiple             bool
 	Directory            bool
-	DefaultPath          *string
+	DefaultPath          *pathBuf
 	Recursive            bool
 	CanCreateDirectories *bool
 	PickerMode           *pickerMode
@@ -60,7 +61,7 @@ func (o *OpenDialogOptions) UnmarshalJSON(data []byte) error {
 type SaveDialogOptions struct {
 	Title                *string
 	Filters              []DialogFilter
-	DefaultPath          *string
+	DefaultPath          *pathBuf
 	CanCreateDirectories *bool
 }
 
@@ -71,6 +72,22 @@ func (o *SaveDialogOptions) UnmarshalJSON(data []byte) error {
 		plugincommand.Option("defaultPath", &o.DefaultPath),
 		plugincommand.Option("canCreateDirectories", &o.CanCreateDirectories),
 	)
+}
+
+// pathBuf is PathBuf.
+type pathBuf string
+
+func (p *pathBuf) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	s, ok := v.(string)
+	if !ok {
+		return ipc.InvalidType(v, "path string")
+	}
+	*p = pathBuf(s)
+	return nil
 }
 
 // pickerMode is PickerMode and fileAccessMode is FileAccessMode, both of src/lib.rs.
@@ -120,7 +137,7 @@ func componentsOf(path string) string {
 
 // fileDialog is what open and save make of the options they share, with From<FileDialogBuilder> for
 // AsyncFileDialog.
-func fileDialog(parent *rfd.RawWindowHandle, title, defaultPath *string, can *bool, filters []DialogFilter) rfd.AsyncFileDialog {
+func fileDialog(parent *rfd.RawWindowHandle, title *string, defaultPath *pathBuf, can *bool, filters []DialogFilter) rfd.AsyncFileDialog {
 	d := rfd.NewAsyncFileDialog(false).SetCanCreateDirectories(can == nil || *can)
 	if parent != nil {
 		d = d.SetParent(*parent)
@@ -129,7 +146,7 @@ func fileDialog(parent *rfd.RawWindowHandle, title, defaultPath *string, can *bo
 		d = d.SetTitle(*title)
 	}
 	if defaultPath != nil {
-		d = setDefaultPath(d, *defaultPath)
+		d = setDefaultPath(d, string(*defaultPath))
 	}
 	for _, f := range filters {
 		d = d.AddFilter(f.Name, f.Extensions)

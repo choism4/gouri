@@ -137,9 +137,24 @@ func TestMessageArguments(t *testing.T) {
 			"`OkCustom`, `OkCancelCustom`, `YesNoCancelCustom`",
 		`{"message":"m","buttons":"OkCustom"}`:               "expected newtype variant",
 		`{"message":"m","buttons":{"OkCancelCustom":["a"]}}`: "invalid length 1, expected tuple variant MessageDialogButtons::OkCancelCustom with 2 elements",
+		`{"message":"m","buttons":{"OkCancelCustom":[]}}`:    "invalid type: unit value, expected tuple variant MessageDialogButtons::OkCancelCustom",
 	} {
 		if got, _ := f.invoke(t, "message", args); !strings.HasPrefix(got, "error ") || !strings.Contains(got, want) {
 			t.Errorf("%s = %s, want %s", args, got, want)
+		}
+	}
+}
+
+func TestKind(t *testing.T) {
+	for text, want := range map[string]rfd.MessageLevel{"WARNING": rfd.Warning, "Error": rfd.Error, "WARN\u0130NG": rfd.Info, "other": rfd.Info} {
+		var k MessageDialogKind
+		if err := k.UnmarshalJSON([]byte(`"` + text + `"`)); err != nil || rfd.MessageLevel(k) != want {
+			t.Errorf("%s is %v, %v", text, k, err)
+		}
+	}
+	for _, o := range []json.Unmarshaler{&OpenDialogOptions{}, &SaveDialogOptions{}} {
+		if err := o.UnmarshalJSON([]byte(`{"defaultPath":1}`)); err == nil || err.Error() != "invalid type: integer `1`, expected path string" {
+			t.Errorf("%T: %v", o, err)
 		}
 	}
 }

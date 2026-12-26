@@ -8,6 +8,7 @@
 package rfd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,6 +133,9 @@ func newModalFuture[R any](blocking bool, win pureobjc.ID, buildModal func() *mo
 			defer completion.Release()
 			send(m.id, "beginSheetModalForWindow:completionHandler:", win, completion)
 		} else {
+			if !blocking {
+				fmt.Fprint(os.Stderr, "\n Hi! It looks like you are running async dialog in unsupported environment, I will fallback to sync dialog for you. \n\n")
+			}
 			dialogCallback(pureobjc.Send[int](m.id, objc.Sel("runModal")))
 		}
 	})
@@ -181,8 +185,8 @@ func asyncPopDialog(opt AsyncMessageDialog) DialogFutureType[MessageDialogResult
 		objc.AutoreleasePool(func() {
 			var titles [3]pureobjc.ID
 			for i, title := range userAlertButtons(opt.buttons) {
-				if title != "" {
-					titles[i] = objc.NSString(title)
+				if title != nil {
+					titles[i] = objc.NSString(*title)
 				}
 			}
 			var response uintptr

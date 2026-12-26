@@ -1,11 +1,11 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-19	linux	method	GtkGlobalThread::instance	07d9604f183b	unreviewed				
+19	linux	method	GtkGlobalThread::instance	07d9604f183b	not-applicable	read			There is no thread to make or keep. In a Tauri app it does nothing either: tao owns the default main context while it runs (with_thread_default in run_return), so the thread waits for it and the closures run on the main thread.
 23	linux	method	GtkGlobalThread::new	8da616c9d03a	divergent	read		internal/port/rfd/gtk3_linux.go#newGtkDialogFuture	There is no thread that iterates the main context: the application iterates it, and a program that does not sees no dialog.
 29	linux	handler	GtkGlobalThread::new::spawn	19c902d064d0	divergent	read		internal/port/rfd/gtk3_linux.go#newGtkDialogFuture	There is no thread that iterates the main context: the application iterates it, and a program that does not sees no dialog.
-53	linux	method	GtkGlobalThread::run_blocking	10784d1c1cc9	unreviewed				
+53	linux	method	GtkGlobalThread::run_blocking	10784d1c1cc9	not-applicable	read			Only for the synchronous functions, which tauri-plugin-dialog does not call. The loop for Blocking in newGtkDialogFuture is not a translation of it.
 86	linux	method	GtkGlobalThread::run	71ea2ad4b994	divergent	read		internal/port/rfd/gtk3_linux.go#newGtkDialogFuture	There is no thread that iterates the main context: the application iterates it, and a program that does not sees no dialog.
-97	linux	impl	<GtkGlobalThread as Drop>	77aaf1859ed9	unreviewed				
-98	linux	method	<GtkGlobalThread as Drop>::drop	152f05181f00	unreviewed				
-104	linux	fn	connect_idle	b57a715be702	unreviewed				
-105	linux	fn	connect_idle::response_trampoline	191cf82bfb86	unreviewed				
-114	linux	fn	connect_idle::destroy_closure	376366dff27a	unreviewed				
+97	linux	impl	<GtkGlobalThread as Drop>	77aaf1859ed9	not-applicable	read			Rust impl header. Its methods have separate rows.
+98	linux	method	<GtkGlobalThread as Drop>::drop	152f05181f00	not-applicable	read			Never runs upstream: the only value is in a static, which Rust does not drop.
+104	linux	fn	connect_idle	b57a715be702	translated	unit		internal/port/sys/gobject/gobject.go#API.Idle,internal/port/sys/gobject/gobject.go#API.IdleFull	Second reader: g_idle_add_full with the same priority 200 and a destroy function.
+105	linux	fn	connect_idle::response_trampoline	191cf82bfb86	translated	unit		internal/port/sys/gobject/gobject.go#source	Second reader: same. A panic in the closure is logged here and ends the process upstream, see Panics in ARCHITECTURE.md.
+114	linux	fn	connect_idle::destroy_closure	376366dff27a	translated	unit		internal/port/sys/gobject/gobject.go#destroy	Second reader: no difference.

@@ -1,17 +1,17 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-18	linux	impl	<FileDialog as FilePickerDialogImpl>	a8ad802de8d8	unreviewed				
-19	linux	method	<FileDialog as FilePickerDialogImpl>::pick_file	ad6735061194	unreviewed				
-31	linux	method	<FileDialog as FilePickerDialogImpl>::pick_files	ee4e9b741a39	unreviewed				
-45	linux	impl	<FileDialog as AsyncFilePickerDialogImpl>	48d4b5da91ed	unreviewed				
-46	linux	method	<FileDialog as AsyncFilePickerDialogImpl>::pick_file_async	6092d6cfaa31	unreviewed				
-60	linux	method	<FileDialog as AsyncFilePickerDialogImpl>::pick_files_async	01667ad2e820	unreviewed				
-86	linux	impl	<FileDialog as FolderPickerDialogImpl>	8c954f0a8c04	unreviewed				
-87	linux	method	<FileDialog as FolderPickerDialogImpl>::pick_folder	cd725c342811	unreviewed				
-99	linux	method	<FileDialog as FolderPickerDialogImpl>::pick_folders	fdb8852cd860	unreviewed				
-113	linux	impl	<FileDialog as AsyncFolderPickerDialogImpl>	a6bc568a95f3	unreviewed				
-114	linux	method	<FileDialog as AsyncFolderPickerDialogImpl>::pick_folder_async	803faef1d838	unreviewed				
-128	linux	method	<FileDialog as AsyncFolderPickerDialogImpl>::pick_folders_async	126dd18355f0	unreviewed				
-154	linux	impl	<FileDialog as FileSaveDialogImpl>	dd096a4de451	unreviewed				
-155	linux	method	<FileDialog as FileSaveDialogImpl>::save_file	70ca65dbbfc2	unreviewed				
-169	linux	impl	<FileDialog as AsyncFileSaveDialogImpl>	15b05a36ffeb	unreviewed				
-170	linux	method	<FileDialog as AsyncFileSaveDialogImpl>::save_file_async	3027b5c76790	unreviewed				
+18	linux	impl	<FileDialog as FilePickerDialogImpl>	a8ad802de8d8	not-applicable	read			Rust impl header. Its methods have separate rows.
+19	linux	method	<FileDialog as FilePickerDialogImpl>::pick_file	ad6735061194	not-applicable	read			tauri-plugin-dialog calls only the async functions, which have rows of their own. Go code on the thread of the event loop gets the async dialog with Blocking instead.
+31	linux	method	<FileDialog as FilePickerDialogImpl>::pick_files	ee4e9b741a39	not-applicable	read			tauri-plugin-dialog calls only the async functions, which have rows of their own. Go code on the thread of the event loop gets the async dialog with Blocking instead.
+45	linux	impl	<FileDialog as AsyncFilePickerDialogImpl>	48d4b5da91ed	not-applicable	read			Rust impl header. Its methods have separate rows.
+46	linux	method	<FileDialog as AsyncFilePickerDialogImpl>::pick_file_async	6092d6cfaa31	translated	read		internal/port/rfd/gtk3_linux.go#pickFileAsync,internal/port/rfd/gtk3_linux.go#gtkFileFuture,internal/port/rfd/gtk3_linux.go#gtkFileDialog.getResult	Second reader: same calls of GTK in the same order. Every response other than GTK_RESPONSE_ACCEPT is no answer in both. Differences of the build functions are in their rows.
+60	linux	method	<FileDialog as AsyncFilePickerDialogImpl>::pick_files_async	01667ad2e820	translated	read		internal/port/rfd/gtk3_linux.go#pickFilesAsync,internal/port/rfd/gtk3_linux.go#gtkFileFuture,internal/port/rfd/gtk3_linux.go#gtkFileDialog.getResults	Second reader: same calls of GTK in the same order. Every response other than GTK_RESPONSE_ACCEPT is no answer in both. Differences of the build functions are in their rows.
+86	linux	impl	<FileDialog as FolderPickerDialogImpl>	8c954f0a8c04	not-applicable	read			Rust impl header. Its methods have separate rows.
+87	linux	method	<FileDialog as FolderPickerDialogImpl>::pick_folder	cd725c342811	not-applicable	read			tauri-plugin-dialog calls only the async functions, which have rows of their own. Go code on the thread of the event loop gets the async dialog with Blocking instead.
+99	linux	method	<FileDialog as FolderPickerDialogImpl>::pick_folders	fdb8852cd860	not-applicable	read			tauri-plugin-dialog calls only the async functions, which have rows of their own. Go code on the thread of the event loop gets the async dialog with Blocking instead.
+113	linux	impl	<FileDialog as AsyncFolderPickerDialogImpl>	a6bc568a95f3	not-applicable	read			Rust impl header. Its methods have separate rows.
+114	linux	method	<FileDialog as AsyncFolderPickerDialogImpl>::pick_folder_async	803faef1d838	translated	read		internal/port/rfd/gtk3_linux.go#pickFolderAsync,internal/port/rfd/gtk3_linux.go#gtkFileFuture,internal/port/rfd/gtk3_linux.go#gtkFileDialog.getResult	Second reader: same calls of GTK in the same order. Every response other than GTK_RESPONSE_ACCEPT is no answer in both. Differences of the build functions are in their rows.
+128	linux	method	<FileDialog as AsyncFolderPickerDialogImpl>::pick_folders_async	126dd18355f0	translated	read		internal/port/rfd/gtk3_linux.go#pickFoldersAsync,internal/port/rfd/gtk3_linux.go#gtkFileFuture,internal/port/rfd/gtk3_linux.go#gtkFileDialog.getResults	Second reader: same calls of GTK in the same order. Every response other than GTK_RESPONSE_ACCEPT is no answer in both. Differences of the build functions are in their rows.
+154	linux	impl	<FileDialog as FileSaveDialogImpl>	dd096a4de451	not-applicable	read			Rust impl header. Its methods have separate rows.
+155	linux	method	<FileDialog as FileSaveDialogImpl>::save_file	70ca65dbbfc2	not-applicable	read			tauri-plugin-dialog calls only the async functions, which have rows of their own. Go code on the thread of the event loop gets the async dialog with Blocking instead.
+169	linux	impl	<FileDialog as AsyncFileSaveDialogImpl>	15b05a36ffeb	not-applicable	read			Rust impl header. Its methods have separate rows.
+170	linux	method	<FileDialog as AsyncFileSaveDialogImpl>::save_file_async	3027b5c76790	translated	read		internal/port/rfd/gtk3_linux.go#saveFileAsync,internal/port/rfd/gtk3_linux.go#gtkFileFuture,internal/port/rfd/gtk3_linux.go#gtkFileDialog.getResult	Second reader: same calls of GTK in the same order. Every response other than GTK_RESPONSE_ACCEPT is no answer in both. Differences of the build functions are in their rows.

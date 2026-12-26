@@ -1,18 +1,18 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-26	macos,windows,linux,ios,android	impl	<MessageDialog as Send>	a18ba736ad6a	unreviewed				
-29	macos,windows,linux,ios,android	method	MessageDialog::new	7fd71778d9d2	unreviewed				
-37	macos,windows,linux,ios,android	method	MessageDialog::set_level	dfe64f46b5c6	unreviewed				
-43	macos,windows,linux,ios,android	method	MessageDialog::set_title	9d8357fa12a1	unreviewed				
-51	macos,windows,linux,ios,android	method	MessageDialog::set_description	1726d68ad779	unreviewed				
-62	macos,windows,linux,ios,android	method	MessageDialog::set_buttons	a2a9a092bad7	unreviewed				
-72	macos,windows,linux,ios,android	method	MessageDialog::set_parent	d9813798b29d	unreviewed				
-82	macos,windows,linux,ios,android	method	MessageDialog::show	82c0e6a0ae26	unreviewed				
-96	macos,windows,linux,ios,android	method	AsyncMessageDialog::new	7fd71778d9d2	unreviewed				
-104	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_level	752774b1decb	unreviewed				
-110	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_title	6f55d4d1d673	unreviewed				
-118	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_description	efde952d090c	unreviewed				
-129	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_buttons	136d5fd75461	unreviewed				
-139	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_parent	f6a286a25b2f	unreviewed				
-148	macos,windows,linux,ios,android	method	AsyncMessageDialog::show	12e326f8d34b	unreviewed				
-189	macos,windows,linux,ios,android	impl	<MessageDialogResult as Display>	797c034c01c3	unreviewed				
-190	macos,windows,linux,ios,android	method	<MessageDialogResult as Display>::fmt	20d9f6804ab6	unreviewed				
+26	macos,windows,linux,ios,android	impl	<MessageDialog as Send>	a18ba736ad6a	not-applicable	read			Rust marker trait
+29	macos,windows,linux,ios,android	method	MessageDialog::new	7fd71778d9d2	translated	unit		internal/port/rfd/message_dialog.go#NewAsyncMessageDialog	One Go type stands for MessageDialog and AsyncMessageDialog. A second reader compared it with upstream and found no difference.
+37	macos,windows,linux,ios,android	method	MessageDialog::set_level	dfe64f46b5c6	translated	unit		internal/port/rfd/message_dialog.go#AsyncMessageDialog.SetLevel	One Go type stands for MessageDialog and AsyncMessageDialog. A second reader compared it with upstream and found no difference.
+43	macos,windows,linux,ios,android	method	MessageDialog::set_title	9d8357fa12a1	translated	unit		internal/port/rfd/message_dialog.go#AsyncMessageDialog.SetTitle	One Go type stands for MessageDialog and AsyncMessageDialog. A second reader compared it with upstream and found no difference.
+51	macos,windows,linux,ios,android	method	MessageDialog::set_description	1726d68ad779	translated	unit		internal/port/rfd/message_dialog.go#AsyncMessageDialog.SetDescription	One Go type stands for MessageDialog and AsyncMessageDialog. A second reader compared it with upstream and found no difference.
+62	macos,windows,linux,ios,android	method	MessageDialog::set_buttons	a2a9a092bad7	translated	unit		internal/port/rfd/message_dialog.go#AsyncMessageDialog.SetButtons	One Go type stands for MessageDialog and AsyncMessageDialog. A second reader compared it with upstream and found no difference.
+72	macos,windows,linux,ios,android	method	MessageDialog::set_parent	d9813798b29d	translated	unit		internal/port/rfd/message_dialog.go#AsyncMessageDialog.SetParent	One Go type stands for MessageDialog and AsyncMessageDialog. The display is left out: only the backend for desktop portals reads it. A second reader compared it with upstream and found no difference.
+82	macos,windows,linux,ios,android	method	MessageDialog::show	82c0e6a0ae26	divergent	read:macos		internal/port/rfd/message_dialog.go#AsyncMessageDialog.Blocking,internal/port/rfd/macos_darwin.go#newModalFuture	macOS: Blocking is the counterpart. With a parent upstream shows a sheet on that window and ends runModal from its completion handler; here the alert is no sheet but a window of its own, modal to the application. Without a parent upstream shows the alert of the system (CFUserNotificationDisplayAlert), here it is an NSAlert. The plugin does not use it: only Go code that asks on the main thread gets here.
+96	macos,windows,linux,ios,android	method	AsyncMessageDialog::new	7fd71778d9d2	translated	unit		internal/port/rfd/message_dialog.go#NewAsyncMessageDialog	One Go type stands for MessageDialog and AsyncMessageDialog. A second reader compared it with upstream and found no difference.
+104	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_level	752774b1decb	translated	unit		internal/port/rfd/message_dialog.go#AsyncMessageDialog.SetLevel	One Go type stands for MessageDialog and AsyncMessageDialog. A second reader compared it with upstream and found no difference.
+110	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_title	6f55d4d1d673	translated	unit		internal/port/rfd/message_dialog.go#AsyncMessageDialog.SetTitle	One Go type stands for MessageDialog and AsyncMessageDialog. A second reader compared it with upstream and found no difference.
+118	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_description	efde952d090c	translated	unit		internal/port/rfd/message_dialog.go#AsyncMessageDialog.SetDescription	One Go type stands for MessageDialog and AsyncMessageDialog. A second reader compared it with upstream and found no difference.
+129	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_buttons	136d5fd75461	translated	unit		internal/port/rfd/message_dialog.go#AsyncMessageDialog.SetButtons	One Go type stands for MessageDialog and AsyncMessageDialog. A second reader compared it with upstream and found no difference.
+139	macos,windows,linux,ios,android	method	AsyncMessageDialog::set_parent	f6a286a25b2f	translated	unit		internal/port/rfd/message_dialog.go#AsyncMessageDialog.SetParent	One Go type stands for MessageDialog and AsyncMessageDialog. The display is left out: only the backend for desktop portals reads it. A second reader compared it with upstream and found no difference.
+148	macos,windows,linux,ios,android	method	AsyncMessageDialog::show	12e326f8d34b	translated	read		internal/port/rfd/message_dialog.go#AsyncMessageDialog.Show	A second reader compared it with upstream and found no difference.
+189	macos,windows,linux,ios,android	impl	<MessageDialogResult as Display>	797c034c01c3	translated	unit		internal/port/rfd/message_dialog.go#MessageDialogResult.String	A second reader compared it with upstream and found no difference.
+190	macos,windows,linux,ios,android	method	<MessageDialogResult as Display>::fmt	20d9f6804ab6	translated	unit		internal/port/rfd/message_dialog.go#MessageDialogResult.String	A second reader compared it with upstream and found no difference.

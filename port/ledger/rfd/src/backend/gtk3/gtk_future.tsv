@@ -1,9 +1,9 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-16	linux	impl	<FutureState as Send>	55ee7fa5e690	unreviewed				
-22	linux	impl	<GtkDialogFuture as Send>	fe913ab86738	unreviewed				
+16	linux	impl	<FutureState as Send>	55ee7fa5e690	not-applicable	read			Rust marker trait.
+22	linux	impl	<GtkDialogFuture as Send>	fe913ab86738	not-applicable	read			Rust marker trait.
 25	linux	method	GtkDialogFuture::new	e37e3f1ca5fe	translated	read		internal/port/rfd/gtk3_linux.go#newGtkDialogFuture	Not checked by anyone but its translator yet.
 54	linux	handler	GtkDialogFuture::new::run	43268aa8cc02	translated	read		internal/port/rfd/gtk3_linux.go#newGtkDialogFuture	Not checked by anyone but its translator yet.
-72	linux	impl	<GtkDialogFuture as std::future::Future>	3f0711611e92	unreviewed				
+72	linux	impl	<GtkDialogFuture as std::future::Future>	3f0711611e92	not-applicable	read			Rust impl header. The answer comes through a channel in Go.
 75	linux	method	<GtkDialogFuture as std::future::Future>::poll	ea543f145e0c	translated	read		internal/port/rfd/gtk3_linux.go#newGtkDialogFuture	Not checked by anyone but its translator yet.
 92	linux	fn	connect_raw	71d87a975a8e	translated	read		internal/port/rfd/gtk3_linux.go#connectResponse	Not checked by anyone but its translator yet.
 102	linux	fn	connect_raw::destroy_closure	0d9a80a4f7e7	translated	read		internal/port/rfd/gtk3_linux.go#connectResponse	Not checked by anyone but its translator yet.

@@ -741,6 +741,10 @@ Behaviour that differs from Tauri on purpose. Everything else that differs is a 
 | updater: `dangerousAcceptInvalidHostnames` alone accepts a certificate for another name | The plugin builds its client with rustls, which has no such option, and each check fails with `builder error`. Read in the source | `TestInvalidCertificates` |
 | updater on Linux: in a program that `gouri build` has not packed, the kind of the update decides how it is installed | It takes every update for an AppImage. Programs of Gouri are also packed with other tools, which do not write the kind of package into the program | `TestInstallPackage` |
 | updater: the options that Go code gives to `tauriplugin.Updater` count for every check, and arguments for the installer also without `plugins.updater.windows` | `Builder` has fewer options, and forgets `installer_args` when the configuration has no section `windows`. Read in the source | `TestUpdate` |
+| macOS: a dialog that Go code opens with `pkg/plugin` on the main thread is a window of its own, modal to the application, also when it has a parent. The dialogs of a page are sheets as in Tauri | rfd puts it on the parent as a sheet and runs it modally at the same time, and shows a message without a parent as an alert of the system. Read in the source | none: it needs a person |
+| Linux: a message with a percent sign is shown as it is | rfd gives the text to `gtk_message_dialog_format_secondary_text` as the format, which then reads arguments that nobody has passed. Read in the source | `TestGTKMessageIsNoFormat` |
+| Linux: a zero in the title of a dialog ends the title | rfd unwraps the refusal of `CString::new` and the thread of the dialog panics. Read in the source | none |
+| Linux: a chosen file without a path on this computer counts as no choice | rfd reads the name behind a null pointer. Read in the source | `TestGTKRejectsNonUTF8Filename` |
 
 ## What stayed and what went
 
