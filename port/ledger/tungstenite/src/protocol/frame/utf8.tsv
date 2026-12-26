@@ -1,0 +1,39 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+12	macos,windows,linux,ios,android	method	Utf8Bytes::from_static	879198e019d4	not-applicable	read			A Go string or bytes that checkText has seen.
+18	macos,windows,linux,ios,android	method	Utf8Bytes::as_str	5cb2e868362c	not-applicable	read			A Go string or bytes that checkText has seen.
+28	macos,windows,linux,ios,android	method	Utf8Bytes::from_bytes_unchecked	89c0a39c6b80	not-applicable	read			A Go string or bytes that checkText has seen.
+33	macos,windows,linux,ios,android	impl	<Utf8Bytes as std::ops::Deref>	d986c0381250	not-applicable	read			A Go string or bytes that checkText has seen.
+49	macos,windows,linux,ios,android	method	<Utf8Bytes as std::ops::Deref>::deref	399f6ffb86b3	not-applicable	read			A Go string or bytes that checkText has seen.
+54	macos,windows,linux,ios,android	impl	<Utf8Bytes as AsRef<[u8]>>	bc3263ef7ff6	not-applicable	read			A Go string or bytes that checkText has seen.
+56	macos,windows,linux,ios,android	method	<Utf8Bytes as AsRef<[u8]>>::as_ref	120011a4e879	not-applicable	read			A Go string or bytes that checkText has seen.
+61	macos,windows,linux,ios,android	impl	<Utf8Bytes as AsRef<str>>	80179d046440	not-applicable	read			A Go string or bytes that checkText has seen.
+63	macos,windows,linux,ios,android	method	<Utf8Bytes as AsRef<str>>::as_ref	4de15872dfdf	not-applicable	read			A Go string or bytes that checkText has seen.
+68	macos,windows,linux,ios,android	impl	<Utf8Bytes as AsRef<Bytes>>	639f3b34d681	not-applicable	read			A Go string or bytes that checkText has seen.
+70	macos,windows,linux,ios,android	method	<Utf8Bytes as AsRef<Bytes>>::as_ref	0c6d3a0a1b6d	not-applicable	read			A Go string or bytes that checkText has seen.
+75	macos,windows,linux,ios,android	impl	<Utf8Bytes as std::borrow::Borrow<str>>	4623ae7a03ce	not-applicable	read			A Go string or bytes that checkText has seen.
+76	macos,windows,linux,ios,android	method	<Utf8Bytes as std::borrow::Borrow<str>>::borrow	bcbbdc73e779	not-applicable	read			A Go string or bytes that checkText has seen.
+81	macos,windows,linux,ios,android	impl	<Utf8Bytes as core::hash::Hash>	fe5f6c31f3c9	not-applicable	read			A Go string or bytes that checkText has seen.
+82	macos,windows,linux,ios,android	method	<Utf8Bytes as core::hash::Hash>::hash	3e9511c4bc78	not-applicable	read			A Go string or bytes that checkText has seen.
+87	macos,windows,linux,ios,android	impl	<Utf8Bytes as PartialOrd>	eb4d76b07418	not-applicable	read			A Go string or bytes that checkText has seen.
+88	macos,windows,linux,ios,android	method	<Utf8Bytes as PartialOrd>::partial_cmp	d70cfe99ecde	not-applicable	read			A Go string or bytes that checkText has seen.
+93	macos,windows,linux,ios,android	impl	<Utf8Bytes as Ord>	88475a1b4d50	not-applicable	read			A Go string or bytes that checkText has seen.
+94	macos,windows,linux,ios,android	method	<Utf8Bytes as Ord>::cmp	fe97c96f3ed4	not-applicable	read			A Go string or bytes that checkText has seen.
+99	macos,windows,linux,ios,android	impl	<Utf8Bytes as PartialEq<T>>	e99e97808173	not-applicable	read			A Go string or bytes that checkText has seen.
+111	macos,windows,linux,ios,android	method	<Utf8Bytes as PartialEq<T>>::eq	ba62cf22fd97	not-applicable	read			A Go string or bytes that checkText has seen.
+116	macos,windows,linux,ios,android	impl	<Utf8Bytes as Display>	eb51b0ade2c5	not-applicable	read			A Go string or bytes that checkText has seen.
+118	macos,windows,linux,ios,android	method	<Utf8Bytes as Display>::fmt	96f67decd585	not-applicable	read			A Go string or bytes that checkText has seen.
+123	macos,windows,linux,ios,android	impl	<Utf8Bytes as TryFrom<Bytes>>	e094b65a380f	not-applicable	read			A Go string or bytes that checkText has seen.
+127	macos,windows,linux,ios,android	method	<Utf8Bytes as TryFrom<Bytes>>::try_from	dc4593fa11ed	not-applicable	read			A Go string or bytes that checkText has seen.
+133	macos,windows,linux,ios,android	impl	<Utf8Bytes as TryFrom<BytesMut>>	369cafa647e4	not-applicable	read			A Go string or bytes that checkText has seen.
+137	macos,windows,linux,ios,android	method	<Utf8Bytes as TryFrom<BytesMut>>::try_from	60b347317abe	not-applicable	read			A Go string or bytes that checkText has seen.
+142	macos,windows,linux,ios,android	impl	<Utf8Bytes as TryFrom<Vec<u8>>>	b48876a823d8	not-applicable	read			A Go string or bytes that checkText has seen.
+146	macos,windows,linux,ios,android	method	<Utf8Bytes as TryFrom<Vec<u8>>>::try_from	734cdf507f68	not-applicable	read			A Go string or bytes that checkText has seen.
+151	macos,windows,linux,ios,android	impl	<Utf8Bytes as From<String>>	8f26bca45ee4	not-applicable	read			A Go string or bytes that checkText has seen.
+153	macos,windows,linux,ios,android	method	<Utf8Bytes as From<String>>::from	912f4eb63236	not-applicable	read			A Go string or bytes that checkText has seen.
+158	macos,windows,linux,ios,android	impl	<Utf8Bytes as From<&str>>	e65cc21727df	not-applicable	read			A Go string or bytes that checkText has seen.
+160	macos,windows,linux,ios,android	method	<Utf8Bytes as From<&str>>::from	c31d56ef9f4f	not-applicable	read			A Go string or bytes that checkText has seen.
+165	macos,windows,linux,ios,android	impl	<Utf8Bytes as From<&String>>	468f2d891038	not-applicable	read			A Go string or bytes that checkText has seen.
+167	macos,windows,linux,ios,android	method	<Utf8Bytes as From<&String>>::from	4f96a3c82671	not-applicable	read			A Go string or bytes that checkText has seen.
+172	macos,windows,linux,ios,android	impl	<Bytes as From<Utf8Bytes>>	0de172fecff8	not-applicable	read			A Go string or bytes that checkText has seen.
+174	macos,windows,linux,ios,android	method	<Bytes as From<Utf8Bytes>>::from	26c566c3b521	not-applicable	read			A Go string or bytes that checkText has seen.
+189	macos,windows,linux,ios,android	test	tests::hash_consistency	460e7956d81d	not-applicable	read			Upstream test; it is about conversions that Go does not need.

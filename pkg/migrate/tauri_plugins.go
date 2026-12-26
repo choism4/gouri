@@ -50,6 +50,7 @@ var translatedPlugins = []translatedPlugin{
 	{name: "clipboard-manager", source: "tauriplugin.ClipboardManager()", module: "@tauri-apps/plugin-clipboard-manager"},
 	{name: "updater", builder: true, source: "tauriplugin.Updater()", module: "@tauri-apps/plugin-updater"},
 	{name: "upload", source: "tauriplugin.Upload()", module: "@tauri-apps/plugin-upload"},
+	{name: "websocket", builder: true, source: "tauriplugin.WebSocket()", module: "@tauri-apps/plugin-websocket"},
 }
 
 // crate is a dependency of Cargo.toml.

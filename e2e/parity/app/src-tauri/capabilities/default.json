@@ -55,6 +55,8 @@
     "os:allow-hostname",
     "positioner:default",
     "store:default",
+    "upload:default",
+    "websocket:default",
     "fs:read-all",
     "fs:write-all",
     "fs:allow-size",

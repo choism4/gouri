@@ -42,6 +42,17 @@ func ParseHeaderValue(s string) (HeaderValue, error) {
 	return ParseHeaderValueBytes([]byte(s))
 }
 
+// HeaderValueFromStr is HeaderValue::from_str of http 1.6.0, which takes no text beyond ASCII any more. The clients of the
+// plugins use it. ParseHeaderValue stays as it was in 1.5.0, for the responses and messages of applications that exist.
+func HeaderValueFromStr(s string) (HeaderValue, error) {
+	for i := range len(s) {
+		if !isVisibleASCII(s[i]) {
+			return HeaderValue{}, ErrInvalidHeaderValue
+		}
+	}
+	return HeaderValue{raw: []byte(s)}, nil
+}
+
 // ParseHeaderValueBytes validates and copies b using is_valid, matching
 // http::HeaderValue::from_bytes.
 func ParseHeaderValueBytes(b []byte) (HeaderValue, error) {

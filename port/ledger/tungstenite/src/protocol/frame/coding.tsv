@@ -1,0 +1,24 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+43	macos,windows,linux,ios,android	impl	<Data as fmt::Display>	83368cd8a243	not-applicable	read			The Go code uses the numbers themselves.
+44	macos,windows,linux,ios,android	method	<Data as fmt::Display>::fmt	2d4e2f55b652	not-applicable	read			The Go code uses the numbers themselves.
+54	macos,windows,linux,ios,android	impl	<Control as fmt::Display>	a091c335d82f	not-applicable	read			The Go code uses the numbers themselves.
+55	macos,windows,linux,ios,android	method	<Control as fmt::Display>::fmt	dc71b391a7c1	not-applicable	read			The Go code uses the numbers themselves.
+65	macos,windows,linux,ios,android	impl	<OpCode as fmt::Display>	23240b2dba80	not-applicable	read			The Go code uses the numbers themselves.
+66	macos,windows,linux,ios,android	method	<OpCode as fmt::Display>::fmt	8463611407e5	not-applicable	read			The Go code uses the numbers themselves.
+74	macos,windows,linux,ios,android	impl	<u8 as From<OpCode>>	e3a5f5ea6507	not-applicable	read			The Go code uses the numbers themselves.
+75	macos,windows,linux,ios,android	method	<u8 as From<OpCode>>::from	18cdaf463400	not-applicable	read			The Go code uses the numbers themselves.
+95	macos,windows,linux,ios,android	impl	<OpCode as From<u8>>	d2e44394d510	translated	unit		internal/port/tungstenite/protocol.go#parseHeader	Not checked by anyone but its translator yet.
+96	macos,windows,linux,ios,android	method	<OpCode as From<u8>>::from	7e32c0e2c973	translated	unit		internal/port/tungstenite/protocol.go#parseHeader	Not checked by anyone but its translator yet.
+192	macos,windows,linux,ios,android	method	CloseCode::is_allowed	925c97727b48	translated	unit		internal/port/tungstenite/protocol.go#allowed	Not checked by anyone but its translator yet.
+197	macos,windows,linux,ios,android	impl	<CloseCode as fmt::Display>	8a1cdda01aa7	not-applicable	read			The Go code uses the numbers themselves.
+198	macos,windows,linux,ios,android	method	<CloseCode as fmt::Display>::fmt	9f23bae9249c	not-applicable	read			The Go code uses the numbers themselves.
+204	macos,windows,linux,ios,android	impl	<u16 as From<CloseCode>>	3ff53a748e05	not-applicable	read			The Go code uses the numbers themselves.
+205	macos,windows,linux,ios,android	method	<u16 as From<CloseCode>>::from	e64d890a1210	not-applicable	read			The Go code uses the numbers themselves.
+229	macos,windows,linux,ios,android	impl	<u16 as From<&CloseCode>>	f69fc17ae606	not-applicable	read			The Go code uses the numbers themselves.
+230	macos,windows,linux,ios,android	method	<u16 as From<&CloseCode>>::from	c5d0789d7a4b	not-applicable	read			The Go code uses the numbers themselves.
+235	macos,windows,linux,ios,android	impl	<CloseCode as From<u16>>	67e5fe28c269	not-applicable	read			The Go code uses the numbers themselves.
+236	macos,windows,linux,ios,android	method	<CloseCode as From<u16>>::from	67cc5a9b05f9	not-applicable	read			The Go code uses the numbers themselves.
+266	macos,windows,linux,ios,android	test	tests::opcode_from_u8	b3d7a7aac2c1	not-applicable	read			Upstream test; TestRead of internal/port/tungstenite has such numbers.
+272	macos,windows,linux,ios,android	test	tests::opcode_into_u8	c71c803b3614	not-applicable	read			Upstream test; TestRead of internal/port/tungstenite has such numbers.
+279	macos,windows,linux,ios,android	test	tests::closecode_from_u16	7cf50a0420a8	not-applicable	read			Upstream test; TestRead of internal/port/tungstenite has such numbers.
+285	macos,windows,linux,ios,android	test	tests::closecode_into_u16	c37d5de8ef89	not-applicable	read			Upstream test; TestRead of internal/port/tungstenite has such numbers.

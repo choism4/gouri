@@ -64,6 +64,9 @@ func Updater(...UpdaterOption) Plugin { return Plugin{Name: "updater"} }
 // Upload does nothing on this system.
 func Upload() Plugin { return Plugin{Name: "upload"} }
 
+// WebSocket does nothing on this system.
+func WebSocket(...WebSocketOption) Plugin { return Plugin{Name: "websocket"} }
+
 // WindowState does nothing on this system.
 func WindowState(...WindowStateOption) Plugin { return Plugin{Name: "window-state"} }
 

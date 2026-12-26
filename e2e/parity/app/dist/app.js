@@ -53,7 +53,7 @@
       function (e) { return { ok: false, error: message(e) }; }
     );
   }
-  var store;
+  var store, socket, messages;
 
   function obs(event, data) {
     seq += 1;
@@ -419,6 +419,33 @@
     },
     store: function (a) { return outcome(function () { return store[a.name].apply(store, a.args || []); }); },
     nativePlugins: function (a) { return outcome(function () { return T.core.invoke("native_plugins", { step: a.step }); }); },
+    // transfer is upload or download. How a download is cut into parts depends on the network.
+    transfer: function (a) {
+      return outcome(async function () {
+        var parts = [], last = {}, done = 0;
+        var answer = await T.upload[a.name](a.url, a.path, function (e) { parts.push(e.progress); done += e.progress; last = e; },
+          new Map(Object.entries(a.headers || {})), a.last === null ? undefined : a.last);
+        for (var i = 0; i < 100 && (done < a.size || last.total > done); i++) await new Promise(function (ok) { setTimeout(ok, 50); });
+        return { answer: answer, parts: a.name === "upload" ? parts : done, keys: Object.keys(last).sort(), total: last.total, progressTotal: last.progressTotal };
+      });
+    },
+    socketOpen: function (a) {
+      return outcome(async function () {
+        socket = null;
+        socket = await T.websocket.connect(a.url, a.options || undefined);
+        messages = [];
+        socket.addListener(function (m) { messages.push(m); });
+        return typeof socket.id;
+      });
+    },
+    // socketSend waits for as many messages as the other side sends back.
+    socketSend: function (a) {
+      return outcome(async function () {
+        try { await socket.send(a.message); } catch (e) { throw message(e).replace(/\d+/g, "N"); }
+        for (var i = 0; i < 100 && messages.length < a.answers; i++) await new Promise(function (ok) { setTimeout(ok, 50); });
+        return messages.splice(0).map(plain);
+      });
+    },
     log: function () {
       return outcome(async function () {
         await T.log.attachLogger(function (r) { obs("plugin:log", { level: r.level, message: r.message.replace(/^\[[\d-]+\]\[[\d:]+\]/, "[time]") }); });

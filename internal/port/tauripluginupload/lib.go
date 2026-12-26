@@ -90,7 +90,7 @@ func send(r reqwest.Request, address string, headers map[string]string) (*reqwes
 		if err != nil {
 			return nil, &reqwest.Error{Kind: reqwest.Builder, Cause: err}
 		}
-		content, err := porthttp.ParseHeaderValue(value)
+		content, err := porthttp.HeaderValueFromStr(value)
 		if err != nil {
 			return nil, &reqwest.Error{Kind: reqwest.Builder, Cause: err}
 		}

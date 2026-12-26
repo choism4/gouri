@@ -1,0 +1,177 @@
+package main
+
+import (
+	"bufio"
+	"crypto/sha1" //nolint:gosec // The WebSocket handshake asks for it.
+	"encoding/base64"
+	"fmt"
+	"io"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// received says what a request had, without the values that differ from one run to the next.
+func received(r *http.Request) string {
+	body, _ := io.ReadAll(r.Body)
+	lines := []string{fmt.Sprintf("%s %s %d bytes, length %d, %v", r.Method, r.URL, len(body), r.ContentLength, r.TransferEncoding)}
+	for _, name := range slices.Sorted(maps.Keys(r.Header)) {
+		if name != "Sec-Websocket-Key" {
+			lines = append(lines, fmt.Sprintf("%s: %q", name, r.Header[name]))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// networkServer is the other side of the plugins upload and websocket.
+func networkServer() *httptest.Server {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ok", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, received(r)) })
+	mux.HandleFunc("/full", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		http.Error(w, "no room", http.StatusInsufficientStorage)
+	})
+	mux.HandleFunc("/echo", echo)
+	return httptest.NewServer(mux)
+}
+
+// echo sends each message of a WebSocket back. For the text "request" it says what the handshake had, and what comes
+// after a ! is a frame itself.
+func echo(w http.ResponseWriter, r *http.Request) {
+	request := received(r)
+	conn, rw, err := http.NewResponseController(w).Hijack()
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.Close() }()
+	sum := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")) //nolint:gosec // as above
+	fmt.Fprintf(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n",
+		base64.StdEncoding.EncodeToString(sum[:]))
+	for {
+		opcode, payload, err := shortFrame(rw.Reader)
+		if err != nil {
+			return
+		}
+		raw, isRaw := strings.CutPrefix(string(payload), "!")
+		switch {
+		case isRaw:
+			_, err = io.WriteString(conn, raw)
+		case string(payload) == "request":
+			err = writeFrame(conn, opcode, []byte(request))
+		default:
+			err = writeFrame(conn, opcode, payload)
+		}
+		const closing = 0x88
+		if err != nil || opcode == closing {
+			return
+		}
+	}
+}
+
+// shortFrame reads a frame of a client that has less than 126 bytes.
+func shortFrame(r *bufio.Reader) (byte, []byte, error) {
+	head := make([]byte, 6)
+	if _, err := io.ReadFull(r, head); err != nil {
+		return 0, nil, err
+	}
+	payload := make([]byte, head[1]&0x7f)
+	_, err := io.ReadFull(r, payload)
+	for i := range payload {
+		payload[i] ^= head[2+i%4]
+	}
+	return head[0], payload, err
+}
+
+func writeFrame(w net.Conn, opcode byte, payload []byte) error {
+	head := []byte{opcode, byte(len(payload))}
+	if len(payload) > 125 {
+		head = []byte{opcode, 126, byte(len(payload) >> 8), byte(len(payload))}
+	}
+	_, err := w.Write(append(head, payload...))
+	return err
+}
+
+func networkPlugins(r *run) {
+	server := networkServer()
+	defer server.Close()
+	r.address = server.Listener.Addr().String()
+	ask := func(name, fact, op string, args map[string]any) {
+		r.step(name, func() error {
+			_, err := r.ask(fact, op, args)
+			return err
+		})
+	}
+
+	const size = 20000
+	file := func(name string) string {
+		if r.storage == nil { // while the steps are only counted
+			return name
+		}
+		return filepath.Join(r.storage.root, name)
+	}
+	if r.storage != nil {
+		if err := os.WriteFile(file("upload.txt"), []byte(strings.Repeat("0123456789", size/10)), 0o600); err != nil {
+			r.step("upload-file", func() error { return err })
+			return
+		}
+	}
+	transfer := func(name, function, path, file string, size int, last any, headers map[string]string) {
+		ask(name, "transfer", "transfer", map[string]any{"name": function, "url": server.URL + path, "path": file, "size": size, "last": last, "headers": headers})
+	}
+	transfer("upload", "upload", "/ok?a=b", file("upload.txt"), size, nil, map[string]string{"X-A": "b", "content-type": "text/plain"})
+	transfer("upload-wrong-header", "upload", "/ok", file("upload.txt"), 0, nil, map[string]string{"X-A": "é"})
+	transfer("upload-put", "upload", "/ok", file("upload.txt"), size, "PUT", nil)
+	transfer("upload-refused", "upload", "/full", file("upload.txt"), 0, nil, nil)
+	transfer("upload-missing-file", "upload", "/ok", file("missing.txt"), 0, nil, nil)
+	transfer("upload-wrong-method", "upload", "/ok", file("upload.txt"), 0, "GET", nil)
+	download := func(name string, body any) {
+		r.step(name, func() error {
+			_, err := r.ask("transfer", "transfer", map[string]any{"name": "download", "url": server.URL + "/ok", "path": file(name + ".txt"), "last": body, "headers": map[string]string{"X-A": "b"}})
+			if data, err := os.ReadFile(file(name + ".txt")); err == nil {
+				r.putFact("written", string(data))
+			}
+			return err
+		})
+	}
+	download("download", nil)
+	download("download-with-body", "a body")
+	transfer("download-missing", "download", "/none", file("none.txt"), 0, nil, nil)
+	transfer("download-wrong-url", "download", " x", file("none.txt"), 0, nil, nil)
+
+	address := "ws" + strings.TrimPrefix(server.URL, "http")
+	open := func(name, path string, options map[string]any) {
+		ask(name, "socket", "socketOpen", map[string]any{"url": address + path, "options": options})
+	}
+	send := func(name string, message any, answers int) {
+		ask(name, "socket", "socketSend", map[string]any{"message": message, "answers": answers})
+	}
+	message := func(kind string, data any) map[string]any { return map[string]any{"type": kind, "data": data} }
+	bytes := func(s string) []int {
+		out := []int{}
+		for _, b := range []byte(s) {
+			out = append(out, int(b))
+		}
+		return out
+	}
+	open("socket-not-there", "/none", nil)
+	open("socket-no-socket", "/ok", nil)
+	open("socket-wrong-option", "/echo", map[string]any{"maxFrameSize": "a"})
+	open("socket-header-text", "/echo", map[string]any{"headers": map[string]string{"X-A": "é"}})
+	open("socket-open", "/echo", map[string]any{"headers": map[string]string{"X-A": "b", "Origin": "null"}, "maxMessageSize": 1000})
+	send("socket-request", "request", 1)
+	send("socket-text", "한국어", 1)
+	send("socket-bytes", bytes("\x00\xff"), 1)
+	send("socket-ping", message("Ping", bytes("a")), 2) // the echo, and the echo of the answer to it
+	send("socket-unknown", message("text", "a"), 0)
+	send("socket-close", message("Close", map[string]any{"code": 1000, "reason": "bye"}), 1)
+	send("socket-closed", "a", 0)
+	open("socket-open-again", "/echo", map[string]any{"maxMessageSize": 3})
+	send("socket-too-long", "four", 1)
+	open("socket-open-third", "/echo", nil)
+	send("socket-broken", bytes("!\xc1\x00"), 1)
+}

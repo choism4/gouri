@@ -23,7 +23,11 @@
 // The plugins are for macOS, Windows and Linux. On other systems the functions exist and do nothing.
 package tauriplugin
 
-import "github.com/choism4/gouri/internal/tauripluginref"
+import (
+	"crypto/tls"
+
+	"github.com/choism4/gouri/internal/tauripluginref"
+)
 
 // Plugin is a plugin for runtime.WithTauriPlugins.
 type Plugin = tauripluginref.Plugin
@@ -53,6 +57,8 @@ type (
 	OpenerOption func(*openerOptions)
 	// SingleInstanceOption is an option of SingleInstance.
 	SingleInstanceOption func(*singleInstanceOptions)
+	// WebSocketOption is an option of WebSocket.
+	WebSocketOption func(*webSocketOptions)
 	// WindowStateOption is an option of WindowState.
 	WindowStateOption func(*windowStateOptions)
 
@@ -70,6 +76,7 @@ type (
 		dbusID    string
 		deepLinks bool
 	}
+	webSocketOptions   struct{ TLS *tls.Config }
 	windowStateOptions struct {
 		flags    *StateFlags
 		filename string
@@ -124,6 +131,11 @@ func DBusID(id string) SingleInstanceOption {
 // plugin DeepLink, before the callback runs. Windows and Linux start a new process for each URL.
 func ForwardDeepLinks() SingleInstanceOption {
 	return func(o *singleInstanceOptions) { o.deepLinks = true }
+}
+
+// WebSocketTLS sets how wss addresses are checked, for example with RootCAs for a server with a certificate of your own.
+func WebSocketTLS(config *tls.Config) WebSocketOption {
+	return func(o *webSocketOptions) { o.TLS = config }
 }
 
 // SaveOnly limits what WindowState saves and restores. The default is StateAll.

@@ -8,6 +8,15 @@ import (
 
 const nulText = "strings passed to WinAPI cannot contain NULs"
 
+const connectionReset = syscall.WSAECONNRESET
+
+func lookupError(notFound bool) error {
+	if notFound {
+		return osError{11001} // WSAHOST_NOT_FOUND
+	}
+	return osError{11002} // WSATRY_AGAIN
+}
+
 // text is in the language of the person. That of package syscall is English.
 func text(e syscall.Errno) string {
 	const fromSystem, ignoreInserts = 0x1000, 0x200

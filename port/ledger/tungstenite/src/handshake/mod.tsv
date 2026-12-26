@@ -1,0 +1,15 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+29	macos,windows,linux,ios,android	method	MidHandshake::get_ref	1d91bcb57417	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+34	macos,windows,linux,ios,android	method	MidHandshake::get_mut	15adb729da68	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+39	macos,windows,linux,ios,android	method	MidHandshake::handshake	c913f5f7adc3	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+64	macos,windows,linux,ios,android	impl	<HandshakeError as fmt::Debug>	7c2c81c21a71	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+65	macos,windows,linux,ios,android	method	<HandshakeError as fmt::Debug>::fmt	26b1e356d20c	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+73	macos,windows,linux,ios,android	impl	<HandshakeError as fmt::Display>	73ac2b08bcd9	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+74	macos,windows,linux,ios,android	method	<HandshakeError as fmt::Display>::fmt	7c7c1e273f8f	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+82	macos,windows,linux,ios,android	impl	<HandshakeError as ErrorTrait>	a9539a9cfb37	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+84	macos,windows,linux,ios,android	impl	<HandshakeError as From<Error>>	d56ea92b0b57	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+85	macos,windows,linux,ios,android	method	<HandshakeError as From<Error>>::from	b789b95cdc54	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+99	macos,windows,linux,ios,android	trait-fn	trait HandshakeRole::stage_finished	f5dc6260b6e6	not-applicable	read			A call in Go waits, so the handshake has no steps to come back to.
+117	macos,windows,linux,ios,android	fn	derive_accept_key	9200e18f1213	translated	unit		internal/port/tungstenite/connect.go#acceptKey	Not checked by anyone but its translator yet.
+127	macos,windows,linux,ios,android	fn	version_as_str	e691d690256d	translated	unit		internal/port/tungstenite/connect.go#generateRequest	Not checked by anyone but its translator yet.
+141	macos,windows,linux,ios,android	test	tests::key_conversion	2d0b9656347f	not-applicable	read			Upstream test; TestAcceptKey of internal/port/tungstenite has its case.

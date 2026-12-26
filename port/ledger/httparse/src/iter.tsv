@@ -1,0 +1,23 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+16	macos,windows,linux,ios,android	method	Bytes::new	91c2443be4fb	not-applicable	read			A Go slice and a position in it.
+30	macos,windows,linux,ios,android	method	Bytes::pos	02a0268fe4fe	not-applicable	read			A Go slice and a position in it.
+35	macos,windows,linux,ios,android	method	Bytes::peek	577a1df645bb	not-applicable	read			A Go slice and a position in it.
+52	macos,windows,linux,ios,android	method	Bytes::peek_ahead	3852ead29701	not-applicable	read			A Go slice and a position in it.
+66	macos,windows,linux,ios,android	method	Bytes::peek_n	a5a607456762	not-applicable	read			A Go slice and a position in it.
+79	macos,windows,linux,ios,android	method	Bytes::bump	e1a6bdfd2774	not-applicable	read			A Go slice and a position in it.
+89	macos,windows,linux,ios,android	method	Bytes::advance	68e74ce2f533	not-applicable	read			A Go slice and a position in it.
+95	macos,windows,linux,ios,android	method	Bytes::len	9c54c899a598	not-applicable	read			A Go slice and a position in it.
+100	macos,windows,linux,ios,android	method	Bytes::is_empty	bad4cfc86316	not-applicable	read			A Go slice and a position in it.
+105	macos,windows,linux,ios,android	method	Bytes::slice	71ef70e0908d	not-applicable	read			A Go slice and a position in it.
+119	macos,windows,linux,ios,android	method	Bytes::slice_skip	f546183acaf1	not-applicable	read			A Go slice and a position in it.
+127	macos,windows,linux,ios,android	method	Bytes::commit	6d87fecd7517	not-applicable	read			A Go slice and a position in it.
+135	macos,windows,linux,ios,android	method	Bytes::advance_and_commit	2a981b420a9d	not-applicable	read			A Go slice and a position in it.
+141	macos,windows,linux,ios,android	method	Bytes::as_ptr	106830b26fe4	not-applicable	read			A Go slice and a position in it.
+146	macos,windows,linux,ios,android	method	Bytes::start	67d20fb7d11d	not-applicable	read			A Go slice and a position in it.
+151	macos,windows,linux,ios,android	method	Bytes::end	3b9ee320081b	not-applicable	read			A Go slice and a position in it.
+159	macos,windows,linux,ios,android	method	Bytes::set_cursor	e2520e643c34	not-applicable	read			A Go slice and a position in it.
+166	macos,windows,linux,ios,android	impl	<Bytes as AsRef<[u8]>>	1fae1f8d9a41	not-applicable	read			A Go slice and a position in it.
+168	macos,windows,linux,ios,android	method	<Bytes as AsRef<[u8]>>::as_ref	483be0b700cb	not-applicable	read			A Go slice and a position in it.
+178	macos,windows,linux,ios,android	fn	slice_from_ptr_range	de74ac4ebf04	not-applicable	read			A Go slice and a position in it.
+183	macos,windows,linux,ios,android	impl	<Bytes as Iterator>	6eedf7b69c1c	translated	unit		internal/port/httparse/httparse.go#parser.next	Not checked by anyone but its translator yet.
+187	macos,windows,linux,ios,android	method	<Bytes as Iterator>::next	04885290cc3c	translated	unit		internal/port/httparse/httparse.go#parser.next	Not checked by anyone but its translator yet.

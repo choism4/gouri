@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+3	macos,windows,linux,ios,android	fn	generate_mask	31d8509b6696	translated	unit		internal/port/tungstenite/protocol.go#frame.appendTo	Not checked by anyone but its translator yet.
+9	macos,windows,linux,ios,android	fn	apply_mask	633a8752db67	translated	unit		internal/port/tungstenite/protocol.go#frame.appendTo	Not checked by anyone but its translator yet.
+15	macos,windows,linux,ios,android	fn	apply_mask_fallback	60cc1489965c	translated	unit		internal/port/tungstenite/protocol.go#frame.appendTo	Not checked by anyone but its translator yet.
+23	macos,windows,linux,ios,android	fn	apply_mask_fast32	34f9b627f098	translated	unit		internal/port/tungstenite/protocol.go#frame.appendTo	Not checked by anyone but its translator yet.
+49	macos,windows,linux,ios,android	test	tests::test_apply_mask	3b85ce54ce74	not-applicable	read			Upstream test; TestSend of internal/port/tungstenite takes the mask off again.

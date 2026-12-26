@@ -20,7 +20,6 @@ var appPlugins = []struct {
 	{name: "sql", pkg: "sql", before: `configDir, err := plugin.NewTauriBaseDirResolver(cfg.Identifier, "")(plugin.BaseDirAppConfig)`,
 		source: "sql.New(sql.WithBaseDir(configDir))",
 		hint:   "main.go has to import a driver of database/sql and name it with sql.WithDriver; migrations have to be run in Go"},
-	{name: "websocket", pkg: "websocket", source: "websocket.New(websocket.WithWindowEval(gourirt.WindowEval(app)))"},
 }
 
 // detectAppPlugins returns the names of appPlugins that Cargo.toml has, and warns about plugins that Gouri does not have.

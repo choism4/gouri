@@ -256,7 +256,7 @@ func parseHeader(name, value string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	content, err := porthttp.ParseHeaderValue(value)
+	content, err := porthttp.HeaderValueFromStr(value)
 	if err != nil {
 		return "", "", err
 	}

@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+42	macos,windows,linux,ios,android	method	ReadProgressStream::new	4d00e5a07fd3	translated	unit		internal/port/tauripluginupload/lib.go#fileBody.Read	Not checked by anyone but its translator yet.
+52	macos,windows,linux,ios,android	impl	<ReadProgressStream as Stream>	2f6f0f5e9625	translated	unit		internal/port/tauripluginupload/lib.go#fileBody.Read	Not checked by anyone but its translator yet.
+58	macos,windows,linux,ios,android	method	<ReadProgressStream as Stream>::poll_next	3b68a61aa577	translated	unit		internal/port/tauripluginupload/lib.go#fileBody.Read	Not checked by anyone but its translator yet.
+78	macos,windows,linux,ios,android	test	bytes_progress	c20a6a5eadbd	not-applicable	read			Upstream test; TestUpload of internal/port/tauripluginupload has its case.
+106	macos,windows,linux,ios,android	handler	bytes_progress::Box::new	c32e2e333a2b	not-applicable	read			Upstream test; TestUpload of internal/port/tauripluginupload has its case.

@@ -41,6 +41,9 @@ func (r *run) shorten(v any) any {
 	if long, err := filepath.EvalSymlinks(root); err == nil && !strings.Contains(long, root) {
 		names = append([]string{long, "<resolved root>"}, names...)
 	}
+	if r.address != "" {
+		names = append(names, r.address, "<server>")
+	}
 	replacer := strings.NewReplacer(names...)
 	var walk func(any) any
 	walk = func(v any) any {
@@ -399,4 +402,6 @@ func pluginsScenario(r *run) {
 	native("move")
 	native("tray")
 	native("tray-constrained")
+
+	networkPlugins(r)
 }

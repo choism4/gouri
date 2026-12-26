@@ -21,6 +21,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauripluginsingleinstance"
 	"github.com/choism4/gouri/internal/port/tauripluginstore"
 	"github.com/choism4/gouri/internal/port/tauripluginupload"
+	"github.com/choism4/gouri/internal/port/tauripluginwebsocket"
 	"github.com/choism4/gouri/internal/port/tauripluginwindowstate"
 )
 
@@ -155,6 +156,12 @@ func Store() Plugin { return plugin(tauripluginstore.NewBuilder().Build()) }
 
 // Upload is tauri-plugin-upload: a page sends a file to a server, or gets one into a file, and hears how far it is.
 func Upload() Plugin { return plugin(tauripluginupload.Init()) }
+
+// WebSocket is tauri-plugin-websocket: a page connects to a server with headers of its own, which it cannot do with the
+// WebSocket of the webview. The certificates of the system decide whom a wss address may lead to.
+func WebSocket(opts ...WebSocketOption) Plugin {
+	return plugin(tauripluginwebsocket.Builder(collect(opts)).Build())
+}
 
 // WindowState is tauri-plugin-window-state: each window opens where it was, and as large, when the application ended.
 func WindowState(opts ...WindowStateOption) Plugin {

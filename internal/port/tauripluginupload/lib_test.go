@@ -17,54 +17,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/port/plugincommand/plugintest"
 )
-
-// page is a webview that keeps the events of its channels.
-type page struct{ events []progressPayload }
-
-func (*page) IsRegistered() bool                     { return true }
-func (*page) Label() string                          { return "main" }
-func (*page) Eval(string) error                      { return nil }
-func (*page) ChannelQueue() *ipc.ChannelDataIpcQueue { return nil }
-func (*page) StateManager() any                      { return nil }
-func (p *page) ChannelInterceptor() ipc.ChannelInterceptorFn {
-	return func(_ ipc.Webview, _ ipc.CallbackFn, _ int, body ipc.InvokeResponseBody) bool {
-		var e progressPayload
-		if json.Unmarshal([]byte(body.JSON), &e) == nil {
-			p.events = append(p.events, e)
-		}
-		return true
-	}
-}
 
 // call gives the JSON of the answer, or the text of the error after "error ".
 func call(t *testing.T, command string, args map[string]any) (string, []progressPayload) {
 	t.Helper()
-	p := &page{}
-	for name, value := range map[string]any{"headers": map[string]string{}, "onProgress": "__CHANNEL__:3"} {
+	var events []progressPayload
+	p := &plugintest.Page{Plugin: Init(), Event: func(data string) {
+		var e progressPayload
+		if err := json.Unmarshal([]byte(data), &e); err != nil {
+			t.Error(data, err)
+		}
+		events = append(events, e)
+	}}
+	for name, value := range map[string]any{"headers": map[string]string{}, "onProgress": plugintest.Channel} {
 		if _, ok := args[name]; !ok {
 			args[name] = value
 		}
 	}
-	data, err := json.Marshal(args)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := make(chan ipc.InvokeResponse, 1)
-	resolver := ipc.NewInvokeResolver(nil, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) { got <- r }, command, 1, 2)
-	if !Init().ExtendAPI(ipc.Invoke{Message: ipc.NewInvokeMessage(p, command, ipc.NewInvokeBodyJSON(data), nil), Resolver: resolver}) {
-		t.Fatal(command, "is no command")
-	}
-	r := <-got
-	if r.IsErr {
-		var text string
-		if err := json.Unmarshal(r.Err.Value, &text); err != nil {
-			t.Fatalf("%s: %s", command, r.Err.Value)
-		}
-		return "error " + text, p.events
-	}
-	return r.Ok.JSON, p.events
+	return p.Call(t, command, args), events
 }
 
 func TestUpload(t *testing.T) {
@@ -100,7 +72,7 @@ func TestUpload(t *testing.T) {
 		events        []uint64
 	}{
 		{"/ok", "upload file contents", nil, `"upload �successful"`, `POST /ok 20 20 [] [] ""`, []uint64{20}},
-		{"/ok", "a", map[string]any{"method": "PUT", "headers": map[string]string{"x-a": "é", "Content-Type": "text/x"}}, `"upload �successful"`, `PUT /ok 1 1 [] ["é"] "text/x"`, []uint64{1}},
+		{"/ok", "a", map[string]any{"method": "PUT", "headers": map[string]string{"x-a": "b", "Content-Type": "text/x"}}, `"upload �successful"`, `PUT /ok 1 1 [] ["b"] "text/x"`, []uint64{1}},
 		{"/ok", big, map[string]any{"method": "PATCH"}, `"upload �successful"`, `PATCH /ok 19200 19200 [] [] ""`, []uint64{8192, 8192, 2816}},
 		{"/ok", "", nil, `"upload �successful"`, `POST /ok 0 0 [] [] ""`, nil},
 		{"/bad", "a", nil, "error request failed with status code 500: no �� room", `POST /bad 1 1 [] [] ""`, []uint64{1}},
@@ -148,7 +120,7 @@ func TestUpload(t *testing.T) {
 			t.Errorf("%v: %s, want %s", args, got, want)
 		}
 	}
-	for name, value := range map[string]string{"a b": "c", "a": "\n"} {
+	for name, value := range map[string]string{"a b": "c", "a": "\n", "b": "é"} {
 		if got, _ := call(t, "upload", map[string]any{"url": s.URL, "filePath": here, "headers": map[string]string{name: value}}); got != "error builder error" {
 			t.Errorf("%q: %s", name, got)
 		}
