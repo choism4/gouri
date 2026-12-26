@@ -4,6 +4,23 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+The installers of `gouri build` are now those of Tauri. The program itself does not change.
+
+### Added
+- **`.rpm` packages.** `bundle.targets` takes `rpm`, with every option of `bundle.linux.rpm`: dependencies, scripts, files, compression and a signature with `TAURI_SIGNING_RPM_KEY`.
+- **Every option of Tauri's Windows installers.** `bundle.windows.nsis` and `bundle.windows.wix` take languages, templates, hooks, images and the other settings that they have in Tauri, and `installMode: "both"`. An `.msi` is built for each language. `bundle.licenseFile`, `webviewInstallMode`, `minimumWebview2Version` and `allowDowngrades` work for both.
+- `bundle.linux.appimage` with `bundleMediaFramework` and `files`, `bundle.linux.deb.desktopTemplate`, and `bundle.license`.
+- `gouri migrate` carries all of these over.
+
+### Changed
+- **The AppImage contains GTK 3 and WebKitGTK of the computer that builds it**, as Tauri's does. It starts on systems without them, is about 86 MB for the example application, and needs a glibc that is as new as the one of that computer. Build it on the oldest system that you support. GTK 3 and WebKitGTK have to be installed there.
+- **`"all"` builds an `.rpm` on Linux too**, as in Tauri.
+- The Windows installers are made from the templates of tauri-bundler 2.11.0, so their pages are those of Tauri. The `.msi` adds a shortcut to the desktop.
+- The desktop entry of a `.deb` and of an AppImage is named after the product, not after the program, as in Tauri.
+
+### Not supported
+- `webviewInstallMode` with `fixedRuntime` stops the build, and `.msm` files next to the program are not picked up.
+
 ## [v0.7.0] - 2026-12-26
 
 An application made with v0.6.0 or v0.6.1 needs no change. The plugins of `pkg/plugin` behave as before; the translated plugins below are used only by an application that adds them.
