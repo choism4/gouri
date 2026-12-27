@@ -598,6 +598,7 @@ func copyString(s *string) *string {
 
 func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
 	out := tauriutils.DefaultBundleConfig()
+	out.UseLocalToolsDir = b.UseLocalToolsDir
 	if b.Active != nil {
 		out.Active = *b.Active
 	}

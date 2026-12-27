@@ -331,7 +331,7 @@ var notConverted = []string{
 	"Build.TauriCLIVersion", // selects the original installer format during packaging only
 	"Build.CargoTrayIcon",   // Linux installer dependencies, not a request to create a tray
 	"Build.CargoBinaryName", // only the CLI chooses the executable, independently of the package
-	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts",
+	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts", "Bundle.ToolsBaseDir", "Bundle.ToolsTargetDir",
 	"Bundle.MacOS.BaseInfoPlist",
 	"Bundle.MacOS.InfoPlist.Path", "Bundle.MacOS.InfoPlist.Values", "Bundle.MacOS.Frameworks",
 	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements", "Bundle.MacOS.HardenedRuntime",

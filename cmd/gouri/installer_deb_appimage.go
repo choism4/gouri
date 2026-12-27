@@ -499,7 +499,7 @@ func appImageRuntimeName(goarch string) (string, error) {
 
 // appImageRuntime returns the type2 runtime bytes for goarch, from GOURI_APPIMAGE_RUNTIME,
 // the user cache, or a verified download.
-func appImageRuntime(goarch string) ([]byte, error) {
+func appImageRuntime(goarch, tools string) ([]byte, error) {
 	if p := strings.TrimSpace(os.Getenv("GOURI_APPIMAGE_RUNTIME")); p != "" {
 		data, err := os.ReadFile(p)
 		if err != nil {
@@ -516,13 +516,9 @@ func appImageRuntime(goarch string) ([]byte, error) {
 		sum := sha256.Sum256(data)
 		return hex.EncodeToString(sum[:]) == want
 	}
-	cacheDir, cacheErr := os.UserCacheDir()
-	var cached string
-	if cacheErr == nil {
-		cached = filepath.Join(cacheDir, "gouri", "appimage", "runtime-"+appImageRuntimeRelease+"-"+name)
-		if data, err := os.ReadFile(cached); err == nil && check(data) {
-			return data, nil
-		}
+	cached := filepath.Join(tools, "runtime-"+appImageRuntimeRelease+"-"+name)
+	if data, err := os.ReadFile(cached); err == nil && check(data) {
+		return data, nil
 	}
 	url := "https://github.com/AppImage/type2-runtime/releases/download/" + appImageRuntimeRelease + "/runtime-" + name
 	client := &http.Client{Timeout: 2 * time.Minute}
@@ -541,11 +537,7 @@ func appImageRuntime(goarch string) ([]byte, error) {
 	if !check(data) {
 		return nil, fmt.Errorf("the AppImage runtime from %s does not match its pinned SHA-256 %s", url, want)
 	}
-	if cached != "" {
-		if err := os.MkdirAll(filepath.Dir(cached), 0o755); err == nil {
-			_ = os.WriteFile(cached, data, 0o644) // a cache miss next time only costs a download
-		}
-	}
+	_ = saveInstallerTool(cached, data)
 	return data, nil
 }
 
@@ -565,7 +557,11 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 	if err != nil {
 		return "", err
 	}
-	runtimeBytes, err := appImageRuntime(goarch)
+	tools, err := installerToolsDir(appDir, app.dir, cfg.Bundle)
+	if err != nil {
+		return "", err
+	}
+	runtimeBytes, err := appImageRuntime(goarch, tools)
 	if err != nil {
 		return "", err
 	}

@@ -546,6 +546,8 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 	} else {
 		data["webview_installer_args"] = ""
 	}
+	// tauri-bundler keeps MSI WebView2 payloads in the per-arch WiX output.
+	tools := filepath.Join(app.dir, "wix", arch)
 	switch opts.webviewMode {
 	case core.WebviewInstallDownloadBootstrapper:
 		data["download_bootstrapper"] = true
@@ -553,7 +555,7 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 			data["webview_installer_args"] = "&apos;/silent&apos;,"
 		}
 	case core.WebviewInstallEmbedBootstrapper:
-		p, err := webview2Download("GOURI_WEBVIEW2_BOOTSTRAPPER", webview2BootstrapperURL, "MicrosoftEdgeWebview2Setup.exe")
+		p, err := webview2Download(tools, "GOURI_WEBVIEW2_BOOTSTRAPPER", webview2BootstrapperURL, "MicrosoftEdgeWebview2Setup.exe")
 		if err != nil {
 			return "", d, err
 		}
@@ -561,7 +563,7 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 			return "", d, err
 		}
 	case core.WebviewInstallOfflineInstaller:
-		p, err := webview2Download("GOURI_WEBVIEW2_OFFLINE_INSTALLER", webview2OfflineInstallerURL[arch], "MicrosoftEdgeWebView2RuntimeInstaller-"+arch+".exe")
+		p, err := webview2Download(filepath.Join(tools, arch), "GOURI_WEBVIEW2_OFFLINE_INSTALLER", webview2OfflineInstallerURL[arch], "MicrosoftEdgeWebView2RuntimeInstaller-"+arch+".exe")
 		if err != nil {
 			return "", d, err
 		}

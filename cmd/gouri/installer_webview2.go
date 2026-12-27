@@ -80,19 +80,15 @@ func httpGetLimited(url string, limit int64) ([]byte, error) {
 // webview2Download fetches a WebView2 installer for the embedBootstrapper and
 // offlineInstaller modes (GOURI_WEBVIEW2_BOOTSTRAPPER / GOURI_WEBVIEW2_OFFLINE_INSTALLER
 // point at local copies), caching it like tauri-bundler.
-func webview2Download(envVar, url, cacheName string) (string, error) {
+func webview2Download(tools, envVar, url, cacheName string) (string, error) {
 	if p := strings.TrimSpace(os.Getenv(envVar)); p != "" {
 		if _, err := os.Stat(p); err != nil {
 			return "", fmt.Errorf("%s: %w", envVar, err)
 		}
 		return p, nil
 	}
-	cacheDir, err := os.UserCacheDir()
-	if err != nil {
-		return "", fmt.Errorf("no cache directory for the WebView2 installer (set %s): %w", envVar, err)
-	}
-	p := filepath.Join(cacheDir, "gouri", "webview2", cacheName)
-	if info, err := os.Stat(p); err == nil && info.Size() > 0 {
+	p := filepath.Join(tools, cacheName)
+	if info, err := os.Lstat(p); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
 		return p, nil
 	}
 	data, err := httpGetLimited(url, 512<<20)
@@ -102,10 +98,7 @@ func webview2Download(envVar, url, cacheName string) (string, error) {
 	if !bytes.HasPrefix(data, []byte("MZ")) {
 		return "", fmt.Errorf("%s did not return a Windows executable", url)
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return "", err
-	}
-	return p, os.WriteFile(p, data, 0o644)
+	return p, saveInstallerTool(p, data)
 }
 
 // tauri-build and tauri-cli add a fixed WebView2 runtime to the Windows

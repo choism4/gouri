@@ -201,7 +201,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 		"windows":                {Elem: tauriWindowSpec},
 		"security":               {Children: keys("pattern", "csp", "devCsp", "freezePrototype", "headers", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
-	"bundle": {Children: withChildren(keys("active", "icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
+	"bundle": {Children: withChildren(keys("active", "useLocalToolsDir", "icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
 		"targets", "category", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license", "licenseFile"), map[string]*tauriKeySpec{
 		"fileAssociations": {Elem: &tauriKeySpec{Children: withChildren(
 			keys("ext", "contentTypes", "name", "description", "role", "mimeType", "rank", "androidIntentActionFilters"),

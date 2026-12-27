@@ -57,6 +57,7 @@ type tauriConfigRaw struct {
 	} `json:"build"`
 	Bundle *struct {
 		Active           *bool                `json:"active"`
+		UseLocalToolsDir json.RawMessage      `json:"useLocalToolsDir"`
 		Category         string               `json:"category,omitempty"`
 		FileAssociations json.RawMessage      `json:"fileAssociations"`
 		Icon             []string             `json:"icon"`
@@ -813,6 +814,15 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
 			Windows:          tctx.windowsBundleOrNil(windowsBundle),
 		}
+		if err := decodeBundleBool(raw.Bundle.UseLocalToolsDir, &bundleMeta.UseLocalToolsDir, "useLocalToolsDir"); err != nil {
+			return core.Config{}, nil, warnings, err
+		}
+		if bundleMeta.UseLocalToolsDir {
+			if base := tctx.rebase("."); base != "." {
+				bundleMeta.ToolsBaseDir = base
+			}
+			bundleMeta.ToolsTargetDir = tctx.cargoTargetDir(cargo.workspace)
+		}
 		// Tauri v2 defaults to inactive even if installer settings exist.
 		// Record that distinction when Gouri would otherwise build a package.
 		if raw.Tauri == nil && bundleMeta.Active == nil && (bundleMeta.Targets != nil || updaterArtifacts != core.UpdaterArtifactsOff) {
@@ -981,6 +991,12 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			tray = t
 		}
 	}
+	bundleMeta.Icon = bundleIcons
+	bundleMeta.Frameworks = bundleFrameworks
+	bundleMeta.Resources = bundleResources
+	bundleMeta.ExternalBin = bundleExternalBin
+	bundleMeta.CreateUpdaterArtifacts = updaterArtifacts
+	bundleMeta.MacOS = macOSCfg
 	cfg := core.Config{
 		Schema:         defaultSchemaURL,
 		ProductName:    productName,
@@ -1010,28 +1026,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 				DeclaredCommands: tctx.declaredCommands,
 			},
 		},
-		Bundle: core.BundleConfig{
-			Icon:                   bundleIcons,
-			Frameworks:             bundleFrameworks,
-			Resources:              bundleResources,
-			ExternalBin:            bundleExternalBin,
-			CreateUpdaterArtifacts: updaterArtifacts,
-			MacOS:                  macOSCfg,
-			FileAssociations:       bundleMeta.FileAssociations,
-			Active:                 bundleMeta.Active,
-			Category:               bundleMeta.Category,
-			Targets:                bundleMeta.Targets,
-			Publisher:              bundleMeta.Publisher,
-			Homepage:               bundleMeta.Homepage,
-			Copyright:              bundleMeta.Copyright,
-			ShortDescription:       bundleMeta.ShortDescription,
-			LongDescription:        bundleMeta.LongDescription,
-			EmptyLongDescription:   bundleMeta.EmptyLongDescription,
-			License:                bundleMeta.License,
-			Linux:                  bundleMeta.Linux,
-			Windows:                bundleMeta.Windows,
-			LicenseFile:            bundleMeta.LicenseFile,
-		},
+		Bundle:  bundleMeta,
 		Plugins: pluginsCfg,
 	}
 
@@ -1131,7 +1126,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
 	out.App.UseTauriOrigin = cfg.App.UseTauriOrigin
-	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
+	if cfg.Bundle.UseLocalToolsDir || len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		len(cfg.Bundle.FileAssociations) > 0 || cfg.Bundle.Active != nil || cfg.Bundle.Category != "" || cfg.Bundle.Targets != nil || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
 		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.EmptyLongDescription || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle

@@ -111,6 +111,12 @@ type UpdaterWindowsConfig struct {
 // BundleConfig configures application bundle resources such as icons, native frameworks,
 // extra resources, and platform-specific bundle metadata.
 type BundleConfig struct {
+	// UseLocalToolsDir stores bundler downloads in target/.tauri. Migration
+	// preserves the Cargo working directory and any non-default target
+	// directory so a Go build can resolve the same paths without Cargo.
+	UseLocalToolsDir bool   `json:"useLocalToolsDir,omitempty"`
+	ToolsBaseDir     string `json:"toolsBaseDir,omitempty"`
+	ToolsTargetDir   string `json:"toolsTargetDir,omitempty"`
 	// FileAssociations preserves Tauri's document types, extensions and MIME
 	// settings. The desktop adapter and bundlers share the Tauri decoder.
 	FileAssociations json.RawMessage `json:"fileAssociations,omitempty"`

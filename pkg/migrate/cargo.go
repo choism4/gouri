@@ -10,10 +10,10 @@ import (
 )
 
 type cargoDefaults struct {
-	name, version, binary, tauri   string
-	authors                        []string
-	description, homepage, license string
-	ambiguous, trayIcon            bool
+	name, version, binary, tauri, workspace string
+	authors                                 []string
+	description, homepage, license          string
+	ambiguous, trayIcon                     bool
 }
 
 func readManifest(root *os.Root, dir string) map[string]any {
@@ -54,6 +54,7 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	out.name, _ = pkg["name"].(string)
 	workspace, _ := pkg["workspace"].(string)
 	lockDir, ws := cargoWorkspace(project, dir, workspace)
+	out.workspace = lockDir
 	field := func(key string) any {
 		if inherited, _ := pkg[key].(map[string]any); inherited["workspace"] == true {
 			return ws[key]
@@ -138,6 +139,62 @@ func cargoWorkspace(root *os.Root, dir, workspace string) (string, map[string]an
 		dir = filepath.Dir(dir)
 	}
 	return local, nil
+}
+
+// The CLI uses cargo metadata's target_directory for useLocalToolsDir.
+// Read only the selected project's Cargo configs, nearest first. Relative
+// build.target-dir paths are relative to the parent of .cargo, whereas
+// environment overrides are resolved at build time against src-tauri.
+func (c translateContext) cargoTargetDir(workspace string) string {
+	if c.projectRoot == "" || c.srcTauriDir == "" {
+		return ""
+	}
+	root, err := os.OpenRoot(c.projectRoot)
+	if err != nil {
+		return ""
+	}
+	defer root.Close()
+	dir, err := filepath.Rel(c.projectRoot, c.srcTauriDir)
+	if err != nil || !filepath.IsLocal(dir) {
+		return ""
+	}
+	relative := func(p string) string {
+		if filepath.IsAbs(p) {
+			return filepath.ToSlash(p)
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil || rel == "target" {
+			return ""
+		}
+		return filepath.ToSlash(rel)
+	}
+	for parent := dir; ; parent = filepath.Dir(parent) {
+		for _, name := range []string{"config", "config.toml"} {
+			file := filepath.Join(parent, ".cargo", name)
+			data, err := root.ReadFile(file)
+			if err != nil {
+				continue
+			}
+			value, _ := tauriutils.ParseTOMLValue(string(data), file)
+			toml, _ := value.(map[string]any)
+			build, _ := toml["build"].(map[string]any)
+			if target, _ := build["target-dir"].(string); target != "" {
+				target = filepath.FromSlash(target)
+				if filepath.IsAbs(target) {
+					return filepath.ToSlash(target)
+				}
+				return relative(filepath.Join(parent, target))
+			}
+			break // Cargo prefers the extensionless file when both exist.
+		}
+		if parent == "." {
+			break
+		}
+	}
+	if workspace != "" {
+		return relative(filepath.Join(workspace, "target"))
+	}
+	return ""
 }
 
 // Mirror tauri-cli's get_binaries: an explicit main target wins, then
