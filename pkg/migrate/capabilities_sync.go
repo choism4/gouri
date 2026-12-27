@@ -291,9 +291,14 @@ type capabilityFileRaw struct {
 }
 
 // ScanCapabilities maps the permissions in the capability files of
-// <srcTauriDir>/capabilities to Gouri built-in plugins deterministically.
+// <srcTauriDir>/capabilities to plugins and declared application commands.
 func ScanCapabilities(srcTauriDir string) ([]CapabilityMapping, []string, error) {
-	return scanCapabilities(srcTauriDir, core.SecurityConfig{})
+	declared, warnings, err := scanDeclaredCommands(srcTauriDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	mappings, more, err := scanCapabilities(srcTauriDir, core.SecurityConfig{DeclaredCommands: declared})
+	return mappings, append(warnings, more...), err
 }
 
 // scanCapabilities adds the capabilities written out in the configuration.
@@ -320,7 +325,7 @@ func scanCapabilities(srcTauriDir string, security core.SecurityConfig) ([]Capab
 				if permName == "" {
 					continue
 				}
-				plugin, supported, note := mapTauriPermission(permName)
+				plugin, supported, note := capabilityTarget(permName, security.DeclaredCommands)
 				mappings = append(mappings, CapabilityMapping{
 					CapabilityFile: source,
 					CapabilityID:   raw.Identifier,
@@ -356,4 +361,44 @@ func scanCapabilities(srcTauriDir string, security core.SecurityConfig) ([]Capab
 		return mappings[i].Permission < mappings[j].Permission
 	})
 	return mappings, warnings, nil
+}
+
+// capabilityTarget describes a static mapping, not whether a given page can
+// invoke the command. Runtime scope, platform and plugin registration still apply.
+func capabilityTarget(id string, declared []string) (string, bool, string) {
+	if !strings.Contains(id, ":") {
+		for _, name := range declared {
+			suffix := strings.ReplaceAll(name, "_", "-")
+			if id == "allow-"+suffix || id == "deny-"+suffix {
+				return "app:" + name, true, "Declared application command; port its handler to Go"
+			}
+		}
+	}
+	// Preserve existing migration hints for plugins with compatibility aliases.
+	target, known, note := mapTauriPermission(id)
+	if known {
+		return target, known, note
+	}
+	prefix, _, ok := strings.Cut(id, ":")
+	if !ok {
+		return target, known, note
+	}
+	for _, p := range translatedPlugins {
+		if p.name != prefix {
+			continue
+		}
+		def, found := ipc.TauriPermission(id)
+		if !found {
+			break
+		}
+		label := "plugin:" + prefix
+		if len(def.Allow) == 1 && len(def.Set) == 0 {
+			label = def.Allow[0]
+		}
+		if len(def.Deny) > 0 {
+			return label, true, "Deny rule in the bundled Tauri manifest; no command is granted"
+		}
+		return label, true, "Bundled Tauri permission; check plugin registration, platform and scope"
+	}
+	return target, known, note
 }
