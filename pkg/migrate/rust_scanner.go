@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/choism4/gouri/internal/port/heck"
 )
 
 var (
@@ -1051,9 +1053,9 @@ func parseRawCommandParams(body, renameAll string) []rawCommandParam {
 	parts := splitTopLevel(body, ',')
 	// Tauri v2 defaults command parameter names on JS wire to camelCase unless
 	// #[tauri::command(rename_all = "snake_case")] is specified.
-	effectiveRename := "camelCase"
-	if renameAll != "" {
-		effectiveRename = renameAll
+	argumentName := heck.ToLowerCamelCase
+	if renameAll == "snake_case" {
+		argumentName = heck.ToSnakeCase
 	}
 
 	var out []rawCommandParam
@@ -1084,7 +1086,7 @@ func parseRawCommandParams(body, renameAll string) []rawCommandParam {
 		out = append(out, rawCommandParam{
 			rustName: paramPat,
 			goName:   goName,
-			jsonName: applySerdeRename(paramPat, "", effectiveRename),
+			jsonName: argumentName(paramPat),
 			rustType: rustType,
 		})
 	}
@@ -1251,6 +1253,9 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 				continue
 			}
 			goType, optional := MapRustType(rp.rustType)
+			if isCommandChannel(rp.rustType) && !(declaredTypes["Channel"] && rp.rustType == "Channel") {
+				goType, optional = "string", false
+			}
 			if goType == "" || !IsValidGoType(goType) {
 				goType = "any"
 			}
@@ -1299,6 +1304,17 @@ func hasAliasCycle(start string, aliases map[string]string) bool {
 	return false
 }
 
+// A Channel is supplied by the page as a callback token, unlike a Window or State.
+func isCommandChannel(t string) bool {
+	t = strings.TrimPrefix(stripRustRefAndLifetime(collapseSpaces(t)), "::")
+	name, _, _ := strings.Cut(t, "<")
+	switch strings.TrimSpace(name) {
+	case "Channel", "ipc::Channel", "tauri::ipc::Channel":
+		return true
+	}
+	return false
+}
+
 func isInjectedTauriParam(rustType string) bool {
 	return isInjectedTypeExpr(rustType, nil)
 }
@@ -1322,7 +1338,7 @@ func isInjectedTypeExpr(rustType string, injectedTypes map[string]bool) bool {
 	}
 
 	switch shortBase {
-	case "State", "Window", "AppHandle", "WebviewWindow", "Webview", "Channel":
+	case "State", "Window", "AppHandle", "WebviewWindow", "Webview":
 		return true
 	}
 	switch base {

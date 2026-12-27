@@ -6,6 +6,8 @@ All notable changes to Gouri are documented in this file.
 
 ### Fixed
 
+- Preserve camelCase command arguments and IPC channel tokens, and generate a helper to stream updates back to the calling window.
+- On Windows, let an application finish quitting when the last internal paint message is missing.
 - `gouri migrate` finds imported Rust commands and preserves Tauri v2 startup windows, deferred creation, blank titles, window effects and configured tray icons. It also carries over the main binary name, GTK app ID setting, development CSP and versions from project JSON files or explicit Cargo package versions.
 
 ## [v0.8.0] - 2026-12-27

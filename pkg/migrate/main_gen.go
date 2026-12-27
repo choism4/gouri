@@ -30,10 +30,25 @@ func GenerateMainGoWithMenus(menus []MigratedMenu) ([]byte, error) {
 // entrypoint incorporating discovered Rust menus and migrated plugin configs
 // (such as plugins.updater with Minisign verification and atomic bundle swap).
 func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, error) {
-	return generateMainGo(cfg, menus, nil, nil, nil)
+	return generateMainGo(cfg, menus, nil, nil, nil, false)
 }
 
-func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins, others []string, crates map[string]crate) ([]byte, error) {
+func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins, others []string, crates map[string]crate, channels bool) ([]byte, error) {
+	channelSetup, channelHelper := "", ""
+	if channels {
+		channelSetup = "\n\tbackend.windowEval = gourirt.WindowEval(app)"
+		channelHelper = `
+// openChannel returns a stream to the native caller. Never route callback
+// tokens using a window label supplied in the page's JSON.
+func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.Channel[any], error) {
+	label := ipc.NativeWindowLabelFromContext(ctx)
+	if label == "" || b.windowEval == nil {
+		return nil, fmt.Errorf("missing channel caller")
+	}
+	return ipc.ParseChannel[any](token, ipc.ChannelSenderFunc(func(js string) error { return b.windowEval(label, js) }))
+}
+`
+	}
 	pluginBlock := tauriPluginBlock(plugins, crates)
 	pluginImport := ""
 	if pluginBlock != "" {
@@ -225,7 +240,8 @@ func main() {
 		})
 	}
 	router.SetPolicy(ipcPolicy)
-	if err := RegisterMigratedCommands(router, &MigratedBackend{}); err != nil {
+	backend := &MigratedBackend{}
+	if err := RegisterMigratedCommands(router, backend); err != nil {
 		logger.Error("register_migrated_commands_failed", "error", err.Error())
 		os.Exit(1)
 	}
@@ -278,7 +294,7 @@ func main() {
 	if err := app.Configure(cfg); err != nil {
 		logger.Error("configure_failed", "error", err.Error())
 		os.Exit(1)
-	}` + windowControllerComment + `
+	}` + channelSetup + windowControllerComment + `
 
 	windowController, _ := app.(plugin.WindowController)
 	if err := plugin.RegisterAllOnRouter(router, plugin.WithAppConfig(cfg), plugin.WithWindowController(windowController)); err != nil {
@@ -361,7 +377,7 @@ func isEnvTruthy(v string) bool {
 }
 `
 
-	formatted, err := format.Source([]byte(rawSrcHead))
+	formatted, err := format.Source([]byte(rawSrcHead + channelHelper))
 	if err != nil {
 		return nil, fmt.Errorf("gofmt main.go: %w", err)
 	}
@@ -432,10 +448,10 @@ func EnsureMainGoWithMenus(outDir string, menus []MigratedMenu) (mainGoPath stri
 // EnsureMainGoWithConfig writes <outDir>/main.go if it does not already exist,
 // embedding menu guidance comments and migrated plugin wiring (such as updater).
 func EnsureMainGoWithConfig(outDir string, cfg core.Config, menus []MigratedMenu) (mainGoPath string, written []string, err error) {
-	return ensureMainGo(outDir, cfg, menus, nil, nil, nil)
+	return ensureMainGo(outDir, cfg, menus, nil, nil, nil, false)
 }
 
-func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins, others []string, crates map[string]crate) (mainGoPath string, written []string, err error) {
+func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins, others []string, crates map[string]crate, channels bool) (mainGoPath string, written []string, err error) {
 	mainGoPath = filepath.Join(outDir, "main.go")
 	if _, statErr := os.Stat(mainGoPath); statErr == nil {
 		return mainGoPath, nil, nil
@@ -443,7 +459,7 @@ func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins,
 		return "", nil, fmt.Errorf("stat %s: %w", mainGoPath, statErr)
 	}
 
-	src, err := generateMainGo(cfg, menus, plugins, others, crates)
+	src, err := generateMainGo(cfg, menus, plugins, others, crates, channels)
 	if err != nil {
 		return "", nil, err
 	}

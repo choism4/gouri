@@ -69,6 +69,14 @@ MySQL or PostgreSQL only; its pages use `@gouri-apps/tauri-compat`. The callback
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
 
+The generated command arguments keep the callback tokens for Tauri IPC
+channels. For example, port a Rust `on_event: Channel<Progress>` parameter
+using `ch, err := b.openChannel(ctx, args.OnEvent)` in the generated main
+package. Handle the error, call `ch.Send(progress)` for each update and
+call `ch.Close()` when the stream finishes. The helper uses the calling
+window from the runtime. Migration keeps existing main.go files, so an
+older entry point may need the helper from a freshly generated project.
+
 For Tauri v2, `gouri migrate` sets `app.tauriWindowDefaults`. An empty
 window list stays empty, explicit blank titles stay blank, and macOS title
 bar styles leave Linux decorations alone. A window with `create: false`

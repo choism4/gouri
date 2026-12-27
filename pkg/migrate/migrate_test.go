@@ -581,11 +581,11 @@ impl<'de, R: Runtime> CommandArg<'de, R> for CustomExtractor {
 		t.Fatalf("len(Commands) = %d, want 1", len(report.Commands))
 	}
 	cmd := report.Commands[0]
-	if len(cmd.InjectedParams) != 6 {
-		t.Fatalf("len(InjectedParams) = %d, want 6 (%+v)", len(cmd.InjectedParams), cmd.InjectedParams)
+	if len(cmd.InjectedParams) != 5 {
+		t.Fatalf("len(InjectedParams) = %d, want 5 (%+v)", len(cmd.InjectedParams), cmd.InjectedParams)
 	}
-	if len(cmd.Params) != 1 || cmd.Params[0].RustName != "doc_id" {
-		t.Fatalf("expected only doc_id in Params, got %+v", cmd.Params)
+	if len(cmd.Params) != 2 || cmd.Params[0].RustName != "ch" || cmd.Params[0].GoType != "string" || cmd.Params[1].RustName != "doc_id" {
+		t.Fatalf("expected channel token and doc_id in Params, got %+v", cmd.Params)
 	}
 
 	runGoVetAndTestInDir(t, outDir)
