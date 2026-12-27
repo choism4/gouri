@@ -206,6 +206,12 @@ func uuidV5(namespace [16]byte, name string) string {
 // uuidNamespaceDNS is RFC 4122's DNS namespace (6ba7b810-9dad-11d1-80b4-00c04fd430c8).
 var uuidNamespaceDNS = [16]byte{0x6b, 0xa7, 0xb8, 0x10, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8}
 
+// bundleDisabled distinguishes a Tauri opt-out and [] from Gouri's
+// legacy default (no installer unless targets are supplied).
+func bundleDisabled(b core.BundleConfig) bool {
+	return (b.Active != nil && !*b.Active) || (b.Targets != nil && len(b.Targets) == 0)
+}
+
 // resolveInstallerTargets applies --bundles / --no-bundle over bundle.targets.
 func resolveInstallerTargets(cfg core.Config, bundlesFlag string, noBundle bool, goos string) ([]string, error) {
 	if noBundle {
@@ -215,6 +221,14 @@ func resolveInstallerTargets(cfg core.Config, bundlesFlag string, noBundle bool,
 		return nil, nil
 	}
 	targets := cfg.Bundle.Targets
+	if bundlesFlag == "" {
+		if bundleDisabled(cfg.Bundle) {
+			return nil, nil
+		}
+		if targets == nil && cfg.Bundle.Active != nil && *cfg.Bundle.Active {
+			targets = core.BundleTargets{"all"}
+		}
+	}
 	if bundlesFlag != "" {
 		parsed, err := core.ParseBundleTargets(strings.Split(bundlesFlag, ","))
 		if err != nil {

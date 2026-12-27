@@ -332,7 +332,7 @@ func TestTauriReadsConvertedConfigs(t *testing.T) {
 var notConverted = []string{
 	"Build.CargoTrayIcon",   // Linux installer dependencies, not a request to create a tray
 	"Build.CargoBinaryName", // only the CLI chooses the executable, independently of the package
-	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts", "Bundle.Targets",
+	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts",
 	"Bundle.MacOS.InfoPlist.Path", "Bundle.MacOS.InfoPlist.Values", "Bundle.MacOS.Frameworks",
 	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements", "Bundle.MacOS.HardenedRuntime",
 	"Bundle.Linux.Deb.Depends", "Bundle.Linux.Deb.Recommends", "Bundle.Linux.Deb.Section", "Bundle.Linux.Deb.Priority",
@@ -383,6 +383,8 @@ func TestEveryFieldIsConverted(t *testing.T) {
 	}
 	// Values that mean something, where any text or number would be ignored.
 	special := map[string]any{
+		"Bundle.Active":               pointer(true),
+		"Bundle.Targets":              core.BundleTargets{"deb"},
 		"App.Windows[].WindowEffects": func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),
 		"App.TrayIcon.IconData":       []byte{1},
 		"Build.DevURL":                "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
@@ -639,5 +641,17 @@ func TestPackageUsesCargoMetadata(t *testing.T) {
 		if app.Package.Authors != tt.authors || app.Package.Description != tt.description {
 			t.Errorf("metadata %+v", app.Package)
 		}
+	}
+}
+
+func TestBundleActivationAndTargetList(t *testing.T) {
+	cfg := core.Config{Bundle: core.BundleConfig{Active: pointer(true), Targets: core.BundleTargets{"deb", "dmg"}}}
+	app, err := ConvertConfig(cfg, Settings{GOOS: "linux"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := app.Config.Bundle
+	if !b.Active || !slices.Equal(b.Targets.ToVec(), []tauriutils.BundleType{tauriutils.BundleTypeDeb, tauriutils.BundleTypeDmg}) {
+		t.Fatalf("activation %v, targets %v", b.Active, b.Targets)
 	}
 }

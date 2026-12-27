@@ -363,6 +363,22 @@ func TestBuildNoBundleSkipsUpdaterPackaging(t *testing.T) {
 	if err := dispatch(args, &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "TAURI_SIGNING_PRIVATE_KEY") {
 		t.Fatalf("a packaged build must still require a signing key: %v", err)
 	}
+	if err := dispatch(append(args, "--no-bundle", "--dmg"), &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "--dmg") {
+		t.Fatalf("conflicting flags: %v", err)
+	}
+	inactive := args
+	writeFiles(t, dir, map[string]string{core.ConfigFileName: strings.Replace(config, `"targets":"all"`, `"active":false,"targets":"all"`, 1)})
+	stdout.Reset()
+	if err := dispatch(inactive, &stdout, &stderr); err != nil {
+		t.Fatalf("inactive bundle: %v", err)
+	}
+	var disabled BuildReport
+	if err := json.Unmarshal(stdout.Bytes(), &disabled); err != nil || disabled.BinaryPath == "" || len(disabled.Installers) != 0 || disabled.Updater != nil {
+		t.Fatalf("inactive build %v: %s", err, stdout.String())
+	}
+	if err := dispatch(append(inactive, "--bundles", "all"), &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "TAURI_SIGNING_PRIVATE_KEY") {
+		t.Fatalf("explicit --bundles should restore updater checks: %v", err)
+	}
 }
 
 func TestBuildNoSignDoesNotRequireReleaseCredentials(t *testing.T) {

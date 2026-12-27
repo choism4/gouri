@@ -121,15 +121,24 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	if strings.HasSuffix(cfg.Identifier, ".app") {
 		fmt.Fprintf(stderr, "gouri build: warning: identifier %q ends with \".app\", which conflicts with the macOS application bundle extension\n", cfg.Identifier)
 	}
+	if *noBundle && *dmgOut {
+		return errors.New("--dmg and --no-bundle cannot be used together")
+	}
+	if *noBundle && *bundles != "" {
+		return errors.New("--bundles and --no-bundle cannot be used together")
+	}
 	if *noSign {
 		if *signIdentity != "" || *entitlements != "" || *hardenedRuntime || *notarize || *notaryProfile != "" || upd != (updaterFlags{}) {
 			return errors.New("signing, notarization and updater manifest options cannot be used with --no-sign")
 		}
 		fmt.Fprintln(stderr, "gouri build: warning: --no-sign requested, skipping signing for this build")
 	}
-	if *noBundle {
+	if *noBundle || (*bundles == "" && !*dmgOut && bundleDisabled(cfg.Bundle)) {
 		if upd != (updaterFlags{}) {
-			return errors.New("updater options cannot be used with --no-bundle")
+			if *noBundle {
+				return errors.New("updater options cannot be used with --no-bundle")
+			}
+			return errors.New("updater options require packaging; enable bundle.active or pass --bundles")
 		}
 		// Tauri skips the updater together with packaging. Only change the
 		// build's local copy, leaving the app's runtime updater settings intact.

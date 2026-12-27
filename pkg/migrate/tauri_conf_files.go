@@ -188,7 +188,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 		"windows":         {Elem: tauriWindowSpec},
 		"security":        {Children: keys("csp", "devCsp", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
-	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
+	"bundle": {Children: withChildren(keys("active", "icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
 		"targets", "category", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license", "licenseFile"), map[string]*tauriKeySpec{
 		"macOS": tauriMacOSBundleSpec,
 		"linux": {Children: map[string]*tauriKeySpec{
@@ -239,7 +239,6 @@ var tauriDefaults = map[string]any{
 	"app.windows[].scrollBarStyle":         "default",
 	"app.windows[].onNewWindow":            map[string]any{"action": "deny"},
 	"app.security.pattern":                 map[string]any{"use": "brownfield"},
-	"bundle.active":                        true,
 	"bundle.macOS.dmg":                     nil,
 	"build.windows":                        map[string]any{"staticVCRuntime": true},
 	"build.additionalWatchFolders":         []any{},

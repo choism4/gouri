@@ -41,6 +41,7 @@ type tauriConfigRaw struct {
 		WithGlobalTauri bool `json:"withGlobalTauri"`
 	} `json:"build"`
 	Bundle *struct {
+		Active      *bool                `json:"active"`
 		Category    string               `json:"category,omitempty"`
 		Icon        []string             `json:"icon"`
 		Resources   core.BundleResources `json:"resources"`
@@ -636,6 +637,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		bundleExternalBin = tctx.rebaseList(normalizeBundlePaths(raw.Bundle.ExternalBin))
 		updaterArtifacts = raw.Bundle.CreateUpdaterArtifacts
 		bundleMeta = core.BundleConfig{
+			Active:           raw.Bundle.Active,
 			Category:         raw.Bundle.Category,
 			Targets:          raw.Bundle.Targets,
 			Publisher:        raw.Bundle.Publisher,
@@ -647,6 +649,11 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			LicenseFile:      tctx.rebase(raw.Bundle.LicenseFile),
 			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
 			Windows:          tctx.windowsBundleOrNil(raw.Bundle.Windows),
+		}
+		// Tauri v2 defaults to inactive even if installer settings exist.
+		// Record that distinction when Gouri would otherwise build a package.
+		if raw.Tauri == nil && bundleMeta.Active == nil && (bundleMeta.Targets != nil || updaterArtifacts != core.UpdaterArtifactsOff) {
+			bundleMeta.Active = new(bool)
 		}
 	}
 
@@ -819,6 +826,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			ExternalBin:            bundleExternalBin,
 			CreateUpdaterArtifacts: updaterArtifacts,
 			MacOS:                  macOSCfg,
+			Active:                 bundleMeta.Active,
 			Category:               bundleMeta.Category,
 			Targets:                bundleMeta.Targets,
 			Publisher:              bundleMeta.Publisher,
@@ -929,7 +937,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
 	out.App.UseTauriOrigin = cfg.App.UseTauriOrigin
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
-		cfg.Bundle.Category != "" || len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
+		cfg.Bundle.Active != nil || cfg.Bundle.Category != "" || cfg.Bundle.Targets != nil || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
 		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
 		out.Bundle = &b

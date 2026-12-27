@@ -645,3 +645,24 @@ func TestDebMaintainerOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestTauriPackageActivation(t *testing.T) {
+	for _, tt := range []struct{ raw, flag, expected string }{
+		{`{"active":true}`, "", "deb,rpm,appimage"},
+		{`{"active":true,"targets":[]}`, "", ""},
+		{`{"active":false,"targets":"all"}`, "", ""},
+		{`{"active":false,"targets":"all"}`, "deb", "deb"},
+		{`{"active":true,"targets":["dmg","rpm"]}`, "", "rpm"},
+		{`{"targets":["deb"]}`, "", "deb"},
+		{`{}`, "", ""},
+	} {
+		cfg, err := core.ParseConfig([]byte(`{"productName":"Viewer","version":"0.1.0","identifier":"org.example.viewer","bundle":` + tt.raw + `}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := resolveInstallerTargets(cfg, tt.flag, false, "linux")
+		if err != nil || strings.Join(got, ",") != tt.expected {
+			t.Errorf("targets for %s with %q: %q %v", tt.raw, tt.flag, got, err)
+		}
+	}
+}

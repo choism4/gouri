@@ -504,3 +504,33 @@ func TestTranslateDebConfig(t *testing.T) {
 		t.Fatalf("converted config:\n%s", translated.ConfigJSON)
 	}
 }
+
+func TestBundleActivationFromTauri(t *testing.T) {
+	for _, tt := range []struct {
+		raw     string
+		active  bool
+		targets core.BundleTargets
+	}{
+		{`{"active":true}`, true, nil},
+		{`{"active":true,"targets":[]}`, true, core.BundleTargets{}},
+		{`{"active":false,"targets":"all"}`, false, core.BundleTargets{"all"}},
+		{`{"targets":"deb"}`, false, core.BundleTargets{"deb"}},
+		{`{"createUpdaterArtifacts":true}`, false, nil},
+	} {
+		_, raw, warnings, err := TranslateConfigBytesWithJSON([]byte(`{"bundle":`+tt.raw+`}`), "viewer")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.Join(warnings, "\n"), "bundle.active") {
+			t.Errorf("unexpected warning %v", warnings)
+		}
+		got, err := core.ParseConfig(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := got.Bundle
+		if b.Active == nil || *b.Active != tt.active || !reflect.DeepEqual(b.Targets, tt.targets) {
+			t.Errorf("%s: %s", tt.raw, raw)
+		}
+	}
+}

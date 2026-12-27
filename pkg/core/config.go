@@ -125,10 +125,14 @@ type BundleConfig struct {
 	// Tauri v1 updater expects. It requires plugins.updater.pubkey.
 	CreateUpdaterArtifacts UpdaterArtifacts   `json:"createUpdaterArtifacts,omitempty"`
 	MacOS                  *MacOSBundleConfig `json:"macOS,omitempty"`
+	// Active controls packaging for Tauri v2 projects. When unset in a
+	// native Gouri project, configuring targets opts into packaging.
+	Active *bool `json:"active,omitempty"`
 	// Targets mirrors Tauri's bundle.targets: "all" or a list of installer formats to
 	// build after the app (app, dmg, deb, rpm, appimage, nsis, msi). Formats for another OS are
-	// ignored, like tauri-bundler. Unset builds only the app bundle or folder.
-	Targets BundleTargets `json:"targets,omitempty"`
+	// ignored, like tauri-bundler. With active=true an omitted list means "all".
+	// Keep an explicitly empty list through a config round trip.
+	Targets BundleTargets `json:"targets,omitzero"`
 	// Publisher, Homepage, Copyright, ShortDescription and LongDescription fill installer
 	// metadata the way tauri-bundler does (deb Maintainer/Description, NSIS and MSI
 	// publisher, Add/Remove Programs links).
@@ -499,6 +503,9 @@ func (t *BundleTargets) UnmarshalJSON(data []byte) error {
 	parsed, err := ParseBundleTargets(list)
 	if err != nil {
 		return fmt.Errorf("bundle.targets: %w", err)
+	}
+	if parsed == nil && list != nil {
+		parsed = BundleTargets{}
 	}
 	*t = parsed
 	return nil

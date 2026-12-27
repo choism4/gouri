@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/url"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/internal/buildmode"
@@ -502,6 +503,15 @@ func convertSecurity(c core.SecurityConfig) (tauriutils.SecurityConfig, error) {
 
 func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
 	out := tauriutils.DefaultBundleConfig()
+	if b.Active != nil {
+		out.Active = *b.Active
+	}
+	if b.Targets != nil && !slices.Contains(b.Targets, "all") {
+		out.Targets = tauriutils.BundleTarget{Kind: tauriutils.BundleTargetList, List: make([]tauriutils.BundleType, len(b.Targets))}
+		for i, name := range b.Targets {
+			out.Targets.List[i] = tauriutils.BundleType(name)
+		}
+	}
 	out.Icon = clone(b.Icon)
 	if b.Resources != nil {
 		r := &tauriutils.BundleResources{List: []string{}, Map: map[string]string{}}
