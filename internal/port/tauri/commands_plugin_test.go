@@ -1147,3 +1147,18 @@ func TestAppProfilesByPlatform(t *testing.T) {
 		})
 	}
 }
+
+func TestProfileIdentifierErrorOrder(t *testing.T) {
+	for _, tc := range []struct{ data, want string }{
+		{`[null]`, "invalid type: null, expected u8"},
+		{`[3,256]`, "invalid value: integer `256`, expected u8"},
+		{`["a",0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]`, `invalid type: string "a", expected u8`},
+		{`[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,null]`, "invalid length 17, expected fewer elements in array"},
+		{`[1,2]`, "invalid length 2, expected an array of length 16"},
+	} {
+		var id wireUUID16
+		if err := id.UnmarshalJSON([]byte(tc.data)); err == nil || err.Error() != tc.want {
+			t.Errorf("%s: %v, want %s", tc.data, err, tc.want)
+		}
+	}
+}

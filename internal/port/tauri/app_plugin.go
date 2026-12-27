@@ -31,18 +31,20 @@ func (u *wireUUID16) UnmarshalJSON(data []byte) error {
 	if !ok {
 		return &wireTypeError{got: describeWireValue(v), want: "an array of length 16"}
 	}
-	if len(seq) > 16 {
-		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(seq))
-	}
-	if len(seq) < 16 {
-		return fmt.Errorf("invalid length %d, expected an array of length 16", len(seq))
-	}
-	for i, elem := range seq {
+	// Serde visits the elements of a fixed-size array in order. A bad
+	// element in the first 16 positions wins over a length error.
+	for i, elem := range seq[:min(len(seq), len(u))] {
 		b, err := decodeWireU8(elem)
 		if err != nil {
 			return err
 		}
 		u[i] = b
+	}
+	if len(seq) > 16 {
+		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(seq))
+	}
+	if len(seq) < 16 {
+		return fmt.Errorf("invalid length %d, expected an array of length 16", len(seq))
 	}
 	return nil
 }
