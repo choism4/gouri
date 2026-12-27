@@ -1,17 +1,21 @@
 package migrate
 
 import (
+	"context"
+	"github.com/choism4/gouri/internal/guitest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Port only the command body, then exercise the generated callback argument
 // through the original snake_case command with the page's camelCase payload.
 func TestGeneratedCommandChannel(t *testing.T) {
-	report, _ := pluginApp(t, `{"identifier":"org.example.stream"}`, "", `
+	report, _ := pluginApp(t, `{"identifier":"org.example.stream","app":{"withGlobalTauri":true,"windows":[{"label":"detail","width":450,"height":280}]}}`, "", `
  #[tauri::command]
  fn stream_items(on_event: tauri::ipc::Channel<String>) {on_event.send("first".into()).unwrap();}
  `)
@@ -78,6 +82,66 @@ func TestDelivery(t *testing.T) {
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+	t.Run("Webview", func(t *testing.T) {
+		if runtime.GOOS != "darwin" && runtime.GOOS != "windows" || isWindowsSession0() {
+			t.Skip("requires an interactive desktop webview")
+		}
+		guitest.Require(t)
+		checkChannelWebview(t, report.OutputDir)
+	})
+}
+
+// Exercise the real injected Channel API and the native caller label. The page
+// reports only after both the invoke promise and channel delivery complete.
+func checkChannelWebview(t *testing.T, dir string) {
+	t.Helper()
+	const page = `<!doctype html><meta charset="utf-8"><title>Stream</title>
+<script>
+const {Channel, invoke} = window.__TAURI__.core;
+const channel = new Channel();
+const received = new Promise(resolve => { channel.onmessage = resolve; });
+Promise.all([received, invoke("stream_items", {onEvent: channel})])
+  .then(([message]) => invoke("report", {message}))
+  .catch(error => invoke("report", {error: String(error)}));
+</script>`
+	if err := os.WriteFile(filepath.Join(dir, "dist", "index.html"), []byte(page), 0644); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "main.go")
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const record = `
+ router.Bind("report", func(ctx context.Context, raw json.RawMessage) (any, error) {
+     fmt.Printf("CHANNEL %s %s\n", ipc.NativeWindowLabelFromContext(ctx), raw)
+     app.Quit()
+     return nil, nil
+ })
+`
+	code := strings.Replace(string(data), "if err := app.Run();", record+"if err := app.Run();", 1)
+	if err := os.WriteFile(file, []byte(code), 0644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "stream")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	build := exec.Command("go", "build", "-mod=mod", "-o", bin, ".")
+	build.Dir = dir
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin)
+	cmd.Dir = dir
+	cmd.WaitDelay = 2 * time.Second
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), `CHANNEL detail {"message":"first"}`) {
+		t.Fatalf("channel delivery: %v\n%s", err, out)
 	}
 }
 
