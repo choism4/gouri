@@ -28,6 +28,9 @@ func TestTauriPageRefusalText(t *testing.T) {
 		policy       *ipc.IPCPolicy
 	}{
 		{"release", true, false, policy},
+		{"release-empty", true, false, nil},
+		{"dev-empty", true, true, nil},
+		{"go-empty", false, false, nil},
 		{"dev", true, true, policy},
 		{"go-page", false, false, policy},
 		{"custom-policy", true, false, &ipc.IPCPolicy{DefaultDeny: true}},
@@ -51,7 +54,7 @@ func TestTauriPageRefusalText(t *testing.T) {
 			if _, _, ok := result.For(v); ok || v.calls != 0 {
 				t.Fatal("denied command was dispatched")
 			}
-			if tc.name == "release" {
+			if tc.name == "release" || tc.name == "release-empty" {
 				if got != want {
 					t.Errorf("page got %q, want %q", got, want)
 				}

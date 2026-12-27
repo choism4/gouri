@@ -188,7 +188,9 @@ func (s *policySlot) OwnDocument(v string) bool {
 // pages. Native Gouri pages and custom Go policies keep their diagnostics.
 func (s *policySlot) TauriACLErrors() bool {
 	d := s.current.Load()
-	return d.useTauriOrigin && d.Policy != nil && d.Policy.ScopedACL
+	// A Tauri project without matching capability files has no rules.
+	// Keep the setup advice in the host log even in that case.
+	return d.useTauriOrigin && (d.Policy == nil || d.Policy.ScopedACL)
 }
 
 func (s *policySlot) Refused(w, v, doc, cmd, reason string) {
