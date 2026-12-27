@@ -339,8 +339,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 						val := tauriutils.Theme(*theme)
 						t = &val
 					}
-					// Window menu themes on Windows are not yet updated until menu/window slices land.
-					app.RuntimeHandle().SetTheme(t)
+					app.SetTheme(t)
 					return jsonIpcResp(nil)
 				})
 				return true

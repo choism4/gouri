@@ -82,7 +82,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1250	macos,windows,linux,ios,android	method	App::available_monitors	d682e2b69e3e	translated	read		internal/port/tauri/app.go#App.AvailableMonitors	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux,ios,android	method	App::cursor_position	5af1853f561a	translated	read		internal/port/tauri/app.go#App.CursorPosition	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux,ios,android	method	App::set_theme	1d5bbee55844	translated	read		internal/port/tauri/app.go#App.SetTheme	Internal only. Pending independent review and runtime integration.
-1250	windows	handler	App::set_theme::run_on_main_thread	068725ae72b9	missing	read			The required SetWindowMenuTheme hook owns native scheduling. Windows menu integration is pending.
+1250	windows	handler	App::set_theme::run_on_main_thread	068725ae72b9	translated	unit		internal/port/tauri/app.go#AppHandle.applyMenuTheme	Schedules Muda updates for windows with a menu. Not checked by a second person yet.
 1250	macos,windows,linux,ios,android	method	App::default_window_icon	73365f888793	translated	read		internal/port/tauri/lib.go#managerRef.DefaultWindowIcon	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux	method	App::menu	9302506afc16	translated	read		internal/port/tauri/manager_menu.go#managerRef.Menu	Internal only. Pending independent review and runtime integration.
 1250	macos,windows,linux	method	App::set_menu	2d437dbb6fc7	translated	read		internal/port/tauri/app.go#App.SetMenu	Internal only. Pending independent review and runtime integration.
@@ -115,7 +115,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1251	macos,windows,linux,ios,android	method	AppHandle::available_monitors	d682e2b69e3e	translated	read		internal/port/tauri/app.go#AppHandle.AvailableMonitors	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux,ios,android	method	AppHandle::cursor_position	5af1853f561a	translated	read		internal/port/tauri/app.go#AppHandle.CursorPosition	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux,ios,android	method	AppHandle::set_theme	1d5bbee55844	translated	read		internal/port/tauri/app.go#AppHandle.SetTheme	Internal only. Pending independent review and runtime integration.
-1251	windows	handler	AppHandle::set_theme::run_on_main_thread	068725ae72b9	missing	read			The required SetWindowMenuTheme hook owns native scheduling. Windows menu integration is pending.
+1251	windows	handler	AppHandle::set_theme::run_on_main_thread	068725ae72b9	translated	unit		internal/port/tauri/app.go#AppHandle.applyMenuTheme	Schedules Muda updates for windows with a menu. Not checked by a second person yet.
 1251	macos,windows,linux,ios,android	method	AppHandle::default_window_icon	73365f888793	translated	read		internal/port/tauri/lib.go#managerRef.DefaultWindowIcon	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux	method	AppHandle::menu	9302506afc16	translated	read		internal/port/tauri/manager_menu.go#managerRef.Menu	Internal only. Pending independent review and runtime integration.
 1251	macos,windows,linux	method	AppHandle::set_menu	2d437dbb6fc7	translated	read		internal/port/tauri/manager_menu.go#AppHandle.SetMenu	Internal only. Pending independent review and runtime integration.

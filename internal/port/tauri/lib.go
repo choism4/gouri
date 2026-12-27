@@ -60,7 +60,6 @@ type Context struct {
 	TranslateAccelerator   func(msg, accelerator uintptr) bool
 	DefaultMenu            func(*AppHandle) (*Menu, error)
 	AllowDrop              DropHandler
-	SetWindowMenuTheme     func(*Window, *Menu, *tauriutils.Theme)
 	AndroidWebviewCreated  rt.OnWebviewCreatedHandler
 	IOSWebviewCreated      func(any)
 	Assets                 Assets

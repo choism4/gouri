@@ -725,23 +725,28 @@ func (h *AppHandle) SetTheme(v *tauriutils.Theme) {
 	h.handle.SetTheme(v)
 }
 func (h *AppHandle) applyMenuTheme(v *tauriutils.Theme) {
-	if runtime.GOOS != "windows" {
+	if windowGOOS != "windows" {
 		return
+	}
+	// The theme is a Copy in Tauri. A caller can reuse its pointer while the
+	// window still has a queued menu update.
+	if v != nil {
+		value := *v
+		v = &value
 	}
 	for _, w := range h.Windows() {
 		menu := w.Menu()
 		if menu == nil {
 			continue
 		}
-		f := h.core.context.SetWindowMenuTheme
-		if f == nil {
-			closeMenu(menu)
-			panic(MissingSliceError{"Windows menu theme"})
-		}
-		// The platform hook borrows both handles and schedules the native change.
-		func() { defer closeMenu(menu); f(w, menu, v) }()
+		// The Window still owns its handle. Resolve it on the main thread and
+		// release the cloned menu even if the loop drops the queued change.
+		_ = h.core.jobs.run(h.RunOnMainThread, func() {
+			menu.setThemeForWindowNative(w, v)
+		}, func() { closeMenu(menu) })
 	}
 }
+
 func (h *AppHandle) Show() error                                 { return h.handle.Show() }
 func (h *AppHandle) Hide() error                                 { return h.handle.Hide() }
 func (h *AppHandle) SetDeviceEventFilter(v rt.DeviceEventFilter) { h.handle.SetDeviceEventFilter(v) }
