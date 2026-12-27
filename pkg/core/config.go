@@ -719,6 +719,8 @@ type BuildConfig struct {
 	CargoPackageName   string       `json:"cargoPackageName,omitempty"`
 	CargoBinaryName    string       `json:"cargoBinaryName,omitempty"`
 	CargoTrayIcon      bool         `json:"cargoTrayIcon,omitempty"`
+	CargoAuthors       []string     `json:"cargoAuthors,omitempty"`
+	CargoDescription   string       `json:"cargoDescription,omitempty"`
 	DevURL             string       `json:"devUrl,omitempty"`
 	FrontendDist       string       `json:"-"`
 	FrontendDistFiles  []string     `json:"-"`
@@ -732,6 +734,8 @@ type buildConfigJSON struct {
 	CargoPackageName   string          `json:"cargoPackageName,omitempty"`
 	CargoBinaryName    string          `json:"cargoBinaryName,omitempty"`
 	CargoTrayIcon      bool            `json:"cargoTrayIcon,omitempty"`
+	CargoAuthors       []string        `json:"cargoAuthors,omitempty"`
+	CargoDescription   string          `json:"cargoDescription,omitempty"`
 	DevURL             string          `json:"devUrl,omitempty"`
 	FrontendDist       json.RawMessage `json:"frontendDist,omitempty"`
 	BeforeDevCommand   *HookCommand    `json:"beforeDevCommand,omitempty"`
@@ -750,6 +754,8 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		CargoPackageName:   raw.CargoPackageName,
 		CargoBinaryName:    raw.CargoBinaryName,
 		CargoTrayIcon:      raw.CargoTrayIcon,
+		CargoAuthors:       raw.CargoAuthors,
+		CargoDescription:   raw.CargoDescription,
 		DevURL:             raw.DevURL,
 		BeforeDevCommand:   raw.BeforeDevCommand,
 		BeforeBuildCommand: raw.BeforeBuildCommand,
@@ -782,6 +788,8 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 		CargoPackageName:   b.CargoPackageName,
 		CargoBinaryName:    b.CargoBinaryName,
 		CargoTrayIcon:      b.CargoTrayIcon,
+		CargoAuthors:       b.CargoAuthors,
+		CargoDescription:   b.CargoDescription,
 		DevURL:             b.DevURL,
 		BeforeDevCommand:   b.BeforeDevCommand,
 		BeforeBuildCommand: b.BeforeBuildCommand,

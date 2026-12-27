@@ -626,3 +626,22 @@ func TestLinuxTrayDependencies(t *testing.T) {
 		}
 	}
 }
+
+func TestDebMaintainerOrder(t *testing.T) {
+	cfg := core.Config{ProductName: "Viewer", Identifier: "org.example.viewer"}
+	for _, tt := range []struct {
+		authors             []string
+		publisher, expected string
+	}{
+		{[]string{"A", "B <b@example.org>"}, "Company", "A, B <b@example.org>"},
+		{[]string{"A\nField: extra"}, "Company", "A Field: extra"},
+		{nil, "Company", "Company"}, {nil, "", "example"},
+	} {
+		cfg.Build.CargoAuthors = tt.authors
+		cfg.Bundle.Publisher = tt.publisher
+		control, err := renderDebControl(cfg, "amd64", 42)
+		if err != nil || !strings.Contains(control, "\nMaintainer: "+tt.expected+"\n") {
+			t.Errorf("control: %s, err: %v", control, err)
+		}
+	}
+}

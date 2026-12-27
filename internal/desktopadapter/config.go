@@ -222,6 +222,12 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		Description: cfg.Bundle.ShortDescription,
 		CrateName:   cmp.Or(cfg.Build.CargoPackageName, cfg.MainBinaryName, cfg.ProductName),
 	}
+	if cfg.Build.CargoPackageName != "" || cfg.Build.CargoAuthors != nil || cfg.Build.CargoDescription != "" {
+		// Cargo exposes authors joined by colons. The package description
+		// is independent of bundle.shortDescription, even when empty.
+		app.Package.Authors = strings.Join(cfg.Build.CargoAuthors, ":")
+		app.Package.Description = cfg.Build.CargoDescription
+	}
 	return app, nil
 }
 

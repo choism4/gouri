@@ -137,3 +137,28 @@ func TestCargoTraySupportDoesNotCreateAnExtraIcon(t *testing.T) {
 		}
 	}
 }
+
+func TestCargoAuthorAndDescription(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(root, "Cargo.toml"), "[workspace.package]\nauthors=['A','B']\ndescription='Library and desktop application'\n")
+	writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"bundle":{"shortDescription":"","publisher":"Publisher"}}`)
+	for _, tt := range []struct{ manifest, authors, description string }{
+		{"authors.workspace=true\ndescription.workspace=true", "A:B", "Library and desktop application"},
+		{"authors=['C']\ndescription='Package'", "C", "Package"},
+		{"", "", ""},
+	} {
+		writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='reader'\nversion='0.1.0'\n"+tt.manifest)
+		result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir, ProjectRoot: root})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := core.ParseConfig(result.ConfigJSON)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(got.Build.CargoAuthors, ":") != tt.authors || got.Build.CargoDescription != tt.description || got.Bundle.Publisher != "Publisher" || got.Bundle.ShortDescription != "" {
+			t.Errorf("%s: %s", tt.manifest, result.ConfigJSON)
+		}
+	}
+}

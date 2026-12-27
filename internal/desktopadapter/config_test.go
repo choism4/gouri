@@ -620,3 +620,22 @@ func TestCargoPackageNameIsIndependentOfTheBinary(t *testing.T) {
 		t.Fatalf("package %+v, binary %v", app.Package, app.Config.MainBinaryName)
 	}
 }
+
+func TestPackageUsesCargoMetadata(t *testing.T) {
+	for _, tt := range []struct {
+		build                core.BuildConfig
+		authors, description string
+	}{
+		{core.BuildConfig{CargoPackageName: "reader", CargoAuthors: []string{"A", "B"}, CargoDescription: "Original"}, "A:B", "Original"},
+		{core.BuildConfig{CargoPackageName: "reader"}, "", ""},
+		{core.BuildConfig{}, "Publisher", "Bundle"},
+	} {
+		app, err := ConvertConfig(core.Config{Build: tt.build, Bundle: core.BundleConfig{Publisher: "Publisher", ShortDescription: "Bundle"}}, Settings{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if app.Package.Authors != tt.authors || app.Package.Description != tt.description {
+			t.Errorf("metadata %+v", app.Package)
+		}
+	}
+}

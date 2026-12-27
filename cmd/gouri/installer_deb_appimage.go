@@ -272,7 +272,11 @@ func renderDebControl(cfg core.Config, arch string, installedKiB int64) (string,
 	fmt.Fprintf(&b, "Version: %s\n", cfg.Version)
 	fmt.Fprintf(&b, "Architecture: %s\n", arch)
 	fmt.Fprintf(&b, "Installed-Size: %d\n", installedKiB)
-	fmt.Fprintf(&b, "Maintainer: %s\n", oneLine(installerManufacturer(cfg)))
+	maintainer := installerManufacturer(cfg)
+	if len(cfg.Build.CargoAuthors) > 0 {
+		maintainer = strings.Join(cfg.Build.CargoAuthors, ", ")
+	}
+	fmt.Fprintf(&b, "Maintainer: %s\n", oneLine(maintainer))
 	if deb.Section != "" {
 		fmt.Fprintf(&b, "Section: %s\n", oneLine(deb.Section))
 	}

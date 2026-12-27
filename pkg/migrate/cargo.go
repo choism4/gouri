@@ -11,6 +11,8 @@ import (
 
 type cargoDefaults struct {
 	name, version, binary string
+	authors               []string
+	description           string
 	ambiguous, trayIcon   bool
 }
 
@@ -50,12 +52,25 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	out.trayIcon = cargoTrayIcon(manifest, features)
 	pkg, _ := manifest["package"].(map[string]any)
 	out.name, _ = pkg["name"].(string)
-	version, _ := pkg["version"].(string)
-	inherited, _ := pkg["version"].(map[string]any)
-	if inherited["workspace"] == true {
-		workspace, _ := pkg["workspace"].(string)
-		version = workspaceVersion(project, dir, workspace)
+	var ws map[string]any
+	field := func(key string) any {
+		if inherited, _ := pkg[key].(map[string]any); inherited["workspace"] == true {
+			if ws == nil {
+				workspace, _ := pkg["workspace"].(string)
+				ws = workspacePackage(project, dir, workspace)
+			}
+			return ws[key]
+		}
+		return pkg[key]
 	}
+	authors, _ := field("authors").([]any)
+	for _, a := range authors {
+		if s, ok := a.(string); ok {
+			out.authors = append(out.authors, s)
+		}
+	}
+	out.description, _ = field("description").(string)
+	version, _ := field("version").(string)
 	out.version, _ = tauriutils.ParseSemver(version)
 	if out.name != "" {
 		preferred, _ := pkg["default-run"].(string)
@@ -100,10 +115,10 @@ func cargoTrayIcon(manifest map[string]any, features []string) bool {
 	return false
 }
 
-func workspaceVersion(root *os.Root, dir, workspace string) string {
+func workspacePackage(root *os.Root, dir, workspace string) map[string]any {
 	if workspace != "" {
 		if filepath.IsAbs(workspace) {
-			return ""
+			return nil
 		}
 		dir = filepath.Join(dir, filepath.FromSlash(workspace))
 	}
@@ -111,15 +126,14 @@ func workspaceVersion(root *os.Root, dir, workspace string) string {
 		ws, ok := readManifest(root, dir)["workspace"].(map[string]any)
 		if ok {
 			pkg, _ := ws["package"].(map[string]any)
-			version, _ := pkg["version"].(string)
-			return version
+			return pkg
 		}
 		if workspace != "" || dir == "." {
 			break
 		}
 		dir = filepath.Dir(dir)
 	}
-	return ""
+	return nil
 }
 
 // Mirror tauri-cli's get_binaries: an explicit main target wins, then
