@@ -48,7 +48,7 @@ var lateSettings = []struct {
 	{"app.tauriWindowDefaults", lateTaken, nil},
 	{"app.withGlobalTauri", lateTaken, nil},
 	{"app.macOSPrivateApi", lateTaken, nil},
-	{"app.security", lateRefused, func(a Application) any { return a.Config.App.Security }},
+	{"app.security", lateRefused, func(a Application) any { return []any{a.Config.App.Security, a.Isolation, a.PolicyOfTauri} }},
 	{"app.useTauriOrigin", lateRefused, func(a Application) any { return a.UseTauriOrigin }},
 	{"bundle", lateUnread, nil},
 	{"plugins", lateRefused, func(a Application) any { return a.Config.Plugins }},
@@ -62,7 +62,7 @@ func lateRefusals(built, next Application, s Settings) (fields []string) {
 			continue
 		}
 		if !reflect.DeepEqual(l.value(built), l.value(next)) ||
-			(l.field == "app.security" && (built.PolicyOfTauri != next.PolicyOfTauri || !slices.Equal(built.DeclaredCommands, next.DeclaredCommands))) {
+			(l.field == "app.security" && !slices.Equal(built.DeclaredCommands, next.DeclaredCommands)) {
 			fields = append(fields, l.field)
 		}
 	}

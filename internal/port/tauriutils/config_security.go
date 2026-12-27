@@ -946,6 +946,22 @@ type PatternKind struct {
 // DefaultPatternKind returns PatternKind::Brownfield.
 func DefaultPatternKind() PatternKind { return PatternKind{Use: "brownfield"} }
 
+// UnmarshalPatternJSON reads app.security.pattern using the config decoder.
+func UnmarshalPatternJSON(data []byte) (PatternKind, error) {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return PatternKind{}, err
+	}
+	return decodePatternKind(v)
+}
+
+// MarshalJSON preserves Tauri's tagged representation after rebasing the path.
+func (p PatternKind) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	p.writeJSON(&j)
+	return []byte(j.b.String()), nil
+}
+
 func decodePatternKind(v any) (PatternKind, error) {
 	obj, err := serdeExpectObject(v)
 	if err != nil {

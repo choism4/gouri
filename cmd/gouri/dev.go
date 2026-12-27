@@ -100,6 +100,11 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	if len(folders) == 0 {
 		proj.watchFolders = session.watchFolders
 	}
+	// A migrated isolation directory may still be under src-tauri, outside
+	// the Go project. Its scripts are inputs to every rebuild.
+	if session.isolationDir != "" {
+		proj.watchFolders = append(proj.watchFolders, session.isolationDir)
+	}
 	return runDevWatch(ctx, proj, *devURL, stdout, stderr)
 }
 
@@ -147,6 +152,10 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 		return nil, err
 	}
 	if staged, err = p.stageFrontend(cfg); err != nil {
+		return nil, err
+	}
+	cliPatch, err = embedIsolation(p.dir, cfg.App.Security, cliPatch)
+	if err != nil {
 		return nil, err
 	}
 	// Platform metadata and --config are files that exist only during the build.
@@ -209,6 +218,7 @@ func (p devProject) stageFrontend(cfg core.Config) ([]string, error) {
 // devFrontendSession tracks the frontend side of `gouri dev`: the beforeDevCommand process
 // and the dev server URL the app loads.
 type devFrontendSession struct {
+	isolationDir string
 	watchFolders []string
 	hook         *backgroundHook
 	devURL       string
@@ -235,6 +245,10 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 		return nil, err
 	}
 	session.watchFolders = cfg.Build.AdditionalWatchFolders
+	session.isolationDir, err = isolationDir(absDir, cfg.App.Security)
+	if err != nil {
+		return nil, err
+	}
 	session.devURL = strings.TrimSpace(flagDevURL)
 	if session.devURL == "" && !smoke {
 		session.devURL = strings.TrimSpace(cfg.Build.DevURL)

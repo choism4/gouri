@@ -987,8 +987,19 @@ type AppConfig struct {
 	UseTauriOrigin bool `json:"useTauriOrigin,omitempty"`
 }
 
+// IsolationPage holds the processed iframe and its CSP hashes for the desktop
+// runtime. The CLI embeds it after the frontend build hook has run.
+type IsolationPage struct {
+	HTML    []byte   `json:"html"`
+	Scripts []string `json:"scripts"`
+	Styles  []string `json:"styles"`
+}
+
 // SecurityConfig defines webview content security settings.
 type SecurityConfig struct {
+	// Pattern selects Tauri's brownfield or isolation IPC pattern.
+	Pattern   json.RawMessage `json:"pattern,omitempty"`
+	Isolation *IsolationPage  `json:"isolationPage,omitempty"`
 	// FreezePrototype freezes Object.prototype during webview initialization.
 	FreezePrototype bool `json:"freezePrototype,omitempty"`
 	// Headers contains the Tauri response headers for the application protocol.

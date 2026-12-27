@@ -375,6 +375,17 @@ func (a *App) buildLocked(id uint64) error {
 			a.end(err)
 		}
 	}()
+	if context.Config.App.Security.Pattern.Use == "isolation" {
+		page := converted.Isolation
+		if page == nil || len(page.HTML) == 0 {
+			err = errors.New("app.security.pattern: missing isolation page, build with gouri build or gouri dev")
+			return err
+		}
+		context.Pattern, err = tauri.NewEmbeddedIsolationPattern(page.HTML, page.Scripts, page.Styles)
+		if err != nil {
+			return err
+		}
+	}
 	if context.Authority == nil {
 		if context.Authority, err = BuildRuntimeAuthority(a.policy(), a.effectiveGOOS()); err != nil {
 			err = fmt.Errorf("runtime: build runtime authority: %w", err)

@@ -94,7 +94,9 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string, 
 	)
 	keyScript := mainScript(strings.Replace(m.hooks.script, documentMarker, documents.Prefix(), 1))
 	keyScript.InvokeKeyScript = true
-	if host := m.context.DesktopIPC; host != nil {
+	// In isolation mode all invokes go through Tauri's iframe. Do not
+	// install the separate Gouri direct bridge or its scheme handler.
+	if host := m.context.DesktopIPC; host != nil && m.context.Pattern.Kind != PatternIsolation {
 		keyScript.Script, e = host.KeyScript(keyScript.Script, a.UseHTTPSScheme)
 		if e != nil {
 			return e
@@ -408,6 +410,20 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		}
 		return v
 	}}
+	if pat := m.context.Pattern; pat.Kind == PatternIsolation {
+		provider, ok := pat.Assets.(protocol.IsolationProvider)
+		if page, embedded := pat.Assets.(*isolationPage); embedded && page != nil {
+			provider, ok = isolationProvider{m, page}, true
+		}
+		if !ok || pat.CryptoKeys == nil || len(pat.CryptoKeys.AESGCMKey) != 32 {
+			return fmt.Errorf("invalid isolation assets or key")
+		}
+		key := [32]byte(pat.CryptoKeys.AESGCMKey)
+		transport.Isolation = &key
+		p.RegisterUriSchemeProtocol(pat.Schema, func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
+			reply(runtimeResponse(protocol.GetIsolationResponse(provider, pat.Schema, key, origin, https, mappedScheme, protocolRequest(r))))
+		})
+	}
 	// On Linux the webviews of a context share the handlers of the first one, so this one finds the
 	// view when it is asked. The value of the document proves that it is that very view.
 	shared := transport
@@ -418,7 +434,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		return nil
 	}
 	tauriMode := false
-	if host := m.context.DesktopIPC; host != nil {
+	if host := m.context.DesktopIPC; host != nil && m.context.Pattern.Kind != PatternIsolation {
 		if t, ok := host.(interface{ UseTauriOrigin() bool }); ok && t.UseTauriOrigin() {
 			tauriMode = true
 		} else {
@@ -463,17 +479,6 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		opt.WindowOrigin = origin
 		p.RegisterUriSchemeProtocol("asset", func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
 			go func() { reply(runtimeResponse(protocol.GetAssetResponse(protocolRequest(r), opt))) }()
-		})
-	}
-	if pat := m.context.Pattern; pat.Kind == PatternIsolation {
-		provider, ok := pat.Assets.(protocol.IsolationProvider)
-		if !ok || pat.CryptoKeys == nil || len(pat.CryptoKeys.AESGCMKey) != 32 {
-			return fmt.Errorf("invalid isolation assets or key")
-		}
-		key := [32]byte(pat.CryptoKeys.AESGCMKey)
-		transport.Isolation = &key
-		p.RegisterUriSchemeProtocol(pat.Schema, func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
-			reply(runtimeResponse(protocol.GetIsolationResponse(provider, pat.Schema, key, origin, https, mappedScheme, protocolRequest(r))))
 		})
 	}
 	if _, ok := custom["ipc"]; !ok {

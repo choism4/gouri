@@ -86,6 +86,8 @@ type Application struct {
 	WindowHTTPS map[string]bool
 	// DeclaredCommands mirrors core.SecurityConfig.DeclaredCommands.
 	DeclaredCommands []string
+	// Isolation is a private, compiled page. It must never be exposed by the app asset protocol.
+	Isolation *core.IsolationPage
 }
 
 func (a Application) effectiveGOOS() string {
@@ -169,6 +171,9 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		FrontendURL:       activeFrontendURL(&cfg, s),
 		WindowHTTPS:       map[string]bool{},
 		DeclaredCommands:  clone(cfg.App.Security.DeclaredCommands),
+	}
+	if page := cfg.App.Security.Isolation; page != nil {
+		app.Isolation = &core.IsolationPage{HTML: slices.Clone(page.HTML), Scripts: clone(page.Scripts), Styles: clone(page.Styles)}
 	}
 	c := tauriutils.DefaultConfig()
 	c.Schema = optional(cfg.Schema)
@@ -538,6 +543,12 @@ func convertSecurity(c core.SecurityConfig) (tauriutils.SecurityConfig, error) {
 		return out, fmt.Errorf("config: app.security.headers: %w", err)
 	}
 	out.Headers = headers
+	if len(c.Pattern) != 0 {
+		out.Pattern, err = tauriutils.UnmarshalPatternJSON(c.Pattern)
+		if err != nil {
+			return out, fmt.Errorf("config: app.security.pattern: %w", err)
+		}
+	}
 	if csp := strings.TrimSpace(c.CSP); csp != "" {
 		out.Csp = &tauriutils.Csp{IsPolicy: true, Policy: gouricsp.AllowCommands(csp)}
 	}

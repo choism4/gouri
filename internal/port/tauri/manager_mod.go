@@ -289,6 +289,20 @@ func replaceWithCallback(original, pattern string, replacement func() string) st
 }
 
 func (m *AppManager) setCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils.CspHash, https bool) ([]byte, *string) {
+	data, directives := m.applyCSP(data, csp, hashes)
+	if p := m.context.Pattern; p.Kind == PatternIsolation {
+		v := directives["default-src"]
+		v.List = slices.Clone(v.List)
+		v.Push(FormatRealSchema(p.Schema, https))
+		directives["default-src"] = v
+	}
+	header := tauriutils.Csp{DirectiveMap: directives}.String()
+	return data, &header
+}
+
+// applyCSP is common to main pages and the isolation iframe. Only an outer
+// page needs to add the isolation URL to its default-src list.
+func (m *AppManager) applyCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils.CspHash) ([]byte, map[string]tauriutils.CspDirectiveSources) {
 	directives := csp.ToDirectiveMap()
 	for _, pair := range [][2]string{{"script-src", tauriutils.ScriptNonceToken}, {"style-src", tauriutils.StyleNonceToken}} {
 		d, token := pair[0], pair[1]
@@ -318,12 +332,5 @@ func (m *AppManager) setCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils
 			directives[d] = v
 		}
 	}
-	if p := m.context.Pattern; p.Kind == PatternIsolation {
-		v := directives["default-src"]
-		v.List = slices.Clone(v.List)
-		v.Push(FormatRealSchema(p.Schema, https))
-		directives["default-src"] = v
-	}
-	header := tauriutils.Csp{DirectiveMap: directives}.String()
-	return data, &header
+	return data, directives
 }

@@ -82,6 +82,7 @@ type tauriConfigRaw struct {
 			FreezePrototype bool                      `json:"freezePrototype"`
 			CSP             json.RawMessage           `json:"csp"`
 			DevCSP          json.RawMessage           `json:"devCsp"`
+			Pattern         json.RawMessage           `json:"pattern"`
 			Headers         json.RawMessage           `json:"headers"`
 			AssetProtocol   *core.AssetProtocolConfig `json:"assetProtocol"`
 			// A boolean or a list. Tauri 1 has it too.
@@ -684,9 +685,25 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 
 	var capabilities []json.RawMessage
 	var freezePrototype bool
-	var headers json.RawMessage
+	var headers, pattern json.RawMessage
 	if raw.App != nil && raw.App.Security != nil {
 		capabilities = raw.App.Security.Capabilities
+		if data := raw.App.Security.Pattern; len(data) > 0 {
+			p, err := tauriutils.UnmarshalPatternJSON(data)
+			if err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("%s: app.security.pattern: %w", tctx.fileName, err)
+			}
+			if p.Use == "isolation" {
+				if p.Dir == "" {
+					p.Dir = "."
+				}
+				p.Dir = tctx.rebase(p.Dir)
+			}
+			pattern, err = p.MarshalJSON()
+			if err != nil {
+				return core.Config{}, nil, warnings, err
+			}
+		}
 		freezePrototype = raw.App.Security.FreezePrototype
 		parsed, err := tauriutils.UnmarshalHeadersJSON(raw.App.Security.Headers)
 		if err != nil {
@@ -946,7 +963,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			UseTauriOrigin:         useTauriOrigin,
 			Security: core.SecurityConfig{
 				CSP: csp, DevCSP: devCSP,
-				FreezePrototype: freezePrototype, Headers: headers,
+				FreezePrototype: freezePrototype, Headers: headers, Pattern: pattern,
 
 				DangerousDisableAssetCSPModification: disabledCSP,
 

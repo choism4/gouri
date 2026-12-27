@@ -382,6 +382,8 @@ func TestEveryFieldIsConverted(t *testing.T) {
 	}
 	// Values that mean something, where any text or number would be ignored.
 	special := map[string]any{
+		"App.Security.Pattern":                             json.RawMessage(`{"use":"isolation","options":{"dir":"guard"}}`),
+		"App.Security.Isolation":                           &core.IsolationPage{HTML: []byte("guard")},
 		"App.Security.Headers":                             json.RawMessage(`{"Tauri-Custom-Header":"example"}`),
 		"App.AppDirectoriesOverride":                       json.RawMessage(`{"data":"$HOME/example"}`),
 		"Bundle.Active":                                    pointer(true),
@@ -405,7 +407,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %q %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + string(app.TrayIconData) + string(app.WindowIconData)
+		return fmt.Sprintf("%s %+v %q %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + string(app.TrayIconData) + string(app.WindowIconData) + fmt.Sprintf("%+v", app.Isolation)
 	}
 	before := result(base())
 

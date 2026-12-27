@@ -199,7 +199,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 		"macOSPrivateApi":        leafKey,
 		"trayIcon":               {Children: keys("id", "iconPath", "iconAsTemplate", "menuOnLeftClick", "showMenuOnLeftClick", "title", "tooltip")},
 		"windows":                {Elem: tauriWindowSpec},
-		"security":               {Children: keys("csp", "devCsp", "freezePrototype", "headers", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
+		"security":               {Children: keys("pattern", "csp", "devCsp", "freezePrototype", "headers", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
 	"bundle": {Children: withChildren(keys("active", "icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
 		"targets", "category", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license", "licenseFile"), map[string]*tauriKeySpec{
@@ -252,7 +252,6 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 var tauriDefaults = map[string]any{
 	"app.windows[].browserAcceleratorKeys": true,
 	"app.windows[].onNewWindow":            map[string]any{"action": "deny"},
-	"app.security.pattern":                 map[string]any{"use": "brownfield"},
 	"bundle.macOS.dmg":                     nil,
 	"build.windows":                        map[string]any{"staticVCRuntime": true},
 	"build.additionalWatchFolders":         []any{},
@@ -263,7 +262,6 @@ var tauriDefaults = map[string]any{
 
 // tauriKeyHints explains the consequence of dropping specific Tauri keys.
 var tauriKeyHints = map[string]string{
-	"app.security.pattern":         "the isolation pattern is not implemented, so IPC messages are not routed through the isolation iframe",
 	"build.additionalWatchFolders": "gouri dev only watches the backend directory",
 	"build.beforeBundleCommand":    "gouri build has no separate bundle step",
 	"build.runner":                 "Gouri builds with the Go toolchain",

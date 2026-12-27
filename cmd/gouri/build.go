@@ -172,6 +172,10 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 
+	cliPatch, err = embedIsolation(absDir, cfg.App.Security, cliPatch)
+	if err != nil {
+		return err
+	}
 	return withCLIOverrideFile(absDir, cliPatch, func() error {
 		goos := resolveTargetOS()
 		installers, err := resolveInstallerTargets(cfg, *bundles, *noBundle, goos)

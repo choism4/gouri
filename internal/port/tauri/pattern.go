@@ -17,8 +17,7 @@ import (
 // IsolationIframeSrcDomain mirrors tauri::pattern::ISOLATION_IFRAME_SRC_DOMAIN.
 const IsolationIframeSrcDomain = "localhost"
 
-// IsolationKeys mirrors tauri_utils::pattern::isolation::Keys (opaque holder
-// until tauri-utils isolation crypto is ported).
+// IsolationKeys holds the per-application key for the isolation transport.
 type IsolationKeys struct {
 	AESGCMKey []byte
 }
