@@ -889,7 +889,7 @@ func generateBackendGoWithFallback(
 	for _, cmd := range plan.commands {
 		argsStruct := plan.argsStructMap[cmd.GoMethodName]
 		if len(cmd.Params) > 0 {
-			fmt.Fprintf(&buf, "// %s holds the JSON arguments for the %s command.\n", argsStruct, cmd.Name)
+			fmt.Fprintf(&buf, "// %s holds the JSON arguments for the %q command.\n", argsStruct, cmd.Name)
 			fmt.Fprintf(&buf, "type %s struct {\n", argsStruct)
 			for _, p := range cmd.Params {
 				goType := p.GoType
@@ -941,9 +941,9 @@ func generateBackendGoWithFallback(
 		}
 		if cmd.GoReturn != "" {
 			fmt.Fprintf(&buf, "\tvar zero %s\n", cmd.GoReturn)
-			fmt.Fprintf(&buf, "\treturn zero, fmt.Errorf(\"not implemented: %s\")\n", cmd.Name)
+			fmt.Fprintf(&buf, "\treturn zero, fmt.Errorf(%q)\n", "not implemented: "+strings.ReplaceAll(cmd.Name, "%", "%%"))
 		} else {
-			fmt.Fprintf(&buf, "\treturn fmt.Errorf(\"not implemented: %s\")\n", cmd.Name)
+			fmt.Fprintf(&buf, "\treturn fmt.Errorf(%q)\n", "not implemented: "+strings.ReplaceAll(cmd.Name, "%", "%%"))
 		}
 		buf.WriteString("}\n\n")
 	}
@@ -1101,10 +1101,10 @@ func generateBackendTestGoWithFallback(
 			fmt.Fprintf(&buf, "\terr %s backend.%s(%s)\n", assignOp, cmd.GoMethodName, callArgs)
 		}
 		buf.WriteString("\tif err == nil {\n")
-		fmt.Fprintf(&buf, "\t\tt.Fatalf(\"expected stub error for %s, got nil\")\n", cmd.Name)
+		fmt.Fprintf(&buf, "\t\tt.Fatalf(\"expected stub error for %%s, got nil\",%q)\n", cmd.Name)
 		buf.WriteString("\t}\n")
 		buf.WriteString("\tif !strings.Contains(err.Error(), \"not implemented\") {\n")
-		fmt.Fprintf(&buf, "\t\tt.Fatalf(\"unexpected stub error for %s: %%v\", err)\n", cmd.Name)
+		fmt.Fprintf(&buf, "\t\tt.Fatalf(\"unexpected stub error for %%s: %%v\", %q, err)\n", cmd.Name)
 		buf.WriteString("\t}\n")
 		buf.WriteString("}\n\n")
 	}

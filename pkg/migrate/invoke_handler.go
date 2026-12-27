@@ -109,7 +109,7 @@ func selectRegisteredCommands(raw *rawRustScan) {
 	symbols := newRustSymbols[rawRustCommand](raw.modules)
 	for i := range raw.commands {
 		c := &raw.commands[i]
-		key := c.scope.path + "::" + c.cmd.Name
+		key := c.scope.path + "::" + c.rustName
 		if _, duplicate := symbols.paths[key]; duplicate {
 			// More than one definition of this path, e.g. mutually exclusive cfgs.
 			symbols.paths[key] = nil

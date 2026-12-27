@@ -89,6 +89,7 @@ type rustAttr struct {
 }
 
 type rawRustCommand struct {
+	rustName  string // generate_handler! references the Rust function, even for renamed commands.
 	scope     *rustModule
 	cmd       RustCommand
 	rawParams []rawCommandParam
@@ -406,10 +407,14 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 	}
 
 	for _, fn := range candidates {
-		if ok, rename := hasTauriCommandAttr(fn.attrs, fn.scope.commands); ok {
+		if ok, rename, wire := hasTauriCommandAttr(fn.attrs, fn.scope.commands); ok {
 			cmd, params, _, _, parsed := parseRustCommand(relFile, fn.line, cleaned, fn.pos, hasInternalAsync(fn.attrs), rename)
 			if parsed {
-				out.commands = append(out.commands, rawRustCommand{cmd: cmd, rawParams: params, scope: fn.scope})
+				rustName := cmd.Name
+				if wire != "" {
+					cmd.Name = wire
+				}
+				out.commands = append(out.commands, rawRustCommand{rustName: rustName, cmd: cmd, rawParams: params, scope: fn.scope})
 			}
 		}
 	}
@@ -494,20 +499,29 @@ func recordCommandImports(names map[string]bool, item string) {
 	}
 }
 
-func hasTauriCommandAttr(attrs []rustAttr, imports map[string]bool) (bool, string) {
+func hasTauriCommandAttr(attrs []rustAttr, imports map[string]bool) (bool, string, string) {
 	for _, a := range attrs {
-		trimmed := strings.TrimSpace(a.content)
-		name, _, _ := strings.Cut(trimmed, "(")
+		name, options, _ := strings.Cut(strings.TrimSpace(a.content), "(")
 		name = strings.TrimSpace(name)
-		if name == "tauri::command" || imports[name] {
-			renameAll := ""
-			if m := reRenameAll.FindStringSubmatch(trimmed); len(m) == 2 {
-				renameAll = m[1]
-			}
-			return true, renameAll
+		if name != "tauri::command" && !imports[name] {
+			continue
 		}
+		var renameAll, wire string
+		for _, part := range splitTopLevel(strings.TrimSuffix(options, ")"), ',') {
+			key, value, ok := strings.Cut(part, "=")
+			if !ok {
+				continue
+			}
+			switch strings.TrimSpace(key) {
+			case "rename_all":
+				renameAll, _ = extractRustStringLiteral(value)
+			case "rename":
+				wire, _ = extractRustStringLiteral(value)
+			}
+		}
+		return true, renameAll, wire
 	}
-	return false, ""
+	return false, "", ""
 }
 
 func hasInternalAsync(attrs []rustAttr) bool {
@@ -2215,7 +2229,7 @@ func splitTopLevel(s string, sep byte) []string {
 
 	for i := 0; i < len(s); i++ {
 		ch := s[i]
-		if ch == '"' {
+		if ch == '"' || (ch == 'r' && isRawStringStart(s, i)) {
 			nextI, _ := skipRustString(s, i)
 			i = nextI - 1
 			continue
