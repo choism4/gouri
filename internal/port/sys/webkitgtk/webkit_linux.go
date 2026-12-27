@@ -5,6 +5,7 @@
 package webkitgtk
 
 import (
+	"io"
 	"runtime"
 	"unsafe"
 )
@@ -177,18 +178,35 @@ func (a *API) SchemeRequestBody(request ID) (body []byte) {
 		return nil
 	}
 	defer a.Unref(stream)
-	buffer := make([]byte, 64<<10)
-	for {
-		var e *gError
-		n := a.streamRead(stream, unsafe.Pointer(&buffer[0]), uintptr(len(buffer)), 0, &e)
-		if e != nil {
-			a.errorFree(e)
-		}
-		if n <= 0 {
-			return body
-		}
-		body = append(body, buffer[:n]...)
+	// Most invokes are small. Read directly into the returned bytes and
+	// let ReadAll grow the buffer only for requests that need it.
+	body, _ = io.ReadAll(schemeBodyReader{a, stream})
+	if len(body) == 0 {
+		return nil
 	}
+	return body
+}
+
+type schemeBodyReader struct {
+	api    *API
+	stream ID
+}
+
+func (r schemeBodyReader) Read(b []byte) (int, error) {
+	if len(b) == 0 {
+		return 0, nil
+	}
+	var e *gError
+	n := r.api.streamRead(r.stream, unsafe.Pointer(&b[0]), uintptr(len(b)), 0, &e)
+	if e != nil {
+		r.api.errorFree(e)
+	}
+	// As in wry, the first read error terminates the body. Bytes already
+	// read are retained and the native error does not reach the page.
+	if n <= 0 {
+		return 0, io.EOF
+	}
+	return n, nil
 }
 
 // SchemeRequestFinishURIError answers with G_URI_ERROR_FAILED.
