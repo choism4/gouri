@@ -374,7 +374,7 @@ func main() {
 	router := ipc.NewRouter()
 	binaries := ipc.NewBinaryRegistry()
 
-	ipcPolicy, err := ipc.LoadCapabilities(embeddedCapabilities, "capabilities", cfg.App.Security)
+	ipcPolicy, err := ipc.LoadProjectCapabilities(embeddedCapabilities, "capabilities", cfg)
 	if err != nil {
 		logger.Error("capabilities_invalid", "error", err.Error())
 		os.Exit(1)

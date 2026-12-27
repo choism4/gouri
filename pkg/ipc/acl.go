@@ -288,7 +288,7 @@ func validateIdentifier(id string) error {
 	return nil
 }
 
-func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, error) {
+func resolveTauriPermission(entry capabilityPermission, coreMinor int) (resolvedPermission, error) {
 	out := resolvedPermission{globalScopes: map[string]*CommandScope{}}
 	id := entry.Identifier
 	if id == "" {
@@ -334,6 +334,13 @@ func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, err
 		def, ok := tauriPermissionTable[pid]
 		if !ok {
 			return resolveUnknownPermission(pid, &out)
+		}
+		if strings.HasPrefix(pid, "core:") && !availableInCore(def, coreMinor) {
+			if depth == 0 {
+				return resolveUnknownPermission(pid, &out)
+			}
+			// The member had not been added to this default set yet.
+			return nil
 		}
 		if !platformListIncludesCurrent(def.Platforms) {
 			return nil

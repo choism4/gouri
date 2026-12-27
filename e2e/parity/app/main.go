@@ -86,7 +86,7 @@ func run(logger *slog.Logger) error {
 	configureUpdater(&cfg)
 
 	router := ipc.NewRouter()
-	policy, err := ipc.ParseTauriCapabilitiesFS(embeddedCapabilities, "src-tauri/capabilities")
+	policy, err := ipc.LoadProjectCapabilities(embeddedCapabilities, "src-tauri/capabilities", cfg)
 	if err != nil {
 		return fmt.Errorf("capabilities: %w", err)
 	}

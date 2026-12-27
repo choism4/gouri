@@ -662,19 +662,19 @@ type tauriCapabilityJSON struct {
 // plugins to enforce. A capability restricted to other "platforms" yields a
 // rule that matches nothing.
 func ParseTauriCapabilityJSON(data []byte) (CapabilityRule, error) {
-	rule, _, err := parseTauriCapability(data)
+	rule, _, err := parseTauriCapability(data, bundledCore)
 	return rule, err
 }
 
-func parseTauriCapability(data []byte) (CapabilityRule, bool, error) {
+func parseTauriCapability(data []byte, coreMinor int) (CapabilityRule, bool, error) {
 	var raw tauriCapabilityJSON
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return CapabilityRule{}, false, fmt.Errorf("parse tauri capability JSON: %w", err)
 	}
-	return buildCapabilityRule(raw)
+	return buildCapabilityRule(raw, coreMinor)
 }
 
-func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) {
+func buildCapabilityRule(raw tauriCapabilityJSON, coreMinor int) (CapabilityRule, bool, error) {
 	rule := CapabilityRule{ID: strings.TrimSpace(raw.Identifier), DenyAllWindows: true}
 
 	targets := normalizeCleanStrings(append(append([]string(nil), raw.Windows...), raw.Webviews...))
@@ -702,7 +702,7 @@ func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) 
 		if entry.Identifier == "" {
 			return CapabilityRule{}, false, fmt.Errorf("capability %q permission #%d: identifier must not be empty", rule.ID, i)
 		}
-		res, err := resolveTauriPermission(entry)
+		res, err := resolveTauriPermission(entry, coreMinor)
 		if err != nil {
 			return CapabilityRule{}, false, fmt.Errorf("capability %q: %w", rule.ID, err)
 		}
@@ -752,7 +752,7 @@ func MapTauriPermissionToCommands(perm string) []string {
 	if trimmed == "" {
 		return nil
 	}
-	res, err := resolveTauriPermission(capabilityPermission{Identifier: trimmed})
+	res, err := resolveTauriPermission(capabilityPermission{Identifier: trimmed}, bundledCore)
 	if err != nil {
 		return nil
 	}

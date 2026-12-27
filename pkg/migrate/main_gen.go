@@ -222,7 +222,7 @@ func main() {
 	// Enforce the Tauri capabilities (ACL + scopes) exactly like the Tauri
 	// runtime would. Invalid capability files abort startup instead of
 	// silently granting or dropping permissions.
-	ipcPolicy, err := ipc.LoadCapabilities(embeddedCapabilities, "capabilities", cfg.App.Security)
+	ipcPolicy, err := ipc.LoadProjectCapabilities(embeddedCapabilities, "capabilities", cfg)
 	if err != nil {
 		logger.Error("capabilities_invalid", "error", err.Error())
 		os.Exit(1)

@@ -24,7 +24,7 @@ const capabilitySchemaFolder = "schemas"
 // parseTauriCapabilityFile parses any of the capability file shapes accepted by
 // Tauri: a single capability object, an array of capabilities, or an object
 // with a "capabilities" array.
-func parseTauriCapabilityFile(data []byte) ([]CapabilityRule, bool, error) {
+func parseTauriCapabilityFile(data []byte, coreMinor int) ([]CapabilityRule, bool, error) {
 	var list []tauriCapabilityJSON
 	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
 		if err := json.Unmarshal(data, &list); err != nil {
@@ -51,7 +51,7 @@ func parseTauriCapabilityFile(data []byte) ([]CapabilityRule, bool, error) {
 	var rules []CapabilityRule
 	appACL := false
 	for _, c := range list {
-		rule, acl, err := buildCapabilityRule(c)
+		rule, acl, err := buildCapabilityRule(c, coreMinor)
 		if err != nil {
 			return nil, false, err
 		}
@@ -100,6 +100,12 @@ func ParseTauriCapabilitiesFS(fsys fs.FS, dir string) (*IPCPolicy, error) {
 	return LoadCapabilities(fsys, dir, core.SecurityConfig{})
 }
 
+// LoadProjectCapabilities selects core permissions for a project's original
+// Tauri crate. The product version and the bundler version are independent.
+func LoadProjectCapabilities(fsys fs.FS, dir string, cfg core.Config) (*IPCPolicy, error) {
+	return loadCapabilities(fsys, dir, cfg.App.Security, projectCoreMinor(cfg))
+}
+
 // LoadCapabilities builds the IPCPolicy of an application from its capability
 // files and app.security in gouri.conf.json, as Tauri does:
 //
@@ -113,6 +119,10 @@ func ParseTauriCapabilitiesFS(fsys fs.FS, dir string) (*IPCPolicy, error) {
 // error. The result is nil when there is no capability at all: core and plugin
 // commands are refused then.
 func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IPCPolicy, error) {
+	return loadCapabilities(fsys, dir, security, bundledCore)
+}
+
+func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, coreMinor int) (*IPCPolicy, error) {
 	var files []string
 	err := fs.WalkDir(fsys, dir, func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -162,7 +172,7 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 		if err != nil {
 			return nil, fmt.Errorf("capability %s: %w", name, err)
 		}
-		rules, acl, err := parseTauriCapabilityFile(data)
+		rules, acl, err := parseTauriCapabilityFile(data, coreMinor)
 		if err != nil {
 			return nil, fmt.Errorf("capability %s: %w", name, err)
 		}
@@ -192,7 +202,7 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 				}
 				continue
 			}
-			rule, acl, err := parseTauriCapability(entry)
+			rule, acl, err := parseTauriCapability(entry, coreMinor)
 			if err != nil {
 				return nil, fmt.Errorf("app.security.capabilities[%d]: %w", i, err)
 			}

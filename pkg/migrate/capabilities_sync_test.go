@@ -65,7 +65,7 @@ func TestSyncCapabilitiesAndMainEnforcesThem(t *testing.T) {
 	}
 	for _, want := range []string{
 		"//go:embed all:capabilities",
-		`ipc.LoadCapabilities(embeddedCapabilities, "capabilities", cfg.App.Security)`,
+		`ipc.LoadProjectCapabilities(embeddedCapabilities, "capabilities", cfg)`,
 		"router.SetPolicy(ipcPolicy)",
 		"gourirt.WithIPCPolicy(ipcPolicy)",
 	} {
@@ -126,5 +126,47 @@ func TestSyncCapabilitiesRemovesRevokedCapabilities(t *testing.T) {
 	}
 	if left, _, _ := capabilityFileNames(filepath.Join(out, "capabilities")); len(left) != 0 {
 		t.Fatalf("capabilities left after the source directory was removed: %v", left)
+	}
+}
+
+func TestSyncCapabilitiesUsesLockedTauriVersion(t *testing.T) {
+	const permission = "core:tray:allow-show-menu"
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		t.Run(version, func(t *testing.T) {
+			root, out := t.TempDir(), t.TempDir()
+			dir := filepath.Join(root, "src-tauri")
+			writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"identifier":"org.example.viewer","version":"2.13.1"}`)
+			writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='viewer'\nversion='1.0.0'\n[dependencies]\ntauri='2'\n")
+			writeFile(t, filepath.Join(dir, "Cargo.lock"), `version = 4
+[[package]]
+name = "viewer"
+version = "1.0.0"
+dependencies = ["tauri"]
+[[package]]
+name = "tauri"
+version = "`+version+`"
+`)
+			writeFile(t, filepath.Join(dir, "capabilities", "tray.json"), `{"identifier":"tray","windows":["main"],"permissions":["`+permission+`"]}`)
+			result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir, ProjectRoot: root})
+			if err != nil {
+				t.Fatal(err)
+			}
+			configs, err := configByPlatform(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, warnings, err := syncCapabilities(dir, out, configs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = ipc.LoadProjectCapabilities(os.DirFS(out), "capabilities", result.Config)
+			if version == "2.13.1" {
+				if len(warnings) != 0 || err != nil {
+					t.Fatalf("unexpected warnings %v or error %v", warnings, err)
+				}
+			} else if len(warnings) != 1 || !strings.Contains(warnings[0], permission) || err == nil || !strings.Contains(err.Error(), permission) {
+				t.Fatalf("want %s rejected at migration and startup, got %v and %v", permission, warnings, err)
+			}
+		})
 	}
 }

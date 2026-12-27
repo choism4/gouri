@@ -292,11 +292,11 @@ func Run(opts Options) (Report, error) {
 		}
 		filesWritten = append(filesWritten, distWritten...)
 
-		security, secErr := securityByPlatform(confRes)
+		configs, secErr := configByPlatform(confRes)
 		if secErr != nil {
 			return Report{}, fmt.Errorf("read translated configuration: %w", secErr)
 		}
-		capWritten, capSyncWarnings, capErr := syncCapabilities(srcTauriDir, outDir, security)
+		capWritten, capSyncWarnings, capErr := syncCapabilities(srcTauriDir, outDir, configs)
 		if capErr != nil {
 			return Report{}, fmt.Errorf("sync capabilities: %w", capErr)
 		}

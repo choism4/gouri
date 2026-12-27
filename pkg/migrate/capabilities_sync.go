@@ -34,7 +34,7 @@ const tauri1Capability = `{
 // SyncCapabilities copies every Tauri capability file (*.json, *.json5, *.toml,
 // subfolders included) from <srcTauriDir>/capabilities into
 // <outDir>/capabilities so the generated main.go can embed and enforce them
-// with ipc.LoadCapabilities.
+// with ipc.LoadProjectCapabilities.
 // Capability files are the source of truth: <outDir>/capabilities is mirrored,
 // so existing copies are overwritten and capability files that no longer exist
 // in the source (revoked capabilities) are removed and reported as warnings.
@@ -42,12 +42,12 @@ const tauri1Capability = `{
 // uses; validation problems are returned as warnings so the migration report
 // shows them before the app refuses to start.
 func SyncCapabilities(srcTauriDir, outDir string) (written []string, warnings []string, err error) {
-	return syncCapabilities(srcTauriDir, outDir, map[string]core.SecurityConfig{"": {}})
+	return syncCapabilities(srcTauriDir, outDir, map[string]core.Config{"": {}})
 }
 
-// syncCapabilities also checks the files against app.security of the
+// syncCapabilities checks app.security and the Tauri version of the
 // translated configuration; platforms maps "" and each overlay file to it.
-func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.SecurityConfig) (written []string, warnings []string, err error) {
+func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.Config) (written []string, warnings []string, err error) {
 	dstDir := filepath.Join(outDir, "capabilities")
 	if err := os.MkdirAll(dstDir, 0o755); err != nil {
 		return nil, nil, fmt.Errorf("create %s: %w", dstDir, err)
@@ -122,7 +122,7 @@ func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.Secu
 		if name != "" {
 			where = " (" + name + ")"
 		}
-		policy, pErr := ipc.LoadCapabilities(os.DirFS(outDir), "capabilities", platforms[name])
+		policy, pErr := ipc.LoadProjectCapabilities(os.DirFS(outDir), "capabilities", platforms[name])
 		switch {
 		case pErr != nil:
 			warnings = append(warnings, fmt.Sprintf("capabilities will be rejected at startup%s: %v", where, pErr))
@@ -133,10 +133,10 @@ func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.Secu
 	return written, warnings, nil
 }
 
-// securityByPlatform returns app.security of the translated configuration and
+// configByPlatform returns the base configuration and the effective config
 // of every platform overlay.
-func securityByPlatform(res ProjectConfigResult) (map[string]core.SecurityConfig, error) {
-	out := map[string]core.SecurityConfig{"": res.Config.App.Security}
+func configByPlatform(res ProjectConfigResult) (map[string]core.Config, error) {
+	out := map[string]core.Config{"": res.Config}
 	base, err := decodeGenericObject(res.ConfigJSON)
 	if err != nil {
 		return nil, err
@@ -154,7 +154,7 @@ func securityByPlatform(res ProjectConfigResult) (map[string]core.SecurityConfig
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		out[name] = cfg.App.Security
+		out[name] = cfg
 	}
 	return out, nil
 }
