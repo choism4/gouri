@@ -23,7 +23,8 @@ import (
 func checkTrayStartup(app *desktopadapter.App, dir string) error {
 	var icon bytes.Buffer
 	pixels := image.NewNRGBA(image.Rect(0, 0, 16, 16))
-	for i := 3; i < len(pixels.Pix); i += 4 {
+	// Keep a transparent pixel so the PNG encoder retains the alpha channel required by Tauri.
+	for i := 7; i < len(pixels.Pix); i += 4 {
 		pixels.Pix[i] = 255
 	}
 	if err := png.Encode(&icon, pixels); err != nil {
