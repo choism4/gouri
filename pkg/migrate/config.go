@@ -202,8 +202,10 @@ func (windows *tauriV2Windows) UnmarshalJSON(data []byte) error {
 		if err := json.Unmarshal(raw, &result[i]); err != nil {
 			return fmt.Errorf("app.windows[%d]: %w", i, err)
 		}
-		// The default applies only when the label is omitted.
+		// Defaults apply only to omitted fields. In particular, "" is
+		// distinct from both the default label and the default app path.
 		result[i].Label = decoded.Label
+		result[i].URL = decoded.URL.Value
 		if decoded.Theme != nil {
 			result[i].Theme = decoded.Theme.String()
 		}
@@ -665,6 +667,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 		if !tauriWindowDefaults {
 			w.Label = strings.TrimSpace(w.Label)
+			w.URL = strings.TrimSpace(w.URL)
 		}
 		var userAgent string
 		if w.UserAgent != nil {
@@ -702,7 +705,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			UserAgent:            userAgent,
 			EmptyUserAgent:       tauriWindowDefaults && w.UserAgent != nil && userAgent == "",
 			DisableIPC:           w.DisableIPC != nil && *w.DisableIPC,
-			URL:                  strings.TrimSpace(w.URL),
+			URL:                  w.URL,
 			DragDropEnabled:      w.DragDropEnabled,
 			UseHTTPSScheme:       w.UseHTTPSScheme != nil && *w.UseHTTPSScheme,
 			BackgroundColor:      strings.TrimSpace(w.BackgroundColor),

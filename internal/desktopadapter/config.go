@@ -500,10 +500,25 @@ func windowURL(cfg *core.Config, own string, s Settings, useHTTPSScheme bool) (a
 		base = TauriOrigin(s.GOOS, useHTTPSScheme) + "/"
 	}
 
-	if useTauri && (cfg.App.TauriWindowDefaults || frontend != "") && dev == "" && own != "" {
-		// Keep an app path as a path until the Tauri manager joins it to
-		// the platform origin, including the query string and fragment.
-		return tauriutils.ParseWebviewUrl(own), true, nil
+	if useTauri && (cfg.App.TauriWindowDefaults || frontend != "" && own != "") {
+		// Keep app paths verbatim until the manager joins them to the
+		// platform origin. Only the exact string "index.html" uses the base
+		// unchanged. A dev server override is resolved here instead.
+		u := tauriutils.ParseWebviewUrl(own)
+		if dev == "" || u.Kind != tauriutils.WebviewUrlApp {
+			return u, true, nil
+		}
+		root, err := porturl.Parse(dev)
+		if err != nil {
+			return tauriutils.WebviewUrl{}, false, err
+		}
+		if u.Value != "index.html" {
+			root, err = root.Join(u.Value)
+			if err != nil {
+				return tauriutils.WebviewUrl{}, false, err
+			}
+		}
+		return tauriutils.ParseWebviewUrl(root.AsStr()), true, nil
 	}
 	target := strings.TrimSpace(own)
 	// Tauri's WebviewUrl::App("index.html") uses the app URL itself.

@@ -230,3 +230,32 @@ func TestDeferredTauriWindowsDoNotReserveLabels(t *testing.T) {
 		t.Fatal("a deferred declaration still needs a valid label when opened")
 	}
 }
+
+func TestTauriWindowPathsUseExactIndexMatch(t *testing.T) {
+	const src = `{"identifier":"org.example.paths","build":{"devUrl":"http://localhost:1430/root/?dev#here"},"app":{"windows":[{},{"label":"blank","url":""},{"label":"padded","url":" index.html "},{"label":"query","url":"index.html?x#y"}]}}`
+	_, b, _, err := TranslateConfigBytesWithJSON([]byte(src), "Demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := core.ParseConfig(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		dev   bool
+		paths []string
+	}{
+		{false, []string{"index.html", "", " index.html ", "index.html?x#y"}},
+		{true, []string{"http://localhost:1430/root/?dev#here", "http://localhost:1430/root/?dev", "http://localhost:1430/root/index.html", "http://localhost:1430/root/index.html?x#y"}},
+	} {
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: "linux", DevMode: tc.dev})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, path := range tc.paths {
+			if u := app.Config.App.Windows[i].URL; u.Value != path {
+				t.Errorf("dev=%t window %d: got %q, want %q", tc.dev, i, u.Value, path)
+			}
+		}
+	}
+}
