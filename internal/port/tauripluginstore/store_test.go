@@ -322,3 +322,21 @@ func TestStoreOfGoCode(t *testing.T) {
 		t.Error("it was saved:", got)
 	}
 }
+
+func TestStoreBuilderFileFormat(t *testing.T) {
+	c, app, _ := newClient(t, NewBuilder())
+	s, err := (&Stores{c.s}).Builder("own").DisableAutoSave().
+		Serialize(func(cache map[string]any) ([]byte, error) { return []byte("custom"), nil }).
+		Deserialize(func(data []byte) (map[string]any, error) { return map[string]any{"read": string(data)}, nil }).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rid := c.call("load", `{"path":"own"}`)
+	c.expect("null", "save", `{"rid":`+rid+`}`)
+	if got := file(t, app, "own"); got != "custom" {
+		t.Errorf("saved %s", got)
+	}
+	c.expect("null", "reload", `{"rid":`+rid+`}`)
+	c.expect(`["custom",true]`, "get", `{"rid":`+rid+`,"key":"read"}`)
+	s.CloseResource()
+}

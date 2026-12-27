@@ -82,6 +82,12 @@ func (b *StoreBuilder) Defaults(defaults map[string]any) *StoreBuilder {
 	return b
 }
 
+// Serialize selects the writer for this store.
+func (b *StoreBuilder) Serialize(f SerializeFn) *StoreBuilder { b.serialize = f; return b }
+
+// Deserialize selects the reader for this store.
+func (b *StoreBuilder) Deserialize(f DeserializeFn) *StoreBuilder { b.deserialize = f; return b }
+
 // Build makes the store and reads its file, or returns the one that is open for the path.
 func (b *StoreBuilder) Build() (*Store, error) {
 	store, _, err := b.build()

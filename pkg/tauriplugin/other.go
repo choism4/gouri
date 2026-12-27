@@ -76,6 +76,9 @@ func SQLite() SQLDriver { return SQLDriver{} }
 // SQL does nothing on this system.
 func SQL(...SQLOption) Plugin { return Plugin{Name: "sql"} }
 
+// StoreWithCodecs does nothing on this system.
+func StoreWithCodecs(StoreCodecs) Plugin { return Store() }
+
 // Store does nothing on this system.
 func Store() Plugin { return Plugin{Name: "store"} }
 

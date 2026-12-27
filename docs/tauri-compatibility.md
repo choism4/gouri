@@ -247,13 +247,21 @@ err = tauriplugin.RegisterShortcut(app, "CommandOrControl+Shift+K", func(pressed
 err = tauriplugin.MoveWindow(app, "main", tauriplugin.BottomRight)
 ```
 
+For a store with custom file formats, use
+`tauriplugin.StoreWithCodecs(tauriplugin.StoreCodecs{...})` in place of
+`tauriplugin.Store()`. Port the Rust serializer and deserializer callbacks
+before opening existing data. Set `DefaultSerialize` and `DefaultDeserialize`
+for the default format. Put named callbacks in the `Serialize` and
+`Deserialize` maps under the names passed by the original page in
+`serializeFnName` and `deserializeFnName`. For a single file opened from Go,
+pass `StoreSerialize(fn)` or `StoreDeserialize(fn)` to `OpenStore`.
+
 Known differences of the translated plugins: on Windows `opener` and `shell`
 pass the target to the chosen program as one quoted argument, and on Linux
 `revealItemInDir` opens the folder when no file manager answers on D-Bus.
 `clipboard-manager` also reads some images with which Tauri's fails, such as
 bitmaps of Windows that do not repeat their color masks after the header.
-The options that Rust code gives to the `Builder` of `store` (own formats of
-the files) do not exist. `log` has the
+`log` has the
 default logger of `log/slog` in the place of Rust's `log`, and an attribute
 stands behind the message as `key=value`. On Linux `global-shortcut` needs an X
 server, as Tauri's does; without one it registers nothing and reports no error.

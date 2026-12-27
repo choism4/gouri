@@ -277,6 +277,54 @@ func (d sqlDatabase) sqlValues(values []any) ([]any, error) {
 	return out, nil
 }
 
+// StoreWithCodecs installs the Store plugin with application-defined file
+// formats. Existing JavaScript load options select the registered names.
+func StoreWithCodecs(c StoreCodecs) Plugin {
+	b := tauripluginstore.NewBuilder()
+	if c.DefaultSerialize != nil {
+		b.DefaultSerializeFn(storeSerializeFn(c.DefaultSerialize))
+	}
+	if c.DefaultDeserialize != nil {
+		b.DefaultDeserializeFn(storeDeserializeFn(c.DefaultDeserialize))
+	}
+	for name, fn := range c.Serialize {
+		if fn != nil {
+			b.RegisterSerializeFn(name, storeSerializeFn(fn))
+		}
+	}
+	for name, fn := range c.Deserialize {
+		if fn != nil {
+			b.RegisterDeserializeFn(name, storeDeserializeFn(fn))
+		}
+	}
+	return plugin(b.Build())
+}
+
+// Rust passes an immutable map to a serializer and takes ownership of
+// deserialized values. Keep Go callbacks isolated on both sides.
+func storeSerializeFn(fn StoreSerializer) tauripluginstore.SerializeFn {
+	return func(data map[string]any) ([]byte, error) {
+		return fn(cloneStoreValue(data).(map[string]any))
+	}
+}
+
+func storeDeserializeFn(fn StoreDeserializer) tauripluginstore.DeserializeFn {
+	return func(data []byte) (map[string]any, error) {
+		values, err := fn(data)
+		if err != nil {
+			return nil, err
+		}
+		if values == nil {
+			return map[string]any{}, nil
+		}
+		v, err := toJSON(values)
+		if err != nil {
+			return nil, err
+		}
+		return v.(map[string]any), nil
+	}
+}
+
 // GetStore returns the store already opened by a page or by OpenStore.
 // It returns (nil, nil) when there is no open store, even if the file exists.
 // An error means the application or the Store plugin is unavailable.
@@ -301,6 +349,12 @@ func OpenStore(app core.App, path string, opts ...StoreOption) (StoreFile, error
 	}
 	o := collect(opts)
 	b := stores.Builder(path)
+	if o.serialize != nil {
+		b.Serialize(storeSerializeFn(o.serialize))
+	}
+	if o.deserialize != nil {
+		b.Deserialize(storeDeserializeFn(o.deserialize))
+	}
 	if o.createNew {
 		b.CreateNew()
 	}

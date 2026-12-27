@@ -51,10 +51,41 @@ type StoreEntry struct {
 	Value any
 }
 
+// StoreSerializer writes a snapshot of a store as bytes. The snapshot
+// includes nested arrays and maps. Changes to it do not affect the store.
+type StoreSerializer func(map[string]any) ([]byte, error)
+
+// StoreDeserializer reads the file into a map of JSON values.
+type StoreDeserializer func([]byte) (map[string]any, error)
+
+// StoreCodecs corresponds to the defaults and named functions registered
+// on tauri_plugin_store::Builder. The page selects named functions using
+// serializeFnName and deserializeFnName. Unset defaults use JSON.
+// Callbacks run while the store is locked. They must not call back into
+// that store, and different stores can call them concurrently.
+type StoreCodecs struct {
+	DefaultSerialize   StoreSerializer
+	DefaultDeserialize StoreDeserializer
+	Serialize          map[string]StoreSerializer
+	Deserialize        map[string]StoreDeserializer
+}
+
+// StoreSerialize overrides serialization for a file opened by OpenStore.
+func StoreSerialize(fn StoreSerializer) StoreOption {
+	return func(o *storeOptions) { o.serialize = fn }
+}
+
+// StoreDeserialize overrides deserialization for a file opened by OpenStore.
+func StoreDeserialize(fn StoreDeserializer) StoreOption {
+	return func(o *storeOptions) { o.deserialize = fn }
+}
+
 // StoreOption is an option of OpenStore.
 type StoreOption func(*storeOptions)
 
 type storeOptions struct {
+	serialize        StoreSerializer
+	deserialize      StoreDeserializer
 	defaults         map[string]any
 	autoSave         *time.Duration
 	manual           bool

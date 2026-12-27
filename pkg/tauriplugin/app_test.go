@@ -500,3 +500,80 @@ func TestAppWithoutThePlugin(t *testing.T) {
 		}
 	}
 }
+
+func TestStoreCodecs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings")
+	backing := map[string]any{"list": []any{"disk"}}
+	read := func(raw []byte) (map[string]any, error) {
+		if string(raw) != "encoded" {
+			return nil, errors.New("bad prefix")
+		}
+		return backing, nil
+	}
+	write := func(cache map[string]any) ([]byte, error) {
+		if fail, ok := cache["fail"].(bool); ok && fail {
+			return nil, errors.New("encoding refused")
+		}
+		if items, ok := cache["list"].([]any); ok {
+			items[0] = "edited"
+		}
+		return []byte("encoded"), nil
+	}
+	app := build(t, StoreWithCodecs(StoreCodecs{DefaultSerialize: write, DefaultDeserialize: read}))
+	s, err := OpenStore(app, path, StoreManualSave())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("list", []string{"live"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		var items []string
+		if ok, err := s.Get("list", &items); err != nil || !ok || !slices.Equal(items, []string{want}) {
+			t.Errorf("list=%v, err=%v, want [%s]", items, err, want)
+		}
+	}
+	check("live")
+	if err := s.Set("fail", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(); err == nil || err.Error() != "Failed to serialize store. encoding refused" {
+		t.Errorf("save: %v", err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "encoded" {
+		t.Fatalf("retained bytes: %q %v", got, err)
+	}
+	if err := s.ReloadIgnoreDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	backing["list"].([]any)[0] = "changed after load"
+	check("disk")
+	if err := os.WriteFile(path, []byte("corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReloadIgnoreDefaults(); err == nil || err.Error() != "Failed to deserialize store. bad prefix" {
+		t.Errorf("reload: %v", err)
+	}
+	check("disk")
+	s.Close()
+
+	s, err = OpenStore(app, path, StoreManualSave(),
+		StoreSerialize(func(map[string]any) ([]byte, error) { return []byte("custom"), nil }),
+		StoreDeserialize(func(data []byte) (map[string]any, error) { return map[string]any{"list": []string{string(data)}}, nil }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	check("corrupt")
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	check("custom")
+}

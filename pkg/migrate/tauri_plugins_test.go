@@ -389,3 +389,17 @@ data=["dep:store"]`,
 		t.Errorf("plugin does not follow platform's build.features")
 	}
 }
+
+func TestStoreBuilderCodecWarning(t *testing.T) {
+	report, source := pluginApp(t, `{"identifier":"org.example.file"}`, "[dependencies]\ntauri-plugin-store=\"2\"\n", `
+	fn main() {
+		tauri::Builder::default().plugin(tauri_plugin_store::Builder::default()
+			.default_serialize_fn(encode)
+			.register_deserialize_fn("compact".into(), decode)
+			.build());
+	}
+	`)
+	if !strings.Contains(strings.Join(report.Warnings, "\n"), "tauriplugin.StoreWithCodecs") || !strings.Contains(source, "tauriplugin.Store(") {
+		t.Fatalf("custom store: warnings %v\n%s", report.Warnings, source)
+	}
+}

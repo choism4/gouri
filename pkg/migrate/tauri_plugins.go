@@ -128,6 +128,8 @@ func (p translatedPlugin) migrationWarnings(rust string, builder pluginSetup) (w
 	switch {
 	case p.name == "single-instance":
 		warnings = append(warnings, "the callback of "+crate+" has to be written in main.go, at tauriplugin.SingleInstance")
+	case p.name == "store" && regexp.MustCompile(`\.(register|default)_(de)?serialize_fn\s*\(`).MatchString(maskRustLiterals(rust)):
+		warnings = append(warnings, "the Rust code makes tauri_plugin_store with a Builder. Port its file format callbacks to tauriplugin.StoreWithCodecs in main.go before opening existing data. Keep the original serializeFnName and deserializeFnName registrations.")
 	case builder.call != "":
 		// Statically resolved. No Rust options remain.
 	case p.name == "sql" && regexp.MustCompile(`\badd_migrations\s*\(`).MatchString(rust):
