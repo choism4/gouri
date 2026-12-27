@@ -65,3 +65,25 @@ func TestStartupPlatformSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestTauriTitlesOnLinux(t *testing.T) {
+	const src = `{"identifier":"org.example.test","app":{"windows":[{"title":"","titleBarStyle":"Overlay"},{"label":"second"},{"label":"third","title":"  "}]}}`
+	_, b, _, err := TranslateConfigBytesWithJSON([]byte(src), "Demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := core.ParseConfig(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: "linux"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, title := range []string{"", "Tauri App", "  "} {
+		w := app.Config.App.Windows[i]
+		if w.Title != title || !w.Decorations {
+			t.Errorf("window %d title %q, decorations %t", i, w.Title, w.Decorations)
+		}
+	}
+}

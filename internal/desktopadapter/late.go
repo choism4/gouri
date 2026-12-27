@@ -43,7 +43,7 @@ var lateSettings = []struct {
 	{"app.windows", lateTaken, nil},
 	{"app.enableGTKAppId", lateRefused, func(a Application) any { return a.Config.App.EnableGTKAppID }},
 	{"app.trayIcon", lateRefused, func(a Application) any { return []any{a.Config.App.TrayIcon, a.TrayIconData} }},
-	{"app.noDefaultWindow", lateUnread, nil}, // already applied by core.ParseConfig
+	{"app.tauriWindowDefaults", lateTaken, nil},
 	{"app.withGlobalTauri", lateTaken, nil},
 	{"app.macOSPrivateApi", lateTaken, nil},
 	{"app.security", lateRefused, func(a Application) any { return a.Config.App.Security }},

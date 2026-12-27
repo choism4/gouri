@@ -844,11 +844,11 @@ type TrayIconConfig struct {
 type AppConfig struct {
 	EnableGTKAppID bool            `json:"enableGTKAppId,omitempty"`
 	TrayIcon       *TrayIconConfig `json:"trayIcon,omitempty"`
-	// NoDefaultWindow preserves Tauri's empty startup list. Native Gouri
-	// projects still get a main window unless they explicitly opt out.
-	NoDefaultWindow bool            `json:"noDefaultWindow,omitempty"`
-	Windows         []WindowOptions `json:"windows"`
-	Security        SecurityConfig  `json:"security"`
+	// TauriWindowDefaults preserves empty window lists and explicit blank titles
+	// from migrated v2 projects. Title bar styles only affect macOS there.
+	TauriWindowDefaults bool            `json:"tauriWindowDefaults,omitempty"`
+	Windows             []WindowOptions `json:"windows"`
+	Security            SecurityConfig  `json:"security"`
 	// WithGlobalTauri mirrors Tauri's app.withGlobalTauri: every window's main
 	// frame gets window.__TAURI__ (the @tauri-apps/api modules and the
 	// plugins' APIs) at document start.
@@ -1120,7 +1120,7 @@ func ParseConfig(data []byte) (Config, error) {
 		cfg.Build.FrontendDist = DefaultFrontendDist
 	}
 
-	if len(cfg.App.Windows) == 0 && !cfg.App.NoDefaultWindow {
+	if len(cfg.App.Windows) == 0 && !cfg.App.TauriWindowDefaults {
 		cfg.App.Windows = []WindowOptions{
 			{
 				Label:     DefaultWindowLabel,
@@ -1148,7 +1148,7 @@ func ParseConfig(data []byte) (Config, error) {
 		}
 		seenLabels[w.Label] = struct{}{}
 
-		if strings.TrimSpace(w.Title) == "" {
+		if !cfg.App.TauriWindowDefaults && strings.TrimSpace(w.Title) == "" {
 			w.Title = cfg.ProductName
 		}
 

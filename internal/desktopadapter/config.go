@@ -239,7 +239,8 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 		return Window{}, InvalidLabelError{w.Label}
 	}
 	w.Title = o.Title
-	if w.Title == "" {
+	tauriDefaults := cfg != nil && cfg.App.TauriWindowDefaults
+	if !tauriDefaults && w.Title == "" {
 		w.Title = "Gouri"
 		if cfg != nil && cfg.ProductName != "" {
 			w.Title = cfg.ProductName
@@ -288,7 +289,7 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 	if p := o.TrafficLightPosition; p != nil {
 		w.TrafficLightPosition = &tauriutils.LogicalPosition{X: p.X, Y: p.Y}
 	}
-	if s.GOOS == "linux" && (w.HiddenTitle || w.TitleBarStyle != tauriutils.TitleBarStyleVisible) {
+	if !tauriDefaults && s.GOOS == "linux" && (w.HiddenTitle || w.TitleBarStyle != tauriutils.TitleBarStyleVisible) {
 		// GTK cannot hide only the title or lay the page under it, so the current backend leaves
 		// out the whole title bar. Tauri reads both options on macOS only.
 		w.Decorations = false

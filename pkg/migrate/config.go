@@ -129,7 +129,7 @@ type tauriWindowRaw struct {
 
 	Create               *bool          `json:"create"`
 	Label                string         `json:"label"`
-	Title                string         `json:"title"`
+	Title                *string        `json:"title"`
 	Width                int            `json:"width"`
 	Height               int            `json:"height"`
 	MinWidth             int            `json:"minWidth"`
@@ -457,8 +457,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		rawWindows = raw.Tauri.Windows
 	}
 
-	noDefaultWindow := len(rawWindows) == 0 && raw.Tauri == nil
-	if noDefaultWindow {
+	tauriWindowDefaults := raw.Tauri == nil
+	if tauriWindowDefaults && len(rawWindows) == 0 {
 		warnings = append(warnings, fmt.Sprintf("%s: no startup windows declared; port any windows created in Rust setup to Go", tctx.fileName))
 	}
 	windows := make([]core.WindowOptions, 0, len(rawWindows))
@@ -470,8 +470,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		if w.Height == 0 {
 			w.Height = tauriDefaultWindowHeight
 		}
-		if strings.TrimSpace(w.Title) == "" {
-			w.Title = tauriDefaultWindowTitle
+		title := tauriDefaultWindowTitle
+		if w.Title != nil {
+			if tauriWindowDefaults {
+				title = *w.Title
+			} else if t := strings.TrimSpace(*w.Title); t != "" {
+				title = t
+			}
 		}
 		resizable := true
 		if w.Resizable != nil {
@@ -486,7 +491,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			WindowEffects:        w.WindowEffects,
 			Create:               w.Create,
 			Label:                strings.TrimSpace(w.Label),
-			Title:                strings.TrimSpace(w.Title),
+			Title:                title,
 			Width:                w.Width,
 			Height:               w.Height,
 			MinWidth:             w.MinWidth,
@@ -746,13 +751,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		Build:          buildCfg,
 		MainBinaryName: raw.MainBinaryName,
 		App: core.AppConfig{
-			EnableGTKAppID:  raw.App != nil && raw.App.EnableGTKAppID,
-			TrayIcon:        tray,
-			NoDefaultWindow: noDefaultWindow,
-			Windows:         windows,
-			WithGlobalTauri: withGlobalTauri,
-			MacOSPrivateApi: macOSPrivateApi,
-			UseTauriOrigin:  useTauriOrigin,
+			EnableGTKAppID:      raw.App != nil && raw.App.EnableGTKAppID,
+			TrayIcon:            tray,
+			TauriWindowDefaults: tauriWindowDefaults,
+			Windows:             windows,
+			WithGlobalTauri:     withGlobalTauri,
+			MacOSPrivateApi:     macOSPrivateApi,
+			UseTauriOrigin:      useTauriOrigin,
 			Security: core.SecurityConfig{
 				CSP: csp,
 
@@ -851,14 +856,14 @@ type configJSONOut struct {
 	Identifier  string           `json:"identifier"`
 	Build       core.BuildConfig `json:"build"`
 	App         struct {
-		EnableGTKAppID  bool                 `json:"enableGTKAppId,omitempty"`
-		TrayIcon        *core.TrayIconConfig `json:"trayIcon,omitempty"`
-		NoDefaultWindow bool                 `json:"noDefaultWindow,omitempty"`
-		Windows         []windowConfigOut    `json:"windows"`
-		Security        core.SecurityConfig  `json:"security"`
-		WithGlobalTauri bool                 `json:"withGlobalTauri,omitempty"`
-		MacOSPrivateApi bool                 `json:"macOSPrivateApi,omitempty"`
-		UseTauriOrigin  bool                 `json:"useTauriOrigin,omitempty"`
+		EnableGTKAppID      bool                 `json:"enableGTKAppId,omitempty"`
+		TrayIcon            *core.TrayIconConfig `json:"trayIcon,omitempty"`
+		TauriWindowDefaults bool                 `json:"tauriWindowDefaults,omitempty"`
+		Windows             []windowConfigOut    `json:"windows"`
+		Security            core.SecurityConfig  `json:"security"`
+		WithGlobalTauri     bool                 `json:"withGlobalTauri,omitempty"`
+		MacOSPrivateApi     bool                 `json:"macOSPrivateApi,omitempty"`
+		UseTauriOrigin      bool                 `json:"useTauriOrigin,omitempty"`
 	} `json:"app"`
 	Bundle  *core.BundleConfig  `json:"bundle,omitempty"`
 	Plugins *core.PluginsConfig `json:"plugins,omitempty"`
@@ -874,7 +879,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
 	out.App.TrayIcon = cfg.App.TrayIcon
-	out.App.NoDefaultWindow = cfg.App.NoDefaultWindow
+	out.App.TauriWindowDefaults = cfg.App.TauriWindowDefaults
 	out.App.Security = cfg.App.Security
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
