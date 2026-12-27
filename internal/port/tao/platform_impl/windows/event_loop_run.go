@@ -250,7 +250,18 @@ func (l *EventLoop) pump(runner *eventLoopRunner) int32 {
 
 	runner.poll()
 	for {
-		if !sys.GetMessage(&msg, 0, 0, 0) {
+		if exit, ok := runner.controlFlow.(tao.ControlFlowExitWithCode); ok {
+			// Drain messages already queued for this turn, but never wait for
+			// WM_PAINT after exit. A nested pump (e.g. WebView2) can consume
+			// RDW_INTERNALPAINT. loopDestroyed emits any remaining end-of-turn events.
+			if !sys.PeekMessage(&msg, 0, 0, 0, PM_REMOVE) {
+				return exit.Code
+			}
+			const wmQuit = 0x0012
+			if msg.Message == wmQuit {
+				return 0
+			}
+		} else if !sys.GetMessage(&msg, 0, 0, 0) {
 			return 0
 		}
 

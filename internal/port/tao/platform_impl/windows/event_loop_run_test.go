@@ -212,6 +212,9 @@ func (f *loopFake) next(msg *MSG) bool {
 	return false
 }
 func (f *loopFake) PeekMessage(msg *MSG, h HWND, lo, hi, remove uint32) bool {
+	if remove == PM_REMOVE && h == 0 && lo == 0 && hi == 0 {
+		return f.next(msg)
+	}
 	if remove == PM_NOREMOVE {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -1235,4 +1238,29 @@ func TestUnknownMessage(t *testing.T) {
 		t.Errorf("result %#x", got)
 	}
 	wantCalls(t, "calls", f.take(), "DefWindowProc(0x1111)")
+}
+
+func TestExitWhenNestedLoopConsumesInternalPaint(t *testing.T) {
+	f := installLoopFake(t)
+	l := newLoop(t, f)
+	proxy := l.CreateProxy()
+	_ = proxy.SendEvent("exit")
+	const other HWND = 0x123
+	f.windows[other] = func(MSG) {
+		// A nested pump can consume RDW_INTERNALPAINT even on a non-removing peek.
+		f.mu.Lock()
+		delete(f.paint, loopWindow)
+		f.mu.Unlock()
+	}
+	f.post(MSG{Hwnd: other, Message: WM_USER})
+	f.idle = func() { t.Error("blocked waiting for a paint after exit") }
+	events, code := f.run(l, func(e string, cf *tao.ControlFlow) {
+		if e == "User(exit)" {
+			*cf = tao.ControlFlowExitWithCode{Code: 17}
+		}
+	})
+	want := []string{"New(Init)", "User(exit)", "MainEventsCleared", "RedrawEventsCleared", "LoopDestroyed"}
+	if code != 17 || !slices.Equal(events, want) {
+		t.Errorf("code %d, events %v", code, events)
+	}
 }
