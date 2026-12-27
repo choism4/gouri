@@ -45,7 +45,13 @@ func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock pluginCod
 // tokens using a window label supplied in the page's JSON.
 func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.Channel[any], error) {
 	label := ipc.NativeWindowLabelFromContext(ctx)
-	if label == "" || b.windowEval == nil {
+	if label == "" {
+		return nil, fmt.Errorf("missing channel caller")
+	}
+	if sender := ipc.ChannelSenderFromContext(ctx); sender != nil {
+		return ipc.ParseChannel[any](token, sender)
+	}
+	if b.windowEval == nil || ipc.NativeWebviewLabelFromContext(ctx) != label {
 		return nil, fmt.Errorf("missing channel caller")
 	}
 	return ipc.ParseChannel[any](token, ipc.ChannelSenderFunc(func(js string) error { return b.windowEval(label, js) }))

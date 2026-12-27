@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -17,6 +18,24 @@ const ChannelPrefix = "__CHANNEL__:"
 // Any core.Window satisfies ChannelSender directly.
 type ChannelSender interface {
 	Eval(js string) error
+}
+
+type channelSenderKey struct{}
+
+// WithChannelSender associates callbacks with the actual invoking document.
+// Runtimes should pass a sender that stops delivering after navigation.
+func WithChannelSender(ctx context.Context, sender ChannelSender) context.Context {
+	return context.WithValue(ctx, channelSenderKey{}, sender)
+}
+
+// ChannelSenderFromContext returns the invoking webview's callback target.
+// It stays with that webview when it moves to a different window.
+func ChannelSenderFromContext(ctx context.Context) ChannelSender {
+	if ctx == nil {
+		return nil
+	}
+	sender, _ := ctx.Value(channelSenderKey{}).(ChannelSender)
+	return sender
 }
 
 // ChannelSenderFunc adapts a plain function into a ChannelSender.

@@ -200,7 +200,18 @@ type document struct {
 }
 
 func bindingDocument(v commandView, r port.InvokeRequest) document {
-	return document{v, ipc.NativeWindowLabelFromContext(r.Context), ipc.OriginFromContext(r.Context), r.Command, r.Sender.IsCurrent, r.Context, false}
+	d := document{v, ipc.NativeWindowLabelFromContext(r.Context), ipc.OriginFromContext(r.Context), r.Command, r.Sender.IsCurrent, r.Context, false}
+	d.ctx = ipc.WithChannelSender(r.Context, d)
+	return d
+}
+
+// Eval delivers channel messages to the document that owns the callback.
+// Reparenting keeps that document, navigation and window closure do not.
+func (d document) Eval(js string) error {
+	if !d.live() {
+		return ErrWindowClosed
+	}
+	return d.view.Eval(js)
 }
 
 // live says that the page is still there. Its view can be in another window by now.

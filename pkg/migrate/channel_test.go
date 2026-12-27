@@ -68,6 +68,21 @@ func TestDelivery(t *testing.T) {
 	if len(calls) != 2 || calls[0] != first || calls[1] != end {
 		t.Fatal(calls)
 	}
+	child := (ipc.RuntimeGuard{Origins: []string{"tauri://localhost"}}).Context(page, ipc.PageCall{Window: "second", Webview: "pane", Origin: "tauri://localhost"})
+	if resp := r.Handle(child, req); resp.OK || len(calls) != 2 {
+		t.Fatal("child callback fell back to the host window")
+	}
+	var pane []string
+	child = ipc.WithChannelSender(child, ipc.ChannelSenderFunc(func(js string) error {
+		pane = append(pane, js)
+		return nil
+	}))
+	if resp := r.Handle(child, req); !resp.OK {
+		t.Fatal(resp.Error)
+	}
+	if len(pane) != 2 || pane[0] != first || pane[1] != end || len(calls) != 2 {
+		t.Fatal(pane, calls)
+	}
 	req.Args = []byte("{\"onEvent\":\"bad\"}")
 	if resp := r.Handle(native, req); resp.OK || len(calls) != 2 {
 		t.Fatal("accepted invalid channel")
