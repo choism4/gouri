@@ -656,6 +656,9 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 		return "", err
 	}
 
+	if err := appImageFileModes(appDirRoot); err != nil {
+		return "", fmt.Errorf("prepare AppImage permissions: %w", err)
+	}
 	squash := filepath.Join(work, "payload.squashfs")
 	cmd := exec.Command(mksquashfs, appDirRoot, squash, "-root-owned", "-noappend", "-no-xattrs", "-comp", "zstd")
 	if out, err := cmd.CombinedOutput(); err != nil {
