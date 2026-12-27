@@ -303,7 +303,7 @@ func Run(opts Options) (Report, error) {
 		warnings = append(warnings, capSyncWarnings...)
 	}
 
-	for _, name := range []string{"opener", "shell"} {
+	for _, name := range []string{"fs", "http", "opener", "shell", "sql"} {
 		if cfg.PluginConfig(name) != nil && !slices.Contains(tauriPlugins, name) {
 			warnings = append(warnings, fmt.Sprintf("gouri.conf.json: plugins.%s has an effect only when main.go adds the translated plugin with gourirt.WithTauriPlugins", name))
 		}

@@ -211,6 +211,9 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 		"updater":   tauriUpdaterSpec,
 		"deep-link": {Children: keys("desktop")},
 		"cli":       leafKey,
+		"fs":        leafKey,
+		"http":      leafKey,
+		"sql":       leafKey,
 		"opener":    leafKey,
 		"shell":     leafKey,
 	}},
@@ -302,8 +305,10 @@ func walkTauriKeys(v any, spec *tauriKeySpec, path, pattern, fileName string, ou
 		msg := fmt.Sprintf("%s: %s is not supported by Gouri and was not migrated", fileName, childPath)
 		if hint := tauriKeyHints[childPattern]; hint != "" {
 			msg += " (" + hint + ")"
-		} else if strings.HasPrefix(childPattern, "plugins.") {
-			msg += " (plugin configuration is not translated; configure the matching Gouri plugin in Go)"
+		} else if pattern == "plugins" {
+			msg = fmt.Sprintf("%s: %s is not supported automatically. Its settings were preserved for the Go plugin implementation", fileName, childPath)
+		} else if strings.HasPrefix(childPattern, "plugins.deep-link.") {
+			msg = fmt.Sprintf("%s: %s was preserved. Only desktop schemes are translated for packaging", fileName, childPath)
 		}
 		*out = append(*out, msg)
 	}

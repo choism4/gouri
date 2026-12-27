@@ -64,14 +64,8 @@ type tauriConfigRaw struct {
 		// The keys tauriConfigSpec lists are read; the spec reports the rest.
 		Windows *core.WindowsBundleConfig `json:"windows"`
 	} `json:"bundle"`
-	Plugins *struct {
-		Updater  *tauriUpdaterRaw `json:"updater"`
-		DeepLink json.RawMessage  `json:"deep-link"`
-		CLI      json.RawMessage  `json:"cli"`
-		Opener   json.RawMessage  `json:"opener"`
-		Shell    json.RawMessage  `json:"shell"`
-	} `json:"plugins"`
-	App *struct {
+	Plugins map[string]json.RawMessage `json:"plugins"`
+	App     *struct {
 		EnableGTKAppID  bool                 `json:"enableGTKAppId,omitempty"`
 		TrayIcon        *core.TrayIconConfig `json:"trayIcon"`
 		Windows         []tauriWindowRaw     `json:"windows"`
@@ -717,8 +711,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 
 	// Translate plugins.deep-link desktop schemes into macOS CFBundleURLTypes.
 	var deepLink tauriDeepLinkRaw
-	if raw.Plugins != nil && len(raw.Plugins.DeepLink) > 0 {
-		if err := json.Unmarshal(raw.Plugins.DeepLink, &deepLink); err != nil {
+	if data := raw.Plugins["deep-link"]; len(data) > 0 {
+		if err := json.Unmarshal(data, &deepLink); err != nil {
 			warnings = append(warnings, "plugins.deep-link was not translated: "+err.Error())
 		}
 		schemes := extractDeepLinkSchemes(deepLink.Desktop)
@@ -741,9 +735,12 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	// Translate plugins.updater (Tauri v2 or v1 fallback) into plugins.updater.
 	var pluginsCfg *core.PluginsConfig
 	var rawUpdater *tauriUpdaterRaw
-	if raw.Plugins != nil && raw.Plugins.Updater != nil {
-		rawUpdater = raw.Plugins.Updater
-	} else if raw.Tauri != nil && raw.Tauri.Updater != nil {
+	if data := raw.Plugins["updater"]; len(data) > 0 {
+		if err := json.Unmarshal(data, &rawUpdater); err != nil {
+			return core.Config{}, nil, nil, fmt.Errorf("parse %s: plugins.updater: %w", tctx.fileName, err)
+		}
+	}
+	if rawUpdater == nil && raw.Tauri != nil && raw.Tauri.Updater != nil {
 		rawUpdater = raw.Tauri.Updater
 	}
 	if rawUpdater != nil {
@@ -766,22 +763,14 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 	}
 
-	// Plugins read these themselves, as in Tauri.
-	if raw.Plugins != nil {
-		for name, value := range map[string]json.RawMessage{
-			"cli": raw.Plugins.CLI, "deep-link": raw.Plugins.DeepLink, "opener": raw.Plugins.Opener, "shell": raw.Plugins.Shell,
-		} {
-			if len(value) == 0 || string(value) == "null" {
-				continue
-			}
-			if pluginsCfg == nil {
-				pluginsCfg = &core.PluginsConfig{}
-			}
-			if pluginsCfg.Other == nil {
-				pluginsCfg.Other = map[string]json.RawMessage{}
-			}
-			pluginsCfg.Other[name] = value
+	// Plugin settings are an open map. Keeping the configuration does not
+	// register the plugin or grant any commands. The updater is typed above.
+	delete(raw.Plugins, "updater")
+	if len(raw.Plugins) > 0 {
+		if pluginsCfg == nil {
+			pluginsCfg = &core.PluginsConfig{}
 		}
+		pluginsCfg.Other = raw.Plugins
 	}
 
 	windowIcon, iconErr := readWindowIcon(srcTauriDir, rawIcons)
