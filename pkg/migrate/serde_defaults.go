@@ -41,6 +41,7 @@ func collectSerdeStructOptions(s *moduleStruct, attrs []rustAttr) {
 // and conditional definitions in the index so another definition cannot
 // silently supply a value for them.
 type defaultItem struct {
+	flags     string // body of a zero-argument window state flags function
 	scope     *rustModule
 	name      string
 	constant  bool
@@ -76,6 +77,8 @@ func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool)
 		expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(expr, "return "), ";"))
 	}
 	switch {
+	case !constant && lastRustName(typ) == "StateFlags":
+		d.flags = expr
 	case typ == "bool" && (expr == "true" || expr == "false"):
 		d.literal = expr
 	case integerDefaultType.MatchString(typ) && decimalDefault.MatchString(expr):
@@ -117,8 +120,24 @@ func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool)
 	}
 }
 
+func defaultSymbols(modules []*rustModule) rustSymbols[defaultItem] {
+	items := newRustSymbols[defaultItem](modules)
+	for _, m := range modules {
+		for i := range m.defaults {
+			item := &m.defaults[i]
+			key := m.path + "::" + item.name
+			if _, exists := items.paths[key]; exists {
+				items.paths[key] = nil
+			} else {
+				items.paths[key] = item
+			}
+		}
+	}
+	return items
+}
+
 func resolveSerdeDefaults(raw *rawRustScan) {
-	items := newRustSymbols[defaultItem](raw.modules)
+	items := defaultSymbols(raw.modules)
 	variants := newRustSymbols[string](raw.modules)
 	for _, m := range raw.modules {
 		for name, literal := range m.defaultVariants {
@@ -127,15 +146,6 @@ func resolveSerdeDefaults(raw *rawRustScan) {
 				variants.paths[key] = nil
 			} else {
 				variants.paths[key] = &literal
-			}
-		}
-		for i := range m.defaults {
-			item := &m.defaults[i]
-			key := m.path + "::" + item.name
-			if _, exists := items.paths[key]; exists {
-				items.paths[key] = nil
-			} else {
-				items.paths[key] = item
 			}
 		}
 	}

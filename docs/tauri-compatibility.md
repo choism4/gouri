@@ -65,9 +65,22 @@ translated plugin has not been added.
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. It
 also adds sql of `pkg/plugin` for an application that has tauri-plugin-sql for
-MySQL or PostgreSQL only; its pages use `@gouri-apps/tauri-compat`. The callback of single-instance and the options of
-a Rust `Builder` have to be carried over by hand; it warns about them, and
-about plugins that have no counterpart.
+MySQL or PostgreSQL only. Its pages use `@gouri-apps/tauri-compat`. Check the
+warnings for callbacks, unresolved builder options and plugins that have
+no counterpart.
+
+For `tauri-plugin-window-state`, migration recognizes a single builder with
+static state flags, file name, excluded windows and labels whose initial
+restore is skipped. It resolves simple constants and target-specific flags
+at build time. If the builder depends on application data or callbacks, set
+its options in `main.go` before running with an existing profile. A different
+filename can cause the app to start without a saved layout.
+
+When porting code that saves a layout before hiding a window, call
+`tauriplugin.SaveWindowState(app, flags)`. Use
+`tauriplugin.RestoreWindowState(app, label, flags)` to restore selected
+properties. Both use the same cache as the page. The configured filename
+is available through `tauriplugin.WindowStateFilename(app)`.
 
 In a generated desktop app, `RegisterMigratedCommands` registers the exact
 command names used by `invoke`. Check the list against `generate_handler!`

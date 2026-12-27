@@ -84,7 +84,7 @@ tauri-plugin-single-instance = "2"
 		t.Errorf("%q", report.Plugins)
 	}
 	last := -1
-	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", "tauriplugin.WindowState()", "tauriplugin.Autostart()", "tauriplugin.Dialog()", "tauriplugin.FS()", "tauriplugin.PersistedScope(tauriplugin.PersistedAssetScope())", "tauriplugin.Shell()", "tauriplugin.GlobalShortcut()", "tauriplugin.Log()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
+	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", `tauriplugin.WindowState(tauriplugin.WithoutWindows("x"))`, "tauriplugin.Autostart()", "tauriplugin.Dialog()", "tauriplugin.FS()", "tauriplugin.PersistedScope(tauriplugin.PersistedAssetScope())", "tauriplugin.Shell()", "tauriplugin.GlobalShortcut()", "tauriplugin.Log()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
 		at := strings.Index(main, call)
 		if at <= last {
 			t.Errorf("%s is missing or in the wrong place", call)
@@ -97,7 +97,7 @@ tauri-plugin-single-instance = "2"
 		}
 	}
 	all := strings.Join(report.Warnings, "\n")
-	for _, w := range []string{"callback of tauri_plugin_single_instance", "tauri_plugin_window_state with a Builder", "plugins.opener has an effect only when", "tauriplugin.Shortcuts and", "tauriplugin.AutostartArgs", "tauriplugin.OpenStore", "for example slog.Info", "tauriplugin.Localhost(port)"} {
+	for _, w := range []string{"callback of tauri_plugin_single_instance", "plugins.opener has an effect only when", "tauriplugin.Shortcuts and", "tauriplugin.AutostartArgs", "tauriplugin.OpenStore", "for example slog.Info", "tauriplugin.Localhost(port)"} {
 		if !strings.Contains(all, w) {
 			t.Errorf("no warning about %q in %s", w, all)
 		}

@@ -134,6 +134,8 @@ func TestModuleTypeImports(t *testing.T) {
 	for _, tc := range []struct{ source, want string }{
 		{"use crate::services::desktop::{Status as State}; #[tauri::command] fn show()->State{todo!()}", "DesktopStatus"},
 		{"use crate::services::desktop::*; #[tauri::command] fn show()->Status{todo!()}", "DesktopStatus"},
+		{"use crate::services::desktop as ui; mod sub {use super::*; #[tauri::command] fn show()->ui::Status{todo!()}}", "DesktopStatus"},
+		{"mod one {pub use crate::old as ui;} mod two {pub use crate::services::desktop as ui;} use one::*;use two::*; #[tauri::command] fn show()->ui::Status{todo!()}", "any"},
 		{"use crate::services::Snapshot; #[tauri::command] fn show()->Snapshot{todo!()}", "DesktopStatus"},
 		{"use crate::services as s; #[tauri::command] fn show()->s::Snapshot{todo!()}", "DesktopStatus"},
 		{"use crate::services::desktop::*; use crate::old::*; #[tauri::command] fn show()->Status{todo!()}", "any"},

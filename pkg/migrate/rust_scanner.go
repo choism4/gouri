@@ -62,10 +62,13 @@ func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustSca
 		}
 	}
 
+	var window pluginSetup
 	if forBackend && !includeTests && len(readWarnings) == 0 {
 		selectRegisteredCommands(&combined)
+		window = windowStateSetup(combined.modules)
 	}
 	res := finalizeRustScan(combined)
+	res.windowState = window
 	res.Menus = scanRustMenusInFiles(files, includeTests)
 	return res, nil
 }
@@ -367,6 +370,9 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 				}
 				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
 				scope.recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, false)
+				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "build") && strings.Contains(body, "::") {
+					scope.pluginFunctions = append(scope.pluginFunctions, body)
+				}
 				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "invoke_handler") {
 					out.handlers = append(out.handlers, findInvokeHandlers(body, scope, relFile, line, pendingAttrs)...)
 				}

@@ -269,11 +269,12 @@ func Run(opts Options) (Report, error) {
 	if shouldEmitMain {
 		var pluginWarnings, otherWarnings []string
 		crates := cratesOf(srcTauriDir)
-		tauriPlugins, pluginWarnings = detectTauriPlugins(crates, rustText(filepath.Join(srcTauriDir, "src")), cfg)
+		tauriPlugins, pluginWarnings = detectTauriPlugins(crates, rustText(filepath.Join(srcTauriDir, "src")), cfg, scanRes.windowState)
 		others, otherWarnings = detectAppPlugins(crates, cfg)
 		pluginWarnings = append(pluginWarnings, otherWarnings...)
 		var mainWritten []string
-		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, tauriPlugins, others, crates, hasCommandChannels(scanRes.Commands))
+		pluginBlock := tauriPluginBlock(tauriPlugins, crates, scanRes.windowState)
+		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, pluginBlock, others, hasCommandChannels(scanRes.Commands))
 		if err != nil {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}

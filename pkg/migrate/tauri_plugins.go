@@ -129,7 +129,7 @@ func cratesOf(srcTauriDir string) map[string]crate {
 // detectTauriPlugins returns the names of the translated plugins that Cargo.toml has. A warning says what of the Rust
 // code does not come along. updater and cli need their settings: Tauri does not start without them either. localhost
 // needs a port, which is in the Rust code.
-func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config) (names, warnings []string) {
+func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config, window pluginSetup) (names, warnings []string) {
 	for _, p := range translatedPlugins {
 		c, ok := crates["tauri-plugin-"+p.name]
 		if !ok || p.name == "sql" && c.onlyServers() {
@@ -151,7 +151,9 @@ func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config) (
 		switch {
 		case p.name == "single-instance":
 			warnings = append(warnings, "the callback of "+crate+" has to be written in main.go, at tauriplugin.SingleInstance")
-		case p.builder && regexp.MustCompile(`\b`+crate+`::Builder\b`).MatchString(rust):
+		case p.name == "window-state" && window.call != "":
+			// Statically resolved. No Rust options remain.
+		case p.name == "window-state" && window.unresolved, p.builder && regexp.MustCompile(`\b`+crate+`::Builder\b`).MatchString(rust):
 			warnings = append(warnings, fmt.Sprintf("the Rust code makes %s with a Builder; carry its options over to tauriplugin in main.go", crate))
 		}
 		if p.uses != "" && regexp.MustCompile(p.uses).MatchString(rust) {
@@ -190,12 +192,16 @@ func TranslatedPluginModules(names []string) []string {
 }
 
 // tauriPluginBlock is the part of main.go that adds the plugins.
-func tauriPluginBlock(names []string, crates map[string]crate) string {
+func tauriPluginBlock(names []string, crates map[string]crate, window pluginSetup) string {
 	var calls strings.Builder
+	var setup string
 	for _, p := range translatedPlugins {
 		for _, name := range names {
 			if name == p.name {
 				source := p.source
+				if p.name == "window-state" && window.call != "" {
+					source, setup = window.call, window.before
+				}
 				for _, f := range p.features {
 					if crates["tauri-plugin-"+name].has(f[0]) {
 						source = strings.TrimSuffix(source, ")")
@@ -212,6 +218,6 @@ func tauriPluginBlock(names []string, crates map[string]crate) string {
 	if calls.Len() == 0 {
 		return ""
 	}
-	return "\n\t// The plugins of Cargo.toml that Gouri has as translations. The pages call them with the packages of Tauri.\n" +
+	return setup + "\n\t// The plugins of Cargo.toml that Gouri has as translations. The pages call them with the packages of Tauri.\n" +
 		"\topts = append(opts, gourirt.WithTauriPlugins(\n" + calls.String() + "\t))"
 }

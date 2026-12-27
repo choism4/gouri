@@ -10,6 +10,7 @@ import (
 // Scopes stay private to the scanner. Reports retain the original Rust
 // expressions, even when different paths require distinct Go type names.
 type rustModule struct {
+	pluginFunctions []string
 	defaults        []defaultItem
 	defaultVariants map[string]string
 	path            string
@@ -241,6 +242,19 @@ func (idx *rustSymbols[T]) lookup(m *rustModule, p string) *T {
 	}
 	// A module may publish the functions of a submodule using pub use
 	// foo::*. Resolve one wildcard edge. Ambiguous names remain unresolved.
+	// A glob may provide a module alias on the left of a qualified
+	// path too, e.g. use super::* followed by paths::LAYOUT.
+	var found *T
+	if qualified && m.imports[first] == "" && first != "self" && first != "super" && first != "crate" {
+		for _, g := range m.globs {
+			if s := idx.follow(g + "::" + p); s != nil {
+				if found != nil && found != s {
+					return nil
+				}
+				found = s
+			}
+		}
+	}
 	globs := m.globs
 	if qualified {
 		i := strings.LastIndex(full, "::")
@@ -250,7 +264,6 @@ func (idx *rustSymbols[T]) lookup(m *rustModule, p string) *T {
 		globs = idx.globs[full[:i]]
 		p = full[i+2:]
 	}
-	var found *T
 	for _, g := range globs {
 		if s := idx.follow(g + "::" + p); s != nil {
 			if found != nil && found != s {
