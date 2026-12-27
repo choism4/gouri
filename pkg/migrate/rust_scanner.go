@@ -1392,7 +1392,11 @@ func isInjectedTypeExpr(rustType string, injectedTypes map[string]bool) bool {
 	case "State", "Window", "AppHandle", "WebviewWindow", "Webview":
 		return true
 	}
-	switch base {
+	return isRequestParam(base, hadAngle)
+}
+
+func isRequestParam(base string, hadAngle bool) bool {
+	switch strings.TrimPrefix(base, "::") {
 	case "tauri::ipc::Request", "ipc::Request":
 		return true
 	case "Request":

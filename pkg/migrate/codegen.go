@@ -734,7 +734,7 @@ func generateBackendGoWithFallback(
 	needsJSONDecode := false
 	for _, cmd := range plan.commands {
 		if appCommands {
-			needsArgs = needsArgs || len(cmd.Params) > 0
+			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest()
 			continue
 		}
 		if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
@@ -875,6 +875,9 @@ func generateBackendGoWithFallback(
 					fmt.Fprintf(&buf, "\t// Pass args.%s to ipc.ParseChannel with the calling window as sender.\n", p.GoName)
 				}
 			}
+		}
+		if appCommands && cmd.takesRequest() {
+			buf.WriteString("\t// Read the original body with tauricmd.RequestFromContext(ctx) and headers with ipc.HeaderFromContext(ctx, name).\n")
 		}
 		if len(cmd.InjectedParams) > 0 {
 			var skipped []string

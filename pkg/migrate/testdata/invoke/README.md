@@ -4,9 +4,12 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 75 calls include integers and byte vectors inside structs, options,
-sequences and maps. The page compares observable JSON values, including
-null and empty arrays.
+The 99 calls include integers and byte vectors inside structs, options,
+sequences and maps. They also cover original request headers, empty buffers,
+typed array views with an offset, raw responses and rejection of named
+arguments on a binary input. A regular array at the top level of a request
+goes through the Tauri transport's binary path. The recorded bytes for
+`[1,2,255]` are the UTF-8 representation of `1,2,255`.
 
 `replies.json` records Tauri 2.12.1 with tauri-macros 2.7.1 and
 serde_json 1.0.133, on Linux arm64 with WebKitGTK. The Go test checks the

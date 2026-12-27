@@ -55,7 +55,7 @@ func TestMigratedInvokeWebview(t *testing.T) {
 	// Only fill in the generated stubs. Keep registration, decoding, error
 	// transport and response encoding identical to a new migration.
 	code := string(read(filepath.Join(dir, "backend_migrated.go")))
-	code = strings.Replace(code, "import (", "import (\n\"os\"\n", 1)
+	code = strings.Replace(code, "import (", "import (\n\"os\"\n\"github.com/choism4/gouri/pkg/ipc\"\n", 1)
 	for method, body := range map[string]string{
 		"Ping": `return "ready",nil`,
 		"OpenRecord": `note:=""
@@ -70,6 +70,20 @@ func TestMigratedInvokeWebview(t *testing.T) {
 		"EchoCounts":    `return args.Counts,nil`,
 		"EchoSizes":     `return args.Sizes,nil`,
 		"Optional":      `return args.Flag,nil`,
+		"InspectRequest": `request,ok:=tauricmd.RequestFromContext(ctx)
+    if !ok{return nil,fmt.Errorf("missing request")}
+    var header any
+    if h,ok:=ipc.HeaderFromContext(ctx,"x-example");ok{header=h}
+    kind:="json"
+    var value any=json.RawMessage(request.Body)
+    if request.Raw {kind="raw";value=tauricmd.Bytes(request.Body)}
+    return map[string]any{"kind":kind,"value":value,"header":header},nil`,
+		"RawReply": `request,ok:=tauricmd.RequestFromContext(ctx)
+    if !ok{return nil,fmt.Errorf("missing request")}
+    if request.Raw {return ipc.NewRawBinary(request.Body,""),nil}
+    return ipc.NewRawBinary([]byte{1,0,255},""),nil`,
+		"InspectMixed": `h,_:=ipc.HeaderFromContext(ctx,"x-example")
+    return args.Name+":"+h,nil`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

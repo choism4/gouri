@@ -17,6 +17,7 @@ import (
 // comes from the command macro and can include a quoted rename literal.
 type Args struct {
 	name   string
+	raw    bool
 	fields map[string]any
 	err    error
 }
@@ -47,6 +48,9 @@ func NewArgs(name string, payload json.RawMessage) Args {
 func (a *Args) Decode(key, integer string, dst any) error {
 	invalid := func(err error) error {
 		return &taurierr.Error{Kind: taurierr.ErrKindInvalidArgs, Arg0: a.name, Arg1: key, Cause: err}
+	}
+	if a.raw {
+		return invalid(fmt.Errorf("command %s expected a value for key %s but the IPC call used a bytes payload", a.name, key))
 	}
 	if a.err != nil {
 		return invalid(a.err)

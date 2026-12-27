@@ -6,6 +6,16 @@ import (
 	"strings"
 )
 
+func (c RustCommand) takesRequest() bool {
+	for _, p := range c.InjectedParams {
+		base, _, generic := strings.Cut(stripRustRefAndLifetime(p.RustType), "<")
+		if isRequestParam(strings.TrimSpace(base), generic) {
+			return true
+		}
+	}
+	return false
+}
+
 // A migrated application's generated main and backend live together. Bind
 // only the Rust wire names. Binding the whole Go struct would expose extra
 // methods, including any exported helpers added during the port.
@@ -22,12 +32,19 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 	for _, cmd := range plan.commands {
 		fmt.Fprintf(buf, "target.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any,error) {\n", cmd.Name)
 		args := "ctx"
+		takesRequest := cmd.takesRequest()
+		if len(cmd.Params) > 0 || takesRequest {
+			fmt.Fprintf(buf, "request:=tauricmd.NewRequest(ctx,%q,payload)\n", cmd.Name)
+			if takesRequest {
+				buf.WriteString("ctx=request.Context(ctx)\n")
+			}
+		}
 		if len(cmd.Params) > 0 {
 			diagnostic := cmd.Name
 			if cmd.RenameLiteral != "" {
 				diagnostic = cmd.RenameLiteral
 			}
-			fmt.Fprintf(buf, "in:=tauricmd.NewArgs(%q,payload)\nvar args %s\n", diagnostic, plan.argsStructMap[cmd.GoMethodName])
+			fmt.Fprintf(buf, "in:=request.Args(%q)\nvar args %s\n", diagnostic, plan.argsStructMap[cmd.GoMethodName])
 			for _, p := range cmd.Params {
 				fmt.Fprintf(buf, "if err:=in.Decode(%q,%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, plan.integerHint(p.RustType, p.GoType), p.GoName)
 			}

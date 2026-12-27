@@ -363,6 +363,9 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		}
 	} else if r.Body.Raw {
 		args = json.RawMessage(port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON())
+		if !isPlugin && !own {
+			d.ctx = portcommand.WithRawRequest(d.ctx, r.Command, args, r.Body.Data)
+		}
 	}
 	reply := func(entry ipc.ResponseEntry) {
 		if !envelope {

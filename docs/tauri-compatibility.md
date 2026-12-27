@@ -84,6 +84,13 @@ The WebView fixture in `pkg/migrate/testdata/invoke` compares both against
 a pinned Rust reference. A normal `Vec<u8>` result is a JSON array. A raw
 IPC response is a different type.
 
+For a Rust `tauri::ipc::Request<'_>`, read the original body with
+`request, ok := tauricmd.RequestFromContext(ctx)`. When `request.Raw` is
+true, `request.Body` contains bytes, including a possible zero-length body.
+Otherwise it contains JSON. Read headers with `ipc.HeaderFromContext`.
+Return `ipc.NewRawBinary(data, "")` for an ArrayBuffer, or use
+`tauricmd.Bytes` for a JSON array of numbers in a struct.
+
 The generated command arguments keep the callback tokens for Tauri IPC
 channels. For example, port a Rust `on_event: Channel<Progress>` parameter
 using `ch, err := b.openChannel(ctx, args.OnEvent)` in the generated main
