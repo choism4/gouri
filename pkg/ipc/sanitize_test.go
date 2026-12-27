@@ -304,3 +304,27 @@ func TestBindStructNilSliceAndExplicitNullPreservation(t *testing.T) {
 		t.Fatalf("expected explicit JSON null in FormatEmitJS, got %s", emitNullJS)
 	}
 }
+
+func TestNormalizeTauriCollections(t *testing.T) {
+	var empty map[string]int
+	type payload struct {
+		Map      map[string][]int
+		List     []map[string]int
+		Optional *map[string]int
+		None     *map[string]int
+		Bytes    []byte
+		Raw      json.RawMessage
+	}
+	input := payload{List: []map[string]int{nil, {"n": 1}}, Optional: &empty}
+	b, err := json.Marshal(ipc.NormalizeTauriCollections(input))
+	if err != nil || string(b) != `{"Map":{},"List":[{},{"n":1}],"Optional":{},"None":null,"Bytes":null,"Raw":null}` {
+		t.Fatalf("%s %v", b, err)
+	}
+	if input.List[0] != nil || *input.Optional != nil {
+		t.Fatal("changed the caller's collections")
+	}
+	b, err = json.Marshal(ipc.NormalizeNilSlices(input))
+	if err != nil || string(b) != `{"Map":null,"List":[null,{"n":1}],"Optional":null,"None":null,"Bytes":null,"Raw":null}` {
+		t.Fatalf("native Go response changed: %s %v", b, err)
+	}
+}

@@ -729,7 +729,8 @@ func generateBackendGoWithFallback(
 	var buf bytes.Buffer
 
 	needsArgs := appCommands && plan.useByteVectors()
-	serde := planSerde(plan.structs)
+	serde := planSerde(&plan, appCommands)
+	needsArgs = needsArgs || serde.strict
 	var aliasedCommands []RustCommand
 	needsJSONDecode := false
 	for _, cmd := range plan.commands {

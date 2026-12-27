@@ -36,34 +36,34 @@ type Options struct {
 
 // Report captures the deterministic output of a migration run.
 type Report struct {
-	SourcePath       string              `json:"sourcePath"`
-	SrcTauriDir      string              `json:"srcTauriDir"`
-	OutputDir        string              `json:"outputDir"`
-	PackageName      string              `json:"packageName"`
-	CompatDir        string              `json:"compatDir,omitempty"`
-	GoModPath        string              `json:"goModPath,omitempty"`
-	MainGoPath       string              `json:"mainGoPath,omitempty"`
-	GouriRepoReplace string              `json:"gouriRepoReplace,omitempty"`
-	Config           core.Config         `json:"config"`
+	SourcePath       string      `json:"sourcePath"`
+	SrcTauriDir      string      `json:"srcTauriDir"`
+	OutputDir        string      `json:"outputDir"`
+	PackageName      string      `json:"packageName"`
+	CompatDir        string      `json:"compatDir,omitempty"`
+	GoModPath        string      `json:"goModPath,omitempty"`
+	MainGoPath       string      `json:"mainGoPath,omitempty"`
+	GouriRepoReplace string      `json:"gouriRepoReplace,omitempty"`
+	Config           core.Config `json:"config"`
 	// TauriPlugins names the plugins of pkg/tauriplugin that the new main.go adds. See TranslatedPluginModules.
-	TauriPlugins     []string            `json:"tauriPlugins,omitempty"`
+	TauriPlugins []string `json:"tauriPlugins,omitempty"`
 	// Plugins names those of pkg/plugin that the new main.go adds beside plugin.RegisterAllOnRouter.
-	Plugins          []string            `json:"plugins,omitempty"`
-	Commands         []RustCommand       `json:"commands"`
-	Structs          []RustStruct        `json:"structs"`
-	Enums            []RustEnum          `json:"enums,omitempty"`
-	TypeAliases      []RustTypeAlias     `json:"typeAliases,omitempty"`
-	Capabilities     []CapabilityMapping `json:"capabilities"`
-	Menus            []MigratedMenu      `json:"menus,omitempty"`
-	NativeSignals    []string            `json:"nativeSignals,omitempty"`
-	FilesWritten        []string            `json:"filesWritten"`
+	Plugins       []string            `json:"plugins,omitempty"`
+	Commands      []RustCommand       `json:"commands"`
+	Structs       []RustStruct        `json:"structs"`
+	Enums         []RustEnum          `json:"enums,omitempty"`
+	TypeAliases   []RustTypeAlias     `json:"typeAliases,omitempty"`
+	Capabilities  []CapabilityMapping `json:"capabilities"`
+	Menus         []MigratedMenu      `json:"menus,omitempty"`
+	NativeSignals []string            `json:"nativeSignals,omitempty"`
+	FilesWritten  []string            `json:"filesWritten"`
 	// FilesKept lists go.mod and main.go when they existed before and were left
 	// unchanged.
-	FilesKept           []string            `json:"filesKept,omitempty"`
-	Warnings            []string            `json:"warnings,omitempty"`
-	SkillInstalled      bool                `json:"skillInstalled"`
-	SkillInstalledPaths []string            `json:"skillInstalledPaths,omitempty"`
-	SkillInstallCommand string              `json:"skillInstallCommand"`
+	FilesKept           []string `json:"filesKept,omitempty"`
+	Warnings            []string `json:"warnings,omitempty"`
+	SkillInstalled      bool     `json:"skillInstalled"`
+	SkillInstalledPaths []string `json:"skillInstalledPaths,omitempty"`
+	SkillInstallCommand string   `json:"skillInstallCommand"`
 }
 
 // MigratedMenu represents a top-level menu or submenu discovered in Rust source
@@ -131,27 +131,34 @@ type CapabilityMapping struct {
 
 // RustStruct represents a Serde-annotated struct extracted from Rust source.
 type RustStruct struct {
-	Name       string      `json:"name"`
-	SourceFile string      `json:"sourceFile"`
-	Line       int         `json:"line"`
-	Derives    []string    `json:"derives,omitempty"`
-	RenameAll  string      `json:"renameAll,omitempty"`
-	Fields     []RustField `json:"fields"`
+	SerdeName         string      `json:"serdeName,omitempty"`
+	Default           bool        `json:"default,omitempty"`
+	DenyUnknownFields bool        `json:"denyUnknownFields,omitempty"`
+	Name              string      `json:"name"`
+	SourceFile        string      `json:"sourceFile"`
+	Line              int         `json:"line"`
+	Derives           []string    `json:"derives,omitempty"`
+	RenameAll         string      `json:"renameAll,omitempty"`
+	Fields            []RustField `json:"fields"`
 }
 
 // RustField represents a field inside a RustStruct.
 type RustField struct {
-	RustName          string `json:"rustName"`
-	GoName            string `json:"goName"`
-	RustType          string `json:"rustType"`
-	GoType            string `json:"goType"`
-	JSONName          string `json:"jsonName"`
-	Optional          bool   `json:"optional,omitempty"`
-	Skipped           bool   `json:"skipped,omitempty"`
-	SkipSerializingIf string `json:"skipSerializingIf,omitempty"`
-    SkipSerializing bool `json:"skipSerializing,omitempty"`
-    SkipDeserializing bool `json:"skipDeserializing,omitempty"`
-    Flatten bool `json:"flatten,omitempty"`
+	Aliases           []string `json:"aliases,omitempty"`
+	Default           bool     `json:"default,omitempty"`
+	DefaultFunc       string   `json:"defaultFunc,omitempty"`
+	DefaultJSON       string   `json:"defaultJSON,omitempty"`
+	RustName          string   `json:"rustName"`
+	GoName            string   `json:"goName"`
+	RustType          string   `json:"rustType"`
+	GoType            string   `json:"goType"`
+	JSONName          string   `json:"jsonName"`
+	Optional          bool     `json:"optional,omitempty"`
+	Skipped           bool     `json:"skipped,omitempty"`
+	SkipSerializingIf string   `json:"skipSerializingIf,omitempty"`
+	SkipSerializing   bool     `json:"skipSerializing,omitempty"`
+	SkipDeserializing bool     `json:"skipDeserializing,omitempty"`
+	Flatten           bool     `json:"flatten,omitempty"`
 }
 
 // RustCommand represents a #[tauri::command] function extracted from Rust source.

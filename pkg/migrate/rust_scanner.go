@@ -221,8 +221,9 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 					i = wordEnd
 					continue
 				}
-				// Constant item (`const FOO: ... = ...;`) -> skip to semicolon.
+				// Constants used by field defaults can be defined in another module.
 				endIdx, addedLines := skipRustSemicolonItem(cleaned, wordEnd)
+				scopes[len(scopes)-1].recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, true)
 				i = endIdx
 				line += addedLines
 				pendingAttrs = nil
@@ -344,6 +345,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 					parsed, endIdx, addedLines, ok := parseRustStruct(relFile, structLine, cleaned, wordEnd, pendingAttrs)
 					if ok {
 						parsed.scope = scopes[len(scopes)-1]
+						collectSerdeStructOptions(&parsed, pendingAttrs)
 						out.structs = append(out.structs, parsed)
 					}
 					i = endIdx
@@ -363,6 +365,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 					candidates = append(candidates, candidate{line, wordEnd, pendingAttrs, scope})
 				}
 				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
+				scope.recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, false)
 				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "invoke_handler") {
 					out.handlers = append(out.handlers, findInvokeHandlers(body, scope, relFile, line, pendingAttrs)...)
 				}
@@ -660,7 +663,9 @@ func parseStructFields(body, structRenameAll string, skipNone bool) []RustField 
 			continue
 		}
 
-		var renameOverride, skipIf string
+		var renameOverride, skipIf, defaultFunc string
+		var aliases []string
+		var hasDefault bool
 		var skipped, always, skipOut, skipIn, flatten bool
 		for _, fa := range fieldAttrs {
 			if fa == "serialize_always" {
@@ -675,10 +680,19 @@ func parseStructFields(body, structRenameAll string, skipNone bool) []RustField 
 			// called "skip", and a quoted value may contain commas.
 			for _, part := range splitTopLevel(strings.TrimSuffix(params, ")"), ',') {
 				key, value, _ := strings.Cut(part, "=")
-				value = strings.Trim(strings.TrimSpace(value), `"`)
+				if literal, ok := extractRustStringLiteral(value); ok {
+					value = literal
+				} else {
+					value = strings.TrimSpace(value)
+				}
 				switch strings.TrimSpace(key) {
 				case "rename":
 					renameOverride = value
+				case "alias":
+					aliases = append(aliases, value)
+				case "default":
+					hasDefault = true
+					defaultFunc = value
 				case "skip":
 					skipped = true
 				case "skip_serializing":
@@ -703,10 +717,11 @@ func parseStructFields(body, structRenameAll string, skipNone bool) []RustField 
 
 		goFieldName := uniqueGoIdent(sanitizeGoIdent(rustIdentToGoPascal(rustName), "Field"), seenFieldNames)
 		fields = append(fields, RustField{
-			RustName:          rustName,
-			GoName:            goFieldName,
-			RustType:          collapseSpaces(rustType),
-			JSONName:          jsonName,
+			RustName: rustName,
+			GoName:   goFieldName,
+			RustType: collapseSpaces(rustType),
+			JSONName: jsonName,
+			Aliases:  aliases, Default: hasDefault, DefaultFunc: defaultFunc,
 			Skipped:           skipped,
 			SkipSerializingIf: skipIf,
 			SkipSerializing:   skipOut,
@@ -1181,6 +1196,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 		}
 	}
 
+	resolveSerdeDefaults(&raw)
 	resolver := indexModuleTypes(&raw)
 	resolver.resolve(&raw)
 	warnings := append([]string(nil), raw.warnings...)

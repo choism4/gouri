@@ -1,4 +1,73 @@
 #[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Preferences {
+    #[serde(alias = "user_name", alias = "label")]
+    display_name: String,
+    #[serde(default)]
+    notifications: bool,
+    #[serde(default = "enabled_by_default")]
+    sync_in_background: bool,
+    #[serde(default = "keep_days")]
+    days: u16,
+    #[serde(default = "layout")]
+    reader_layout: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    flags: std::collections::BTreeMap<String, bool>,
+    #[serde(default, alias = "max_bytes", skip_serializing_if = "Option::is_none")]
+    limit: Option<u8>,
+}
+
+fn enabled_by_default() -> bool {
+    true
+}
+fn keep_days() -> u16 {
+    30
+}
+fn layout() -> String {
+    "comfortable".to_owned()
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Display {
+    zoom: u8,
+    title: String,
+    items: Vec<u32>,
+    labels: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Filter {
+    #[serde(alias = "q", skip_serializing)]
+    query: String,
+    #[serde(skip_deserializing)]
+    cached: bool,
+    #[serde(default)]
+    limit: u8,
+    #[serde(flatten)]
+    rest: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+#[tauri::command]
+fn echo_preferences(value: Preferences) -> Preferences {
+    value
+}
+#[tauri::command]
+fn echo_display(value: Display) -> Display {
+    value
+}
+#[tauri::command]
+fn echo_filter(mut value: Filter) -> Filter {
+    value.cached = value.query == "cached";
+    value
+}
+#[tauri::command]
+fn echo_profiles(value: Vec<Preferences>) -> Vec<Preferences> {
+    value
+}
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Record {
     name: String,
     score: Option<i32>,
@@ -98,6 +167,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_record,
             save_item,
+            echo_preferences,
+            echo_display,
+            echo_filter,
+            echo_profiles,
             echo_record,
             list_bytes,
             echo_packet,

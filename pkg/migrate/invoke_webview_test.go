@@ -55,9 +55,13 @@ func TestMigratedInvokeWebview(t *testing.T) {
 	// Only fill in the generated stubs. Keep registration, decoding, error
 	// transport and response encoding identical to a new migration.
 	code := string(read(filepath.Join(dir, "backend_migrated.go")))
-	code = strings.Replace(code, "import (", "import (\n\"os\"\n\"github.com/choism4/gouri/pkg/ipc\"\n", 1)
+	code = strings.Replace(code, "import (", "import (\n\"os\"\n", 1)
 	for method, body := range map[string]string{
-		"Ping": `return "ready",nil`,
+		"EchoPreferences": `return args.Value,nil`,
+		"EchoProfiles":    `return args.Value,nil`,
+		"EchoFilter":      `value:=args.Value;value.Cached=value.Query=="cached";return value,nil`,
+		"EchoDisplay":     `return args.Value,nil`,
+		"Ping":            `return "ready",nil`,
 		"OpenRecord": `note:=""
             if args.Note!=nil{note=*args.Note}
             return fmt.Sprintf("%d-%s",args.ItemID,note),nil`,

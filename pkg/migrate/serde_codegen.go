@@ -11,6 +11,8 @@ import (
 // only on structs that cannot be represented with ordinary tags.
 type serdePlan struct {
 	types          map[string]RustStruct
+	plan           *normalizedCodegenPlan
+	app, strict    bool
 	decode, encode bool
 }
 
@@ -25,25 +27,106 @@ func serdeMethods(s RustStruct) (decode, encode bool) {
 	return
 }
 
-func planSerde(structs []RustStruct) serdePlan {
-	p := serdePlan{types: make(map[string]RustStruct, len(structs))}
-	for _, s := range structs {
+func planSerde(plan *normalizedCodegenPlan, app bool) serdePlan {
+	p := serdePlan{types: make(map[string]RustStruct, len(plan.structs)), plan: plan, app: app}
+	for _, s := range plan.structs {
 		p.types[s.Name] = s
 		decode, encode := serdeMethods(s)
-		p.decode = p.decode || decode
-		p.encode = p.encode || encode
+		if p.needsFieldDecoder(s) {
+			p.strict = true
+		} else {
+			p.decode = p.decode || decode
+		}
+		p.encode = p.encode || encode || p.hasCollections(s)
 	}
 	return p
 }
 
 func (p serdePlan) methods(b *bytes.Buffer, s RustStruct) {
 	decode, encode := serdeMethods(s)
-	if decode {
+	if p.needsFieldDecoder(s) {
+		p.fieldDecoder(b, s)
+	} else if decode {
 		p.unmarshal(b, s)
 	}
 	if encode {
 		p.marshal(b, s)
+	} else if p.hasCollections(s) {
+		fmt.Fprintf(b, "func (src %s) MarshalJSON() ([]byte,error) {\n type plain %s\nreturn json.Marshal(ipc.NormalizeTauriCollections(plain(src)))\n}\n\n", s.Name, s.Name)
 	}
+}
+
+func (p serdePlan) hasCollections(s RustStruct) bool {
+	if !p.app {
+		return false
+	}
+	for _, f := range s.Fields {
+		if !f.Skipped && !f.SkipSerializing && (strings.Contains(f.GoType, "[]") || strings.Contains(f.GoType, "map[")) {
+			return true
+		}
+	}
+	return false
+}
+
+// In an application the Tauri decoder can also check a field's Rust type.
+// Keep standalone generation independent of the application's command API.
+func (p serdePlan) needsFieldDecoder(s RustStruct) bool {
+	if !p.app {
+		return false
+	}
+	if s.DenyUnknownFields || s.Default {
+		return true
+	}
+	for _, f := range s.Fields {
+		if !f.Skipped && !f.SkipDeserializing && !f.Flatten && (len(f.Aliases) > 0 || f.Default) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p serdePlan) fieldDecoder(b *bytes.Buffer, s RustStruct) {
+	name := s.SerdeName
+	if name == "" {
+		name = s.Name
+	}
+	fmt.Fprintf(b, "func (dst *%s) UnmarshalJSON(data []byte) error {\n var next %s\n", s.Name, s.Name)
+	fmt.Fprintf(b, "if err:=tauricmd.DecodeStruct(data,%q,%t,\n", name, s.DenyUnknownFields)
+	for _, f := range s.Fields {
+		if f.Skipped || f.SkipDeserializing {
+			continue
+		}
+		fmt.Fprintf(b, "tauricmd.Field{Name:%q,Dest:&next.%s,", f.JSONName, f.GoName)
+		if len(f.Aliases) > 0 {
+			fmt.Fprintf(b, "Aliases:%#v,", f.Aliases)
+		}
+		if f.Default {
+			b.WriteString("Default:true,")
+		}
+		if f.DefaultJSON != "" {
+			fmt.Fprintf(b, "DefaultJSON:%q,", f.DefaultJSON)
+		}
+		if hint := p.plan.integerHint(f.RustType, f.GoType); hint != "" {
+			fmt.Fprintf(b, "Integer:%q,", hint)
+		}
+		if f.Flatten {
+			b.WriteString("Flatten:true,")
+			if child, ok := p.types[strings.TrimPrefix(f.GoType, "*")]; ok {
+				var keys []string
+				for _, k := range child.Fields {
+					if !k.Skipped && !k.SkipDeserializing && !k.Flatten {
+						keys = append(keys, k.JSONName)
+						keys = append(keys, k.Aliases...)
+					}
+				}
+				if len(keys) > 0 {
+					fmt.Fprintf(b, "Keys:%#v,", keys)
+				}
+			}
+		}
+		b.WriteString("},\n")
+	}
+	b.WriteString(");err!=nil{return err}\n*dst=next\nreturn nil\n}\n\n")
 }
 
 func (p serdePlan) unmarshal(b *bytes.Buffer, s RustStruct) {
@@ -108,25 +191,26 @@ func (p serdePlan) marshal(b *bytes.Buffer, s RustStruct) {
 	fmt.Fprintf(b, "func (src %s) MarshalJSON() ([]byte,error) {\n type plain %s\n", s.Name, s.Name)
 	// The IPC normalizer leaves user marshalers alone. Normalize the
 	// method-free type here so Vec<T> still reaches the page as [].
-	b.WriteString("raw,err:=json.Marshal(ipc.NormalizeNilSlices(plain(src)));if err!=nil{return nil,err}\n")
-	b.WriteString("var object map[string]json.RawMessage\nif err:=json.Unmarshal(raw,&object);err!=nil{return nil,err}\n")
-	b.WriteString("for _, part := range []any{")
+	b.WriteString("raw,err:=json.Marshal(ipc.NormalizeTauriCollections(plain(src)));if err!=nil{return nil,err}\n")
+	// Serde emits fields in declaration order. If the same name appears
+	// in an ordinary field and a flattened map, the page sees the last one.
+	b.WriteString("var direct map[string]json.RawMessage\nif err:=json.Unmarshal(raw,&direct);err!=nil{return nil,err}\n")
+	b.WriteString("object:=make(map[string]json.RawMessage,len(direct))\n")
 	for _, f := range s.Fields {
-		if f.Flatten && !f.Skipped && !f.SkipSerializing {
-			fmt.Fprintf(b, "src.%s,", f.GoName)
+		if f.Skipped || f.SkipSerializing {
+			continue
 		}
-	}
-	b.WriteString(`} {
-        raw,err:=json.Marshal(ipc.NormalizeNilSlices(part))
-        if err!=nil {return nil,err}
-        var entries map[string]json.RawMessage
-        if err=json.Unmarshal(raw,&entries);err!=nil{return nil,err}
-        for k,v:=range entries {if _,exists:=object[k];!exists {object[k]=v}}
-    }
-`)
-	for _, f := range s.Fields {
-		if !f.Skipped && !f.Flatten && f.SkipSerializing {
-			fmt.Fprintf(b, "delete(object,%q)\n", f.JSONName)
+		if f.Flatten {
+			fmt.Fprintf(b, `{
+                raw,err:=json.Marshal(ipc.NormalizeTauriCollections(src.%s))
+                if err!=nil {return nil,err}
+                var entries map[string]json.RawMessage
+                if err=json.Unmarshal(raw,&entries);err!=nil{return nil,err}
+                for k,v:=range entries {object[k]=v}
+            }
+`, f.GoName)
+		} else {
+			fmt.Fprintf(b, "if v,ok:=direct[%q];ok{object[%q]=v}\n", f.JSONName, f.JSONName)
 		}
 	}
 	b.WriteString("return json.Marshal(object)\n}\n\n")

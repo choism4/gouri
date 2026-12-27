@@ -56,6 +56,29 @@ async function main(){
   } catch(e) {
     replies.push({name:"fetch",args:{},err:String(e)})
   }
+  const validPrefs = {displayName:"한글"}
+  for (const value of [
+    validPrefs, {user_name:"early"}, {label:"short"}, {}, null, true, [], ["list"], ["list",false,false,0,""],
+    ["list",true,false,0,"",[],{},null,0],
+    {displayName:"name", label:"other"}, {label:"name",user_name:"other"},
+    {label:"",notifications:true, syncInBackground:false, days:0, readerLayout:"",tags:[],flags:{},limit:0},
+    {displayName:"",max_bytes:7}, {label:"ok",limit:1,max_bytes:2},
+    {label:"ok",limit:null}, {label:"ok",days:null}, {label:"ok",days:-1}, {label:"ok",limit:256},
+    {displayName:3}, {unexpected:true}, {displayName:"ok",other:"bad"}, {DisplayName:"bad"},
+    {displayName:"ok",flags:{x:"true"}}, {displayName:"ok",notifications:null},
+    {displayName:"ok",tags:["one",2]}, {days:-1,label:"ok"},
+    {days:"abc"}, {label:"ok",days:1,limit:"bad",tags:[1]}
+  ]) await test("echo_preferences",{value})
+  for (const value of [
+    {},{zoom:0},{title:"photo"},{title:"photo",zoom:3,unused:4},
+    {zoom:null}, {zoom:500}, {items:[-1]}, {labels:{a:"b"}}, [], [10], [5,"abc"], null
+  ]) await test("echo_display",{value})
+  for (const value of [
+    {q:"cached"}, {query:"another",cached:true,other:"z"}, {}, null,
+    {query:"yes",q:"no"}, {query:"bad",limit:257}, {query:"ok",limit:1,group:{a:false}},["ok",1]
+  ]) await test("echo_filter",{value})
+  for (const value of [[validPrefs,{label:"ok"}],[validPrefs,{label:"ok",days:-1}],[{}],[{label:"",other:2}]])
+    await test("echo_profiles",{value})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
