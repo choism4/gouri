@@ -7,6 +7,7 @@ package webkitgtk
 import (
 	"io"
 	"runtime"
+	"sync"
 	"unsafe"
 )
 
@@ -178,13 +179,45 @@ func (a *API) SchemeRequestBody(request ID) (body []byte) {
 		return nil
 	}
 	defer a.Unref(stream)
-	// Most invokes are small. Read directly into the returned bytes and
-	// let ReadAll grow the buffer only for requests that need it.
-	body, _ = io.ReadAll(schemeBodyReader{a, stream})
+	body = readSchemeBody(schemeBodyReader{a, stream})
 	if len(body) == 0 {
 		return nil
 	}
 	return body
+}
+
+type schemeBlock [64 << 10]byte
+
+var schemeBlocks = sync.Pool{New: func() any { return new(schemeBlock) }}
+
+// WebKitFormDataInputStream need not supply a length. Return small reads
+// directly. For large bodies, reuse fixed-size scratch blocks and assemble
+// an independent slice once the size is known. No request retains a block.
+func readSchemeBody(r io.Reader) []byte {
+	first := make([]byte, 512)
+	if n, err := io.ReadFull(r, first); err != nil {
+		return first[:n]
+	}
+	var chunks []*schemeBlock
+	total := len(first)
+	for {
+		part := schemeBlocks.Get().(*schemeBlock)
+		n, err := io.ReadFull(r, part[:])
+		total += n
+		if err == nil {
+			chunks = append(chunks, part)
+			continue
+		}
+		out := make([]byte, total)
+		at := copy(out, first)
+		for _, chunk := range chunks {
+			at += copy(out[at:], chunk[:])
+			schemeBlocks.Put(chunk)
+		}
+		copy(out[at:], part[:n])
+		schemeBlocks.Put(part)
+		return out
+	}
 }
 
 type schemeBodyReader struct {
