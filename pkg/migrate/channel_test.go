@@ -84,7 +84,7 @@ func TestDelivery(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	t.Run("Webview", func(t *testing.T) {
-		if runtime.GOOS != "darwin" && runtime.GOOS != "windows" || isWindowsSession0() {
+		if isWindowsSession0() {
 			t.Skip("requires an interactive desktop webview")
 		}
 		guitest.Require(t)
