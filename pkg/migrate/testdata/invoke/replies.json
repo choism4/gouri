@@ -102,5 +102,7 @@
   {"name": "plugin:path|resolve_directory", "args": {"directory": 14}, "ok": "$HOME/test-data/contents"},
   {"name": "plugin:path|resolve_directory", "args": {"directory": 15}, "ok": "$HOME/test-data/local"},
   {"name": "plugin:path|resolve_directory", "args": {"directory": 16}, "ok": "$HOME/test-data/temp"},
-  {"name": "plugin:path|resolve_directory", "args": {"directory": 17}, "ok": "$HOME/test-data/logs"}
+  {"name": "plugin:path|resolve_directory", "args": {"directory": 17}, "ok": "$HOME/test-data/logs"},
+  {"name": "Object.isFrozen", "args": {}, "ok": true},
+  {"name": "fetch", "args": {}, "ok": {"status": 200, "headers": {"tauri-custom-header": "fixture value", "timing-allow-origin": "https://one.example, https://two.example", "x-content-type-options": "nosniff", "service-worker-allowed": "/content"}}}
 ]

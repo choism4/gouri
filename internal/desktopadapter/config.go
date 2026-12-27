@@ -482,6 +482,12 @@ func convertBuild(b core.BuildConfig) tauriutils.BuildConfig {
 
 func convertSecurity(c core.SecurityConfig) (tauriutils.SecurityConfig, error) {
 	out := tauriutils.DefaultSecurityConfig()
+	out.FreezePrototype = c.FreezePrototype
+	headers, err := tauriutils.UnmarshalHeadersJSON(c.Headers)
+	if err != nil {
+		return out, fmt.Errorf("config: app.security.headers: %w", err)
+	}
+	out.Headers = headers
 	if csp := strings.TrimSpace(c.CSP); csp != "" {
 		out.Csp = &tauriutils.Csp{IsPolicy: true, Policy: gouricsp.AllowCommands(csp)}
 	}

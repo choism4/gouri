@@ -636,6 +636,15 @@ func UnmarshalConfigJSON(raw string) (Config, error) {
 // UnmarshalAppDirectoriesOverrideJSON reads the optional app setting on its
 // own, using the same string, directory and variable checks as a full config.
 func UnmarshalAppDirectoriesOverrideJSON(data []byte) (*AppDirectoriesOverride, error) {
+	return unmarshalOptional(data, decodeAppDirectoriesOverride)
+}
+
+// UnmarshalHeadersJSON uses the same header names and sources as SecurityConfig.
+func UnmarshalHeadersJSON(data []byte) (*HeaderConfig, error) {
+	return unmarshalOptional(data, decodeHeaderConfig)
+}
+
+func unmarshalOptional[T any](data []byte, decode func(any) (T, error)) (*T, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}
@@ -643,11 +652,11 @@ func UnmarshalAppDirectoriesOverrideJSON(data []byte) (*AppDirectoriesOverride, 
 	if err != nil || v == nil {
 		return nil, err
 	}
-	override, err := decodeAppDirectoriesOverride(v)
+	value, err := decode(v)
 	if err != nil {
 		return nil, err
 	}
-	return &override, nil
+	return &value, nil
 }
 
 // MarshalConfigJSON serializes Config deterministically matching serde_json::to_string.

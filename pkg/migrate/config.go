@@ -74,9 +74,11 @@ type tauriConfigRaw struct {
 		WithGlobalTauri        bool                 `json:"withGlobalTauri"`
 		MacOSPrivateApi        bool                 `json:"macOSPrivateApi"`
 		Security               *struct {
-			CSP           json.RawMessage           `json:"csp"`
-			DevCSP        json.RawMessage           `json:"devCsp"`
-			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
+			FreezePrototype bool                      `json:"freezePrototype"`
+			CSP             json.RawMessage           `json:"csp"`
+			DevCSP          json.RawMessage           `json:"devCsp"`
+			Headers         json.RawMessage           `json:"headers"`
+			AssetProtocol   *core.AssetProtocolConfig `json:"assetProtocol"`
 			// A boolean or a list. Tauri 1 has it too.
 			DisabledCSP  *core.DisabledCSPModification `json:"dangerousDisableAssetCspModification"`
 			Capabilities []json.RawMessage             `json:"capabilities"`
@@ -92,8 +94,9 @@ type tauriConfigRaw struct {
 		Updater  *tauriUpdaterRaw `json:"updater"`
 		Windows  []tauriWindowRaw `json:"windows"`
 		Security *struct {
-			CSP           json.RawMessage           `json:"csp"`
-			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
+			FreezePrototype bool                      `json:"freezePrototype"`
+			CSP             json.RawMessage           `json:"csp"`
+			AssetProtocol   *core.AssetProtocolConfig `json:"assetProtocol"`
 			// A boolean or a list. Tauri 1 has it too.
 			DisabledCSP *core.DisabledCSPModification `json:"dangerousDisableAssetCspModification"`
 		} `json:"security"`
@@ -600,8 +603,20 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	}
 
 	var capabilities []json.RawMessage
+	var freezePrototype bool
+	var headers json.RawMessage
 	if raw.App != nil && raw.App.Security != nil {
 		capabilities = raw.App.Security.Capabilities
+		freezePrototype = raw.App.Security.FreezePrototype
+		parsed, err := tauriutils.UnmarshalHeadersJSON(raw.App.Security.Headers)
+		if err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("%s: app.security.headers: %w", tctx.fileName, err)
+		}
+		if parsed != nil {
+			headers = raw.App.Security.Headers
+		}
+	} else if raw.Tauri != nil && raw.Tauri.Security != nil {
+		freezePrototype = raw.Tauri.Security.FreezePrototype
 	}
 
 	// The pages keep the origin that they had, and with it what they stored there and what servers know them by.
@@ -839,6 +854,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			UseTauriOrigin:         useTauriOrigin,
 			Security: core.SecurityConfig{
 				CSP: csp, DevCSP: devCSP,
+				FreezePrototype: freezePrototype, Headers: headers,
 
 				DangerousDisableAssetCSPModification: disabledCSP,
 

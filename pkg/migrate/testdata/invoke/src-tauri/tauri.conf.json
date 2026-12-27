@@ -26,7 +26,23 @@
             "core:path:allow-resolve-directory"
           ]
         }
-      ]
+      ],
+      "freezePrototype": true,
+      "headers": {
+        "Tauri-Custom-Header": "fixture value",
+        "Timing-Allow-Origin": [
+          "https://one.example",
+          "https://two.example"
+        ],
+        "X-Content-Type-Options": "nosniff",
+        "Service-Worker-Allowed": "/content",
+        "Access-Control-Expose-Headers": [
+          "Tauri-Custom-Header",
+          "Timing-Allow-Origin",
+          "Service-Worker-Allowed",
+          "X-Content-Type-Options"
+        ]
+      }
     },
     "appDirectoriesOverride": {
       "config": "$HOME/test-data/설정",

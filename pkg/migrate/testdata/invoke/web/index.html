@@ -47,6 +47,15 @@ async function main(){
     if (typeof value.ok === "string" && value.ok.startsWith(home))
       value.ok="$HOME"+value.ok.slice(home.length).replaceAll("\\","/")
   }
+  replies.push({name:"Object.isFrozen",args:{},ok:Object.isFrozen(Object.prototype)})
+  try {
+    const response = await fetch("index.html")
+    const names = ["tauri-custom-header","timing-allow-origin","x-content-type-options","service-worker-allowed"]
+    const values = Object.fromEntries(names.map(name => [name,response.headers.get(name)]))
+    replies.push({name:"fetch",args:{},ok:{status:response.status,headers:values}})
+  } catch(e) {
+    replies.push({name:"fetch",args:{},err:String(e)})
+  }
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
