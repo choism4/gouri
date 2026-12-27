@@ -746,8 +746,10 @@ func generateBackendGoWithFallback(
 	needsArgs = needsArgs || plan.channelID || serde.strict || (appCommands && slices.ContainsFunc(plan.enums, func(e RustEnum) bool { return len(e.Variants) > 0 }))
 	var aliasedCommands []RustCommand
 	needsJSONDecode := false
+	needsRuntime := serde.target
 	for _, cmd := range plan.commands {
 		if appCommands {
+			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS")
 			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.ReturnsIPCResponse
 			continue
 		}
@@ -763,7 +765,7 @@ func generateBackendGoWithFallback(
 	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
 
 	buf.WriteString("import (\n")
-	if serde.target {
+	if needsRuntime {
 		buf.WriteString("\t\"runtime\"\n")
 	}
 	if needsJSONDecode {

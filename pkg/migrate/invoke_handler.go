@@ -60,7 +60,11 @@ func findInvokeHandlers(body string, scope *rustModule, file string, line int, a
 	return out
 }
 
-func (h invokeHandler) commandPaths() ([]string, bool) {
+type registeredPath struct {
+	path, condition string
+}
+
+func (h invokeHandler) commandPaths() ([]registeredPath, bool) {
 	macro, body, ok := strings.Cut(h.argument, "!")
 	if !ok {
 		return nil, false
@@ -73,18 +77,34 @@ func (h invokeHandler) commandPaths() ([]string, bool) {
 	if !matchesOuterDelim(body, '[', ']') && !matchesOuterDelim(body, '(', ')') && !matchesOuterDelim(body, '{', '}') {
 		return nil, false
 	}
-	var paths []string
+	var paths []registeredPath
 	for _, part := range splitTopLevel(body[1:len(body)-1], ',') {
-		path := pathSeparator.ReplaceAllString(strings.TrimSpace(part), "::")
-		if path == "" {
+		part = strings.TrimSpace(part)
+		if part == "" {
 			continue
 		}
-		// Attributes (including cfg), nested macros and computed paths require
-		// the build's feature selection or macro expansion.
-		if rustTypePath.FindString(path) != path {
+		var guards []string
+		disabled := false
+		for strings.HasPrefix(part, "#[") {
+			guard, rest, ok := builderCondition(part)
+			if !ok {
+				return nil, false
+			}
+			disabled = disabled || guard == "false"
+			guards = append(guards, guard)
+			part = rest
+		}
+		// cfg(test) functions are absent from a production scan.
+		if disabled {
+			continue
+		}
+		path := pathSeparator.ReplaceAllString(part, "::")
+		// Platform guards use the Go build target. Feature guards, nested
+		// macros and computed paths still require the Rust build context.
+		if path == "" || rustTypePath.FindString(path) != path {
 			return nil, false
 		}
-		paths = append(paths, strings.ReplaceAll(path, "r#", ""))
+		paths = append(paths, registeredPath{strings.ReplaceAll(path, "r#", ""), strings.Join(guards, " && ")})
 	}
 	return paths, true
 }
@@ -117,19 +137,29 @@ func selectRegisteredCommands(raw *rawRustScan) {
 		}
 		symbols.paths[key] = c
 	}
-	registered := make(map[*rawRustCommand]bool, len(paths))
+	registered := make(map[*rawRustCommand]string, len(paths))
 	for _, p := range paths {
-		c := symbols.lookup(h.scope, p)
+		c := symbols.lookup(h.scope, p.path)
 		if c == nil {
-			warn(fmt.Sprintf("%s:%d: cannot resolve %q to one command definition", h.file, h.line, p))
+			warn(fmt.Sprintf("%s:%d: cannot resolve %q to one command definition", h.file, h.line, p.path))
 			return
 		}
-		registered[c] = true
+		guard := p.condition
+		if old, ok := registered[c]; ok {
+			// Any active registration includes the command exactly once.
+			if old == "" || guard == "" {
+				guard = ""
+			} else {
+				guard = old + " || " + guard
+			}
+		}
+		registered[c] = guard
 	}
 	var selected []rawRustCommand
 	for i := range raw.commands {
 		c := &raw.commands[i]
-		if registered[c] {
+		if guard, ok := registered[c]; ok {
+			c.cmd.platform = guard
 			selected = append(selected, *c)
 		} else {
 			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: command %q omitted because it is not registered in generate_handler!", c.cmd.SourceFile, c.cmd.Line, c.cmd.Name))

@@ -374,6 +374,30 @@ fn lookup_item2() -> String {
     "numbered".into()
 }
 #[tauri::command]
+fn on_desktop() -> String {
+    "desktop".into()
+}
+#[tauri::command]
+fn on_mobile() -> String {
+    "mobile".into()
+}
+#[tauri::command]
+fn on_windows() -> String {
+    "windows".into()
+}
+#[tauri::command]
+fn on_apple() -> String {
+    "apple".into()
+}
+#[tauri::command]
+fn on_linux() -> String {
+    "linux".into()
+}
+#[tauri::command]
+fn not_registered() -> String {
+    "helper".into()
+}
+#[tauri::command]
 fn finish(text: String) {
     println!("__WIRE__{}", text);
     std::process::exit(0);
@@ -422,6 +446,17 @@ fn main() {
             edit::lookup_item,
             view::lookupItem,
             lookup_item2,
+            #[cfg(desktop)]
+            on_desktop,
+            #[cfg(mobile)]
+            on_mobile,
+            #[cfg(windows)]
+            on_windows,
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            on_apple,
+            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
+            on_linux,
             finish
         ])
         .run(tauri::generate_context!())

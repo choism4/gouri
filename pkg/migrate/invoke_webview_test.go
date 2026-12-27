@@ -130,6 +130,11 @@ version = "2.12.7"
 		"LookupItem":    `return "editor:"+args.Text,nil`,
 		"LookupItem2":   `return "numbered",nil`,
 		"LookupItem3":   `return fmt.Sprintf("viewer:%d",args.Index),nil`,
+		"OnDesktop":     `return "desktop",nil`,
+		"OnMobile":      `return "mobile",nil`,
+		"OnWindows":     `return "windows",nil`,
+		"OnApple":       `return "apple",nil`,
+		"OnLinux":       `return "linux",nil`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,
@@ -178,6 +183,21 @@ version = "2.12.7"
 	}
 	if err = json.Unmarshal(read(filepath.Join(root, "replies.json")), &want); err != nil {
 		t.Fatal(err)
+	}
+	// The captured Rust replies are for Linux. The three target-specific
+	// handlers compile into different match arms on Windows and macOS.
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		target := map[string]string{"windows": "on_windows", "darwin": "on_apple"}[runtime.GOOS]
+		for _, r := range want {
+			switch r["name"] {
+			case "on_linux":
+				delete(r, "ok")
+				r["err"] = "Command on_linux not found"
+			case target:
+				delete(r, "err")
+				r["ok"] = strings.TrimPrefix(target, "on_")
+			}
+		}
 	}
 	if len(got) != len(want) || len(want) == 0 {
 		t.Fatalf("%d responses, want %d", len(got), len(want))

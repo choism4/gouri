@@ -181,6 +181,7 @@ async function main(){
     await test("viewer.lookup",args)
   }
   for(const name of ["lookup_item2","lookupItem","lookupItem3"]) await test(name,{})
+  for(const name of ["on_desktop","on_mobile","on_windows","on_apple","on_linux","not_registered"]) await test(name,{})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

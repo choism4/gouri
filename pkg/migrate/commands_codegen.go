@@ -58,6 +58,9 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
     if app, ok := target.(core.App); ok { backend.app = app }
 `)
 	for _, cmd := range plan.commands {
+		if cmd.platform != "" {
+			fmt.Fprintf(buf, "if %s {\n", cmd.platform)
+		}
 		if cmd.RustFunction != "" && cmd.RustFunction != cmd.Name {
 			fmt.Fprintf(buf, "// Tauri function: %q\n", cmd.RustFunction)
 		}
@@ -98,6 +101,9 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			fmt.Fprintf(buf, "return %s\n", call)
 		}
 		buf.WriteString("})\n")
+		if cmd.platform != "" {
+			buf.WriteString("}\n")
+		}
 	}
 	buf.WriteString("return nil\n}\n\n")
 }

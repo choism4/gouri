@@ -310,5 +310,11 @@
   {"name": "viewer.lookup", "args": {}, "err": "invalid args `index` for command `\"viewer.lookup\"`: command \"viewer.lookup\" missing required key index"},
   {"name": "lookup_item2", "args": {}, "ok": "numbered"},
   {"name": "lookupItem", "args": {}, "err": "Command lookupItem not found"},
-  {"name": "lookupItem3", "args": {}, "err": "Command lookupItem3 not found"}
+  {"name": "lookupItem3", "args": {}, "err": "Command lookupItem3 not found"},
+  {"name": "on_desktop", "args": {}, "ok": "desktop"},
+  {"name": "on_mobile", "args": {}, "err": "Command on_mobile not found"},
+  {"name": "on_windows", "args": {}, "err": "Command on_windows not found"},
+  {"name": "on_apple", "args": {}, "err": "Command on_apple not found"},
+  {"name": "on_linux", "args": {}, "ok": "linux"},
+  {"name": "not_registered", "args": {}, "err": "Command not_registered not found"}
 ]

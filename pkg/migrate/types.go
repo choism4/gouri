@@ -177,6 +177,7 @@ type RustField struct {
 
 // RustCommand represents a #[tauri::command] function extracted from Rust source.
 type RustCommand struct {
+	platform           string      // derived exclusively from platformExpr for generate_handler! entries
 	Name               string      `json:"name"`
 	GoMethodName       string      `json:"goMethodName"`
 	SourceFile         string      `json:"sourceFile"`

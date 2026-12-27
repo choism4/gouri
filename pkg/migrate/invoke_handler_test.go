@@ -89,7 +89,9 @@ func TestHandlerRecognition(t *testing.T) {
 		{"unresolved alias", `mod api { pub use crate::unknown::*; } fn run(){app.invoke_handler(tauri::generate_handler![api::public]);}`, 2, true},
 		{"nested module", `mod a { use super::*; fn run() { app.invoke_handler(tauri::generate_handler!(public)); } }`, 1, false},
 		{"conditional function", `#[cfg(desktop)] fn run(){app.invoke_handler(tauri::generate_handler![public]);}`, 2, true},
-		{"conditional command", `fn run(){app.invoke_handler(tauri::generate_handler![#[cfg(desktop)] public]);}`, 2, true},
+		{"conditional command", `fn run(){app.invoke_handler(tauri::generate_handler![#[cfg(desktop)] public]);}`, 1, false},
+		{"absent test command", `fn run(){app.invoke_handler(tauri::generate_handler![#[cfg(test)] missing,public]);}`, 1, false},
+		{"feature command", `fn run(){app.invoke_handler(tauri::generate_handler![#[cfg(feature="pro")] public]);}`, 2, true},
 		{"generated", `fn run(){app.invoke_handler(my_handler![]);}`, 2, true},
 		{"variable", `fn run(){app.invoke_handler(commands);}`, 2, true},
 		{"unknown", `fn run(){app.invoke_handler(tauri::generate_handler![public, missing]);}`, 2, true},
@@ -103,5 +105,47 @@ func TestHandlerRecognition(t *testing.T) {
 				t.Fatalf("commands=%v warnings=%v", raw.commands, raw.warnings)
 			}
 		})
+	}
+}
+
+func TestTargetSpecificCommandRegistration(t *testing.T) {
+	raw := parseRustSourceRaw("src/lib.rs", `
+		#[tauri::command] fn text() {}
+		#[tauri::command] fn on_apple() {}
+		#[tauri::command] fn on_linux() {}
+		#[tauri::command] fn home() {}
+		#[tauri::command] fn not_registered() {}
+		fn run(){
+			app.invoke_handler(tauri::generate_handler![
+				#[cfg(desktop)] text,
+				#[cfg(any(target_os="macos",target_os="ios"))] on_apple,
+				#[cfg(unix)] #[cfg(target_os="linux")] on_linux,
+				#[cfg(windows)] home, #[cfg(unix)] home
+			]);
+		}
+	`, false)
+	selectRegisteredCommands(&raw)
+	scan := finalizeRustScan(raw)
+	if len(scan.Commands) != 4 {
+		t.Fatal(scan.Commands, scan.Warnings)
+	}
+	src, _, err := generateBackendGoWithFallback("main", nil, nil, nil, scan.Commands, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := strings.Join(strings.Fields(string(src)), " ")
+	for _, part := range []string{
+		`"runtime"`,
+		`if runtime.GOOS != "android" && runtime.GOOS != "ios" { target.Bind("text",`,
+		`if runtime.GOOS == "darwin" || runtime.GOOS == "ios" { target.Bind("on_apple",`,
+		`if runtime.GOOS != "windows" && runtime.GOOS == "linux" { target.Bind("on_linux",`,
+		`if runtime.GOOS == "windows" || runtime.GOOS != "windows" { target.Bind("home",`,
+	} {
+		if !strings.Contains(code, part) {
+			t.Errorf("missing %q", part)
+		}
+	}
+	if strings.Contains(code, "not_registered") || strings.Count(code, "target.Bind(") != 4 {
+		t.Error("wrong registration set")
 	}
 }

@@ -4,7 +4,7 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 312 observations include integers and byte vectors inside structs, options,
+The 318 observations include integers and byte vectors inside structs, options,
 sequences and maps. They also cover original request headers, empty buffers,
 typed array views with an offset, raw responses and rejection of named
 arguments on a binary input. A regular array at the top level of a request
@@ -33,6 +33,10 @@ renamed framework handles and managed state. Page-supplied fields with
 the same names as the handles leave the caller and state unchanged.
 Nine calls cover distinct commands that share a generated Go method name,
 a numbered sibling and the absence of Go aliases on the Tauri bridge.
+Six more check cfg attributes inside `generate_handler!` and an omitted
+command. For macOS and Windows the test derives the two changed replies
+from the fixture's explicit target guards. Linux compares the complete
+unmodified recording.
 
 On Tauri 2.12.1 with
 serde_json 1.0.133, two replies differ from the current reference. The
