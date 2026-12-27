@@ -277,6 +277,7 @@ func (b *Bindings) dispatchOwned(d document, req core.InvokeRequest, done func(i
 // webview, which must not happen inside a callback of its own. Tauri has them async.
 var needLoop = []string{
 	"plugin:app|fetch_data_store_identifiers", "plugin:app|remove_data_store",
+	"plugin:app|fetch_profile_identifiers", "plugin:app|remove_profile",
 	"plugin:webview|create_webview", "plugin:webview|create_webview_window", "plugin:window|create",
 	"plugin:webview|reparent", "plugin:webview|webview_close",
 }

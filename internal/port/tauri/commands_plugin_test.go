@@ -121,6 +121,12 @@ func (m *mockRuntimeHandle) RemoveDataStore(uuid [16]byte, cb func(error)) error
 	cb(nil)
 	return nil
 }
+func (m *mockRuntimeHandle) FetchProfileIdentifiers(_ []string, cb func([][16]byte)) error {
+	return m.FetchDataStoreIdentifiers(cb)
+}
+func (m *mockRuntimeHandle) RemoveProfile(_ []string, id [16]byte, cb func(error)) error {
+	return m.RemoveDataStore(id, cb)
+}
 
 // lateRuntimeHandle models WebKit/main-thread behavior: RunOnMainThread and
 // data-store callbacks only run when the caller drains queue after handling
@@ -152,6 +158,12 @@ func (m *lateRuntimeHandle) RemoveDataStore(uuid [16]byte, cb func(error)) error
 	m.removedUUIDs = append(m.removedUUIDs, uuid)
 	m.answers = append(m.answers, func() { cb(nil) })
 	return nil
+}
+func (m *lateRuntimeHandle) FetchProfileIdentifiers(_ []string, cb func([][16]byte)) error {
+	return m.FetchDataStoreIdentifiers(cb)
+}
+func (m *lateRuntimeHandle) RemoveProfile(_ []string, id [16]byte, cb func(error)) error {
+	return m.RemoveDataStore(id, cb)
 }
 
 // onMainHandle is the runtime for a caller on the main thread, where RunOnMainThread runs f at once.
@@ -482,6 +494,8 @@ func TestAsyncDataStoreCommandsDoNotBlockMainThread(t *testing.T) {
 		body string
 	}{
 		{"fetch", "fetch_data_store_identifiers", `{}`},
+		{"fetch profile", "fetch_profile_identifiers", `{}`},
+		{"remove profile", "remove_profile", `{"profileIdentifier":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}`},
 		{"remove", "remove_data_store", `{"uuid":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -519,10 +533,10 @@ func TestAsyncDataStoreCommandsDoNotBlockMainThread(t *testing.T) {
 				if resp.IsErr {
 					t.Fatalf("%s failed: %s", tc.cmd, resp.Err.Error())
 				}
-				if tc.name == "fetch" && !strings.Contains(resp.Ok.JSON, "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16") {
+				if strings.HasPrefix(tc.name, "fetch") && !strings.Contains(resp.Ok.JSON, "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16") {
 					t.Fatalf("fetch ids = %s, want %v", resp.Ok.JSON, wantUUID)
 				}
-				if tc.name == "remove" && (len(late.removedUUIDs) != 1 || late.removedUUIDs[0] != wantUUID) {
+				if strings.HasPrefix(tc.name, "remove") && (len(late.removedUUIDs) != 1 || late.removedUUIDs[0] != wantUUID) {
 					t.Fatalf("removedUUIDs = %v, want [%v]", late.removedUUIDs, wantUUID)
 				}
 			case <-time.After(time.Second):
@@ -925,8 +939,8 @@ func TestPermissionTableParity(t *testing.T) {
 	expected := map[string][]string{
 		"app": {
 			"app_hide", "app_show", "bundle_type", "default_window_icon",
-			"exit", "fetch_data_store_identifiers", "identifier", "name",
-			"remove_data_store", "set_app_theme", "set_dock_visibility",
+			"exit", "fetch_data_store_identifiers", "fetch_profile_identifiers", "identifier", "name",
+			"remove_data_store", "remove_profile", "set_app_theme", "set_dock_visibility",
 			"supports_multiple_windows", "tauri_version", "version",
 		},
 		"image": {
@@ -934,7 +948,7 @@ func TestPermissionTableParity(t *testing.T) {
 		},
 		"path": {
 			"basename", "dirname", "extname", "is_absolute",
-			"join", "normalize", "resolve", "resolve_directory",
+			"join", "normalize", "resolve", "resolve_directory", "resolve_external_bin",
 		},
 		"resources": {
 			"close",
@@ -1083,5 +1097,53 @@ func TestImageCommandFeatures(t *testing.T) {
 				t.Fatalf("image %d: %v", js.Kind, err)
 			}
 		}
+	}
+}
+
+func TestAppProfilesByPlatform(t *testing.T) {
+	guitest.Headless(t, "in-memory application runtime")
+	const data = `[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]`
+	id := [16]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+	for _, osName := range []string{"windows", "darwin", "ios", "linux", "android"} {
+		t.Run(osName, func(t *testing.T) {
+			h := newTestHarness(osName)
+			h.rtH.fetchedIDs = [][16]byte{id}
+			p, err := appPluginForOS(osName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			invoke := func(cmd, body string) string {
+				t.Helper()
+				ok, resp, got := dispatchPlugin(t, p, h.webview, "plugin:app|"+cmd, []byte(body))
+				if !ok || !got || resp.IsErr {
+					t.Fatalf("%s: %v %v %s", cmd, ok, got, resp.Err.Error())
+				}
+				return resp.Ok.JSON
+			}
+			apple := osName == "darwin" || osName == "ios"
+			for _, tc := range []struct {
+				fetch, remove, key string
+				supported          bool
+			}{
+				{"fetch_profile_identifiers", "remove_profile", "profileIdentifier", apple || osName == "windows"},
+				{"fetch_data_store_identifiers", "remove_data_store", "uuid", apple},
+			} {
+				want := "[]"
+				if tc.supported {
+					want = "[" + data + "]"
+				}
+				if got := invoke(tc.fetch, "{}"); got != want {
+					t.Errorf("%s: %v, want %v", tc.fetch, got, want)
+				}
+				h.rtH.removedUUIDs = nil
+				if got := invoke(tc.remove, `{"`+tc.key+`":`+data+"}"); got != "null" {
+					t.Errorf("remove: %s", got)
+				}
+				ids := h.rtH.removedUUIDs
+				if tc.supported && (len(ids) != 1 || ids[0] != id) || !tc.supported && len(ids) != 0 {
+					t.Errorf("%s: unexpected removals %v", tc.remove, ids)
+				}
+			}
+		})
 	}
 }

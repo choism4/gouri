@@ -312,6 +312,12 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 	if m.preparing[p.Label] != nil || m.webviews[p.Label] != nil {
 		return &Error{Kind: ErrKindWebviewLabelAlreadyExists, Arg0: p.Label}
 	}
+	if runtime.GOOS == "windows" && a.DataDirectory != nil {
+		if m.profileDirs == nil {
+			m.profileDirs = make(map[string]struct{})
+		}
+		m.profileDirs[*a.DataDirectory] = struct{}{}
+	}
 	m.preparing[p.Label] = id
 	return nil
 }

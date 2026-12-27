@@ -42,6 +42,7 @@ type AppManager struct {
 	windows     map[string]*Window
 	webviews    map[string]*Webview
 	preparing   map[string]*viewIdentity
+	profileDirs map[string]struct{} // Windows data directories, including closed webviews
 	channels    *ipc.ChannelDataIpcQueue
 	interceptor ipc.ChannelInterceptorFn
 	jobs        mainThreadJobs

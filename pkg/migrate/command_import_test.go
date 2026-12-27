@@ -116,7 +116,7 @@ func TestGeneratedCoreCommandThreads(t *testing.T) {
 			t.Errorf("%s should run on the main thread", name)
 		}
 	}
-	for _, name := range []string{"app|set_app_theme", "app|set_dock_visibility", "menu|popup", "menu|set_as_app_menu", "menu|set_as_window_menu", "event|listen", "window|create", "webview|reparent", "dialog|open"} {
+	for _, name := range []string{"app|set_app_theme", "app|set_dock_visibility", "app|fetch_profile_identifiers", "app|remove_profile", "menu|popup", "menu|set_as_app_menu", "menu|set_as_window_menu", "event|listen", "window|create", "webview|reparent", "dialog|open"} {
 		if seen["plugin:"+name] {
 			t.Errorf("%s must stay asynchronous", name)
 		}

@@ -9,6 +9,7 @@ package tauri
 import (
 	"errors"
 	"log/slog"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -858,32 +859,69 @@ func (r managerRef) OnTrayIconEvent(f func(*AppHandle, TrayIconEvent)) {
 	r.manager().Tray.OnTrayIconEvent(f)
 }
 
-// Completion callbacks replace the one-shot futures in app.rs. A runtime
-// error racing a synchronous completion must not deliver a second result.
-func (h *AppHandle) FetchDataStoreIdentifiers(done func([][16]byte, error)) error {
-	var once sync.Once
-	send := func(ids [][16]byte, e error) { once.Do(func() { done(ids, e) }) }
+// The Windows runtime searches the default data directory and every
+// custom data directory used since launch, even after its view closes.
+func (h *AppHandle) profileDataDirectories() []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	h.core.mu.RLock()
+	dirs := slices.Collect(maps.Keys(h.core.profileDirs))
+	h.core.mu.RUnlock()
+	if dir, err := h.Path().AppLocalDataDir(); err == nil {
+		dirs = append(dirs, dir)
+	}
+	return dirs
+}
+
+// Start a data store operation on the main thread. Its completion arrives
+// independently. A posted task dropped during shutdown must also answer.
+func (h *AppHandle) startProfileOperation(start func() error, fail func(error)) error {
 	started := false
 	return h.core.jobs.run(h.RunOnMainThread, func() {
 		started = true
-		if e := h.handle.FetchDataStoreIdentifiers(func(ids [][16]byte) { send(ids, nil) }); e != nil {
-			send(nil, e)
+		if e := start(); e != nil {
+			fail(e)
 		}
 	}, func() {
 		if !started {
-			send(nil, rt.FailedToReceiveMessageError{})
+			fail(rt.FailedToReceiveMessageError{})
 		}
 	})
 }
 
+func (h *AppHandle) FetchDataStoreIdentifiers(done func([][16]byte, error)) error {
+	return h.fetchIdentifiers(h.handle.FetchDataStoreIdentifiers, done)
+}
+
+func (h *AppHandle) FetchProfileIdentifiers(done func([][16]byte, error)) error {
+	dirs := h.profileDataDirectories()
+	return h.fetchIdentifiers(func(cb func([][16]byte)) error {
+		return h.handle.FetchProfileIdentifiers(dirs, cb)
+	}, done)
+}
+
+func (h *AppHandle) fetchIdentifiers(fetch func(func([][16]byte)) error, done func([][16]byte, error)) error {
+	var once sync.Once
+	send := func(ids [][16]byte, e error) { once.Do(func() { done(ids, e) }) }
+	return h.startProfileOperation(func() error {
+		return fetch(func(ids [][16]byte) { send(ids, nil) })
+	}, func(err error) { send(nil, err) })
+}
+
 func (h *AppHandle) RemoveDataStore(id [16]byte, done func(error)) error {
+	return h.removeIdentifier(func(cb func(error)) error { return h.handle.RemoveDataStore(id, cb) }, done)
+}
+
+func (h *AppHandle) RemoveProfile(id [16]byte, done func(error)) error {
+	dirs := h.profileDataDirectories()
+	return h.removeIdentifier(func(cb func(error)) error { return h.handle.RemoveProfile(dirs, id, cb) }, done)
+}
+
+func (h *AppHandle) removeIdentifier(remove func(func(error)) error, done func(error)) error {
 	var once sync.Once
 	send := func(e error) { once.Do(func() { done(e) }) }
-	return h.RunOnMainThread(func() {
-		if e := h.handle.RemoveDataStore(id, send); e != nil {
-			send(e)
-		}
-	})
+	return h.startProfileOperation(func() error { return remove(send) }, send)
 }
 
 func (b *Builder) EnableMacOSDefaultMenu(v bool) (*Builder, error) {

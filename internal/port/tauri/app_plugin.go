@@ -140,7 +140,8 @@ func appPluginForOS(goos string) (*Plugin, error) {
 		Name: "app",
 		ExtendAPI: func(invoke ipc.Invoke) bool {
 			const plugin = "app"
-			switch invoke.Message.Command() {
+			cmd := invoke.Message.Command()
+			switch cmd {
 			case "version":
 				app, ok := requireAppHandle(invoke)
 				if !ok {
@@ -236,24 +237,28 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				resolveCommandResult(invoke, nil, err)
 				return true
 
-			case "fetch_data_store_identifiers":
+			case "fetch_data_store_identifiers", "fetch_profile_identifiers":
 				invoke.Resolver.RespondBeside(func() (ipc.IpcResponse, *ipc.InvokeError) {
 					app, err := appHandleOrErr(invoke)
 					if err != nil {
 						return nil, invokeErrPtr(err)
 					}
-					if !isAppleOS(goos) {
+					if !isAppleOS(goos) && !(cmd == "fetch_profile_identifiers" && goos == "windows") {
 						return jsonIpcResp([][16]byte{})
 					}
 					if app.RuntimeHandle() == nil {
-						return nil, invokeErrPtr(MissingSliceError{"app.rs fetch_data_store_identifiers"})
+						return nil, invokeErrPtr(MissingSliceError{"app.rs " + cmd})
 					}
 					type result struct {
 						ids [][16]byte
 						err error
 					}
 					ch := make(chan result, 1)
-					if err := app.FetchDataStoreIdentifiers(func(ids [][16]byte, err error) {
+					fetch := app.FetchDataStoreIdentifiers
+					if cmd == "fetch_profile_identifiers" {
+						fetch = app.FetchProfileIdentifiers
+					}
+					if err := fetch(func(ids [][16]byte, err error) {
 						if ids == nil {
 							ids = [][16]byte{}
 						}
@@ -269,9 +274,13 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				})
 				return true
 
-			case "remove_data_store":
+			case "remove_data_store", "remove_profile":
 				invoke.Resolver.RespondBeside(func() (ipc.IpcResponse, *ipc.InvokeError) {
-					uuid, ie := decodeArgAsync[wireUUID16](invoke, plugin, "uuid")
+					key := "uuid"
+					if cmd == "remove_profile" {
+						key = "profileIdentifier"
+					}
+					uuid, ie := decodeArgAsync[wireUUID16](invoke, plugin, key)
 					if ie != nil {
 						return nil, ie
 					}
@@ -279,20 +288,18 @@ func appPluginForOS(goos string) (*Plugin, error) {
 					if err != nil {
 						return nil, invokeErrPtr(err)
 					}
-					if !isAppleOS(goos) {
+					if !isAppleOS(goos) && !(cmd == "remove_profile" && goos == "windows") {
 						return jsonIpcResp(nil)
 					}
 					if app.RuntimeHandle() == nil {
-						return nil, invokeErrPtr(MissingSliceError{"app.rs remove_data_store"})
+						return nil, invokeErrPtr(MissingSliceError{"app.rs " + cmd})
 					}
 					ch := make(chan error, 1)
-					if err := app.RunOnMainThread(func() {
-						if err := app.RuntimeHandle().RemoveDataStore([16]byte(uuid), func(err error) {
-							ch <- err
-						}); err != nil {
-							ch <- err
-						}
-					}); err != nil {
+					remove := app.RemoveDataStore
+					if cmd == "remove_profile" {
+						remove = app.RemoveProfile
+					}
+					if err := remove([16]byte(uuid), func(err error) { ch <- err }); err != nil {
 						return nil, invokeErrPtr(err)
 					}
 					if err := <-ch; err != nil {
