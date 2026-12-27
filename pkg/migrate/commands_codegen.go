@@ -28,6 +28,7 @@ type MigratedCommandTarget interface {
 // RegisterMigratedCommands exposes the Tauri commands under their frontend names.
 func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBackend) error {
     if target == nil || backend == nil { return fmt.Errorf("target and backend must not be nil") }
+    if app, ok := target.(core.App); ok { backend.app = app }
 `)
 	for _, cmd := range plan.commands {
 		if cmd.RustFunction != "" && cmd.RustFunction != cmd.Name {

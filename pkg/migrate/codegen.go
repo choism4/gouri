@@ -274,7 +274,7 @@ func Run(opts Options) (Report, error) {
 		pluginWarnings = append(pluginWarnings, otherWarnings...)
 		var mainWritten []string
 		pluginBlock := tauriPluginBlock(tauriPlugins, crates, scanRes.pluginBuilders)
-		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, pluginBlock, others, hasCommandChannels(scanRes.Commands))
+		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, pluginBlock, others, scanRes.Commands)
 		if err != nil {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
@@ -835,11 +835,14 @@ func generateBackendGoWithFallback(
 	buf.WriteString("//\tif err := RegisterMigratedCommands(app, &MigratedBackend{}); err != nil {\n")
 	buf.WriteString("//\t\treturn err\n")
 	buf.WriteString("//\t}\n")
-	if hasCommandChannels(plan.commands) {
-		buf.WriteString("type MigratedBackend struct { windowEval func(label, js string) error }\n\n")
-	} else {
-		buf.WriteString("type MigratedBackend struct{}\n\n")
+	buf.WriteString("type MigratedBackend struct {\n")
+	if appCommands {
+		buf.WriteString("\tapp core.App // The application that owns the invoking page.\n")
 	}
+	if hasCommandChannels(plan.commands) {
+		buf.WriteString("\twindowEval func(label, js string) error\n")
+	}
+	buf.WriteString("}\n\n")
 
 	if appCommands {
 		emitAppCommands(&buf, plan)
@@ -894,9 +897,16 @@ func generateBackendGoWithFallback(
 		if len(cmd.InjectedParams) > 0 {
 			var skipped []string
 			for _, ip := range cmd.InjectedParams {
+				base, _, _ := strings.Cut(stripRustRefAndLifetime(ip.RustType), "<")
+				if appCommands && (base == "AppHandle" || strings.HasSuffix(base, "::AppHandle")) {
+					fmt.Fprintf(&buf, "\t// Use b.app for the injected AppHandle %s.\n", ip.RustName)
+					continue
+				}
 				skipped = append(skipped, fmt.Sprintf("%s (%s)", ip.RustName, ip.RustType))
 			}
-			fmt.Fprintf(&buf, "\t// Skipped Tauri runtime params: %s\n", strings.Join(skipped, ", "))
+			if len(skipped) > 0 {
+				fmt.Fprintf(&buf, "\t// Skipped Tauri runtime params: %s\n", strings.Join(skipped, ", "))
+			}
 		}
 		fmt.Fprintf(&buf, "\t// TODO(gouri-migrate): port logic from %s:%d\n", cmd.SourceFile, cmd.Line)
 		buf.WriteString("\t_ = ctx\n")
