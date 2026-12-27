@@ -26,12 +26,13 @@ import (
 )
 
 // linuxTreeFile is one entry of the installed Linux tree (relative to /, slash-separated).
-// Exactly one of src, data or link is set.
+// A non-directory has exactly one of src, data or link set.
 type linuxTreeFile struct {
 	rel  string
 	src  string
 	data []byte
 	link string
+	dir  bool
 	mode int64
 }
 
@@ -152,15 +153,6 @@ func linuxDesktopFileRel(cfg core.Config) string {
 	return "usr/share/applications/" + cfg.ProductName + ".desktop"
 }
 
-// debDesktopTemplate is bundle.linux.deb.desktopTemplate; tauri-bundler builds the AppImage
-// from the .deb tree, so it applies to both.
-func debDesktopTemplate(cfg core.Config) string {
-	if cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
-		return cfg.Bundle.Linux.Deb.DesktopTemplate
-	}
-	return ""
-}
-
 func (f linuxTreeFile) open() (io.ReadCloser, int64, error) {
 	if f.data != nil {
 		return io.NopCloser(bytes.NewReader(f.data)), int64(len(f.data)), nil
@@ -263,10 +255,7 @@ func renderDebControl(cfg core.Config, arch string, installedKiB int64) (string,
 	if len(pkg) < 2 {
 		return "", fmt.Errorf("productName %q gives the Debian package name %q; it needs at least two letters or digits", cfg.ProductName, pkg)
 	}
-	var deb core.DebConfig
-	if cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
-		deb = *cfg.Bundle.Linux.Deb
-	}
+	deb := debConfig(cfg)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Package: %s\n", pkg)
 	fmt.Fprintf(&b, "Version: %s\n", cfg.Version)
@@ -292,10 +281,14 @@ func renderDebControl(cfg core.Config, arch string, installedKiB int64) (string,
 	if lib := linuxTrayLibrary(cfg); lib != "" {
 		defaults = append([]string{lib + "-1"}, defaults...)
 	}
-	depends := linuxDependencies(cfg, deb.Depends, defaults)
-	fmt.Fprintf(&b, "Depends: %s\n", strings.Join(dedupe(depends), ", "))
-	if len(deb.Recommends) > 0 {
-		fmt.Fprintf(&b, "Recommends: %s\n", strings.Join(deb.Recommends, ", "))
+	deb.Depends = linuxDependencies(cfg, deb.Depends, defaults)
+	if cfg.Build.CargoPackageName == "" {
+		deb.Depends = dedupe(deb.Depends)
+	}
+	for _, field := range debRelations(deb) {
+		if len(field.values) > 0 {
+			fmt.Fprintf(&b, "%s: %s\n", field.key, strings.Join(field.values, ", "))
+		}
 	}
 	short := oneLine(cfg.Bundle.ShortDescription)
 	if short == "" {
@@ -361,6 +354,12 @@ func writeTarGz(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
 		return err
 	}
 	for _, f := range files {
+		if f.dir {
+			if err := addDir(f.rel); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := addDir(path.Dir(f.rel)); err != nil {
 			return err
 		}
@@ -411,7 +410,7 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	if err != nil {
 		return "", err
 	}
-	files, err := linuxInstallTree(appDir, cfg, app, debDesktopTemplate(cfg))
+	files, err := debInstallTree(appDir, cfg, app, true)
 	if err != nil {
 		return "", err
 	}
@@ -420,6 +419,9 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	var md5sums strings.Builder
 	var total int64
 	for _, f := range files {
+		if f.dir {
+			continue
+		}
 		rc, size, err := f.open()
 		if err != nil {
 			return "", err
@@ -438,10 +440,15 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		return "", err
 	}
 	var controlTar, dataTar bytes.Buffer
-	if err := writeTarGz(&controlTar, []linuxTreeFile{
+	scripts, err := debScripts(appDir, debConfig(cfg))
+	if err != nil {
+		return "", err
+	}
+	controlFiles := []linuxTreeFile{
 		{rel: "control", data: []byte(control), mode: 0o644},
 		{rel: "md5sums", data: []byte(md5sums.String()), mode: 0o644},
-	}, mtime); err != nil {
+	}
+	if err := writeTarGz(&controlTar, append(controlFiles, scripts...), mtime); err != nil {
 		return "", fmt.Errorf("write control.tar.gz: %w", err)
 	}
 	if err := writeTarGz(&dataTar, files, mtime); err != nil {
@@ -554,7 +561,7 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 	if err != nil {
 		return "", errors.New("building an AppImage needs mksquashfs (install squashfs-tools)")
 	}
-	files, err := linuxInstallTree(appDir, cfg, app, debDesktopTemplate(cfg))
+	files, err := debInstallTree(appDir, cfg, app, false)
 	if err != nil {
 		return "", err
 	}

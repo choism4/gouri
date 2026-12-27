@@ -270,10 +270,18 @@ func validateInstallerConfig(cfg core.Config, targets []string) error {
 	}
 	if hasTarget(targets, core.BundleTargetDeb) && cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
 		deb := cfg.Bundle.Linux.Deb
-		for field, values := range map[string][]string{"depends": deb.Depends, "recommends": deb.Recommends} {
-			for _, v := range values {
+		for k, src := range deb.Files {
+			if _, err := debFileTarget(k); err != nil {
+				return err
+			}
+			if strings.TrimSpace(src) == "" {
+				return fmt.Errorf("bundle.linux.deb.files source for %q is empty", k)
+			}
+		}
+		for _, field := range debRelations(*deb) {
+			for _, v := range field.values {
 				if strings.ContainsAny(v, "\r\n") {
-					return fmt.Errorf("bundle.linux.deb.%s entry %q contains a line break, which would add fields to the package's control file", field, v)
+					return fmt.Errorf("bundle.linux.deb.%s entry %q contains a line break, which would add fields to the package's control file", strings.ToLower(field.key), v)
 				}
 			}
 		}

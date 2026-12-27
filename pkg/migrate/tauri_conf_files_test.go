@@ -473,3 +473,34 @@ func TestTranslateAppImageBundleConfig(t *testing.T) {
 		t.Fatalf("gouri.conf.json round trip: %v %+v", err, back.Bundle.Linux)
 	}
 }
+
+func TestTranslateDebConfig(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(src, "tauri.conf.json"), `{"bundle":{"linux":{"deb":{
+        "depends":["extra"],"provides":["viewer"],"replaces":["old"],"conflicts":["other"],
+        "files":{"/usr/share/metainfo/viewer.xml":"package/viewer.xml","usr/bin/helper":"bin/helper"},
+        "changelog":"notes","pre-install-script":"before","postInstallScript":"after",
+        "preRemoveScript":"about-to-remove","post-remove-script":"removed"
+    }}}}`)
+	translated, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: src, OutputDir: filepath.Join(root, "generated")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(translated.Warnings, "\n"), "bundle.linux.deb") {
+		t.Fatal(translated.Warnings)
+	}
+	got, err := core.ParseConfig(translated.ConfigJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &core.DebConfig{
+		Depends: []string{"extra"}, Provides: []string{"viewer"}, Replaces: []string{"old"}, Conflicts: []string{"other"},
+		Files:     map[string]string{"/usr/share/metainfo/viewer.xml": "../src-tauri/package/viewer.xml", "usr/bin/helper": "../src-tauri/bin/helper"},
+		Changelog: "../src-tauri/notes", PreInstallScript: "../src-tauri/before", PostInstallScript: "../src-tauri/after",
+		PreRemoveScript: "../src-tauri/about-to-remove", PostRemoveScript: "../src-tauri/removed",
+	}
+	if got.Bundle.Linux == nil || !reflect.DeepEqual(got.Bundle.Linux.Deb, want) {
+		t.Fatalf("converted config:\n%s", translated.ConfigJSON)
+	}
+}

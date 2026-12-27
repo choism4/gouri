@@ -409,12 +409,23 @@ const (
 	RpmCompressionNone  = "none"
 )
 
-// DebConfig is bundle.linux.deb: extra control fields for the .deb package.
+// DebConfig is bundle.linux.deb. File and script sources are relative to the
+// app directory. The builder packages maintainer scripts without running them.
 type DebConfig struct {
 	Depends    []string `json:"depends,omitempty"`
 	Recommends []string `json:"recommends,omitempty"`
-	Section    string   `json:"section,omitempty"`
-	Priority   string   `json:"priority,omitempty"`
+	Provides   []string `json:"provides,omitempty"`
+	Conflicts  []string `json:"conflicts,omitempty"`
+	Replaces   []string `json:"replaces,omitempty"`
+	// Files maps an absolute or package-relative destination to a file or directory.
+	Files             map[string]string `json:"files,omitempty"`
+	Changelog         string            `json:"changelog,omitempty"`
+	PreInstallScript  string            `json:"preInstallScript,omitempty"`
+	PostInstallScript string            `json:"postInstallScript,omitempty"`
+	PreRemoveScript   string            `json:"preRemoveScript,omitempty"`
+	PostRemoveScript  string            `json:"postRemoveScript,omitempty"`
+	Section           string            `json:"section,omitempty"`
+	Priority          string            `json:"priority,omitempty"`
 	// DesktopTemplate is a handlebars template for the .desktop entry of the .deb and the
 	// AppImage, like tauri-bundler's (see RpmConfig.DesktopTemplate).
 	DesktopTemplate string `json:"desktopTemplate,omitempty"`

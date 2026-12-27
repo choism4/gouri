@@ -192,7 +192,8 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 		"targets", "category", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license", "licenseFile"), map[string]*tauriKeySpec{
 		"macOS": tauriMacOSBundleSpec,
 		"linux": {Children: map[string]*tauriKeySpec{
-			"deb": {Children: keys("depends", "recommends", "section", "priority", "desktopTemplate")},
+			"deb": {Children: keys("depends", "recommends", "provides", "conflicts", "replaces", "files", "section", "priority",
+				"changelog", "desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript")},
 			"rpm": {Children: keys("depends", "recommends", "provides", "conflicts", "obsoletes", "release", "epoch", "files",
 				"desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript", "compression")},
 			"appimage": {Children: keys("bundleMediaFramework", "files")},

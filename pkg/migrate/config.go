@@ -1618,10 +1618,23 @@ func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.Linu
 		return nil
 	}
 	out := &core.LinuxBundleConfig{}
+	rebaseFiles := func(input map[string]string) map[string]string {
+		if len(input) == 0 {
+			return nil
+		}
+		files := make(map[string]string, len(input))
+		for dest, src := range input {
+			files[dest] = c.rebase(src)
+		}
+		return files
+	}
 	if l.Deb != nil {
 		deb := *l.Deb
-		deb.DesktopTemplate = c.rebase(deb.DesktopTemplate)
-		if len(deb.Depends) > 0 || len(deb.Recommends) > 0 || deb.Section != "" || deb.Priority != "" || deb.DesktopTemplate != "" {
+		for _, p := range []*string{&deb.DesktopTemplate, &deb.Changelog, &deb.PreInstallScript, &deb.PostInstallScript, &deb.PreRemoveScript, &deb.PostRemoveScript} {
+			*p = c.rebase(*p)
+		}
+		deb.Files = rebaseFiles(deb.Files)
+		if !reflect.DeepEqual(deb, core.DebConfig{}) {
 			out.Deb = &deb
 		}
 	}
@@ -1630,26 +1643,14 @@ func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.Linu
 		for _, p := range []*string{&rpm.DesktopTemplate, &rpm.PreInstallScript, &rpm.PostInstallScript, &rpm.PreRemoveScript, &rpm.PostRemoveScript} {
 			*p = c.rebase(*p)
 		}
-		if len(rpm.Files) > 0 {
-			files := make(map[string]string, len(rpm.Files))
-			for dest, src := range rpm.Files {
-				files[dest] = c.rebase(src)
-			}
-			rpm.Files = files
-		}
+		rpm.Files = rebaseFiles(rpm.Files)
 		if !reflect.DeepEqual(rpm, core.RpmConfig{}) {
 			out.Rpm = &rpm
 		}
 	}
 	if l.AppImage != nil {
 		appImage := *l.AppImage
-		if len(appImage.Files) > 0 {
-			files := make(map[string]string, len(appImage.Files))
-			for dest, src := range appImage.Files {
-				files[dest] = c.rebase(src)
-			}
-			appImage.Files = files
-		}
+		appImage.Files = rebaseFiles(appImage.Files)
 		if appImage.BundleMediaFramework || len(appImage.Files) > 0 {
 			out.AppImage = &appImage
 		}
