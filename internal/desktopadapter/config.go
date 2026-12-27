@@ -391,6 +391,12 @@ func windowURL(cfg *core.Config, own string, s Settings, useHTTPSScheme bool) (a
 	}
 
 	target := strings.TrimSpace(own)
+	// Tauri's WebviewUrl::App("index.html") uses the app URL itself.
+	// History routers observe the path. Keep /index.html and index.html?...
+	// distinct, and preserve the full dev server URL for the exact match.
+	if useTauri && target == "index.html" {
+		target = ""
+	}
 	switch {
 	case target == "" && !page:
 		target = "about:blank"
