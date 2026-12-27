@@ -64,15 +64,18 @@ func (r permissionResolver) parseTauriCapabilityFile(data []byte) ([]CapabilityR
 // IsCapabilityFile reports whether Tauri reads name, a slash-separated path
 // below the capabilities folder, as a capability file.
 func IsCapabilityFile(name string) bool {
-	switch strings.ToLower(path.Ext(name)) {
+	// Rust Path::extension excludes the leading dot of a hidden file.
+	// tauri-utils compares the remaining extension case-sensitively.
+	ext := path.Ext(name)
+	switch ext {
 	case ".json", ".json5", ".toml":
-		return path.Base(path.Dir(name)) != capabilitySchemaFolder
+		return path.Base(name) != ext && path.Base(path.Dir(name)) != capabilitySchemaFolder
 	}
 	return false
 }
 
 func capabilityFileToJSON(name string, data []byte) ([]byte, error) {
-	switch strings.ToLower(path.Ext(name)) {
+	switch path.Ext(name) {
 	case ".toml":
 		return capabilityTOMLToJSON(data)
 	case ".json5":

@@ -258,3 +258,25 @@ func TestMigrateDeclaredCommandsWithoutAPermission(t *testing.T) {
 		t.Error("a declared command runs although no capability allows it")
 	}
 }
+
+func TestCapabilityFileExtensions(t *testing.T) {
+	// Rust checks the final extension exactly. A dotfile may have an
+	// extension of its own, but its initial dot does not count.
+	policy, _, _, out := migrated(t, map[string]string{
+		"src-tauri/tauri.conf.json":                 conf2(""),
+		"src-tauri/capabilities/.desktop.json":      `{"identifier":"desktop","windows":["main"],"permissions":["core:app:allow-name"]}`,
+		"src-tauri/capabilities/.json":              capNamed("bare"),
+		"src-tauri/capabilities/nested/active.JSON": capNamed("upper"),
+		"src-tauri/capabilities/nested/extra.ToML": `identifier="more"
+windows=["main"]
+permissions=["fs:allow-remove"]`,
+	})
+	if !allows(policy, "plugin:app|name") || allows(policy, "plugin:fs|remove") {
+		t.Fatal("capability extension mismatch")
+	}
+	for _, name := range []string{".json", "nested/active.JSON", "nested/extra.ToML"} {
+		if _, err := os.Stat(filepath.Join(out, "capabilities", name)); !os.IsNotExist(err) {
+			t.Errorf("copied %s: %v", name, err)
+		}
+	}
+}

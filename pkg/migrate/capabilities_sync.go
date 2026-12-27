@@ -172,7 +172,7 @@ func sourceCapabilityFiles(srcTauriDir string, requested ...string) (names, warn
 	}
 	withJSON5 := cargoHasFeature(srcTauriDir, "config-json5", requested...)
 	for _, name := range all {
-		if strings.EqualFold(path.Ext(name), ".json5") && !withJSON5 {
+		if path.Ext(name) == ".json5" && !withJSON5 {
 			warnings = append(warnings, fmt.Sprintf("capabilities/%s has no effect: Tauri reads .json5 only with the cargo feature config-json5, which Cargo.toml does not enable; it was not copied", name))
 			continue
 		}
