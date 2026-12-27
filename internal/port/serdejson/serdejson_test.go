@@ -226,6 +226,20 @@ func TestSelectedChildren(t *testing.T) {
 	}
 }
 
+func TestStringWordBytes(t *testing.T) {
+	for _, fill := range []uint64{0x2020202020202020, 0x7f7f7f7f7f7f7f7f, 0x6161616161616161} {
+		for pos := range 8 {
+			for c := range 256 {
+				w := fill&^(uint64(255)<<(8*pos)) | (uint64(c) << (8 * pos))
+				want := c >= 0x20 && c < 0x80 && c != '"' && c != '\\'
+				if plainStringWord(w) != want {
+					t.Fatalf("%016x: expected plain=%v", w, want)
+				}
+			}
+		}
+	}
+}
+
 func TestLongAndEscapedStrings(t *testing.T) {
 	for _, s := range []string{"", "a", "한글", strings.Repeat("a", 1<<20), strings.Repeat("공백 😁 ", 8192)} {
 		for _, esc := range []string{"", "\n\\\t\"", "\x00😄"} {

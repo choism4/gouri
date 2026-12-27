@@ -8,6 +8,7 @@
 package serdejson
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"strconv"
@@ -348,15 +349,34 @@ func (p *strictJSONParser) parseHex4() (uint16, error) {
 	return val, nil
 }
 
+// plainStringWord recognizes eight unescaped ASCII bytes at once. A
+// high bit means non-ASCII. For ASCII, subtraction sets a high bit for
+// any byte below space, or zero after XOR with a quote or backslash.
+// Any borrow across bytes already implies a match in the preceding byte.
+// The scalar path handles each special byte and reports its exact position.
+func plainStringWord(w uint64) bool {
+	const ones uint64 = 0x0101010101010101
+	const high = 0x80 * ones
+	return (w|(w-0x20*ones)|((w^'"'*ones)-ones)|((w^'\\'*ones)-ones))&high == 0
+}
+
 func (p *strictJSONParser) parseString() (string, error) {
 	p.advance() // '"'
 	var out strings.Builder
 	keep := !p.validateOnly && !p.ignoring
+	first := p.pos
 	for {
 		// Copy unescaped runs as a whole. The column counts bytes even for
 		// multibyte characters. A newline terminates the run as a control.
 		start := p.pos
 		end := start
+		// Scan only the initial run. Retrying the word scan after every
+		// escape costs more than the scalar loop on frequently escaped text.
+		if start == first {
+			for len(p.data)-end >= 8 && plainStringWord(binary.NativeEndian.Uint64(p.data[end:])) {
+				end += 8
+			}
+		}
 		for end < len(p.data) {
 			c := p.data[end]
 			if c == '"' || c == '\\' || c < 0x20 {
