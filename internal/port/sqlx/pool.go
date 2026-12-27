@@ -9,6 +9,7 @@
 package sqlx
 
 import (
+	"context"
 	"os"
 	"sync"
 	"time"
@@ -24,29 +25,55 @@ const (
 
 // Pool is Pool<Sqlite>. Each call takes the connection that has been idle for the longest time, or opens one if there are
 // fewer than ten.
-type Pool struct {
-	options *options
-	timeout time.Duration // of acquire
-	permits chan struct{}
+type Pool struct{ *queue[*pooled] }
 
-	closing   sync.Mutex // while close waits
+// queue keeps checked-out and idle connections in the same order as
+// PoolInner. Holding the connection between queries preserves temporary
+// tables, open transactions and prepared statements on that session.
+type queue[T resource] struct {
+	open      func(context.Context) (T, error)
+	timeout   time.Duration
+	permits   chan struct{}
+	closing   sync.Mutex
 	mu        sync.Mutex
-	idle      []*pooled
+	idle      []T
 	closed    chan struct{}
 	closeOnce sync.Once
 }
 
+type resource interface {
+	times() *lifetime
+	ping(context.Context) bool
+	close()
+}
+
+type lifetime struct{ created, idleSince time.Time }
+
+func (t *lifetime) times() *lifetime { return t }
+
 type pooled struct {
 	*connection
-	created, idleSince time.Time
+	lifetime
+}
+
+func (c *pooled) ping(context.Context) bool { return true }
+
+func newQueue[T resource](open func(context.Context) (T, error)) *queue[T] {
+	q := &queue[T]{open: open, timeout: acquireTimeout, permits: make(chan struct{}, maxConnections), closed: make(chan struct{})}
+	for range maxConnections {
+		q.permits <- struct{}{}
+	}
+	return q
 }
 
 func newPool(o *options) *Pool {
-	p := &Pool{options: o, timeout: acquireTimeout, permits: make(chan struct{}, maxConnections), closed: make(chan struct{})}
-	for range maxConnections {
-		p.permits <- struct{}{}
-	}
-	return p
+	return &Pool{newQueue(func(context.Context) (*pooled, error) {
+		c, err := o.connect()
+		if err != nil {
+			return nil, err
+		}
+		return &pooled{connection: c}, nil
+	})}
 }
 
 // Connect opens a database: an address that begins with "sqlite:". It opens a first connection to see whether that works.
@@ -69,7 +96,7 @@ func Connect(address, library string) (*Pool, error) {
 }
 
 // IsClosed reports whether Close was called.
-func (p *Pool) IsClosed() bool {
+func (p *queue[T]) IsClosed() bool {
 	select {
 	case <-p.closed:
 		return true
@@ -78,54 +105,72 @@ func (p *Pool) IsClosed() bool {
 	}
 }
 
-func (p *Pool) acquire() (*pooled, error) {
+func (p *queue[T]) acquire() (T, error) {
+	var zero T
 	if p.IsClosed() {
-		return nil, ErrPoolClosed
+		return zero, ErrPoolClosed
 	}
-	timer := time.NewTimer(p.timeout)
-	defer timer.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), p.timeout)
+	defer cancel()
 	select {
 	case <-p.permits:
 	case <-p.closed:
-		return nil, ErrPoolClosed
-	case <-timer.C:
-		return nil, ErrPoolTimedOut
+		return zero, ErrPoolClosed
+	case <-ctx.Done():
+		return zero, ErrPoolTimedOut
 	}
-	if p.IsClosed() {
-		p.permits <- struct{}{}
-		return nil, ErrPoolClosed
+	for {
+		if p.IsClosed() {
+			p.permits <- struct{}{}
+			return zero, ErrPoolClosed
+		}
+		p.mu.Lock()
+		if len(p.idle) == 0 {
+			p.mu.Unlock()
+			break
+		}
+		c := p.idle[0]
+		p.idle[0] = zero
+		p.idle = p.idle[1:]
+		p.mu.Unlock()
+		if time.Since(c.times().created) <= maxLifetime && c.ping(ctx) {
+			return c, nil
+		}
+		c.close()
+		if ctx.Err() != nil {
+			p.permits <- struct{}{}
+			return zero, ErrPoolTimedOut
+		}
 	}
-	p.mu.Lock()
-	var c *pooled
-	if len(p.idle) > 0 {
-		c, p.idle = p.idle[0], p.idle[1:]
-	}
-	p.mu.Unlock()
-	if c != nil {
-		return c, nil
-	}
-	opened, err := p.options.connect()
+	c, err := p.open(ctx)
 	if err != nil {
 		p.permits <- struct{}{}
-		return nil, err
+		return zero, err
 	}
-	return &pooled{connection: opened, created: time.Now()}, nil
+	c.times().created = time.Now()
+	return c, nil
 }
 
-func (p *Pool) release(c *pooled) {
+func (p *queue[T]) release(c T) {
 	defer func() { p.permits <- struct{}{} }()
-	if p.IsClosed() || time.Since(c.created) > maxLifetime {
+	if p.IsClosed() || time.Since(c.times().created) > maxLifetime {
 		c.close()
 		return
 	}
-	c.idleSince = time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), p.timeout)
+	defer cancel()
+	if !c.ping(ctx) {
+		c.close()
+		return
+	}
+	c.times().idleSince = time.Now()
 	p.mu.Lock()
 	p.idle = append(p.idle, c)
 	p.mu.Unlock()
 }
 
 // maintain closes the connections that nobody has used for a while.
-func (p *Pool) maintain() {
+func (p *queue[T]) maintain() {
 	ticker := time.NewTicker(idleTimeout)
 	defer ticker.Stop()
 	for {
@@ -138,11 +183,11 @@ func (p *Pool) maintain() {
 	}
 }
 
-func (p *Pool) closeOld(now time.Time) {
+func (p *queue[T]) closeOld(now time.Time) {
 	p.mu.Lock()
-	var old, fresh []*pooled
+	var old, fresh []T
 	for _, c := range p.idle {
-		if now.Sub(c.idleSince) > idleTimeout || now.Sub(c.created) > maxLifetime {
+		if now.Sub(c.times().idleSince) > idleTimeout || now.Sub(c.times().created) > maxLifetime {
 			old = append(old, c)
 		} else {
 			fresh = append(fresh, c)
@@ -156,7 +201,7 @@ func (p *Pool) closeOld(now time.Time) {
 }
 
 // Close waits until the running queries are done, and closes the connections. The pool cannot be used after it.
-func (p *Pool) Close() {
+func (p *queue[T]) Close() {
 	p.closeOnce.Do(func() { close(p.closed) })
 	p.closing.Lock()
 	defer p.closing.Unlock()
@@ -176,24 +221,26 @@ func (p *Pool) Close() {
 }
 
 // Execute runs a query, which may have several statements. The arguments are nil, int64, float64, string or []byte.
-func (p *Pool) Execute(query string, args ...any) (Result, error) { return p.run(query, args, nil) }
+func (p *Pool) Execute(query string, args ...any) (Result, error) {
+	return p.Run(Query{SQL: query, Args: args})
+}
 
 // Select calls row for each row of the results of a query. The row is only valid until row returns.
 func (p *Pool) Select(query string, args []any, row func(*Row) error) error {
-	_, err := p.run(query, args, row)
+	_, err := p.Run(Query{SQL: query, Args: args, Row: row})
 	return err
 }
 
-func (p *Pool) run(query string, args []any, row func(*Row) error) (Result, error) {
+func (p *Pool) Run(q Query) (Result, error) {
 	c, err := p.acquire()
 	if err != nil {
 		return Result{}, err
 	}
-	defer p.release(c)
-	if args == nil {
-		args = []any{}
+	defer q.Return(func() { p.release(c) })
+	if q.Args == nil {
+		q.Args = []any{}
 	}
-	return c.run(query, args, true, row)
+	return c.run(q.SQL, q.Args, true, q.Row)
 }
 
 // DatabaseExists is Sqlite::database_exists.

@@ -5,7 +5,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 155	macos,windows,linux,ios,android	method	DbPool::execute	7d7f231d9450	translated	unit		internal/port/tauripluginsql/commands.go#Instances.Execute,internal/port/tauripluginsql/commands.go#jsonValue.UnmarshalJSON	Not checked by anyone but its translator yet.
 223	macos,windows,linux,ios,android	method	DbPool::select	7a9032cc69d1	translated	unit		internal/port/tauripluginsql/commands.go#Instances.selectJSON,internal/port/tauripluginsql/commands.go#Instances.Select	Not checked by anyone but its translator yet.
 331	macos,windows,linux,ios,android	fn	ensure_database	af8c245fb5ff	translated	unit		internal/port/tauripluginsql/wrapper.go#Instances.connect	Not checked by anyone but its translator yet.
-348	macos,windows,linux,ios,android	fn	redact_password	9d9ec9257b6e	missing	read			It is for the features mysql and postgres, which are not translated.
+348	macos,windows,linux,ios,android	fn	redact_password	9d9ec9257b6e	translated	unit		internal/port/sqlx/driver.go#RedactURL	Desktop drivers. Not checked by anyone but the translator yet.
 365	macos,windows,linux,ios,android	fn	path_mapper	682104b8b621	translated	unit		internal/port/tauripluginsql/wrapper.go#Instances.connect	Not checked by anyone but its translator yet.
 385	macos,windows,linux,ios,android	test	tests::ensure_database_respects_auto_create	8fdb56b6d7d9	not-applicable	read			Upstream test; TestAnswers of internal/port/tauripluginsql has such cases.
-415	macos,windows,linux,ios,android	test	tests::redact_password	7c48288ee96c	missing	read			It is for the features mysql and postgres, which are not translated.
+415	macos,windows,linux,ios,android	test	tests::redact_password	7c48288ee96c	not-applicable	read			The Go cases are in internal/port/sqlx/server_test.go, TestRedactURL.

@@ -131,6 +131,12 @@ func SQLMigrations(db string, migrations ...SQLMigration) SQLOption {
 	}
 }
 
+// SQLDrivers enables only these Cargo-equivalent database drivers. For example,
+// SQL(SQLDrivers(SQLite(), sqlpostgres.Driver())) enables SQLite and PostgreSQL.
+func SQLDrivers(drivers ...SQLDriver) SQLOption {
+	return func(o *sqlOptions) { o.drivers = append([]SQLDriver{}, drivers...) }
+}
+
 // SQLLibrary is the path of a SQLite that comes with the application, for example a sqlite3.dll. Without it the plugin
 // uses that of the system, whose version is what the system has.
 func SQLLibrary(path string) SQLOption {
@@ -148,7 +154,7 @@ type SQLDatabase interface {
 	sealed()
 }
 
-// SQLResult says how many rows a query has changed, and the rowid of the row that was inserted last.
+// SQLResult reports affected rows and the last inserted ID. PostgreSQL uses zero for the Go field and null in the page API.
 type SQLResult struct{ RowsAffected, LastInsertID int64 }
 
 // Position is a place for a window, see MoveWindow.

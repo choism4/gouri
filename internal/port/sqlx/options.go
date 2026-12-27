@@ -169,6 +169,11 @@ func (o *options) file() (name string, flags int, err error) {
 	}
 	name = o.filename
 	var params []string
+	// A mapped absolute path no longer starts with file:. Shared memory
+	// needs a named URI so separate physical connections see the same data.
+	if o.inMemory && o.sharedCache && !strings.HasPrefix(name, "file:") {
+		params = append(params, "mode=memory", "cache=shared")
+	}
 	if o.immutable {
 		params = append(params, "immutable=true")
 	}

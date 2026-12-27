@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/choism4/gouri/internal/projectdeps"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/migrate"
 )
@@ -164,7 +165,7 @@ func scaffoldProject(dir, appName, identifier, gouriReplace string) ([]string, e
 	return written, nil
 }
 
-// gouriRequires is what go.mod of Gouri requires. An application lists it too, or go build asks for go mod tidy.
+// gouriRequires is what a default project needs from Gouri. An application lists it too, or go build asks for go mod tidy.
 var gouriRequires = []string{"github.com/ebitengine/purego v0.11.3", "golang.org/x/net v0.58.0"}
 
 func renderInitGoMod(moduleName, gouriReplace string) string {
@@ -188,39 +189,7 @@ func renderInitGoMod(moduleName, gouriReplace string) string {
 }
 
 func readIndirectRequires(gouriReplace string) []string {
-	if gouriReplace == "" {
-		return nil
-	}
-	data, err := os.ReadFile(filepath.Join(gouriReplace, "go.mod"))
-	if err != nil {
-		return nil
-	}
-	var deps []string
-	inBlock := false
-	for _, rawLine := range strings.Split(string(data), "\n") {
-		line := strings.TrimSpace(rawLine)
-		if idx := strings.Index(line, "//"); idx >= 0 {
-			line = strings.TrimSpace(line[:idx])
-		}
-		if line == "" {
-			continue
-		}
-		if line == "require (" {
-			inBlock = true
-			continue
-		}
-		if inBlock {
-			if line == ")" {
-				inBlock = false
-				continue
-			}
-			deps = append(deps, line)
-			continue
-		}
-		if strings.HasPrefix(line, "require ") && !strings.Contains(line, "(") {
-			deps = append(deps, strings.TrimSpace(strings.TrimPrefix(line, "require ")))
-		}
-	}
+	_, deps := projectdeps.Read(gouriReplace)
 	return deps
 }
 

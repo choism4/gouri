@@ -18,10 +18,20 @@ import (
 )
 
 // connect is DbPool::connect and ensure_database.
-func (s *Instances) connect(db string, autoCreate bool) (*sqlx.Pool, error) {
+func (s *Instances) connect(db string, autoCreate bool) (sqlx.Database, error) {
 	scheme, name, ok := strings.Cut(db, ":")
-	if !ok || scheme != "sqlite" {
-		return nil, errors.New("invalid connection url: " + db)
+	driver, enabled := s.drivers[scheme]
+	if ok && len(s.drivers) == 0 {
+		return nil, errors.New("invalid connection url: " + sqlx.RedactURL(db) + " - No database driver enabled!")
+	}
+	if !ok || !enabled {
+		return nil, errors.New("invalid connection url: " + sqlx.RedactURL(db))
+	}
+	if scheme != "sqlite" {
+		if driver.Connect == nil {
+			return nil, errors.New("invalid connection url: " + sqlx.RedactURL(db))
+		}
+		return driver.Connect(db, autoCreate)
 	}
 	folder, err := s.app.Path().AppConfigDir()
 	if err != nil {

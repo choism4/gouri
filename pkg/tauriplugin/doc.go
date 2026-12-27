@@ -91,6 +91,7 @@ type (
 		deepLinks bool
 	}
 	sqlOptions struct {
+		drivers    []SQLDriver
 		migrations map[string][]SQLMigration
 		library    string
 	}

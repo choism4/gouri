@@ -67,6 +67,12 @@ func SingleInstance(func(args []string, cwd string), ...SingleInstanceOption) Pl
 	return Plugin{Name: "single-instance"}
 }
 
+// SQLDriver is a placeholder on this system.
+type SQLDriver struct{}
+
+// SQLite selects the embedded driver on desktop systems.
+func SQLite() SQLDriver { return SQLDriver{} }
+
 // SQL does nothing on this system.
 func SQL(...SQLOption) Plugin { return Plugin{Name: "sql"} }
 

@@ -4,6 +4,7 @@ package tauriplugin
 
 import (
 	"github.com/choism4/gouri/internal/port/fern"
+	"github.com/choism4/gouri/internal/port/sqlx"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginautostart"
 	"github.com/choism4/gouri/internal/port/tauriplugincli"
@@ -182,13 +183,20 @@ func SingleInstance(started func(args []string, cwd string), opts ...SingleInsta
 	return plugin(b.Build())
 }
 
-// SQL is tauri-plugin-sql with its feature sqlite: databases of SQLite for pages, and for Go code with OpenSQL. A name
-// such as "sqlite:app.db" is a file in the config folder of the application. MySQL and PostgreSQL are not there. It needs
-// no driver, because it uses the SQLite of the system, or that of SQLLibrary.
+// SQLDriver selects one database implementation for SQL.
+type SQLDriver = sqlx.Driver
+
+// SQLite enables the system SQLite or the library selected with SQLLibrary.
+func SQLite() SQLDriver { return SQLDriver{Scheme: "sqlite"} }
+
+// SQL is tauri-plugin-sql for pages and Go code using OpenSQL. The default
+// supports SQLite files in the application config directory. SQLDrivers
+// selects the exact set of drivers when MySQL or PostgreSQL is enabled.
 func SQL(opts ...SQLOption) Plugin {
 	o := collect(opts)
 	b := &tauripluginsql.Builder{}
 	b.Library(o.library)
+	b.Drivers(o.drivers...)
 	for db, steps := range o.migrations {
 		migrations := make([]tauripluginsql.Migration, len(steps))
 		for i, step := range steps {

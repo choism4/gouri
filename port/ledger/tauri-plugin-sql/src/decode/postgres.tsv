@@ -1,2 +1,2 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-13	macos,windows,linux,ios,android	fn	to_json	86a0df47cda9	missing	read			The feature postgres is not translated.
+13	macos,windows,linux,ios,android	fn	to_json	86a0df47cda9	translated	unit		internal/port/tauripluginsql/sqlpostgres/decode.go#decode	Desktop drivers. Not checked by anyone but the translator yet.

@@ -279,3 +279,51 @@ func TestStatementsAreKept(t *testing.T) {
 		t.Error(len(c.statements), c.recent.Len())
 	}
 }
+
+// A mapped app-config path must keep a named memory database shared even
+// when a second connection is opened before the first one returns.
+func TestSharedMemoryAcrossConnections(t *testing.T) {
+	name := file(t)
+	p := open(t, name+"?mode=memory&cache=shared")
+	if _, err := p.Execute("CREATE TABLE journal(i INTEGER); INSERT INTO journal VALUES(42)"); err != nil {
+		t.Fatal(err)
+	}
+	first, err := p.acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.release(first)
+	if got := rows(t, p, "SELECT i FROM journal"); !reflect.DeepEqual(got, [][]any{{int64(42)}}) {
+		t.Fatal(got)
+	}
+	if exists, err := DatabaseExists(name); err != nil || exists {
+		t.Fatalf("memory database created a file, exists=%v err=%v", exists, err)
+	}
+}
+
+func TestIdleSessionsKeepFIFOOrder(t *testing.T) {
+	p := open(t, file(t)+"?mode=rwc")
+	a, err := p.acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := p.acquire()
+	if err != nil {
+		p.release(a)
+		t.Fatal(err)
+	}
+	for i, c := range []*pooled{a, b} {
+		if _, err := c.run("CREATE TEMPORARY TABLE session (i); INSERT INTO session VALUES (?)", []any{int64(i)}, true, nil); err != nil {
+			p.release(a)
+			p.release(b)
+			t.Fatal(err)
+		}
+	}
+	p.release(b)
+	p.release(a)
+	for _, i := range []int64{1, 0, 1, 0} {
+		if got := rows(t, p, "SELECT i FROM session"); !reflect.DeepEqual(got, [][]any{{i}}) {
+			t.Fatalf("got %v, want %d", got, i)
+		}
+	}
+}

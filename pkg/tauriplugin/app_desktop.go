@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"strings"
 
 	"github.com/choism4/gouri/internal/port/autolaunch"
 	"github.com/choism4/gouri/internal/port/globalhotkey"
@@ -210,28 +211,28 @@ type sqlDatabase struct {
 func (sqlDatabase) sealed() {}
 
 func (d sqlDatabase) Execute(query string, values ...any) (SQLResult, error) {
-	values, err := sqlValues(values)
+	values, err := d.sqlValues(values)
 	if err != nil {
 		return SQLResult{}, err
 	}
-	r, err := d.instances.Execute(d.name, query, values...)
+	r, err := d.instances.Run(d.name, sqlx.Query{SQL: query, Args: values, AsyncDrop: true})
 	return SQLResult{int64(r.RowsAffected), r.LastInsertID}, err //nolint:gosec // SQLite counts with an int
 }
 
 func (d sqlDatabase) Select(query string, values ...any) ([]map[string]any, error) {
-	values, err := sqlValues(values)
+	values, err := d.sqlValues(values)
 	if err != nil {
 		return nil, err
 	}
 	rows := []map[string]any{}
-	err = d.instances.Select(d.name, query, values, func(r *sqlx.Row) error {
+	_, err = d.instances.Run(d.name, sqlx.Query{SQL: query, Args: values, AsyncDrop: true, Row: func(r *sqlx.Row) error {
 		row := make(map[string]any, len(r.Columns()))
 		for i, name := range r.Columns() {
 			row[name] = r.Value(i)
 		}
 		rows = append(rows, row)
 		return nil
-	})
+	}})
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +240,8 @@ func (d sqlDatabase) Select(query string, values ...any) ([]map[string]any, erro
 }
 
 // sqlValues makes the types that sqlx.Pool knows.
-func sqlValues(values []any) ([]any, error) {
+func (d sqlDatabase) sqlValues(values []any) ([]any, error) {
+	scheme, _, _ := strings.Cut(d.name, ":")
 	out := make([]any, len(values))
 	for i, value := range values {
 		if value == nil {
@@ -247,6 +249,8 @@ func sqlValues(values []any) ([]any, error) {
 		}
 		v := reflect.ValueOf(value)
 		switch {
+		case v.Kind() == reflect.Bool && scheme == "postgres":
+			out[i] = v.Bool()
 		case v.Kind() == reflect.Bool:
 			n := int64(0)
 			if v.Bool() {
@@ -255,6 +259,8 @@ func sqlValues(values []any) ([]any, error) {
 			out[i] = n
 		case v.CanInt():
 			out[i] = v.Int()
+		case v.CanUint() && scheme == "mysql":
+			out[i] = v.Uint()
 		case v.CanUint() && v.Uint() <= math.MaxInt64:
 			out[i] = int64(v.Uint())
 		case v.CanFloat():
@@ -264,7 +270,8 @@ func sqlValues(values []any) ([]any, error) {
 		case v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8:
 			out[i] = v.Bytes()
 		default:
-			return nil, fmt.Errorf("tauriplugin: SQLite has no type for value %d, %T", i+1, value)
+			name := map[string]string{"sqlite": "SQLite", "mysql": "MySQL", "postgres": "PostgreSQL"}[scheme]
+			return nil, fmt.Errorf("tauriplugin: %s has no type for value %d, %T", name, i+1, value)
 		}
 	}
 	return out, nil

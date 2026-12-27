@@ -118,6 +118,7 @@ type Result struct {
 
 // Row is a row of a result while run calls back.
 type Row struct {
+	values    []any // populated for rows returned by a server driver
 	h         *handle
 	statement uintptr
 	names     []string
@@ -126,8 +127,11 @@ type Row struct {
 // Columns are the names of the columns.
 func (r *Row) Columns() []string { return r.names }
 
-// Value is nil, an int64, a float64, a string, whose bytes need not be UTF-8, or a []byte.
+// Value returns a scalar, bytes, or a decoded JSON value. SQLite strings may contain invalid UTF-8.
 func (r *Row) Value(column int) any {
+	if r.values != nil {
+		return r.values[column]
+	}
 	i := uintptr(column) //nolint:gosec // not negative
 	kind, _, _ := purego.SyscallN(r.h.columnType, r.statement, i)
 	switch status(kind) {

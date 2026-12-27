@@ -5,7 +5,7 @@
 
 //go:build (darwin && !ios) || (linux && !android) || windows
 
-// Package tauripluginsql translates tauri-plugin-sql 2.6.0 with its feature sqlite. MySQL and PostgreSQL are not there.
+// Package tauripluginsql translates tauri-plugin-sql 2.6.0. Server drivers are linked only when selected.
 package tauripluginsql
 
 import (
@@ -30,8 +30,9 @@ type Instances struct {
 	app     *tauri.AppHandle
 	library string
 
-	mu    sync.RWMutex
-	pools map[string]*sqlx.Pool
+	mu      sync.RWMutex
+	pools   map[string]sqlx.Database
+	drivers map[string]sqlx.Driver
 
 	migrating  sync.Mutex // Rust holds its lock on the migrations while they run.
 	migrations map[string][]sqlx.Migration
@@ -46,6 +47,7 @@ type Migration struct {
 
 // Builder is Builder.
 type Builder struct {
+	drivers    []sqlx.Driver
 	migrations map[string][]sqlx.Migration
 	library    string
 }
@@ -67,9 +69,18 @@ func (b *Builder) AddMigrations(db string, migrations []Migration) {
 // Library names a file with another SQLite than that of the system.
 func (b *Builder) Library(path string) { b.library = path }
 
+// Drivers chooses the equivalents of the sqlite, mysql and postgres Cargo features.
+func (b *Builder) Drivers(drivers ...sqlx.Driver) { b.drivers = slices.Clone(drivers) }
+
 // Build is build.
 func (b *Builder) Build() *tauri.Plugin {
-	s := &Instances{library: b.library, pools: map[string]*sqlx.Pool{}, migrations: map[string][]sqlx.Migration{}}
+	s := &Instances{library: b.library, pools: map[string]sqlx.Database{}, migrations: map[string][]sqlx.Migration{}, drivers: map[string]sqlx.Driver{}}
+	if b.drivers == nil {
+		s.drivers["sqlite"] = sqlx.Driver{Scheme: "sqlite"}
+	}
+	for _, driver := range b.drivers {
+		s.drivers[driver.Scheme] = driver
+	}
 	for db, list := range b.migrations {
 		s.migrations[db] = slices.Clone(list)
 	}
