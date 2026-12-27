@@ -19,55 +19,7 @@ import (
 // This test sends the original frontend through the desktop bridge. The
 // reference replies came from the Rust application in testdata/invoke.
 func TestMigratedInvokeWebview(t *testing.T) {
-	if isWindowsSession0() {
-		t.Skip("requires an interactive desktop webview")
-	}
-	guitest.Require(t)
-	root := t.TempDir()
-	if err := os.CopyFS(root, os.DirFS("testdata/invoke")); err != nil {
-		t.Fatal(err)
-	}
-	read := func(name string) []byte {
-		t.Helper()
-		b, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return b
-	}
-	write := func(name string, data []byte) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(root, name), data, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("src-tauri/icon.png", read("../../e2e/parity/app/src-tauri/icons/32x32.png"))
-	// The Go-only fixture needs just the dependency edge recorded by Cargo
-	// when the reference was built, not the entire platform dependency graph.
-	write("src-tauri/Cargo.lock", []byte(`version = 4
-[[package]]
-name = "wireexample"
-version = "0.1.0"
-dependencies = ["tauri"]
-[[package]]
-name = "tauri"
-version = "2.12.7"
-`))
-	repo, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(root, "backend")
-	if _, err = Run(Options{SourcePath: root, OutputDir: dir, NoCompat: true, GouriRepoReplace: repo}); err != nil {
-		t.Fatal(err)
-	}
-	write("backend/dist/index.html", read(filepath.Join(root, "web/index.html")))
-
-	// Only fill in the generated stubs. Keep registration, decoding, error
-	// transport and response encoding identical to a new migration.
-	code := string(read(filepath.Join(dir, "backend_migrated.go")))
-	code = strings.Replace(code, "import (", "import (\n\"os\"\n\"math\"\n", 1)
-	for method, body := range map[string]string{
+	compareMigratedWebview(t, "invoke", "2.12.7", "math", map[string]string{
 		"EchoView":        `return args.Value,nil`,
 		"EchoTheme":       `return args.Value,nil`,
 		"EchoLayout":      `return args.Value,nil`,
@@ -152,10 +104,74 @@ version = "2.12.7"
 		"DesktopRoute":    `return "desktop",nil`,
 		"ClientLabel":     `return fmt.Sprintf("mobile:%d",args.Number),nil`,
 		"ClientLabel2":    `return "desktop:"+args.Alias,nil`,
-		"Finish": `fmt.Println("__WIRE__"+args.Text)
+	})
+}
+
+// These are the Linux profile and path results. Native profile tests use
+// isolated app directories and their own platform-specific expectations.
+func TestMigratedCore13Webview(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Tauri 2.13 Linux profile and sidecar reference")
+	}
+	compareMigratedWebview(t, "core13", "2.13.1", "path/filepath", map[string]string{
+		"ExeDir": `exe,err:=os.Executable();return filepath.Dir(exe),err`,
+	})
+}
+
+func compareMigratedWebview(t *testing.T, fixture, version, extraImport string, bodies map[string]string) {
+	t.Helper()
+	if isWindowsSession0() {
+		t.Skip("requires an interactive desktop webview")
+	}
+	guitest.Require(t)
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(filepath.Join("testdata", fixture))); err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string) []byte {
+		t.Helper()
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("src-tauri/icon.png", read("../../e2e/parity/app/src-tauri/icons/32x32.png"))
+	// The Go-only fixture needs just the dependency edge recorded by Cargo
+	// when the reference was built, not the entire platform dependency graph.
+	write("src-tauri/Cargo.lock", []byte(`version = 4
+[[package]]
+name = "wireexample"
+version = "0.1.0"
+dependencies = ["tauri"]
+[[package]]
+name = "tauri"
+version = "`+version+`"
+`))
+	repo, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "backend")
+	if _, err = Run(Options{SourcePath: root, OutputDir: dir, NoCompat: true, GouriRepoReplace: repo}); err != nil {
+		t.Fatal(err)
+	}
+	write("backend/dist/index.html", read(filepath.Join(root, "web/index.html")))
+
+	// Only fill in the generated stubs. Keep registration, decoding, error
+	// transport and response encoding identical to a new migration.
+	code := string(read(filepath.Join(dir, "backend_migrated.go")))
+	code = strings.Replace(code, "import (", "import (\n\"os\"\n\""+extraImport+"\"\n", 1)
+	bodies["Finish"] = `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
-            return nil`,
-	} {
+            return nil`
+	for method, body := range bodies {
 		before, signature, ok := strings.Cut(code, "func (b *MigratedBackend) "+method+"(")
 		if !ok {
 			t.Fatalf("missing %s", method)

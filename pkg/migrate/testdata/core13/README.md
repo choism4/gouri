@@ -1,0 +1,36 @@
+# Tauri 2.13 core commands
+
+This fixture compares the same page and configuration on the Rust and
+migrated Go backends. The 78 replies in `replies.json` came from Tauri
+2.13.1 on Linux with WebKitGTK. They include the seven additional core
+commands, malformed arguments, the global API and calls on a real tray
+resource. The page replaces only the exact executable directory returned
+by the backend with `$EXE`. It preserves separators, extensions and all
+error text.
+
+Run the Rust reference only in a disposable Linux test session. On Linux
+the profile calls return an empty list or success after validating the ID.
+The native profile stores on Apple and Windows have different behavior.
+The permission grants for both profile calls are explicit.
+
+From the repository root with desktop build dependencies installed, run
+
+```sh
+work=$(mktemp -d)
+cp -R pkg/migrate/testdata/core13/. "$work"
+cp e2e/parity/app/src-tauri/icons/32x32.png "$work/src-tauri/icon.png"
+cd "$work/src-tauri"
+cargo update -p tauri-macros --precise 2.8.1
+cargo build --release
+dbus-run-session -- xvfb-run -a ./target/release/wireexample > "$work/output"
+sed -n 's/^__WIRE__//p' "$work/output" > "$work/actual.json"
+diff -u <(jq -S . ../replies.json) <(jq -S . "$work/actual.json")
+```
+
+The Linux desktop CI job runs the migrated app as part of
+`scripts/migrated-invoke.sh`. To run the comparison alone from the root
+
+```sh
+GOURI_GUI_TESTS=1 CGO_ENABLED=0 dbus-run-session -- xvfb-run -a \
+  go test -count=1 ./pkg/migrate -run '^TestMigratedCore13Webview$'
+```

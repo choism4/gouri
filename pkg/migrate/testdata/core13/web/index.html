@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Core</title>
+<body><pre id="result"></pre><script>
+async function main() {
+  const invoke = window.__TAURI_INTERNALS__.invoke
+  const {app,path,tray} = window.__TAURI__
+  const root = await invoke("exe_dir")
+  const replies = []
+  async function test(name,args,call = () => invoke(name,args)) {
+    let r = {name,args}
+    try {
+      const value = await call()
+      r.ok = typeof value === "string" && value.startsWith(root + "/")
+        ? "$EXE" + value.slice(root.length) : value
+    } catch(e) { r.err = String(e) }
+    replies.push(r)
+  }
+  await test("app.getTauriVersion",null,app.getTauriVersion)
+  for (const name of ["worker","worker.exe","worker.EXE","작업.1.exe",".exe","./bin//worker.exe","../worker","worker.exe/","/tmp/a.exe","",null,false,{},[]])
+    await test("plugin:path|resolve_external_bin",{name})
+  await test("plugin:path|resolve_external_bin",{})
+  await test("path.resolveExternalBin",null,()=>path.resolveExternalBin("작업.exe"))
+  const id = Array.from({length:16}, (_,i)=>i)
+  await test("plugin:app|fetch_profile_identifiers",{})
+  for (const args of [{},{uuid:id},{profileIdentifier:null},{profileIdentifier:[]},{profileIdentifier:"id"},{profileIdentifier:id.concat(0)},{profileIdentifier:[-1,...id.slice(1)]},{profileIdentifier:id}])
+    await test("plugin:app|remove_profile",args)
+  for (const profileIdentifier of [[null],[-1],[3,256],["a",...id],id.concat(1,2),[1.5,...id.slice(1)],id.slice(1)]) {
+    await test("plugin:app|remove_profile",{profileIdentifier})
+  }
+  await test("app.fetchProfileIdentifiers",null,()=>app.fetchProfileIdentifiers())
+  await test("app.removeProfile",null,()=>app.removeProfile(id))
+  for (const command of ["set_icon_templated","set_native_icon","set_show_menu_on_right_click","show_menu"]) {
+    for (const args of [{},{rid:1},{rid:"no"},{rid:1,icon:77,onRight:true},{rid:1,icon:"Add",onRight:null}])
+      await test("plugin:tray|"+command,args)
+  }
+  for (const options of [{nativeIcon:false},{iconIsTemplate:"x"},{iconIsTemplate:true,iconAsTemplate:false},{showMenuOnRightClick:1},{autosaveName:true}])
+    await test("plugin:tray|new",{options})
+  for (const nativeIcon of ["NoSuchIcon",0,[],{},{"Add":"name"}]) await test("plugin:tray|new",{options:{nativeIcon}})
+  let item
+  await test("tray.new",null,async()=>{
+    item = await tray.TrayIcon.new({id:"wire-test",nativeIcon:"Folder",iconIsTemplate:true,showMenuOnRightClick:false,autosaveName:"test"})
+    return item.id
+  })
+  if (item) {
+    const rid = item.rid
+    await test("tray.setIconTemplated",null,()=>item.setIconTemplated(null))
+    await test("tray.setNativeIcon",null,()=>item.setNativeIcon("Add"))
+    await test("tray.setShowMenuOnRightClick",null,()=>item.setShowMenuOnRightClick(false))
+    await test("tray.showMenu",null,()=>item.showMenu())
+    await test("tray.template.invalid",null,()=>invoke("plugin:tray|set_icon_templated",{rid,icon:0}))
+    await test("tray.template.rgba",null,()=>invoke("plugin:tray|set_icon_templated",{rid,icon:{rgba:[255,0,0,255],width:1,height:1}}))
+    await test("tray.native.clear",null,()=>item.setNativeIcon(null))
+    await test("tray.native.invalid",null,()=>invoke("plugin:tray|set_native_icon",{rid,icon:"NoSuchIcon"}))
+    await test("tray.template.missing",null,()=>invoke("plugin:tray|set_icon_templated",{rid}))
+    await test("tray.template.bad",null,()=>invoke("plugin:tray|set_icon_templated",{rid,icon:{rgba:[1],width:0,height:0}}))
+    await test("tray.right.true",null,()=>item.setShowMenuOnRightClick(true))
+    await test("tray.remove",null,()=>tray.TrayIcon.removeById("wire-test"))
+  }
+  await invoke("finish",{text:JSON.stringify(replies)})
+}
+main().catch(e=>document.getElementById("result").textContent+=String(e))
+</script></body>

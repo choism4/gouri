@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Called by the desktop CI jobs inside their interactive test display.
 set -euo pipefail
-CGO_ENABLED=0 go test -count=1 -timeout 5m -v -run '^Test(GeneratedCommandChannel|MigratedInvokeWebview)$' ./pkg/migrate 2>&1 | tee migrated-invoke.log
+CGO_ENABLED=0 go test -count=1 -timeout 5m -v -run '^Test(GeneratedCommandChannel|MigratedInvokeWebview|MigratedCore13Webview)$' ./pkg/migrate 2>&1 | tee migrated-invoke.log
 # A skipped test, including the live subtest, supplies no comparison.
 grep -q -- '--- PASS: TestGeneratedCommandChannel/Webview ' migrated-invoke.log
 grep -q -- '--- PASS: TestMigratedInvokeWebview ' migrated-invoke.log
+if [[ $(go env GOOS) == linux ]]; then
+  grep -q -- '--- PASS: TestMigratedCore13Webview ' migrated-invoke.log
+fi
