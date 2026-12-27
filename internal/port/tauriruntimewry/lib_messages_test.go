@@ -333,6 +333,38 @@ func TestWebviewMessages(t *testing.T) {
 	}
 }
 
+func TestMultiwebviewFirstViewIsAChild(t *testing.T) {
+	guitest.Headless(t, "fakeSystem with no native windows")
+	for _, os := range []OS{OSWindows, OSMacOS, OSLinux} {
+		s := newFakeSystem(os)
+		r := newRuntime(t, s)
+		p := pendingWindow(t, s, "main", true)
+		p.Multiwebview = true
+		_, err := r.CreateWindow(p, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		log := s.take()
+		kind := "child"
+		if os == OSLinux {
+			kind = "gtk"
+		}
+		if !slices.Contains(log, "webview main new "+kind+" in 100") || slices.Contains(log, "resize attach webview main") {
+			t.Fatalf("initial child %v: %v", os, log)
+		}
+		v := s.webviews[0]
+		if v.bounds == nil || v.bounds.Size != (wry.PhysicalSize{Width: 800, Height: 600}) {
+			t.Fatalf("initial bounds on %v: %v", os, v.bounds)
+		}
+		s.windows[0].event(tao.WindowEventResized{Size: dpi.PhysicalSize{Width: 600, Height: 400}})
+		turn(t, r, s)
+		if v.bounds.Size != (wry.LogicalSize{Width: 300, Height: 200}) {
+			t.Errorf("resized on %v at 2x: %v", os, v.bounds)
+		}
+		r.Close()
+	}
+}
+
 // A webview that is a child resizes with its window if it was told to, and its events are its own.
 func TestChildWebview(t *testing.T) {
 	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")

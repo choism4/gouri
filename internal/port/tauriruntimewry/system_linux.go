@@ -7,6 +7,7 @@ package tauriruntimewry
 import (
 	"sync"
 	"syscall"
+	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/sys/gobject"
 	"github.com/choism4/gouri/internal/port/wry/webkitgtk"
@@ -30,7 +31,22 @@ var loadRuntimeGTK = sync.OnceValues(func() (*gtkRuntime, error) {
 		return nil, err
 	}
 	g := &gtkRuntime{ref: o.Ref, unref: o.Unref, connect: o.ConnectEvent}
+	g.layout.childPosition = func(obj uintptr, name string, f func(uintptr, uintptr, *GdkWorkarea) int32) uintptr {
+		return o.ConnectChildEvent(obj, name, func(overlay, child uintptr, p unsafe.Pointer) int32 {
+			return f(overlay, child, (*GdkWorkarea)(p))
+		})
+	}
 	err = gobject.Bind("libgtk-3.so.0", map[string]any{
+		"gtk_overlay_new":                 &g.layout.overlay,
+		"gtk_overlay_add_overlay":         &g.layout.addOverlay,
+		"gtk_fixed_new":                   &g.layout.fixed,
+		"gtk_widget_set_has_window":       &g.layout.hasWindow,
+		"gtk_box_pack_start":              &g.layout.pack,
+		"gtk_widget_get_preferred_height": &g.layout.preferredHeight,
+		"gtk_widget_get_allocated_width":  &g.layout.width,
+		"gtk_widget_get_allocated_height": &g.layout.height,
+		"gtk_widget_show":                 &g.layout.show,
+
 		"gtk_widget_set_sensitive":                &g.setSensitive,
 		"gtk_widget_is_sensitive":                 &g.isSensitive,
 		"gdk_monitor_get_workarea":                &g.workarea,

@@ -347,3 +347,61 @@ func (*systemLinux) committedGTK(ext *http.Extensions) (string, func() bool) {
 	page, _ := http.GetExtension[webkitgtk.CommittedPage](ext)
 	return page.URL, page.IsCurrent
 }
+
+type gtkWebviewLayout struct {
+	overlay, fixed  func() uintptr
+	addOverlay      func(uintptr, uintptr)
+	hasWindow       func(uintptr, int32)
+	pack            func(uintptr, uintptr, int32, int32, uint32)
+	show            func(uintptr)
+	preferredHeight func(uintptr, *int32, *int32)
+	width, height   func(uintptr) int32
+	childPosition   func(uintptr, string, func(uintptr, uintptr, *GdkWorkarea) int32) uintptr
+}
+
+// Upstream subclasses GtkFixed to report a zero preferred size and to
+// update the views just before allocating them. A GtkOverlay supplies
+// both hooks without a custom GType. Its overlay children do not set its
+// minimum size. get-child-position runs before the fixed child is laid
+// out. The fixed child's own window clips oversized views and their input.
+func (s *systemLinux) addWebviewContainer(window *tao.Window, resize func(dpi.LogicalSizeF32)) *gtkWebviewRoom {
+	box, ok := s.DefaultVBox(window).(uintptr)
+	if !ok {
+		return nil
+	}
+	g := s.gtk
+	l := &g.layout
+	overlay, fixed := l.overlay(), l.fixed()
+	l.hasWindow(fixed, 1)
+	l.addOverlay(overlay, fixed)
+	l.pack(box, overlay, 1, 1, 0)
+	g.ref(fixed)
+	g.ref(box)
+	r := &gtkWebviewRoom{
+		widget: webkitgtk.FixedContainer(fixed),
+		otherHeight: func() int32 {
+			var minHeight int32
+			l.preferredHeight(box, &minHeight, nil)
+			return minHeight
+		},
+		release: func() {
+			g.unref(fixed)
+			g.unref(box)
+		},
+	}
+	l.childPosition(overlay, "get-child-position", func(overlay, child uintptr, p *GdkWorkarea) int32 {
+		if child != fixed || p == nil {
+			return 0
+		}
+		width, height := l.width(overlay), l.height(overlay)
+		*p = GdkWorkarea{Width: width, Height: height}
+		if width > 1 && height > 1 {
+			r.size = dpi.LogicalSizeF32{Width: float32(width), Height: float32(height)}
+			resize(r.size)
+		}
+		return 1
+	})
+	l.show(fixed)
+	l.show(overlay)
+	return r
+}

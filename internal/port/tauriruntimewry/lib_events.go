@@ -216,21 +216,27 @@ func (c *Context) handleWindowEvent(id tauriruntime.WindowID, event tao.WindowEv
 		if w == nil || w.inner == nil {
 			return
 		}
-		size := orZero(event.Size.ToLogicalF32(w.inner.ScaleFactor()))
-		webviews := w.cloneWebviews()
-		defer dropWebviews(webviews)
-		for _, webview := range webviews {
-			b := webview.bounds
-			if b == nil {
-				continue
-			}
-			err := webview.SetBounds(rectToWry(tauriruntime.Rect{
-				Position: dpi.LogicalPosition{X: float64(size.Width * b.xRate), Y: float64(size.Height * b.yRate)},
-				Size:     dpi.LogicalSize{Width: float64(size.Width * b.widthRate), Height: float64(size.Height * b.heightRate)},
-			}))
-			if err != nil {
-				slog.Error("failed to autoresize webview", "err", err)
-			}
+		if w.inner.gtkRoom == nil {
+			w.sizeToRoom(orZero(event.Size.ToLogicalF32(w.inner.ScaleFactor())))
+		}
+	}
+}
+
+// A fixed GTK container can change size even when its window does not.
+func (w *windowWrapper) sizeToRoom(size dpi.LogicalSizeF32) {
+	webviews := w.cloneWebviews()
+	defer dropWebviews(webviews)
+	for _, webview := range webviews {
+		b := webview.bounds
+		if b == nil {
+			continue
+		}
+		err := webview.SetBounds(rectToWry(tauriruntime.Rect{
+			Position: dpi.LogicalPosition{X: float64(size.Width * b.xRate), Y: float64(size.Height * b.yRate)},
+			Size:     dpi.LogicalSize{Width: float64(size.Width * b.widthRate), Height: float64(size.Height * b.heightRate)},
+		}))
+		if err != nil {
+			slog.Error("failed to autoresize webview", "err", err)
 		}
 	}
 }

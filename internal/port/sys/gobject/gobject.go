@@ -13,13 +13,13 @@ import (
 )
 
 type API struct {
-	Ref, RefSink                                     func(uintptr) uintptr
-	Unref                                            func(uintptr)
-	Disconnect                                       func(uintptr, uintptr)
-	connect                                          func(uintptr, string, uintptr, uintptr, uintptr, uint32) uintptr
-	idle                                             func(int32, uintptr, uintptr, uintptr) uint32
-	remove                                           func(uint32) int32
-	simple, pointer, event, source, destroy, closure uintptr
+	Ref, RefSink                                                 func(uintptr) uintptr
+	Unref                                                        func(uintptr)
+	Disconnect                                                   func(uintptr, uintptr)
+	connect                                                      func(uintptr, string, uintptr, uintptr, uintptr, uint32) uintptr
+	idle                                                         func(int32, uintptr, uintptr, uintptr) uint32
+	remove                                                       func(uint32) int32
+	simple, pointer, event, childEvent, source, destroy, closure uintptr
 }
 
 type table struct {
@@ -72,6 +72,14 @@ func event(obj uintptr, p unsafe.Pointer, key uintptr) int32 {
 	}
 	return 0
 }
+func childEvent(obj, child uintptr, p unsafe.Pointer, key uintptr) int32 {
+	defer guard()
+	if f, ok := slots.get(key).(func(uintptr, uintptr, unsafe.Pointer) int32); ok {
+		return f(obj, child, p)
+	}
+	return 0
+}
+
 func source(key uintptr) int32 {
 	defer guard()
 	if f, ok := slots.get(key).(func() bool); ok && f() {
@@ -97,6 +105,11 @@ func (a *API) ConnectPointer(obj uintptr, name string, fn func(uintptr, unsafe.P
 }
 func (a *API) ConnectEvent(obj uintptr, name string, fn func(uintptr, unsafe.Pointer) int32) uintptr {
 	return a.signal(obj, name, a.event, fn)
+}
+
+// ConnectChildEvent handles GtkOverlay::get-child-position. The rectangle is borrowed during fn.
+func (a *API) ConnectChildEvent(obj uintptr, name string, fn func(uintptr, uintptr, unsafe.Pointer) int32) uintptr {
+	return a.signal(obj, name, a.childEvent, fn)
 }
 func (a *API) Idle(fn func() bool) uint32 { return a.IdleFull(200, fn) }
 func (a *API) IdleFull(priority int32, fn func() bool) uint32 {

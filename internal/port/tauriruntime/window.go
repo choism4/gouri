@@ -361,6 +361,9 @@ type WindowBuilder interface {
 // It owns the window builder and the webview until a runtime takes them. Whoever does not give it to
 // a runtime calls Close.
 type PendingWindow struct {
+	// Multiwebview is the source application's tauri/unstable feature.
+	// FixedWebviews selects the GTK child layout introduced in Tauri 2.13.
+	Multiwebview, FixedWebviews bool
 	// Label is the label that the window will be named.
 	Label string
 	// WindowBuilder is what the window will be created with.
@@ -422,7 +425,7 @@ func (p *PendingWindow) Take() (*PendingWindow, error) {
 	if p.used.Swap(true) {
 		return nil, AlreadyUsedError{"pending window"}
 	}
-	out := &PendingWindow{Label: p.Label, WindowBuilder: p.WindowBuilder}
+	out := &PendingWindow{Label: p.Label, WindowBuilder: p.WindowBuilder, Multiwebview: p.Multiwebview, FixedWebviews: p.FixedWebviews}
 	webview := p.Webview
 	p.WindowBuilder, p.Webview = nil, nil
 	if webview != nil {

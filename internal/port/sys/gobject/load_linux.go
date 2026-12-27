@@ -36,6 +36,7 @@ var Load = sync.OnceValues(func() (*API, error) {
 	a.simple = purego.NewCallback(simple)
 	a.pointer = purego.NewCallback(pointer)
 	a.event = purego.NewCallback(event)
+	a.childEvent = purego.NewCallback(childEvent)
 	a.source = purego.NewCallback(source)
 	a.destroy = purego.NewCallback(destroy)
 	a.closure = purego.NewCallback(closure)

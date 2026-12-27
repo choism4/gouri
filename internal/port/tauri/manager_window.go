@@ -18,6 +18,8 @@ func (m *AppManager) PrepareWindow(p *rt.PendingWindow) error {
 	if m.GetWindow(p.Label) != nil {
 		return &Error{Kind: ErrKindWindowLabelAlreadyExists, Arg0: p.Label}
 	}
+	p.Multiwebview = m.context.Unstable
+	p.FixedWebviews = p.Multiwebview && coreAtLeast13(m.context.TauriCrateVersion)
 	if icon := m.context.DefaultIcon; icon != nil && !p.WindowBuilder.HasIcon() {
 		v := *icon
 		v.RGBA = slices.Clone(v.RGBA)

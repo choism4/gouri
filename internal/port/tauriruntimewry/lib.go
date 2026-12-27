@@ -464,8 +464,10 @@ func (s *windowsStore) ids() []tauriruntime.WindowID { return slices.Sorted(maps
 // sharedWindow is an Arc<Window>.
 type sharedWindow struct {
 	*tao.Window
-	context *Context
-	refs    atomic.Int32
+	context      *Context
+	multiwebview bool            // first webview also built as a child
+	gtkRoom      *gtkWebviewRoom // owned, confined to the GTK thread
+	refs         atomic.Int32
 }
 
 func newSharedWindow(window *tao.Window, context *Context) *sharedWindow {
@@ -497,7 +499,12 @@ func (s *sharedWindow) drop() {
 	}
 	// Only a WeakWindow gets here from another thread, and only if the runtime has let go of the window.
 	// If the loop has ended too, the window ends with the process, as closing it there is not safe.
-	_ = s.context.releaseOnMainThread(func() { _ = s.Window.Close() })
+	_ = s.context.releaseOnMainThread(func() {
+		if s.gtkRoom != nil {
+			s.gtkRoom.release()
+		}
+		_ = s.Window.Close()
+	})
 }
 
 // WeakWindow is a Weak<Window>.

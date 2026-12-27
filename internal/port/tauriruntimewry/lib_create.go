@@ -8,8 +8,6 @@
 // Departures:
 //   - NewWindowResponseCreate with a window that does not exist or has no webview denies the window,
 //     where upstream panics.
-//
-// Missing: the feature unstable, with which the first webview of a window is a child like the others.
 
 package tauriruntimewry
 
@@ -88,8 +86,24 @@ func createWindow(windowID tauriruntime.WindowID, webviewID WebviewID, eventLoop
 	}
 
 	focusedWebview := &focusCell{}
+	window.multiwebview = pending.Multiwebview
+	if pending.FixedWebviews && system == OSLinux {
+		if gtk, ok := c.system.(gtkWebviewHost); ok {
+			windows := c.mainThread.windows
+			window.gtkRoom = gtk.addWebviewContainer(window.Window, func(size dpi.LogicalSizeF32) {
+				if current := windows.get(windowID); current != nil && current.inner == window {
+					current.sizeToRoom(size)
+				}
+			})
+		}
+	}
 	if pending.Webview != nil {
-		webview, err := createWebview(webviewKindWindowContent, window, newWindowIDCell(windowID), webviewID, c, pending.Webview, focusedWebview)
+		kind := webviewKindWindowContent
+		if window.multiwebview {
+			kind = webviewKindWindowChild
+			w.hasChildren = true
+		}
+		webview, err := createWebview(kind, window, newWindowIDCell(windowID), webviewID, c, pending.Webview, focusedWebview)
 		if err != nil {
 			return nil, err
 		}
@@ -313,11 +327,14 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		builder.WithBounds(rectToWry(*b))
 		if attributes.AutoResize {
 			scaleFactor := window.ScaleFactor()
-			windowSize := orZero(window.InnerSize().ToLogicalF32(scaleFactor))
+			windowSize := window.webviewRoom(scaleFactor)
 			bounds = &webviewBounds{}
 			bounds.setPosition(orZero(b.Position.ToLogicalF32(scaleFactor)), windowSize)
 			bounds.setSize(orZero(b.Size.ToLogicalF32(scaleFactor)), windowSize)
 		}
+	} else if window.multiwebview {
+		builder.WithBounds(rectToWry(tauriruntime.Rect{Position: dpi.LogicalPosition{}, Size: window.InnerSize()}))
+		bounds = &webviewBounds{widthRate: 1, heightRate: 1}
 	}
 
 	if handler := pending.DownloadHandler; handler != nil {
@@ -510,6 +527,9 @@ func (c *Context) buildWebview(kind webviewKind, window *sharedWindow, builder *
 	backend, handle := c.system.Webviews(), hasWindowHandle{c.system, window.Window}
 	switch {
 	case c.system.OS() == OSLinux:
+		if room := window.gtkRoom; room != nil && kind == webviewKindWindowChild {
+			return builder.BuildGTKWith(backend, room.widget)
+		}
 		// The box leaves room for a menu bar, and it can hold several webviews.
 		vbox := c.system.DefaultVBox(window.Window)
 		if vbox == nil { // upstream panics

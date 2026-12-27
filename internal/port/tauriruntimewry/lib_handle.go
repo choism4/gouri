@@ -515,7 +515,12 @@ func (c *Context) reparent(windowID tauriruntime.WindowID, webviewID WebviewID, 
 	defer webview.drop()
 	window := newParent.inner.clone()
 	webview.moving = true
-	err := c.system.Reparent(webview.WebView, window.Window)
+	var err error
+	if room := window.gtkRoom; room != nil {
+		err = webview.ReparentWidget(room.widget)
+	} else {
+		err = c.system.Reparent(webview.WebView, window.Window)
+	}
 	webview.moving = false
 	window.drop()
 	if !take() {
@@ -561,10 +566,7 @@ func (c *Context) handleWebviewMessage(windowID tauriruntime.WindowID, window *s
 			slog.Error(text, "err", err)
 		}
 	}
-	// windowSize is window.inner_size() in logical pixels.
-	windowSize := func(scaleFactor float64) dpi.LogicalSizeF32 {
-		return orZero(window.InnerSize().ToLogicalF32(scaleFactor))
-	}
+	windowSize := window.webviewRoom
 
 	switch m := message.(type) {
 	case WebviewMessageWebviewEvent, WebviewMessageSynthesizedWindowEvent, WebviewMessageReparent:
