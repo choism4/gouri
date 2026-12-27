@@ -19,5 +19,10 @@
   {"preventOverflow": true},
   {"preventOverflow": false},
   {"theme": "navy"},
-  {"titleBarStyle": "unknown"}
+  {"titleBarStyle": "unknown"},
+  {"width": 665.75, "height": 493.3, "minWidth": 440.75, "minHeight": 262.75, "maxWidth": 784.75, "maxHeight": 620.5, "x": 132.5, "y": 112.3},
+  {"minWidth": 0, "minHeight": 0, "maxWidth": 0, "maxHeight": 0},
+  {"width": 0, "height": 0},
+  {"width": 0.5, "minHeight": 0.25},
+  {"width": 400.0, "height": 220.0}
 ]

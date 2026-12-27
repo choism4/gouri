@@ -282,6 +282,34 @@
     {
       "theme": "light"
     },
-    {}
+    {},
+    {
+      "height": 493.3,
+      "maxHeight": 620.5,
+      "maxWidth": 784.75,
+      "minHeight": 262.75,
+      "minWidth": 440.75,
+      "width": 665.75,
+      "x": 132.5,
+      "y": 112.3
+    },
+    {
+      "maxHeight": 0.0,
+      "maxWidth": 0.0,
+      "minHeight": 0.0,
+      "minWidth": 0.0
+    },
+    {
+      "height": 0.0,
+      "width": 0.0
+    },
+    {
+      "minHeight": 0.25,
+      "width": 0.5
+    },
+    {
+      "height": 220.0,
+      "width": 400.0
+    }
   ]
 }

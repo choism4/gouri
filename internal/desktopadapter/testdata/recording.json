@@ -15,7 +15,6 @@
       "linux": "same",
       "windows": "same"
     },
-    "broken pixel": {},
     "build": {
       "darwin": "same",
       "linux": "same",
@@ -42,6 +41,11 @@
       "windows": "same"
     },
     "explicit defaults": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
+    "fractional width": {
       "darwin": "same",
       "linux": "same",
       "windows": "same"
@@ -324,50 +328,6 @@
         }
       }
     },
-    "broken pixel": {
-      "darwin": {
-        "config": {
-          "app": {
-            "windows": [
-              {
-                "label": "main",
-                "width": 800.5
-              }
-            ]
-          },
-          "identifier": "org.example.demo",
-          "productName": "Demo"
-        }
-      },
-      "linux": {
-        "config": {
-          "app": {
-            "windows": [
-              {
-                "label": "main",
-                "width": 800.5
-              }
-            ]
-          },
-          "identifier": "org.example.demo",
-          "productName": "Demo"
-        }
-      },
-      "windows": {
-        "config": {
-          "app": {
-            "windows": [
-              {
-                "label": "main",
-                "width": 800.5
-              }
-            ]
-          },
-          "identifier": "org.example.demo",
-          "productName": "Demo"
-        }
-      }
-    },
     "build": {
       "darwin": {
         "config": {
@@ -684,6 +644,50 @@
                 "theme": "light",
                 "title": "T",
                 "url": "https://example.org/"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
+    "fractional width": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": 800.5
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": 800.5
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": 800.5
               }
             ]
           },

@@ -199,7 +199,6 @@ var refusals = map[string]struct{ gouri, tauri string }{
 	"wrong color":                          {`backgroundColor "red"`, "Invalid hex color"},
 	"unknown throttling":                   {`backgroundThrottling "never"`, "unknown variant `never`"},
 	"negative width":                       {"width must be non-negative", ""},
-	"broken pixel":                         {"cannot unmarshal number 800.5", ""},
 	"width is text":                        {"cannot unmarshal string", "invalid type: string"},
 	"wrong address":                        {`window "main": invalid URL "http://"`, ""},
 	"wrong development address":            {"", "relative URL without a base"},

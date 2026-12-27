@@ -285,17 +285,18 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 	w.UseHTTPSScheme = o.UseHTTPSScheme
 
 	w.Width, w.Height = core.DefaultWindowWidth, core.DefaultWindowHeight
-	if o.Width > 0 {
-		w.Width = float64(o.Width)
+	size := o.LogicalSize()
+	if size.Width != nil && *size.Width >= 0 {
+		w.Width = *size.Width
 	}
-	if o.Height > 0 {
-		w.Height = float64(o.Height)
+	if size.Height != nil && *size.Height >= 0 {
+		w.Height = *size.Height
 	}
-	if o.MinWidth > 0 {
-		w.MinWidth = pointer(float64(o.MinWidth))
+	if size.MinWidth != nil && *size.MinWidth >= 0 {
+		w.MinWidth = size.MinWidth
 	}
-	if o.MinHeight > 0 {
-		w.MinHeight = pointer(float64(o.MinHeight))
+	if size.MinHeight != nil && *size.MinHeight >= 0 {
+		w.MinHeight = size.MinHeight
 	}
 	// The Tauri builder applies center after the explicit position.
 	w.Center = o.Center

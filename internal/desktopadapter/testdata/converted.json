@@ -263,17 +263,6 @@
       }
     }
   },
-  "broken pixel": {
-    "darwin": {
-      "error": "parse config JSON: json: cannot unmarshal number 800.5 into Go struct field WindowOptions.app.windows.width of type int"
-    },
-    "linux": {
-      "error": "parse config JSON: json: cannot unmarshal number 800.5 into Go struct field WindowOptions.app.windows.width of type int"
-    },
-    "windows": {
-      "error": "parse config JSON: json: cannot unmarshal number 800.5 into Go struct field WindowOptions.app.windows.width of type int"
-    }
-  },
   "build": {
     "darwin": {
       "config": {
@@ -787,6 +776,74 @@
               "theme": "light",
               "title": "T",
               "url": "https://example.org/"
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    }
+  },
+  "fractional width": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 800.5
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 800.5
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 800.5
             }
           ]
         },
@@ -2581,13 +2638,13 @@
   },
   "width is text": {
     "darwin": {
-      "error": "parse config JSON: json: cannot unmarshal string into Go struct field WindowOptions.app.windows.width of type int"
+      "error": "parse config JSON: json: cannot unmarshal string into Go struct field AppConfig.app.windows.WindowDimensions.width of type float64"
     },
     "linux": {
-      "error": "parse config JSON: json: cannot unmarshal string into Go struct field WindowOptions.app.windows.width of type int"
+      "error": "parse config JSON: json: cannot unmarshal string into Go struct field AppConfig.app.windows.WindowDimensions.width of type float64"
     },
     "windows": {
-      "error": "parse config JSON: json: cannot unmarshal string into Go struct field WindowOptions.app.windows.width of type int"
+      "error": "parse config JSON: json: cannot unmarshal string into Go struct field AppConfig.app.windows.WindowDimensions.width of type float64"
     }
   },
   "window without a close button": {

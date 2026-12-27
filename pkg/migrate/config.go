@@ -189,13 +189,10 @@ type tauriWindowRaw struct {
 	core.WindowBehavior
 	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
 
-	Create               *bool          `json:"create"`
-	Label                string         `json:"label"`
-	Title                *string        `json:"title"`
-	Width                int            `json:"width"`
-	Height               int            `json:"height"`
-	MinWidth             int            `json:"minWidth"`
-	MinHeight            int            `json:"minHeight"`
+	Create *bool   `json:"create"`
+	Label  string  `json:"label"`
+	Title  *string `json:"title"`
+	core.WindowDimensions
 	Resizable            *bool          `json:"resizable"`
 	Visible              *bool          `json:"visible"`
 	TitleBarStyle        string         `json:"titleBarStyle"`
@@ -573,11 +570,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	windows := make([]core.WindowOptions, 0, len(rawWindows))
 	for _, w := range rawWindows {
 		// Tauri v2 WindowConfig defaults (tauri-utils config.rs): 800x600, title "Tauri App".
-		if w.Width == 0 {
-			w.Width = tauriDefaultWindowWidth
+		if w.Width == nil || (!tauriWindowDefaults && *w.Width == 0) {
+			width := float64(tauriDefaultWindowWidth)
+			w.Width = &width
 		}
-		if w.Height == 0 {
-			w.Height = tauriDefaultWindowHeight
+		if w.Height == nil || (!tauriWindowDefaults && *w.Height == 0) {
+			height := float64(tauriDefaultWindowHeight)
+			w.Height = &height
 		}
 		title := tauriDefaultWindowTitle
 		if w.Title != nil {
@@ -603,16 +602,12 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			v := *w.Visible
 			visible = &v
 		}
-		windows = append(windows, core.WindowOptions{
+		win := core.WindowOptions{
 			WindowBehavior:       w.WindowBehavior,
 			WindowEffects:        w.WindowEffects,
 			Create:               w.Create,
 			Label:                strings.TrimSpace(w.Label),
 			Title:                title,
-			Width:                w.Width,
-			Height:               w.Height,
-			MinWidth:             w.MinWidth,
-			MinHeight:            w.MinHeight,
 			Resizable:            resizable,
 			Visible:              visible,
 			TitleBarStyle:        strings.TrimSpace(w.TitleBarStyle),
@@ -638,7 +633,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Fullscreen:           w.Fullscreen != nil && *w.Fullscreen,
 			AcceptFirstMouse:     w.AcceptFirstMouse != nil && *w.AcceptFirstMouse,
 			BackgroundThrottling: strings.TrimSpace(w.BackgroundThrottling),
-		})
+		}
+		win.SetLogicalSize(w.WindowDimensions)
+		windows = append(windows, win)
 	}
 
 	var rawCSP, rawDevCSP json.RawMessage
@@ -981,13 +978,10 @@ type windowConfigOut struct {
 	core.WindowBehavior
 	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
 
-	Create               *bool          `json:"create,omitempty"`
-	Label                string         `json:"label"`
-	Title                string         `json:"title"`
-	Width                int            `json:"width"`
-	Height               int            `json:"height"`
-	MinWidth             int            `json:"minWidth,omitempty"`
-	MinHeight            int            `json:"minHeight,omitempty"`
+	Create *bool  `json:"create,omitempty"`
+	Label  string `json:"label"`
+	Title  string `json:"title"`
+	core.WindowDimensions
 	Resizable            bool           `json:"resizable"`
 	Visible              *bool          `json:"visible,omitempty"`
 	TitleBarStyle        string         `json:"titleBarStyle,omitempty"`
@@ -1072,10 +1066,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 			Create:               w.Create,
 			Label:                w.Label,
 			Title:                w.Title,
-			Width:                w.Width,
-			Height:               w.Height,
-			MinWidth:             w.MinWidth,
-			MinHeight:            w.MinHeight,
+			WindowDimensions:     w.LogicalSize(),
 			Resizable:            w.Resizable,
 			Visible:              w.Visible,
 			TitleBarStyle:        w.TitleBarStyle,

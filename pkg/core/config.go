@@ -1090,13 +1090,16 @@ type WindowOptions struct {
 	Width  int    `json:"width"`  // logical inner width
 	Height int    `json:"height"` // logical inner height
 	// MinWidth/MinHeight are the logical minimum inner size.
-	MinWidth      int    `json:"minWidth,omitempty"`
-	MinHeight     int    `json:"minHeight,omitempty"`
-	Resizable     bool   `json:"resizable"`
-	Visible       *bool  `json:"visible,omitempty"`
-	TitleBarStyle string `json:"titleBarStyle,omitempty"`
-	HiddenTitle   bool   `json:"hiddenTitle,omitempty"`
-	Transparent   bool   `json:"transparent,omitempty"`
+	MinWidth  int `json:"minWidth,omitempty"`
+	MinHeight int `json:"minHeight,omitempty"`
+	// ExactSize keeps fractional logical pixels and explicit zeroes from a
+	// config file. SetLogicalSize also populates the integer fields above.
+	ExactSize     WindowDimensions `json:"-"`
+	Resizable     bool             `json:"resizable"`
+	Visible       *bool            `json:"visible,omitempty"`
+	TitleBarStyle string           `json:"titleBarStyle,omitempty"`
+	HiddenTitle   bool             `json:"hiddenTitle,omitempty"`
+	Transparent   bool             `json:"transparent,omitempty"`
 	// BackgroundColor sets an optional hex RGBA window/webview backdrop color
 	// (e.g. "#111111" or "#111111ff"). When combined with Transparent=true on macOS,
 	// the window stays non-opaque with a transparent webview while painting this
@@ -1263,25 +1266,27 @@ func ParseConfig(data []byte) (Config, error) {
 			w.Title = cfg.ProductName
 		}
 
-		if w.Width < 0 {
-			return Config{}, fmt.Errorf("config: window %q width must be non-negative, got %d", w.Label, w.Width)
+		if !cfg.App.TauriWindowDefaults {
+			// Native Gouri sizes use zero for an unspecified dimension.
+			w.ExactSize.dropZeroes()
 		}
-		if w.Width == 0 {
+		size := w.LogicalSize()
+		for _, field := range []struct {
+			name  string
+			value *float64
+		}{
+			{"width", size.Width}, {"height", size.Height},
+			{"minWidth", size.MinWidth}, {"minHeight", size.MinHeight},
+		} {
+			if field.value != nil && *field.value < 0 {
+				return Config{}, fmt.Errorf("config: window %q %s must be non-negative, got %g", w.Label, field.name, *field.value)
+			}
+		}
+		if size.Width == nil {
 			w.Width = DefaultWindowWidth
 		}
-
-		if w.Height < 0 {
-			return Config{}, fmt.Errorf("config: window %q height must be non-negative, got %d", w.Label, w.Height)
-		}
-		if w.Height == 0 {
+		if size.Height == nil {
 			w.Height = DefaultWindowHeight
-		}
-
-		if w.MinWidth < 0 {
-			return Config{}, fmt.Errorf("config: window %q minWidth must be non-negative, got %d", w.Label, w.MinWidth)
-		}
-		if w.MinHeight < 0 {
-			return Config{}, fmt.Errorf("config: window %q minHeight must be non-negative, got %d", w.Label, w.MinHeight)
 		}
 		if bc := strings.TrimSpace(w.BackgroundColor); bc != "" {
 			if _, _, _, _, ok := ParseHexColor(bc); !ok {

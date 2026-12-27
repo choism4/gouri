@@ -1,6 +1,9 @@
 package core
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"math"
+)
 
 // WindowBehavior carries Tauri's additional window and webview options through
 // the same config path for startup windows and windows created later. Pointer
@@ -43,28 +46,91 @@ type WindowBehavior struct {
 	GeneralAutofillEnabled            *bool            `json:"generalAutofillEnabled,omitempty"`
 }
 
-// Keep the exported Go string while distinguishing an explicit empty user
-// agent from the absence of the setting in a Tauri project.
+// WindowDimensions are the logical dimensions historically exposed as
+// integer fields of WindowOptions. A nil dimension is unspecified.
+type WindowDimensions struct {
+	Width     *float64 `json:"width,omitempty"`
+	Height    *float64 `json:"height,omitempty"`
+	MinWidth  *float64 `json:"minWidth,omitempty"`
+	MinHeight *float64 `json:"minHeight,omitempty"`
+}
+
+func (d *WindowDimensions) dropZeroes() {
+	for _, p := range []**float64{&d.Width, &d.Height, &d.MinWidth, &d.MinHeight} {
+		if *p != nil && **p == 0 {
+			*p = nil
+		}
+	}
+}
+
+// SetLogicalSize preserves the original numbers for the native runtime.
+// Integer callers continue to see the nearest whole logical pixel.
+func (w *WindowOptions) SetLogicalSize(d WindowDimensions) {
+	split := func(value *float64) (int, *float64) {
+		if value == nil {
+			return 0, nil
+		}
+		n := int(math.Round(*value))
+		if n != 0 && float64(n) == *value {
+			return n, nil
+		}
+		return n, value
+	}
+	w.Width, w.ExactSize.Width = split(d.Width)
+	w.Height, w.ExactSize.Height = split(d.Height)
+	w.MinWidth, w.ExactSize.MinWidth = split(d.MinWidth)
+	w.MinHeight, w.ExactSize.MinHeight = split(d.MinHeight)
+}
+
+// LogicalSize applies any edits made through the public integer fields.
+func (w WindowOptions) LogicalSize() WindowDimensions {
+	value := func(n int, original *float64) *float64 {
+		if original != nil && int(math.Round(*original)) == n {
+			precise := *original
+			return &precise
+		}
+		if n == 0 {
+			return nil
+		}
+		v := float64(n)
+		return &v
+	}
+	return WindowDimensions{
+		Width: value(w.Width, w.ExactSize.Width), Height: value(w.Height, w.ExactSize.Height),
+		MinWidth: value(w.MinWidth, w.ExactSize.MinWidth), MinHeight: value(w.MinHeight, w.ExactSize.MinHeight),
+	}
+}
+
+// The wire representation shares the four logical fields with the Tauri
+// config reader. They shadow the integer fields one level deeper.
 type windowWire WindowOptions
+type windowBase struct{ *windowWire }
+type windowJSON struct {
+	windowBase
+	WindowDimensions
+	UserAgent *string `json:"userAgent,omitempty"`
+}
 
 func (w WindowOptions) MarshalJSON() ([]byte, error) {
-	if w.UserAgent != "" || !w.EmptyUserAgent {
+	if w.ExactSize == (WindowDimensions{}) && !w.EmptyUserAgent {
 		return json.Marshal(windowWire(w))
 	}
-	return json.Marshal(struct {
-		windowWire
-		UserAgent string `json:"userAgent"`
-	}{windowWire: windowWire(w)})
+	v := windowJSON{
+		windowBase:       windowBase{(*windowWire)(&w)},
+		WindowDimensions: w.LogicalSize(),
+	}
+	if w.UserAgent != "" || w.EmptyUserAgent {
+		v.UserAgent = &w.UserAgent
+	}
+	return json.Marshal(v)
 }
 
 func (w *WindowOptions) UnmarshalJSON(data []byte) error {
-	v := struct {
-		*windowWire
-		UserAgent *string `json:"userAgent"`
-	}{windowWire: (*windowWire)(w)}
+	v := windowJSON{windowBase: windowBase{(*windowWire)(w)}, WindowDimensions: w.LogicalSize()}
 	if err := json.Unmarshal(data, &v); err != nil {
 		return err
 	}
+	w.SetLogicalSize(v.WindowDimensions)
 	w.EmptyUserAgent = v.UserAgent != nil && *v.UserAgent == ""
 	if v.UserAgent != nil {
 		w.UserAgent = *v.UserAgent
