@@ -131,6 +131,10 @@ type BundleConfig struct {
 	Icon       []string        `json:"icon,omitempty"`
 	Frameworks []string        `json:"frameworks,omitempty"`
 	Resources  BundleResources `json:"resources,omitempty"`
+	// PreserveResourceGlobPaths keeps subdirectories for a Tauri list that
+	// migration rebased into a source-to-destination map. Explicit Tauri
+	// glob maps place each file directly under its destination.
+	PreserveResourceGlobPaths bool `json:"preserveResourceGlobPaths,omitempty"`
 	// ExternalBin lists sidecar binaries like Tauri's bundle.externalBin: each entry is a
 	// path without the target suffix; `gouri build` copies "<path>-<rust-target-triple>"
 	// (plus ".exe" on Windows) next to the app executable as "<name>" (Contents/MacOS on macOS).
@@ -683,9 +687,7 @@ func (r *BundleResources) UnmarshalJSON(data []byte) error {
 		}
 		out := make(BundleResources, 0, len(list))
 		for _, item := range list {
-			if src := strings.TrimSpace(item); src != "" {
-				out = append(out, BundleResource{Source: src})
-			}
+			out = append(out, BundleResource{Source: item})
 		}
 		*r = out
 		return nil
@@ -701,13 +703,9 @@ func (r *BundleResources) UnmarshalJSON(data []byte) error {
 		sort.Strings(keys)
 		out := make(BundleResources, 0, len(keys))
 		for _, k := range keys {
-			src := strings.TrimSpace(k)
-			if src == "" {
-				continue
-			}
 			out = append(out, BundleResource{
-				Source: src,
-				Dest:   strings.TrimSpace(mapping[k]),
+				Source: k,
+				Dest:   mapping[k],
 			})
 		}
 		*r = out
@@ -1419,6 +1417,17 @@ func ParseConfig(data []byte) (Config, error) {
 		}
 	}
 
+	if !cfg.App.TauriWindowDefaults {
+		// Tauri resource paths can contain leading or trailing spaces.
+		resources := cfg.Bundle.Resources[:0]
+		for _, r := range cfg.Bundle.Resources {
+			r.Source, r.Dest = strings.TrimSpace(r.Source), strings.TrimSpace(r.Dest)
+			if r.Source != "" {
+				resources = append(resources, r)
+			}
+		}
+		cfg.Bundle.Resources = resources
+	}
 	seenLabels := make(map[string]struct{}, len(cfg.App.Windows))
 	for i := range cfg.App.Windows {
 		w := &cfg.App.Windows[i]

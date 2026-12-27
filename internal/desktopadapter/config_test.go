@@ -339,7 +339,8 @@ var notConverted = []string{
 	"Bundle.IOS", "Bundle.Android", "Bundle.IOSPlistDir",
 	"Bundle.MacOS.BaseInfoPlist",
 	"Bundle.MacOS.InfoPlist.Path", "Bundle.MacOS.InfoPlist.Values", "Bundle.MacOS.Frameworks",
-	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements", "Bundle.MacOS.HardenedRuntime",
+	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements",
+	"Bundle.PreserveResourceGlobPaths", // CLI restores Tauri list paths when copying rebased globs
 	"Bundle.Linux.Deb.Depends", "Bundle.Linux.Deb.Recommends", "Bundle.Linux.Deb.Section", "Bundle.Linux.Deb.Priority",
 	"Bundle.Linux.Deb.Provides", "Bundle.Linux.Deb.Conflicts", "Bundle.Linux.Deb.Replaces", "Bundle.Linux.Deb.Files",
 	"Bundle.Linux.Deb.PreInstallScript", "Bundle.Linux.Deb.PostInstallScript", "Bundle.Linux.Deb.PreRemoveScript",

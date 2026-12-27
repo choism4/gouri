@@ -323,7 +323,7 @@ func TestTauriResourceDest(t *testing.T) {
 		"../shared/lib.txt":   "_up_/shared/lib.txt",
 		"locales/**/*.ftl":    "locales/",
 		`assets\windows.bin`:  "assets/windows.bin",
-		"./nested/../a/b.bin": "a/b.bin",
+		"./nested/../a/b.bin": "nested/_up_/a/b.bin",
 	}
 	for in, want := range cases {
 		if got := tauriResourceDest(in); got != want {

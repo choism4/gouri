@@ -59,16 +59,16 @@ type tauriConfigRaw struct {
 		WithGlobalTauri bool `json:"withGlobalTauri"`
 	} `json:"build"`
 	Bundle *struct {
-		Active           *bool                `json:"active"`
-		UseLocalToolsDir json.RawMessage      `json:"useLocalToolsDir"`
-		Category         string               `json:"category,omitempty"`
-		FileAssociations json.RawMessage      `json:"fileAssociations"`
-		IOS              json.RawMessage      `json:"iOS"`
-		Android          json.RawMessage      `json:"android"`
-		Icon             []string             `json:"icon"`
-		Resources        core.BundleResources `json:"resources"`
-		Frameworks       []string             `json:"frameworks"`
-		ExternalBin      []string             `json:"externalBin"`
+		Active           *bool           `json:"active"`
+		UseLocalToolsDir json.RawMessage `json:"useLocalToolsDir"`
+		Category         string          `json:"category,omitempty"`
+		FileAssociations json.RawMessage `json:"fileAssociations"`
+		IOS              json.RawMessage `json:"iOS"`
+		Android          json.RawMessage `json:"android"`
+		Icon             []string        `json:"icon"`
+		Resources        tauriResources  `json:"resources"`
+		Frameworks       []string        `json:"frameworks"`
+		ExternalBin      []string        `json:"externalBin"`
 		// Tauri's Updater enum: a boolean or "v1Compatible"; the same JSON as core's type.
 		CreateUpdaterArtifacts core.UpdaterArtifacts `json:"createUpdaterArtifacts"`
 		MacOS                  *tauriMacOSBundleRaw  `json:"macOS"`
@@ -805,7 +805,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	var rawMacOS *tauriMacOSBundleRaw
 	if raw.Bundle != nil {
 		rawIcons = raw.Bundle.Icon
-		rawResources = raw.Bundle.Resources
+		rawResources = core.BundleResources(raw.Bundle.Resources)
 		rawFrameworks = raw.Bundle.Frameworks
 		rawMacOS = raw.Bundle.MacOS
 	}
@@ -821,7 +821,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 	}
 	bundleIcons := tctx.rebaseList(normalizeBundleIcons(rawIcons))
-	bundleResources := tctx.rebaseResources(normalizeBundleResources(rawResources))
+	if !tauriWindowDefaults {
+		rawResources = normalizeBundleResources(rawResources)
+	}
+	bundleResources, keepResourcePaths := tctx.rebaseResources(rawResources)
 	bundleFrameworks := tctx.rebaseList(normalizeBundlePaths(rawFrameworks))
 	var bundleExternalBin []string
 	var updaterArtifacts core.UpdaterArtifacts
@@ -1059,6 +1062,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	bundleMeta.Icon = bundleIcons
 	bundleMeta.Frameworks = bundleFrameworks
 	bundleMeta.Resources = bundleResources
+	bundleMeta.PreserveResourceGlobPaths = keepResourcePaths
 	bundleMeta.ExternalBin = bundleExternalBin
 	bundleMeta.CreateUpdaterArtifacts = updaterArtifacts
 	bundleMeta.MacOS = macOSCfg
@@ -1642,6 +1646,26 @@ func normalizeBundleSinglePath(raw string) string {
 	return p
 }
 
+type tauriResources core.BundleResources
+
+func (r *tauriResources) UnmarshalJSON(data []byte) error {
+	if err := json.Unmarshal(data, (*core.BundleResources)(r)); err != nil {
+		return fmt.Errorf("bundle.resources: %w", err)
+	}
+	mapped := bytes.HasPrefix(bytes.TrimSpace(data), []byte("{"))
+	for i := range *r {
+		entry := &(*r)[i]
+		entry.Source = strings.ReplaceAll(entry.Source, "\\", "/")
+		entry.Dest = strings.ReplaceAll(entry.Dest, "\\", "/")
+		// "" in a Tauri map targets the resource root. An array entry
+		// without a destination instead retains its source path.
+		if mapped && entry.Dest == "" {
+			entry.Dest = "."
+		}
+	}
+	return nil
+}
+
 func normalizeBundleResources(resources core.BundleResources) core.BundleResources {
 	if len(resources) == 0 {
 		return nil
@@ -1782,40 +1806,64 @@ func (c translateContext) rebaseList(paths []string) []string {
 // rebaseResources rebases resource sources and pins Tauri's destination layout: a list
 // entry keeps its source-relative path under Resources/ (with ".." mapped to "_up_",
 // exactly like the Tauri bundler), so resolveResource("assets/a.txt") keeps working.
-func (c translateContext) rebaseResources(resources core.BundleResources) core.BundleResources {
+func (c translateContext) rebaseResources(resources core.BundleResources) (core.BundleResources, bool) {
 	if len(resources) == 0 || c.outDir == "" || c.srcTauriDir == "" {
-		return resources
+		return resources, false
 	}
+	var keepPaths bool
 	out := make(core.BundleResources, len(resources))
 	for i, r := range resources {
+		// An empty or dot-only path is invalid in ResourcePaths. Do not
+		// turn it into the entire project directory by rebasing it.
+		if tauriutils.ResourceRelPath(filepath.FromSlash(r.Source)) == "" {
+			out[i] = r
+			continue
+		}
 		dest := r.Dest
 		if dest == "" && !filepath.IsAbs(filepath.FromSlash(r.Source)) {
 			dest = tauriResourceDest(r.Source)
+			if strings.Contains(r.Source, "*") && strings.ContainsAny(path.Dir(r.Source), "*?[") {
+				keepPaths = true
+			}
 		}
-		out[i] = core.BundleResource{Source: c.rebase(r.Source), Dest: dest}
+		source := r.Source
+		if !filepath.IsAbs(filepath.FromSlash(source)) {
+			// Rebase the directory only. Cleaning components inside the
+			// pattern changes both symlink traversal and Tauri's _up_ paths.
+			dir := c.srcTauriDir
+			for strings.HasPrefix(source, "../") {
+				dir = filepath.Dir(dir)
+				source = source[3:]
+			}
+			if rel := c.relFromOut(dir); rel != "." {
+				source = strings.TrimSuffix(rel, "/") + "/" + source
+			}
+		}
+		out[i] = core.BundleResource{Source: source, Dest: dest}
 	}
-	return out
+	return out, keepPaths
 }
 
 func tauriResourceDest(src string) string {
-	src = path.Clean(strings.ReplaceAll(src, "\\", "/"))
-	segs := strings.Split(src, "/")
-	globAt := -1
-	for i, seg := range segs {
-		if seg == ".." {
-			segs[i] = "_up_"
+	src = strings.ReplaceAll(src, "\\", "/")
+	var parts []string
+	glob := strings.Contains(src, "*")
+	for _, part := range strings.Split(src, "/") {
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			part = "_up_"
 		}
-		if globAt < 0 && strings.ContainsAny(seg, "*?[") {
-			globAt = i
+		if glob && strings.ContainsAny(part, "*?[") {
+			if len(parts) == 0 {
+				return "./"
+			}
+			return strings.Join(parts, "/") + "/"
 		}
+		parts = append(parts, part)
 	}
-	if globAt >= 0 {
-		if globAt == 0 {
-			return "./"
-		}
-		return strings.Join(segs[:globAt], "/") + "/"
-	}
-	return strings.Join(segs, "/")
+	return strings.Join(parts, "/")
 }
 
 // Rebase only the sources. Destination keys are literal package paths.

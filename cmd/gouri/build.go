@@ -720,6 +720,9 @@ func bundleResourcesTo(appDir string, cfg core.Config, resourcesRoot string, cla
 		return nil, fmt.Errorf("create Resources dir: %w", err)
 	}
 
+	if cfg.App.TauriWindowDefaults {
+		return bundleTauriResources(appDir, cfg.Bundle, resourcesRoot, claims)
+	}
 	var bundled []string
 	for _, entry := range cfg.Bundle.Resources {
 		rawSrc := strings.TrimSpace(entry.Source)
