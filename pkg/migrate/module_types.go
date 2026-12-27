@@ -12,6 +12,7 @@ import (
 type rustModule struct {
 	pluginFunctions []pluginFunction
 	conditional     bool
+	commandTarget   commandTarget
 	defaults        []defaultItem
 	defaultVariants map[string]string
 	enumNames       []string

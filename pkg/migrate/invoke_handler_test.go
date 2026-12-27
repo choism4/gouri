@@ -90,7 +90,8 @@ func TestHandlerRecognition(t *testing.T) {
 		{"re-export", `mod api { pub use crate::public; } fn run(){app.invoke_handler(tauri::generate_handler![api::public]);}`, 1, false},
 		{"unresolved alias", `mod api { pub use crate::unknown::*; } fn run(){app.invoke_handler(tauri::generate_handler![api::public]);}`, 2, true},
 		{"nested module", `mod a { use super::*; fn run() { app.invoke_handler(tauri::generate_handler!(public)); } }`, 1, false},
-		{"conditional function", `#[cfg(desktop)] fn run(){app.invoke_handler(tauri::generate_handler![public]);}`, 2, true},
+		{"conditional function", `#[cfg(desktop)] fn run(){app.invoke_handler(tauri::generate_handler![public]);}`, 1, false},
+		{"feature function", `#[cfg(feature="pro")] fn run(){app.invoke_handler(tauri::generate_handler![public]);}`, 2, true},
 		{"conditional command", `fn run(){app.invoke_handler(tauri::generate_handler![#[cfg(desktop)] public]);}`, 1, false},
 		{"absent test command", `fn run(){app.invoke_handler(tauri::generate_handler![#[cfg(test)] missing,public]);}`, 1, false},
 		{"feature command", `fn run(){app.invoke_handler(tauri::generate_handler![#[cfg(feature="pro")] public]);}`, 2, true},
@@ -193,5 +194,67 @@ func TestRegisteredCommandPrecedence(t *testing.T) {
 	options := strings.Join(strings.Fields(string(main)), " ")
 	if !strings.Contains(options, `if !(runtime.GOOS == "darwin") { opts = append(opts, gourirt.WithMainThreadCommands("show"), gourirt.WithTauriRequestCommands("show")) }`) {
 		t.Fatal("synchronous and request options did not follow the active registration")
+	}
+}
+
+func TestConditionalHandlerDefinitions(t *testing.T) {
+	raw := parseRustSourceRaw("lib.rs", `
+		#[cfg(mobile)] #[tauri::command] async fn profile(id:u32) {}
+		#[cfg(desktop)] #[tauri::command] fn profile(label:String){}
+		#[tauri::command] fn restore() {}
+		#[tauri::command] fn unused() {}
+		#[cfg(desktop)] mod ui {
+			use super::*;
+			#[cfg(unix)] fn start(){app.invoke_handler(tauri::generate_handler![profile, restore]);}
+			#[cfg(windows)] fn start(){app.invoke_handler(tauri::generate_handler![profile]);}
+		}
+		#[cfg(mobile)] fn start(){app.invoke_handler(tauri::generate_handler![profile]);}
+	`, false)
+	selectRegisteredCommands(&raw)
+	scan := finalizeRustScan(raw)
+	if len(scan.Commands) != 3 || len(scan.Warnings) != 1 || !strings.Contains(scan.Warnings[0], "unused") {
+		t.Fatalf("commands %+v warnings %v", scan.Commands, scan.Warnings)
+	}
+	mobile, desktop, restore := scan.Commands[0], scan.Commands[1], scan.Commands[2]
+	if !mobile.IsAsync || mobile.Params[0].JSONName != "id" || desktop.IsAsync || desktop.Params[0].JSONName != "label" ||
+		!strings.Contains(restore.platform, `runtime.GOOS != "windows"`) ||
+		!strings.Contains(restore.platform, `runtime.GOOS != "android"`) {
+		t.Fatalf("lost target selection: %+v", scan.Commands)
+	}
+	plain, conditional := commandDispatchOptions(scan.Commands)
+	if plain != "" || strings.Count(conditional, `WithMainThreadCommands("profile")`) != 1 ||
+		strings.Count(conditional, `WithTauriRequestCommands("profile")`) != 2 {
+		t.Fatalf("wrong dispatch options %s %s", plain, conditional)
+	}
+}
+
+func TestAmbiguousHandlerTargets(t *testing.T) {
+	for _, source := range []string{
+		`#[tauri::command] fn load() {}
+		#[cfg(unix)] fn a(){app.invoke_handler(tauri::generate_handler![load]);}
+		#[cfg(desktop)] fn b(){app.invoke_handler(tauri::generate_handler![load]);}`,
+		`#[cfg(unix)] #[tauri::command] fn load(){}
+		#[cfg(mobile)] #[tauri::command] fn load(){}
+		fn start(){app.invoke_handler(tauri::generate_handler![load]);}`,
+		`#[cfg(feature="proxy")] #[tauri::command] fn load(){}
+		fn start(){app.invoke_handler(tauri::generate_handler![load]);}`,
+	} {
+		raw := parseRustSourceRaw("lib.rs", source, false)
+		selectRegisteredCommands(&raw)
+		if !strings.Contains(strings.Join(raw.warnings, " "), "invoke_handler:") {
+			t.Fatalf("missing warning for %s", source)
+		}
+	}
+}
+
+func TestTauriBuildFlagsOnlyApplyToRustItems(t *testing.T) {
+	for _, p := range tauriPlatforms {
+		target := cargoTarget{platform: p, arch: "arm64"}
+		mobile := p == "ios" || p == "android"
+		if target.cfg("desktop") || target.cfg("mobile") ||
+			target.matchCfg("all(desktop, not(mobile))", true) == mobile ||
+			target.matchCfg("any(mobile, false)", true) != mobile {
+			t.Errorf("wrong cfg context for %s", p)
+		}
 	}
 }

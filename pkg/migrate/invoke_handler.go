@@ -2,12 +2,14 @@ package migrate
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
 // Tauri exports commands through the handler, not through the attribute alone.
 // Keep source discovery separate from the command set used for code generation.
 type invokeHandler struct {
+	target   commandTarget
 	scope    *rustModule
 	file     string
 	line     int
@@ -18,12 +20,7 @@ type invokeHandler struct {
 // cannot be read as a static list must not turn into an empty handler.
 func findInvokeHandlers(body string, scope *rustModule, file string, line int, attrs []rustAttr) []invokeHandler {
 	var out []invokeHandler
-	conditional := false
-	for _, a := range attrs {
-		if name, _, _ := strings.Cut(a.content, "("); strings.TrimSpace(name) == "cfg" {
-			conditional = true
-		}
-	}
+	target := scope.commandTarget.restrict(attrs)
 	for i := 0; i < len(body); {
 		c := body[i]
 		switch {
@@ -47,8 +44,8 @@ func findInvokeHandlers(body string, scope *rustModule, file string, line int, a
 				i = stop
 				continue
 			}
-			call := invokeHandler{scope: scope, file: file, line: line + strings.Count(body[:i], "\n")}
-			if !conditional && stop > j+1 && stop <= len(body) && body[stop-1] == ')' {
+			call := invokeHandler{target: target, scope: scope, file: file, line: line + strings.Count(body[:i], "\n")}
+			if !target.unknown && stop > j+1 && stop <= len(body) && body[stop-1] == ')' {
 				call.argument = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[j+1:stop-1]), ","))
 			}
 			out = append(out, call)
@@ -109,6 +106,42 @@ func (h invokeHandler) commandPaths() ([]registeredPath, bool) {
 	return paths, true
 }
 
+type commandDefinitions []*rawRustCommand
+
+type handlerArm struct {
+	command *rawRustCommand
+	guard   string
+}
+
+func (h invokeHandler) resolve(symbols rustSymbols[commandDefinitions]) ([]handlerArm, error) {
+	paths, ok := h.commandPaths()
+	if !ok {
+		return nil, fmt.Errorf("%s:%d: cannot infer a static tauri::generate_handler! list", h.file, h.line)
+	}
+	var arms []handlerArm
+	for _, p := range paths {
+		set := symbols.lookup(h.scope, p.path)
+		if set == nil {
+			return nil, fmt.Errorf("%s:%d: cannot resolve command %q", h.file, h.line, p.path)
+		}
+		for i, c := range *set {
+			if c.target.unknown {
+				return nil, fmt.Errorf("%s:%d: unrecognized cfg on %q", c.cmd.SourceFile, c.cmd.Line, p.path)
+			}
+			for _, prev := range (*set)[:i] {
+				if c.target.overlaps(prev.target) {
+					return nil, fmt.Errorf("%s:%d: multiple definitions of %q on the same target", h.file, h.line, p.path)
+				}
+			}
+			if c.target.overlaps(h.target) {
+				guard := bothTargets(bothTargets(h.target.guard, c.target.guard), p.condition)
+				arms = append(arms, handlerArm{c, guard})
+			}
+		}
+	}
+	return arms, nil
+}
+
 func selectRegisteredCommands(raw *rawRustScan) {
 	if len(raw.handlers) == 0 {
 		return
@@ -116,52 +149,48 @@ func selectRegisteredCommands(raw *rawRustScan) {
 	warn := func(reason string) {
 		raw.warnings = append(raw.warnings, "invoke_handler: "+reason+"; check the generated command list against the active Rust handler")
 	}
-	if len(raw.handlers) != 1 {
-		warn("multiple registrations")
-		return
-	}
-	h := raw.handlers[0]
-	paths, ok := h.commandPaths()
-	if !ok {
-		warn(fmt.Sprintf("%s:%d: cannot infer a single static tauri::generate_handler! list", h.file, h.line))
-		return
-	}
-	symbols := newRustSymbols[rawRustCommand](raw.modules)
+	// Several builders or definitions are unambiguous when at most one
+	// is present on each target, e.g. desktop and mobile entry points.
+	symbols := newRustSymbols[commandDefinitions](raw.modules)
 	for i := range raw.commands {
 		c := &raw.commands[i]
 		key := c.scope.path + "::" + c.rustName
-		if _, duplicate := symbols.paths[key]; duplicate {
-			// More than one definition of this path, e.g. mutually exclusive cfgs.
-			symbols.paths[key] = nil
-			continue
+		if symbols.paths[key] == nil {
+			symbols.paths[key] = new(commandDefinitions)
 		}
-		symbols.paths[key] = c
+		set := symbols.paths[key]
+		*set = append(*set, c)
 	}
 	// generate_handler! expands to a match in registration order. Different
 	// functions can have the same public name and different argument types.
 	// Group consecutive alternatives for the same function before excluding
 	// targets already handled by a previous arm.
-	type arm struct {
-		command *rawRustCommand
-		guard   string
-	}
-	byName := make(map[string][]arm)
+	byName := make(map[string][]handlerArm)
 	listed := make(map[*rawRustCommand]bool)
-	for _, p := range paths {
-		c := symbols.lookup(h.scope, p.path)
-		if c == nil {
-			warn(fmt.Sprintf("%s:%d: cannot resolve %q to one command definition", h.file, h.line, p.path))
+	for i, h := range raw.handlers {
+		for _, prev := range raw.handlers[:i] {
+			if h.target.overlaps(prev.target) {
+				warn("multiple registrations on the same target")
+				return
+			}
+		}
+		resolved, err := h.resolve(symbols)
+		if err != nil {
+			warn(err.Error())
 			return
 		}
-		listed[c] = true
-		arms := byName[c.cmd.Name]
-		if n := len(arms); n > 0 && arms[n-1].command == c {
-			arms[n-1].guard = eitherTarget(arms[n-1].guard, p.condition)
-		} else {
-			byName[c.cmd.Name] = append(arms, arm{c, p.condition})
+		for _, arm := range resolved {
+			c := arm.command
+			listed[c] = true
+			arms := byName[c.cmd.Name]
+			if n := len(arms); n > 0 && arms[n-1].command == c {
+				arms[n-1].guard = eitherTarget(arms[n-1].guard, arm.guard)
+			} else {
+				byName[c.cmd.Name] = append(arms, arm)
+			}
 		}
 	}
-	registered := make(map[*rawRustCommand]string, len(paths))
+	registered := make(map[*rawRustCommand]string, len(listed))
 	for _, arms := range byName {
 		var covered string
 		for i, arm := range arms {
@@ -215,4 +244,55 @@ func bothTargets(a, b string) string {
 		return a
 	}
 	return "(" + a + ") && (" + b + ")"
+}
+
+// A command and its handler can each be gated by the containing module
+// and the function itself. Keep the Rust predicates to check overlap,
+// and emit only the Go conditions produced by platformExpr.
+type commandTarget struct {
+	guard      string
+	predicates []string
+	unknown    bool
+}
+
+func (t commandTarget) restrict(attrs []rustAttr) commandTarget {
+	for _, attr := range attrs {
+		name, body, ok := strings.Cut(attr.content, "(")
+		if strings.TrimSpace(name) != "cfg" {
+			if strings.TrimSpace(name) == "cfg_attr" && cfgAttribute.MatchString(body) {
+				t.unknown = true
+			}
+			continue
+		}
+		expr, close := strings.CutSuffix(strings.TrimSpace(body), ")")
+		guard, known := platformExpr(expr)
+		if !ok || !close || !known {
+			t.unknown = true
+			continue
+		}
+		t.guard = bothTargets(t.guard, guard)
+		t.predicates = append(slices.Clip(t.predicates), expr)
+	}
+	return t
+}
+
+func (t commandTarget) active(target cargoTarget) bool {
+	for _, p := range t.predicates {
+		if !target.matchCfg(p, true) {
+			return false
+		}
+	}
+	return true
+}
+
+func (t commandTarget) overlaps(other commandTarget) bool {
+	for _, platform := range tauriPlatforms {
+		for _, arch := range cargoArchs(platform) {
+			target := cargoTarget{platform: platform, arch: arch}
+			if t.active(target) && other.active(target) {
+				return true
+			}
+		}
+	}
+	return false
 }

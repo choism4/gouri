@@ -150,6 +150,8 @@ version = "2.12.7"
 		"RegisteredFirst": `return "text:"+args.Text,nil`,
 		"DefaultRoute":    `return fmt.Sprintf("other:%d",args.Code),nil`,
 		"DesktopRoute":    `return "desktop",nil`,
+		"ClientLabel":     `return fmt.Sprintf("mobile:%d",args.Number),nil`,
+		"ClientLabel2":    `return "desktop:"+args.Alias,nil`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

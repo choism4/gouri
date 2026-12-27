@@ -4,7 +4,7 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 337 observations include integers and byte vectors inside structs, options,
+The 341 observations include integers and byte vectors inside structs, options,
 sequences and maps. They also cover original request headers, empty buffers,
 typed array views with an offset, raw responses and rejection of named
 arguments on a binary input. A regular array at the top level of a request
@@ -44,6 +44,10 @@ of an application-defined Window. The latter two reject bad channel IDs.
 Seven calls distinguish declaration order from handler registration
 order for two pairs of commands sharing a wire name. The second pair
 includes a desktop-only async command and a synchronous fallback.
+The fixture has separate desktop and mobile entry points. Four calls to
+client_label verify that the desktop handler selects the string argument
+instead of the number required by the mobile definition. Only the desktop
+application runs in this test.
 
 On Tauri 2.12.1 with
 serde_json 1.0.133, two replies differ from the current reference. The

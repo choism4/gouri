@@ -459,6 +459,26 @@ fn finish(text: String) {
     println!("__WIRE__{}", text);
     std::process::exit(0);
 }
+#[cfg(mobile)]
+#[tauri::command]
+async fn client_label(number: u32) -> String {
+    format!("mobile:{number}")
+}
+#[cfg(desktop)]
+#[tauri::command]
+fn client_label(alias: String) -> String {
+    format!("desktop:{alias}")
+}
+
+#[cfg(mobile)]
+fn main() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![client_label, on_mobile, finish])
+        .run(tauri::generate_context!())
+        .expect("test window");
+}
+
+#[cfg(desktop)]
 fn main() {
     tauri::Builder::default()
         .manage(Session("desktop"))
@@ -522,6 +542,7 @@ fn main() {
             #[cfg(desktop)]
             desktop_route,
             default_route,
+            client_label,
             finish
         ])
         .run(tauri::generate_context!())

@@ -33,43 +33,54 @@ func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, er
 	return generateMainGo(cfg, menus, pluginCode{}, nil)
 }
 
-func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock pluginCode, commands []RustCommand) ([]byte, error) {
-	// The Tauri macro invokes a plain fn on the UI thread. Preserve its
-	// ordering, using the name the frontend actually invokes after rename.
-	var synchronous, requests []string
-	var targetOptions strings.Builder
+// A wire name can select different argument and thread policies depending
+// on the target. Group names that share a guard, as generated apps with
+// separate desktop and mobile entry points often have many such commands.
+func commandDispatchOptions(commands []RustCommand) (plain, conditional string) {
+	type options struct {
+		synchronous, requests []string
+	}
+	groups := make(map[string]*options)
+	var guards []string
 	for _, cmd := range commands {
-		takesArgs := len(cmd.Params) > 0 || cmd.takesRequest()
-		if cmd.platform != "" {
-			// The same wire name may be sync on one target and async
-			// on another. Apply only the active binding's options.
-			var opts []string
-			if !cmd.IsAsync {
-				opts = append(opts, fmt.Sprintf("gourirt.WithMainThreadCommands(%q)", cmd.Name))
-			}
-			if takesArgs {
-				opts = append(opts, fmt.Sprintf("gourirt.WithTauriRequestCommands(%q)", cmd.Name))
-			}
-			if len(opts) > 0 {
-				fmt.Fprintf(&targetOptions, "\nif %s { opts = append(opts, %s) }\n", cmd.platform, strings.Join(opts, ", "))
-			}
+		group := groups[cmd.platform]
+		if group == nil {
+			group = &options{}
+			guards = append(guards, cmd.platform)
+			groups[cmd.platform] = group
+		}
+		name := fmt.Sprintf("%q", cmd.Name)
+		if !cmd.IsAsync {
+			group.synchronous = append(group.synchronous, name)
+		}
+		if len(cmd.Params) > 0 || cmd.takesRequest() {
+			group.requests = append(group.requests, name)
+		}
+	}
+	var target strings.Builder
+	for _, guard := range guards {
+		group := groups[guard]
+		var opts []string
+		if len(group.synchronous) > 0 {
+			opts = append(opts, "gourirt.WithMainThreadCommands("+strings.Join(uniqueSorted(group.synchronous), ", ")+")")
+		}
+		if len(group.requests) > 0 {
+			opts = append(opts, "gourirt.WithTauriRequestCommands("+strings.Join(uniqueSorted(group.requests), ", ")+")")
+		}
+		if len(opts) == 0 {
 			continue
 		}
-		if takesArgs {
-			requests = append(requests, fmt.Sprintf("%q", cmd.Name))
-		}
-		if !cmd.IsAsync {
-			synchronous = append(synchronous, fmt.Sprintf("%q", cmd.Name))
+		if guard == "" {
+			plain = "\n\t\t" + strings.Join(opts, ",\n\t\t") + ","
+		} else {
+			fmt.Fprintf(&target, "\nif %s { opts = append(opts, %s) }\n", guard, strings.Join(opts, ", "))
 		}
 	}
-	commandOptions := ""
-	if len(synchronous) > 0 {
-		commandOptions = "\n\t\tgourirt.WithMainThreadCommands(" + strings.Join(uniqueSorted(synchronous), ", ") + "),"
-	}
+	return plain, target.String()
+}
 
-	if len(requests) > 0 {
-		commandOptions += "\n\t\tgourirt.WithTauriRequestCommands(" + strings.Join(uniqueSorted(requests), ", ") + "),"
-	}
+func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock pluginCode, commands []RustCommand) ([]byte, error) {
+	commandOptions, targetOptions := commandDispatchOptions(commands)
 
 	backendSetup, channelHelper, channelImport := "", "", ""
 	if len(commands) != 0 {
@@ -337,7 +348,7 @@ func main() {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
-	}` + targetOptions.String() + `
+	}` + targetOptions + `
 	if ap := cfg.App.Security.AssetProtocol; ap != nil && ap.Enable {
 		assetScope := plugin.NewFSScope(ap.Scope, plugin.NewTauriBaseDirResolver(cfg.Identifier, "", plugin.WithBaseDirProductName(cfg.ProductName)))
 		assetHandler := protocol.NewAssetHandler(assetScope)

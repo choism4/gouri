@@ -92,6 +92,7 @@ type rustAttr struct {
 }
 
 type rawRustCommand struct {
+	target    commandTarget
 	rustName  string // generate_handler! references the Rust function, even for renamed commands.
 	scope     *rustModule
 	cmd       RustCommand
@@ -394,7 +395,9 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 					p++
 				} else if p < n && cleaned[p] == '{' {
 					module := newRustModule(scopes[len(scopes)-1].path + "::" + name)
-					module.conditional = scopes[len(scopes)-1].conditional || conditionalPlugin(pendingAttrs)
+					parent := scopes[len(scopes)-1]
+					module.conditional = parent.conditional || conditionalPlugin(pendingAttrs)
+					module.commandTarget = parent.commandTarget.restrict(pendingAttrs)
 					scopes = append(scopes, module)
 					out.modules = append(out.modules, module)
 					p++
@@ -429,7 +432,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 					cmd.RenameLiteral = attr.wire
 					cmd.RustFunction = rustName
 				}
-				out.commands = append(out.commands, rawRustCommand{rustName: rustName, cmd: cmd, rawParams: params, scope: fn.scope})
+				out.commands = append(out.commands, rawRustCommand{rustName: rustName, cmd: cmd, rawParams: params, scope: fn.scope, target: fn.scope.commandTarget.restrict(fn.attrs)})
 			}
 		}
 	}
