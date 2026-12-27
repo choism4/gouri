@@ -62,13 +62,13 @@ func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustSca
 		}
 	}
 
-	var window pluginSetup
+	var builders pluginSetups
 	if forBackend && !includeTests && len(readWarnings) == 0 {
 		selectRegisteredCommands(&combined)
-		window = windowStateSetup(combined.modules)
+		builders = resolvePluginSetups(combined.modules)
 	}
 	res := finalizeRustScan(combined)
-	res.windowState = window
+	res.pluginBuilders = builders
 	res.Menus = scanRustMenusInFiles(files, includeTests)
 	return res, nil
 }

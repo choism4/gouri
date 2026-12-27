@@ -201,3 +201,94 @@ func TestMigrateWithoutPlugins(t *testing.T) {
 		t.Error(report.Warnings)
 	}
 }
+
+func TestMigrateStaticOpenerAndLoginArgs(t *testing.T) {
+	report, main := pluginApp(t, `{"identifier":"org.example.tools"}`, `[package]
+name="tools"
+version="1.0.0"
+[dependencies]
+tauri-plugin-opener="2"
+tauri-plugin-autostart="2"
+tauri-plugin-store="2"
+tauri-plugin-global-shortcut="2"
+`, `
+    use tauri_plugin_autostart::MacosLauncher;
+    use tauri_plugin_opener::Builder as LinkBuilder;
+    const LOGIN:&str="--from-login";
+    const APP_NAME:&str="Tools";
+    fn run(){
+        b.plugin(LinkBuilder::new().open_js_links_on_click(false).build())
+            .plugin(tauri_plugin_store::Builder::default().build())
+            .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+            .plugin({
+                let opts=tauri_plugin_autostart::Builder::new()
+                    .args([LOGIN,"--hidden"])
+                    .arg("a,b").app_name(APP_NAME);
+                #[cfg(target_os="macos")]
+                let opts=opts.macos_launcher(MacosLauncher::LaunchAgent);
+                opts.build()
+            });
+    }`)
+	for _, want := range []string{
+		"tauriplugin.Opener(tauriplugin.OpenLinksOnClick(false))",
+		`tauriplugin.AutostartArgs("--from-login", "--hidden")`,
+		`tauriplugin.AutostartArgs("a,b")`,
+		`tauriplugin.AutostartName("Tools")`,
+		"tauriplugin.Store()", "tauriplugin.GlobalShortcut()",
+	} {
+		if !strings.Contains(main, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(strings.Join(report.Warnings, "\n"), "with a Builder") || strings.Contains(main, "AutostartAppleScript") {
+		t.Error(report.Warnings)
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
+func TestMigrateConditionalLauncher(t *testing.T) {
+	report, main := pluginApp(t, `{"identifier":"org.example.login"}`, `[package]
+name="login"
+version="1.0.0"
+[dependencies]
+tauri-plugin-autostart="2"
+`, `fn run() {
+        let launcher=tauri_plugin_autostart::Builder::new().arg("--wait");
+        #[cfg(target_os="macos")]
+        let launcher=launcher.macos_launcher(tauri_plugin_autostart::MacosLauncher::AppleScript);
+        let launcher=launcher.arg("start");
+        b.plugin(launcher.build());
+    }`)
+	last := -1
+	for _, want := range []string{`tauriplugin.AutostartArgs("--wait")`, `if runtime.GOOS == "darwin"`, "tauriplugin.AutostartAppleScript()", `tauriplugin.AutostartArgs("start")`, "tauriplugin.Autostart(loginOpts...)"} {
+		i := strings.Index(main, want)
+		if i <= last {
+			t.Errorf("missing or out of order: %s", want)
+		}
+		last = i
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
+func TestMigrateAppDependentOptionsWarn(t *testing.T) {
+	report, main := pluginApp(t, `{"identifier":"org.example.tools"}`, `[package]
+name="tools"
+version="1.0.0"
+[dependencies]
+tauri-plugin-opener="2"
+tauri-plugin-autostart="2"
+tauri-plugin-store="2"
+`, `fn run(){
+        b.plugin(tauri_plugin_opener::Builder::default().open_js_links_on_click(settings.open).build())
+         .plugin(tauri_plugin_store::Builder::new().register_serialize_fn("save", save).build())
+         .plugin(tauri_plugin_autostart::Builder::new().args(["one",args.extra]).build());
+    }`)
+	for _, name := range []string{"opener", "autostart", "store"} {
+		if !strings.Contains(strings.Join(report.Warnings, "\n"), "tauri_plugin_"+name+" with a Builder") {
+			t.Errorf("missing warning for %s", name)
+		}
+	}
+	if strings.Contains(main, "tauriplugin.AutostartArgs(") || strings.Contains(main, "OpenLinksOnClick(") {
+		t.Error("partial options")
+	}
+}

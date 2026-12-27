@@ -1,0 +1,282 @@
+package migrate
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// A plugin with no constructor in the scanned functions keeps its default
+// registration. An unresolved constructor also needs a migration warning.
+type pluginSetup struct {
+	before, call string
+	unresolved   bool
+}
+
+var (
+	consumeBuilder  = regexp.MustCompile(`^\s*\.\s*build\s*\(\s*\)`)
+	rustConstructor = regexp.MustCompile(`\b([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(?:new|default)\s*\(\s*\)`)
+	rustLetBefore   = regexp.MustCompile(`\blet\s+(?:mut\s+)?([a-zA-Z_]\w*)\s*=\s*$`)
+	rustLetFlags    = regexp.MustCompile(`(?s)^let\s+([a-zA-Z_]\w*)\s*=\s*(.+)$`)
+)
+
+// Function bodies have already had their comments removed by the scanner.
+// Preserve byte positions so that literal arguments can still be read.
+func maskRustLiterals(body string) string {
+	data := []byte(body)
+	for i := 0; i < len(body); {
+		end := i
+		switch body[i] {
+		case '"':
+			end, _ = skipRustString(body, i)
+		case 'r':
+			if isRawStringStart(body, i) {
+				end, _ = skipRustString(body, i)
+			}
+		case '\'':
+			if stop, ok := skipCharLiteral(body, i); ok {
+				end = stop
+			}
+		}
+		if end <= i {
+			i++
+			continue
+		}
+		for ; i < end; i++ {
+			data[i] = ' '
+		}
+	}
+	return string(data)
+}
+
+func (m *rustModule) pluginPath(s string) string {
+	path := pathSeparator.ReplaceAllString(s, "::")
+	name, _, _ := strings.Cut(path, "::")
+	if target, ok := m.imports[name]; ok {
+		return strings.TrimPrefix(target, m.path+"::") + path[len(name):]
+	}
+	return path
+}
+
+type pluginSetups map[string]pluginSetup
+
+type pluginBuilder struct {
+	plugin  translatedPlugin
+	scope   *rustModule
+	symbols rustSymbols[defaultItem]
+	opts    []builderOption
+}
+type builderOption struct{ condition, value string }
+
+func resolvePluginSetups(modules []*rustModule) pluginSetups {
+	result := pluginSetups{}
+	known := map[string]translatedPlugin{}
+	for _, p := range translatedPlugins {
+		if p.builder && p.name != "single-instance" {
+			known["tauri_plugin_"+strings.ReplaceAll(p.name, "-", "_")+"::Builder"] = p
+		}
+	}
+	items := defaultSymbols(modules)
+	for _, scope := range modules {
+		for _, body := range scope.pluginFunctions {
+			masked := maskRustLiterals(body)
+			for _, match := range rustConstructor.FindAllStringSubmatchIndex(masked, -1) {
+				plugin, ok := known[scope.pluginPath(body[match[2]:match[3]])]
+				if !ok {
+					continue
+				}
+				b := pluginBuilder{scope: scope, plugin: plugin, symbols: items}
+				if _, seen := result[plugin.name]; seen || !b.chain(body, masked, match[0], match[1]) {
+					result[plugin.name] = pluginSetup{unresolved: true}
+				} else {
+					result[plugin.name] = b.source()
+				}
+			}
+		}
+	}
+	return result
+}
+
+// Accept a directly chained builder or a named builder with adjacent
+// shadowing statements. Don't guess how an arbitrary function transforms it.
+func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
+	binding := rustLetBefore.FindStringSubmatch(masked[:start])
+	var condition string
+	seen := map[string]bool{}
+	for {
+		pos = skipSpacesAndNewlines(body, pos)
+		if pos >= len(body) {
+			return false
+		}
+		if body[pos] == ';' && binding != nil {
+			tail := strings.TrimSpace(body[pos+1:])
+			name := binding[1]
+			cond, rest, ok := builderCondition(tail)
+			if !ok {
+				return false
+			}
+			if assignment := rustLetFlags.FindStringSubmatch(rest); assignment != nil && assignment[1] == name {
+				rhs := strings.TrimSpace(assignment[2])
+				if id, end := readIdent(rhs, 0); id == name {
+					pos = len(body) - len(rhs) + end
+					condition = cond
+					continue
+				}
+			}
+			// A builder may be consumed later in the app's plugin list.
+			// Any intervening use, including passing it through a helper,
+			// makes the final options ambiguous.
+			suffix := masked[pos+1:]
+			use := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`).FindStringIndex(suffix)
+			return use != nil && consumeBuilder.MatchString(suffix[use[1]:])
+		}
+		if body[pos] != '.' {
+			return false
+		}
+		method, end := readIdent(body, skipSpacesAndNewlines(body, pos+1))
+		open := skipSpacesAndNewlines(body, end)
+		if open >= len(body) || body[open] != '(' {
+			return false
+		}
+		stop, _ := matchBalanced(body, open, '(', ')')
+		if stop <= open+1 || body[stop-1] != ')' {
+			return false
+		}
+		arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[open+1:stop-1]), ","))
+		if method == "build" {
+			return arg == "" && condition == ""
+		}
+		if method != "skip_initial_state" && method != "args" && method != "arg" && seen[method] {
+			return false
+		}
+		seen[method] = true
+		value, ok := b.option(method, arg)
+		if !ok {
+			return false
+		}
+		if value != "" {
+			b.opts = append(b.opts, builderOption{condition, value})
+		}
+		pos = stop
+	}
+}
+
+func builderCondition(text string) (condition, rest string, ok bool) {
+	rest = strings.TrimSpace(text)
+	if !strings.HasPrefix(rest, "#[") {
+		return "", rest, true
+	}
+	end, _ := matchBalanced(rest, 1, '[', ']')
+	if end < 3 || rest[end-1] != ']' {
+		return "", "", false
+	}
+	name, arg, found := strings.Cut(strings.TrimSpace(rest[2:end-1]), "(")
+	if !found || strings.TrimSpace(name) != "cfg" || !strings.HasSuffix(arg, ")") {
+		return "", "", false
+	}
+	condition, ok = platformExpr(arg[:len(arg)-1])
+	return condition, strings.TrimSpace(rest[end:]), ok
+}
+
+func (b *pluginBuilder) source() pluginSetup {
+	if len(b.opts) == 0 {
+		return pluginSetup{call: b.plugin.source}
+	}
+	call := strings.TrimSuffix(b.plugin.source, "()")
+	variable := map[string]string{"window-state": "layoutOpts", "autostart": "loginOpts", "opener": "linkOpts"}[b.plugin.name]
+	var direct []string
+	var setup strings.Builder
+	for _, opt := range b.opts {
+		if opt.condition == "" && setup.Len() == 0 {
+			direct = append(direct, opt.value)
+			continue
+		}
+		if setup.Len() == 0 {
+			fmt.Fprintf(&setup, "\n%s:=[]%sOption{%s}\n", variable, call, strings.Join(direct, ", "))
+		}
+		if opt.condition != "" {
+			fmt.Fprintf(&setup, "if %s {", opt.condition)
+		}
+		fmt.Fprintf(&setup, "%s=append(%s,%s)\n", variable, variable, opt.value)
+		if opt.condition != "" {
+			setup.WriteString("}\n")
+		}
+	}
+	args := strings.Join(direct, ", ")
+	if setup.Len() > 0 {
+		args = variable + "..."
+	}
+	return pluginSetup{before: setup.String(), call: call + "(" + args + ")"}
+}
+
+// Return quoted Go strings only. A Rust identifier must resolve to a
+// literal string constant in the correct source module.
+func (b *pluginBuilder) label(expr string) string {
+	if value, ok := extractRustStringLiteral(expr); ok {
+		return strconv.Quote(value)
+	}
+	item := b.symbols.lookup(b.scope, expr)
+	var value string
+	if item == nil || !item.constant || json.Unmarshal([]byte(item.literal), &value) != nil {
+		return ""
+	}
+	return strconv.Quote(value)
+}
+
+// A default setting can be represented by no option. Unknown methods or
+// expressions invalidate the whole translation of this builder.
+func (b *pluginBuilder) option(method, arg string) (string, bool) {
+	var value string
+	switch b.plugin.name {
+	case "window-state":
+		value = b.windowOption(method, arg)
+	case "opener":
+		if method == "open_js_links_on_click" && (arg == "true" || arg == "false") {
+			value = "tauriplugin.OpenLinksOnClick(" + arg + ")"
+		}
+	case "autostart":
+		switch method {
+		case "arg", "app_name":
+			if text := b.label(arg); text != "" {
+				if method == "arg" {
+					value = "tauriplugin.AutostartArgs(" + text + ")"
+				} else {
+					value = "tauriplugin.AutostartName(" + text + ")"
+				}
+			}
+		case "args":
+			value = b.listOption("AutostartArgs", arg)
+		case "macos_launcher":
+			switch b.scope.pluginPath(arg) {
+			case "tauri_plugin_autostart::MacosLauncher::LaunchAgent":
+				return "", true
+			case "tauri_plugin_autostart::MacosLauncher::AppleScript":
+				value = "tauriplugin.AutostartAppleScript()"
+			}
+		}
+	}
+	return value, value != ""
+}
+
+func (b *pluginBuilder) listOption(name, arg string) string {
+	list := strings.TrimSpace(strings.TrimPrefix(arg, "&"))
+	list = strings.TrimSpace(strings.TrimPrefix(list, "vec!"))
+	if !strings.HasPrefix(list, "[") || !strings.HasSuffix(list, "]") {
+		return ""
+	}
+	var args []string
+	for _, part := range splitTopLevel(list[1:len(list)-1], ',') {
+		label := strings.TrimSpace(part)
+		if label == "" {
+			continue
+		}
+		value := b.label(label)
+		if value == "" {
+			return ""
+		}
+		args = append(args, value)
+	}
+	return "tauriplugin." + name + "(" + strings.Join(args, ", ") + ")"
+}

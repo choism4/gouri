@@ -119,14 +119,14 @@ type RustTypeAlias struct {
 
 // RustScanResult captures the full parsed output from scanning a Rust source tree or file.
 type RustScanResult struct {
-	windowState   pluginSetup
-	Structs       []RustStruct
-	Enums         []RustEnum
-	TypeAliases   []RustTypeAlias
-	Commands      []RustCommand
-	Menus         []MigratedMenu
-	InjectedTypes []string
-	Warnings      []string
+	pluginBuilders pluginSetups
+	Structs        []RustStruct
+	Enums          []RustEnum
+	TypeAliases    []RustTypeAlias
+	Commands       []RustCommand
+	Menus          []MigratedMenu
+	InjectedTypes  []string
+	Warnings       []string
 }
 
 // CapabilityMapping maps a detected permission to a plugin or declared application command.
