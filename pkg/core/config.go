@@ -707,9 +707,13 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // build.frontendDist accepts either a directory path (FrontendDist) or, like Tauri's
 // FrontendDist::Files, a JSON array of individual files (FrontendDistFiles) that are
 // served from the asset root by file name. Remote URLs are rejected by ParseConfig
-// because Gouri always embeds production assets. CargoBinaryName preserves the
-// inferred target of an imported project independently of mainBinaryName.
+// because Gouri always embeds production assets.
+//
+// For an imported project CargoPackageName is the original CARGO_PKG_NAME,
+// and CargoBinaryName is the selected executable before mainBinaryName
+// overrides it. Neither sets the display name.
 type BuildConfig struct {
+	CargoPackageName   string       `json:"cargoPackageName,omitempty"`
 	CargoBinaryName    string       `json:"cargoBinaryName,omitempty"`
 	DevURL             string       `json:"devUrl,omitempty"`
 	FrontendDist       string       `json:"-"`
@@ -721,6 +725,7 @@ type BuildConfig struct {
 // buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
 // because it may be a string or an array of file paths.
 type buildConfigJSON struct {
+	CargoPackageName   string          `json:"cargoPackageName,omitempty"`
 	CargoBinaryName    string          `json:"cargoBinaryName,omitempty"`
 	DevURL             string          `json:"devUrl,omitempty"`
 	FrontendDist       json.RawMessage `json:"frontendDist,omitempty"`
@@ -737,6 +742,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("build: %w", err)
 	}
 	*b = BuildConfig{
+		CargoPackageName:   raw.CargoPackageName,
 		CargoBinaryName:    raw.CargoBinaryName,
 		DevURL:             raw.DevURL,
 		BeforeDevCommand:   raw.BeforeDevCommand,
@@ -767,6 +773,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 // MarshalJSON encodes frontendDist as a file list when FrontendDistFiles is set, else as a string.
 func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	out := buildConfigJSON{
+		CargoPackageName:   b.CargoPackageName,
 		CargoBinaryName:    b.CargoBinaryName,
 		DevURL:             b.DevURL,
 		BeforeDevCommand:   b.BeforeDevCommand,

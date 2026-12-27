@@ -330,6 +330,7 @@ func TestTauriReadsConvertedConfigs(t *testing.T) {
 
 // Fields of core.Config that ConvertConfig leaves out, as only the gouri command reads them.
 var notConverted = []string{
+	"Build.CargoBinaryName", // only the CLI chooses the executable, independently of the package
 	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts", "Bundle.Targets",
 	"Bundle.MacOS.InfoPlist.Path", "Bundle.MacOS.InfoPlist.Values", "Bundle.MacOS.Frameworks",
 	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements", "Bundle.MacOS.HardenedRuntime",
@@ -602,5 +603,19 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 	cfg.Plugins.Other["own"][1] = 'b'
 	if after := tauriutils.MarshalConfigJSON(app.Config); after != before {
 		t.Errorf("changed with its source:\n%s\n%s", before, after)
+	}
+}
+
+func TestCargoPackageNameIsIndependentOfTheBinary(t *testing.T) {
+	cfg, err := core.ParseConfig([]byte(`{"productName":"Desktop","identifier":"org.example.reader","mainBinaryName":"viewer","build":{"cargoPackageName":"reader","cargoBinaryName":"reader-cli"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := ConvertConfig(cfg, Settings{GOOS: "linux"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if app.Package.Name != "Desktop" || app.Package.CrateName != "reader" || app.Config.MainBinaryName == nil || *app.Config.MainBinaryName != "viewer" {
+		t.Fatalf("package %+v, binary %v", app.Package, app.Config.MainBinaryName)
 	}
 }

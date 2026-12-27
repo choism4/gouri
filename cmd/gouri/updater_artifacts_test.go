@@ -332,7 +332,7 @@ func TestBuildNoBundleSkipsUpdaterPackaging(t *testing.T) {
 	dir := pageApp(t, "reader")
 	const config = `{
 		"productName":"Reader","version":"1.0.0","identifier":"org.example.reader",
-		"build":{"frontendDist":"dist"},
+		"build":{"frontendDist":"dist","cargoPackageName":"reader-lib","cargoBinaryName":"reader-cli"},
 		"bundle":{"targets":"all","createUpdaterArtifacts":true},
 		"plugins":{"updater":{"pubkey":"test-public-key"}}
 	}`
@@ -345,6 +345,9 @@ func TestBuildNoBundleSkipsUpdaterPackaging(t *testing.T) {
 	var report BuildReport
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatal(err)
+	}
+	if filepath.Base(report.BinaryPath) != "reader-cli"+hostExeSuffix() || report.ProductName != "Reader" {
+		t.Fatalf("display and executable names: %+v", report)
 	}
 	if !exists(report.BinaryPath) || report.Updater != nil || len(report.Installers) != 0 || report.DMGPath != "" {
 		t.Fatalf("expected only the app, got %+v", report)

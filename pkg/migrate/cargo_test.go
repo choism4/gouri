@@ -103,8 +103,8 @@ required-features = ["edit"]
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.Build.CargoBinaryName != tc.target || cfg.MainBinaryName != tc.explicit || cfg.ProductName != "Desktop" {
-			t.Errorf("%s: target %q, explicit %q, product %q", tc.goos, cfg.Build.CargoBinaryName, cfg.MainBinaryName, cfg.ProductName)
+		if cfg.Build.CargoPackageName != "base" || cfg.Build.CargoBinaryName != tc.target || cfg.MainBinaryName != tc.explicit || cfg.ProductName != "Desktop" {
+			t.Errorf("%s: package %q, target %q, explicit %q, product %q", tc.goos, cfg.Build.CargoPackageName, cfg.Build.CargoBinaryName, cfg.MainBinaryName, cfg.ProductName)
 		}
 	}
 }

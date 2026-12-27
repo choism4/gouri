@@ -1,6 +1,7 @@
 package desktopadapter
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -212,16 +213,14 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		}
 	}
 	app.Config = c
-	// tauri-codegen takes these from the configuration and Cargo.toml. Gouri has no Cargo.toml.
+	// tauri-codegen uses CARGO_PKG_NAME for the crate even when the
+	// executable and display name differ. Keep native Gouri defaults.
 	app.Package = tauriutils.PackageInfo{
 		Name:        cfg.ProductName,
 		Version:     version,
 		Authors:     cfg.Bundle.Publisher,
 		Description: cfg.Bundle.ShortDescription,
-		CrateName:   cfg.MainBinaryName,
-	}
-	if app.Package.CrateName == "" {
-		app.Package.CrateName = cfg.ProductName
+		CrateName:   cmp.Or(cfg.Build.CargoPackageName, cfg.MainBinaryName, cfg.ProductName),
 	}
 	return app, nil
 }

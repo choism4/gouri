@@ -447,7 +447,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		warnings = append(warnings, fmt.Sprintf("missing identifier in tauri.conf.json; defaulted to %q", identifier))
 	}
 
-	buildCfg := core.BuildConfig{CargoBinaryName: cargo.binary}
+	buildCfg := core.BuildConfig{CargoPackageName: cargo.name, CargoBinaryName: cargo.binary}
 	if raw.Build != nil {
 		buildCfg.DevURL = firstNonEmpty(raw.Build.DevURL, raw.Build.DevPath)
 		distRaw := raw.Build.FrontendDist
