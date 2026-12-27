@@ -346,8 +346,13 @@ were outside that run.
   especially if the original uses a global CLI. Migration looks for an exact
   local version, including npm and pnpm lockfiles. For RPMs, Tauri CLI
   versions before 2.12.3 use different file modes, dependencies and script
-  metadata. Compare the package contents for the selected target. The new
-  Linux asset library in Tauri CLI 2.13 is not yet bundled.
+  metadata. The Tauri 2.13 `bundle.linux.deb.compression` setting controls
+  both the control and data archives. The default is gzip level 6. Gzip and
+  uncompressed output use Go's standard library. For zstd, xz or bzip2,
+  install the corresponding command on the packaging machine. Check the
+  resulting file with the target's `dpkg-deb`. Some versions reject
+  `control.tar.bz2` even when the package comes from Tauri itself.
+  The Linux asset library in Tauri CLI 2.13 is not yet bundled.
 - Capabilities/permissions: Tauri capability files are scanned during
   migration, synced into the migrated app, and enforced through
   gouri's per-window/per-origin `IPCPolicy` with command scopes

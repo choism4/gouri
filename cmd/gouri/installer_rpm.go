@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -216,30 +215,7 @@ func validateRpmConfig(cfg core.Config) error {
 // rpmCompression resolves bundle.linux.rpm.compression to the payload compressor name and
 // level, clamped to the algorithm's range like tauri-bundler (default gzip 6).
 func rpmCompression(rc core.RpmConfig) (string, int, error) {
-	c := rc.Compression
-	if c == nil {
-		return core.RpmCompressionGzip, 6, nil
-	}
-	var lo, hi, def int
-	switch c.Type {
-	case core.RpmCompressionNone:
-		return core.RpmCompressionNone, 0, nil
-	case core.RpmCompressionGzip:
-		lo, hi, def = 0, 9, 9
-	case core.RpmCompressionXz:
-		lo, hi, def = 0, 9, 9
-	case core.RpmCompressionBzip2:
-		lo, hi, def = 1, 9, 9
-	case core.RpmCompressionZstd:
-		lo, hi, def = -131072, 22, 19
-	default:
-		return "", 0, fmt.Errorf("bundle.linux.rpm.compression.type %q is invalid (gzip, zstd, xz, bzip2 or none)", c.Type)
-	}
-	level := def
-	if c.Level != nil {
-		level = min(max(*c.Level, lo), hi)
-	}
-	return c.Type, level, nil
+	return linuxCompression(rc.Compression)
 }
 
 // rpmFile is one payload entry: a regular file, a directory or a symlink.
@@ -611,49 +587,16 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 
 // compressRPMPayload compresses the cpio archive with the configured algorithm.
 func compressRPMPayload(archive []byte, kind string, level int) ([]byte, error) {
-	switch kind {
-	case core.RpmCompressionNone:
+	if kind == core.RpmCompressionNone {
 		return archive, nil
-	case core.RpmCompressionGzip:
-		var b bytes.Buffer
-		zw, err := gzip.NewWriterLevel(&b, level)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := zw.Write(archive); err != nil {
-			return nil, err
-		}
-		if err := zw.Close(); err != nil {
-			return nil, err
-		}
-		return b.Bytes(), nil
 	}
-	tool := map[string]string{core.RpmCompressionZstd: "zstd", core.RpmCompressionXz: "xz", core.RpmCompressionBzip2: "bzip2"}[kind]
-	bin, err := exec.LookPath(tool)
+	var out bytes.Buffer
+	err := writeCompressedArchive(&out, "rpm", kind, level, func(w io.Writer) error {
+		_, err := w.Write(archive)
+		return err
+	})
 	if err != nil {
-		return nil, fmt.Errorf("bundle.linux.rpm.compression %q needs the %s command on PATH", kind, tool)
-	}
-	args := []string{"-c", "-" + strconv.Itoa(level)}
-	switch kind {
-	case core.RpmCompressionZstd:
-		args = []string{"-q", "-c", "--no-progress", "-T0"}
-		switch {
-		case level > 19:
-			args = append(args, "--ultra", "-"+strconv.Itoa(level))
-		case level < 1:
-			args = append(args, "--fast="+strconv.Itoa(max(-level, 1)))
-		default:
-			args = append(args, "-"+strconv.Itoa(level))
-		}
-	case core.RpmCompressionXz:
-		args = []string{"-c", "-" + strconv.Itoa(level), "--check=crc32"}
-	}
-	cmd := exec.Command(bin, args...)
-	cmd.Stdin = bytes.NewReader(archive)
-	var out, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &stderr
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("%s: %v\n%s", tool, err, stderr.String())
+		return nil, err
 	}
 	return out.Bytes(), nil
 }

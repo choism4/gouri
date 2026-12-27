@@ -3,7 +3,6 @@ package main
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
@@ -337,11 +336,10 @@ func sourceDateEpoch() time.Time {
 	return time.Now().UTC().Truncate(time.Second)
 }
 
-// writeTarGz writes files (plus their parent directories) as ./-prefixed, root-owned
+// writeLinuxTar writes files (plus their parent directories) as ./-prefixed, root-owned
 // entries, the layout dpkg-deb produces.
-func writeTarGz(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
-	gz := gzip.NewWriter(w)
-	tw := tar.NewWriter(gz)
+func writeLinuxTar(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
+	tw := tar.NewWriter(w)
 	dirs := map[string]bool{}
 	var addDir func(d string) error
 	addDir = func(d string) error {
@@ -386,10 +384,7 @@ func writeTarGz(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
 			return fmt.Errorf("archive %s: %w", f.rel, err)
 		}
 	}
-	if err := tw.Close(); err != nil {
-		return err
-	}
-	return gz.Close()
+	return tw.Close()
 }
 
 // writeArMember appends one member to a Debian ar archive.
@@ -408,8 +403,12 @@ func writeArMember(w io.Writer, name string, data []byte, mtime time.Time) error
 }
 
 // buildDeb writes <productName>_<version>_<arch>.deb into outDir: debian-binary, a
-// control.tar.gz with control and md5sums, and a data.tar.gz with the install tree.
+// control archive with control and md5sums, and a data archive with the install tree.
 func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch string) (string, error) {
+	kind, level, ext, err := debCompression(debConfig(cfg).Compression)
+	if err != nil {
+		return "", err
+	}
 	arch, err := debArch(goarch)
 	if err != nil {
 		return "", err
@@ -452,11 +451,16 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		{rel: "control", data: []byte(control), mode: 0o644},
 		{rel: "md5sums", data: []byte(md5sums.String()), mode: 0o644},
 	}
-	if err := writeTarGz(&controlTar, append(controlFiles, scripts...), mtime); err != nil {
-		return "", fmt.Errorf("write control.tar.gz: %w", err)
+	writeMember := func(w io.Writer, files []linuxTreeFile) error {
+		return writeCompressedArchive(w, "deb", kind, level, func(tar io.Writer) error {
+			return writeLinuxTar(tar, files, mtime)
+		})
 	}
-	if err := writeTarGz(&dataTar, files, mtime); err != nil {
-		return "", fmt.Errorf("write data.tar.gz: %w", err)
+	if err := writeMember(&controlTar, append(controlFiles, scripts...)); err != nil {
+		return "", fmt.Errorf("write control.tar%s: %w", ext, err)
+	}
+	if err := writeMember(&dataTar, files); err != nil {
+		return "", fmt.Errorf("write data.tar%s: %w", ext, err)
 	}
 
 	debPath := filepath.Join(outDir, fmt.Sprintf("%s_%s_%s.deb", cfg.ProductName, cfg.Version, arch))
@@ -465,7 +469,7 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	for _, m := range []struct {
 		name string
 		data []byte
-	}{{"debian-binary", []byte("2.0\n")}, {"control.tar.gz", controlTar.Bytes()}, {"data.tar.gz", dataTar.Bytes()}} {
+	}{{"debian-binary", []byte("2.0\n")}, {"control.tar" + ext, controlTar.Bytes()}, {"data.tar" + ext, dataTar.Bytes()}} {
 		if err := writeArMember(&out, m.name, m.data, mtime); err != nil {
 			return "", err
 		}

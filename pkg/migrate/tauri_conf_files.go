@@ -215,7 +215,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 		"android": {Children: keys("minSdkVersion", "versionCode", "autoIncrementVersionCode", "debugApplicationIdSuffix")},
 		"linux": {Children: map[string]*tauriKeySpec{
 			"deb": {Children: keys("depends", "recommends", "provides", "conflicts", "replaces", "files", "section", "priority",
-				"changelog", "desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript")},
+				"changelog", "desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript", "compression")},
 			"rpm": {Children: keys("depends", "recommends", "provides", "conflicts", "obsoletes", "release", "epoch", "files",
 				"desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript", "compression")},
 			"appimage": {Children: keys("bundleMediaFramework", "files")},

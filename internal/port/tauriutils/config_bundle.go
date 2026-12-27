@@ -200,8 +200,13 @@ func (c AppImageConfig) writeJSON(j *jsonBuf) {
 	j.writeByte('}')
 }
 
+// DebCompression has the same tagged variants and integer types as
+// RpmCompression in tauri-utils 2.11.1.
+type DebCompression = RpmCompression
+
 // DebConfig mirrors DebConfig in config.rs (#[skip_serializing_none]).
 type DebConfig struct {
+	Compression       *DebCompression
 	Depends           *[]string
 	Recommends        *[]string
 	Provides          *[]string
@@ -223,6 +228,7 @@ func defaultDebConfig() DebConfig {
 }
 
 var debKeys = map[string]string{
+	"compression":         "compression",
 	"depends":             "depends",
 	"recommends":          "recommends",
 	"provides":            "provides",
@@ -249,7 +255,7 @@ func decodeDebConfig(v any) (DebConfig, error) {
 	if err != nil {
 		return DebConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, debKeys, "`depends`, `recommends`, `provides`, `conflicts`, `replaces`, `files`, `section`, `priority`, `changelog`, `desktopTemplate`, `preInstallScript`, `postInstallScript`, `preRemoveScript`, `postRemoveScript`", true)
+	fm, err := serdeMatchFields(m, debKeys, "`depends`, `recommends`, `provides`, `conflicts`, `replaces`, `files`, `section`, `priority`, `changelog`, `desktopTemplate`, `preInstallScript`, `postInstallScript`, `preRemoveScript`, `postRemoveScript`, `compression`", true)
 	if err != nil {
 		return DebConfig{}, err
 	}
@@ -324,6 +330,13 @@ func decodeDebConfig(v any) (DebConfig, error) {
 			return DebConfig{}, err
 		}
 	}
+	if val, ok := fm["compression"]; ok && val != nil {
+		comp, err := decodeRpmCompression(val)
+		if err != nil {
+			return DebConfig{}, err
+		}
+		out.Compression = &comp
+	}
 	return out, nil
 }
 
@@ -345,6 +358,10 @@ func (c DebConfig) writeJSON(j *jsonBuf) {
 	j.writeOptString(&first, "postInstallScript", c.PostInstallScript, true)
 	j.writeOptString(&first, "preRemoveScript", c.PreRemoveScript, true)
 	j.writeOptString(&first, "postRemoveScript", c.PostRemoveScript, true)
+	if c.Compression != nil {
+		j.writeFieldPrefix(&first, "compression")
+		c.Compression.writeJSON(j)
+	}
 	j.writeByte('}')
 }
 

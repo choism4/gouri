@@ -477,11 +477,12 @@ const (
 // DebConfig is bundle.linux.deb. File and script sources are relative to the
 // app directory. The builder packages maintainer scripts without running them.
 type DebConfig struct {
-	Depends    []string `json:"depends,omitempty"`
-	Recommends []string `json:"recommends,omitempty"`
-	Provides   []string `json:"provides,omitempty"`
-	Conflicts  []string `json:"conflicts,omitempty"`
-	Replaces   []string `json:"replaces,omitempty"`
+	Compression *DebCompression `json:"compression,omitempty"`
+	Depends     []string        `json:"depends,omitempty"`
+	Recommends  []string        `json:"recommends,omitempty"`
+	Provides    []string        `json:"provides,omitempty"`
+	Conflicts   []string        `json:"conflicts,omitempty"`
+	Replaces    []string        `json:"replaces,omitempty"`
 	// Files maps an absolute or package-relative destination to a file or directory.
 	Files             map[string]string `json:"files,omitempty"`
 	Changelog         string            `json:"changelog,omitempty"`
