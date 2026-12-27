@@ -207,5 +207,6 @@
   {"name":"plugin:window|create","args":{"options":{"label":"main","visible":false,"onNewWindow":["allowDefault",null,1]}},"err":"invalid args `options` for command `create`: invalid length 2, expected 1 element in sequence"},
   {"name":"plugin:window|create","args":{"options":{"label":"main","visible":false,"onNewWindow":["deny",null,1]}},"err":"invalid args `options` for command `create`: invalid length 2, expected 0 elements in sequence"},
   {"name":"plugin:window|create","args":{"options":{"label":"main","visible":false,"onNewWindow":["deny",true]}},"err":"invalid args `options` for command `create`: invalid length 1, expected 0 elements in sequence"},
-  {"name":"plugin:window|create","args":{"options":{"label":"main","visible":false,"onNewWindow":["allowDefault","text"]}},"err":"invalid args `options` for command `create`: invalid type: string \"text\", expected a sequence"}
+  {"name":"plugin:window|create","args":{"options":{"label":"main","visible":false,"onNewWindow":["allowDefault","text"]}},"err":"invalid args `options` for command `create`: invalid type: string \"text\", expected a sequence"},
+  {"name":"styles","args":null,"ok":[2,true,true,"left","right"]}
 ]

@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"maps"
+	"math/big"
 	"runtime"
 	"slices"
 	"strconv"
@@ -308,13 +309,26 @@ func (m *AppManager) setCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils
 // page needs to add the isolation URL to its default-src list.
 func (m *AppManager) applyCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils.CspHash) ([]byte, map[string]tauriutils.CspDirectiveSources) {
 	directives := csp.ToDirectiveMap()
+	// Tauri 2.13.1 generates one nonce per directive and per response.
+	// Earlier versions issue a new value for each occurrence of a token.
+	shared := coreAtLeast13Patch1(m.context.TauriCrateVersion)
 	for _, pair := range [][2]string{{"script-src", tauriutils.ScriptNonceToken}, {"style-src", tauriutils.StyleNonceToken}} {
 		d, token := pair[0], pair[1]
 		if !m.context.Config.App.Security.DangerousDisableAssetCspModification.CanModify(d) {
 			continue
 		}
 		var values []string
+		var nonce string
 		data = []byte(replaceWithCallback(string(data), token, func() string {
+			if shared {
+				if nonce == "" {
+					var raw [16]byte
+					rand.Read(raw[:])
+					nonce = new(big.Int).SetBytes(raw[:]).String()
+					values = append(values, "'nonce-"+nonce+"'")
+				}
+				return nonce
+			}
 			var raw [8]byte
 			rand.Read(raw[:])
 			n := strconv.FormatUint(binary.LittleEndian.Uint64(raw[:]), 10)

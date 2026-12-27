@@ -1,6 +1,8 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Core</title>
+<style data-sample>:root { --preference: left }</style>
+<style data-sample>:root { --fallback: right }</style>
 <body><pre id="result"></pre><script>
 async function main() {
   const invoke = window.__TAURI_INTERNALS__.invoke
@@ -127,6 +129,13 @@ async function main() {
   for (const onNewWindow of [["allowDefault"],["allowDefault",null],["allowTauriWindow",[]],
       ["allowTauriWindow"],["allowDefault",null,1],["deny",null,1],["deny",true],["allowDefault","text"]])
     await test("plugin:window|create",{options:{label:"main",visible:false,onNewWindow}})
+  await test("styles",null,async()=>{
+    const nodes = Array.from(document.querySelectorAll("style[data-sample]"))
+    const style = getComputedStyle(document.documentElement)
+    return [nodes.length,nodes.every(node=>/^[0-9]+$/.test(node.nonce)),
+      nodes[0].nonce === nodes[1].nonce,
+      style.getPropertyValue("--preference").trim(),style.getPropertyValue("--fallback").trim()]
+  })
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

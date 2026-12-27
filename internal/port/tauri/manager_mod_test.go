@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/guitest"
@@ -165,5 +166,32 @@ func TestAssetReplacementPerInvalidByte(t *testing.T) {
 	asset, err := m.GetAsset("/", false)
 	if err != nil || string(asset.Bytes) != "��" {
 		t.Fatal(err, asset.Bytes)
+	}
+}
+
+func TestNonceScopeFollowsTauriVersion(t *testing.T) {
+	for _, version := range []string{"2.12.7", "2.13.0", "2.13.1", "2.13.1+build"} {
+		t.Run(version, func(t *testing.T) {
+			ctx := &Context{TauriCrateVersion: version}
+			manager := &AppManager{context: ctx}
+			script, style := tauriutils.ScriptNonceToken, tauriutils.StyleNonceToken
+			html := []byte(strings.Join([]string{script, style, script, style}, " "))
+			policy := tauriutils.Csp{IsPolicy: true, Policy: "default-src 'self'"}
+			shared := version == "2.13.1" || version == "2.13.1+build"
+			var previous string
+			for range 2 {
+				data, header := manager.setCSP(html, policy, nil, false)
+				ids := strings.Fields(string(data))
+				if len(ids) != 4 || header == nil || ids[0] == previous || ids[0] == ids[1] || (ids[0] == ids[2]) != shared || (ids[1] == ids[3]) != shared {
+					t.Fatal("nonce scope differs from the imported app")
+				}
+				for _, id := range ids {
+					if strings.Count(*header, "'nonce-"+id+"'") != 1 {
+						t.Fatal("response header and page disagree")
+					}
+				}
+				previous = ids[0]
+			}
+		})
 	}
 }
