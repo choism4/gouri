@@ -319,3 +319,34 @@ func BenchmarkValidateInvoke(b *testing.B) {
 		}
 	}
 }
+
+func TestQuotedResponseBytes(t *testing.T) {
+	for _, tc := range []struct{ value, want string }{
+		{"", "\"\""},
+		{"\"\\\t\r\n\b\f\x00\x1f", `"\"\\\t\r\n\b\f\u0000\u001f"`},
+		{"<>&\u2028\u2029", "\"<>&\u2028\u2029\""},
+		{"앞\xff\xfe뒤", `"앞��뒤"`},
+		{"\ufffd", `"�"`},
+		{`literal \u1234`, `"literal \\u1234"`},
+	} {
+		if got := string(QuoteBytes(tc.value)); got != tc.want || Quote(tc.value) != got {
+			t.Errorf("%q: got %q, want %q", tc.value, got, tc.want)
+		}
+	}
+	check := func(v string) {
+		t.Helper()
+		b := QuoteBytes(v)
+		var got string
+		if err := json.Unmarshal(b, &got); err != nil || got != string([]rune(v)) || string(b) != Quote(v) {
+			t.Fatalf("round trip of %d bytes: %v", len(v), err)
+		}
+	}
+	for i := range 16 {
+		for c := range 256 {
+			check(strings.Repeat("x", i) + string([]byte{byte(c)}) + "y 한글🍎\n\t\\\"")
+		}
+	}
+	for _, s := range []string{"a", "한글🍎", "\\\n\"\t\r", "test\x00", "\xf0\x9f"} {
+		check(strings.Repeat(s, 8192))
+	}
+}

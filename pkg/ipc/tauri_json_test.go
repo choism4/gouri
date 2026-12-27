@@ -69,3 +69,24 @@ func TestTauriCommandJSONErrors(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkTauriStringReply(b *testing.B) {
+	for _, tc := range []struct{ name, value string }{
+		{"short", "hello"},
+		{"plain", strings.Repeat("a", 1<<20)},
+		{"unicode", strings.Repeat("한글🍎", 100000)},
+		{"escaped", strings.Repeat("test\n", 200000)},
+		{"mixed", strings.Repeat("경로/ab\\c\"", 83333)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			v := core.NewInvokeResponse("23", tc.value)
+			b.ReportAllocs()
+			b.SetBytes(int64(len(tc.value)))
+			for b.Loop() {
+				if _, err := ipc.EncodeTauriResponseEntry(v); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

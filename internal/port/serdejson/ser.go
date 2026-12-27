@@ -6,6 +6,7 @@
 package serdejson
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -48,36 +49,91 @@ func floatText(f float64, bits int) string {
 // Quote quotes a Go string without HTML or U+2028/U+2029 escaping.
 // Invalid Go UTF-8 is replaced by U+FFFD, as in encoding/json.
 func Quote(s string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	const hex = "0123456789abcdef"
-	for _, r := range s {
-		switch r {
-		case '"', '\\':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\f':
-			b.WriteString(`\f`)
-		case '\r':
-			b.WriteString(`\r`)
-		default:
-			if r < 32 {
-				b.WriteString(`\u00`)
-				b.WriteByte(hex[r>>4])
-				b.WriteByte(hex[r&15])
-			} else {
-				b.WriteRune(r)
+	first := quotePrefix(s)
+	if first == len(s) {
+		return `"` + s + `"`
+	}
+	return string(quoteBytes(s, first))
+}
+
+// QuoteBytes returns the JSON string ready for a response body.
+func QuoteBytes(s string) []byte {
+	return quoteBytes(s, quotePrefix(s))
+}
+
+func quotePrefix(s string) int {
+	i := 0
+	for len(s)-i >= 8 && plainStringWord(binary.NativeEndian.Uint64([]byte(s[i:i+8]))) {
+		i += 8
+	}
+	for i < len(s) {
+		c := s[i]
+		if c == '"' || c == '\\' || c < 0x20 {
+			break
+		}
+		if c >= utf8.RuneSelf {
+			_, size := utf8.DecodeRuneInString(s[i:])
+			if size == 1 {
+				break
 			}
+			i += size
+		} else {
+			i++
 		}
 	}
-	b.WriteByte('"')
-	return b.String()
+	return i
+}
+
+func quoteBytes(s string, first int) []byte {
+	n := len(s) + 2
+	// Escaping frequent newlines and quoted paths can otherwise allocate
+	// several large buffers. Rare controls still grow the slice as needed.
+	if rest := s[first:]; len(rest) >= 4096 {
+		n += strings.Count(rest, `"`) + strings.Count(rest, `\`) + strings.Count(rest, "\n") + strings.Count(rest, "\r") + strings.Count(rest, "\t")
+	}
+	out := make([]byte, 1, n)
+	out[0] = '"'
+	start := 0
+	const hex = "0123456789abcdef"
+	for i := first; i < len(s); {
+		c := s[i]
+		if c >= 0x20 && c != '"' && c != '\\' {
+			if c < utf8.RuneSelf {
+				i++
+				continue
+			}
+			_, size := utf8.DecodeRuneInString(s[i:])
+			if size > 1 {
+				i += size
+				continue
+			}
+			out = append(out, s[start:i]...)
+			out = append(out, "\ufffd"...)
+		} else {
+			out = append(out, s[start:i]...)
+			out = append(out, '\\')
+			switch c {
+			case '"', '\\':
+				out = append(out, c)
+			case '\b':
+				out = append(out, 'b')
+			case '\t':
+				out = append(out, 't')
+			case '\n':
+				out = append(out, 'n')
+			case '\f':
+				out = append(out, 'f')
+			case '\r':
+				out = append(out, 'r')
+			default:
+				out = append(out, 'u', '0', '0', hex[c>>4], hex[c&15])
+			}
+		}
+		i++
+		start = i
+	}
+	out = append(out, s[start:]...)
+	return append(out, '"')
 }
 
 // Marshal serializes exported struct fields in declaration order, maps in

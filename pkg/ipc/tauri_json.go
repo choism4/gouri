@@ -10,6 +10,9 @@ import (
 // MarshalTauriJSON serializes an application command result or a generated
 // struct field. Rust collections are empty unless an Option is absent.
 func MarshalTauriJSON(value any) ([]byte, error) {
+	if s, ok := value.(string); ok {
+		return serdejson.QuoteBytes(s), nil
+	}
 	value = NormalizeTauriCollections(value)
 	raw, err := json.Marshal(value)
 	// Only retry values that serde_json accepts and encoding/json rejects.
