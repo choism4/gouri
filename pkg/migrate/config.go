@@ -30,13 +30,14 @@ type tauriConfigRaw struct {
 		Version     string `json:"version"`
 	} `json:"package"`
 	Build *struct {
-		Features           []string          `json:"features"`
-		DevURL             string            `json:"devUrl"`
-		DevPath            string            `json:"devPath"`
-		FrontendDist       json.RawMessage   `json:"frontendDist"`
-		DistDir            json.RawMessage   `json:"distDir"`
-		BeforeDevCommand   *core.HookCommand `json:"beforeDevCommand"`
-		BeforeBuildCommand *core.HookCommand `json:"beforeBuildCommand"`
+		Features            []string          `json:"features"`
+		DevURL              string            `json:"devUrl"`
+		DevPath             string            `json:"devPath"`
+		FrontendDist        json.RawMessage   `json:"frontendDist"`
+		DistDir             json.RawMessage   `json:"distDir"`
+		BeforeDevCommand    *core.HookCommand `json:"beforeDevCommand"`
+		BeforeBuildCommand  *core.HookCommand `json:"beforeBuildCommand"`
+		BeforeBundleCommand *core.HookCommand `json:"beforeBundleCommand"`
 		// WithGlobalTauri is the Tauri v1 location of app.withGlobalTauri.
 		WithGlobalTauri bool `json:"withGlobalTauri"`
 	} `json:"build"`
@@ -190,7 +191,7 @@ type ProjectConfigOptions struct {
 	// in the Tauri config (resolved by Tauri against SrcTauriDir) is rebased onto it.
 	OutputDir string
 	// FrontendDir is the Tauri frontend directory (where package.json lives), the default
-	// working directory of beforeDevCommand/beforeBuildCommand.
+	// working directory of build hook.
 	FrontendDir string
 	// ProjectRoot bounds relative rebasing: paths stay relative only while both OutputDir
 	// and the referenced file live under it; otherwise they are written as absolute paths.
@@ -478,6 +479,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 		buildCfg.BeforeDevCommand = translateHookCommand(raw.Build.BeforeDevCommand, tctx)
 		buildCfg.BeforeBuildCommand = translateHookCommand(raw.Build.BeforeBuildCommand, tctx)
+		buildCfg.BeforeBundleCommand = translateHookCommand(raw.Build.BeforeBundleCommand, tctx)
 	}
 	if strings.TrimSpace(buildCfg.FrontendDist) == "" && len(buildCfg.FrontendDistFiles) == 0 {
 		buildCfg.FrontendDist = core.DefaultFrontendDist
@@ -1547,7 +1549,7 @@ func isRemoteURL(s string) bool {
 	return strings.Contains(strings.ToLower(s), "://")
 }
 
-// translateHookCommand rebases a beforeDevCommand/beforeBuildCommand onto the output dir.
+// translateHookCommand rebases a build hook onto the output dir.
 // Tauri runs hooks in the frontend dir by default and resolves an explicit cwd against
 // the src-tauri dir; Gouri resolves cwd against the gouri.conf.json dir, so the cwd is
 // always written explicitly.

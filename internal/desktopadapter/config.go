@@ -461,6 +461,9 @@ func convertBuild(b core.BuildConfig) tauriutils.BuildConfig {
 	if h := b.BeforeBuildCommand; h != nil {
 		out.BeforeBuildCommand = &tauriutils.HookCommand{IsObject: h.Cwd != "", Script: h.Script, Cwd: optional(h.Cwd)}
 	}
+	if h := b.BeforeBundleCommand; h != nil {
+		out.BeforeBundleCommand = &tauriutils.HookCommand{IsObject: h.Cwd != "", Script: h.Script, Cwd: optional(h.Cwd)}
+	}
 	return out
 }
 

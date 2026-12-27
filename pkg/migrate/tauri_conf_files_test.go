@@ -206,7 +206,8 @@ func TestRunRebasesPathsHooksAndResourcesOntoOutputDir(t *testing.T) {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": { "script": "npm run build", "cwd": "../web" }
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../web" },
+    "before-bundle-command":"npm run pack-assets"
   },
   "app": { "windows": [{ "title": "Rebase" }] },
   "bundle": {
@@ -241,6 +242,9 @@ func TestRunRebasesPathsHooksAndResourcesOntoOutputDir(t *testing.T) {
 	}
 	if b.BeforeBuildCommand == nil || b.BeforeBuildCommand.Cwd != "../../web" {
 		t.Errorf("beforeBuildCommand = %+v, want explicit cwd rebased to ../../web", b.BeforeBuildCommand)
+	}
+	if b.BeforeBundleCommand == nil || b.BeforeBundleCommand.Cwd != "../.." || b.BeforeBundleCommand.Script != "npm run pack-assets" {
+		t.Errorf("beforeBundleCommand=%+v", b.BeforeBundleCommand)
 	}
 	if got := rep.Config.Bundle.Icon; len(got) != 1 || got[0] != "../../src-tauri/icons/icon.png" {
 		t.Errorf("icon = %v", got)

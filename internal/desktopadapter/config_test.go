@@ -353,7 +353,7 @@ var notConverted = []string{
 	"Bundle.Windows.NSIS.UninstallerHeaderImage", "Bundle.Windows.NSIS.InstallMode", "Bundle.Windows.NSIS.Languages",
 	"Bundle.Windows.NSIS.CustomLanguageFiles", "Bundle.Windows.NSIS.DisplayLanguageSelector", "Bundle.Windows.NSIS.Compression",
 	"Bundle.Windows.NSIS.StartMenuFolder", "Bundle.Windows.NSIS.InstallerHooks", "Bundle.Windows.NSIS.MinimumWebview2Version",
-	"Build.BeforeBuildCommand.Wait", // core.ParseConfig refuses it
+	"Build.BeforeBundleCommand.Wait", "Build.BeforeBuildCommand.Wait", // core.ParseConfig refuses it
 }
 
 // TestEveryFieldIsConverted changes one field of core.Config after the other. A new field fails
@@ -363,7 +363,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		no := false
 		return core.Config{
 			ProductName: "p", Identifier: "i",
-			Build: core.BuildConfig{FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}},
+			Build: core.BuildConfig{FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}, BeforeBundleCommand: &core.HookCommand{Script: "s"}},
 			App: core.AppConfig{
 				TrayIcon: &core.TrayIconConfig{},
 				Windows:  []core.WindowOptions{{Label: "w", TrafficLightPosition: &core.Position{X: 1, Y: 1}}},

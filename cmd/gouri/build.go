@@ -195,6 +195,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 			*dmgOut = true
 		}
 		return runMacOSBuild(absDir, resolvedOut, cfg, macOSBuildFlags{
+			packaging:       len(installers) > 0 || *dmgOut,
 			jsonOut:         *jsonOut,
 			noSign:          *noSign,
 			signIdentity:    *signIdentity,
@@ -208,7 +209,19 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	})
 }
 
+// Run once for the build, after the release executable exists and before
+// copying resources or signing any of the requested packages.
+func runBeforeBundle(appDir string, cfg core.Config, packaging bool, stderr io.Writer) error {
+	if !packaging || cfg.Build.BeforeBundleCommand.IsEmpty() {
+		return nil
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runBlockingHook(ctx, "beforeBundleCommand", appDir, cfg.Build.BeforeBundleCommand, false, stderr, stderr)
+}
+
 type macOSBuildFlags struct {
+	packaging       bool
 	noSign          bool
 	jsonOut         bool
 	signIdentity    string
@@ -246,6 +259,9 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		return fmt.Errorf("chmod binary: %w", err)
 	}
 
+	if err := runBeforeBundle(absDir, cfg, flags.packaging, stderr); err != nil {
+		return err
+	}
 	iconBundled, iconFile, err := bundleAppIcon(absDir, cfg, contentsPath)
 	if err != nil {
 		return fmt.Errorf("bundle app icon: %w", err)

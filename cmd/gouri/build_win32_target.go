@@ -42,6 +42,9 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, opts platformB
 		return err
 	}
 
+	if err := runBeforeBundle(absDir, cfg, len(opts.installers) > 0, stderr); err != nil {
+		return err
+	}
 	dllsBundled, err := bundleWindowsDLLs(absDir, cfg, resolvedOut)
 	if err != nil {
 		return fmt.Errorf("bundle Windows DLLs: %w", err)

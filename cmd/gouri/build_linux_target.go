@@ -39,6 +39,9 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, opts platformBui
 		return fmt.Errorf("chmod binary: %w", err)
 	}
 
+	if err := runBeforeBundle(absDir, cfg, len(opts.installers) > 0, stderr); err != nil {
+		return err
+	}
 	iconBundled, iconFile, err := bundleLinuxIcon(absDir, cfg, bundlePath, binaryName)
 	if err != nil {
 		return fmt.Errorf("bundle app icon: %w", err)

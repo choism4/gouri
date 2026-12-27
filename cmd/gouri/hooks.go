@@ -55,7 +55,7 @@ func resolveTargetArch() string {
 	return runtime.GOARCH
 }
 
-// hookEnv returns the environment Tauri sets for beforeDevCommand/beforeBuildCommand
+// hookEnv returns the environment Tauri sets for development, build and packaging hooks
 // (TAURI_ENV_PLATFORM, _ARCH, _FAMILY, _TARGET_TRIPLE, _PLATFORM_VERSION, and _DEBUG for
 // dev), so frontend build configs that read them behave as under tauri-cli.
 func hookEnv(debug bool) []string {

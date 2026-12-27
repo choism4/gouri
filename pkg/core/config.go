@@ -734,30 +734,32 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // overrides it. Neither sets the display name. CargoTrayIcon records the
 // dependency on the tray library, including programmatically created trays.
 type BuildConfig struct {
-	CargoPackageName   string       `json:"cargoPackageName,omitempty"`
-	CargoBinaryName    string       `json:"cargoBinaryName,omitempty"`
-	CargoTrayIcon      bool         `json:"cargoTrayIcon,omitempty"`
-	CargoAuthors       []string     `json:"cargoAuthors,omitempty"`
-	CargoDescription   string       `json:"cargoDescription,omitempty"`
-	DevURL             string       `json:"devUrl,omitempty"`
-	FrontendDist       string       `json:"-"`
-	FrontendDistFiles  []string     `json:"-"`
-	BeforeDevCommand   *HookCommand `json:"beforeDevCommand,omitempty"`
-	BeforeBuildCommand *HookCommand `json:"beforeBuildCommand,omitempty"`
+	CargoPackageName    string       `json:"cargoPackageName,omitempty"`
+	CargoBinaryName     string       `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon       bool         `json:"cargoTrayIcon,omitempty"`
+	CargoAuthors        []string     `json:"cargoAuthors,omitempty"`
+	CargoDescription    string       `json:"cargoDescription,omitempty"`
+	DevURL              string       `json:"devUrl,omitempty"`
+	FrontendDist        string       `json:"-"`
+	FrontendDistFiles   []string     `json:"-"`
+	BeforeDevCommand    *HookCommand `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand  *HookCommand `json:"beforeBuildCommand,omitempty"`
+	BeforeBundleCommand *HookCommand `json:"beforeBundleCommand,omitempty"`
 }
 
 // buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
 // because it may be a string or an array of file paths.
 type buildConfigJSON struct {
-	CargoPackageName   string          `json:"cargoPackageName,omitempty"`
-	CargoBinaryName    string          `json:"cargoBinaryName,omitempty"`
-	CargoTrayIcon      bool            `json:"cargoTrayIcon,omitempty"`
-	CargoAuthors       []string        `json:"cargoAuthors,omitempty"`
-	CargoDescription   string          `json:"cargoDescription,omitempty"`
-	DevURL             string          `json:"devUrl,omitempty"`
-	FrontendDist       json.RawMessage `json:"frontendDist,omitempty"`
-	BeforeDevCommand   *HookCommand    `json:"beforeDevCommand,omitempty"`
-	BeforeBuildCommand *HookCommand    `json:"beforeBuildCommand,omitempty"`
+	CargoPackageName    string          `json:"cargoPackageName,omitempty"`
+	CargoBinaryName     string          `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon       bool            `json:"cargoTrayIcon,omitempty"`
+	CargoAuthors        []string        `json:"cargoAuthors,omitempty"`
+	CargoDescription    string          `json:"cargoDescription,omitempty"`
+	DevURL              string          `json:"devUrl,omitempty"`
+	FrontendDist        json.RawMessage `json:"frontendDist,omitempty"`
+	BeforeDevCommand    *HookCommand    `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand  *HookCommand    `json:"beforeBuildCommand,omitempty"`
+	BeforeBundleCommand *HookCommand    `json:"beforeBundleCommand,omitempty"`
 }
 
 // UnmarshalJSON decodes build.frontendDist from either a directory string or a file list.
@@ -769,14 +771,15 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("build: %w", err)
 	}
 	*b = BuildConfig{
-		CargoPackageName:   raw.CargoPackageName,
-		CargoBinaryName:    raw.CargoBinaryName,
-		CargoTrayIcon:      raw.CargoTrayIcon,
-		CargoAuthors:       raw.CargoAuthors,
-		CargoDescription:   raw.CargoDescription,
-		DevURL:             raw.DevURL,
-		BeforeDevCommand:   raw.BeforeDevCommand,
-		BeforeBuildCommand: raw.BeforeBuildCommand,
+		CargoPackageName:    raw.CargoPackageName,
+		CargoBinaryName:     raw.CargoBinaryName,
+		CargoTrayIcon:       raw.CargoTrayIcon,
+		CargoAuthors:        raw.CargoAuthors,
+		CargoDescription:    raw.CargoDescription,
+		DevURL:              raw.DevURL,
+		BeforeDevCommand:    raw.BeforeDevCommand,
+		BeforeBuildCommand:  raw.BeforeBuildCommand,
+		BeforeBundleCommand: raw.BeforeBundleCommand,
 	}
 	trimmed := bytes.TrimSpace(raw.FrontendDist)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
@@ -803,14 +806,15 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 // MarshalJSON encodes frontendDist as a file list when FrontendDistFiles is set, else as a string.
 func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	out := buildConfigJSON{
-		CargoPackageName:   b.CargoPackageName,
-		CargoBinaryName:    b.CargoBinaryName,
-		CargoTrayIcon:      b.CargoTrayIcon,
-		CargoAuthors:       b.CargoAuthors,
-		CargoDescription:   b.CargoDescription,
-		DevURL:             b.DevURL,
-		BeforeDevCommand:   b.BeforeDevCommand,
-		BeforeBuildCommand: b.BeforeBuildCommand,
+		CargoPackageName:    b.CargoPackageName,
+		CargoBinaryName:     b.CargoBinaryName,
+		CargoTrayIcon:       b.CargoTrayIcon,
+		CargoAuthors:        b.CargoAuthors,
+		CargoDescription:    b.CargoDescription,
+		DevURL:              b.DevURL,
+		BeforeDevCommand:    b.BeforeDevCommand,
+		BeforeBuildCommand:  b.BeforeBuildCommand,
+		BeforeBundleCommand: b.BeforeBundleCommand,
 	}
 	var err error
 	switch {
@@ -825,7 +829,7 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	return json.Marshal(out)
 }
 
-// HookCommand is a Tauri v2 beforeDevCommand/beforeBuildCommand: either a plain shell
+// HookCommand is a Tauri v2 development, build or packaging hook: either a plain shell
 // script string or an object {"script", "cwd", "wait"}. Scripts run through `sh -c`
 // (`cmd /S /C` on Windows). Cwd is relative to the directory holding gouri.conf.json
 // and defaults to it. Wait only affects beforeDevCommand: when false (the default) the
@@ -1158,6 +1162,9 @@ func ParseConfig(data []byte) (Config, error) {
 
 	if err := validateFrontendDist(&cfg.Build); err != nil {
 		return Config{}, err
+	}
+	if cfg.Build.BeforeBundleCommand != nil && cfg.Build.BeforeBundleCommand.Wait {
+		return Config{}, errors.New("config: build.beforeBundleCommand does not accept \"wait\" (it always runs to completion)")
 	}
 	if cfg.Build.BeforeBuildCommand != nil && cfg.Build.BeforeBuildCommand.Wait {
 		return Config{}, errors.New("config: build.beforeBuildCommand does not accept \"wait\" (it always runs to completion); remove the key")
