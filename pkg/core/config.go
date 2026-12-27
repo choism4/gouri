@@ -1081,6 +1081,9 @@ type TrayIconConfig struct {
 
 // AppConfig holds window declarations and security settings.
 type AppConfig struct {
+	// AndroidTauriProtocolHostname preserves the Android-only Tauri setting
+	// in a shared project. It has no effect on desktop page origins.
+	AndroidTauriProtocolHostname *string `json:"androidTauriProtocolHostname,omitempty"`
 	// AppDirectoriesOverride is Tauri's shared root string or an object with
 	// per-directory paths. Resolve variables on the machine running the app.
 	AppDirectoriesOverride json.RawMessage `json:"appDirectoriesOverride,omitempty"`

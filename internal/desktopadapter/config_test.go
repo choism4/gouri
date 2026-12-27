@@ -400,6 +400,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"App.Security.Isolation":                           &core.IsolationPage{HTML: []byte("guard")},
 		"App.Security.Headers":                             json.RawMessage(`{"Tauri-Custom-Header":"example"}`),
 		"App.AppDirectoriesOverride":                       json.RawMessage(`{"data":"$HOME/example"}`),
+		"App.AndroidTauriProtocolHostname":                 pointer("app.example.com"),
 		"Bundle.Active":                                    pointer(true),
 		"Bundle.Targets":                                   core.BundleTargets{"deb"},
 		"App.Windows[].WindowEffects":                      func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),

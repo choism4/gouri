@@ -41,6 +41,7 @@ var lateSettings = []struct {
 	{"identifier", lateRefused, func(a Application) any { return a.Config.Identifier }},
 	{"build", lateUnread, nil}, // see frontendDist, devUrl and tauriCrateVersion
 	{"app.windows", lateTaken, nil},
+	{"app.androidTauriProtocolHostname", lateUnread, nil}, // Android only
 	{"app.appDirectoriesOverride", lateRefused, func(a Application) any { return a.Config.App.AppDirectoriesOverride }},
 	{"app.enableGTKAppId", lateRefused, func(a Application) any { return a.Config.App.EnableGTKAppID }},
 	{"app.devDockIconData", lateRefused, func(a Application) any { return a.DevDockIconData }},

@@ -45,6 +45,39 @@ func TestTauriStartupWindows(t *testing.T) {
 	}
 }
 
+func TestSharedAndroidProtocolHostname(t *testing.T) {
+	const host = "app.example.com"
+	for _, key := range []string{"androidTauriProtocolHostname", "android-tauri-protocol-hostname"} {
+		src := `{"identifier":"org.example.app","app":{"` + key + `":"` + host + `","windows":[{"label":"main"}]}}`
+		_, data, warnings, err := TranslateConfigBytesWithJSON([]byte(src), "app")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range warnings {
+			if strings.Contains(w, key) || strings.Contains(w, "androidTauriProtocolHostname") {
+				t.Fatal(w)
+			}
+		}
+		cfg, err := core.ParseConfig(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, os := range []string{"darwin", "windows", "linux"} {
+			app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: os})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v := app.Config.App.AndroidTauriProtocolHostname; v == nil || *v != host {
+				t.Errorf("%s lost %s", os, key)
+			}
+		}
+		bad := strings.Replace(src, host, "https://App.Example.com/path", 1)
+		if _, _, err = TranslateConfigBytes([]byte(bad), "app"); err == nil || !strings.Contains(err.Error(), "Use `app.example.com` instead") {
+			t.Errorf("%s invalid hostname: %v", key, err)
+		}
+	}
+}
+
 func TestStartupPlatformSettings(t *testing.T) {
 	const src = `{"identifier":"org.example.app","mainBinaryName":"App-Desktop","app":{"enableGTKAppId":true,"windows":[{"windowEffects":{"effects":["fullScreenUI","mica","tabbed","blur","acrylic"],"state":"active"}}]}}`
 	_, b, warnings, err := TranslateConfigBytesWithJSON([]byte(src), "app")

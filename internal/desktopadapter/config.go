@@ -250,6 +250,12 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		return Application{}, fmt.Errorf("config: app.appDirectoriesOverride: %w", err)
 	}
 	c.App.EnableGTKAppID = cfg.App.EnableGTKAppID
+	if host := cfg.App.AndroidTauriProtocolHostname; host != nil {
+		if err := tauriutils.ValidateAndroidTauriProtocolHostname(*host); err != nil {
+			return Application{}, fmt.Errorf("config: %w", err)
+		}
+		c.App.AndroidTauriProtocolHostname = host
+	}
 	c.App.MacOSPrivateAPI = cfg.App.MacOSPrivateApi
 	c.Bundle = convertBundle(cfg.Bundle)
 	if mac := cfg.Bundle.MacOS; mac != nil && len(mac.DMG) > 0 {

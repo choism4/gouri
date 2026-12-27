@@ -91,13 +91,14 @@ type tauriConfigRaw struct {
 	} `json:"bundle"`
 	Plugins map[string]json.RawMessage `json:"plugins"`
 	App     *struct {
-		AppDirectoriesOverride json.RawMessage      `json:"appDirectoriesOverride,omitempty"`
-		EnableGTKAppID         bool                 `json:"enableGTKAppId,omitempty"`
-		TrayIcon               *core.TrayIconConfig `json:"trayIcon"`
-		Windows                tauriV2Windows       `json:"windows"`
-		WithGlobalTauri        bool                 `json:"withGlobalTauri"`
-		MacOSPrivateApi        bool                 `json:"macOSPrivateApi"`
-		Security               *struct {
+		AppDirectoriesOverride       json.RawMessage      `json:"appDirectoriesOverride,omitempty"`
+		EnableGTKAppID               bool                 `json:"enableGTKAppId,omitempty"`
+		AndroidTauriProtocolHostname *string              `json:"androidTauriProtocolHostname,omitempty"`
+		TrayIcon                     *core.TrayIconConfig `json:"trayIcon"`
+		Windows                      tauriV2Windows       `json:"windows"`
+		WithGlobalTauri              bool                 `json:"withGlobalTauri"`
+		MacOSPrivateApi              bool                 `json:"macOSPrivateApi"`
+		Security                     *struct {
 			FreezePrototype bool                      `json:"freezePrototype"`
 			CSP             json.RawMessage           `json:"csp"`
 			DevCSP          json.RawMessage           `json:"devCsp"`
@@ -782,6 +783,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	// injects window.__TAURI__ the same way.
 	withGlobalTauri := (raw.App != nil && raw.App.WithGlobalTauri) || (raw.Build != nil && raw.Build.WithGlobalTauri)
 	macOSPrivateApi := raw.App != nil && raw.App.MacOSPrivateApi
+	var androidHostname *string
+	if raw.App != nil && raw.App.AndroidTauriProtocolHostname != nil {
+		androidHostname = raw.App.AndroidTauriProtocolHostname
+		if err := tauriutils.ValidateAndroidTauriProtocolHostname(*androidHostname); err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("%s: %w", tctx.fileName, err)
+		}
+	}
 
 	var rawIcons []string
 	var rawResources core.BundleResources
@@ -1056,15 +1064,16 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		Build:          buildCfg,
 		MainBinaryName: raw.MainBinaryName,
 		App: core.AppConfig{
-			AppDirectoriesOverride: directories,
-			EnableGTKAppID:         raw.App != nil && raw.App.EnableGTKAppID,
-			WindowIconData:         windowIcon,
-			TrayIcon:               tray,
-			TauriWindowDefaults:    tauriWindowDefaults,
-			Windows:                windows,
-			WithGlobalTauri:        withGlobalTauri,
-			MacOSPrivateApi:        macOSPrivateApi,
-			UseTauriOrigin:         useTauriOrigin,
+			AppDirectoriesOverride:       directories,
+			EnableGTKAppID:               raw.App != nil && raw.App.EnableGTKAppID,
+			AndroidTauriProtocolHostname: androidHostname,
+			WindowIconData:               windowIcon,
+			TrayIcon:                     tray,
+			TauriWindowDefaults:          tauriWindowDefaults,
+			Windows:                      windows,
+			WithGlobalTauri:              withGlobalTauri,
+			MacOSPrivateApi:              macOSPrivateApi,
+			UseTauriOrigin:               useTauriOrigin,
 			Security: core.SecurityConfig{
 				CSP: csp, DevCSP: devCSP,
 				FreezePrototype: freezePrototype, Headers: headers, Pattern: pattern,
@@ -1146,16 +1155,17 @@ type configJSONOut struct {
 	Identifier  string           `json:"identifier"`
 	Build       core.BuildConfig `json:"build"`
 	App         struct {
-		AppDirectoriesOverride json.RawMessage      `json:"appDirectoriesOverride,omitempty"`
-		EnableGTKAppID         bool                 `json:"enableGTKAppId,omitempty"`
-		WindowIconData         []byte               `json:"windowIconData,omitempty"`
-		TrayIcon               *core.TrayIconConfig `json:"trayIcon,omitempty"`
-		TauriWindowDefaults    bool                 `json:"tauriWindowDefaults,omitempty"`
-		Windows                []windowConfigOut    `json:"windows"`
-		Security               core.SecurityConfig  `json:"security"`
-		WithGlobalTauri        bool                 `json:"withGlobalTauri,omitempty"`
-		MacOSPrivateApi        bool                 `json:"macOSPrivateApi,omitempty"`
-		UseTauriOrigin         bool                 `json:"useTauriOrigin,omitempty"`
+		AppDirectoriesOverride       json.RawMessage      `json:"appDirectoriesOverride,omitempty"`
+		EnableGTKAppID               bool                 `json:"enableGTKAppId,omitempty"`
+		AndroidTauriProtocolHostname *string              `json:"androidTauriProtocolHostname,omitempty"`
+		WindowIconData               []byte               `json:"windowIconData,omitempty"`
+		TrayIcon                     *core.TrayIconConfig `json:"trayIcon,omitempty"`
+		TauriWindowDefaults          bool                 `json:"tauriWindowDefaults,omitempty"`
+		Windows                      []windowConfigOut    `json:"windows"`
+		Security                     core.SecurityConfig  `json:"security"`
+		WithGlobalTauri              bool                 `json:"withGlobalTauri,omitempty"`
+		MacOSPrivateApi              bool                 `json:"macOSPrivateApi,omitempty"`
+		UseTauriOrigin               bool                 `json:"useTauriOrigin,omitempty"`
 	} `json:"app"`
 	Bundle  *core.BundleConfig  `json:"bundle,omitempty"`
 	Plugins *core.PluginsConfig `json:"plugins,omitempty"`
@@ -1168,6 +1178,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.MainBinaryName = cfg.MainBinaryName
 	out.App.AppDirectoriesOverride = cfg.App.AppDirectoriesOverride
 	out.App.EnableGTKAppID = cfg.App.EnableGTKAppID
+	out.App.AndroidTauriProtocolHostname = cfg.App.AndroidTauriProtocolHostname
 	out.Version = cfg.Version
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build

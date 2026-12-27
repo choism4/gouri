@@ -1444,13 +1444,14 @@ func (t TrayIconConfig) writeJSON(j *jsonBuf) {
 
 // AppConfig mirrors AppConfig (#[skip_serializing_none]).
 type AppConfig struct {
-	Windows                []WindowConfig
-	Security               SecurityConfig
-	TrayIcon               *TrayIconConfig
-	MacOSPrivateAPI        bool
-	WithGlobalTauri        bool
-	EnableGTKAppID         bool
-	AppDirectoriesOverride *AppDirectoriesOverride
+	Windows                      []WindowConfig
+	Security                     SecurityConfig
+	TrayIcon                     *TrayIconConfig
+	MacOSPrivateAPI              bool
+	WithGlobalTauri              bool
+	EnableGTKAppID               bool
+	AndroidTauriProtocolHostname *string
+	AppDirectoriesOverride       *AppDirectoriesOverride
 }
 
 // DefaultAppConfig returns AppConfig::default().
@@ -1486,18 +1487,20 @@ func (a AppConfig) Features() []string {
 }
 
 var appKeys = map[string]string{
-	"windows":                  "windows",
-	"security":                 "security",
-	"trayIcon":                 "trayIcon",
-	"tray-icon":                "trayIcon",
-	"macOSPrivateApi":          "macOSPrivateApi",
-	"macos-private-api":        "macOSPrivateApi",
-	"withGlobalTauri":          "withGlobalTauri",
-	"with-global-tauri":        "withGlobalTauri",
-	"enableGTKAppId":           "enableGTKAppId",
-	"enable-gtk-app-id":        "enableGTKAppId",
-	"appDirectoriesOverride":   "appDirectoriesOverride",
-	"app-directories-override": "appDirectoriesOverride",
+	"windows":                         "windows",
+	"security":                        "security",
+	"trayIcon":                        "trayIcon",
+	"tray-icon":                       "trayIcon",
+	"macOSPrivateApi":                 "macOSPrivateApi",
+	"macos-private-api":               "macOSPrivateApi",
+	"withGlobalTauri":                 "withGlobalTauri",
+	"with-global-tauri":               "withGlobalTauri",
+	"enableGTKAppId":                  "enableGTKAppId",
+	"androidTauriProtocolHostname":    "androidTauriProtocolHostname",
+	"android-tauri-protocol-hostname": "androidTauriProtocolHostname",
+	"enable-gtk-app-id":               "enableGTKAppId",
+	"appDirectoriesOverride":          "appDirectoriesOverride",
+	"app-directories-override":        "appDirectoriesOverride",
 }
 
 func decodeAppConfig(v any) (AppConfig, error) {
@@ -1505,7 +1508,7 @@ func decodeAppConfig(v any) (AppConfig, error) {
 	if err != nil {
 		return AppConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, appKeys, "`windows`, `security`, `trayIcon`, `macOSPrivateApi`, `withGlobalTauri`, `enableGTKAppId`, `appDirectoriesOverride`", true)
+	fm, err := serdeMatchFields(m, appKeys, "`windows`, `security`, `trayIcon`, `macOSPrivateApi`, `withGlobalTauri`, `enableGTKAppId`, `appDirectoriesOverride`, `androidTauriProtocolHostname`", true)
 	if err != nil {
 		return AppConfig{}, err
 	}
@@ -1559,6 +1562,16 @@ func decodeAppConfig(v any) (AppConfig, error) {
 		}
 		out.AppDirectoriesOverride = &ado
 	}
+	if val, ok := fm["androidTauriProtocolHostname"]; ok && val != nil {
+		host, err := serdeExpectString(val)
+		if err != nil {
+			return AppConfig{}, err
+		}
+		if err = ValidateAndroidTauriProtocolHostname(host); err != nil {
+			return AppConfig{}, err
+		}
+		out.AndroidTauriProtocolHostname = &host
+	}
 	return out, nil
 }
 
@@ -1590,5 +1603,6 @@ func (c AppConfig) writeJSON(j *jsonBuf) {
 		j.writeFieldPrefix(&first, "appDirectoriesOverride")
 		c.AppDirectoriesOverride.writeJSON(j)
 	}
+	j.writeOptString(&first, "androidTauriProtocolHostname", c.AndroidTauriProtocolHostname, true)
 	j.writeByte('}')
 }

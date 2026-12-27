@@ -16,6 +16,35 @@ import (
 	"testing"
 )
 
+func TestAndroidProtocolHostname(t *testing.T) {
+	const key = "androidTauriProtocolHostname"
+	for _, tc := range []struct{ input, wantErr string }{
+		{"app.example.com", ""},
+		{"a-b.c", ""},
+		{"app.1banana", ""},
+		{"app.0xaf", "must not be an IP address"},
+		{"127.0.0.1", "must not be an IP address"},
+		{"x.test", "special-use top-level domain `.test`"},
+		{"a.localhost", "must not be `localhost` or a subdomain"},
+		{"abc..com", "labels of 1 to 63"},
+		{strings.Repeat("a", 64) + ".net", "labels of 1 to 63"},
+		{strings.Repeat("ab.", 85) + "net", "longer than 253"},
+		{"app.example.com.", "must not end with a dot. Use `app.example.com` instead"},
+		{"한글.com", "Use `xn--bj0bj06e.com` instead"},
+		{"b.-c", "labels starting or ending with a hyphen"},
+		{"", "at least two labels"},
+	} {
+		c, err := UnmarshalConfigJSON(`{"identifier":"org.example.app","app":{"android-tauri-protocol-hostname":"` + tc.input + `"}}`)
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("%q got %v, want %s", tc.input, err, tc.wantErr)
+			}
+		} else if err != nil || !strings.Contains(MarshalConfigJSON(c), `"`+key+`":"`+tc.input+`"`) {
+			t.Errorf("roundtrip %q: %v", tc.input, err)
+		}
+	}
+}
+
 func TestDefaults(t *testing.T) {
 	app := DefaultAppConfig()
 	if len(app.Windows) != 0 {
