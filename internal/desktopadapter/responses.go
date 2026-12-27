@@ -213,7 +213,7 @@ func publicHeaders(h *http.HeaderMap) (map[string]string, bool) {
 		if _, exists := result[k]; exists {
 			return nil, false
 		}
-		result[k] = string(kv.Value.Bytes())
+		result[k] = kv.Value.RawString()
 	}
 	delete(result, "Tauri-Invoke-Key")
 	delete(result, port.DocumentHeader)

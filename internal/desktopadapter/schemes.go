@@ -200,7 +200,7 @@ func adaptSchemeWithRequest(
 				reply(failure(400))
 				return
 			}
-			headers[name] = string(v.Value.Bytes())
+			headers[name] = v.Value.RawString()
 		}
 		method, uri, data := r.Method.String(), r.URI.String(), slices.Clone(r.Body)
 		pending := ctx
@@ -294,7 +294,7 @@ func adaptPortAsset(
 		for _, v := range r.Headers.Iter() {
 			q.Headers = append(q.Headers, portproto.Header{
 				Name:  v.Name.String(),
-				Value: string(v.Value.Bytes()),
+				Value: v.Value.RawString(),
 			})
 		}
 		go func() {

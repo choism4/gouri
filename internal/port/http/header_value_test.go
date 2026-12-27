@@ -1,0 +1,99 @@
+// Copyright Gouri contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+package http
+
+import (
+	"bytes"
+	"testing"
+)
+
+func TestClonedHeaderValueOwnership(t *testing.T) {
+	src := []byte{'v', '\t', 0x80, 0xff}
+	want := string(src)
+	v, err := ParseHeaderValueBytes(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src[0] = 'x'
+	v.SetSensitive(true)
+	key := MustParseHeaderName("x-observed")
+	m := NewHeaderMap()
+	m.Insert(key, v)
+	v.SetSensitive(false)
+	backup := m.Clone()
+	m.Insert(key, MustHeaderValue("updated"))
+	entry := backup.Iter()[0].Value
+	out := entry.Bytes()
+	out[1] = 'y'
+	entry.SetSensitive(false)
+	got, ok := backup.Get(key)
+	if !ok || !got.IsSensitive() || string(got.Bytes()) != want || !got.Equal(v) || !entry.Equal(v) {
+		t.Fatalf("mutating input, result, or map changed an independent value: %x", got.Bytes())
+	}
+	if _, err = got.ToStr(); err != ErrHeaderValueToStr {
+		t.Fatalf("non-ASCII value reported as text: %v", err)
+	}
+	empty, err := ParseHeaderValueBytes(nil)
+	var zero HeaderValue
+	if err != nil || zero.Bytes() != nil || empty.Clone().Bytes() == nil || !empty.Equal(zero) {
+		t.Fatal("zero and parsed empty values must retain their byte representations")
+	}
+}
+
+func TestHeaderValueStringAndByteInputs(t *testing.T) {
+	for i := 0; i < 256; i++ {
+		data := []byte{'a', byte(i), 'z'}
+		str, e1 := ParseHeaderValue(string(data))
+		bin, e2 := ParseHeaderValueBytes(data)
+		if e1 != e2 || (e1 == nil) != (i == 9 || i >= 32 && i != 127) {
+			t.Fatalf("byte %d: %v / %v", i, e1, e2)
+		}
+		if e1 != nil {
+			continue
+		}
+		if !bytes.Equal(str.Bytes(), data) || bin.RawString() != string(data) || !bin.Equal(str) {
+			t.Fatalf("byte %d changed while copying", i)
+		}
+		s, err := bin.ToStr()
+		if (i < 127) != (err == nil) || err == nil && s != string(data) {
+			t.Fatalf("byte %d returned %q %v", i, s, err)
+		}
+	}
+}
+
+func BenchmarkInvokeHeaders(b *testing.B) {
+	fields := [][2]string{
+		{"content-type", "application/json"},
+		{"origin", "tauri://localhost"},
+		{"accept", "*/*"},
+		{"accept-language", "en"},
+		{"user-agent", "WebKit"},
+		{"tauri-callback", "1234567"},
+		{"tauri-error", "7654321"},
+		{"x-example", "a value with spaces"},
+		{"x-list", "one"},
+		{"x-list", "two"},
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		m := NewHeaderMap()
+		for _, pair := range fields {
+			name, err := ParseHeaderName(pair[0])
+			if err != nil {
+				b.Fatal(err)
+			}
+			value, err := ParseHeaderValue(pair[1])
+			if err != nil {
+				b.Fatal(err)
+			}
+			m.Append(name, value)
+		}
+		other := m.Clone()
+		for _, h := range other.Iter() {
+			if _, err := h.Value.ToStr(); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+}

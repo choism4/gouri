@@ -294,9 +294,7 @@ func (m *HeaderMap) Clone() *HeaderMap {
 	}
 	for i, b := range m.buckets {
 		vc := make([]HeaderValue, len(b.values))
-		for j, v := range b.values {
-			vc[j] = v.Clone()
-		}
+		copy(vc, b.values)
 		cp.buckets[i] = headerBucket{key: b.key, values: vc}
 		cp.index[b.key] = i
 	}

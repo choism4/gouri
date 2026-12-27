@@ -7,7 +7,6 @@
 package http
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 )
@@ -32,14 +31,17 @@ func isValidHeaderValueByte(b byte) bool {
 // HeaderValue models http::header::HeaderValue (opaque bytes validated against
 // is_valid, with a sensitivity flag).
 type HeaderValue struct {
-	raw       []byte
+	// HTTP header values are opaque octets. A Go string keeps the bytes
+	// immutable while a copy of this value owns its own sensitivity flag.
+	raw       string
+	present   bool // distinguish a parsed empty value from the zero value in Bytes
 	sensitive bool
 }
 
 // ParseHeaderValue validates s using is_valid (visible ASCII, HTAB, or obs-text
 // bytes >= 128), matching http::HeaderValue::from_str.
 func ParseHeaderValue(s string) (HeaderValue, error) {
-	return ParseHeaderValueBytes([]byte(s))
+	return parseHeaderValue(s)
 }
 
 // HeaderValueFromStr is HeaderValue::from_str of http 1.6.0, which takes no text beyond ASCII any more. The clients of the
@@ -50,24 +52,22 @@ func HeaderValueFromStr(s string) (HeaderValue, error) {
 			return HeaderValue{}, ErrInvalidHeaderValue
 		}
 	}
-	return HeaderValue{raw: []byte(s)}, nil
+	return HeaderValue{raw: s, present: true}, nil
 }
 
 // ParseHeaderValueBytes validates and copies b using is_valid, matching
 // http::HeaderValue::from_bytes.
 func ParseHeaderValueBytes(b []byte) (HeaderValue, error) {
-	var bad bool
-	for _, c := range b {
-		if !isValidHeaderValueByte(c) {
-			bad = true
+	return parseHeaderValue(b)
+}
+
+func parseHeaderValue[T string | []byte](input T) (HeaderValue, error) {
+	for i := range len(input) {
+		if !isValidHeaderValueByte(input[i]) {
+			return HeaderValue{}, ErrInvalidHeaderValue
 		}
 	}
-	if bad {
-		return HeaderValue{}, ErrInvalidHeaderValue
-	}
-	cp := make([]byte, len(b))
-	copy(cp, b)
-	return HeaderValue{raw: cp}, nil
+	return HeaderValue{raw: string(input), present: true}, nil
 }
 
 // MustHeaderValue validates s using is_visible_ascii (matching
@@ -78,41 +78,34 @@ func MustHeaderValue(s string) HeaderValue {
 			panic(fmt.Sprintf("MustHeaderValue(%q): %v", s, ErrInvalidHeaderValue))
 		}
 	}
-	return HeaderValue{raw: []byte(s)}
+	return HeaderValue{raw: s, present: true}
 }
 
 // ToStr returns the value as a string if it contains only visible ASCII bytes
 // (32..=126) or HTAB, matching HeaderValue::to_str.
 func (v HeaderValue) ToStr() (string, error) {
-	var bad bool
-	for _, b := range v.raw {
-		if !isVisibleASCII(b) {
-			bad = true
+	for i := range len(v.raw) {
+		if !isVisibleASCII(v.raw[i]) {
+			return "", ErrHeaderValueToStr
 		}
 	}
-	if bad {
-		return "", ErrHeaderValueToStr
-	}
-	return string(v.raw), nil
+	return v.raw, nil
 }
+
+// RawString returns the original bytes without UTF-8 or ASCII validation.
+// Use ToStr for http::HeaderValue::to_str semantics.
+func (v HeaderValue) RawString() string { return v.raw }
 
 // Bytes returns a defensive copy of the underlying raw bytes.
 func (v HeaderValue) Bytes() []byte {
-	if v.raw == nil {
+	if !v.present {
 		return nil
 	}
-	cp := make([]byte, len(v.raw))
-	copy(cp, v.raw)
-	return cp
+	return []byte(v.raw)
 }
 
-// Clone returns a deep copy of v preserving the sensitive flag.
-func (v HeaderValue) Clone() HeaderValue {
-	return HeaderValue{
-		raw:       v.Bytes(),
-		sensitive: v.sensitive,
-	}
-}
+// Clone shares immutable bytes, as in http::HeaderValue, and copies the flag.
+func (v HeaderValue) Clone() HeaderValue { return v }
 
 // Len returns the byte length of v.
 func (v HeaderValue) Len() int { return len(v.raw) }
@@ -127,4 +120,4 @@ func (v HeaderValue) IsSensitive() bool { return v.sensitive }
 func (v *HeaderValue) SetSensitive(sensitive bool) { v.sensitive = sensitive }
 
 // Equal reports whether v and other have identical raw bytes.
-func (v HeaderValue) Equal(other HeaderValue) bool { return bytes.Equal(v.raw, other.raw) }
+func (v HeaderValue) Equal(other HeaderValue) bool { return v.raw == other.raw }

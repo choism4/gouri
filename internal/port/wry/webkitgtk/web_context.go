@@ -257,7 +257,7 @@ func readRequest(request, view ID, uri string) (wry.Request[[]byte], error) {
 			if err != nil {
 				continue
 			}
-			if value, err := http.ParseHeaderValueBytes([]byte(header[1])); err == nil {
+			if value, err := http.ParseHeaderValue(header[1]); err == nil {
 				_, _, _ = headers.TryInsert(name, value)
 			}
 		}
