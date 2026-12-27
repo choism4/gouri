@@ -111,6 +111,9 @@ type UpdaterWindowsConfig struct {
 // BundleConfig configures application bundle resources such as icons, native frameworks,
 // extra resources, and platform-specific bundle metadata.
 type BundleConfig struct {
+	// FileAssociations preserves Tauri's document types, extensions and MIME
+	// settings. The desktop adapter and bundlers share the Tauri decoder.
+	FileAssociations json.RawMessage `json:"fileAssociations,omitempty"`
 	// Category is the Tauri application category for the desktop menu and Info.plist.
 	Category   string          `json:"category,omitempty"`
 	Icon       []string        `json:"icon,omitempty"`

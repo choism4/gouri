@@ -230,6 +230,7 @@ func TestBuildMSIAllOptions(t *testing.T) {
 <WixLocalization Culture="ko-kr" xmlns="http://schemas.microsoft.com/wix/2006/localization"><String Id="LaunchApp">실행</String></WixLocalization>`)
 	cfg := installerTestConfig()
 	cfg.Version = "1.2.3+9"
+	cfg.Bundle.FileAssociations = json.RawMessage(`[{"ext":[".note","nb"],"name":"Demo.Note","description":"Notes & comments"}]`)
 	cfg.Bundle.LicenseFile = "LICENSE.txt"
 	cfg.Plugins = &core.PluginsConfig{Other: map[string]json.RawMessage{"deep-link": json.RawMessage(`{"desktop":{"schemes":["demo-app"]}}`)}}
 	var lang core.WixLanguage

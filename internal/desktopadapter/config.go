@@ -198,6 +198,9 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	c.App.EnableGTKAppID = cfg.App.EnableGTKAppID
 	c.App.MacOSPrivateAPI = cfg.App.MacOSPrivateApi
 	c.Bundle = convertBundle(cfg.Bundle)
+	if c.Bundle.FileAssociations, err = tauriutils.UnmarshalFileAssociationsJSON(cfg.Bundle.FileAssociations); err != nil {
+		return Application{}, fmt.Errorf("config: bundle.fileAssociations: %w", err)
+	}
 
 	if c.Plugins, err = convertPlugins(cfg.Plugins); err != nil {
 		return Application{}, err

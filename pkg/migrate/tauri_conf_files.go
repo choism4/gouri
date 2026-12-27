@@ -203,6 +203,10 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 	}},
 	"bundle": {Children: withChildren(keys("active", "icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
 		"targets", "category", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license", "licenseFile"), map[string]*tauriKeySpec{
+		"fileAssociations": {Elem: &tauriKeySpec{Children: withChildren(
+			keys("ext", "contentTypes", "name", "description", "role", "mimeType", "rank", "androidIntentActionFilters"),
+			map[string]*tauriKeySpec{"exportedType": {Children: keys("identifier", "conformsTo")}},
+		)}},
 		"macOS": tauriMacOSBundleSpec,
 		"linux": {Children: map[string]*tauriKeySpec{
 			"deb": {Children: keys("depends", "recommends", "provides", "conflicts", "replaces", "files", "section", "priority",
@@ -260,7 +264,6 @@ var tauriDefaults = map[string]any{
 // tauriKeyHints explains the consequence of dropping specific Tauri keys.
 var tauriKeyHints = map[string]string{
 	"app.security.pattern":         "the isolation pattern is not implemented, so IPC messages are not routed through the isolation iframe",
-	"bundle.fileAssociations":      "file associations are not registered",
 	"build.additionalWatchFolders": "gouri dev only watches the backend directory",
 	"build.beforeBundleCommand":    "gouri build has no separate bundle step",
 	"build.runner":                 "Gouri builds with the Go toolchain",

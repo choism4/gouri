@@ -43,12 +43,13 @@ type tauriConfigRaw struct {
 		WithGlobalTauri bool `json:"withGlobalTauri"`
 	} `json:"build"`
 	Bundle *struct {
-		Active      *bool                `json:"active"`
-		Category    string               `json:"category,omitempty"`
-		Icon        []string             `json:"icon"`
-		Resources   core.BundleResources `json:"resources"`
-		Frameworks  []string             `json:"frameworks"`
-		ExternalBin []string             `json:"externalBin"`
+		Active           *bool                `json:"active"`
+		Category         string               `json:"category,omitempty"`
+		FileAssociations json.RawMessage      `json:"fileAssociations"`
+		Icon             []string             `json:"icon"`
+		Resources        core.BundleResources `json:"resources"`
+		Frameworks       []string             `json:"frameworks"`
+		ExternalBin      []string             `json:"externalBin"`
 		// Tauri's Updater enum: a boolean or "v1Compatible"; the same JSON as core's type.
 		CreateUpdaterArtifacts core.UpdaterArtifacts `json:"createUpdaterArtifacts"`
 		MacOS                  *tauriMacOSBundleRaw  `json:"macOS"`
@@ -726,15 +727,19 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	if raw.Bundle != nil {
 		bundleExternalBin = tctx.rebaseList(normalizeBundlePaths(raw.Bundle.ExternalBin))
 		updaterArtifacts = raw.Bundle.CreateUpdaterArtifacts
+		if _, err := tauriutils.UnmarshalFileAssociationsJSON(raw.Bundle.FileAssociations); err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("bundle.fileAssociations: %w", err)
+		}
 		bundleMeta = core.BundleConfig{
-			Active:      raw.Bundle.Active,
-			Category:    raw.Bundle.Category,
-			Targets:     raw.Bundle.Targets,
-			Publisher:   raw.Bundle.Publisher,
-			Copyright:   raw.Bundle.Copyright,
-			LicenseFile: tctx.rebase(raw.Bundle.LicenseFile),
-			Linux:       tctx.linuxBundleOrNil(raw.Bundle.Linux),
-			Windows:     tctx.windowsBundleOrNil(raw.Bundle.Windows),
+			FileAssociations: raw.Bundle.FileAssociations,
+			Active:           raw.Bundle.Active,
+			Category:         raw.Bundle.Category,
+			Targets:          raw.Bundle.Targets,
+			Publisher:        raw.Bundle.Publisher,
+			Copyright:        raw.Bundle.Copyright,
+			LicenseFile:      tctx.rebase(raw.Bundle.LicenseFile),
+			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
+			Windows:          tctx.windowsBundleOrNil(raw.Bundle.Windows),
 		}
 		// Tauri v2 defaults to inactive even if installer settings exist.
 		// Record that distinction when Gouri would otherwise build a package.
@@ -923,6 +928,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			ExternalBin:            bundleExternalBin,
 			CreateUpdaterArtifacts: updaterArtifacts,
 			MacOS:                  macOSCfg,
+			FileAssociations:       bundleMeta.FileAssociations,
 			Active:                 bundleMeta.Active,
 			Category:               bundleMeta.Category,
 			Targets:                bundleMeta.Targets,
@@ -1037,7 +1043,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
 	out.App.UseTauriOrigin = cfg.App.UseTauriOrigin
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
-		cfg.Bundle.Active != nil || cfg.Bundle.Category != "" || cfg.Bundle.Targets != nil || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
+		len(cfg.Bundle.FileAssociations) > 0 || cfg.Bundle.Active != nil || cfg.Bundle.Category != "" || cfg.Bundle.Targets != nil || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
 		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.EmptyLongDescription || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
 		out.Bundle = &b

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -55,6 +56,13 @@ func renderInfoPlistWithDir(appDir string, cfg core.Config, executableName strin
 	}
 	if category.mac != "" {
 		base["LSApplicationCategoryType"] = "public.app-category." + category.mac
+	}
+	associations, err := fileAssociations(cfg)
+	if err != nil {
+		return "", err
+	}
+	if len(associations) > 0 {
+		maps.Copy(base, tauriutils.FileAssociationsPlist(associations))
 	}
 	tauri := cfg.App.TauriWindowDefaults
 	if tauri {

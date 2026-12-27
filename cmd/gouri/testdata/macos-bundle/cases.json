@@ -280,6 +280,103 @@
           }
         ]
       }
+    },
+    "files": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ],
+        "fileAssociations": [
+          {
+            "ext": [
+              ".note",
+              "nb"
+            ],
+            "name": "Note document",
+            "description": "Note file",
+            "mimeType": "text/x-note",
+            "role": "Editor",
+            "rank": "Owner",
+            "exportedType": {
+              "identifier": "org.example.note",
+              "conformsTo": [
+                "public.plain-text"
+              ]
+            }
+          },
+          {
+            "ext": [
+              "tif",
+              "tiff"
+            ],
+            "contentTypes": [
+              "public.tiff"
+            ],
+            "role": "Viewer"
+          },
+          {
+            "ext": [
+              "txt"
+            ]
+          }
+        ]
+      },
+      "modified": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeExtensions": [
+              "note",
+              "nb"
+            ],
+            "CFBundleTypeName": "Note document",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Owner",
+            "LSItemContentTypes": [
+              "org.example.note"
+            ]
+          },
+          {
+            "CFBundleTypeExtensions": [
+              "tif",
+              "tiff"
+            ],
+            "CFBundleTypeName": "tif",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Default",
+            "LSItemContentTypes": [
+              "public.tiff"
+            ]
+          },
+          {
+            "CFBundleTypeExtensions": [
+              "txt"
+            ],
+            "CFBundleTypeName": "txt",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Default",
+            "LSItemContentTypes": [
+              "public.plain-text"
+            ]
+          }
+        ],
+        "UTExportedTypeDeclarations": [
+          {
+            "UTTypeConformsTo": [
+              "public.plain-text"
+            ],
+            "UTTypeDescription": "Note file",
+            "UTTypeIdentifier": "org.example.note",
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "note",
+                "nb"
+              ],
+              "public.mime-type": "text/x-note"
+            }
+          }
+        ]
+      }
     }
   }
 }

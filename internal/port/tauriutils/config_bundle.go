@@ -1893,6 +1893,33 @@ var fileAssocKeys = map[string]string{
 	"android-intent-action-filters": "androidIntentActionFilters",
 }
 
+// UnmarshalFileAssociationsJSON shares BundleConfig's defaults and validation
+// with the desktop runtime and the platform installer templates.
+func UnmarshalFileAssociationsJSON(data []byte) (*[]FileAssociation, error) {
+	return unmarshalOptional(data, decodeFileAssociations)
+}
+
+func decodeFileAssociations(v any) ([]FileAssociation, error) {
+	items, err := serdeExpectArray(v)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]FileAssociation, len(items))
+	for i, item := range items {
+		if list[i], err = decodeFileAssociation(item); err != nil {
+			return nil, fmt.Errorf("fileAssociations[%d]: %w", i, err)
+		}
+	}
+	return list, nil
+}
+
+// MarshalJSON supplies the same field names as serde when rendering templates.
+func (f FileAssociation) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	f.writeJSON(&j)
+	return j.b.Bytes(), nil
+}
+
 func decodeFileAssociation(v any) (FileAssociation, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
@@ -2612,17 +2639,9 @@ func decodeBundleConfig(v any) (BundleConfig, error) {
 		}
 	}
 	if val, ok := fm["fileAssociations"]; ok && val != nil {
-		arr, err := serdeExpectArray(val)
+		list, err := decodeFileAssociations(val)
 		if err != nil {
 			return BundleConfig{}, err
-		}
-		list := make([]FileAssociation, len(arr))
-		for i, item := range arr {
-			fa, err := decodeFileAssociation(item)
-			if err != nil {
-				return BundleConfig{}, err
-			}
-			list[i] = fa
 		}
 		out.FileAssociations = &list
 	}

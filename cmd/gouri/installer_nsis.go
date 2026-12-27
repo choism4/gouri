@@ -154,9 +154,8 @@ func nsisEscape(s string) string {
 	return strings.NewReplacer(`"`, `$\"`, "$", "$$", "`", "$\\`", "\n", `$\n`, "\t", `$\t`, "\r", `$\r`).Replace(s)
 }
 
-// nsisTemplateOptions are tauri-bundler's escape function and helpers. Its helpers write
-// straight to the output, so their results are not escaped (hbs.SafeString); as a
-// subexpression argument (association-description) the result is a plain value.
+// nsisTemplateOptions use tauri-bundler's helpers. Escape association names
+// and descriptions like other user strings. Only no-escape emits literal text.
 var nsisTemplateOptions = []hbs.Option{
 	hbs.WithEscape(nsisEscape),
 	hbs.WithHelper("or", func(p []any, _ map[string]any) (any, error) {
@@ -164,9 +163,9 @@ var nsisTemplateOptions = []hbs.Option{
 			return nil, errors.New("or takes two arguments")
 		}
 		if s := hbs.Stringify(p[0]); s != "" {
-			return hbs.SafeString(s), nil
+			return s, nil
 		}
-		return hbs.SafeString(hbs.Stringify(p[1])), nil
+		return hbs.Stringify(p[1]), nil
 	}),
 	hbs.WithHelper("association-description", func(p []any, _ map[string]any) (any, error) {
 		if len(p) != 2 {
@@ -581,6 +580,9 @@ func nsisTemplateData(appDir, work string, cfg core.Config, app builtApp, arch s
 	data["binaries"] = binaries
 	data["estimated_size"] = size / 1024
 
+	if err := addFileAssociations(data, cfg); err != nil {
+		return nil, err
+	}
 	schemes, err := deepLinkDesktopSchemes(cfg)
 	if err != nil {
 		return nil, err

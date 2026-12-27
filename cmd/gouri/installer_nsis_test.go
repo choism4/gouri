@@ -30,6 +30,7 @@ func TestBuildNSISAllOptions(t *testing.T) {
 	writeTestBMP(t, filepath.Join(appDir, "sidebar.bmp"), 164, 314)
 	cfg := installerTestConfig()
 	cfg.Version = "1.2.3+5"
+	cfg.Bundle.FileAssociations = json.RawMessage(`[{"ext":[".note","nb"],"name":"Demo.Note","description":"Notes & comments"}]`)
 	cfg.Bundle.Publisher = "Example $Co"
 	cfg.Bundle.Copyright = "© \"Example\" $x`y"
 	cfg.Bundle.LicenseFile = "LICENSE.txt"

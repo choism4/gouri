@@ -647,6 +647,9 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 	data["resource_file_ids"] = ids
 	data["binaries"] = binaries
 
+	if err := addFileAssociations(data, cfg); err != nil {
+		return "", d, err
+	}
 	schemes, err := deepLinkDesktopSchemes(cfg)
 	if err != nil {
 		return "", d, err
@@ -726,6 +729,18 @@ func xmlEscapeValue(v any) any {
 		out := make([]string, len(x))
 		for i, s := range x {
 			out[i] = xmlText(s)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = xmlEscapeValue(item)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, item := range x {
+			out[k] = xmlEscapeValue(item)
 		}
 		return out
 	case []wixBinary:

@@ -48,14 +48,30 @@ func installedDesktopEntry(appDir string, cfg core.Config, binaryName, templateP
 	if err != nil {
 		return "", err
 	}
+	associations, err := fileAssociations(cfg)
+	if err != nil {
+		return "", err
+	}
 	var mime []string
+	for _, association := range associations {
+		if association.MimeType != nil {
+			mime = append(mime, *association.MimeType)
+		}
+	}
 	for _, s := range schemes {
 		mime = append(mime, "x-scheme-handler/"+s)
 	}
 	execArg := ""
-	if len(schemes) > 0 {
-		// %U hands deep-link URLs to the app; without a field code launchers drop them.
-		execArg = " %U"
+	// CLI 2.13 added exec_arg to the default template. A URL handler
+	// receives both files and URLs. A file-only app receives local paths.
+	// Keep the current template for native apps and unpinned projects.
+	if !versionBefore("v"+cfg.Build.TauriCLIVersion, "v2.13.0") {
+		switch {
+		case len(schemes) > 0:
+			execArg = " %U"
+		case len(associations) > 0:
+			execArg = " %F"
+		}
 	}
 	category, err := categoryFor(cfg)
 	if err != nil {

@@ -73,11 +73,11 @@ func TestParseConfigUseTauriOriginAndHTTPSScheme(t *testing.T) {
 }
 
 func TestParseConfigRejectsUnknownKeysWithPath(t *testing.T) {
-	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","tabbingIdentifierTypo":"g"}],"enableGTKAppIdTypo":true},"bundle":{"fileAssociations":[{"ext":["x"]}]}`))
+	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","tabbingIdentifierTypo":"g"}],"enableGTKAppIdTypo":true},"bundle":{"fileAssociationsTypo":[{"ext":["x"]}]}`))
 	if err == nil {
 		t.Fatal("expected unknown keys to be rejected, got nil error")
 	}
-	for _, want := range []string{"app.windows[0].tabbingIdentifierTypo", "app.enableGTKAppIdTypo", "bundle.fileAssociations"} {
+	for _, want := range []string{"app.windows[0].tabbingIdentifierTypo", "app.enableGTKAppIdTypo", "bundle.fileAssociationsTypo"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not name %q", err, want)
 		}

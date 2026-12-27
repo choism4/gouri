@@ -398,6 +398,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"Build.DevURL":                                     "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
 		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
 		"App.Windows[].BackgroundThrottling": "disabled",
+		"Bundle.FileAssociations":            json.RawMessage(`[{"ext":["txt"]}]`),
 		"Bundle.Windows.Wix.Language":        core.NewWixLanguage(core.WixLanguageEntry{Language: "ko-KR"}),
 	}
 	result := func(cfg core.Config) string {
