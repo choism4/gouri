@@ -382,10 +382,11 @@ type normalizedCodegenPlan struct {
 	argsStructMap map[string]string
 	declaredTypes map[string]bool
 	unresolved    []string
+	channelID     bool
 	warnings      []string
 }
 
-func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []RustTypeAlias, commands []RustCommand) normalizedCodegenPlan {
+func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []RustTypeAlias, commands []RustCommand, appCommands bool) normalizedCodegenPlan {
 	declared := map[string]bool{
 		"MigratedBackend":       true,
 		"MigratedCommandTarget": true,
@@ -498,6 +499,12 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		}
 	}
 
+	// The IPC type may be nested in a struct, alias or collection. Only
+	// supply it where the application did not declare its own type.
+	channelID := appCommands && referenced["JavaScriptChannelId"] && !declared["JavaScriptChannelId"]
+	if channelID {
+		declared["JavaScriptChannelId"] = true
+	}
 	var unresolved []string
 	for ident := range referenced {
 		if isGoPredeclaredType(ident) || declared[ident] {
@@ -523,6 +530,7 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		argsStructMap: argsStructMap,
 		declaredTypes: declared,
 		unresolved:    unresolved,
+		channelID:     channelID,
 		warnings:      warnings,
 	}
 }
@@ -728,7 +736,7 @@ func generateBackendGoWithFallback(
 	commands []RustCommand,
 	allowUnformattedFallback, appCommands bool,
 ) ([]byte, []string, error) {
-	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands)
+	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands, appCommands)
 	if appCommands {
 		plan.platformFields()
 	}
@@ -736,7 +744,7 @@ func generateBackendGoWithFallback(
 
 	needsArgs := appCommands && plan.useByteVectors()
 	serde := planSerde(&plan, appCommands)
-	needsArgs = needsArgs || serde.strict || (appCommands && slices.ContainsFunc(plan.enums, func(e RustEnum) bool { return len(e.Variants) > 0 }))
+	needsArgs = needsArgs || plan.channelID || serde.strict || (appCommands && slices.ContainsFunc(plan.enums, func(e RustEnum) bool { return len(e.Variants) > 0 }))
 	var aliasedCommands []RustCommand
 	needsJSONDecode := false
 	for _, cmd := range plan.commands {
@@ -797,6 +805,9 @@ func generateBackendGoWithFallback(
 		fmt.Fprintf(&buf, "type %s = %s\n\n", a.Name, a.GoTarget)
 	}
 
+	if plan.channelID {
+		buf.WriteString("type JavaScriptChannelId = tauricmd.JavaScriptChannelID\n\n")
+	}
 	for _, ident := range plan.unresolved {
 		fmt.Fprintf(&buf, "// %s is an external or unresolved Rust type.\n", ident)
 		fmt.Fprintf(&buf, "type %s = any\n\n", ident)
@@ -1079,7 +1090,7 @@ func generateBackendTestGoWithFallback(
 	commands []RustCommand,
 	allowUnformattedFallback bool,
 ) ([]byte, []string, error) {
-	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands)
+	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands, false)
 	var buf bytes.Buffer
 	var warnings []string
 	samples := enumSamples(&plan)

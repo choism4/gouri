@@ -128,6 +128,11 @@ chunk, use `ch.Send(ipc.NewRawBinary(data, ""))`. The page receives an
 `ArrayBuffer`. Migration keeps existing main.go files, so an older entry
 point may need the helper from a freshly generated project.
 
+For a `JavaScriptChannelId` embedded in a request struct, use
+`ch, err := args.Subscription.OnData.ChannelOn(ctx)` to send messages to
+the calling document. Decoding an ID alone leaves the callback registered.
+Close each stream you open.
+
 For Tauri v2, `gouri migrate` sets `app.tauriWindowDefaults`. An empty
 window list stays empty, explicit blank titles stay blank, and macOS title
 bar styles leave Linux decorations alone. A window with `create: false`

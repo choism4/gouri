@@ -2,9 +2,13 @@ package tauricmd
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"slices"
+	"strconv"
 	"sync"
 
+	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -53,4 +57,35 @@ func TakeChannelID(ctx context.Context, token string) (uint32, error) {
 		p.mu.Unlock()
 	}
 	return id, nil
+}
+
+// JavaScriptChannelID represents a callback embedded in a payload. Unlike
+// a Channel argument, decoding an ID does not start or close a stream.
+type JavaScriptChannelID uint32
+
+func (id *JavaScriptChannelID) UnmarshalJSON(data []byte) error {
+	var parsed port.JavaScriptChannelID
+	if err := parsed.UnmarshalJSON(data); err != nil {
+		return err
+	}
+	*id = JavaScriptChannelID(parsed.Callback)
+	return nil
+}
+
+func (id JavaScriptChannelID) String() string {
+	return port.IPCPayloadPrefix + strconv.FormatUint(uint64(id), 10)
+}
+
+func (id JavaScriptChannelID) MarshalJSON() ([]byte, error) {
+	return json.Marshal(id.String())
+}
+
+// ChannelOn binds the callback to the document that invoked the command.
+// The caller owns the returned stream and must close it when finished.
+func (id JavaScriptChannelID) ChannelOn(ctx context.Context) (*ipc.Channel[any], error) {
+	sender := ipc.ChannelSenderFromContext(ctx)
+	if sender == nil || ipc.NativeWindowLabelFromContext(ctx) == "" {
+		return nil, errors.New("missing channel caller")
+	}
+	return ipc.NewTauriChannel[any](uint32(id), sender), nil
 }

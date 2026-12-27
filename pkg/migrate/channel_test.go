@@ -20,6 +20,15 @@ func TestGeneratedCommandChannel(t *testing.T) {
  fn stream_items(on_event: tauri::ipc::Channel<String>) {on_event.send("first".into()).unwrap();}
  #[tauri::command]
  fn accept(on_event: tauri::ipc::Channel<String>, count: u32) {let _ = (on_event,count);}
+ #[derive(serde::Deserialize)]
+ #[serde(rename_all="camelCase")]
+ struct Subscription {
+    on_data: tauri::ipc::JavaScriptChannelId,
+    other: Option<tauri::ipc::JavaScriptChannelId>,
+    extra: Vec<tauri::ipc::JavaScriptChannelId>,
+ }
+ #[tauri::command]
+ fn subscribe(subscription: Subscription) { let _ = subscription; }
  `)
 	file := filepath.Join(report.OutputDir, "backend_migrated.go")
 	data, err := os.ReadFile(file)
@@ -28,6 +37,11 @@ func TestGeneratedCommandChannel(t *testing.T) {
 	}
 	code := strings.Replace(string(data), `return fmt.Errorf("not implemented: stream_items")`, `
  ch,err:=b.openChannel(ctx,args.OnEvent)
+ if err!=nil{return err}
+ if err:=ch.Send("first");err!=nil{return err}
+ return ch.Close()`, 1)
+	code = strings.Replace(code, `return fmt.Errorf("not implemented: subscribe")`, `
+ ch,err:=args.Subscription.OnData.ChannelOn(ctx)
  if err!=nil{return err}
  if err:=ch.Send("first");err!=nil{return err}
  return ch.Close()`, 1)
@@ -105,6 +119,16 @@ func TestDelivery(t *testing.T) {
 	if resp := r.Handle(child, req); resp.OK || !strings.Contains(resp.Error, "not implemented: accept") || len(pane) != 4 || pane[3] != dropped {
 		t.Fatal("unused channel not dropped on handler return", resp.Error, pane)
 	}
+	req.Cmd = "subscribe"
+	req.Args = []byte("{\"subscription\":{\"onData\":\"__CHANNEL__:+42\",\"other\":\"__CHANNEL__:43\",\"extra\":[\"__CHANNEL__:44\"]}}")
+	pane = nil
+	if resp := r.Handle(child, req); !resp.OK || len(pane) != 2 || pane[0] != first || pane[1] != end {
+		t.Fatal("embedded callback delivery",resp.Error,pane)
+	}
+	req.Args = []byte("{\"subscription\":{\"onData\":\"__CHANNEL__:42\",\"extra\":[null]}}")
+	if resp := r.Handle(child, req); resp.OK || !strings.Contains(resp.Error, "subscription") || !strings.HasSuffix(resp.Error, "invalid type: null, expected a string") || len(pane)!=2 {
+		t.Fatal("invalid nested channel", resp.Error, pane)
+	}
 }
 `
 	if err := os.WriteFile(filepath.Join(report.OutputDir, "delivery_test.go"), []byte(test), 0644); err != nil {
@@ -154,6 +178,11 @@ Promise.all([received, invoke("stream_items", {onEvent: channel})])
  })
 `
 	code := strings.Replace(string(data), "if err := app.Run();", record+"if err := app.Run();", 1)
+	code = strings.Replace(code, `return fmt.Errorf("not implemented: subscribe")`, `
+ ch,err:=args.Subscription.OnData.ChannelOn(ctx)
+ if err!=nil{return err}
+ if err:=ch.Send("first");err!=nil{return err}
+ return ch.Close()`, 1)
 	if err := os.WriteFile(file, []byte(code), 0644); err != nil {
 		t.Fatal(err)
 	}

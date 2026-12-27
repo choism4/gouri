@@ -62,3 +62,25 @@ func TestChannelArgumentWithoutNativeCaller(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestJavaScriptChannelID(t *testing.T) {
+	id := JavaScriptChannelID(2)
+	for _, tc := range []struct{ json, want string }{
+		{`null`, "invalid type: null, expected a string"},
+		{`{}`, "invalid type: map, expected a string"},
+		{`"__CHANNEL__:4294967296"`, "invalid channel value `__CHANNEL__:4294967296`, expected a string in the `__CHANNEL__:ID` format"},
+	} {
+		if err := id.UnmarshalJSON([]byte(tc.json)); err == nil || err.Error() != tc.want || id != 2 {
+			t.Errorf("decode %s: %v, id %v", tc.json, err, id)
+		}
+	}
+	if err := id.UnmarshalJSON([]byte(`"__CHANNEL__:+0042"`)); err != nil || id != 42 {
+		t.Fatal(id, err)
+	}
+	if data, err := id.MarshalJSON(); err != nil || string(data) != `"__CHANNEL__:42"` {
+		t.Fatal(string(data), err)
+	}
+	if _, err := id.ChannelOn(context.Background()); err == nil {
+		t.Fatal("opened a callback without a native caller")
+	}
+}

@@ -47,6 +47,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 const (
@@ -373,8 +375,12 @@ func parseRustU32(s string) (uint32, error) {
 
 // UnmarshalJSON mirrors Deserialize for JavaScriptChannelId.
 func (id *JavaScriptChannelID) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
 	var value string
-	if err := jsonUnmarshalStrictString(data, &value); err != nil {
+	if err := DecodeValue(v, &value); err != nil {
 		return err
 	}
 	parsed, err := ParseJavaScriptChannelID(value)
@@ -382,20 +388,6 @@ func (id *JavaScriptChannelID) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("invalid channel value `%s`, expected a string in the `%sID` format", value, IPCPayloadPrefix)
 	}
 	*id = parsed
-	return nil
-}
-
-func jsonUnmarshalStrictString(data []byte, dst *string) error {
-	c := CommandItem{
-		Name:    "",
-		Key:     "channel",
-		Message: &InvokeMessage{payload: InvokeBody{Kind: InvokeBodyJSON, JSON: []byte(`{"channel":` + string(data) + `}`)}},
-	}
-	s, ie := c.DeserializeString()
-	if ie != nil {
-		return errors.New(ie.Error())
-	}
-	*dst = s
 	return nil
 }
 
