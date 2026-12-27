@@ -648,3 +648,41 @@ func TestAuthorizedInvokeChecksRecipient(t *testing.T) {
 		t.Fatal("old document")
 	}
 }
+
+// serde_json::from_slice::<serde_json::Value> as in parse_invoke_request
+// in Tauri 2.12.7. Error positions refer to bytes, not runes.
+func TestInvokeJSONDiagnostics(t *testing.T) {
+	for input, want := range map[string]string{
+		"[":                        "EOF while parsing a list at line 1 column 1",
+		"fal":                      "EOF while parsing a value at line 1 column 3",
+		"1234e":                    "EOF while parsing a value at line 1 column 5",
+		"007":                      "invalid number at line 1 column 2",
+		`"abc`:                     "EOF while parsing a string at line 1 column 4",
+		`"\uD8"`:                   "EOF while parsing a string at line 1 column 6",
+		`"\uazzz"`:                 "invalid escape at line 1 column 7",
+		`"\uD800\r"`:               "unexpected end of hex escape at line 1 column 9",
+		"\n [\"x\", \"\\uazzz\"] ": "invalid escape at line 2 column 14",
+	} {
+		_, err := (Protocol{}).parseInvokeRequest(post(t, "run", jsonType, []byte(input)))
+		if err == nil || err.Error() != want {
+			t.Errorf("%q: %v, want %s", input, err, want)
+		}
+	}
+}
+
+func TestInvokeBodyOwnership(t *testing.T) {
+	for _, tc := range []struct{ kind, input, want string }{
+		{jsonType, `  {"n":1.00, "n":1e2, "x":"\u0041"}  `, `{"n":1.00, "n":1e2, "x":"\u0041"}`},
+		{rawType, "\x00a\xff", "\x00a\xff"},
+	} {
+		r := post(t, "run", tc.kind, []byte(tc.input))
+		req, err := (Protocol{}).parseInvokeRequest(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clear(r.Body)
+		if string(req.Body.Data) != tc.want {
+			t.Errorf("%s: %q", tc.kind, req.Body.Data)
+		}
+	}
+}

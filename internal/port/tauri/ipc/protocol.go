@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
@@ -785,7 +786,7 @@ func readCallback(h *http.HeaderMap, name, what string) (uint32, error) {
 func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest, err error) {
 	path := strings.TrimPrefix(r.URI.Path(), "/")
 	req.Command = lossyCommand(url.PercentDecodeStr(path))
-	body := slices.Clone(r.Body)
+	body := r.Body
 	hasPayload := len(body) > 0
 	kind := rawType
 	if h, ok := r.Headers.GetStr("content-type"); ok {
@@ -833,7 +834,7 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 	}
 	switch kind {
 	case rawType:
-		req.Body = ProtocolBody{Raw: true, Data: body}
+		req.Body = ProtocolBody{Raw: true, Data: slices.Clone(body)}
 	case jsonType:
 		if !hasPayload {
 			body = []byte("{}")
@@ -956,98 +957,11 @@ func jsonAt(data []byte, pos int, detail string) error {
 	return fmt.Errorf("%s at line %d column %d", detail, line, col)
 }
 
-// serde_json rejects malformed UTF-8, unpaired surrogates, non-finite numbers
-// and a 128th nested container. RawMessage alone would accept all four.
+// Keep the original spelling and duplicate fields for the command visitor.
+// The request may outlive its WebView callback, so retain one owned copy.
 func protocolJSON(b []byte) ([]byte, error) {
-	var raw json.RawMessage
-	if err := json.Unmarshal(b, &raw); err != nil {
-		var syntax *json.SyntaxError
-		if !errors.As(err, &syntax) {
-			return nil, err
-		}
-		pos := int(syntax.Offset)
-		msg := syntax.Error()
-		detail := "expected value"
-		switch {
-		case strings.Contains(msg, "unexpected end"):
-			detail = "EOF while parsing a value"
-			trimmed := bytes.TrimSpace(b)
-			if len(trimmed) > 0 && trimmed[len(trimmed)-1] == '{' {
-				detail = "EOF while parsing an object"
-			}
-		case strings.Contains(msg, "object key string"):
-			detail = "key must be a string"
-		case strings.Contains(msg, "after top-level"):
-			detail = "trailing characters"
-		case strings.Contains(msg, "after object key:value"):
-			detail = "expected `,` or `}`"
-		case strings.Contains(msg, "after object key"):
-			detail = "expected `:`"
-		case strings.Contains(msg, "after array element"):
-			detail = "expected `,` or `]`"
-		case strings.Contains(msg, "string escape"):
-			detail = "invalid escape"
-		case strings.Contains(msg, "literal"):
-			detail = "expected ident"
-		case strings.Contains(msg, "number"):
-			detail = "invalid number"
-		}
-		if pos > 0 && pos <= len(b) && (b[pos-1] == ']' || b[pos-1] == '}') && bytes.HasSuffix(bytes.TrimSpace(b[:pos-1]), []byte(",")) {
-			detail = "trailing comma"
-		}
-		return nil, jsonAt(b, pos, detail)
+	if err := serdejson.Validate(b); err != nil {
+		return nil, err
 	}
-	if !utf8.Valid(b) {
-		return nil, errors.New("invalid unicode code point")
-	}
-	depth := 0
-	for i := 0; i < len(b); i++ {
-		switch b[i] {
-		case '{', '[':
-			depth++
-			if depth >= 128 {
-				return nil, jsonAt(b, i+1, "recursion limit exceeded")
-			}
-		case '}', ']':
-			depth--
-		case '"':
-			i++
-			for ; i < len(b) && b[i] != '"'; i++ {
-				if b[i] != '\\' {
-					continue
-				}
-				i++
-				if b[i] != 'u' {
-					continue
-				}
-				code, _ := strconv.ParseUint(string(b[i+1:i+5]), 16, 16)
-				i += 4
-				if code < 0xd800 || code > 0xdfff {
-					continue
-				}
-				if code >= 0xdc00 {
-					return nil, jsonAt(b, i+1, "lone leading surrogate in hex escape")
-				}
-				if i+6 >= len(b) || b[i+1] != '\\' || b[i+2] != 'u' {
-					return nil, jsonAt(b, i+2, "unexpected end of hex escape")
-				}
-				low, _ := strconv.ParseUint(string(b[i+3:i+7]), 16, 16)
-				if low < 0xdc00 || low > 0xdfff {
-					return nil, jsonAt(b, i+7, "lone leading surrogate in hex escape")
-				}
-				i += 6
-			}
-		default:
-			if b[i] == '-' || b[i] >= '0' && b[i] <= '9' {
-				start := i
-				for i+1 < len(b) && strings.IndexByte("0123456789+-.eE", b[i+1]) >= 0 {
-					i++
-				}
-				if _, err := strconv.ParseFloat(string(b[start:i+1]), 64); err != nil {
-					return nil, jsonAt(b, i+1, "number out of range")
-				}
-			}
-		}
-	}
-	return raw, nil
+	return slices.Clone(bytes.Trim(b, " \t\r\n")), nil
 }

@@ -272,3 +272,36 @@ func BenchmarkStringValue(b *testing.B) {
 		})
 	}
 }
+
+func TestValidateMatchesParse(t *testing.T) {
+	for _, doc := range []string{
+		`{"one":"\uD83D\uDE03","one":"\u0000","json":[false,null,true,0e999,-0,18446744073709551616]}`,
+		`["\ud800"]`, `{"a":3.3e999}`, `"a\nb\u12"`, "\"a\xff\"",
+		`{"a":1,"a":2}`, strings.Repeat("[", 128) + strings.Repeat("]", 128),
+		`{"a":1} extra`, `[1e999,]`, `["\uD800\u0061"]`,
+	} {
+		data := []byte(doc)
+		_, parseErr := Parse(data)
+		err := Validate(data)
+		if (err == nil) != (parseErr == nil) || err != nil && err.Error() != parseErr.Error() {
+			t.Errorf("%s: validated with %v, parsed with %v", doc, err, parseErr)
+		}
+	}
+	if err := ValidateIgnoreOverflow([]byte(`{"n":3.3e999}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateIgnoreOverflow([]byte(`{"n":3.3e999,"s":"\uDC00"}`)); err == nil {
+		t.Fatal("unchecked surrogate")
+	}
+}
+
+func BenchmarkValidateInvoke(b *testing.B) {
+	body := []byte(`{"value":"` + strings.Repeat("x", 1<<20) + `"}`)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(body)))
+	for b.Loop() {
+		if err := Validate(body); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
