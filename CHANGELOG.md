@@ -4,6 +4,10 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.8.0] - 2026-12-27
+
+Install the new CLI. To update the library in an existing application, run `go get github.com/choism4/gouri@v0.8.0` and `go mod tidy` in the project folder, then rebuild. Refresh the vendor folder with `go mod vendor` if you use one.
+
 The installers of `gouri build` are now those of Tauri.
 
 ### Added
