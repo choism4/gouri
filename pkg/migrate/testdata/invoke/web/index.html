@@ -79,6 +79,12 @@ async function main(){
   ]) await test("echo_filter",{value})
   for (const value of [[validPrefs,{label:"ok"}],[validPrefs,{label:"ok",days:-1}],[{}],[{label:"",other:2}]])
     await test("echo_profiles",{value})
+  for (const value of ["light","white","original","night","black","dark","follow_system","FollowSystem","o_l_e_d_mode","oled_mode","",null,false,1,3.1,[],{},["light"],{light:null},{night:null},{white:null},{night:1},{a:null},{light:null,night:null}])
+    await test("echo_theme",{value})
+  for (const value of ["twoColumn","compact","unknown","other","",1,true,null,{compact:0},{other:null},[]])
+    await test("echo_layout",{value})
+  for (const value of [{},{flags:[]},{flags:["On","Off"]},{flags:[1]},{flags:["on"]},{flags:[null]},{flags:[],theme:"black",layout:"foo",override_theme:"original"},{flags:[],override_theme:null},{flags:[],override_theme:"notknown"},{flags:[],theme:null},{flags:[],layout:["compact"]}])
+    await test("echo_palette",{value})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

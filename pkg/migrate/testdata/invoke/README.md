@@ -4,7 +4,7 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 159 observations include integers and byte vectors inside structs, options,
+The 205 observations include integers and byte vectors inside structs, options,
 sequences and maps. They also cover original request headers, empty buffers,
 typed array views with an offset, raw responses and rejection of named
 arguments on a binary input. A regular array at the top level of a request
@@ -20,6 +20,8 @@ Preferences from older profiles exercise aliases, missing fields,
 container and field defaults, explicit nulls, positional inputs, and
 strict rejection of unknown keys. A flattened map includes a key also
 used by a skipped input field to check serialization order.
+Unit enums exercise renamed variants, aliases, derived and named defaults,
+catch-all variants, discriminants, one-key maps and errors in nested lists.
 
 `replies.json` records Tauri 2.12.1 with tauri-macros 2.7.1 and
 serde_json 1.0.133, on Linux arm64 with WebKitGTK. The Go test checks the

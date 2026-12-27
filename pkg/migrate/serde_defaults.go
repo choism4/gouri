@@ -119,7 +119,16 @@ func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool)
 
 func resolveSerdeDefaults(raw *rawRustScan) {
 	items := newRustSymbols[defaultItem](raw.modules)
+	variants := newRustSymbols[string](raw.modules)
 	for _, m := range raw.modules {
+		for name, literal := range m.defaultVariants {
+			key := m.path + "::" + name
+			if _, ok := variants.paths[key]; ok {
+				variants.paths[key] = nil
+			} else {
+				variants.paths[key] = &literal
+			}
+		}
 		for i := range m.defaults {
 			item := &m.defaults[i]
 			key := m.path + "::" + item.name
@@ -143,6 +152,11 @@ func resolveSerdeDefaults(raw *rawRustScan) {
 			}
 			f.Default = f.Default || derived
 			if f.DefaultFunc == "" {
+				if f.Default {
+					if value := variants.lookup(s.scope, f.RustType); value != nil {
+						f.DefaultJSON = *value
+					}
+				}
 				continue
 			}
 			f.DefaultJSON = defaultValue(&items, s.scope, f.DefaultFunc)

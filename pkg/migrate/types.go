@@ -90,10 +90,21 @@ type MigratedMenuItem struct {
 
 // RustEnum represents a Rust enum declaration extracted from Rust source.
 type RustEnum struct {
-	Name       string `json:"name"`
-	RustName   string `json:"rustName"`
-	SourceFile string `json:"sourceFile"`
-	Line       int    `json:"line"`
+	// Variants is set only for supported externally tagged unit enums.
+	Variants   []RustVariant `json:"variants,omitempty"`
+	Name       string        `json:"name"`
+	RustName   string        `json:"rustName"`
+	SourceFile string        `json:"sourceFile"`
+	Line       int           `json:"line"`
+}
+
+// RustVariant is one accepted unit variant, in source order.
+type RustVariant struct {
+	RustName string   `json:"rustName"`
+	JSONName string   `json:"jsonName"`
+	Aliases  []string `json:"aliases,omitempty"`
+	Other    bool     `json:"other,omitempty"`
+	Default  bool     `json:"default,omitempty"`
 }
 
 // RustTypeAlias represents a non-injected Rust type alias extracted from Rust source.

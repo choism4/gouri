@@ -1,3 +1,51 @@
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Theme {
+    #[serde(alias = "white", alias = "original")]
+    Light,
+    #[serde(rename = "night", alias = "black")]
+    Dark,
+    #[default]
+    FollowSystem,
+    OLEDMode,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Layout {
+    TwoColumn,
+    Compact,
+    #[serde(other)]
+    Unknown,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+enum Flag {
+    On = 1,
+    Off = 2,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Palette {
+    #[serde(default)]
+    theme: Theme,
+    #[serde(default = "starting_layout")]
+    layout: Layout,
+    override_theme: Option<Theme>,
+    flags: Vec<Flag>,
+}
+fn starting_layout() -> Layout {
+    Layout::TwoColumn
+}
+#[tauri::command]
+fn echo_theme(value: Theme) -> Theme {
+    value
+}
+#[tauri::command]
+fn echo_layout(value: Layout) -> Layout {
+    value
+}
+#[tauri::command]
+fn echo_palette(value: Palette) -> Palette {
+    value
+}
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Preferences {
@@ -171,6 +219,9 @@ fn main() {
             echo_display,
             echo_filter,
             echo_profiles,
+            echo_theme,
+            echo_layout,
+            echo_palette,
             echo_record,
             list_bytes,
             echo_packet,

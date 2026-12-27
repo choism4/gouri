@@ -10,11 +10,12 @@ import (
 // Scopes stay private to the scanner. Reports retain the original Rust
 // expressions, even when different paths require distinct Go type names.
 type rustModule struct {
-	defaults []defaultItem
-	path     string
-	commands map[string]bool
-	imports  map[string]string
-	globs    []string
+	defaults        []defaultItem
+	defaultVariants map[string]string
+	path            string
+	commands        map[string]bool
+	imports         map[string]string
+	globs           []string
 }
 
 type moduleStruct struct {

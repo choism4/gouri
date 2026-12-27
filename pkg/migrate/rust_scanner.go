@@ -312,9 +312,10 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 
 			if word == "enum" {
 				enumLine := line
-				parsed, endIdx, addedLines, ok := parseRustEnum(relFile, enumLine, cleaned, wordEnd)
+				parsed, endIdx, addedLines, ok := parseRustEnum(relFile, enumLine, cleaned, wordEnd, pendingAttrs)
 				if ok {
 					out.enums = append(out.enums, parsed)
+					scopes[len(scopes)-1].recordVariants(parsed)
 				}
 				i = endIdx
 				line += addedLines
@@ -733,7 +734,7 @@ func parseStructFields(body, structRenameAll string, skipNone bool) []RustField 
 	return fields
 }
 
-func parseRustEnum(relFile string, enumLine int, src string, pos int) (RustEnum, int, int, bool) {
+func parseRustEnum(relFile string, enumLine int, src string, pos int, attrs []rustAttr) (RustEnum, int, int, bool) {
 	addedLines := 0
 	p, nl := skipSpaceAndCountLines(src, pos)
 	addedLines += nl
@@ -748,6 +749,7 @@ func parseRustEnum(relFile string, enumLine int, src string, pos int) (RustEnum,
 
 	goName := sanitizeGoIdent(rustIdentToGoPascal(rawName), "MigratedEnum")
 	return RustEnum{
+		Variants:   parseUnitVariants(src[p:endIdx], attrs),
 		Name:       goName,
 		RustName:   rawName,
 		SourceFile: relFile,
@@ -1227,7 +1229,12 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 		return sortedEnums[i].Line < sortedEnums[j].Line
 	})
 	var enums []RustEnum
-	for _, e := range sortedEnums {
+	for i, e := range sortedEnums {
+		// Until enum references are qualified like structs, two declarations
+		// with the same Go name cannot safely share a strict decoder.
+		if i+1 < len(sortedEnums) && sortedEnums[i+1].Name == e.Name {
+			e.Variants = nil
+		}
 		if declaredTypes[e.Name] {
 			warnings = append(warnings, fmt.Sprintf("duplicate type %q (enum at %s:%d) skipped", e.Name, e.SourceFile, e.Line))
 			continue
