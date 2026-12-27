@@ -282,7 +282,7 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 	}
 	policy := d.effectivePolicy(window)
 	guard := d.guard(window)
-	call := ipc.PageCall{Window: window, Origin: origin, PageURL: document, AppDocument: ownBlank}
+	call := ipc.PageCall{Window: window, Webview: view, Origin: origin, PageURL: document, AppDocument: ownBlank}
 	var scope *ipc.CommandScope
 	if command != port.FetchChannelCommand && !d.decides() && (d.Direct != nil || d.Router != nil) {
 		if err := guard.Authorize(call, command); err != nil {
@@ -304,20 +304,20 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 			return deny(fmt.Errorf("ipc permission denied: command %q not allowed from remote origin %q on window %q", command, origin, window))
 		}
 	} else {
-		if err := policy.AuthorizeOrigin(window, origin, document, command); err != nil {
+		// Use the effective origins and the native pair for every page,
+		// including a child view that has moved to another window.
+		check := ipc.RuntimeGuard{Policy: policy}
+		var err error
+		if command == port.FetchChannelCommand {
+			err = check.AuthorizeOrigin(call, command)
+		} else {
+			scope, err = check.AuthorizeScoped(call, command)
+		}
+		if err != nil {
 			return deny(err)
 		}
-		// Tauri uses this internal command to collect a channel delivery.
-		// Only the command allowlist is inapplicable to that transport operation.
-		if command != port.FetchChannelCommand {
-			var err error
-			scope, err = policy.AuthorizeScoped(window, origin, document, command)
-			if err != nil {
-				return deny(err)
-			}
-		}
 	}
-	if !policy.ShouldInjectBridge(window) {
+	if !policy.ShouldInjectBridgeForWebview(window, view) {
 		return deny(fmt.Errorf("ipc permission denied: ipc disabled for window %q", window))
 	}
 	ctx := context.Background()
@@ -341,7 +341,7 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 // Origin checks execute in the new document on every navigation. The native
 // check remains authoritative, including when a script does not run.
 func (d *documentPolicy) Scripts(window, view string, generated, user []rt.InitializationScript) []rt.InitializationScript {
-	enabled := !d.blocked(window) && !d.blocked(view) && d.Policy.ShouldInjectBridge(window)
+	enabled := !d.blocked(window) && !d.blocked(view) && d.Policy.ShouldInjectBridgeForWebview(window, view)
 	bootstrapPol := ipc.RuntimeGuard{Policy: d.Policy, Origins: d.extraOrigins()}.BootstrapPolicy()
 	if d.useTauriOrigin {
 		bootstrapPol = d.effectivePolicy(window)
@@ -355,7 +355,7 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 	upstreamGlobal := tauri.GlobalTauriScript()
 	addBridge := func(s rt.InitializationScript) {
 		s.ForMainFrameOnly = true
-		s.Script = ipc.DocumentStartScripts(bootstrapPol, window, false, []string{s.Script}, nil)[0]
+		s.Script = ipc.WebviewStartScripts(bootstrapPol, window, view, false, []string{s.Script}, nil)[0]
 		out = append(out, s)
 	}
 	if enabled {

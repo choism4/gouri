@@ -33,6 +33,8 @@ type RuntimeGuard struct {
 // PageCall describes one message or request from a page, as the runtime saw it.
 type PageCall struct {
 	Window, Origin, PageURL string
+	// Webview is the native label of the calling view. It defaults to Window.
+	Webview string
 	// AppDocument is set when the page is a document the application loaded
 	// from an HTML string.
 	AppDocument bool
@@ -47,7 +49,7 @@ func (g RuntimeGuard) isLocal(c caller) bool {
 }
 
 func (g RuntimeGuard) caller(call PageCall) caller {
-	c := caller{window: call.Window, origin: call.Origin, pageURL: call.PageURL, fromPage: true, message: true}
+	c := caller{window: call.Window, webview: call.Webview, origin: call.Origin, pageURL: call.PageURL, fromPage: true, message: true}
 	if eff := c.effectiveOrigin(); eff == "" || strings.EqualFold(eff, aboutBlank) {
 		c.own = call.AppDocument
 	} else {
@@ -66,7 +68,7 @@ func (g RuntimeGuard) Context(ctx context.Context, call PageCall) context.Contex
 	if call.PageURL != "" {
 		ctx = WithPageURL(ctx, call.PageURL)
 	}
-	return context.WithValue(ctx, runtimeCallKey{}, runtimeCall{own: g.caller(call).own, policy: g.Policy, origins: g.Origins})
+	return context.WithValue(ctx, runtimeCallKey{}, runtimeCall{webview: call.Webview, own: g.caller(call).own, policy: g.Policy, origins: g.Origins})
 }
 
 // SchemeContext attaches the runtime's policy and own origins to the context of
@@ -81,6 +83,10 @@ func (g RuntimeGuard) SchemeContext(ctx context.Context) context.Context {
 func WithSchemeWindow(ctx context.Context, page *PageCall, ipcDisabled bool) context.Context {
 	rc := runtimeCallFrom(ctx)
 	rc.page, rc.ipcDisabled = page, ipcDisabled
+	rc.webview = ""
+	if page != nil {
+		rc.webview = page.Webview
+	}
 	return context.WithValue(ctx, runtimeCallKey{}, rc)
 }
 
@@ -123,6 +129,12 @@ func (g RuntimeGuard) Authorize(call PageCall, cmd string) error {
 	}
 	_, err := g.Policy.authorizeCall(c, cmd)
 	return err
+}
+
+// AuthorizeOrigin checks only the origin of a page, for transport
+// operations that do not invoke an application command.
+func (g RuntimeGuard) AuthorizeOrigin(call PageCall, cmd string) error {
+	return g.Policy.authorizeOrigin(g.caller(call), cmd)
 }
 
 // AuthorizeScoped decides whether the page may call cmd using g.Policy and

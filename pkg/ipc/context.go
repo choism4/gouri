@@ -248,3 +248,16 @@ func DecodeRawBody(args json.RawMessage) ([]byte, bool) {
 	}
 	return nil, false
 }
+
+// NativeWebviewLabelFromContext returns the native view that invoked the
+// command. A single-view window uses the window label. Calls without a
+// native window return the empty string.
+func NativeWebviewLabelFromContext(ctx context.Context) string {
+	window := NativeWindowLabelFromContext(ctx)
+	if window != "" {
+		if view := runtimeCallFrom(ctx).webview; view != "" {
+			return view
+		}
+	}
+	return window
+}

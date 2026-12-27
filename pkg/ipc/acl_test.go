@@ -337,11 +337,11 @@ func TestAppPermissionsRequireACL(t *testing.T) {
 
 func TestCanonicalCommand(t *testing.T) {
 	for in, want := range map[string]string{
-		"plugin:fs|read-file":        "plugin:fs|read_file",
-		"plugin:fs|readFile":         "plugin:fs|read_file",
-		"plugin:fs|read_file":        "plugin:fs|read_file",
-		"plugin:fs|":                 "plugin:fs|",
-		"plugin:fs":                  "plugin:fs",
+		"plugin:fs|read-file":                 "plugin:fs|read_file",
+		"plugin:fs|readFile":                  "plugin:fs|read_file",
+		"plugin:fs|read_file":                 "plugin:fs|read_file",
+		"plugin:fs|":                          "plugin:fs|",
+		"plugin:fs":                           "plugin:fs",
 		"plugin:fs|readTextFile":              "plugin:fs|read_text_file",
 		"plugin:fs|read_text_file":            "plugin:fs|read_text_file",
 		"plugin:clipboard|writeText":          "plugin:clipboard-manager|write_text",
@@ -450,6 +450,60 @@ func TestPermissionIdentifiersRejectGlobs(t *testing.T) {
 		body := `{"identifier":"x","windows":["main"],"permissions":["` + id + `"]}`
 		if _, err := ParseTauriCapabilityJSON([]byte(body)); err != nil {
 			t.Errorf("identifier %q rejected: %v", id, err)
+		}
+	}
+}
+
+func TestWindowAndChildCapabilityTargets(t *testing.T) {
+	original := mustPolicyFromCapabilities(t, map[string]string{
+		"a.json": `{"identifier":"edit","windows":["desk-*"],"webviews":["pane[1-3]"],"permissions":["core:window:allow-set-title"]}`,
+	})
+	pol := original.Clone()
+	original.Rules[0].Webviews[0] = "changed"
+	guard := RuntimeGuard{Policy: pol}
+	for _, tc := range []struct {
+		window, view string
+		want         bool
+	}{
+		{"main", "pane2", true}, {"other", "pane2", true}, {"desk-left", "tools", true},
+		{"pane2", "tools", false}, {"main", "desk-left", false}, {"main", "pane4", false},
+	} {
+		call := PageCall{Window: tc.window, Webview: tc.view, Origin: "gouri://localhost"}
+		const cmd = "plugin:window|set_title"
+		_, err := guard.AuthorizeScoped(call, cmd)
+		if (err == nil) != tc.want {
+			t.Errorf("%s/%s direct: %v", tc.window, tc.view, err)
+		}
+		ctx := guard.Context(context.Background(), call)
+		if NativeWindowLabelFromContext(ctx) != tc.window || NativeWebviewLabelFromContext(ctx) != tc.view {
+			t.Errorf("wrong native identity on %s/%s", tc.window, tc.view)
+		}
+		_, _, err = authorizeAll(ctx, callerFromContext(ctx), pol, cmd)
+		if (err == nil) != tc.want {
+			t.Errorf("%s/%s router: %v", tc.window, tc.view, err)
+		}
+	}
+	if NativeWebviewLabelFromContext(context.Background()) != "" || NativeWebviewLabelFromContext(nil) != "" ||
+		NativeWebviewLabelFromContext(WithNativeWindowLabel(context.Background(), "main")) != "main" {
+		t.Error("invalid implicit webview")
+	}
+}
+
+func TestWebviewBridgeOrigins(t *testing.T) {
+	p := &IPCPolicy{DefaultDeny: true, Rules: []CapabilityRule{{Webviews: []string{"panel[!4-7]"}, AllowedCommands: []string{"open"}, AllowedOrigins: []string{"https://docs.example.org"}}}}
+	for _, view := range []string{"panel1", "panel4", "other"} {
+		wanted := view == "panel1"
+		if p.ShouldInjectBridgeForWebview("main", view) != wanted {
+			t.Errorf("bridge on %s", view)
+		}
+		call := PageCall{Window: "main", Webview: view, Origin: "https://docs.example.org"}
+		guard := RuntimeGuard{Policy: p}
+		if err := guard.AuthorizeOrigin(call, "open"); (err == nil) != wanted {
+			t.Errorf("origin on %s: %v", view, err)
+		}
+		origins, _ := p.allowedOriginsForWebview("main", view)
+		if strings.Contains(strings.Join(origins, ","), "docs.example.org") != wanted {
+			t.Errorf("scripts on %s: %v", view, origins)
 		}
 	}
 }

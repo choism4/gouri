@@ -100,7 +100,7 @@ func (w *NativeWindow) tell(script string) (err error) {
 			continue
 		}
 		page := w.app.shownPage(label)
-		if !guard.MayReceiveEvents(page) {
+		if !guard.MayReceiveEvents(pageInWindow(page, w.label, label)) {
 			if w.app.shouldWarnEvents(label, page) {
 				w.app.opts.Logger.Warn("events_not_sent", "window", w.label, "webview", label, "origin", page.Origin,
 					"error", "the page is not the application's own; a capability with \"remote\" and core:event:allow-listen lets it receive events")

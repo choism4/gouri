@@ -208,16 +208,27 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 			capID = "default"
 		}
 
-		windows := make([]acl.GlobPattern, 0, len(rule.Windows))
-		for _, pat := range rule.Windows {
-			if pat == "" {
-				continue
+		compile := func(kind string, patterns []string) ([]acl.GlobPattern, error) {
+			var out []acl.GlobPattern
+			for _, pat := range patterns {
+				if pat == "" {
+					continue
+				}
+				compiled, err := globCompiler.CompileGlob(pat)
+				if err != nil {
+					return nil, fmt.Errorf("capability %q %s pattern %q: %w", capID, kind, pat, err)
+				}
+				out = append(out, compiled)
 			}
-			compiled, err := globCompiler.CompileGlob(pat)
-			if err != nil {
-				return nil, fmt.Errorf("capability %q window pattern %q: %w", capID, pat, err)
-			}
-			windows = append(windows, compiled)
+			return out, nil
+		}
+		windows, err := compile("window", rule.Windows)
+		if err != nil {
+			return nil, err
+		}
+		webviews, err := compile("webview", rule.Webviews)
+		if err != nil {
+			return nil, err
 		}
 
 		contexts := make([]acl.ExecutionContext, 0, 1+len(rule.AllowedOrigins))
@@ -291,6 +302,7 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 						Context:      ctx,
 						ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
 						Windows:      windows,
+						Webviews:     webviews,
 						ScopeID:      scopeID,
 					})
 				}
@@ -318,6 +330,7 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 							Context:      ctx,
 							ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
 							Windows:      windows,
+							Webviews:     webviews,
 						})
 					}
 				}

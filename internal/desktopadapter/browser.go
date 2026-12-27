@@ -120,7 +120,7 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 			addr := u.String()
 			// Started comes when the engine has replaced the old document: didCommit, ContentLoading, LOAD_COMMITTED.
 			// From here on the page runs, asks for resources and listens to events.
-			if page := (&ipc.PageCall{Window: label}); v.app.loadAsked(v.label) {
+			if page := (&ipc.PageCall{Window: label, Webview: v.label}); v.app.loadAsked(v.label) {
 				// The application wants another page already, and WebKitGTK gives us the address of that one.
 				v.app.setShownPage(v.label, page)
 			} else {

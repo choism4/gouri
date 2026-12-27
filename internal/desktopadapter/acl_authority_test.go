@@ -361,3 +361,37 @@ func TestPublicWildcardOriginBuilds(t *testing.T) {
 		t.Fatal("relative origin accepted")
 	}
 }
+
+func TestCapabilityWebviewTargets(t *testing.T) {
+	files := fstest.MapFS{"editor.json": {Data: []byte(`{"identifier":"edit","windows":["desk-*"],"webviews":["pane[1-3]"],"permissions":["core:window:allow-set-title"]}`)}}
+	pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth, err := BuildRuntimeAuthority(pol, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cmd = "plugin:window|set_title"
+	guard := ipc.RuntimeGuard{Policy: pol}
+	committed := &ipc.PageCall{Window: "desk-a", Webview: "pane2", Origin: "gouri://localhost"}
+	for _, tt := range []struct {
+		window, view string
+		want         bool
+	}{
+		{"desk-a", "pane2", true}, {"main", "pane2", true}, {"desk-a", "tools", true},
+		{"main", "tools", false}, {"pane2", "main", false}, {"main", "desk-a", false},
+	} {
+		page := pageInWindow(committed, tt.window, tt.view)
+		if err := guard.Authorize(*page, cmd); (err == nil) != tt.want {
+			t.Errorf("policy %s/%s: %v", tt.window, tt.view, err)
+		}
+		rules := auth.ResolveAccess(cmd, tt.window, tt.view, port.LocalOrigin())
+		if (len(rules) > 0) != tt.want {
+			t.Errorf("authority %s/%s: %+v", tt.window, tt.view, rules)
+		}
+	}
+	if pageInWindow(nil, "main", "pane") != nil || committed.Window != "desk-a" || committed.Webview != "pane2" {
+		t.Fatal("changed the committed page")
+	}
+}

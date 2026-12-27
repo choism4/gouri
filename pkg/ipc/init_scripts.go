@@ -15,6 +15,11 @@ import "strings"
 // when an app installed the bridge that way. With IPC, a policy that restricts the window to
 // some origins wraps everything in one origin-checked bootstrap.
 func DocumentStartScripts(policy *IPCPolicy, label string, ipcDisabled bool, withBridge, user []string) []string {
+	return WebviewStartScripts(policy, label, "", ipcDisabled, withBridge, user)
+}
+
+// WebviewStartScripts also considers grants addressed to the child view.
+func WebviewStartScripts(policy *IPCPolicy, label, view string, ipcDisabled bool, withBridge, user []string) []string {
 	if ipcDisabled {
 		// Apps install the bridge itself as a user init script
 		// (WithInitScript(BridgeScript())). It is IPC, not user code: without IPC it
@@ -31,7 +36,7 @@ func DocumentStartScripts(policy *IPCPolicy, label string, ipcDisabled bool, wit
 		return out
 	}
 	if policy != nil {
-		if origins, restricted := policy.AllowedOriginsForWindow(label); restricted {
+		if origins, restricted := policy.allowedOriginsForWebview(label, view); restricted {
 			return []string{BuildOriginCheckedBootstrap(origins, withBridge)}
 		}
 	}

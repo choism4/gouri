@@ -12,7 +12,7 @@ import (
 
 // caller describes where a command comes from.
 type caller struct {
-	window, origin, pageURL string
+	window, webview, origin, pageURL string
 	// fromPage is set by the runtimes for messages of a webview. Such a call
 	// without an origin and a page address is not local.
 	fromPage bool
@@ -76,6 +76,7 @@ func authorizeAll(ctx context.Context, c caller, own *IPCPolicy, cmd string) (po
 
 // runtimeCall is what the runtime tells the router about one call.
 type runtimeCall struct {
+	webview string
 	own     bool
 	policy  *IPCPolicy
 	origins []string
@@ -108,6 +109,7 @@ func callerFromContext(ctx context.Context) caller {
 	rc, fromRuntime := ctx.Value(runtimeCallKey{}).(runtimeCall)
 	return caller{
 		window:   window,
+		webview:  rc.webview,
 		origin:   OriginFromContext(ctx),
 		pageURL:  PageURLFromContext(ctx),
 		fromPage: native || (page && fromRuntime),

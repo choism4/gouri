@@ -294,10 +294,12 @@ were outside that run.
   `tauri.conf.json` and `AppManifest::commands` are carried over, and
   `.json5` files when the project enables Tauri's `config-json5` feature.
   Without any capability, core and plugin commands are refused as in
-  Tauri. Differences: `webviews` entries are compared with the window
-  label, character classes in window patterns are not supported, and
-  invalid platform or permission names do not stop the build. A
-  permission-by-permission mapping table has not been published yet.
+  Tauri. A rule matches the current host's `windows` pattern or the
+  invoking view's `webviews` pattern, including character classes such as
+  `pane[1-3]`. A reparented webview retains its label and takes on its
+  new window's grants. In a command, use `ipc.NativeWindowLabelFromContext(ctx)`
+  and `ipc.NativeWebviewLabelFromContext(ctx)` to read the two labels.
+  Invalid platform or permission names can still go unreported at build time.
 - Custom protocols registered by the application are not part of its own
   content automatically; name them with `runtime.WithLocalOrigins`.
 - `beforeDevCommand` / `beforeBuildCommand` and `devUrl` waiting are
