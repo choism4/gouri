@@ -72,6 +72,29 @@ func (a *Args) Decode(key, integer string, dst any) error {
 	return nil
 }
 
+// ParseChannelID matches the JavaScriptChannelId used by a Tauri command.
+func ParseChannelID(token string) (uint32, error) {
+	id, err := port.ParseJavaScriptChannelID(token)
+	if err != nil {
+		return 0, fmt.Errorf("invalid channel value `%s`, expected a string in the `%sID` format", token, port.IPCPayloadPrefix)
+	}
+	return uint32(id.Callback), nil
+}
+
+// DecodeChannel validates the token in parameter order, even if the command
+// never sends a message. Tauri reports an invalid token without an args prefix.
+func (a *Args) DecodeChannel(key string, dst *string) error {
+	var token string
+	if err := a.Decode(key, "", &token); err != nil {
+		return err
+	}
+	if _, err := ParseChannelID(token); err != nil {
+		return err
+	}
+	*dst = token
+	return nil
+}
+
 // Bytes is a serialized Vec<u8>, including inside options, maps and structs.
 // Its JSON representation is an array of numbers, even when the slice is nil.
 // A raw IPC response is a different Rust return type.

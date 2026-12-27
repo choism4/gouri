@@ -34,12 +34,13 @@ func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, er
 }
 
 func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock pluginCode, commands []RustCommand) ([]byte, error) {
-	backendSetup, channelHelper := "", ""
+	backendSetup, channelHelper, channelImport := "", "", ""
 	if len(commands) != 0 {
 		backendSetup = "\n\tbackend.app = app"
 	}
 	if hasCommandChannels(commands) {
 		backendSetup += "\n\tbackend.windowEval = gourirt.WindowEval(app)"
+		channelImport = "\n\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\""
 		channelHelper = `
 // openChannel returns a stream to the native caller. Never route callback
 // tokens using a window label supplied in the page's JSON.
@@ -48,13 +49,17 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	if label == "" {
 		return nil, fmt.Errorf("missing channel caller")
 	}
+	id, err := tauricmd.ParseChannelID(token)
+	if err != nil {
+		return nil, err
+	}
 	if sender := ipc.ChannelSenderFromContext(ctx); sender != nil {
-		return ipc.ParseChannel[any](token, sender)
+		return ipc.NewTauriChannel[any](id, sender), nil
 	}
 	if b.windowEval == nil || ipc.NativeWebviewLabelFromContext(ctx) != label {
 		return nil, fmt.Errorf("missing channel caller")
 	}
-	return ipc.ParseChannel[any](token, ipc.ChannelSenderFunc(func(js string) error { return b.windowEval(label, js) }))
+	return ipc.NewTauriChannel[any](id, ipc.ChannelSenderFunc(func(js string) error { return b.windowEval(label, js) })), nil
 }
 `
 	}
@@ -120,7 +125,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
-	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/ipc"` + channelImport + `
 	"github.com/choism4/gouri/pkg/plugin"` + updaterImport + `
 	"github.com/choism4/gouri/pkg/protocol"
 	gourirt "github.com/choism4/gouri/pkg/runtime"` + pluginImport + `

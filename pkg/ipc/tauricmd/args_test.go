@@ -99,3 +99,29 @@ func TestByteVector(t *testing.T) {
 		t.Fatalf("byte arrays: %s %v", raw, err)
 	}
 }
+
+func TestDecodeChannelToken(t *testing.T) {
+	for token, want := range map[string]uint32{"__CHANNEL__:0": 0, "__CHANNEL__:+57": 57, "__CHANNEL__:007": 7, "__CHANNEL__:4294967295": 4294967295} {
+		id, err := ParseChannelID(token)
+		if err != nil || id != want {
+			t.Fatalf("%q: %d %v", token, id, err)
+		}
+	}
+	for _, token := range []string{"__CHANNEL__:-1", "__CHANNEL__:4294967296", "__CHANNEL__:", "__CHANNEL__:1 ", " __CHANNEL__:1", "__CHANNEL__:1.2", "other", ""} {
+		body, _ := json.Marshal(map[string]string{"onEvent": token})
+		args := NewArgs("accept", body)
+		dst := "unchanged"
+		err := args.DecodeChannel("onEvent", &dst)
+		want := "invalid channel value `" + token + "`, expected a string in the `__CHANNEL__:ID` format"
+		if err == nil || err.Error() != want || dst != "unchanged" {
+			t.Fatalf("%q: %q %v", token, dst, err)
+		}
+	}
+	for _, body := range []string{`{}`, `{"onEvent":null}`, `{"onEvent":42}`} {
+		args := NewArgs("accept", json.RawMessage(body))
+		var token string
+		if err := args.DecodeChannel("onEvent", &token); err == nil || !strings.HasPrefix(err.Error(), "invalid args `onEvent` for command `accept`: ") {
+			t.Fatalf("%s: %v", body, err)
+		}
+	}
+}

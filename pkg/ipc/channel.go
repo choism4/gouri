@@ -114,6 +114,10 @@ func FormatChannelMessageJS(id uint64, index uint32, payload any) (string, error
 	if id == 0 {
 		return "", fmt.Errorf("%s: channel ID must be positive", ErrCodeInvalidArgs)
 	}
+	return formatChannelMessage(id, index, payload)
+}
+
+func formatChannelMessage(id uint64, index uint32, payload any) (string, error) {
 	if payload != nil {
 		payload = NormalizeNilSlices(payload)
 	}
@@ -144,7 +148,11 @@ func FormatChannelEndJS(id uint64, index uint32) (string, error) {
 	if id == 0 {
 		return "", fmt.Errorf("%s: channel ID must be positive", ErrCodeInvalidArgs)
 	}
-	return runCallbackJS(id, fmt.Sprintf("{end:true,index:%d}", index)), nil
+	return formatChannelEnd(id, index), nil
+}
+
+func formatChannelEnd(id uint64, index uint32) string {
+	return runCallbackJS(id, fmt.Sprintf("{end:true,index:%d}", index))
 }
 
 // SendChannel pushes a single JSON-encoded payload (or json.RawMessage passed
@@ -307,6 +315,7 @@ type Channel[T any] struct {
 	id     uint64
 	sender ChannelSender
 	state  *channelState
+	tauri  bool
 }
 
 type channelState struct {
@@ -323,6 +332,16 @@ func NewChannel[T any](id uint64, sender ChannelSender) *Channel[T] {
 		state:  &channelState{},
 	}
 }
+
+// NewTauriChannel binds a JavaScriptChannelId, including callback zero.
+// Native Go channels continue to reserve zero for an uninitialized channel.
+func NewTauriChannel[T any](id uint32, sender ChannelSender) *Channel[T] {
+	c := NewChannel[T](uint64(id), sender)
+	c.tauri = true
+	return c
+}
+
+func (c *Channel[T]) initialized() bool { return c != nil && (c.tauri || c.id != 0) }
 
 // ParseChannel parses a "__CHANNEL__:<id>" wire token and binds it to sender.
 func ParseChannel[T any](token string, sender ChannelSender) (*Channel[T], error) {
@@ -343,7 +362,7 @@ func (c *Channel[T]) ID() uint64 {
 
 // Token returns the wire token representation ("__CHANNEL__:<id>").
 func (c *Channel[T]) Token() string {
-	if c == nil || c.id == 0 {
+	if !c.initialized() {
 		return ""
 	}
 	return ChannelPrefix + strconv.FormatUint(c.id, 10)
@@ -360,14 +379,14 @@ func (c *Channel[T]) Bind(sender ChannelSender) {
 // FormatJS formats chunk as the channel's next message without sending it.
 // It does not advance the message index; use Send to deliver.
 func (c *Channel[T]) FormatJS(chunk T) (string, error) {
-	if c == nil || c.id == 0 {
+	if !c.initialized() {
 		return "", fmt.Errorf("%s: channel is uninitialized", ErrCodeInvalidArgs)
 	}
 	st := c.stateOrInit()
 	st.mu.Lock()
 	idx := st.next
 	st.mu.Unlock()
-	return FormatChannelMessageJS(c.id, idx, chunk)
+	return formatChannelMessage(c.id, idx, chunk)
 }
 
 func (c *Channel[T]) stateOrInit() *channelState {
@@ -381,7 +400,7 @@ func (c *Channel[T]) stateOrInit() *channelState {
 // ChannelSender. Messages are numbered in Send order, so the frontend
 // observes them in that order even if evaluations are reordered.
 func (c *Channel[T]) Send(chunk T) error {
-	if c == nil || c.id == 0 {
+	if !c.initialized() {
 		return fmt.Errorf("%s: channel is uninitialized", ErrCodeInvalidArgs)
 	}
 	if c.sender == nil {
@@ -393,7 +412,7 @@ func (c *Channel[T]) Send(chunk T) error {
 	if st.closed {
 		return fmt.Errorf("%s: channel %d is closed", ErrCodeInvalidTarget, c.id)
 	}
-	js, err := FormatChannelMessageJS(c.id, st.next, chunk)
+	js, err := formatChannelMessage(c.id, st.next, chunk)
 	if err != nil {
 		return err
 	}
@@ -405,7 +424,7 @@ func (c *Channel[T]) Send(chunk T) error {
 // unregisters its callback once every earlier message was delivered. Further
 // Sends fail. Closing twice is a no-op.
 func (c *Channel[T]) Close() error {
-	if c == nil || c.id == 0 {
+	if !c.initialized() {
 		return fmt.Errorf("%s: channel is uninitialized", ErrCodeInvalidArgs)
 	}
 	if c.sender == nil {
@@ -418,11 +437,7 @@ func (c *Channel[T]) Close() error {
 		return nil
 	}
 	st.closed = true
-	js, err := FormatChannelEndJS(c.id, st.next)
-	if err != nil {
-		return err
-	}
-	return c.sender.Eval(js)
+	return c.sender.Eval(formatChannelEnd(c.id, st.next))
 }
 
 // UnmarshalJSON decodes a Tauri/Gouri "__CHANNEL__:<id>" string token or positive numeric ID.
@@ -441,6 +456,7 @@ func (c *Channel[T]) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		c.id = id
+		c.tauri = false
 		c.state = &channelState{}
 		return nil
 	}
@@ -449,13 +465,14 @@ func (c *Channel[T]) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("%s: channel must be \"__CHANNEL__:<id>\" or positive integer ID", ErrCodeInvalidArgs)
 	}
 	c.id = id
+	c.tauri = false
 	c.state = &channelState{}
 	return nil
 }
 
 // MarshalJSON encodes the channel in the Tauri v2 "__CHANNEL__:<id>" wire format.
 func (c Channel[T]) MarshalJSON() ([]byte, error) {
-	if c.id == 0 {
+	if !c.initialized() {
 		return []byte("null"), nil
 	}
 	return json.Marshal(c.Token())

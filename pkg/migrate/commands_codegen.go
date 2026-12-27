@@ -50,6 +50,10 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			}
 			fmt.Fprintf(buf, "in:=request.Args(%q)\nvar args %s\n", diagnostic, plan.argsStructMap[cmd.GoMethodName])
 			for _, p := range cmd.Params {
+				if p.GoType == "string" && isCommandChannel(p.RustType) {
+					fmt.Fprintf(buf, "if err:=in.DecodeChannel(%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, p.GoName)
+					continue
+				}
 				fmt.Fprintf(buf, "if err:=in.Decode(%q,%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, plan.integerHint(p.RustType, p.GoType), p.GoName)
 			}
 			args += ",args"

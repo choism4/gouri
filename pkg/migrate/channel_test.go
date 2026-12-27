@@ -18,6 +18,8 @@ func TestGeneratedCommandChannel(t *testing.T) {
 	report, _ := pluginApp(t, `{"identifier":"org.example.stream","app":{"withGlobalTauri":true,"windows":[{"label":"detail","width":450,"height":280}]}}`, "", `
  #[tauri::command]
  fn stream_items(on_event: tauri::ipc::Channel<String>) {on_event.send("first".into()).unwrap();}
+ #[tauri::command]
+ fn accept(on_event: tauri::ipc::Channel<String>, count: u32) {let _ = (on_event,count);}
  `)
 	file := filepath.Join(report.OutputDir, "backend_migrated.go")
 	data, err := os.ReadFile(file)
@@ -38,6 +40,7 @@ import (
 	"context"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	"strings"
 	"testing"
 )
 
@@ -86,6 +89,11 @@ func TestDelivery(t *testing.T) {
 	req.Args = []byte("{\"onEvent\":\"bad\"}")
 	if resp := r.Handle(native, req); resp.OK || len(calls) != 2 {
 		t.Fatal("accepted invalid channel")
+	}
+	req.Cmd = "accept"
+	req.Args = []byte("{\"onEvent\":\"__CHANNEL__:4294967296\",\"count\":\"bad\"}")
+	if resp := r.Handle(native, req); resp.OK || !strings.Contains(resp.Error, "invalid channel value") {
+		t.Fatal("expected channel error before count", resp.Error)
 	}
 }
 `
