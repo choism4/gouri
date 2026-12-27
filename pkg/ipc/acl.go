@@ -39,10 +39,22 @@ func (s *CommandScope) clone() *CommandScope {
 	if s == nil {
 		return nil
 	}
-	return &CommandScope{
-		Allow: append([]json.RawMessage(nil), s.Allow...),
-		Deny:  append([]json.RawMessage(nil), s.Deny...),
+	var copied CommandScope
+	copied.merge(s)
+	return &copied
+}
+
+// A policy lives across calls, while a command is free to mutate its own
+// scope. Each JSON entry needs its own bytes, not just a new slice of entries.
+func appendScopeEntries(dst, entries []json.RawMessage) []json.RawMessage {
+	if len(entries) == 0 {
+		return dst
 	}
+	dst = slices.Grow(dst, len(entries))
+	for _, entry := range entries {
+		dst = append(dst, slices.Clone(entry))
+	}
+	return dst
 }
 
 // intersect returns the limits of two policies together. Every deny entry
@@ -75,8 +87,8 @@ func (s *CommandScope) merge(o *CommandScope) {
 	if s == nil || o == nil {
 		return
 	}
-	s.Allow = append(s.Allow, o.Allow...)
-	s.Deny = append(s.Deny, o.Deny...)
+	s.Allow = appendScopeEntries(s.Allow, o.Allow)
+	s.Deny = appendScopeEntries(s.Deny, o.Deny)
 }
 
 // ScopedCommands attaches a command scope to a set of command patterns.

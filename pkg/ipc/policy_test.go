@@ -267,3 +267,59 @@ func TestBuildOriginCheckedBootstrap(t *testing.T) {
 		t.Fatalf("unexpected bootstrap JS:\n%s", js)
 	}
 }
+
+func TestPolicyScopesBelongToEachCall(t *testing.T) {
+	const cmd = "plugin:fs|read"
+	const origin = "tauri://localhost"
+	p := &IPCPolicy{ScopedACL: true, LocalOrigins: []string{origin}, Rules: []CapabilityRule{
+		{Local: true, Windows: []string{"main"}, AllowedCommands: []string{cmd},
+			Scopes: []ScopedCommands{{Commands: []string{cmd}, Scope: CommandScope{Allow: []json.RawMessage{json.RawMessage(`"docs"`)}}}}},
+		{Local: true, Windows: []string{"other"}, DenyAllWindows: true,
+			GlobalScopes: map[string]*CommandScope{"fs": {Deny: []json.RawMessage{json.RawMessage(`"tmp"`)}}}},
+	}}
+	snapshot := p.Clone()
+	check := func(t *testing.T, p *IPCPolicy) *CommandScope {
+		t.Helper()
+		s, err := p.AuthorizeScoped("main", origin, origin+"/", cmd)
+		if err != nil || s == nil || len(s.Allow) != 1 || string(s.Allow[0]) != `"docs"` || len(s.Deny) != 1 || string(s.Deny[0]) != `"tmp"` {
+			t.Fatalf("scope %v, err %v", s, err)
+		}
+		return s
+	}
+	t.Run("invocations", func(t *testing.T) {
+		s := check(t, snapshot)
+		clear(s.Allow[0])
+		clear(s.Deny[0])
+		check(t, snapshot)
+	})
+	t.Run("policy snapshots", func(t *testing.T) {
+		clear(p.Rules[0].Scopes[0].Scope.Allow[0])
+		clear(p.Rules[1].GlobalScopes["fs"].Deny[0])
+		check(t, snapshot)
+	})
+}
+
+func TestRuleLocalityAndCrossWindowDenials(t *testing.T) {
+	const cmd = "read"
+	const local = "tauri://localhost"
+	const remote = "https://site.example"
+	p := &IPCPolicy{LocalOrigins: []string{local}, Rules: []CapabilityRule{
+		{Windows: []string{"main"}, Local: true, AllowedCommands: []string{cmd}, AllowedOrigins: []string{remote}},
+		{Windows: []string{"other"}, Local: true, DeniedCommands: []string{cmd}},
+	}}
+	check := func(origin string, allowed bool) {
+		t.Helper()
+		err := p.AuthorizeNative("main", origin, origin+"/page", cmd)
+		if (err == nil) != allowed {
+			t.Fatalf("allowed %s = %v, error %v", origin, !allowed, err)
+		}
+	}
+	check(local, true)
+	check(remote, true)
+	check("https://other.example", false)
+	p.Rules[1].DenyAllWindows = true
+	check(local, false)
+	check(remote, true)
+	p.Rules[1].AllowedOrigins = []string{remote}
+	check(remote, false)
+}

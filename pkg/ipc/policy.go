@@ -183,13 +183,13 @@ func (p *IPCPolicy) allowsRemoteOrigin(windowLabel, view, origin, pageURL string
 	return false
 }
 
-// ruleMatchesOrigin reports whether rule r applies to the caller. A non-Local
+// matchesOrigin reports whether rule r applies to the caller. A non-Local
 // rule without AllowedOrigins applies to every origin (hand-written policies);
 // a Local rule applies to the application's own content and to its
 // AllowedOrigins.
-func (p *IPCPolicy) ruleMatchesOrigin(r CapabilityRule, c caller) bool {
+func (r *CapabilityRule) matchesOrigin(c caller, local bool) bool {
 	if r.Local {
-		return p.isLocal(c) || MatchOriginList(r.AllowedOrigins, c.origin, c.pageURL)
+		return local || MatchOriginList(r.AllowedOrigins, c.origin, c.pageURL)
 	}
 	return len(r.AllowedOrigins) == 0 || MatchOriginList(r.AllowedOrigins, c.origin, c.pageURL)
 }
@@ -429,10 +429,16 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 	scope := &CommandScope{}
 	plugin := pluginOfCommand(cmd)
 
-	for _, r := range p.Rules {
+	for i := range p.Rules {
+		r := &p.Rules[i]
 		inWindow := r.matchesTarget(label, c.webview)
-		originOK := p.ruleMatchesOrigin(r, c)
-		if (inWindow || r.DenyAllWindows) && originOK && matches(r.DeniedCommands) {
+		if !inWindow && !r.DenyAllWindows {
+			continue
+		}
+		// Locality belongs to the caller. Only the explicit remote origin
+		// patterns vary per rule. Global denials still apply across windows.
+		originOK := r.matchesOrigin(c, local)
+		if originOK && matches(r.DeniedCommands) {
 			denied = true
 		}
 		globalScope := r.GlobalScopes[plugin]
@@ -440,7 +446,7 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 			// Tauri keeps one global scope per plugin for all windows and
 			// origins. Its deny entries count everywhere; its allow entries
 			// stay with the windows and origins of their capability here.
-			scope.Deny = append(scope.Deny, globalScope.Deny...)
+			scope.Deny = appendScopeEntries(scope.Deny, globalScope.Deny)
 		}
 		if !inWindow {
 			continue
