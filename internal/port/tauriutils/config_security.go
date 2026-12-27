@@ -1315,16 +1315,22 @@ func (a AppDirectoriesOverride) writeJSON(j *jsonBuf) {
 
 // TrayIconConfig mirrors TrayIconConfig (#[skip_serializing_none]).
 type TrayIconConfig struct {
-	ID                  *string
-	IconPath            string
-	IconAsTemplate      bool
-	MenuOnLeftClick     bool
-	ShowMenuOnLeftClick bool
-	Title               *string
-	Tooltip             *string
+	ID                   *string
+	IconPath             string
+	IconAsTemplate       bool
+	IconIsTemplate       bool
+	AutosaveName         *string
+	ShowMenuOnRightClick bool
+	MenuOnLeftClick      bool
+	ShowMenuOnLeftClick  bool
+	Title                *string
+	Tooltip              *string
 }
 
 var trayIconKeys = map[string]string{
+	"iconIsTemplate": "iconIsTemplate", "icon-is-template": "iconIsTemplate",
+	"showMenuOnRightClick": "showMenuOnRightClick", "show-menu-on-right-click": "showMenuOnRightClick",
+	"autosaveName": "autosaveName", "autosave-name": "autosaveName",
 	"id":                      "id",
 	"iconPath":                "iconPath",
 	"icon-path":               "iconPath",
@@ -1343,7 +1349,7 @@ func decodeTrayIconConfig(v any) (TrayIconConfig, error) {
 	if err != nil {
 		return TrayIconConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, trayIconKeys, "`id`, `iconPath`, `iconAsTemplate`, `menuOnLeftClick`, `showMenuOnLeftClick`, `title`, `tooltip`", true)
+	fm, err := serdeMatchFields(m, trayIconKeys, "`id`, `iconPath`, `iconAsTemplate`, `iconIsTemplate`, `menuOnLeftClick`, `showMenuOnLeftClick`, `showMenuOnRightClick`, `title`, `tooltip`, `autosaveName`", true)
 	if err != nil {
 		return TrayIconConfig{}, err
 	}
@@ -1356,9 +1362,10 @@ func decodeTrayIconConfig(v any) (TrayIconConfig, error) {
 		return TrayIconConfig{}, err
 	}
 	out := TrayIconConfig{
-		IconPath:            iconPath,
-		MenuOnLeftClick:     true,
-		ShowMenuOnLeftClick: true,
+		IconPath:             iconPath,
+		MenuOnLeftClick:      true,
+		ShowMenuOnLeftClick:  true,
+		ShowMenuOnRightClick: true,
 	}
 	if val, ok := fm["id"]; ok {
 		if out.ID, err = serdeExpectOptString(val); err != nil {
@@ -1367,6 +1374,21 @@ func decodeTrayIconConfig(v any) (TrayIconConfig, error) {
 	}
 	if val, ok := fm["iconAsTemplate"]; ok {
 		if out.IconAsTemplate, err = serdeExpectBool(val); err != nil {
+			return TrayIconConfig{}, err
+		}
+	}
+	if val, ok := fm["iconIsTemplate"]; ok {
+		if out.IconIsTemplate, err = serdeExpectBool(val); err != nil {
+			return TrayIconConfig{}, err
+		}
+	}
+	if val, ok := fm["showMenuOnRightClick"]; ok {
+		if out.ShowMenuOnRightClick, err = serdeExpectBool(val); err != nil {
+			return TrayIconConfig{}, err
+		}
+	}
+	if val, ok := fm["autosaveName"]; ok {
+		if out.AutosaveName, err = serdeExpectOptString(val); err != nil {
 			return TrayIconConfig{}, err
 		}
 	}
@@ -1401,10 +1423,20 @@ func (t TrayIconConfig) writeJSON(j *jsonBuf) {
 	j.writeString(t.IconPath)
 	j.writeFieldPrefix(&first, "iconAsTemplate")
 	j.writeBool(t.IconAsTemplate)
+	// Keep older config output unchanged when the new options have their defaults.
+	if t.IconIsTemplate {
+		j.writeFieldPrefix(&first, "iconIsTemplate")
+		j.writeBool(true)
+	}
 	j.writeFieldPrefix(&first, "menuOnLeftClick")
 	j.writeBool(t.MenuOnLeftClick)
 	j.writeFieldPrefix(&first, "showMenuOnLeftClick")
 	j.writeBool(t.ShowMenuOnLeftClick)
+	if !t.ShowMenuOnRightClick {
+		j.writeFieldPrefix(&first, "showMenuOnRightClick")
+		j.writeBool(false)
+	}
+	j.writeOptString(&first, "autosaveName", t.AutosaveName, true)
 	j.writeOptString(&first, "title", t.Title, true)
 	j.writeOptString(&first, "tooltip", t.Tooltip, true)
 	j.writeByte('}')

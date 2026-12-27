@@ -200,7 +200,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 		"enableGTKAppId":         leafKey,
 		"withGlobalTauri":        leafKey,
 		"macOSPrivateApi":        leafKey,
-		"trayIcon":               {Children: keys("id", "iconPath", "iconAsTemplate", "menuOnLeftClick", "showMenuOnLeftClick", "title", "tooltip")},
+		"trayIcon":               {Children: keys("id", "iconPath", "iconAsTemplate", "iconIsTemplate", "menuOnLeftClick", "showMenuOnLeftClick", "showMenuOnRightClick", "title", "tooltip", "autosaveName")},
 		"windows":                {Elem: tauriWindowSpec},
 		"security":               {Children: keys("pattern", "csp", "devCsp", "freezePrototype", "headers", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},

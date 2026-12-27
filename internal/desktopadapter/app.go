@@ -354,7 +354,12 @@ func (a *App) buildLocked(id uint64) error {
 				if cfg.ID != nil {
 					id = *cfg.ID
 				}
-				b := tauri.NewTrayIconBuilderWithID(id).Icon(*img).IconAsTemplate(cfg.IconAsTemplate).ShowMenuOnLeftClick(cfg.ShowMenuOnLeftClick)
+				b := tauri.NewTrayIconBuilderWithID(id).
+					Icon(*img).IconAsTemplate(cfg.IconIsTemplate || cfg.IconAsTemplate).
+					ShowMenuOnLeftClick(cfg.ShowMenuOnLeftClick).ShowMenuOnRightClick(cfg.ShowMenuOnRightClick)
+				if name := cfg.AutosaveName; name != nil {
+					b.AutosaveName(*name)
+				}
 				if cfg.Title != nil {
 					b.Title(*cfg.Title)
 				}

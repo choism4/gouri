@@ -1043,14 +1043,17 @@ func (h *HookCommand) IsEmpty() bool {
 // TrayIconConfig describes the tray created before plugin initialization.
 // IconData holds the PNG or ICO bytes so a packaged app needs no source tree.
 type TrayIconConfig struct {
-	ID                  *string `json:"id,omitempty"`
-	IconPath            string  `json:"iconPath"`
-	IconData            []byte  `json:"iconData,omitempty"`
-	IconAsTemplate      bool    `json:"iconAsTemplate,omitempty"`
-	MenuOnLeftClick     *bool   `json:"menuOnLeftClick,omitempty"`
-	ShowMenuOnLeftClick *bool   `json:"showMenuOnLeftClick,omitempty"`
-	Title               *string `json:"title,omitempty"`
-	Tooltip             *string `json:"tooltip,omitempty"`
+	ID                   *string `json:"id,omitempty"`
+	IconPath             string  `json:"iconPath"`
+	IconData             []byte  `json:"iconData,omitempty"`
+	IconAsTemplate       bool    `json:"iconAsTemplate,omitempty"`
+	IconIsTemplate       bool    `json:"iconIsTemplate,omitempty"`
+	AutosaveName         *string `json:"autosaveName,omitempty"`
+	ShowMenuOnRightClick *bool   `json:"showMenuOnRightClick,omitempty"`
+	MenuOnLeftClick      *bool   `json:"menuOnLeftClick,omitempty"`
+	ShowMenuOnLeftClick  *bool   `json:"showMenuOnLeftClick,omitempty"`
+	Title                *string `json:"title,omitempty"`
+	Tooltip              *string `json:"tooltip,omitempty"`
 }
 
 // AppConfig holds window declarations and security settings.

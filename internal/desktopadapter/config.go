@@ -238,9 +238,11 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		app.TrayIconData = append([]byte(nil), t.IconData...)
 		c.App.TrayIcon = &tauriutils.TrayIconConfig{
 			ID: t.ID, IconPath: t.IconPath, IconAsTemplate: t.IconAsTemplate,
-			MenuOnLeftClick:     t.MenuOnLeftClick == nil || *t.MenuOnLeftClick,
-			ShowMenuOnLeftClick: t.ShowMenuOnLeftClick == nil || *t.ShowMenuOnLeftClick,
-			Title:               t.Title, Tooltip: t.Tooltip,
+			MenuOnLeftClick:      t.MenuOnLeftClick == nil || *t.MenuOnLeftClick,
+			ShowMenuOnLeftClick:  t.ShowMenuOnLeftClick == nil || *t.ShowMenuOnLeftClick,
+			ShowMenuOnRightClick: t.ShowMenuOnRightClick == nil || *t.ShowMenuOnRightClick,
+			IconIsTemplate:       t.IconIsTemplate, AutosaveName: t.AutosaveName,
+			Title: t.Title, Tooltip: t.Tooltip,
 		}
 	}
 	c.App.WithGlobalTauri = cfg.App.WithGlobalTauri
