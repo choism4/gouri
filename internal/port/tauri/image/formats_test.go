@@ -90,3 +90,91 @@ func TestDecoderBitmap(t *testing.T) {
 		}
 	}
 }
+
+// A 5x2 indexed image using a run in the bottom row and a padded literal
+// in the top row. The same bitmap can be a BMP, a clipboard DIB or an ICO.
+func compressedBitmap(bits uint16, data []byte) []byte {
+	h := make([]byte, 40)
+	le := binary.LittleEndian
+	le.PutUint32(h, 40)
+	le.PutUint32(h[4:], 5)
+	le.PutUint32(h[8:], 2)
+	le.PutUint16(h[12:], 1)
+	le.PutUint16(h[14:], bits)
+	le.PutUint32(h[16:], 8/uint32(bits))
+	le.PutUint32(h[20:], uint32(len(data)))
+	le.PutUint32(h[32:], 4)
+	h = append(h, 10, 20, 30, 0, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0)
+	return append(h, data...)
+}
+
+func TestBitmapRLE(t *testing.T) {
+	le := binary.LittleEndian
+	for _, tc := range []struct {
+		bits   uint16
+		data   []byte
+		bottom []byte
+	}{
+		{4, []byte{5, 0x12, 0, 0, 0, 5, 0x12, 0x30, 0x10, 0, 0, 1}, []byte{1, 2, 1, 2, 1}},
+		{8, []byte{5, 1, 0, 0, 0, 5, 1, 2, 3, 0, 1, 0, 0, 1}, []byte{1, 1, 1, 1, 1}},
+	} {
+		dib := compressedBitmap(tc.bits, tc.data)
+		bmp := make([]byte, 14)
+		copy(bmp, "BM")
+		le.PutUint32(bmp[2:], uint32(len(dib)+14))
+		le.PutUint32(bmp[10:], 14+40+16)
+		bmp = append(bmp, dib...)
+		var want []byte
+		colors := [][4]byte{{30, 20, 10, 255}, {255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}}
+		for _, i := range append([]byte{1, 2, 3, 0, 1}, tc.bottom...) {
+			want = append(want, colors[i][:]...)
+		}
+		check := func(img Image, err error) {
+			t.Helper()
+			if err != nil || img.Width() != 5 || img.Height() != 2 || !bytes.Equal(img.RGBA(), want) {
+				t.Fatalf("%d-bit: %v %v, want %v", tc.bits, err, img.RGBA(), want)
+			}
+		}
+		check(FromBytes(bmp))
+		check(FromDIB(dib))
+		if _, err := PNGOnly.FromBytes(bmp); err == nil {
+			t.Fatal("BMP available without image-ico")
+		}
+		le.PutUint32(dib[8:], 4) // ICO includes the height of the AND mask.
+		ico := []byte{0, 0, 1, 0, 1, 0, 5, 2, 4, 0, 1, 0, byte(tc.bits), 0, 0, 0, 0, 0, 22, 0, 0, 0}
+		le.PutUint32(ico[14:], uint32(len(dib)+8))
+		ico = append(ico, dib...)
+		ico = append(ico, 0x80, 0, 0, 0, 0, 0, 0, 0)
+		for i := 3; i < len(want); i += 4 {
+			want[i] = 0
+		}
+		check(FromBytes(ico))
+	}
+}
+
+func TestBitmapRLEDeltaAndEnd(t *testing.T) {
+	img, err := FromDIB(compressedBitmap(8, []byte{1, 1, 0, 2, 2, 1, 1, 3, 0, 1}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := bytes.Repeat([]byte{0, 0, 0, 255}, 10)
+	want[3*4+2] = 255
+	want[5*4] = 255
+	if !bytes.Equal(img.RGBA(), want) {
+		t.Fatalf("delta %v", img.RGBA())
+	}
+	for _, tc := range []struct {
+		data []byte
+		want error
+	}{
+		{[]byte{0, 5, 0x12, 0x30, 0x10}, errIncompleteImage},
+		{[]byte{0, 2, 2}, errIncompleteImage},
+		{[]byte{0, 2, 0, 2}, errCorruptRLE},
+		{[]byte{0, 2, 6, 0}, errCorruptRLE},
+		{[]byte{6, 0x12}, errCorruptRLE},
+	} {
+		if _, err := FromDIB(compressedBitmap(4, tc.data)); err != tc.want {
+			t.Errorf("%v: %v, want %v", tc.data, err, tc.want)
+		}
+	}
+}

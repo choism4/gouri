@@ -80,10 +80,7 @@ func decodeBMP(data []byte) (Image, error) {
 	if d.width > 0xffff || d.height > 0xffff || uint64(d.width)*uint64(d.height) > 512<<20/4 {
 		return Image{}, errors.New("failed to process image: Memory limit exceeded")
 	}
-	if uint64(d.stride())*uint64(d.height) > uint64(len(data))-pixels {
-		return Image{}, errIncompleteImage
-	}
-	rgba, err := d.rgba(data[pixels:], false)
+	rgba, _, err := d.readPixels(data, int(pixels), false, errIncompleteImage)
 	if err != nil {
 		return Image{}, err
 	}

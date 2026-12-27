@@ -578,6 +578,7 @@ type dib struct {
 	topDown       bool
 	bpp           uint16
 	bitfields     bool
+	rle           bool
 	fields        bmpBitfields
 	palette       []color.NRGBA
 	data          int // where the pixels start
@@ -599,6 +600,8 @@ func readDIB(payload []byte) (dib, error) {
 
 	const (
 		biRGB       = 0
+		biRLE8      = 1
+		biRLE4      = 2
 		biBitfields = 3
 	)
 	var wSigned, hSigned int32
@@ -619,7 +622,12 @@ func readDIB(payload []byte) (dib, error) {
 		bpp = binary.LittleEndian.Uint16(payload[14:16])
 		compression = binary.LittleEndian.Uint32(payload[16:20])
 		clrUsed = binary.LittleEndian.Uint32(payload[32:36])
-		if planes != 1 || (compression != biRGB && !(compression == biBitfields && (bpp == 16 || bpp == 32))) || wSigned <= 0 || hSigned == 0 {
+		compressed := compression == biRLE4 && bpp == 4 || compression == biRLE8 && bpp == 8
+		if compressed && hSigned < 0 {
+			return dib{}, fmt.Errorf("failed to process image: Format error decoding Bmp: Invalid image type %d for top-down image.", compression)
+		}
+		bitfields := compression == biBitfields && (bpp == 16 || bpp == 32)
+		if planes != 1 || (!compressed && compression != biRGB && !bitfields) || wSigned <= 0 || hSigned == 0 {
 			return dib{}, fmt.Errorf("failed to process image: unsupported ICO DIB (planes=%d compression=%d bpp=%d %dx%d)", planes, compression, bpp, wSigned, hSigned)
 		}
 	}
@@ -697,10 +705,31 @@ func readDIB(payload []byte) (dib, error) {
 		}
 	}
 
-	return dib{headerSize, int(wSigned), int(h), hSigned < 0, bpp, compression == biBitfields, bf, palette, pos}, nil
+	return dib{
+		size: headerSize, width: int(wSigned), height: int(h), topDown: hSigned < 0, bpp: bpp,
+		bitfields: compression == biBitfields, rle: compression == biRLE4 || compression == biRLE8,
+		fields: bf, palette: palette, data: pos,
+	}, nil
 }
 
 func (d *dib) stride() int { return (d.width*int(d.bpp) + 31) / 32 * 4 }
+
+// readPixels returns the number of encoded bytes consumed up to the AND mask.
+func (d *dib) readPixels(src []byte, offset int, icon bool, short error) ([]byte, int, error) {
+	if offset < 0 || offset > len(src) {
+		return nil, 0, short
+	}
+	src = src[offset:]
+	if d.rle {
+		return d.rleRGBA(src, icon)
+	}
+	size := uint64(d.stride()) * uint64(d.height)
+	if size > uint64(len(src)) {
+		return nil, 0, short
+	}
+	out, err := d.rgba(src[:size], icon)
+	return out, int(size), err
+}
 
 // rgba converts the rows of the bitmap. alpha says that the fourth byte of a pixel is its alpha when no mask says so.
 func (d *dib) rgba(rows []byte, alpha bool) ([]byte, error) {
@@ -798,7 +827,7 @@ func (d *dib) rgba(rows []byte, alpha bool) ([]byte, error) {
 }
 
 // FromDIB reads what the clipboard of Windows has as CF_DIB and CF_DIBV5, as BmpDecoder::new_without_file_header of
-// image 0.25.10 does. It does not read bitmaps with run-length encoding.
+// image 0.25.10 does.
 func FromDIB(data []byte) (Image, error) {
 	d, err := readDIB(data)
 	if err != nil {
@@ -813,10 +842,7 @@ func FromDIB(data []byte) (Image, error) {
 	if d.bitfields && (d.size == bmpV4HeaderSize || d.size == bmpV5HeaderSize) && uint64(len(data)) < uint64(d.data)+size {
 		d.data -= 12
 	}
-	if uint64(len(data)) < uint64(d.data)+size {
-		return Image{}, errors.New("failed to process image: truncated DIB pixel data")
-	}
-	out, err := d.rgba(data[d.data:], false)
+	out, _, err := d.readPixels(data, d.data, false, errors.New("failed to process image: truncated DIB pixel data"))
 	if err != nil {
 		return Image{}, err
 	}
@@ -842,13 +868,11 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 		return Image{}, fmt.Errorf("failed to process image: ICO DIB too large (%dx%d)", w, h)
 	}
 
-	pos := d.data
-	xorSize := uint64(d.stride()) * uint64(h)
-	if uint64(pos)+xorSize > uint64(len(payload)) {
-		return Image{}, errors.New("failed to process image: truncated ICO pixel data")
+	out, used, err := d.readPixels(payload, d.data, true, errors.New("failed to process image: truncated ICO pixel data"))
+	if err != nil {
+		return Image{}, err
 	}
-	xorData := payload[pos : pos+int(xorSize)]
-	pos += int(xorSize)
+	pos := d.data + used
 
 	andRowStride := ((w + 31) / 32) * 4
 	andSize := uint64(andRowStride) * uint64(h)
@@ -857,12 +881,7 @@ func decodeICODIB(payload []byte, entry icoEntry) (Image, error) {
 	if remaining >= andSize {
 		andData = payload[pos : pos+int(andSize)]
 	} else if remaining != 0 {
-		return Image{}, errors.New("failed to process image: ICO image data size did not match expected size")
-	}
-
-	out, err := d.rgba(xorData, true)
-	if err != nil {
-		return Image{}, err
+		return Image{}, errors.New("failed to process image: Format error decoding Ico: ICO image data size did not match expected size")
 	}
 
 	// Apply AND mask at every depth including 32bpp, ALWAYS indexing the mask

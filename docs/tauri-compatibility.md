@@ -36,7 +36,7 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 | `app` | Partial | Several exports have no backend command yet (`getIdentifier`, `show`, `hide`, `setDockVisibility`, `supportsMultipleWindows`, `exit`, bundle-type and data-store helpers, per conformance unsupported list) |
 | `menu` / `tray` | Partial | Native menus with checked/enabled state, tray companion; audit full menu API (submenus, predefined items, accelerators) per OS |
 | `path` | Partial | Built-in path plugin; audit coverage of every Tauri path helper |
-| `image` | Not yet | Listed as unsupported in `conformance/unsupported.json` (no `plugin:image` backend for `Image` resources in Gouri) |
+| `image` | Partial | The native Tauri bridge supports image resources, RGBA, size and Cargo-selected file and byte decoders. The optional JS compatibility package has its own export list. |
 | `dpi` | Partial | Logical/physical size & position types; audit scale-factor behavior per OS |
 
 ## Official plugins (`@tauri-apps/plugin-*`)
@@ -283,7 +283,8 @@ were outside that run.
   `gouri build`. Tray commands are available with `tray-icon`
   or a configured tray, and `devtools` enables the developer tools command
   in release builds. `image-png` enables PNG decoding. `image-ico` enables
-  ICO, PNG and BMP. Raw RGBA and existing image resources work even
+  ICO, PNG and BMP, including 4-bit and 8-bit run-length encoding.
+  Raw RGBA and existing image resources work even
   without either decoder. Re-run migration after changing Cargo features.
 - Cargo package and workspace metadata supply missing bundle fields such as
   the short description, homepage and license. Explicit empty strings stay
