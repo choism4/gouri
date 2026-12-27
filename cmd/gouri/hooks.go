@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/cargotarget"
 	"github.com/choism4/gouri/internal/proctree"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -22,30 +23,7 @@ import (
 // goTargetTriple maps a GOOS/GOARCH pair to the Rust target triple Tauri exposes as
 // TAURI_ENV_TARGET_TRIPLE and uses as the externalBin suffix.
 func goTargetTriple(goos, goarch string) (string, error) {
-	arch := map[string]string{
-		"amd64":   "x86_64",
-		"arm64":   "aarch64",
-		"386":     "i686",
-		"riscv64": "riscv64gc",
-	}[goarch]
-	switch goos {
-	case "darwin":
-		if arch == "x86_64" || arch == "aarch64" {
-			return arch + "-apple-darwin", nil
-		}
-	case "windows":
-		if arch == "x86_64" || arch == "aarch64" || arch == "i686" {
-			return arch + "-pc-windows-msvc", nil
-		}
-	case "linux":
-		if goarch == "arm" {
-			return "armv7-unknown-linux-gnueabihf", nil
-		}
-		if arch != "" {
-			return arch + "-unknown-linux-gnu", nil
-		}
-	}
-	return "", fmt.Errorf("no Rust target triple for %s/%s", goos, goarch)
+	return cargotarget.DesktopTriple(goos, goarch)
 }
 
 func resolveTargetArch() string {

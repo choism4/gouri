@@ -312,3 +312,67 @@ tauri={version="2",features=["image-ico"]}`)
 		}
 	}
 }
+
+func TestCargoArchitectureFeatures(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "src-tauri")
+	writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"identifier":"org.example.targets"}`)
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name='targets'
+version='1.0.0'
+[dependencies]
+tauri='2'
+[target.x86_64-pc-windows-msvc.dependencies]
+tauri={version="2",features=["tray-icon"]}
+[target.aarch64-unknown-linux-gnu.dependencies]
+tauri={version="2",features=["image-ico"]}
+[target.'cfg(all(target_arch="x86_64",target_env="gnu"))'.dependencies]
+tauri={version="2",features=["devtools"]}
+[target.'cfg(any(target_abi="eabihf", all(target_pointer_width="32", windows)))'.dependencies]
+tauri={version="2",features=["image-png"]}
+[target.'cfg(not(target_arch="aarch64"))'.dependencies]
+tauri={version="2",features=["unstable"]}`)
+	result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{core.ConfigFileName: {Data: result.ConfigJSON}}
+	for name, data := range result.PlatformOverlays {
+		files[name] = &fstest.MapFile{Data: data}
+	}
+	for _, tt := range []struct {
+		goos, arch string
+		want       core.TauriFeatures
+		tray       bool
+	}{
+		{"windows", "amd64", core.TauriFeatures{Unstable: true}, true},
+		{"windows", "arm64", core.TauriFeatures{}, false},
+		{"windows", "386", core.TauriFeatures{ImagePNG: true, Unstable: true}, false},
+		{"linux", "amd64", core.TauriFeatures{Devtools: true, Unstable: true}, false},
+		{"linux", "arm64", core.TauriFeatures{ImageICO: true}, false},
+		{"linux", "arm", core.TauriFeatures{ImagePNG: true, Unstable: true}, false},
+		{"darwin", "arm64", core.TauriFeatures{}, false},
+		{"darwin", "amd64", core.TauriFeatures{Unstable: true}, false},
+	} {
+		cfg, err := core.ParseConfigFS(files, tt.goos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, tray := cfg.Build.TauriForArch(tt.arch)
+		if f == nil || *f != tt.want || tray != tt.tray {
+			t.Errorf("%s/%s: %+v tray=%v, want %+v tray=%v", tt.goos, tt.arch, f, tray, tt.want, tt.tray)
+		}
+	}
+}
+
+func TestCargoTargetSelectors(t *testing.T) {
+	for _, platform := range tauriPlatforms {
+		for _, arch := range cargoArchs(platform) {
+			dest := cargoTarget{platform: platform, arch: arch}
+			triple := dest.triple()
+			if triple == "" || !dest.matches(triple) || dest.matches(triple+"-other") || dest.cfg("any()") || !dest.cfg("all()") ||
+				!dest.cfg(`any(windows, unix)`) || dest.cfg("all(windows,unix)") || !dest.cfg(`not(target_endian = "big")`) {
+				t.Errorf("selectors for %s/%s %q", platform, arch, triple)
+			}
+		}
+	}
+}

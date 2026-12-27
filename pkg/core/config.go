@@ -807,6 +807,22 @@ type TauriFeatures struct {
 	ImageICO bool `json:"imageIco,omitempty"`
 }
 
+// TauriTarget holds a complete selection when a Cargo dependency differs
+// by architecture within one platform.
+type TauriTarget struct {
+	Features TauriFeatures `json:"features"`
+	TrayIcon bool          `json:"trayIcon,omitempty"`
+}
+
+// TauriForArch uses the compiled app's GOARCH, or the requested packaging
+// target when selecting libraries for an installer.
+func (b *BuildConfig) TauriForArch(goarch string) (*TauriFeatures, bool) {
+	if target, ok := b.TauriTargets[goarch]; ok {
+		return &target.Features, target.TrayIcon
+	}
+	return b.TauriFeatures, b.CargoTrayIcon
+}
+
 // BuildConfig configures development server and static frontend asset paths, and the
 // frontend hook commands `gouri dev` and `gouri build` run (Tauri v2 build.* semantics).
 //
@@ -835,20 +851,21 @@ type BuildConfig struct {
 	// getTauriVersion. It is independent of the app version and the bundler.
 	TauriCrateVersion string `json:"tauriCrateVersion,omitempty"`
 	// TauriCLIVersion records the resolved JS CLI behind the original bundles.
-	TauriCLIVersion        string         `json:"tauriCliVersion,omitempty"`
-	CargoPackageName       string         `json:"cargoPackageName,omitempty"`
-	CargoBinaryName        string         `json:"cargoBinaryName,omitempty"`
-	CargoTrayIcon          bool           `json:"cargoTrayIcon,omitempty"`
-	TauriFeatures          *TauriFeatures `json:"tauriFeatures,omitempty"`
-	CargoAuthors           []string       `json:"cargoAuthors,omitempty"`
-	CargoDescription       string         `json:"cargoDescription,omitempty"`
-	DevURL                 string         `json:"devUrl,omitempty"`
-	FrontendDist           string         `json:"-"`
-	FrontendDistFiles      []string       `json:"-"`
-	AdditionalWatchFolders []string       `json:"additionalWatchFolders,omitempty"`
-	BeforeDevCommand       *HookCommand   `json:"beforeDevCommand,omitempty"`
-	BeforeBuildCommand     *HookCommand   `json:"beforeBuildCommand,omitempty"`
-	BeforeBundleCommand    *HookCommand   `json:"beforeBundleCommand,omitempty"`
+	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
+	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
+	CargoBinaryName        string                 `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon          bool                   `json:"cargoTrayIcon,omitempty"`
+	TauriFeatures          *TauriFeatures         `json:"tauriFeatures,omitempty"`
+	TauriTargets           map[string]TauriTarget `json:"tauriTargets,omitempty"`
+	CargoAuthors           []string               `json:"cargoAuthors,omitempty"`
+	CargoDescription       string                 `json:"cargoDescription,omitempty"`
+	DevURL                 string                 `json:"devUrl,omitempty"`
+	FrontendDist           string                 `json:"-"`
+	FrontendDistFiles      []string               `json:"-"`
+	AdditionalWatchFolders []string               `json:"additionalWatchFolders,omitempty"`
+	BeforeDevCommand       *HookCommand           `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand     *HookCommand           `json:"beforeBuildCommand,omitempty"`
+	BeforeBundleCommand    *HookCommand           `json:"beforeBundleCommand,omitempty"`
 }
 
 // WindowsBuildConfig retains the MSVC runtime preference exposed by Tauri.
@@ -861,26 +878,27 @@ type WindowsBuildConfig struct {
 // buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
 // because it may be a string or an array of file paths.
 type buildConfigJSON struct {
-	Runner                 json.RawMessage    `json:"runner,omitempty"`
-	RunnerDevFeatures      []string           `json:"runnerDevFeatures,omitempty"`
-	RunnerBaseDir          string             `json:"runnerBaseDir,omitempty"`
-	Windows                WindowsBuildConfig `json:"windows,omitzero"`
-	Features               []string           `json:"features,omitempty"`
-	RemoveUnusedCommands   bool               `json:"removeUnusedCommands,omitempty"`
-	TauriCrateVersion      string             `json:"tauriCrateVersion,omitempty"`
-	TauriCLIVersion        string             `json:"tauriCliVersion,omitempty"`
-	CargoPackageName       string             `json:"cargoPackageName,omitempty"`
-	CargoBinaryName        string             `json:"cargoBinaryName,omitempty"`
-	CargoTrayIcon          bool               `json:"cargoTrayIcon,omitempty"`
-	TauriFeatures          *TauriFeatures     `json:"tauriFeatures,omitempty"`
-	CargoAuthors           []string           `json:"cargoAuthors,omitempty"`
-	CargoDescription       string             `json:"cargoDescription,omitempty"`
-	DevURL                 string             `json:"devUrl,omitempty"`
-	FrontendDist           json.RawMessage    `json:"frontendDist,omitempty"`
-	AdditionalWatchFolders []string           `json:"additionalWatchFolders,omitempty"`
-	BeforeDevCommand       *HookCommand       `json:"beforeDevCommand,omitempty"`
-	BeforeBuildCommand     *HookCommand       `json:"beforeBuildCommand,omitempty"`
-	BeforeBundleCommand    *HookCommand       `json:"beforeBundleCommand,omitempty"`
+	Runner                 json.RawMessage        `json:"runner,omitempty"`
+	RunnerDevFeatures      []string               `json:"runnerDevFeatures,omitempty"`
+	RunnerBaseDir          string                 `json:"runnerBaseDir,omitempty"`
+	Windows                WindowsBuildConfig     `json:"windows,omitzero"`
+	Features               []string               `json:"features,omitempty"`
+	RemoveUnusedCommands   bool                   `json:"removeUnusedCommands,omitempty"`
+	TauriCrateVersion      string                 `json:"tauriCrateVersion,omitempty"`
+	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
+	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
+	CargoBinaryName        string                 `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon          bool                   `json:"cargoTrayIcon,omitempty"`
+	TauriFeatures          *TauriFeatures         `json:"tauriFeatures,omitempty"`
+	TauriTargets           map[string]TauriTarget `json:"tauriTargets,omitempty"`
+	CargoAuthors           []string               `json:"cargoAuthors,omitempty"`
+	CargoDescription       string                 `json:"cargoDescription,omitempty"`
+	DevURL                 string                 `json:"devUrl,omitempty"`
+	FrontendDist           json.RawMessage        `json:"frontendDist,omitempty"`
+	AdditionalWatchFolders []string               `json:"additionalWatchFolders,omitempty"`
+	BeforeDevCommand       *HookCommand           `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand     *HookCommand           `json:"beforeBuildCommand,omitempty"`
+	BeforeBundleCommand    *HookCommand           `json:"beforeBundleCommand,omitempty"`
 }
 
 // UnmarshalJSON decodes build.frontendDist from either a directory string or a file list.
@@ -904,6 +922,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		CargoBinaryName:        raw.CargoBinaryName,
 		CargoTrayIcon:          raw.CargoTrayIcon,
 		TauriFeatures:          raw.TauriFeatures,
+		TauriTargets:           raw.TauriTargets,
 		CargoAuthors:           raw.CargoAuthors,
 		CargoDescription:       raw.CargoDescription,
 		DevURL:                 raw.DevURL,
@@ -949,6 +968,7 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 		CargoBinaryName:        b.CargoBinaryName,
 		CargoTrayIcon:          b.CargoTrayIcon,
 		TauriFeatures:          b.TauriFeatures,
+		TauriTargets:           b.TauriTargets,
 		CargoAuthors:           b.CargoAuthors,
 		CargoDescription:       b.CargoDescription,
 		DevURL:                 b.DevURL,

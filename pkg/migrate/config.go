@@ -557,6 +557,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		CargoBinaryName:   cargo.binary,
 		CargoTrayIcon:     cargo.trayIcon,
 		TauriFeatures:     cargo.tauriFeatures,
+		TauriTargets:      cargo.tauriTargets,
 		CargoAuthors:      cargo.authors,
 		CargoDescription:  cargo.description,
 	}

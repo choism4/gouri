@@ -165,7 +165,7 @@ func parseRpmDep(s string, imported bool) (rpmDep, error) {
 // the requirements tauri-cli adds to every .rpm, with the ()(64bit) mark on 64-bit targets.
 func defaultRpmRequires(cfg core.Config, goarch string) []string {
 	var libs []string
-	if lib := linuxTrayLibrary(cfg); lib != "" {
+	if lib := linuxTrayLibrary(cfg, goarch); lib != "" {
 		libs = append(libs, lib+".so.1")
 	}
 	libs = append(libs, "libwebkit2gtk-4.1.so.0", "libgtk-3.so.0")

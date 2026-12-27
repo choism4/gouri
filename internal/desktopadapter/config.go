@@ -179,10 +179,10 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		WindowHTTPS:       map[string]bool{},
 		DeclaredCommands:  clone(cfg.App.Security.DeclaredCommands),
 	}
-	if features := cfg.Build.TauriFeatures; features != nil {
+	if features, tray := cfg.Build.TauriForArch(runtime.GOARCH); features != nil {
 		app.features.TauriFeatures = *features
 		app.features.source = true
-		app.features.disableTray = !cfg.Build.CargoTrayIcon && cfg.App.TrayIcon == nil
+		app.features.disableTray = !tray && cfg.App.TrayIcon == nil
 	}
 	for _, raw := range cfg.App.Security.AppPermissions {
 		app.AppPermissions = append(app.AppPermissions, string(raw))

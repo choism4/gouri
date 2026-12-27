@@ -16,6 +16,7 @@ type cargoDefaults struct {
 	authors                                 []string
 	description, homepage, license          string
 	tauriFeatures                           *core.TauriFeatures
+	tauriTargets                            map[string]core.TauriTarget
 	ambiguous, trayIcon                     bool
 }
 
@@ -52,11 +53,20 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	}
 	defer src.Close()
 	manifest, lockDir, ws := c.cargo.manifest, c.cargo.lockDir, c.cargo.fields
-	if tauri, ok := cargoTauri(manifest, features, c.platform); ok {
-		out.trayIcon = tauri.has("tray-icon")
-		out.tauriFeatures = &core.TauriFeatures{
-			Unstable: tauri.has("unstable"), Devtools: tauri.has("devtools"),
-			ImagePNG: tauri.has("image-png"), ImageICO: tauri.has("image-ico"),
+	selected := selectCargoFeatures(manifest, features)
+	base, available := selected.tauri(manifest, cargoTarget{platform: c.platform})
+	if available {
+		out.trayIcon, out.tauriFeatures = base.TrayIcon, &base.Features
+	}
+	if manifest["target"] != nil {
+		for _, arch := range cargoArchs(c.platform) {
+			target, ok := selected.tauri(manifest, cargoTarget{platform: c.platform, arch: arch})
+			if ok && (!available || target != base) {
+				if out.tauriTargets == nil {
+					out.tauriTargets = make(map[string]core.TauriTarget)
+				}
+				out.tauriTargets[arch] = target
+			}
 		}
 	}
 	// tauri-cli's dev_options enables each default except the custom
@@ -103,17 +113,19 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 }
 
 // Resolve features of the tauri dependency, including renamed crates.
-func cargoTauri(manifest map[string]any, features []string, platform string) (crate, bool) {
-	selected := selectCargoFeatures(manifest, features)
-	if c, ok := selected.dependenciesFor(manifest, false, platform)["tauri"]; ok {
-		return c, true
+func (s cargoSelection) tauri(manifest map[string]any, dest cargoTarget) (core.TauriTarget, bool) {
+	c, ok := s.dependenciesFor(manifest, false, dest)["tauri"]
+	if !ok {
+		// Forwarded features can be explicit even without a local dependencies table.
+		if _, listed := manifest["dependencies"].(map[string]any); listed || !s.enabled["tauri"] {
+			return core.TauriTarget{}, false
+		}
+		c.features = s.forwarded["tauri"]
 	}
-	// Feature forwarding can be explicit even without a local dependencies table.
-	_, listed := manifest["dependencies"].(map[string]any)
-	if !listed && selected.enabled["tauri"] {
-		return crate{features: selected.forwarded["tauri"]}, true
-	}
-	return crate{}, false
+	return core.TauriTarget{TrayIcon: c.has("tray-icon"), Features: core.TauriFeatures{
+		Unstable: c.has("unstable"), Devtools: c.has("devtools"),
+		ImagePNG: c.has("image-png"), ImageICO: c.has("image-ico"),
+	}}, true
 }
 
 // resolveWorkspace expands the member's dependency tables and returns the

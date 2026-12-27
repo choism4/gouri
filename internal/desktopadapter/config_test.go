@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -400,6 +401,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"App.Windows[].WindowBehavior.DataStoreIdentifier": pointer(json.RawMessage(`[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]`)),
 		"App.Windows[].WindowBehavior.ProxyURL":            pointer("http://localhost:8080"),
 		"App.Windows[].WindowBehavior.ScrollBarStyle":      "fluentOverlay",
+		"Build.TauriTargets":                               map[string]core.TauriTarget{runtime.GOARCH: {Features: core.TauriFeatures{ImagePNG: true}}},
 		"App.WindowIconData":                               []byte{2},
 		"App.TrayIcon.IconData":                            []byte{1},
 		"Build.DevURL":                                     "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",

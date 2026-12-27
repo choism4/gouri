@@ -599,6 +599,26 @@ func TestStagePayloadUsesNeutralSourceNames(t *testing.T) {
 	}
 }
 
+func TestLinuxTrayCargoTargets(t *testing.T) {
+	t.Setenv("TAURI_LINUX_AYATANA_APPINDICATOR", "true")
+	t.Setenv("GOARCH", "amd64")
+	cfg := core.Config{ProductName: "Demo", Build: core.BuildConfig{TauriTargets: map[string]core.TauriTarget{"arm64": {TrayIcon: true}, "386": {TrayIcon: true}}}}
+	for _, tc := range []struct {
+		goarch, deb string
+		tray        bool
+	}{
+		{"amd64", "amd64", false}, {"arm64", "arm64", true}, {"386", "i386", true}, {"arm", "armhf", false},
+	} {
+		text, err := renderDebControl(cfg, tc.goarch, 1)
+		if err != nil || !strings.Contains(text, "Architecture: "+tc.deb+"\n") || strings.Contains(text, "appindicator") != tc.tray {
+			t.Errorf("%s: %q, %v", tc.goarch, text, err)
+		}
+		if libs := defaultRpmRequires(cfg, tc.goarch); strings.Contains(strings.Join(libs, ","), "appindicator") != tc.tray {
+			t.Errorf("%s: %v", tc.goarch, libs)
+		}
+	}
+}
+
 func TestLinuxTrayDependencies(t *testing.T) {
 	for _, tt := range []struct{ env, name string }{
 		{"true", "libayatana-appindicator3"}, {"1", "libayatana-appindicator3"}, {"0", "libappindicator3"}, {"false", "libappindicator3"},
@@ -617,11 +637,11 @@ func TestLinuxTrayDependencies(t *testing.T) {
 			}
 		}
 		cfg.Build.CargoTrayIcon = false
-		if linuxTrayLibrary(cfg) != "" {
+		if linuxTrayLibrary(cfg, "amd64") != "" {
 			t.Fatal("a tray dependency without a tray")
 		}
 		cfg.App.TrayIcon = &core.TrayIconConfig{}
-		if linuxTrayLibrary(cfg) != tt.name {
+		if linuxTrayLibrary(cfg, "amd64") != tt.name {
 			t.Fatal("missing dependency for configured tray")
 		}
 	}

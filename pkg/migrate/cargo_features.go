@@ -62,10 +62,10 @@ func selectCargoFeatures(manifest map[string]any, requested []string) cargoSelec
 // Use Cargo's dependency alias for feature references, then expose the
 // package under its crates.io name to the plugin mapper.
 func (s cargoSelection) dependencies(manifest map[string]any, build bool) map[string]crate {
-	return s.dependenciesFor(manifest, build, allCargoTargets)
+	return s.dependenciesFor(manifest, build, cargoTarget{platform: "*"})
 }
 
-func (s cargoSelection) dependenciesFor(manifest map[string]any, build bool, platform string) map[string]crate {
+func (s cargoSelection) dependenciesFor(manifest map[string]any, build bool, dest cargoTarget) map[string]crate {
 	crates := make(map[string]crate)
 	add := func(raw any) {
 		deps, _ := raw.(map[string]any)
@@ -99,7 +99,7 @@ func (s cargoSelection) dependenciesFor(manifest map[string]any, build bool, pla
 	}
 	targets, _ := manifest["target"].(map[string]any)
 	for selector, target := range targets {
-		if !cargoTargetMatches(selector, platform) {
+		if !dest.matches(selector) {
 			continue
 		}
 		table, _ := target.(map[string]any)

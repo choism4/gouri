@@ -209,8 +209,8 @@ func debPackageName(productName string) string {
 // linuxTrayLibrary matches the tray selected by tauri-cli. A Go build
 // can use runtime libraries without the corresponding development files,
 // so also check the loader paths when neither pkg-config module exists.
-func linuxTrayLibrary(cfg core.Config) string {
-	if !cfg.Build.CargoTrayIcon && cfg.App.TrayIcon == nil {
+func linuxTrayLibrary(cfg core.Config, goarch string) string {
+	if _, tray := cfg.Build.TauriForArch(goarch); !tray && cfg.App.TrayIcon == nil {
 		return ""
 	}
 	const modern, legacy = "libayatana-appindicator3", "libappindicator3"
@@ -226,7 +226,7 @@ func linuxTrayLibrary(cfg core.Config) string {
 			return lib
 		}
 	}
-	if h, err := newHostLibs("/", resolveTargetArch()); err == nil {
+	if h, err := newHostLibs("/", goarch); err == nil {
 		for _, lib := range []string{modern, legacy} {
 			if _, err := h.find(lib+".so.1", "", nil); err == nil {
 				return lib
@@ -250,7 +250,11 @@ func linuxDependencies(cfg core.Config, configured, defaults []string) []string 
 // WebKitGTK 4.1), the same packages tauri-cli adds to every .deb.
 var defaultDebDepends = []string{"libwebkit2gtk-4.1-0", "libgtk-3-0"}
 
-func renderDebControl(cfg core.Config, arch string, installedKiB int64) (string, error) {
+func renderDebControl(cfg core.Config, goarch string, installedKiB int64) (string, error) {
+	arch, err := debArch(goarch)
+	if err != nil {
+		return "", err
+	}
 	pkg := debPackageName(cfg.ProductName)
 	if len(pkg) < 2 {
 		return "", fmt.Errorf("productName %q gives the Debian package name %q; it needs at least two letters or digits", cfg.ProductName, pkg)
@@ -278,7 +282,7 @@ func renderDebControl(cfg core.Config, arch string, installedKiB int64) (string,
 		fmt.Fprintf(&b, "Homepage: %s\n", oneLine(h))
 	}
 	defaults := defaultDebDepends
-	if lib := linuxTrayLibrary(cfg); lib != "" {
+	if lib := linuxTrayLibrary(cfg, goarch); lib != "" {
 		defaults = append([]string{lib + "-1"}, defaults...)
 	}
 	deb.Depends = linuxDependencies(cfg, deb.Depends, defaults)
@@ -435,7 +439,7 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		total += size
 		fmt.Fprintf(&md5sums, "%s  %s\n", hex.EncodeToString(h.Sum(nil)), f.rel)
 	}
-	control, err := renderDebControl(cfg, arch, (total+1023)/1024)
+	control, err := renderDebControl(cfg, goarch, (total+1023)/1024)
 	if err != nil {
 		return "", err
 	}
@@ -613,7 +617,7 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 		}
 	}
 	var opts appImageBundleOptions
-	opts.trayLibrary = linuxTrayLibrary(cfg)
+	opts.trayLibrary = linuxTrayLibrary(cfg, goarch)
 	if cfg.Bundle.Linux != nil && cfg.Bundle.Linux.AppImage != nil {
 		ai := cfg.Bundle.Linux.AppImage
 		opts.mediaFramework = ai.BundleMediaFramework
