@@ -4,6 +4,7 @@
 package tauripluginupdater
 
 import (
+	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/choism4/gouri/internal/port/minisignverify"
@@ -826,19 +829,43 @@ func TestTimeout(t *testing.T) {
 	if d := milliseconds(1<<64 - 1); *d < 1<<62 {
 		t.Errorf("a long timeout is %v", *d)
 	}
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(200)
-		w.(http.Flusher).Flush()
-		<-r.Context().Done()
-	}))
-	t.Cleanup(s.Close)
-	u := &Update{headers: http.Header{}, timeout: milliseconds(50), context: updaterContext{config: Config{}}}
-	if err := decodeURL(s.URL, &u.DownloadURL); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := u.Download(context.Background(), func(int, *uint64) {}, func() { t.Error("finished") }); err == nil || err.Error() != "error decoding response body" {
-		t.Errorf("a server that stops: %v", err)
-	}
+	// Keep the real HTTP transport and timeout, but make sure that the
+	// headers arrive before the clock advances. On a busy runner even
+	// establishing a loopback connection can take the full 50 ms.
+	synctest.Test(t, func(t *testing.T) {
+		u := &Update{headers: http.Header{}, timeout: milliseconds(50), noProxy: true}
+		if err := decodeURL("http://localhost/update", &u.DownloadURL); err != nil {
+			t.Fatal(err)
+		}
+		u.context.configureClient = func(tr *http.Transport) {
+			tr.DialContext = func(context.Context, string, string) (net.Conn, error) {
+				client, server := net.Pipe()
+				go func() {
+					defer server.Close()
+					r, err := http.ReadRequest(bufio.NewReader(server))
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					r.Body.Close()
+					// Send only the first byte. The client must give up
+					// while reading the body and close the connection.
+					if _, err = io.WriteString(server, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nx"); err != nil {
+						t.Error(err)
+						return
+					}
+					_, _ = io.Copy(io.Discard, server)
+				}()
+				return client, nil
+			}
+		}
+		start := time.Now()
+		read := 0
+		_, err := u.Download(context.Background(), func(n int, _ *uint64) { read += n }, func() { t.Error("finished") })
+		if err == nil || err.Error() != "error decoding response body" || read != 1 || time.Since(start) != 50*time.Millisecond {
+			t.Errorf("a server that stops: %v after %v, %d bytes", err, time.Since(start), read)
+		}
+	})
 }
 
 // TestBundleTypeChoosesTheEntry has a manifest of gouri build, whose plain entry is the first of its installers.
