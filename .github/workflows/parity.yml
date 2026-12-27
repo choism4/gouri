@@ -44,6 +44,10 @@ on:
         description: 'Runs per scenario'
         type: string
         default: '3'
+      macos_arm64:
+        description: 'Compare the two apps on Apple silicon instead of Intel'
+        type: boolean
+        default: false
       gouri_goflags:
         description: 'GOFLAGS for the Gouri app build (e.g. -race=false)'
         type: string
@@ -62,7 +66,7 @@ jobs:
     name: macOS
     uses: ./.github/workflows/parity-system.yml
     with:
-      os: macos-15-intel
+      os: ${{ inputs.macos_arm64 && 'macos-latest' || 'macos-15-intel' }}
       goos: darwin
       only: ${{ inputs.only || '' }}
       runs: ${{ inputs.runs || '3' }}

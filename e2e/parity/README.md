@@ -16,6 +16,15 @@ the job. On macOS the scale changes by a second, virtual display that is the mai
 for a while, so windows of other apps may move; both end with the runner, also if it is
 killed.
 
+Pull requests and scheduled runs compare macOS on Intel. To investigate
+an Apple silicon result from Gate 4, dispatch the workflow on the same branch
+with `macos_arm64=true`. Both the Tauri build and the drivers will use that
+runner type. Windows still runs alongside it. For example:
+
+```sh
+gh workflow run parity.yml --ref "$(git branch --show-current)" -f macos_arm64=true -f only='^(drag-region|tray)$' -f runs=8
+```
+
 ## Reading a result
 
 The job summary has one row per scenario:
