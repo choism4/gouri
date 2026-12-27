@@ -17,7 +17,6 @@ import (
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
-	"github.com/choism4/gouri/internal/port/tauri/path"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
@@ -88,12 +87,7 @@ type restoringWindowState struct {
 }
 
 func appConfigDir(app *tauri.AppHandle) (string, error) {
-	cfg := app.Config()
-	name := ""
-	if cfg.ProductName != nil {
-		name = *cfg.ProductName
-	}
-	return path.NewPathResolver(cfg.Identifier, name).AppConfigDir()
+	return app.Path().AppConfigDir()
 }
 
 func (ps *pluginState) mappedLabel(label string) string {

@@ -633,6 +633,23 @@ func UnmarshalConfigJSON(raw string) (Config, error) {
 	return DecodeConfigValue(rawVal)
 }
 
+// UnmarshalAppDirectoriesOverrideJSON reads the optional app setting on its
+// own, using the same string, directory and variable checks as a full config.
+func UnmarshalAppDirectoriesOverrideJSON(data []byte) (*AppDirectoriesOverride, error) {
+	if len(data) == 0 {
+		return nil, nil
+	}
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil || v == nil {
+		return nil, err
+	}
+	override, err := decodeAppDirectoriesOverride(v)
+	if err != nil {
+		return nil, err
+	}
+	return &override, nil
+}
+
 // MarshalConfigJSON serializes Config deterministically matching serde_json::to_string.
 func MarshalConfigJSON(c Config) string {
 	var j jsonBuf

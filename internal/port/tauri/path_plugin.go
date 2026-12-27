@@ -193,7 +193,7 @@ func managedPathResolver(app *AppHandle, required bool, commandName string) (*pa
 	}
 	if app != nil && app.manager() != nil && app.manager().context != nil {
 		ctx := app.manager().context
-		return path.NewPathResolver(ctx.Config.Identifier, ctx.PackageInfo.Name), nil
+		return ConfiguredPathResolver(&ctx.Config, ctx.PackageInfo.Name), nil
 	}
 	return path.NewPathResolver("", ""), nil
 }
@@ -232,7 +232,7 @@ func pathPluginForOS(goos string) (*Plugin, error) {
 			if ctx == nil {
 				return nil
 			}
-			r := path.NewPathResolver(ctx.Config.Identifier, ctx.PackageInfo.Name)
+			r := ConfiguredPathResolver(&ctx.Config, ctx.PackageInfo.Name)
 			r.Env.GOOS = goos
 			Manage(app, r)
 			return nil

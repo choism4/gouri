@@ -54,10 +54,12 @@ func TestLateChanges(t *testing.T) {
 		entered          bool
 		refused, ignored []string
 	}{
-		"nothing":     {},
-		"window icon": {settings: dev, change: func(c *core.Config) { c.App.WindowIconData = []byte{1} }, refused: []string{"app.windowIconData"}},
-		"spaces":      {change: func(c *core.Config) { c.Identifier = " org.example.demo " }},
-		"identifier":  {change: func(c *core.Config) { c.Identifier = "" }, refused: []string{"identifier"}},
+		"nothing":          {},
+		"change directory": {change: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`"$DATA/other"`) }, refused: []string{"app.appDirectoriesOverride"}},
+		"directory alias":  {old: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`{"local-data":"$HOME/local"}`) }, change: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`{"localData":"$HOME/local"}`) }},
+		"window icon":      {settings: dev, change: func(c *core.Config) { c.App.WindowIconData = []byte{1} }, refused: []string{"app.windowIconData"}},
+		"spaces":           {change: func(c *core.Config) { c.Identifier = " org.example.demo " }},
+		"identifier":       {change: func(c *core.Config) { c.Identifier = "" }, refused: []string{"identifier"}},
 		"several": {change: func(c *core.Config) {
 			c.Version, c.MainBinaryName, c.App.Security.CSP = "2.0.0", "demo", "default-src 'self'"
 			c.Plugins = &core.PluginsConfig{Updater: &core.UpdaterPluginConfig{}}

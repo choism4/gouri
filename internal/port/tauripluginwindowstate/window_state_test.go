@@ -143,16 +143,34 @@ func TestLoadSavedWindowStatesAndSaveFormat(t *testing.T) {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	var got map[string]WindowState
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	ctx := &tauri.Context{}
+	ctx.Config.App.AppDirectoriesOverride = &tauriutils.AppDirectoriesOverride{
+		IsDirectories: true, Directories: tauriutils.AppDirectoryOverrides{Config: &dir},
+	}
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	got, err := loadSavedWindowStates(app.Handle(), DefaultFilename)
+	if err != nil || got["main"] != sample["main"] {
+		t.Fatalf("load: %+v, %v", got, err)
+	}
+	next := got["main"]
+	next.X = -125
+	got["main"] = next
+	ps := &pluginState{filename: DefaultFilename, stateFlags: FlagAll}
+	if err := saveWindowState(app.Handle(), ps, &windowStateCache{states: got}, FlagAll); err != nil {
+		t.Fatal(err)
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read: %v", err)
+		t.Fatal(err)
 	}
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("unmarshal: %v", err)
+	var saved map[string]WindowState
+	if err := json.Unmarshal(raw, &saved); err != nil || saved["main"] != next {
+		t.Fatalf("saved state: %+v, %v", saved, err)
 	}
-	if got["main"] != sample["main"] {
-		t.Fatalf("roundtrip mismatch: got %+v, want %+v", got["main"], sample["main"])
-	}
-	_ = tauriutils.Config{}
 }

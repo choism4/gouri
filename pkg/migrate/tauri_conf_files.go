@@ -181,12 +181,13 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 	// withGlobalTauri (app in v2, build in v1) is translated to gouri.conf.json app.withGlobalTauri.
 	"build": {Children: keys("devUrl", "frontendDist", "beforeDevCommand", "beforeBuildCommand", "beforeBundleCommand", "devPath", "distDir", "withGlobalTauri")},
 	"app": {Children: map[string]*tauriKeySpec{
-		"enableGTKAppId":  leafKey,
-		"withGlobalTauri": leafKey,
-		"macOSPrivateApi": leafKey,
-		"trayIcon":        {Children: keys("id", "iconPath", "iconAsTemplate", "menuOnLeftClick", "showMenuOnLeftClick", "title", "tooltip")},
-		"windows":         {Elem: tauriWindowSpec},
-		"security":        {Children: keys("csp", "devCsp", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
+		"appDirectoriesOverride": {Children: keys("config", "data", "localData", "cache", "log")},
+		"enableGTKAppId":         leafKey,
+		"withGlobalTauri":        leafKey,
+		"macOSPrivateApi":        leafKey,
+		"trayIcon":               {Children: keys("id", "iconPath", "iconAsTemplate", "menuOnLeftClick", "showMenuOnLeftClick", "title", "tooltip")},
+		"windows":                {Elem: tauriWindowSpec},
+		"security":               {Children: keys("csp", "devCsp", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
 	"bundle": {Children: withChildren(keys("active", "icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
 		"targets", "category", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license", "licenseFile"), map[string]*tauriKeySpec{

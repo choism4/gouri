@@ -189,6 +189,9 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		}
 	}
 	c.App.WithGlobalTauri = cfg.App.WithGlobalTauri
+	if c.App.AppDirectoriesOverride, err = tauriutils.UnmarshalAppDirectoriesOverrideJSON(cfg.App.AppDirectoriesOverride); err != nil {
+		return Application{}, fmt.Errorf("config: app.appDirectoriesOverride: %w", err)
+	}
 	c.App.EnableGTKAppID = cfg.App.EnableGTKAppID
 	c.App.MacOSPrivateAPI = cfg.App.MacOSPrivateApi
 	c.Bundle = convertBundle(cfg.Bundle)

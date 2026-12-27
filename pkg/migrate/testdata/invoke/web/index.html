@@ -39,6 +39,14 @@ async function main(){
   await test("inspect_request",{other:2})
   await test("inspect_mixed",{name:"테스트"},options)
   for (const name of ["inspect_mixed","list_bytes","optional","ping"]) await test(name,bytes)
+  const pathCommand = "plugin:path|resolve_directory"
+  const home = await invoke(pathCommand, {directory:21})
+  for (const directory of [13,14,15,16,17]) {
+    await test(pathCommand, {directory})
+    const value=replies.at(-1)
+    if (typeof value.ok === "string" && value.ok.startsWith(home))
+      value.ok="$HOME"+value.ok.slice(home.length).replaceAll("\\","/")
+  }
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

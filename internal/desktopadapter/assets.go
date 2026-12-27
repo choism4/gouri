@@ -222,7 +222,7 @@ func configureFiles(ctx *tauri.Context, app Application, parser scope.PathParser
 		return nil
 	}
 	if parser == nil {
-		parser = tauripath.NewPathResolver(app.Config.Identifier, app.Package.Name)
+		parser = tauri.ConfiguredPathResolver(&app.Config, app.Package.Name)
 	}
 	s, err := scope.New(parser, scopeConfig{cfg.Scope})
 	if err != nil {

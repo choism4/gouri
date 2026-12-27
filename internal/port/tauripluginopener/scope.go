@@ -97,12 +97,7 @@ func DecodeScopeEntry(app *tauri.AppHandle) func(acl.Value) (Entry, error) {
 		if m.Path != nil {
 			var resolved *string
 			if app != nil {
-				cfg := app.Config()
-				name := ""
-				if cfg.ProductName != nil {
-					name = *cfg.ProductName
-				}
-				parsed, err := path.NewPathResolver(cfg.Identifier, name).Parse(*m.Path)
+				parsed, err := app.Path().Parse(*m.Path)
 				if err != nil {
 					var te *tauri.Error
 					if errors.As(err, &te) && te.Kind == tauri.ErrKindUnknownPath {
@@ -184,12 +179,7 @@ func (s Scope) IsPathAllowed(app *tauri.AppHandle, p string, with *string) (bool
 	}
 	var parser scope.PathParser
 	if app != nil {
-		cfg := app.Config()
-		name := ""
-		if cfg.ProductName != nil {
-			name = *cfg.ProductName
-		}
-		parser = path.NewPathResolver(cfg.Identifier, name)
+		parser = app.Path()
 	} else {
 		parser = path.NewPathResolver("", "")
 	}

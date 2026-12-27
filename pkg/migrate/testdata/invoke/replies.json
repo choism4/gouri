@@ -97,5 +97,10 @@
   {"name": "inspect_mixed", "args": {"0": 0, "1": 1, "2": 128, "3": 255}, "err": "invalid args `name` for command `inspect_mixed`: command inspect_mixed expected a value for key name but the IPC call used a bytes payload"},
   {"name": "list_bytes", "args": {"0": 0, "1": 1, "2": 128, "3": 255}, "err": "invalid args `data` for command `list_bytes`: command list_bytes expected a value for key data but the IPC call used a bytes payload"},
   {"name": "optional", "args": {"0": 0, "1": 1, "2": 128, "3": 255}, "err": "invalid args `flag` for command `optional`: command optional expected a value for key flag but the IPC call used a bytes payload"},
-  {"name": "ping", "args": {"0": 0, "1": 1, "2": 128, "3": 255}, "ok": "ready"}
+  {"name": "ping", "args": {"0": 0, "1": 1, "2": 128, "3": 255}, "ok": "ready"},
+  {"name": "plugin:path|resolve_directory", "args": {"directory": 13}, "ok": "$HOME/test-data/설정"},
+  {"name": "plugin:path|resolve_directory", "args": {"directory": 14}, "ok": "$HOME/test-data/contents"},
+  {"name": "plugin:path|resolve_directory", "args": {"directory": 15}, "ok": "$HOME/test-data/local"},
+  {"name": "plugin:path|resolve_directory", "args": {"directory": 16}, "ok": "$HOME/test-data/temp"},
+  {"name": "plugin:path|resolve_directory", "args": {"directory": 17}, "ok": "$HOME/test-data/logs"}
 ]

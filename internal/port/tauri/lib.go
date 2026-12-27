@@ -305,6 +305,15 @@ func (r managerRef) Path() *path.PathResolver {
 	if cfg.ProductName != nil {
 		product = *cfg.ProductName
 	}
+	resolver := ConfiguredPathResolver(cfg, product)
+	resolver.Android = PluginHandle{"path", r.app}
+	return resolver
+}
+
+// ConfiguredPathResolver is the resolver before the path plugin installs its
+// managed state. Use the same overrides for early asset scopes, plugin setup
+// and requests from a running app.
+func ConfiguredPathResolver(cfg *tauriutils.Config, product string) *path.PathResolver {
 	resolver := path.NewPathResolver(cfg.Identifier, product)
 	if o := cfg.App.AppDirectoriesOverride; o != nil {
 		if o.IsDirectories {
@@ -314,7 +323,6 @@ func (r managerRef) Path() *path.PathResolver {
 			resolver.Override = &path.AppDirectoriesOverride{Root: &o.Root}
 		}
 	}
-	resolver.Android = PluginHandle{"path", r.app}
 	return resolver
 }
 

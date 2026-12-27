@@ -15,7 +15,6 @@ import (
 	"regexp"
 
 	"github.com/choism4/gouri/internal/port/tauri"
-	"github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/tauri/scope"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
@@ -122,12 +121,7 @@ func DecodeScopeAllowedCommand(app *tauri.AppHandle) func(acl.Value) (ScopeAllow
 		}
 		command := entry.Command
 		if app != nil {
-			cfg := app.Config()
-			name := ""
-			if cfg.ProductName != nil {
-				name = *cfg.ProductName
-			}
-			if parsed, err := path.NewPathResolver(cfg.Identifier, name).Parse(entry.Command); err == nil {
+			if parsed, err := app.Path().Parse(entry.Command); err == nil {
 				command = parsed
 			}
 		}

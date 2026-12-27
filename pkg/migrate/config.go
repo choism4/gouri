@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -66,12 +67,13 @@ type tauriConfigRaw struct {
 	} `json:"bundle"`
 	Plugins map[string]json.RawMessage `json:"plugins"`
 	App     *struct {
-		EnableGTKAppID  bool                 `json:"enableGTKAppId,omitempty"`
-		TrayIcon        *core.TrayIconConfig `json:"trayIcon"`
-		Windows         []tauriWindowRaw     `json:"windows"`
-		WithGlobalTauri bool                 `json:"withGlobalTauri"`
-		MacOSPrivateApi bool                 `json:"macOSPrivateApi"`
-		Security        *struct {
+		AppDirectoriesOverride json.RawMessage      `json:"appDirectoriesOverride,omitempty"`
+		EnableGTKAppID         bool                 `json:"enableGTKAppId,omitempty"`
+		TrayIcon               *core.TrayIconConfig `json:"trayIcon"`
+		Windows                []tauriWindowRaw     `json:"windows"`
+		WithGlobalTauri        bool                 `json:"withGlobalTauri"`
+		MacOSPrivateApi        bool                 `json:"macOSPrivateApi"`
+		Security               *struct {
 			CSP           json.RawMessage           `json:"csp"`
 			DevCSP        json.RawMessage           `json:"devCsp"`
 			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
@@ -388,6 +390,16 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	}
 
 	warnings := reportUntranslatedTauriKeys(tctx.fileName, reportOn)
+	var directories json.RawMessage
+	if raw.App != nil {
+		override, err := tauriutils.UnmarshalAppDirectoriesOverrideJSON(raw.App.AppDirectoriesOverride)
+		if err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("%s: app.appDirectoriesOverride: %w", tctx.fileName, err)
+		}
+		if override != nil {
+			directories = raw.App.AppDirectoriesOverride
+		}
+	}
 
 	var cargo cargoDefaults
 	if raw.Tauri == nil && srcTauriDir != "" {
@@ -816,14 +828,15 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		Build:          buildCfg,
 		MainBinaryName: raw.MainBinaryName,
 		App: core.AppConfig{
-			EnableGTKAppID:      raw.App != nil && raw.App.EnableGTKAppID,
-			WindowIconData:      windowIcon,
-			TrayIcon:            tray,
-			TauriWindowDefaults: tauriWindowDefaults,
-			Windows:             windows,
-			WithGlobalTauri:     withGlobalTauri,
-			MacOSPrivateApi:     macOSPrivateApi,
-			UseTauriOrigin:      useTauriOrigin,
+			AppDirectoriesOverride: directories,
+			EnableGTKAppID:         raw.App != nil && raw.App.EnableGTKAppID,
+			WindowIconData:         windowIcon,
+			TrayIcon:               tray,
+			TauriWindowDefaults:    tauriWindowDefaults,
+			Windows:                windows,
+			WithGlobalTauri:        withGlobalTauri,
+			MacOSPrivateApi:        macOSPrivateApi,
+			UseTauriOrigin:         useTauriOrigin,
 			Security: core.SecurityConfig{
 				CSP: csp, DevCSP: devCSP,
 
@@ -925,15 +938,16 @@ type configJSONOut struct {
 	Identifier  string           `json:"identifier"`
 	Build       core.BuildConfig `json:"build"`
 	App         struct {
-		EnableGTKAppID      bool                 `json:"enableGTKAppId,omitempty"`
-		WindowIconData      []byte               `json:"windowIconData,omitempty"`
-		TrayIcon            *core.TrayIconConfig `json:"trayIcon,omitempty"`
-		TauriWindowDefaults bool                 `json:"tauriWindowDefaults,omitempty"`
-		Windows             []windowConfigOut    `json:"windows"`
-		Security            core.SecurityConfig  `json:"security"`
-		WithGlobalTauri     bool                 `json:"withGlobalTauri,omitempty"`
-		MacOSPrivateApi     bool                 `json:"macOSPrivateApi,omitempty"`
-		UseTauriOrigin      bool                 `json:"useTauriOrigin,omitempty"`
+		AppDirectoriesOverride json.RawMessage      `json:"appDirectoriesOverride,omitempty"`
+		EnableGTKAppID         bool                 `json:"enableGTKAppId,omitempty"`
+		WindowIconData         []byte               `json:"windowIconData,omitempty"`
+		TrayIcon               *core.TrayIconConfig `json:"trayIcon,omitempty"`
+		TauriWindowDefaults    bool                 `json:"tauriWindowDefaults,omitempty"`
+		Windows                []windowConfigOut    `json:"windows"`
+		Security               core.SecurityConfig  `json:"security"`
+		WithGlobalTauri        bool                 `json:"withGlobalTauri,omitempty"`
+		MacOSPrivateApi        bool                 `json:"macOSPrivateApi,omitempty"`
+		UseTauriOrigin         bool                 `json:"useTauriOrigin,omitempty"`
 	} `json:"app"`
 	Bundle  *core.BundleConfig  `json:"bundle,omitempty"`
 	Plugins *core.PluginsConfig `json:"plugins,omitempty"`
@@ -944,6 +958,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Schema = cfg.Schema
 	out.ProductName = cfg.ProductName
 	out.MainBinaryName = cfg.MainBinaryName
+	out.App.AppDirectoriesOverride = cfg.App.AppDirectoriesOverride
 	out.App.EnableGTKAppID = cfg.App.EnableGTKAppID
 	out.Version = cfg.Version
 	out.Identifier = cfg.Identifier

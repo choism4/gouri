@@ -41,6 +41,7 @@ var lateSettings = []struct {
 	{"identifier", lateRefused, func(a Application) any { return a.Config.Identifier }},
 	{"build", lateUnread, nil}, // see devURL
 	{"app.windows", lateTaken, nil},
+	{"app.appDirectoriesOverride", lateRefused, func(a Application) any { return a.Config.App.AppDirectoriesOverride }},
 	{"app.enableGTKAppId", lateRefused, func(a Application) any { return a.Config.App.EnableGTKAppID }},
 	{"app.windowIconData", lateRefused, func(a Application) any { return a.WindowIconData }},
 	{"app.trayIcon", lateRefused, func(a Application) any { return []any{a.Config.App.TrayIcon, a.TrayIconData} }},

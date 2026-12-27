@@ -2,6 +2,7 @@ package desktopadapter
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
+	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -155,6 +157,38 @@ func TestSchemeBeforeAndDuringSchedule(t *testing.T) {
 		if code != want || scheduled != (mode != "before") {
 			t.Fatalf("%s: status %d scheduled %v", mode, code, scheduled)
 		}
+	}
+}
+
+func TestAssetScopeUsesAppDirectory(t *testing.T) {
+	guitest.Headless(t, "only temporary files and an asset scope")
+	root := t.TempDir()
+	inside, outside := filepath.Join(root, "photo.png"), filepath.Join(t.TempDir(), "photo.png")
+	for _, name := range []string{inside, outside} {
+		if err := os.WriteFile(name, []byte("sample"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := core.Config{Identifier: "org.example.asset"}
+	raw, err := json.Marshal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.App.AppDirectoriesOverride = raw
+	app, err := ConvertConfig(cfg, Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &app.Config.App.Security.AssetProtocol
+	p.Enable = true
+	p.Scope.AllowedPaths = []string{"$APPDATA/photo.png"}
+	ctx := &tauri.Context{}
+	if err := configureFiles(ctx, app, nil); err != nil {
+		t.Fatal(err)
+	}
+	allow := ctx.AssetProtocol.Scope.IsAllowed
+	if !allow(inside) || allow(outside) {
+		t.Fatal("configured asset scope did not follow the app data directory")
 	}
 }
 

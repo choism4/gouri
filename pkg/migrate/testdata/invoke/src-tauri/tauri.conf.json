@@ -14,7 +14,27 @@
         "width": 600,
         "height": 500
       }
-    ]
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "paths",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "core:path:allow-resolve-directory"
+          ]
+        }
+      ]
+    },
+    "appDirectoriesOverride": {
+      "config": "$HOME/test-data/설정",
+      "localData": "$HOME/test-data/local",
+      "data": "$HOME/test-data/contents",
+      "log": "$HOME/test-data/logs",
+      "cache": "$HOME/test-data/temp"
+    }
   },
   "bundle": {
     "active": false,

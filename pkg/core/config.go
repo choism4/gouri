@@ -928,6 +928,9 @@ type TrayIconConfig struct {
 
 // AppConfig holds window declarations and security settings.
 type AppConfig struct {
+	// AppDirectoriesOverride is Tauri's shared root string or an object with
+	// per-directory paths. Resolve variables on the machine running the app.
+	AppDirectoriesOverride json.RawMessage `json:"appDirectoriesOverride,omitempty"`
 	// WindowIconData embeds the PNG selected by Tauri codegen on Unix.
 	// Windows reads the application icon from its executable resource.
 	WindowIconData []byte          `json:"windowIconData,omitempty"`

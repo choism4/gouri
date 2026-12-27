@@ -384,6 +384,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 	}
 	// Values that mean something, where any text or number would be ignored.
 	special := map[string]any{
+		"App.AppDirectoriesOverride":  json.RawMessage(`{"data":"$HOME/example"}`),
 		"Bundle.Active":               pointer(true),
 		"Bundle.Targets":              core.BundleTargets{"deb"},
 		"App.Windows[].WindowEffects": func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),
