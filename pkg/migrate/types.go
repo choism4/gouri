@@ -149,6 +149,9 @@ type RustField struct {
 	Optional          bool   `json:"optional,omitempty"`
 	Skipped           bool   `json:"skipped,omitempty"`
 	SkipSerializingIf string `json:"skipSerializingIf,omitempty"`
+    SkipSerializing bool `json:"skipSerializing,omitempty"`
+    SkipDeserializing bool `json:"skipDeserializing,omitempty"`
+    Flatten bool `json:"flatten,omitempty"`
 }
 
 // RustCommand represents a #[tauri::command] function extracted from Rust source.

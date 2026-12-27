@@ -728,6 +728,7 @@ func generateBackendGoWithFallback(
 	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands)
 	var buf bytes.Buffer
 
+	serde := planSerde(plan.structs)
 	var aliasedCommands []RustCommand
 	needsJSONDecode := false
 	for _, cmd := range plan.commands {
@@ -749,8 +750,11 @@ func generateBackendGoWithFallback(
 	if len(plan.commands) > 0 {
 		buf.WriteString("\t\"context\"\n")
 	}
-	if len(aliasedCommands) > 0 {
+	if len(aliasedCommands) > 0 || serde.decode || serde.encode {
 		buf.WriteString("\t\"encoding/json\"\n")
+	}
+	if serde.encode {
+		buf.WriteString("\t\"github.com/choism4/gouri/pkg/ipc\"\n")
 	}
 	buf.WriteString("\t\"fmt\"\n")
 	if len(aliasedCommands) > 0 {
@@ -784,12 +788,15 @@ func generateBackendGoWithFallback(
 				goType = "any"
 			}
 			tag := f.JSONName
-			if omitSerdeField(f) {
+			if f.SkipSerializing || f.Flatten {
+				tag = "-"
+			} else if omitSerdeField(f) {
 				tag += ",omitempty"
 			}
 			fmt.Fprintf(&buf, "\t%s %s `json:%q`%s\n", f.GoName, goType, tag, comment)
 		}
 		buf.WriteString("}\n\n")
+		serde.methods(&buf, s)
 	}
 
 	buf.WriteString("// MigratedBackend hosts Go command stubs migrated from Tauri #[tauri::command] handlers.\n")

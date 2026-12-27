@@ -620,7 +620,7 @@ func parseStructFields(body, structRenameAll string, genericParams map[string]bo
 		}
 
 		var renameOverride, skipIf string
-		var skipped, always bool
+		var skipped, always, skipOut, skipIn, flatten bool
 		for _, fa := range fieldAttrs {
 			if fa == "serialize_always" {
 				always = true
@@ -640,6 +640,12 @@ func parseStructFields(body, structRenameAll string, genericParams map[string]bo
 					renameOverride = value
 				case "skip":
 					skipped = true
+				case "skip_serializing":
+					skipOut = true
+				case "skip_deserializing":
+					skipIn = true
+				case "flatten":
+					flatten = true
 				case "skip_serializing_if":
 					skipIf = value
 				}
@@ -668,6 +674,9 @@ func parseStructFields(body, structRenameAll string, genericParams map[string]bo
 			Optional:          optional,
 			Skipped:           skipped,
 			SkipSerializingIf: skipIf,
+			SkipSerializing:   skipOut,
+			SkipDeserializing: skipIn,
+			Flatten:           flatten,
 		})
 	}
 
