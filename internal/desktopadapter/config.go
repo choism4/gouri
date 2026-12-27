@@ -480,6 +480,9 @@ func isTruthy(v string) bool {
 // windowURL reports it in development.
 func convertBuild(b core.BuildConfig) tauriutils.BuildConfig {
 	out := tauriutils.DefaultBuildConfig()
+	if b.AdditionalWatchFolders != nil {
+		out.AdditionalWatchFolders = clone(b.AdditionalWatchFolders)
+	}
 	if dev := strings.TrimSpace(b.DevURL); dev != "" {
 		if u, err := porturl.Parse(dev); err == nil {
 			out.DevURL = pointer(u.AsStr())

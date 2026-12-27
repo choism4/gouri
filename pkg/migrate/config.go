@@ -31,14 +31,15 @@ type tauriConfigRaw struct {
 		Version     string `json:"version"`
 	} `json:"package"`
 	Build *struct {
-		Features            []string          `json:"features"`
-		DevURL              string            `json:"devUrl"`
-		DevPath             string            `json:"devPath"`
-		FrontendDist        json.RawMessage   `json:"frontendDist"`
-		DistDir             json.RawMessage   `json:"distDir"`
-		BeforeDevCommand    *core.HookCommand `json:"beforeDevCommand"`
-		BeforeBuildCommand  *core.HookCommand `json:"beforeBuildCommand"`
-		BeforeBundleCommand *core.HookCommand `json:"beforeBundleCommand"`
+		Features               []string          `json:"features"`
+		DevURL                 string            `json:"devUrl"`
+		DevPath                string            `json:"devPath"`
+		FrontendDist           json.RawMessage   `json:"frontendDist"`
+		DistDir                json.RawMessage   `json:"distDir"`
+		AdditionalWatchFolders json.RawMessage   `json:"additionalWatchFolders"`
+		BeforeDevCommand       *core.HookCommand `json:"beforeDevCommand"`
+		BeforeBuildCommand     *core.HookCommand `json:"beforeBuildCommand"`
+		BeforeBundleCommand    *core.HookCommand `json:"beforeBundleCommand"`
 		// WithGlobalTauri is the Tauri v1 location of app.withGlobalTauri.
 		WithGlobalTauri bool `json:"withGlobalTauri"`
 	} `json:"build"`
@@ -546,6 +547,18 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			}
 		} else if dir != "" {
 			buildCfg.FrontendDist = tctx.rebase(dir)
+		}
+		if len(raw.Build.AdditionalWatchFolders) != 0 {
+			var folders []*string
+			if err := json.Unmarshal(raw.Build.AdditionalWatchFolders, &folders); err != nil || folders == nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("%s: build.additionalWatchFolders must be an array of paths", tctx.fileName)
+			}
+			for i, path := range folders {
+				if path == nil {
+					return core.Config{}, nil, warnings, fmt.Errorf("%s: build.additionalWatchFolders[%d] must be a path", tctx.fileName, i)
+				}
+				buildCfg.AdditionalWatchFolders = append(buildCfg.AdditionalWatchFolders, tctx.rebase(*path))
+			}
 		}
 		buildCfg.BeforeDevCommand = translateHookCommand(raw.Build.BeforeDevCommand, tctx)
 		buildCfg.BeforeBuildCommand = translateHookCommand(raw.Build.BeforeBuildCommand, tctx)

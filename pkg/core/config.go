@@ -786,35 +786,37 @@ type BuildConfig struct {
 	// getTauriVersion. It is independent of the app version and the bundler.
 	TauriCrateVersion string `json:"tauriCrateVersion,omitempty"`
 	// TauriCLIVersion records the resolved JS CLI behind the original bundles.
-	TauriCLIVersion     string       `json:"tauriCliVersion,omitempty"`
-	CargoPackageName    string       `json:"cargoPackageName,omitempty"`
-	CargoBinaryName     string       `json:"cargoBinaryName,omitempty"`
-	CargoTrayIcon       bool         `json:"cargoTrayIcon,omitempty"`
-	CargoAuthors        []string     `json:"cargoAuthors,omitempty"`
-	CargoDescription    string       `json:"cargoDescription,omitempty"`
-	DevURL              string       `json:"devUrl,omitempty"`
-	FrontendDist        string       `json:"-"`
-	FrontendDistFiles   []string     `json:"-"`
-	BeforeDevCommand    *HookCommand `json:"beforeDevCommand,omitempty"`
-	BeforeBuildCommand  *HookCommand `json:"beforeBuildCommand,omitempty"`
-	BeforeBundleCommand *HookCommand `json:"beforeBundleCommand,omitempty"`
+	TauriCLIVersion        string       `json:"tauriCliVersion,omitempty"`
+	CargoPackageName       string       `json:"cargoPackageName,omitempty"`
+	CargoBinaryName        string       `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon          bool         `json:"cargoTrayIcon,omitempty"`
+	CargoAuthors           []string     `json:"cargoAuthors,omitempty"`
+	CargoDescription       string       `json:"cargoDescription,omitempty"`
+	DevURL                 string       `json:"devUrl,omitempty"`
+	FrontendDist           string       `json:"-"`
+	FrontendDistFiles      []string     `json:"-"`
+	AdditionalWatchFolders []string     `json:"additionalWatchFolders,omitempty"`
+	BeforeDevCommand       *HookCommand `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand     *HookCommand `json:"beforeBuildCommand,omitempty"`
+	BeforeBundleCommand    *HookCommand `json:"beforeBundleCommand,omitempty"`
 }
 
 // buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
 // because it may be a string or an array of file paths.
 type buildConfigJSON struct {
-	TauriCrateVersion   string          `json:"tauriCrateVersion,omitempty"`
-	TauriCLIVersion     string          `json:"tauriCliVersion,omitempty"`
-	CargoPackageName    string          `json:"cargoPackageName,omitempty"`
-	CargoBinaryName     string          `json:"cargoBinaryName,omitempty"`
-	CargoTrayIcon       bool            `json:"cargoTrayIcon,omitempty"`
-	CargoAuthors        []string        `json:"cargoAuthors,omitempty"`
-	CargoDescription    string          `json:"cargoDescription,omitempty"`
-	DevURL              string          `json:"devUrl,omitempty"`
-	FrontendDist        json.RawMessage `json:"frontendDist,omitempty"`
-	BeforeDevCommand    *HookCommand    `json:"beforeDevCommand,omitempty"`
-	BeforeBuildCommand  *HookCommand    `json:"beforeBuildCommand,omitempty"`
-	BeforeBundleCommand *HookCommand    `json:"beforeBundleCommand,omitempty"`
+	TauriCrateVersion      string          `json:"tauriCrateVersion,omitempty"`
+	TauriCLIVersion        string          `json:"tauriCliVersion,omitempty"`
+	CargoPackageName       string          `json:"cargoPackageName,omitempty"`
+	CargoBinaryName        string          `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon          bool            `json:"cargoTrayIcon,omitempty"`
+	CargoAuthors           []string        `json:"cargoAuthors,omitempty"`
+	CargoDescription       string          `json:"cargoDescription,omitempty"`
+	DevURL                 string          `json:"devUrl,omitempty"`
+	FrontendDist           json.RawMessage `json:"frontendDist,omitempty"`
+	AdditionalWatchFolders []string        `json:"additionalWatchFolders,omitempty"`
+	BeforeDevCommand       *HookCommand    `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand     *HookCommand    `json:"beforeBuildCommand,omitempty"`
+	BeforeBundleCommand    *HookCommand    `json:"beforeBundleCommand,omitempty"`
 }
 
 // UnmarshalJSON decodes build.frontendDist from either a directory string or a file list.
@@ -826,17 +828,18 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("build: %w", err)
 	}
 	*b = BuildConfig{
-		TauriCrateVersion:   raw.TauriCrateVersion,
-		TauriCLIVersion:     raw.TauriCLIVersion,
-		CargoPackageName:    raw.CargoPackageName,
-		CargoBinaryName:     raw.CargoBinaryName,
-		CargoTrayIcon:       raw.CargoTrayIcon,
-		CargoAuthors:        raw.CargoAuthors,
-		CargoDescription:    raw.CargoDescription,
-		DevURL:              raw.DevURL,
-		BeforeDevCommand:    raw.BeforeDevCommand,
-		BeforeBuildCommand:  raw.BeforeBuildCommand,
-		BeforeBundleCommand: raw.BeforeBundleCommand,
+		TauriCrateVersion:      raw.TauriCrateVersion,
+		TauriCLIVersion:        raw.TauriCLIVersion,
+		CargoPackageName:       raw.CargoPackageName,
+		CargoBinaryName:        raw.CargoBinaryName,
+		CargoTrayIcon:          raw.CargoTrayIcon,
+		CargoAuthors:           raw.CargoAuthors,
+		CargoDescription:       raw.CargoDescription,
+		DevURL:                 raw.DevURL,
+		AdditionalWatchFolders: raw.AdditionalWatchFolders,
+		BeforeDevCommand:       raw.BeforeDevCommand,
+		BeforeBuildCommand:     raw.BeforeBuildCommand,
+		BeforeBundleCommand:    raw.BeforeBundleCommand,
 	}
 	trimmed := bytes.TrimSpace(raw.FrontendDist)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
@@ -863,17 +866,18 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 // MarshalJSON encodes frontendDist as a file list when FrontendDistFiles is set, else as a string.
 func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	out := buildConfigJSON{
-		TauriCrateVersion:   b.TauriCrateVersion,
-		TauriCLIVersion:     b.TauriCLIVersion,
-		CargoPackageName:    b.CargoPackageName,
-		CargoBinaryName:     b.CargoBinaryName,
-		CargoTrayIcon:       b.CargoTrayIcon,
-		CargoAuthors:        b.CargoAuthors,
-		CargoDescription:    b.CargoDescription,
-		DevURL:              b.DevURL,
-		BeforeDevCommand:    b.BeforeDevCommand,
-		BeforeBuildCommand:  b.BeforeBuildCommand,
-		BeforeBundleCommand: b.BeforeBundleCommand,
+		TauriCrateVersion:      b.TauriCrateVersion,
+		TauriCLIVersion:        b.TauriCLIVersion,
+		CargoPackageName:       b.CargoPackageName,
+		CargoBinaryName:        b.CargoBinaryName,
+		CargoTrayIcon:          b.CargoTrayIcon,
+		CargoAuthors:           b.CargoAuthors,
+		CargoDescription:       b.CargoDescription,
+		DevURL:                 b.DevURL,
+		AdditionalWatchFolders: b.AdditionalWatchFolders,
+		BeforeDevCommand:       b.BeforeDevCommand,
+		BeforeBuildCommand:     b.BeforeBuildCommand,
+		BeforeBundleCommand:    b.BeforeBundleCommand,
 	}
 	var err error
 	switch {

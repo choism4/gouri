@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -33,19 +32,26 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	timeout := fs.Duration("timeout", 5*time.Second, "Timeout for --smoke-test execution")
 	devURL := fs.String("dev-url", "", "Optional frontend dev server URL passed to the running app (overrides build.devUrl)")
 	noDevServerWait := fs.Bool("no-dev-server-wait", false, "Do not wait for the dev server (build.devUrl) to accept connections before launching the app")
+	noWatch := fs.Bool("no-watch", false, "Run once without watching for changes")
+	var folders []string
+	fs.Func("additional-watch-folders", "Additional directory to watch, relative to --dir or absolute (repeatable, replaces build.additionalWatchFolders)", func(path string) error {
+		folders = append(folders, path)
+		return nil
+	})
 	var configOverrides configFlag
 	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--smoke-test] [--timeout 5s] [--dev-url <url>] [--no-dev-server-wait] [--config <json|file>]")
+		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--smoke-test] [--timeout 5s] [--dev-url <url>] [--no-dev-server-wait] [--no-watch] [--additional-watch-folders <path>] [--config <json|file>]")
 		fs.PrintDefaults()
 	}
 
 	reordered := reorderFlagsFirst(args, map[string]bool{
-		"dir":     true,
-		"timeout": true,
-		"dev-url": true,
-		"config":  true,
+		"dir":                      true,
+		"timeout":                  true,
+		"dev-url":                  true,
+		"additional-watch-folders": true,
+		"config":                   true,
 	})
 	if err := fs.Parse(reordered); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -89,6 +95,11 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	if *smokeTest {
 		return runDevSmokeTest(ctx, proj, *timeout, *devURL, stdout, stderr)
 	}
+	proj.noWatch = *noWatch
+	proj.watchFolders = folders
+	if len(folders) == 0 {
+		proj.watchFolders = session.watchFolders
+	}
 	return runDevWatch(ctx, proj, *devURL, stdout, stderr)
 }
 
@@ -98,7 +109,9 @@ type devProject struct {
 	overrides [][]byte
 	// requireDist is false while a dev server serves the frontend (frontendDist need not
 	// be built yet, as in tauri dev).
-	requireDist bool
+	requireDist  bool
+	noWatch      bool
+	watchFolders []string
 	// tidying is the removal of replaced copies that runs beside the application.
 	// Without it, build does that before it returns.
 	tidying *sync.WaitGroup
@@ -196,8 +209,9 @@ func (p devProject) stageFrontend(cfg core.Config) ([]string, error) {
 // devFrontendSession tracks the frontend side of `gouri dev`: the beforeDevCommand process
 // and the dev server URL the app loads.
 type devFrontendSession struct {
-	hook   *backgroundHook
-	devURL string
+	watchFolders []string
+	hook         *backgroundHook
+	devURL       string
 }
 
 func (s *devFrontendSession) stop() {
@@ -220,6 +234,7 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 		}
 		return nil, err
 	}
+	session.watchFolders = cfg.Build.AdditionalWatchFolders
 	session.devURL = strings.TrimSpace(flagDevURL)
 	if session.devURL == "" && !smoke {
 		session.devURL = strings.TrimSpace(cfg.Build.DevURL)
@@ -296,15 +311,20 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 	var childDone chan error
 
 	// Taken before the first build, so that a change made while it runs is not missed.
-	watch, err := newDevWatcher(absDir)
-	if err != nil {
-		return fmt.Errorf("scan watch files: %w", err)
+	var watch *devWatcher
+	if !proj.noWatch {
+		watch, err = newDevWatcher(absDir, resolveWatchFolders(absDir, proj.watchFolders, stderr)...)
+		if err != nil {
+			return fmt.Errorf("scan watch files: %w", err)
+		}
 	}
 	buildStderr := stderr
 	startApp := func() error {
 		staged, err := proj.build(binPath, buildStderr)
 		// What the build wrote is output, not a source change.
-		watch.ignoreOutputs(staged)
+		if watch != nil {
+			watch.ignoreOutputs(staged)
+		}
 		if err != nil {
 			return err
 		}
@@ -341,11 +361,25 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 	}
 	defer stopApp()
 
-	fmt.Fprintf(stdout, "gouri dev: watching %s\n", absDir)
+	if watch != nil {
+		fmt.Fprintf(stdout, "gouri dev: watching %s\n", absDir)
+		for _, dir := range watch.additional {
+			fmt.Fprintf(stdout, "gouri dev: watching %s\n", dir)
+		}
+	}
 	if err := startApp(); err != nil {
 		return err
 	}
 
+	if watch == nil {
+		select {
+		case <-sigCtx.Done():
+			return nil
+		case err := <-childDone:
+			child = nil
+			return err
+		}
+	}
 	ticker := time.NewTicker(devPollInterval)
 	defer ticker.Stop()
 
@@ -423,15 +457,16 @@ type fileStamp struct {
 // of frontendDist in <app>/dist) are excluded, like tauri dev, which never rebuilds for
 // its own output: otherwise every rebuild re-stages them and triggers the next one.
 type devWatcher struct {
-	root   string
-	ignore map[string]bool
-	prev   map[string]fileStamp
+	root       string
+	additional []string
+	ignore     map[string]bool
+	prev       map[string]fileStamp
 }
 
-func newDevWatcher(root string) (*devWatcher, error) {
-	w := &devWatcher{root: root, ignore: map[string]bool{}}
+func newDevWatcher(root string, additional ...string) (*devWatcher, error) {
+	w := &devWatcher{root: root, additional: additional, ignore: map[string]bool{}}
 	var err error
-	w.prev, err = snapshotWatchFiles(root, w.ignore)
+	w.prev, err = w.snapshot()
 	return w, err
 }
 
@@ -454,7 +489,7 @@ func (w *devWatcher) ignoreOutputs(staged []string) {
 
 // poll reports whether a watched source file changed since the last poll that saw one.
 func (w *devWatcher) poll() (bool, error) {
-	cur, err := snapshotWatchFiles(w.root, w.ignore)
+	cur, err := w.snapshot()
 	if err != nil {
 		return false, err
 	}
@@ -463,42 +498,6 @@ func (w *devWatcher) poll() (bool, error) {
 	}
 	w.prev = cur
 	return true, nil
-}
-
-func snapshotWatchFiles(root string, ignore map[string]bool) (map[string]fileStamp, error) {
-	stamps := make(map[string]fileStamp)
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			if path != root && errors.Is(walkErr, fs.ErrNotExist) {
-				return nil // removed while walking
-			}
-			return walkErr
-		}
-		name := d.Name()
-		if d.IsDir() {
-			if name == ".git" || name == "node_modules" || name == "build" || strings.HasSuffix(name, ".app") ||
-				strings.HasPrefix(name, ".gouri-dist-sync-") || ignore[filepath.Clean(path)] {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !isWatchedFile(path) {
-			return nil
-		}
-		info, err := d.Info()
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil // removed while walking
-		}
-		if err != nil {
-			return err
-		}
-		stamps[path] = fileStamp{
-			modUnixNano: info.ModTime().UnixNano(),
-			size:        info.Size(),
-		}
-		return nil
-	})
-	return stamps, err
 }
 
 func isWatchedFile(path string) bool {
