@@ -110,43 +110,39 @@ func cratesOf(srcTauriDir string, requested ...string) map[string]crate {
 	return projectCrates(srcTauriDir, requested, false)
 }
 
-// detectTauriPlugins returns the names of the translated plugins that Cargo.toml has. A warning says what of the Rust
-// code does not come along. updater and cli need their settings: Tauri does not start without them either. localhost
-// needs a port, which is in the Rust code.
-func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config, builders pluginSetups) (names, warnings []string) {
-	for _, p := range translatedPlugins {
-		if _, ok := crates["tauri-plugin-"+p.name]; !ok {
-			continue
-		}
-		if p.name == "updater" && (cfg.Plugins == nil || cfg.Plugins.Updater == nil) || p.name == "cli" && cfg.PluginConfig("cli") == nil {
-			warnings = append(warnings, fmt.Sprintf("tauri-plugin-%s needs plugins.%[1]s in the configuration; it was not added to main.go", p.name))
-			continue
-		}
-		if p.name == "localhost" {
-			warnings = append(warnings, "tauri-plugin-localhost: add "+p.source+" to main.go with the port of the Rust code, and open its address with WindowOptions.URL")
-			continue
-		}
-		names = append(names, p.name)
-		crate := "tauri_plugin_" + strings.ReplaceAll(p.name, "-", "_")
-		switch {
-		case p.name == "single-instance":
-			warnings = append(warnings, "the callback of "+crate+" has to be written in main.go, at tauriplugin.SingleInstance")
-		case builders[p.name].call != "":
-			// Statically resolved. No Rust options remain.
-		case p.name == "sql" && regexp.MustCompile(`\badd_migrations\s*\(`).MatchString(rust):
-			// The migration-specific warning below explains what to port.
-		case builders[p.name].unresolved, p.builder && regexp.MustCompile(`\b`+crate+`::Builder\b`).MatchString(rust):
-			warnings = append(warnings, fmt.Sprintf("the Rust code makes %s with a Builder; carry its options over to tauriplugin in main.go", crate))
-		}
-		uses := p.uses
-		if p.name == "sql" && builders[p.name].call != "" {
-			uses = `\bDbInstances\b`
-		}
-		if uses != "" && regexp.MustCompile(uses).MatchString(rust) {
-			warnings = append(warnings, "tauri-plugin-"+p.name+": "+p.hint)
-		}
+// Updater and CLI need their settings on the same target as the
+// dependency. The localhost plugin also needs the port from the Rust code.
+func (p translatedPlugin) skipReason(cfg core.Config) string {
+	if p.name == "updater" && (cfg.Plugins == nil || cfg.Plugins.Updater == nil) || p.name == "cli" && cfg.PluginConfig("cli") == nil {
+		return fmt.Sprintf("tauri-plugin-%s needs plugins.%[1]s in the configuration and is omitted on targets without it", p.name)
 	}
-	return names, warnings
+	if p.name == "localhost" {
+		return "tauri-plugin-localhost: add " + p.source + " to main.go with the port of the Rust code, and open its address with WindowOptions.URL"
+	}
+	return ""
+}
+
+// Inspect the Rust source once per plugin, independent of the target count.
+func (p translatedPlugin) migrationWarnings(rust string, builder pluginSetup) (warnings []string) {
+	crate := "tauri_plugin_" + strings.ReplaceAll(p.name, "-", "_")
+	switch {
+	case p.name == "single-instance":
+		warnings = append(warnings, "the callback of "+crate+" has to be written in main.go, at tauriplugin.SingleInstance")
+	case builder.call != "":
+		// Statically resolved. No Rust options remain.
+	case p.name == "sql" && regexp.MustCompile(`\badd_migrations\s*\(`).MatchString(rust):
+		// The migration-specific warning below explains what to port.
+	case builder.unresolved, p.builder && regexp.MustCompile(`\b`+crate+`::Builder\b`).MatchString(rust):
+		warnings = append(warnings, fmt.Sprintf("the Rust code makes %s with a Builder; carry its options over to tauriplugin in main.go", crate))
+	}
+	uses := p.uses
+	if p.name == "sql" && builder.call != "" {
+		uses = `\bDbInstances\b`
+	}
+	if uses != "" && regexp.MustCompile(uses).MatchString(rust) {
+		warnings = append(warnings, "tauri-plugin-"+p.name+": "+p.hint)
+	}
+	return warnings
 }
 
 func rustText(dir string) string {
@@ -182,39 +178,112 @@ type pluginCode struct {
 	drivers []string
 }
 
-// tauriPluginBlock is the part of main.go that adds the plugins.
-func tauriPluginBlock(names []string, crates map[string]crate, builders pluginSetups) pluginCode {
-	var code pluginCode
-	var calls strings.Builder
-	var setup string
-	for _, p := range translatedPlugins {
-		for _, name := range names {
-			if name == p.name {
-				source := p.source
-				if b := builders[name]; b.call != "" {
-					source = b.call
-					setup += b.before
+// A plugin can be absent, have different options or use different SQL
+// drivers on different targets of the same project.
+type pluginVariant struct {
+	source  string
+	targets []cargoTarget
+}
+
+func (p translatedPlugin) registration(c crate, setup pluginSetup) (string, []string) {
+	source := p.source
+	if setup.call != "" {
+		source = setup.call
+	}
+	if p.name == "sql" {
+		return c.sqlSource(source)
+	}
+	for _, f := range p.features {
+		if c.has(f[0]) {
+			source = strings.TrimSuffix(source, ")")
+			if !strings.HasSuffix(source, "(") {
+				source += ", "
+			}
+			source += f[1] + ")"
+		}
+	}
+	return source, nil
+}
+
+// Keep one registration per distinct call in main.go. Iterate in plugin
+// order so single-instance still runs before any other plugin on every OS.
+func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust string, builders pluginSetups) (names, warnings []string, code pluginCode) {
+	variants := make(map[string][]pluginVariant)
+	n := 0
+	for _, platform := range tauriPlatforms {
+		cfg, ok := configs[core.PlatformConfigFileName(platform)]
+		if !ok {
+			cfg = configs[""]
+		}
+		selection := selectCargoFeatures(member.manifest, cfg.Build.Features)
+		for _, arch := range cargoArchs(platform) {
+			n++
+			target := cargoTarget{platform: platform, arch: arch}
+			crates := selection.dependenciesFor(member.manifest, false, target)
+			warnings = append(warnings, missingPluginWarnings(crates)...)
+			for _, p := range translatedPlugins {
+				dep, ok := crates["tauri-plugin-"+p.name]
+				if !ok {
+					continue
 				}
-				if name == "sql" {
-					source, code.drivers = crates["tauri-plugin-sql"].sqlSource(source)
+				if note := p.skipReason(cfg); note != "" {
+					warnings = append(warnings, note)
+					continue
 				}
-				for _, f := range p.features {
-					if crates["tauri-plugin-"+name].has(f[0]) {
-						source = strings.TrimSuffix(source, ")")
-						if !strings.HasSuffix(source, "(") {
-							source += ", "
-						}
-						source += f[1] + ")"
-					}
+				call, drivers := p.registration(dep, builders[p.name])
+				code.drivers = append(code.drivers, drivers...)
+				list := variants[p.name]
+				i := slices.IndexFunc(list, func(v pluginVariant) bool { return v.source == call })
+				if i < 0 {
+					i = len(list)
+					list = append(list, pluginVariant{source: call})
 				}
-				calls.WriteString("\t\t" + source + ",\n")
+				list[i].targets = append(list[i].targets, target)
+				variants[p.name] = list
 			}
 		}
 	}
-	if calls.Len() == 0 {
-		return code
+	var body, calls, setup strings.Builder
+	guard := ""
+	flush := func() {
+		if calls.Len() == 0 {
+			return
+		}
+		if guard != "" {
+			body.WriteString("\n\tif " + guard + " {")
+		}
+		body.WriteString(setup.String())
+		body.WriteString("\n\topts = append(opts, gourirt.WithTauriPlugins(\n" + calls.String() + "\t))")
+		if guard != "" {
+			body.WriteString("\n\t}")
+		}
+		setup.Reset()
+		calls.Reset()
 	}
-	code.calls = setup + "\n\t// The plugins of Cargo.toml that Gouri has as translations. The pages call them with the packages of Tauri.\n" +
-		"\topts = append(opts, gourirt.WithTauriPlugins(\n" + calls.String() + "\t))"
-	return code
+	for _, p := range translatedPlugins {
+		list := variants[p.name]
+		if len(list) == 0 {
+			continue
+		}
+		names = append(names, p.name)
+		warnings = append(warnings, p.migrationWarnings(rust, builders[p.name])...)
+		for _, v := range list {
+			condition := ""
+			if len(v.targets) != n {
+				condition = conditionForTargets(v.targets)
+			}
+			if guard != condition {
+				flush()
+				guard = condition
+			}
+			setup.WriteString(builders[p.name].before)
+			calls.WriteString("\t\t" + v.source + ",\n")
+		}
+	}
+	flush()
+	if body.Len() > 0 {
+		code.calls = "\n\t// Register the Cargo plugins enabled for this build target." + body.String()
+	}
+	code.drivers = uniqueSorted(code.drivers)
+	return names, uniqueSorted(warnings), code
 }

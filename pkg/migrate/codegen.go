@@ -12,6 +12,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/choism4/gouri/pkg/core"
 )
 
 const defaultPackageName = "main"
@@ -247,11 +249,14 @@ func Run(opts Options) (Report, error) {
 
 	var tauriPlugins, pluginWarnings []string
 	var pluginBlock pluginCode
+	var configs map[string]core.Config
 	if shouldEmitMain {
-		crates := cratesOf(srcTauriDir, cfg.Build.Features...)
-		tauriPlugins, pluginWarnings = detectTauriPlugins(crates, rustText(filepath.Join(srcTauriDir, "src")), cfg, scanRes.pluginBuilders)
-		pluginWarnings = append(pluginWarnings, missingPluginWarnings(crates)...)
-		pluginBlock = tauriPluginBlock(tauriPlugins, crates, scanRes.pluginBuilders)
+		configs, err = configByPlatform(confRes)
+		if err != nil {
+			return Report{}, fmt.Errorf("read translated configuration: %w", err)
+		}
+		member := loadCargoMember(projectRoot, srcTauriDir)
+		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders)
 	}
 
 	initMod := opts.InitMod == nil || *opts.InitMod
@@ -294,10 +299,6 @@ func Run(opts Options) (Report, error) {
 		}
 		filesWritten = append(filesWritten, distWritten...)
 
-		configs, secErr := configByPlatform(confRes)
-		if secErr != nil {
-			return Report{}, fmt.Errorf("read translated configuration: %w", secErr)
-		}
 		capWritten, capSyncWarnings, capErr := syncCapabilities(srcTauriDir, outDir, configs)
 		if capErr != nil {
 			return Report{}, fmt.Errorf("sync capabilities: %w", capErr)

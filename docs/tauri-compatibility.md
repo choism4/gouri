@@ -65,8 +65,9 @@ translated plugin has not been added.
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. The
 SQL plugin uses `@tauri-apps/plugin-sql` with the same `sqlite`, `mysql` and
-`postgres` features as the Rust project. Check the
-warnings for callbacks, unresolved builder options and plugins that have
+`postgres` features as the Rust project. When Cargo target tables or
+platform overrides select different plugins, the generated registrations
+check `runtime.GOOS` and `runtime.GOARCH`. Check the warnings for callbacks, unresolved builder options and plugins that have
 no counterpart.
 
 Migration carries over static opener link handling and autostart arguments,
@@ -233,7 +234,8 @@ computer can then read the pages.
 Use `tauriplugin.SQL(tauriplugin.SQLDrivers(tauriplugin.SQLite(), sqlmysql.Driver(), sqlpostgres.Driver()))`
 to enable all three. The optional packages are `github.com/choism4/gouri/pkg/tauriplugin/sqlmysql`
 and `github.com/choism4/gouri/pkg/tauriplugin/sqlpostgres`. The migration CLI
-only imports the server packages enabled in Cargo.
+imports the server packages required across the supported Cargo targets.
+Only drivers selected for the running target are registered.
 
 For a direct `.plugin(tauri_plugin_sql::Builder::default()...)` registration
 in `main` or `run`, the CLI translates static `add_migrations` lists into

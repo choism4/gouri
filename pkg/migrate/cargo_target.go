@@ -150,3 +150,35 @@ func (t cargoTarget) cfg(expr string) bool {
 	}
 	return false
 }
+
+// conditionForTargets prints only known GOOS and GOARCH values. Common
+// plugin registrations need no guard. Group all CPUs of the same system.
+func conditionForTargets(targets []cargoTarget) string {
+	byPlatform := map[string][]string{}
+	for _, t := range targets {
+		byPlatform[t.platform] = append(byPlatform[t.platform], t.arch)
+	}
+	var choices []string
+	for _, p := range tauriPlatforms {
+		arches := byPlatform[p]
+		if len(arches) == 0 {
+			continue
+		}
+		target := cargoTarget{platform: p}
+		os := `runtime.GOOS == "` + target.goos() + `"`
+		if len(arches) == len(cargoArchs(p)) {
+			choices = append(choices, os)
+			continue
+		}
+		var cpu []string
+		for _, arch := range arches {
+			cpu = append(cpu, `runtime.GOARCH == "`+arch+`"`)
+		}
+		match := cpu[0]
+		if len(cpu) > 1 {
+			match = "(" + strings.Join(cpu, " || ") + ")"
+		}
+		choices = append(choices, os+" && "+match)
+	}
+	return strings.Join(choices, " || ")
+}

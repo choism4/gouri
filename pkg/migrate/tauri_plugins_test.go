@@ -341,3 +341,51 @@ func TestSQLFeatureMatrix(t *testing.T) {
 		})
 	}
 }
+
+func TestMigrateTargetPlugins(t *testing.T) {
+	report, main := pluginApp(t, `{"identifier":"org.example.notes"}`, `[dependencies]
+tauri="2"
+tauri-plugin-store="2"
+tauri-plugin-sql={version="2",features=["postgres"]}
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-shell="2"
+tauri-plugin-sql={version="2",features=["sqlite"]}
+[target.aarch64-apple-darwin.dependencies]
+tauri-plugin-process="2"`, "")
+	if !slices.Contains(report.TauriPlugins, "shell") || !slices.Contains(report.TauriPlugins, "process") {
+		t.Fatal(report.TauriPlugins)
+	}
+	for _, fragment := range []string{
+		`if runtime.GOOS == "windows" {`, `if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {`,
+		`tauriplugin.SQLDrivers(tauriplugin.SQLite(), sqlpostgres.Driver())`,
+		`tauriplugin.SQLDrivers(sqlpostgres.Driver())`, `tauriplugin.Shell()`, `tauriplugin.Process()`,
+	} {
+		if !strings.Contains(main, fragment) {
+			t.Errorf("missing %q in generated main", fragment)
+		}
+	}
+	if strings.Count(main, "tauriplugin.Store(") != 1 || strings.Count(main, "tauriplugin.SQL(") != 2 || strings.Contains(main, "sqlmysql") {
+		t.Error("incorrect plugin variants")
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
+func TestMigrateOverlayPluginSelections(t *testing.T) {
+	_, _, _, out := migrated(t, map[string]string{
+		"src-tauri/tauri.conf.json":       `{"identifier":"org.example.notes"}`,
+		"src-tauri/tauri.linux.conf.json": `{"build":{"features":["data"]}}`,
+		"src-tauri/Cargo.toml": `[dependencies]
+tauri="2"
+store={package="tauri-plugin-store",optional=true,version="2"}
+[features]
+data=["dep:store"]`,
+	})
+	data, err := os.ReadFile(filepath.Join(out, "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := string(data)
+	if !strings.Contains(main, `if runtime.GOOS == "linux" {`) || strings.Count(main, "tauriplugin.Store(") != 1 {
+		t.Errorf("plugin does not follow platform's build.features")
+	}
+}
