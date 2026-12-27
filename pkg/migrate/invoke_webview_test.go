@@ -135,6 +135,18 @@ version = "2.12.7"
 		"OnWindows":     `return "windows",nil`,
 		"OnApple":       `return "apple",nil`,
 		"OnLinux":       `return "linux",nil`,
+		"ViaRequest": `request,ok:=tauricmd.RequestFromContext(ctx)
+    if !ok{return nil,fmt.Errorf("missing request")}
+    if request.Raw {return request.Body,nil}
+    return []byte{1,0,255},nil`,
+		"ViaChannel": `out,err:=b.openChannel(ctx,args.Output)
+        if err!=nil{return err}
+        defer out.Close()
+        return out.Send(ipc.NativeWindowLabelFromContext(ctx))`,
+		"ViaListener": `out,err:=args.Listener.Id.ChannelOn(ctx)
+        if err!=nil{return err}
+        defer out.Close()
+        return out.Send(args.Input.Caption)`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

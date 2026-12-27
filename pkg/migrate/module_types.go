@@ -14,6 +14,7 @@ type rustModule struct {
 	conditional     bool
 	defaults        []defaultItem
 	defaultVariants map[string]string
+	enumNames       []string
 	path            string
 	commands        map[string]bool
 	imports         map[string]string
@@ -32,6 +33,7 @@ type moduleStruct struct {
 
 type moduleAlias struct {
 	RustTypeAlias
+	kind  string
 	scope *rustModule
 }
 
@@ -303,6 +305,10 @@ func (idx *moduleTypes) expression(m *rustModule, expr string, params map[string
 func (idx *moduleTypes) ipcSymbols(modules []*rustModule) rustSymbols[string] {
 	types := newRustSymbols[string](modules)
 	for _, m := range modules {
+		// A user enum named Window or State is still page data.
+		for _, name := range m.enumNames {
+			types.paths[m.absolute(name)] = new(string)
+		}
 		// Tauri supplies these handles from the invocation, even when a
 		// use declaration gives the type a different local name.
 		for _, path := range []string{"AppHandle", "State", "Window", "Webview", "WebviewWindow", "window::Window", "webview::Webview", "webview::WebviewWindow"} {
@@ -322,8 +328,54 @@ func (idx *moduleTypes) ipcSymbols(modules []*rustModule) rustSymbols[string] {
 	return types
 }
 
+// Follow a type alias in its declaring module, including its imports.
+// Only the outer name identifies a Tauri argument. Containers such as
+// Vec<Window> must not become framework handles.
+func (idx *moduleTypes) resolveIPCAliases(raw *rawRustScan) {
+	aliases := newRustSymbols[moduleAlias](raw.modules)
+	for i := range raw.typeAliases {
+		a := &raw.typeAliases[i]
+		aliases.paths[a.scope.absolute(a.RustName)] = a
+	}
+	var visit func(*moduleAlias) string
+	visit = func(a *moduleAlias) string {
+		key := a.scope.absolute(a.RustName)
+		if kind := idx.ipcTypes.paths[key]; kind != nil {
+			return *kind
+		}
+		// Publish before following the target to break alias cycles. The
+		// empty kind also shadows built-in names for ordinary data aliases.
+		idx.ipcTypes.paths[key] = &a.kind
+		base, _, generic := strings.Cut(stripRustRefAndLifetime(a.RustTarget), "<")
+		base = strings.TrimSpace(base)
+		switch {
+		case injectedParam(a.RustTarget, raw.injectedTypes, false):
+			a.kind = "CommandArg"
+		case idx.lookup(a.scope, base) != nil:
+			return ""
+		default:
+			if kind := idx.ipcTypes.lookup(a.scope, base); kind != nil {
+				a.kind = *kind
+			} else if next := aliases.lookup(a.scope, base); next != nil {
+				a.kind = visit(next)
+			} else if isRequestParam(base, generic) {
+				a.kind = "Request"
+			} else if isCommandChannel(a.RustTarget) {
+				a.kind = "Channel"
+			} else if isInjectedTauriParam(a.RustTarget) {
+				a.kind = lastRustName(base)
+			}
+		}
+		return a.kind
+	}
+	for i := range raw.typeAliases {
+		visit(&raw.typeAliases[i])
+	}
+}
+
 func (idx *moduleTypes) resolve(raw *rawRustScan) {
 	idx.ipcTypes = idx.ipcSymbols(raw.modules)
+	idx.resolveIPCAliases(raw)
 	for i := range raw.structs {
 		s := &raw.structs[i]
 		for j := range s.Fields {
@@ -361,7 +413,9 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 					p.request = true
 				case "Channel":
 					p.channel = true
-				case "AppHandle", "State", "Window", "Webview", "WebviewWindow":
+				case "":
+					p.declared = true
+				case "AppHandle", "State", "Window", "Webview", "WebviewWindow", "CommandArg":
 					p.handle = true
 				}
 			}

@@ -397,6 +397,45 @@ fn on_linux() -> String {
 fn not_registered() -> String {
     "helper".into()
 }
+mod protocol {
+    use super::{delivery, handles};
+    pub type Body<'a> = tauri::ipc::Request<'a>;
+    pub type Binary = tauri::ipc::Response;
+    pub type Notice = delivery::Sender<String>;
+    pub type ReplyTo = delivery::Client;
+    pub type Owner = handles::Window;
+}
+use protocol::{Binary as Payload, Body as Input, Notice as Progress};
+type CommandInput<'a> = Input<'a>;
+type WindowInput = Window;
+
+#[tauri::command]
+fn via_request(body: CommandInput<'_>) -> Result<Payload, String> {
+    Ok(raw_reply(body))
+}
+#[tauri::command]
+fn via_channel(owner: protocol::Owner, output: Progress) -> Result<(), String> {
+    output.send(owner.label().into()).map_err(|e| e.to_string())
+}
+
+#[derive(serde::Deserialize)]
+struct Listener {
+    id: protocol::ReplyTo,
+}
+
+#[tauri::command]
+fn via_listener(
+    webview: tauri::Webview,
+    listener: Listener,
+    input: WindowInput,
+) -> Result<(), String> {
+    listener
+        .id
+        .channel_on(webview)
+        .send(input.caption)
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn finish(text: String) {
     println!("__WIRE__{}", text);
@@ -457,6 +496,9 @@ fn main() {
             #[cfg(unix)]
             #[cfg(target_os = "linux")]
             on_linux,
+            via_request,
+            via_channel,
+            via_listener,
             finish
         ])
         .run(tauri::generate_context!())

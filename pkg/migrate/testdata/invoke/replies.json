@@ -316,5 +316,17 @@
   {"name": "on_windows", "args": {}, "err": "Command on_windows not found"},
   {"name": "on_apple", "args": {}, "err": "Command on_apple not found"},
   {"name": "on_linux", "args": {}, "ok": "linux"},
-  {"name": "not_registered", "args": {}, "err": "Command not_registered not found"}
+  {"name": "not_registered", "args": {}, "err": "Command not_registered not found"},
+  {"name": "via_request", "args": {}, "ok": {"arrayBuffer": [1, 0, 255]}},
+  {"name": "via_request", "args": {"body": "text"}, "ok": {"arrayBuffer": [1, 0, 255]}},
+  {"name": "via_request", "args": {}, "ok": {"arrayBuffer": []}},
+  {"name": "via_request", "args": {"0": 255, "1": 0, "2": 17}, "ok": {"arrayBuffer": [255, 0, 17]}},
+  {"name": "via_channel", "ok": "main"},
+  {"name": "via_channel", "args": {"output": null}, "err": "invalid args `output` for command `via_channel`: invalid type: null, expected a string"},
+  {"name": "via_channel", "args": {"output": "invalid"}, "err": "invalid channel value `invalid`, expected a string in the `__CHANNEL__:ID` format"},
+  {"name": "via_channel", "args": {"output": 3}, "err": "invalid args `output` for command `via_channel`: invalid type: integer `3`, expected a string"},
+  {"name": "via_listener", "ok": "메시지"},
+  {"name": "via_listener", "args": {"listener": {"id": null}, "input": {"caption": "메시지"}}, "err": "invalid args `listener` for command `via_listener`: invalid type: null, expected a string"},
+  {"name": "via_listener", "args": {"listener": {"id": "invalid"}, "input": {"caption": "메시지"}}, "err": "invalid args `listener` for command `via_listener`: invalid channel value `invalid`, expected a string in the `__CHANNEL__:ID` format"},
+  {"name": "via_listener", "args": {"listener": {"id": 3}, "input": {"caption": "메시지"}}, "err": "invalid args `listener` for command `via_listener`: invalid type: integer `3`, expected a string"}
 ]

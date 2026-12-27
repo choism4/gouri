@@ -322,7 +322,9 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 				parsed, endIdx, addedLines, ok := parseRustEnum(relFile, enumLine, cleaned, wordEnd, pendingAttrs)
 				if ok {
 					out.enums = append(out.enums, parsed)
-					scopes[len(scopes)-1].recordVariants(parsed)
+					scope := scopes[len(scopes)-1]
+					scope.enumNames = append(scope.enumNames, parsed.RustName)
+					scope.recordVariants(parsed)
 				}
 				i = endIdx
 				line += addedLines
@@ -332,14 +334,9 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 
 			if word == "type" {
 				typeLine := line
-				alias, isInjected, endIdx, addedLines, ok := parseRustTypeAlias(relFile, typeLine, cleaned, wordEnd)
+				alias, endIdx, addedLines, ok := parseRustTypeAlias(relFile, typeLine, cleaned, wordEnd)
 				if ok {
-					if isInjected {
-						out.injectedTypes[alias.RustName] = true
-						out.injectedTypes[alias.Name] = true
-					} else {
-						out.typeAliases = append(out.typeAliases, moduleAlias{alias, scopes[len(scopes)-1]})
-					}
+					out.typeAliases = append(out.typeAliases, moduleAlias{RustTypeAlias: alias, scope: scopes[len(scopes)-1]})
 				}
 				i = endIdx
 				line += addedLines
@@ -783,14 +780,14 @@ func parseRustEnum(relFile string, enumLine int, src string, pos int, attrs []ru
 	}, endIdx, addedLines, true
 }
 
-func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alias RustTypeAlias, isInjected bool, endIdx int, addedLines int, ok bool) {
+func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alias RustTypeAlias, endIdx int, addedLines int, ok bool) {
 	p, nl := skipSpaceAndCountLines(src, pos)
 	addedLines += nl
 
 	name, p := readIdent(src, p)
 	if name == "" {
 		end, nl2 := skipRustSemicolonItem(src, p)
-		return RustTypeAlias{}, false, end, addedLines + nl2, false
+		return RustTypeAlias{}, end, addedLines + nl2, false
 	}
 	rawName := strings.TrimPrefix(name, "r#")
 
@@ -808,7 +805,7 @@ func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alia
 
 	if p >= len(src) || src[p] != '=' {
 		end, nl2 := skipRustSemicolonItem(src, p)
-		return RustTypeAlias{}, false, end, addedLines + nl2, false
+		return RustTypeAlias{}, end, addedLines + nl2, false
 	}
 	p++ // consume '='
 
@@ -861,22 +858,21 @@ func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alia
 				target := collapseSpaces(src[targetStart:p])
 				p++
 				if target == "" {
-					return RustTypeAlias{}, false, p, addedLines, false
+					return RustTypeAlias{}, p, addedLines, false
 				}
 				goName := sanitizeGoIdent(rustIdentToGoPascal(rawName), "MigratedAlias")
-				injected := isInjectedTypeExpr(target, nil)
 				return RustTypeAlias{
 					Name:       goName,
 					RustName:   rawName,
 					RustTarget: target,
 					SourceFile: relFile,
 					Line:       typeLine,
-				}, injected, p, addedLines, true
+				}, p, addedLines, true
 			}
 		}
 		p++
 	}
-	return RustTypeAlias{}, false, p, addedLines, false
+	return RustTypeAlias{}, p, addedLines, false
 }
 
 func parseImplAndSkipBody(src string, pos int) (commandArgTarget string, endIdx int, addedLines int) {
@@ -1208,25 +1204,17 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 		}
 	}
 
-	// Propagate transitive injected type aliases (e.g. type Foo = Bar; where Bar is State<...>).
-	changed := true
-	for changed {
-		changed = false
-		for _, a := range raw.typeAliases {
-			if injected[a.RustName] || injected[a.Name] {
-				continue
-			}
-			if isInjectedTypeExpr(a.RustTarget, injected) {
-				injected[a.RustName] = true
-				injected[a.Name] = true
-				changed = true
-			}
-		}
-	}
-
 	resolveSerdeDefaults(&raw)
 	resolver := indexModuleTypes(&raw)
 	resolver.resolve(&raw)
+	// Keep the project-wide fallback for unqualified names from other files.
+	// A declaration resolved in the command's own scope takes precedence.
+	for _, a := range raw.typeAliases {
+		switch a.kind {
+		case "Request", "AppHandle", "State", "Window", "Webview", "WebviewWindow", "CommandArg":
+			injected[a.RustName], injected[a.Name] = true, true
+		}
+	}
 	warnings := append([]string(nil), raw.warnings...)
 	sortedStructs := raw.structs
 	declaredTypes := map[string]bool{
@@ -1283,7 +1271,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 	var typeAliases []RustTypeAlias
 	aliasTargetMap := make(map[string]string)
 	for _, a := range sortedAliases {
-		if injected[a.RustName] || injected[a.Name] {
+		if a.kind != "" || raw.injectedTypes[a.RustName] || raw.injectedTypes[a.Name] {
 			continue
 		}
 		if declaredTypes[a.Name] {
@@ -1343,7 +1331,11 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 
 		seenParamNames := make(map[string]int)
 		for _, rp := range rc.rawParams {
-			if rp.request || rp.handle || injectedParam(rp.rustType, injected, !rp.declared) {
+			known := injected
+			if rp.declared {
+				known = raw.injectedTypes
+			}
+			if rp.request || rp.handle || injectedParam(rp.rustType, known, !rp.declared) {
 				var typ string
 				if rp.request {
 					typ = "tauricmd.Request"

@@ -159,3 +159,54 @@ func TestApplicationTypeNames(t *testing.T) {
 		t.Fatal(cmds)
 	}
 }
+
+// Type aliases, imports and re-exports can all be part of the same path.
+func TestCommandTypeAliases(t *testing.T) {
+	s := ParseRustSourceWithOptions("lib.rs", `
+	use transport::{Upload as Packet, Reply as Payload, Notify as Events};
+	type Body<'a> = Packet<'a>;
+	type WindowInput = Window;
+	mod transport {
+	    use tauri::{ipc::{Channel as Sink, JavaScriptChannelId, Request, Response}, Window as Parent};
+	    pub type Upload<'a> = Request<'a>;
+	    pub type Reply = Response;
+	    pub type Notify = Sink<String>;
+	    pub type Callback = JavaScriptChannelId;
+	    pub type Host = Parent;
+	}
+	#[derive(serde::Deserialize)]
+	struct Window { caption:String, id:transport::Callback }
+	#[tauri::command] fn transfer(body: Body<'_>) -> Result<Payload, String> {}
+	#[tauri::command] fn watch(host: transport::Host, events: Events, input: WindowInput) {}
+	`, false)
+	if len(s.Commands) != 2 || !s.Commands[0].takesRequest() || len(s.Commands[0].Params) != 0 ||
+		!s.Commands[0].ReturnsIPCResponse || s.Commands[0].GoReturn != "any" {
+		t.Fatalf("request/response: %+v", s.Commands)
+	}
+	watch := s.Commands[1]
+	if len(watch.InjectedParams) != 1 || watch.InjectedParams[0].RustName != "host" ||
+		len(watch.Params) != 2 || !watch.Params[0].isChannel() || watch.Params[1].GoType != "WindowInput" {
+		t.Fatalf("handles and data: %+v", watch)
+	}
+	if got := s.Structs[0].Fields[1].GoType; got != "JavaScriptChannelId" {
+		t.Fatalf("callback ID mapped to %s", got)
+	}
+}
+
+func TestAliasScope(t *testing.T) {
+	_, cmds := ParseRustSource("lib.rs", `
+	mod ui {
+		pub type Active = tauri::Window;
+		#[tauri::command] fn first(input: Active) {}
+	}
+	mod data {
+		#[derive(serde::Deserialize)]
+		pub enum Window { First, Second }
+		pub type Active = Window;
+		#[tauri::command] fn second(input: Active, window: Window) {}
+	}
+	`)
+	if len(cmds) != 2 || len(cmds[0].InjectedParams) != 1 || len(cmds[1].Params) != 2 {
+		t.Fatalf("type resolution crossed module boundaries: %+v", cmds)
+	}
+}

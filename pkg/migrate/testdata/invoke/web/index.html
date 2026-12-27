@@ -182,6 +182,17 @@ async function main(){
   }
   for(const name of ["lookup_item2","lookupItem","lookupItem3"]) await test(name,{})
   for(const name of ["on_desktop","on_mobile","on_windows","on_apple","on_linux","not_registered"]) await test(name,{})
+  for(const args of [{}, {body:"text"},new Uint8Array(), new Uint8Array([255,0,17])]) await test("via_request",args)
+  for(const name of ["via_channel","via_listener"]){
+    const channel=new window.__TAURI__.core.Channel()
+    const event=new Promise(resolve=>{channel.onmessage=resolve})
+    const payload=id=>name==="via_channel"?{output:id}:{listener:{id},input:{caption:"메시지"}}
+    try{
+      await invoke(name,payload(channel))
+      replies.push({name,ok:await event})
+    }catch(e){replies.push({name,err:String(e)})}
+    for(const id of [null,"invalid",3]) await test(name,payload(id))
+  }
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
