@@ -360,10 +360,7 @@ func main() {
 		gourirt.WithLogger(logger),
 		gourirt.WithIPCPolicy(ipcPolicy),
 		gourirt.WithInitScript(ipc.BridgeScript()),
-		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
-			resp := router.HandleRaw(ctx, raw)
-			return ipc.FormatResolveJSContext(ctx, resp)
-		}),
+		gourirt.WithDirectIPCHandler(router.DirectIPCHandler()),
 		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
