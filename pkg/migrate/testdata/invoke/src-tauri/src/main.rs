@@ -356,6 +356,23 @@ fn inspect_window(
     ]
 }
 
+mod edit {
+    #[tauri::command(rename = "editor.lookup")]
+    pub fn lookup_item(text: String) -> String {
+        format!("editor:{text}")
+    }
+}
+mod view {
+    #[tauri::command(rename = "viewer.lookup")]
+    #[allow(non_snake_case)]
+    pub async fn lookupItem(index: u8) -> String {
+        format!("viewer:{index}")
+    }
+}
+#[tauri::command]
+fn lookup_item2() -> String {
+    "numbered".into()
+}
 #[tauri::command]
 fn finish(text: String) {
     println!("__WIRE__{}", text);
@@ -402,6 +419,9 @@ fn main() {
             stream_nested,
             reject_counts,
             inspect_window,
+            edit::lookup_item,
+            view::lookupItem,
+            lookup_item2,
             finish
         ])
         .run(tauri::generate_context!())

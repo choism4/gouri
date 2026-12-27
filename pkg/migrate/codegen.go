@@ -437,8 +437,10 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 	}
 
 	seenCmdNames := make(map[string]bool)
-	seenGoMethods := make(map[string]bool)
-	seenWireCamel := make(map[string]bool)
+	methods := make(commandMethods)
+	for _, rc := range commands {
+		methods.reserve(rc.GoMethodName)
+	}
 	var cleanCmds []RustCommand
 	argsStructMap := make(map[string]string)
 
@@ -446,13 +448,11 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		if cmd.Name == "" || cmd.GoMethodName == "" {
 			continue
 		}
-		camel := toLowerCamelCase(cmd.GoMethodName)
-		if seenCmdNames[cmd.Name] || seenGoMethods[cmd.GoMethodName] || seenWireCamel[camel] {
+		if seenCmdNames[cmd.Name] {
 			continue
 		}
 		seenCmdNames[cmd.Name] = true
-		seenGoMethods[cmd.GoMethodName] = true
-		seenWireCamel[camel] = true
+		cmd.GoMethodName = methods.take(cmd.GoMethodName)
 
 		cp := cmd
 		cp.Params = make([]RustParam, len(cmd.Params))

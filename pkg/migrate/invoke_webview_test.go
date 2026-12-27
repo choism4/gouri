@@ -127,6 +127,9 @@ version = "2.12.7"
 		defer out.Close()
 		return out.Send("ready")`,
 		"InspectWindow": `return []string{ipc.NativeWindowLabelFromContext(ctx),ipc.NativeWebviewLabelFromContext(ctx),ipc.NativeWindowLabelFromContext(ctx),"desktop",args.Input.Caption},nil`,
+		"LookupItem":    `return "editor:"+args.Text,nil`,
+		"LookupItem2":   `return "numbered",nil`,
+		"LookupItem3":   `return fmt.Sprintf("viewer:%d",args.Index),nil`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

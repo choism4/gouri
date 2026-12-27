@@ -1325,20 +1325,20 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 	})
 
 	seenCmdNames := make(map[string]bool)
-	seenGoMethods := make(map[string]bool)
-	seenWireCamel := make(map[string]bool)
+	methods := make(commandMethods)
+	for _, rc := range sortedCmds {
+		methods.reserve(rc.cmd.GoMethodName)
+	}
 	var commands []RustCommand
 
 	for _, rc := range sortedCmds {
 		cmd := rc.cmd
-		camel := toLowerCamelCase(cmd.GoMethodName)
-		if seenCmdNames[cmd.Name] || seenGoMethods[cmd.GoMethodName] || seenWireCamel[camel] {
+		if seenCmdNames[cmd.Name] {
 			warnings = append(warnings, fmt.Sprintf("duplicate command %q (%s:%d) skipped", cmd.Name, cmd.SourceFile, cmd.Line))
 			continue
 		}
 		seenCmdNames[cmd.Name] = true
-		seenGoMethods[cmd.GoMethodName] = true
-		seenWireCamel[camel] = true
+		cmd.GoMethodName = methods.take(cmd.GoMethodName)
 		cmd.Params = make([]RustParam, 0, len(rc.rawParams))
 
 		seenParamNames := make(map[string]int)

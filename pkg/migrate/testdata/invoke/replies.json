@@ -301,5 +301,14 @@
   {"name": "inspect_window", "args": {}, "err": "invalid args `input` for command `inspect_window`: command inspect_window missing required key input"},
   {"name": "inspect_window", "args": {"input": null}, "err": "invalid args `input` for command `inspect_window`: invalid type: null, expected struct Window"},
   {"name": "inspect_window", "args": {"input": {}}, "err": "invalid args `input` for command `inspect_window`: missing field `caption`"},
-  {"name": "inspect_window", "args": {"input": {"caption": 7}}, "err": "invalid args `input` for command `inspect_window`: invalid type: integer `7`, expected a string"}
+  {"name": "inspect_window", "args": {"input": {"caption": 7}}, "err": "invalid args `input` for command `inspect_window`: invalid type: integer `7`, expected a string"},
+  {"name": "editor.lookup", "args": {"text": "ok"}, "ok": "editor:ok"},
+  {"name": "viewer.lookup", "args": {"text": "ok"}, "err": "invalid args `index` for command `\"viewer.lookup\"`: command \"viewer.lookup\" missing required key index"},
+  {"name": "editor.lookup", "args": {"index": 7}, "err": "invalid args `text` for command `\"editor.lookup\"`: command \"editor.lookup\" missing required key text"},
+  {"name": "viewer.lookup", "args": {"index": 7}, "ok": "viewer:7"},
+  {"name": "editor.lookup", "args": {}, "err": "invalid args `text` for command `\"editor.lookup\"`: command \"editor.lookup\" missing required key text"},
+  {"name": "viewer.lookup", "args": {}, "err": "invalid args `index` for command `\"viewer.lookup\"`: command \"viewer.lookup\" missing required key index"},
+  {"name": "lookup_item2", "args": {}, "ok": "numbered"},
+  {"name": "lookupItem", "args": {}, "err": "Command lookupItem not found"},
+  {"name": "lookupItem3", "args": {}, "err": "Command lookupItem3 not found"}
 ]

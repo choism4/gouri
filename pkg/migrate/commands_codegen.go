@@ -6,6 +6,29 @@ import (
 	"strings"
 )
 
+// commandMethods reserves every original Go spelling before choosing a
+// numeric suffix. BindStruct derives lower camel case aliases, so those
+// need to stay distinct too. The page always uses the original Rust name.
+type commandMethods map[string]int
+
+func (m commandMethods) reserve(name string) { m[toLowerCamelCase(name)] = 0 }
+
+func (m commandMethods) take(name string) string {
+	key := toLowerCamelCase(name)
+	if m[key] == 0 {
+		m[key] = 1
+		return name
+	}
+	for n := m[key] + 1; ; n++ {
+		next := fmt.Sprintf("%s%d", name, n)
+		alias := toLowerCamelCase(next)
+		if _, reserved := m[alias]; !reserved {
+			m[key], m[alias] = n, 1
+			return next
+		}
+	}
+}
+
 func (p RustParam) isChannel() bool {
 	return p.GoType == "string" && (p.Channel || isCommandChannel(p.RustType))
 }
