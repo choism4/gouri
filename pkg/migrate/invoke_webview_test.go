@@ -107,11 +107,11 @@ func TestMigratedInvokeWebview(t *testing.T) {
 	})
 }
 
-// These are the Linux profile and path results. Native profile tests use
+// These are Linux profile, menu and path results. Native profile tests use
 // isolated app directories and their own platform-specific expectations.
 func TestMigratedCore13Webview(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("Tauri 2.13 Linux profile and sidecar reference")
+		t.Skip("Tauri 2.13 Linux profile, menu and sidecar reference")
 	}
 	compareMigratedWebview(t, "core13", "2.13.1", "path/filepath", map[string]string{
 		"ExeDir": `exe,err:=os.Executable();return filepath.Dir(exe),err`,

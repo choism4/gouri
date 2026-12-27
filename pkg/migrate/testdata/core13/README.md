@@ -1,10 +1,12 @@
 # Tauri 2.13 core commands
 
 This fixture compares the same page and configuration on the Rust and
-migrated Go backends. The 78 replies in `replies.json` came from Tauri
+migrated Go backends. The 119 replies in `replies.json` came from Tauri
 2.13.1 on Linux with WebKitGTK. They include the seven additional core
-commands, malformed arguments, the global API and calls on a real tray
-resource. The page replaces only the exact executable directory returned
+commands, malformed arguments, the global API, calls on a real tray
+resource and the eleven new predefined menu items. Menu checks cover
+default and custom text, nested submenus and insert, append and prepend.
+The page replaces only the exact executable directory returned
 by the backend with `$EXE`. It preserves separators, extensions and all
 error text.
 

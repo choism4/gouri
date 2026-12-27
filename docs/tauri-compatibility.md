@@ -33,11 +33,22 @@ events, permission errors and window state after a restart.
 | `event` (emit/listen, emitTo) | Implemented | Cross-window `event.emit()` / `emitTo()` broadcast |
 | `window` / `webviewWindow` | Partial | Declarative `WindowOptions` (vibrancy, decorations, theme, always-on-top, transparency, user agent, …), `onCloseRequested` preventDefault, drag-drop events; audit remaining window APIs per OS |
 | `webview` | Partial | `OnNavigation`, `OnPageLoad`, `OnDownload`, per-window user agent on all 3 OSes; audit zoom/find/print etc. |
-| `app` | Partial | The [app plugin](../internal/port/tauri/app_plugin.go) handles metadata, the default icon, theme, show and hide, exit, dock visibility, bundle type, multiple-window support and data stores. Results depend on the platform, bundle and capabilities. |
-| `menu` / `tray` | Partial | Native menus with checked/enabled state, tray companion; audit full menu API (submenus, predefined items, accelerators) per OS |
-| `path` | Partial | Built-in path plugin; audit coverage of every Tauri path helper |
+| `app` | Partial | The [app plugin](../internal/port/tauri/app_plugin.go) handles metadata, the default icon, theme, show and hide, exit, dock visibility, bundle type, multiple-window support, data stores and profile identifiers. Results depend on the platform, bundle and capabilities. |
+| `menu` / `tray` | Partial | Native menus, submenus and predefined items. Tray support includes native and template images, right-click behavior and showing the menu. Native behavior still needs comparison on each OS. |
+| `path` | Partial | The built-in plugin includes sidecar resolution via `resolveExternalBin`. Other helpers still need per-OS review. |
 | `image` | Partial | The native Tauri bridge supports image resources, RGBA, size and Cargo-selected file and byte decoders. The optional JS compatibility package has its own export list. |
 | `dpi` | Partial | Logical/physical size & position types; audit scale-factor behavior per OS |
+
+For migrations with a `tauri` 2.13.x entry in `Cargo.lock`, the global
+API uses the upstream 2.13 bundle. Without a recorded version it retains
+the 2.12.7 bundle. The menu parser follows the same selection, including
+the eleven new predefined items and the errors for unsupported names.
+The [2.13.1 comparison](../pkg/migrate/testdata/core13/README.md) records
+Linux WebKitGTK responses for the new core commands and menu items.
+It does not establish how UI elements look or behave on other desktops.
+Profile enumeration and removal require explicit permissions. Linux
+validates the input and has no profiles to enumerate. On Windows and
+Apple platforms profile storage and removal follow the native backend.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 

@@ -57,6 +57,44 @@ async function main() {
     await test("tray.right.true",null,()=>item.setShowMenuOnRightClick(true))
     await test("tray.remove",null,()=>tray.TrayIcon.removeById("wire-test"))
   }
+  const {PredefinedMenuItem,Menu} = window.__TAURI__.menu
+  const names = ["SectionHeader","PasteAndMatchStyle","Delete","Zoom","ActualSize","ZoomIn",
+    "ZoomOut","StartSpeaking","StopSpeaking","StartDictation","EmojiAndSymbols"]
+  for (const item of [...names,"Nope"]) {
+    for (const options of [{item},{item,text:"사용자 && 메뉴"}]) {
+      await test("menu.predefined",options,async()=>{
+        const entry = await PredefinedMenuItem.new(options)
+        try { return await entry.text() } finally { await entry.close() }
+      })
+    }
+  }
+  for (const item of names) {
+    await test("menu.nested",item,async()=>{
+      const menu = await Menu.new({items:[{text:"More",items:[{item}]}]})
+      try {
+        const items = await menu.items()
+        const nested = await items[0].items()
+        return [items.length,nested.length,nested[0]?.kind]
+      } finally { await menu.close() }
+    })
+  }
+  for (const options of [false,[],{item:"Invalid"},{item:{Delete:false}},{item:{About:null}}]) {
+    await test("menu.options",options,async()=>{
+      const [rid] = await invoke("plugin:menu|new",{kind:"Predefined",options,handler:"__CHANNEL__:0"})
+      await invoke("plugin:resources|close",{rid})
+      return true
+    })
+  }
+  await test("menu.edit",null,async()=>{
+    const menu = await Menu.new()
+    try {
+      await menu.append([{item:"PasteAndMatchStyle"},{item:"Delete"}])
+      await menu.prepend({item:"SectionHeader",text:"Title"})
+      await menu.insert({item:"ZoomIn"},1)
+      const items = await menu.items()
+      return await Promise.all(items.map(async entry=>[entry.kind,await entry.text()]))
+    } finally { await menu.close() }
+  })
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
