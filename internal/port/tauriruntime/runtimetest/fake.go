@@ -713,3 +713,23 @@ func (h handle) RemoveDataStore(_ [16]byte, cb func(error)) error {
 	}
 	return h.RunOnMainThread(func() { cb(nil) })
 }
+
+func (h handle) FetchProfileIdentifiers(_ []string, cb func([][16]byte)) error {
+	if h.c.fake.goos() != "windows" {
+		return h.FetchDataStoreIdentifiers(cb)
+	}
+	if cb == nil {
+		return rt.InvalidArgumentError{What: "the callback is nil"}
+	}
+	return h.RunOnMainThread(func() { cb(nil) })
+}
+
+func (h handle) RemoveProfile(_ []string, id [16]byte, cb func(error)) error {
+	if h.c.fake.goos() != "windows" {
+		return h.RemoveDataStore(id, cb)
+	}
+	if cb == nil {
+		return rt.InvalidArgumentError{What: "the callback is nil"}
+	}
+	return h.RunOnMainThread(func() { cb(nil) })
+}

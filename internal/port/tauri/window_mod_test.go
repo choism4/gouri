@@ -1331,3 +1331,11 @@ func TestEffectsBuilderAndMonitorJSON(t *testing.T) {
 		t.Fatalf("Monitor JSON:\ngot:  %s\nwant: %s", string(raw), want)
 	}
 }
+
+func (h *fakeRuntimeHandle) FetchProfileIdentifiers(_ []string, cb func([][16]byte)) error {
+	return h.FetchDataStoreIdentifiers(cb)
+}
+
+func (h *fakeRuntimeHandle) RemoveProfile(_ []string, id [16]byte, cb func(error)) error {
+	return h.RemoveDataStore(id, cb)
+}

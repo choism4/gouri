@@ -302,6 +302,10 @@ type RuntimeHandle interface {
 	// RemoveDataStore removes a data store and gives cb the result (macOS and iOS). If it returns an
 	// error, cb never runs.
 	RemoveDataStore(uuid [16]byte, cb func(error)) error
+	// Profile commands also support Windows. The data directories belong
+	// to this application and are ignored by Apple's WebKit.
+	FetchProfileIdentifiers(dataDirectories []string, cb func([][16]byte)) error
+	RemoveProfile(dataDirectories []string, identifier [16]byte, cb func(error)) error
 }
 
 // EventLoopProxy sends user events to the event loop from every goroutine. Copying it is Clone.
