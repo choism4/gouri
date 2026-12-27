@@ -183,6 +183,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 	"app": {Children: map[string]*tauriKeySpec{
 		"withGlobalTauri": leafKey,
 		"macOSPrivateApi": leafKey,
+		"trayIcon":        {Children: keys("id", "iconPath", "iconAsTemplate", "menuOnLeftClick", "showMenuOnLeftClick", "title", "tooltip")},
 		"windows":         {Elem: tauriWindowSpec},
 		"security":        {Children: keys("csp", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
@@ -251,7 +252,6 @@ var tauriKeyHints = map[string]string{
 	"app.security.freezePrototype": "Object.prototype is not frozen",
 	"app.security.devCsp":          "the development CSP is not applied; app.security.csp is used in dev and production",
 	"app.security.headers":         "custom response headers are not sent",
-	"app.trayIcon":                 "configure the tray at runtime with pkg/plugin/tray",
 	"bundle.fileAssociations":      "file associations are not registered",
 	"mainBinaryName":               "the binary name is derived from productName",
 	"build.additionalWatchFolders": "gouri dev only watches the backend directory",

@@ -827,8 +827,22 @@ func (h *HookCommand) IsEmpty() bool {
 	return h == nil || strings.TrimSpace(h.Script) == ""
 }
 
+// TrayIconConfig describes the tray created before plugin initialization.
+// IconData holds the PNG or ICO bytes so a packaged app needs no source tree.
+type TrayIconConfig struct {
+	ID                  *string `json:"id,omitempty"`
+	IconPath            string  `json:"iconPath"`
+	IconData            []byte  `json:"iconData,omitempty"`
+	IconAsTemplate      bool    `json:"iconAsTemplate,omitempty"`
+	MenuOnLeftClick     *bool   `json:"menuOnLeftClick,omitempty"`
+	ShowMenuOnLeftClick *bool   `json:"showMenuOnLeftClick,omitempty"`
+	Title               *string `json:"title,omitempty"`
+	Tooltip             *string `json:"tooltip,omitempty"`
+}
+
 // AppConfig holds window declarations and security settings.
 type AppConfig struct {
+	TrayIcon *TrayIconConfig `json:"trayIcon,omitempty"`
 	// NoDefaultWindow preserves Tauri's empty startup list. Native Gouri
 	// projects still get a main window unless they explicitly opt out.
 	NoDefaultWindow bool            `json:"noDefaultWindow,omitempty"`

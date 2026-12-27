@@ -56,9 +56,10 @@ func (s Settings) readsDevURL() bool {
 // Application is a configuration in the types of the port. Config.App.Windows has the configured
 // windows in their order.
 type Application struct {
-	Config  tauriutils.Config
-	Package tauriutils.PackageInfo
-	Assets  fs.FS // Config.Assets as given, nil if there are none
+	TrayIconData []byte
+	Config       tauriutils.Config
+	Package      tauriutils.PackageInfo
+	Assets       fs.FS // Config.Assets as given, nil if there are none
 
 	// DisableIPC has the labels of configured windows without the bridge. Tauri has no such
 	// setting for a window.
@@ -167,6 +168,15 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	var err error
 	if c.App.Security, err = convertSecurity(cfg.App.Security); err != nil {
 		return Application{}, err
+	}
+	if t := cfg.App.TrayIcon; t != nil {
+		app.TrayIconData = append([]byte(nil), t.IconData...)
+		c.App.TrayIcon = &tauriutils.TrayIconConfig{
+			ID: t.ID, IconPath: t.IconPath, IconAsTemplate: t.IconAsTemplate,
+			MenuOnLeftClick:     t.MenuOnLeftClick == nil || *t.MenuOnLeftClick,
+			ShowMenuOnLeftClick: t.ShowMenuOnLeftClick == nil || *t.ShowMenuOnLeftClick,
+			Title:               t.Title, Tooltip: t.Tooltip,
+		}
 	}
 	c.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	c.App.MacOSPrivateAPI = cfg.App.MacOSPrivateApi

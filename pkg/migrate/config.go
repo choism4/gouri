@@ -67,9 +67,10 @@ type tauriConfigRaw struct {
 		Shell    json.RawMessage  `json:"shell"`
 	} `json:"plugins"`
 	App *struct {
-		Windows         []tauriWindowRaw `json:"windows"`
-		WithGlobalTauri bool             `json:"withGlobalTauri"`
-		MacOSPrivateApi bool             `json:"macOSPrivateApi"`
+		TrayIcon        *core.TrayIconConfig `json:"trayIcon"`
+		Windows         []tauriWindowRaw     `json:"windows"`
+		WithGlobalTauri bool                 `json:"withGlobalTauri"`
+		MacOSPrivateApi bool                 `json:"macOSPrivateApi"`
 		Security        *struct {
 			CSP           json.RawMessage           `json:"csp"`
 			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
@@ -721,6 +722,17 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 	}
 
+	var tray *core.TrayIconConfig
+	if raw.App != nil && raw.App.TrayIcon != nil {
+		t := raw.App.TrayIcon
+		data, err := readTrayIcon(srcTauriDir, t.IconPath)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("%s: app.trayIcon omitted: %v", tctx.fileName, err))
+		} else {
+			t.IconData = data
+			tray = t
+		}
+	}
 	cfg := core.Config{
 		Schema:      defaultSchemaURL,
 		ProductName: productName,
@@ -728,6 +740,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		Identifier:  identifier,
 		Build:       buildCfg,
 		App: core.AppConfig{
+			TrayIcon:        tray,
 			NoDefaultWindow: noDefaultWindow,
 			Windows:         windows,
 			WithGlobalTauri: withGlobalTauri,
@@ -827,12 +840,13 @@ type configJSONOut struct {
 	Identifier  string           `json:"identifier"`
 	Build       core.BuildConfig `json:"build"`
 	App         struct {
-		NoDefaultWindow bool                `json:"noDefaultWindow,omitempty"`
-		Windows         []windowConfigOut   `json:"windows"`
-		Security        core.SecurityConfig `json:"security"`
-		WithGlobalTauri bool                `json:"withGlobalTauri,omitempty"`
-		MacOSPrivateApi bool                `json:"macOSPrivateApi,omitempty"`
-		UseTauriOrigin  bool                `json:"useTauriOrigin,omitempty"`
+		TrayIcon        *core.TrayIconConfig `json:"trayIcon,omitempty"`
+		NoDefaultWindow bool                 `json:"noDefaultWindow,omitempty"`
+		Windows         []windowConfigOut    `json:"windows"`
+		Security        core.SecurityConfig  `json:"security"`
+		WithGlobalTauri bool                 `json:"withGlobalTauri,omitempty"`
+		MacOSPrivateApi bool                 `json:"macOSPrivateApi,omitempty"`
+		UseTauriOrigin  bool                 `json:"useTauriOrigin,omitempty"`
 	} `json:"app"`
 	Bundle  *core.BundleConfig  `json:"bundle,omitempty"`
 	Plugins *core.PluginsConfig `json:"plugins,omitempty"`
@@ -845,6 +859,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Version = cfg.Version
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
+	out.App.TrayIcon = cfg.App.TrayIcon
 	out.App.NoDefaultWindow = cfg.App.NoDefaultWindow
 	out.App.Security = cfg.App.Security
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
