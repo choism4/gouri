@@ -85,12 +85,15 @@ func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.Conf
 		return written, warnings, nil
 	}
 
-	srcDir := filepath.Join(srcTauriDir, "capabilities")
-	names, ignored, err := sourceCapabilityFiles(srcTauriDir, needsJSON5Capabilities(srcTauriDir, platforms))
+	files, ignored, err := sourceCapabilityFiles(srcTauriDir, needsJSON5Capabilities(srcTauriDir, platforms))
 	if err != nil {
 		return nil, nil, err
 	}
 	warnings = append(warnings, ignored...)
+	names := make([]string, len(files))
+	for i, file := range files {
+		names[i] = file.name
+	}
 	removed, err := removeStaleCapabilities(dstDir, names)
 	if err != nil {
 		return nil, nil, err
@@ -98,16 +101,12 @@ func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.Conf
 	for _, name := range removed {
 		warnings = append(warnings, fmt.Sprintf("removed capabilities/%s: it is not an active file in src-tauri/capabilities", name))
 	}
-	for _, name := range names {
-		data, rErr := os.ReadFile(filepath.Join(srcDir, filepath.FromSlash(name)))
-		if rErr != nil {
-			return nil, nil, fmt.Errorf("read capability %s: %w", name, rErr)
-		}
-		dst := filepath.Join(dstDir, filepath.FromSlash(name))
+	for _, file := range files {
+		dst := filepath.Join(dstDir, filepath.FromSlash(file.name))
 		if mErr := os.MkdirAll(filepath.Dir(dst), 0o755); mErr != nil {
 			return nil, nil, fmt.Errorf("create %s: %w", filepath.Dir(dst), mErr)
 		}
-		if wErr := os.WriteFile(dst, data, 0o644); wErr != nil {
+		if wErr := os.WriteFile(dst, file.data, 0o644); wErr != nil {
 			return nil, nil, fmt.Errorf("write %s: %w", dst, wErr)
 		}
 		written = append(written, dst)
@@ -162,7 +161,17 @@ func configByPlatform(res ProjectConfigResult) (map[string]core.Config, error) {
 
 // sourceCapabilityFiles lists the capability files Tauri reads in the project,
 // and says why other files in the folder have no effect.
-func sourceCapabilityFiles(srcTauriDir string, withJSON5 bool) (names, warnings []string, err error) {
+func sourceCapabilityFiles(srcTauriDir string, withJSON5 bool) (files []aclInput, warnings []string, err error) {
+	pattern, custom, err := buildACLPattern(srcTauriDir, "capabilities_path_pattern")
+	if err != nil {
+		return nil, nil, err
+	}
+	if custom {
+		files, err := buildGlobFiles(srcTauriDir, pattern, func(name string) bool {
+			return ipc.IsCapabilityFile(name) && (withJSON5 || path.Ext(name) != ".json5")
+		})
+		return files, nil, err
+	}
 	all, other, err := capabilityFileNames(filepath.Join(srcTauriDir, "capabilities"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil, nil
@@ -175,7 +184,12 @@ func sourceCapabilityFiles(srcTauriDir string, withJSON5 bool) (names, warnings 
 			warnings = append(warnings, fmt.Sprintf("capabilities/%s has no effect: Tauri reads .json5 only with the cargo feature config-json5, which Cargo.toml does not enable; it was not copied", name))
 			continue
 		}
-		names = append(names, name)
+		source := "capabilities/" + name
+		data, err := os.ReadFile(filepath.Join(srcTauriDir, filepath.FromSlash(source)))
+		if err != nil {
+			return nil, nil, fmt.Errorf("read capability %s: %w", source, err)
+		}
+		files = append(files, aclInput{source, name, data})
 	}
 	for _, name := range other {
 		if ext := strings.ToLower(path.Ext(name)); ext == ".md" || ext == ".txt" {
@@ -183,7 +197,7 @@ func sourceCapabilityFiles(srcTauriDir string, withJSON5 bool) (names, warnings 
 		}
 		warnings = append(warnings, fmt.Sprintf("capabilities/%s has no effect: Tauri reads .json, .toml and .json5 files only", name))
 	}
-	return names, warnings, nil
+	return files, warnings, nil
 }
 
 // Copy a JSON5 file if any translated build needs it. LoadProjectCapabilities
@@ -349,16 +363,13 @@ func scanCapabilities(srcTauriDir string, security core.SecurityConfig, platform
 			}
 		}
 	}
-	for _, name := range files {
-		data, err := os.ReadFile(filepath.Join(srcTauriDir, "capabilities", filepath.FromSlash(name)))
-		if err == nil {
-			data, err = tauriConfigBytesToJSON(name, data)
-		}
+	for _, file := range files {
+		data, err := tauriConfigBytesToJSON(file.name, file.data)
 		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("failed to read capability file %s: %v", name, err))
+			warnings = append(warnings, fmt.Sprintf("failed to read capability file %s: %v", file.source, err))
 			continue
 		}
-		add("capabilities/"+name, data)
+		add(file.source, data)
 	}
 	for _, entry := range security.Capabilities {
 		if strings.HasPrefix(strings.TrimSpace(string(entry)), "{") {

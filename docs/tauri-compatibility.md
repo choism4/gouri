@@ -309,6 +309,10 @@ were outside that run.
   TOML files, `app.security.capabilities`, capabilities written in
   `tauri.conf.json` and `AppManifest::commands` are carried over, and
   `.json5` files when the project enables Tauri's `config-json5` feature.
+  Migration reads static `capabilities_path_pattern` and
+  `AppManifest::permissions_path_pattern` globs in `build.rs` within the
+  selected project. It supports string literals, named strings and
+  `concat!`. It does not run arbitrary Rust code to compute paths.
   File extensions are case-sensitive. Migration copies the files needed
   by any target. The build and the running application use the JSON5
   setting of the target OS and CPU, including the build script's features.

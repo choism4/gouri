@@ -13,54 +13,67 @@ import (
 
 	"github.com/choism4/gouri/internal/appacl"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 var (
-	appManifestCommandsRe = regexp.MustCompile(`(?s)AppManifest\s*::\s*(?:new|default)\s*\(\s*\).*?\.\s*commands\s*\(`)
-	appManifestAliasRe    = regexp.MustCompile(`\bAppManifest\s+as\s+(\w+)`)
-	rustStringListRe      = regexp.MustCompile(`(?s)^\s*&?\s*\[((?:\s*"[^"\\]*"\s*,?)*\s*)\]\s*\)`)
-	rustStringRe          = regexp.MustCompile(`"([^"\\]*)"`)
+	rustStringListRe = regexp.MustCompile(`(?s)^\s*&?\s*\[((?:\s*"[^"\\]*"\s*,?)*\s*)\]\s*\)`)
+	rustStringRe     = regexp.MustCompile(`"([^"\\]*)"`)
 )
 
 // scanAppManifest preserves hand-written permission files in source order.
 // Reading through an os.Root keeps the generated application self-contained.
 func scanAppManifest(srcTauriDir string) (core.SecurityConfig, []string, error) {
 	var security core.SecurityConfig
-	generated, custom, err := appPermissionFiles(filepath.Join(srcTauriDir, "permissions"))
+	pattern, custom, err := buildACLPattern(srcTauriDir, "permissions_path_pattern")
 	if err != nil {
 		return security, nil, err
 	}
-	if len(custom) > 0 {
+	generated, names, err := appPermissionFiles(filepath.Join(srcTauriDir, "permissions"), custom)
+	if err != nil {
+		return security, nil, err
+	}
+	var files []aclInput
+	if custom {
+		files, err = buildGlobFiles(srcTauriDir, pattern, permissionFilename)
+		if err != nil {
+			return security, nil, err
+		}
+	} else if len(names) > 0 {
 		root, err := os.OpenRoot(srcTauriDir)
 		if err != nil {
 			return security, nil, err
 		}
 		defer root.Close()
-		for _, name := range custom {
-			path := filepath.Join("permissions", filepath.FromSlash(name))
-			data, err := root.ReadFile(path)
+		for _, name := range names {
+			source := "permissions/" + name
+			data, err := root.ReadFile(filepath.FromSlash(source))
 			if err != nil {
-				return security, nil, fmt.Errorf("read %s: %w", path, err)
+				return security, nil, fmt.Errorf("read %s: %w", source, err)
 			}
-			if strings.HasSuffix(name, ".toml") {
-				data, err = tauriConfigBytesToJSON(name, data)
-				if err != nil {
-					return security, nil, fmt.Errorf("permissions/%s: %w", name, err)
-				}
-			}
-			file, err := appacl.ParseFile(data)
-			if err != nil {
-				return security, nil, fmt.Errorf("permissions/%s: %w", name, err)
-			}
-			if file.Default == nil && len(file.Permission) == 0 && len(file.Set) == 0 {
-				continue
-			}
-			encoded, err := json.Marshal(file)
-			if err != nil {
-				return security, nil, fmt.Errorf("permissions/%s: %w", name, err)
-			}
-			security.AppPermissions = append(security.AppPermissions, encoded)
+			files = append(files, aclInput{source, name, data})
 		}
+	}
+	for _, input := range files {
+		data := input.data
+		if strings.HasSuffix(input.name, ".toml") {
+			data, err = tauriConfigBytesToJSON(input.name, data)
+			if err != nil {
+				return security, nil, fmt.Errorf("%s: %w", input.source, err)
+			}
+		}
+		file, err := appacl.ParseFile(data)
+		if err != nil {
+			return security, nil, fmt.Errorf("%s: %w", input.source, err)
+		}
+		if file.Default == nil && len(file.Permission) == 0 && len(file.Set) == 0 {
+			continue
+		}
+		encoded, err := json.Marshal(file)
+		if err != nil {
+			return security, nil, fmt.Errorf("%s: %w", input.source, err)
+		}
+		security.AppPermissions = append(security.AppPermissions, encoded)
 	}
 	declared, warnings, err := scanDeclaredCommands(srcTauriDir, generated)
 	security.DeclaredCommands = declared
@@ -76,14 +89,9 @@ func scanDeclaredCommands(srcTauriDir string, generated []string) (commands, war
 		return nil, nil, fmt.Errorf("read build.rs: %w", err)
 	}
 	code := stripRustCommentsPreserveLines(string(src))
-	if strings.Contains(code, "capabilities_path_pattern") {
-		warnings = append(warnings, "build.rs: capabilities_path_pattern is not supported; only src-tauri/capabilities is read")
-	}
-	if m := appManifestAliasRe.FindStringSubmatch(code); m != nil {
-		code = regexp.MustCompile(`\b`+m[1]+`\s*::`).ReplaceAllString(code, "AppManifest::")
-	}
 	declares, literal := false, false
-	if loc := appManifestCommandsRe.FindStringIndex(code); loc != nil {
+	if calls, _ := buildMethodCalls(maskRustLiterals(code), "commands"); len(calls) > 0 {
+		loc := calls[len(calls)-1]
 		declares = true
 		if m := rustStringListRe.FindStringSubmatch(code[loc[1]:]); m != nil {
 			literal = true
@@ -118,9 +126,15 @@ func scanDeclaredCommands(srcTauriDir string, generated []string) (commands, war
 	return uniqueSorted(commands), append(warnings, "the list of declared commands could not be read from build.rs; all commands found in the sources are written to app.security.declaredCommands and need a permission such as allow-my-command"), nil
 }
 
+// tauri-utils accepts JSON and TOML for command permissions. The
+// config-json5 feature only extends the set of capability files.
+func permissionFilename(name string) bool {
+	return ipc.IsCapabilityFile(name) && !strings.HasSuffix(name, ".json5")
+}
+
 // appPermissionFiles lists the commands tauri-build generated permissions for,
 // and the permission files written by hand.
-func appPermissionFiles(dir string) (generated, custom []string, err error) {
+func appPermissionFiles(dir string, generatedOnly bool) (generated, custom []string, err error) {
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if p == dir && errors.Is(walkErr, fs.ErrNotExist) {
@@ -128,11 +142,18 @@ func appPermissionFiles(dir string) (generated, custom []string, err error) {
 			}
 			return walkErr
 		}
-		ext := filepath.Ext(p)
+		if generatedOnly && p != dir && p != filepath.Join(dir, "autogenerated") {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			if filepath.Dir(p) != filepath.Join(dir, "autogenerated") {
+				return nil
+			}
+		}
 		if d.Type()&fs.ModeSymlink != 0 {
 			return fmt.Errorf("permissions/%s: expected a regular file or directory", d.Name())
 		}
-		if d.IsDir() || (ext != ".toml" && ext != ".json") || filepath.Base(filepath.Dir(p)) == "schemas" {
+		if d.IsDir() || !permissionFilename(filepath.ToSlash(p)) {
 			return nil
 		}
 		rel, err := filepath.Rel(dir, p)
