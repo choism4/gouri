@@ -314,34 +314,66 @@ func (a *aboutPayload) intoMetadata(w *Webview) (*AboutMetadata, error) {
 	return &out, nil
 }
 
-var predefinedItems = []struct {
-	name   string
-	create func(Manager, *string) (*PredefinedMenuItem, error) // nil for About
-}{
-	{"Separator", func(m Manager, _ *string) (*PredefinedMenuItem, error) { return NewSeparator(m) }},
-	{"Copy", NewCopy}, {"Cut", NewCut}, {"Paste", NewPaste}, {"SelectAll", NewSelectAll}, {"Undo", NewUndo},
-	{"Redo", NewRedo}, {"Minimize", NewMinimize}, {"Maximize", NewMaximize}, {"Fullscreen", NewFullscreen},
-	{"Hide", NewHide}, {"HideOthers", NewHideOthers}, {"ShowAll", NewShowAll}, {"CloseWindow", NewCloseWindow},
-	{"Quit", NewQuit}, {"About", nil}, {"Services", NewServices}, {"BringAllToFront", NewBringAllToFront},
+// The order in src/menu/plugin.rs is observable in serde's unknown-variant
+// error. Keep the schema local to each command, including nested submenus.
+type predefinedConstructor func(Manager, *string) (*PredefinedMenuItem, error)
+
+type predefinedSchema struct {
+	names        []string
+	constructors []predefinedConstructor
 }
 
-// predefined is Predefined.
-type predefined struct {
-	index int // in predefinedItems
-	about *aboutPayload
-}
-
-func (p *predefined) UnmarshalJSON(data []byte) error {
-	names := make([]string, len(predefinedItems))
-	for i, x := range predefinedItems {
-		names[i] = x.name
+func makePredefinedSchema(include13 bool) predefinedSchema {
+	items := [...]struct {
+		name    string
+		create  predefinedConstructor // nil for About
+		since13 bool
+	}{
+		{"Separator", func(m Manager, _ *string) (*PredefinedMenuItem, error) { return NewSeparator(m) }, false},
+		{"SectionHeader", func(m Manager, text *string) (*PredefinedMenuItem, error) { return NewSectionHeader(m, orZero(text)) }, true},
+		{"Copy", NewCopy, false}, {"Cut", NewCut, false}, {"Paste", NewPaste, false},
+		{"PasteAndMatchStyle", NewPasteAndMatchStyle, true}, {"Delete", NewDelete, true},
+		{"SelectAll", NewSelectAll, false}, {"Undo", NewUndo, false}, {"Redo", NewRedo, false},
+		{"Minimize", NewMinimize, false}, {"Maximize", NewMaximize, false},
+		{"Zoom", NewZoom, true}, {"ActualSize", NewActualSize, true}, {"ZoomIn", NewZoomIn, true}, {"ZoomOut", NewZoomOut, true},
+		{"Fullscreen", NewFullscreen, false}, {"Hide", NewHide, false}, {"HideOthers", NewHideOthers, false},
+		{"ShowAll", NewShowAll, false}, {"CloseWindow", NewCloseWindow, false}, {"Quit", NewQuit, false},
+		{"About", nil, false}, {"Services", NewServices, false}, {"BringAllToFront", NewBringAllToFront, false},
+		{"StartSpeaking", NewStartSpeaking, true}, {"StopSpeaking", NewStopSpeaking, true},
+		{"StartDictation", NewStartDictation, true}, {"EmojiAndSymbols", NewEmojiAndSymbols, true},
 	}
-	i, content, err := enumVariant(data, names)
+
+	var schema predefinedSchema
+	for _, x := range items {
+		if !x.since13 || include13 {
+			schema.names = append(schema.names, x.name)
+			schema.constructors = append(schema.constructors, x.create)
+		}
+	}
+	return schema
+}
+
+var presets12, presets13 = makePredefinedSchema(false), makePredefinedSchema(true)
+
+type predefined struct {
+	construct predefinedConstructor
+	about     *aboutPayload
+}
+type predefined13 predefined
+type menuPreset interface{ predefined | predefined13 }
+
+func (p *predefined) UnmarshalJSON(data []byte) error { return p.decode(data, presets12) }
+func (p *predefined13) UnmarshalJSON(data []byte) error {
+	return (*predefined)(p).decode(data, presets13)
+}
+
+func (p *predefined) decode(data []byte, schema predefinedSchema) error {
+	i, content, err := enumVariant(data, schema.names)
 	if err != nil {
 		return err
 	}
-	out := predefined{index: i}
-	if predefinedItems[i].create != nil {
+	out := predefined{construct: schema.constructors[i]}
+	if out.construct != nil {
 		err = unitContent(content)
 	} else if content == nil {
 		err = errors.New("invalid type: unit variant, expected newtype variant")
@@ -356,12 +388,12 @@ func (p *predefined) UnmarshalJSON(data []byte) error {
 
 // The payloads. create makes the item, which belongs to the caller.
 type (
-	SubmenuPayload struct {
-		ID      *string           `json:"id"`
-		Text    string            `json:"text"`
-		Enabled *bool             `json:"enabled"`
-		Items   []itemPayloadKind `json:"items"`
-		Icon    *iconPayload      `json:"icon"`
+	SubmenuPayload[P menuPreset] struct {
+		ID      *string              `json:"id"`
+		Text    string               `json:"text"`
+		Enabled *bool                `json:"enabled"`
+		Items   []itemPayloadKind[P] `json:"items"`
+		Icon    *iconPayload         `json:"icon"`
 	}
 	CheckMenuItemPayload struct {
 		Handler     *ipc.JavaScriptChannelID `json:"handler"`
@@ -386,24 +418,24 @@ type (
 		Enabled     *bool                    `json:"enabled"`
 		Accelerator *string                  `json:"accelerator"`
 	}
-	PredefinedMenuItemPayload struct {
-		Item predefined `json:"item"`
-		Text *string    `json:"text"`
+	PredefinedMenuItemPayload[P menuPreset] struct {
+		Item P       `json:"item"`
+		Text *string `json:"text"`
 	}
 	// NewOptions are the options of the command new.
-	NewOptions struct {
-		ID             *string            `json:"id"`
-		Text           *string            `json:"text"`
-		Enabled        *bool              `json:"enabled"`
-		Checked        *bool              `json:"checked"`
-		Accelerator    *string            `json:"accelerator"`
-		PredefinedItem *predefined        `json:"item"`
-		Icon           *iconPayload       `json:"icon"`
-		Items          *[]itemPayloadKind `json:"items"`
+	NewOptions[P menuPreset] struct {
+		ID             *string               `json:"id"`
+		Text           *string               `json:"text"`
+		Enabled        *bool                 `json:"enabled"`
+		Checked        *bool                 `json:"checked"`
+		Accelerator    *string               `json:"accelerator"`
+		PredefinedItem *P                    `json:"item"`
+		Icon           *iconPayload          `json:"icon"`
+		Items          *[]itemPayloadKind[P] `json:"items"`
 	}
 )
 
-func (p SubmenuPayload) create(w *Webview) (*Submenu, error) {
+func (p SubmenuPayload[P]) create(w *Webview) (*Submenu, error) {
 	b := NewSubmenuBuilder(w, p.Text)
 	b.id = p.ID
 	defer b.Close()
@@ -462,11 +494,12 @@ func (p MenuItemPayload) create(w *Webview) (*MenuItem, error) {
 	return item, err
 }
 
-func (p PredefinedMenuItemPayload) create(w *Webview) (*PredefinedMenuItem, error) {
-	if create := predefinedItems[p.Item.index].create; create != nil {
+func (p PredefinedMenuItemPayload[P]) create(w *Webview) (*PredefinedMenuItem, error) {
+	item := predefined(p.Item)
+	if create := item.construct; create != nil {
 		return create(w, p.Text)
 	}
-	metadata, err := p.Item.about.intoMetadata(w)
+	metadata, err := item.about.intoMetadata(w)
 	if err != nil {
 		return nil, err
 	}
@@ -474,7 +507,7 @@ func (p PredefinedMenuItemPayload) create(w *Webview) (*PredefinedMenuItem, erro
 }
 
 // itemPayloadKind is MenuItemPayloadKind. with is with_item.
-type itemPayloadKind struct {
+type itemPayloadKind[P menuPreset] struct {
 	with func(w *Webview, f func(IsMenuItem) error) error
 }
 
@@ -494,7 +527,7 @@ func createWith[P interface{ create(*Webview) (I, error) }, I IsMenuItem](data [
 }
 
 // UnmarshalJSON takes the first variant that fits, in the order of upstream.
-func (p *itemPayloadKind) UnmarshalJSON(data []byte) (err error) {
+func (p *itemPayloadKind[P]) UnmarshalJSON(data []byte) (err error) {
 	var existing itemRef
 	if existing.UnmarshalJSON(data) == nil {
 		p.with = func(w *Webview, f func(IsMenuItem) error) error {
@@ -507,8 +540,8 @@ func (p *itemPayloadKind) UnmarshalJSON(data []byte) (err error) {
 		return nil
 	}
 	for _, try := range []func([]byte) (func(*Webview, func(IsMenuItem) error) error, bool){
-		createWith[PredefinedMenuItemPayload], createWith[CheckMenuItemPayload], createWith[IconMenuItemPayload],
-		createWith[SubmenuPayload], createWith[MenuItemPayload],
+		createWith[PredefinedMenuItemPayload[P]], createWith[CheckMenuItemPayload], createWith[IconMenuItemPayload],
+		createWith[SubmenuPayload[P]], createWith[MenuItemPayload],
 	} {
 		if with, ok := try(data); ok {
 			p.with = with
@@ -716,28 +749,43 @@ func oneItem(not []ItemKind, run func(c *commandCall) func(IsMenuItem) (any, err
 // eachItem is a command that adds items.
 func eachItem(add func(m menuResource, item IsMenuItem, position int) error, hasPosition bool) command {
 	return command{run: func(c *commandCall) func() (any, error) {
-		w, r := c.webview(), c.kind()
-		var items []itemPayloadKind
-		c.arg("items", &items)
-		var first usize
-		if hasPosition {
-			c.arg("position", &first)
+		if menuUses13(c.webview()) {
+			return addMenuItems[predefined13](c, add, hasPosition)
 		}
-		return func() (any, error) {
-			m, err := menuOf(w.ResourcesTable(), r)
-			if err != nil {
+		return addMenuItems[predefined](c, add, hasPosition)
+	}}
+}
+
+func menuUses13(w *Webview) bool {
+	if w == nil {
+		return false
+	}
+	ctx := w.manager().context
+	return ctx != nil && coreAtLeast13(ctx.TauriCrateVersion)
+}
+
+func addMenuItems[P menuPreset](c *commandCall, add func(m menuResource, item IsMenuItem, position int) error, hasPosition bool) func() (any, error) {
+	w, r := c.webview(), c.kind()
+	var items []itemPayloadKind[P]
+	c.arg("items", &items)
+	var first usize
+	if hasPosition {
+		c.arg("position", &first)
+	}
+	return func() (any, error) {
+		m, err := menuOf(w.ResourcesTable(), r)
+		if err != nil {
+			return nil, err
+		}
+		position := first.int()
+		for _, item := range items {
+			if err := item.with(w, func(i IsMenuItem) error { return add(m, i, position) }); err != nil {
 				return nil, err
 			}
-			position := first.int()
-			for _, item := range items {
-				if err := item.with(w, func(i IsMenuItem) error { return add(m, i, position) }); err != nil {
-					return nil, err
-				}
-				position++
-			}
-			return nil, nil
+			position++
 		}
-	}}
+		return nil, nil
+	}
 }
 
 // appSubmenu is a command that only does something on macOS.
@@ -762,19 +810,26 @@ type nativeIconSetter interface {
 	SetNativeIcon(*NativeIcon) error
 }
 
+func prepareNewMenu[P menuPreset](c *commandCall) func() (any, error) {
+	w := c.webview()
+	var kind ItemKind
+	c.arg("kind", &kind)
+	var options *NewOptions[P]
+	c.arg("options", &options)
+	var handler ipc.Channel
+	if c.err == nil {
+		c.item.Key = "handler"
+		handler, c.err = ipc.ChannelFromCommand(c.item)
+	}
+	return func() (any, error) { return newMenuCommand(w, kind, options, handler) }
+}
+
 var menuCommands = map[string]command{
 	"new": {run: func(c *commandCall) func() (any, error) {
-		w := c.webview()
-		var kind ItemKind
-		c.arg("kind", &kind)
-		var options *NewOptions
-		c.arg("options", &options)
-		var handler ipc.Channel
-		if c.err == nil {
-			c.item.Key = "handler"
-			handler, c.err = ipc.ChannelFromCommand(c.item)
+		if menuUses13(c.webview()) {
+			return prepareNewMenu[predefined13](c)
 		}
-		return func() (any, error) { return newMenuCommand(w, kind, options, handler) }
+		return prepareNewMenu[predefined](c)
 	}},
 	"append":  eachItem(func(m menuResource, i IsMenuItem, _ int) error { return m.Append(i) }, false),
 	"prepend": eachItem(func(m menuResource, i IsMenuItem, _ int) error { return m.Prepend(i) }, false),
@@ -988,9 +1043,9 @@ func addMenu(w *Webview, m *Menu, err error) (any, error) {
 }
 
 // newMenuCommand is the command new. It takes handler, also when it fails.
-func newMenuCommand(w *Webview, kind ItemKind, options *NewOptions, handler ipc.Channel) (any, error) {
+func newMenuCommand[P menuPreset](w *Webview, kind ItemKind, options *NewOptions[P], handler ipc.Channel) (any, error) {
 	if options == nil {
-		options = &NewOptions{}
+		options = &NewOptions[P]{}
 	}
 	item, err := options.create(w, kind)
 	if err != nil {
@@ -1022,7 +1077,7 @@ func asObject[T menuObject](item T, err error) (menuObject, error) {
 	return item, nil
 }
 
-func (o *NewOptions) create(w *Webview, kind ItemKind) (menuObject, error) {
+func (o *NewOptions[P]) create(w *Webview, kind ItemKind) (menuObject, error) {
 	text := orZero(o.Text)
 	switch kind {
 	case itemKindMenu:
@@ -1036,14 +1091,14 @@ func (o *NewOptions) create(w *Webview, kind ItemKind) (menuObject, error) {
 		}
 		return asObject(b.Build())
 	case itemKindSubmenu:
-		return asObject(SubmenuPayload{ID: o.ID, Text: text, Enabled: o.Enabled, Items: orZero(o.Items), Icon: o.Icon}.create(w))
+		return asObject(SubmenuPayload[P]{ID: o.ID, Text: text, Enabled: o.Enabled, Items: orZero(o.Items), Icon: o.Icon}.create(w))
 	case itemKindMenuItem:
 		return asObject(MenuItemPayload{ID: o.ID, Text: text, Enabled: o.Enabled, Accelerator: o.Accelerator}.create(w))
 	case itemKindPredefined:
 		if o.PredefinedItem == nil {
 			return nil, &Error{Kind: ErrKindAnyhow, Cause: errors.New("the `item` option is required for a `Predefined` menu item")}
 		}
-		return asObject(PredefinedMenuItemPayload{Item: *o.PredefinedItem, Text: o.Text}.create(w))
+		return asObject(PredefinedMenuItemPayload[P]{Item: *o.PredefinedItem, Text: o.Text}.create(w))
 	case itemKindCheck:
 		return asObject(CheckMenuItemPayload{ID: o.ID, Text: text, Checked: orZero(o.Checked), Enabled: o.Enabled, Accelerator: o.Accelerator}.create(w))
 	default:

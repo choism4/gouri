@@ -285,17 +285,19 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 	}
 	switch out.Kind() {
 	case reflect.Struct:
+		// Serde reports the declared name of a generic struct without type arguments.
+		name, _, _ := strings.Cut(typ.Name(), "[")
 		fields, indices := structFields(typ)
 		// Option fields may be absent from a map. In a positional struct
 		// the slot itself is required and null represents None.
 		switch x := v.(type) {
 		case []any:
 			if len(x) != len(fields) {
-				return fmt.Errorf("invalid length %d, expected struct %s with %d elements", len(x), typ.Name(), len(fields))
+				return fmt.Errorf("invalid length %d, expected struct %s with %d elements", len(x), name, len(fields))
 			}
 		case *serdejson.Object:
 		default:
-			return mismatch("struct " + typ.Name())
+			return mismatch("struct " + name)
 		}
 		values, err := serdejson.Struct(v, fields...)
 		if err != nil {
