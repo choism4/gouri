@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -40,9 +42,14 @@ func webviewInstallMode(cfg core.Config) (string, bool, error) {
 	case core.WebviewInstallSkip, core.WebviewInstallDownloadBootstrapper, core.WebviewInstallEmbedBootstrapper, core.WebviewInstallOfflineInstaller:
 		return m.Type, silent, nil
 	case core.WebviewInstallFixedRuntime:
-		return "", false, errors.New(`bundle.windows.webviewInstallMode "fixedRuntime" is not supported by gouri build yet; use "downloadBootstrapper", "embedBootstrapper", "offlineInstaller" or "skip"`)
+		if strings.TrimSpace(m.Path) == "" {
+			return "", false, errors.New("bundle.windows.webviewInstallMode.path is required for fixedRuntime")
+		}
+		// The runtime is a resource. Both Tauri installer templates use
+		// their skip branch, without a WebView2 download or installer.
+		return core.WebviewInstallSkip, true, nil
 	}
-	return "", false, fmt.Errorf("bundle.windows.webviewInstallMode.type %q is invalid (skip, downloadBootstrapper, embedBootstrapper, offlineInstaller)", m.Type)
+	return "", false, fmt.Errorf("bundle.windows.webviewInstallMode.type %q is invalid (skip, downloadBootstrapper, embedBootstrapper, offlineInstaller, fixedRuntime)", m.Type)
 }
 
 func sha256Hex(b []byte) string {
@@ -99,4 +106,46 @@ func webview2Download(envVar, url, cacheName string) (string, error) {
 		return "", err
 	}
 	return p, os.WriteFile(p, data, 0o644)
+}
+
+// tauri-build and tauri-cli add a fixed WebView2 runtime to the Windows
+// resources in both dev and release. Include the same files in installer
+// claims and keep the path configured for the running application.
+func bundleBinaryResources(appDir string, cfg core.Config, out, targetOS string, claims outputClaims) ([]string, error) {
+	if win := cfg.Bundle.Windows; targetOS == "windows" && win != nil && win.WebviewInstallMode != nil && win.WebviewInstallMode.Type == core.WebviewInstallFixedRuntime {
+		if _, _, err := webviewInstallMode(cfg); err != nil {
+			return nil, err
+		}
+		mode := win.WebviewInstallMode
+		path := strings.ReplaceAll(mode.Path, "\\", "/")
+		dest := tauriutils.ResourceRelPath(path)
+		if dest == "" || !filepath.IsLocal(dest) || strings.ContainsAny(path, "*?[") {
+			return nil, fmt.Errorf("fixedRuntime: expected a folder path, got %q", mode.Path)
+		}
+		src := mode.Source
+		if src == "" {
+			src = path
+		}
+		src = filepath.FromSlash(src)
+		if !filepath.IsAbs(src) {
+			src = filepath.Join(appDir, src)
+		}
+		src, err := filepath.EvalSymlinks(src)
+		if err != nil {
+			return nil, fmt.Errorf("fixedRuntime: %w", err)
+		}
+		info, err := os.Stat(src)
+		if err != nil || !info.IsDir() {
+			return nil, fmt.Errorf("fixedRuntime: %q must be a directory", src)
+		}
+		realOut, err := filepath.EvalSymlinks(out)
+		if err != nil {
+			return nil, err
+		}
+		if rel, err := filepath.Rel(src, realOut); err == nil && filepath.IsLocal(rel) {
+			return nil, fmt.Errorf("fixedRuntime: %q contains the output directory", src)
+		}
+		cfg.Bundle.Resources = append(slices.Clone(cfg.Bundle.Resources), core.BundleResource{Source: src, Dest: dest})
+	}
+	return bundleResourcesTo(appDir, cfg, out, claims)
 }

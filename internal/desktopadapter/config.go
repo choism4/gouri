@@ -609,6 +609,22 @@ func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
 	if b.ExternalBin != nil {
 		out.ExternalBin = pointer(clone(b.ExternalBin))
 	}
+	if win := b.Windows; win != nil {
+		out.Windows.MinimumWebview2Version = optional(win.MinimumWebview2Version)
+		if win.AllowDowngrades != nil {
+			out.Windows.AllowDowngrades = *win.AllowDowngrades
+		}
+		if mode := win.WebviewInstallMode; mode != nil {
+			m := tauriutils.WebviewInstallMode{Type: mode.Type}
+			switch mode.Type {
+			case core.WebviewInstallFixedRuntime:
+				m.Path = mode.Path
+			case core.WebviewInstallDownloadBootstrapper, core.WebviewInstallEmbedBootstrapper, core.WebviewInstallOfflineInstaller:
+				m.Silent = mode.Silent == nil || *mode.Silent
+			}
+			out.Windows.WebviewInstallMode = m
+		}
+	}
 	if mac := b.MacOS; mac != nil {
 		if mac.Files != nil {
 			out.MacOS.Files = maps.Clone(mac.Files)

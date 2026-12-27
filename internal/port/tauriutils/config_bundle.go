@@ -1489,6 +1489,16 @@ func DefaultWebviewInstallMode() WebviewInstallMode {
 	return WebviewInstallMode{Type: "downloadBootstrapper", Silent: true}
 }
 
+// UnmarshalWebviewInstallModeJSON uses the tagged variants from WindowsConfig
+// when the configuration translator reads the field on its own.
+func UnmarshalWebviewInstallModeJSON(data []byte) (WebviewInstallMode, error) {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return WebviewInstallMode{}, err
+	}
+	return decodeWebviewInstallMode(v)
+}
+
 func decodeWebviewInstallMode(v any) (WebviewInstallMode, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {

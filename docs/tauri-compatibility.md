@@ -286,8 +286,9 @@ computer can then read the pages.
 6. **Installers.** The targets are app/DMG (macOS), `.deb`/`.rpm`/AppImage
    (Linux), and NSIS/WiX-MSI (Windows), each installed and removed in CI on
    its OS. The Windows installers use the templates of tauri-bundler 2.11.1
-   with all their options. Missing are `webviewInstallMode` with
-   `fixedRuntime` and `.msm` files next to the program.
+   and copy the configured WebView2 folder for `webviewInstallMode.type`
+   set to `fixedRuntime`. Place it under the Tauri backend directory and
+   use a relative path. Automatic inclusion of `.msm` files is pending.
 7. **npm packages:** `@gouri-apps/api` and `@gouri-apps/tauri-compat` are
    currently consumed from the repo/generated `.gouri/tauri-compat`
       directory; public npm publication is pending. This line will be

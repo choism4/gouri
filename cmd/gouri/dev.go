@@ -184,7 +184,7 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 	if err := claims.claim(binPath, "the app executable"); err != nil {
 		return staged, err
 	}
-	if _, err := bundleResourcesTo(p.dir, cfg, binDir, claims); err != nil {
+	if _, err := bundleBinaryResources(p.dir, cfg, binDir, targetOS, claims); err != nil {
 		return staged, fmt.Errorf("copy bundle.resources for dev: %w", err)
 	}
 	if _, err := bundleExternalBins(p.dir, cfg, binDir, filepath.Base(binPath), targetOS, targetArch, claims); err != nil {

@@ -58,7 +58,7 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, opts platformB
 		return err
 	}
 	// Tauri's resource_dir on Windows is the executable's directory.
-	resourcesBundled, err := bundleResourcesTo(absDir, cfg, resolvedOut, claims)
+	resourcesBundled, err := bundleBinaryResources(absDir, cfg, resolvedOut, "windows", claims)
 	if err != nil {
 		return fmt.Errorf("bundle resources: %w", err)
 	}

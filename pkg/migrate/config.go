@@ -65,7 +65,10 @@ type tauriConfigRaw struct {
 		Linux            *core.LinuxBundleConfig `json:"linux"`
 		LicenseFile      string                  `json:"licenseFile"`
 		// The keys tauriConfigSpec lists are read; the spec reports the rest.
-		Windows *core.WindowsBundleConfig `json:"windows"`
+		Windows *struct {
+			core.WindowsBundleConfig
+			Mode json.RawMessage `json:"webviewInstallMode"`
+		} `json:"windows"`
 	} `json:"bundle"`
 	Plugins map[string]json.RawMessage `json:"plugins"`
 	App     *struct {
@@ -742,6 +745,22 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		if _, err := tauriutils.UnmarshalFileAssociationsJSON(raw.Bundle.FileAssociations); err != nil {
 			return core.Config{}, nil, warnings, fmt.Errorf("bundle.fileAssociations: %w", err)
 		}
+		var windowsBundle *core.WindowsBundleConfig
+		if w := raw.Bundle.Windows; w != nil {
+			windowsBundle = &w.WindowsBundleConfig
+			if len(w.Mode) != 0 {
+				m, err := tauriutils.UnmarshalWebviewInstallModeJSON(w.Mode)
+				if err != nil {
+					return core.Config{}, nil, warnings, fmt.Errorf("bundle.windows.webviewInstallMode: %w", err)
+				}
+				mode := &core.WebviewInstallMode{Type: m.Type, Path: m.Path}
+				switch m.Type {
+				case core.WebviewInstallDownloadBootstrapper, core.WebviewInstallEmbedBootstrapper, core.WebviewInstallOfflineInstaller:
+					mode.Silent = &m.Silent
+				}
+				windowsBundle.WebviewInstallMode = mode
+			}
+		}
 		bundleMeta = core.BundleConfig{
 			FileAssociations: raw.Bundle.FileAssociations,
 			Active:           raw.Bundle.Active,
@@ -751,7 +770,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Copyright:        raw.Bundle.Copyright,
 			LicenseFile:      tctx.rebase(raw.Bundle.LicenseFile),
 			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
-			Windows:          tctx.windowsBundleOrNil(raw.Bundle.Windows),
+			Windows:          tctx.windowsBundleOrNil(windowsBundle),
 		}
 		// Tauri v2 defaults to inactive even if installer settings exist.
 		// Record that distinction when Gouri would otherwise build a package.
@@ -1747,8 +1766,11 @@ func (c translateContext) windowsBundleOrNil(w *core.WindowsBundleConfig) *core.
 	}
 	if m := w.WebviewInstallMode; m != nil {
 		cp := *m
-		if cp.Path != "" {
-			cp.Path = c.rebase(cp.Path)
+		cp.Source = ""
+		if cp.Type == core.WebviewInstallFixedRuntime && cp.Path != "" {
+			if src := c.rebase(strings.ReplaceAll(cp.Path, "\\", "/")); src != cp.Path {
+				cp.Source = src
+			}
 		}
 		out.WebviewInstallMode = &cp
 	}

@@ -346,8 +346,7 @@ var notConverted = []string{
 	"Bundle.Windows.Wix.Version", "Bundle.Windows.Wix.Language", "Bundle.Windows.Wix.Template", "Bundle.Windows.Wix.FragmentPaths", "Bundle.Windows.Wix.ComponentGroupRefs",
 	"Bundle.Windows.Wix.ComponentRefs", "Bundle.Windows.Wix.FeatureGroupRefs", "Bundle.Windows.Wix.FeatureRefs", "Bundle.Windows.Wix.MergeRefs", "Bundle.Windows.Wix.EnableElevatedUpdateTask",
 	"Bundle.Windows.Wix.BannerPath", "Bundle.Windows.Wix.DialogImagePath", "Bundle.Windows.Wix.FipsCompliant",
-	"Bundle.Windows.Wix.UpgradeCode", "Bundle.Windows.AllowDowngrades", "Bundle.Windows.MinimumWebview2Version",
-	"Bundle.Windows.WebviewInstallMode.Type", "Bundle.Windows.WebviewInstallMode.Silent", "Bundle.Windows.WebviewInstallMode.Path",
+	"Bundle.Windows.Wix.UpgradeCode",
 	"Bundle.Windows.NSIS.Template", "Bundle.Windows.NSIS.InstallerTarget", "Bundle.Windows.NSIS.HeaderImage",
 	"Bundle.Windows.NSIS.SidebarImage", "Bundle.Windows.NSIS.InstallerIcon", "Bundle.Windows.NSIS.UninstallerIcon",
 	"Bundle.Windows.NSIS.UninstallerHeaderImage", "Bundle.Windows.NSIS.InstallMode", "Bundle.Windows.NSIS.Languages",
@@ -398,6 +397,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
 		"App.Windows[].BackgroundThrottling": "disabled",
 		"Bundle.FileAssociations":            json.RawMessage(`[{"ext":["txt"]}]`),
+		"Bundle.Windows.WebviewInstallMode":  &core.WebviewInstallMode{Type: core.WebviewInstallFixedRuntime, Path: "runtime"},
 		"Bundle.Windows.Wix.Language":        core.NewWixLanguage(core.WixLanguageEntry{Language: "ko-KR"}),
 	}
 	result := func(cfg core.Config) string {
@@ -690,6 +690,24 @@ func TestProductionFrontendURL(t *testing.T) {
 		}
 		if got := app.Config.App.Windows[0].URL.Value; got != dev+cfg.App.Windows[0].URL || app.FrontendURL != "" || app.DevURL != dev {
 			t.Errorf("dev window = %q, frontend %q, dev %q", got, app.FrontendURL, app.DevURL)
+		}
+	}
+}
+
+func TestWindowsWebviewInstallMode(t *testing.T) {
+	for _, tc := range []struct {
+		input core.WebviewInstallMode
+		want  tauriutils.WebviewInstallMode
+	}{
+		{core.WebviewInstallMode{Type: "fixedRuntime", Path: "./tools/Runtime 123", Source: "../src-tauri/tools/Runtime 123"}, tauriutils.WebviewInstallMode{Type: "fixedRuntime", Path: "./tools/Runtime 123"}},
+		{core.WebviewInstallMode{Type: "skip"}, tauriutils.WebviewInstallMode{Type: "skip"}},
+		{core.WebviewInstallMode{Type: "embedBootstrapper"}, tauriutils.WebviewInstallMode{Type: "embedBootstrapper", Silent: true}},
+		{core.WebviewInstallMode{Type: "downloadBootstrapper", Silent: pointer(false)}, tauriutils.WebviewInstallMode{Type: "downloadBootstrapper"}},
+		{core.WebviewInstallMode{Type: "offlineInstaller", Silent: pointer(true)}, tauriutils.WebviewInstallMode{Type: "offlineInstaller", Silent: true}},
+	} {
+		cfg := core.BundleConfig{Windows: &core.WindowsBundleConfig{WebviewInstallMode: &tc.input}}
+		if got := convertBundle(cfg).Windows.WebviewInstallMode; got != tc.want {
+			t.Errorf("got %+v, want %+v", got, tc.want)
 		}
 	}
 }

@@ -199,11 +199,14 @@ type WindowsBundleConfig struct {
 
 // WebviewInstallMode is tauri-utils' WebviewInstallMode: {"type": "skip"},
 // {"type": "downloadBootstrapper"|"embedBootstrapper"|"offlineInstaller", "silent": b}.
-// tauri-bundler's {"type": "fixedRuntime", "path": ...} is rejected by gouri build.
+// A fixedRuntime path names the WebView2 folder relative to the installed executable.
 type WebviewInstallMode struct {
 	Type   string `json:"type"`
 	Silent *bool  `json:"silent,omitempty"`
 	Path   string `json:"path,omitempty"`
+	// Source is used only when migration moves the build configuration.
+	// It locates the original folder without changing the installed path.
+	Source string `json:"source,omitempty"`
 }
 
 // WebView2 install modes.
