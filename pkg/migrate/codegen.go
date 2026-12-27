@@ -728,12 +728,13 @@ func generateBackendGoWithFallback(
 	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands)
 	var buf bytes.Buffer
 
+	needsArgs := appCommands && plan.useByteVectors()
 	serde := planSerde(plan.structs)
 	var aliasedCommands []RustCommand
-	needsJSONDecode, needsArgs := false, false
+	needsJSONDecode := false
 	for _, cmd := range plan.commands {
 		if appCommands {
-			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.GoReturn == "[]byte"
+			needsArgs = needsArgs || len(cmd.Params) > 0
 			continue
 		}
 		if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
@@ -999,13 +1000,13 @@ func omitSerdeField(f RustField) bool {
 	case "std::ops::Not::not", "core::ops::Not::not":
 		return f.GoType == "bool"
 	case "Vec::is_empty", "std::vec::Vec::is_empty":
-		return strings.HasPrefix(f.GoType, "[]")
+		return strings.HasPrefix(f.GoType, "[]") || f.GoType == "tauricmd.Bytes"
 	}
 	switch strings.TrimPrefix(pred, "std::collections::") {
 	case "HashMap::is_empty", "BTreeMap::is_empty":
 		return strings.HasPrefix(f.GoType, "map[")
 	case "HashSet::is_empty", "BTreeSet::is_empty", "VecDeque::is_empty":
-		return strings.HasPrefix(f.GoType, "[]")
+		return strings.HasPrefix(f.GoType, "[]") || f.GoType == "tauricmd.Bytes"
 	}
 	return false
 }

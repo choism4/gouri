@@ -68,9 +68,12 @@ func (a *Args) Decode(key, integer string, dst any) error {
 	return nil
 }
 
-// ByteVector keeps a serialized Vec<u8> a JSON sequence, including when the
-// Go slice is nil. A raw IPC response is a different Rust return type.
-func ByteVector(data []byte) json.RawMessage {
+// Bytes is a serialized Vec<u8>, including inside options, maps and structs.
+// Its JSON representation is an array of numbers, even when the slice is nil.
+// A raw IPC response is a different Rust return type.
+type Bytes []byte
+
+func (data Bytes) MarshalJSON() ([]byte, error) {
 	b := make([]byte, 1, 2+len(data)*4)
 	b[0] = '['
 	for i, n := range data {
@@ -79,5 +82,5 @@ func ByteVector(data []byte) json.RawMessage {
 		}
 		b = strconv.AppendUint(b, uint64(n), 10)
 	}
-	return append(b, ']')
+	return append(b, ']'), nil
 }

@@ -37,14 +37,41 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 		switch cmd.GoReturn {
 		case "":
 			fmt.Fprintf(buf, "return nil,%s\n", call)
-		case "[]byte":
-			fmt.Fprintf(buf, "data,err:=%s\nif err!=nil{return nil,err}\nreturn tauricmd.ByteVector(data),nil\n", call)
 		default:
 			fmt.Fprintf(buf, "return %s\n", call)
 		}
 		buf.WriteString("})\n")
 	}
 	buf.WriteString("return nil\n}\n\n")
+}
+
+// useByteVectors covers every emitted byte slice, including the inner
+// sequence in Vec<Vec<u8>>. It runs after type resolution so the library's
+// qualified identifier cannot be mistaken for an unresolved Rust struct.
+func (p *normalizedCodegenPlan) useByteVectors() bool {
+	used := false
+	convert := func(typ *string) {
+		if prefix, ok := strings.CutSuffix(*typ, "[]byte"); ok {
+			*typ = prefix + "tauricmd.Bytes"
+			used = true
+		}
+	}
+	for i := range p.typeAliases {
+		convert(&p.typeAliases[i].GoTarget)
+	}
+	for _, s := range p.structs {
+		for i := range s.Fields {
+			convert(&s.Fields[i].GoType)
+		}
+	}
+	for i := range p.commands {
+		cmd := &p.commands[i]
+		convert(&cmd.GoReturn)
+		for j := range cmd.Params {
+			convert(&cmd.Params[j].GoType)
+		}
+	}
+	return used
 }
 
 // integerHint describes the integer at the value end of a generated Go
@@ -72,7 +99,7 @@ func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
 		}
 		switch rust {
 		case "i8", "i16", "i32", "u8", "u16", "u32", "isize":
-			if strings.HasSuffix(goType, "byte") {
+			if strings.HasSuffix(goType, "tauricmd.Bytes") {
 				return ""
 			}
 			return rust

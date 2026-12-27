@@ -3,7 +3,10 @@
 The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
-overflow, unexpected keys, a renamed command and byte vectors.
+and signed overflow, unexpected keys, a renamed command and byte vectors.
+The 75 calls include integers and byte vectors inside structs, options,
+sequences and maps. The page compares observable JSON values, including
+null and empty arrays.
 
 `replies.json` records Tauri 2.12.1 with tauri-macros 2.7.1 and
 serde_json 1.0.133, on Linux arm64 with WebKitGTK. The Go test checks the

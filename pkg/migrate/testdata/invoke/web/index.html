@@ -20,6 +20,13 @@ async function main(){
   for (const record of [{name:'valid'},{name:'good',score:3},{name:'test',score:null},{name:43},{name:'a',note:1},{Name:"ignored"},{},null,[],['a',5]]) await test("echo_record",{record})
   for (const data of [[],[0,255,128],[256],[-1],"AQI=",{},null]) await test("list_bytes",{data})
   for (const args of [{},{flag:false},{flag:true},{flag:null},{flag:1}]) await test("optional",args)
+  for (const score of [2147483647,2147483648,-2147483649,1.5,true]) await test("echo_record",{record:{name:"a",score}})
+  const packet={id:9,body:[0,128,255],offsets:[-32768,32767],parts:[[],[0,255]]}
+  for (const extra of [{},{tail:[]},{tail:[2,3]},{body:[]},{id:65536},{offsets:[-32769]},{offsets:[32768]},{parts:[[256]]}]) await test("echo_packet",{packet:{...packet,...extra}})
+  for (const data of [null,[],[0,1,255],[256]]) await test("optional_bytes",{data})
+  for (const parts of [[],[[],[255]],[[0],null]]) await test("echo_parts",{parts})
+  for (const counts of [[0,null,2,4294967295],[4294967296],[-1],[true]]) await test("echo_counts",{counts})
+  for (const sizes of [{},{a:65535},{a:65536},{a:-1}]) await test("echo_sizes",{sizes})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

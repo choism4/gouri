@@ -61,10 +61,15 @@ func TestMigratedInvokeWebview(t *testing.T) {
 		"OpenRecord": `note:=""
             if args.Note!=nil{note=*args.Note}
             return fmt.Sprintf("%d-%s",args.ItemID,note),nil`,
-		"SaveItem":   `return fmt.Sprintf("%s-%t-%d",args.FirstName,args.Enabled,args.Count),nil`,
-		"EchoRecord": `return args.Record,nil`,
-		"ListBytes":  `return args.Data,nil`,
-		"Optional":   `return args.Flag,nil`,
+		"SaveItem":      `return fmt.Sprintf("%s-%t-%d",args.FirstName,args.Enabled,args.Count),nil`,
+		"EchoRecord":    `return args.Record,nil`,
+		"ListBytes":     `return args.Data,nil`,
+		"EchoPacket":    `return args.Packet,nil`,
+		"EchoParts":     `return args.Parts,nil`,
+		"OptionalBytes": `return args.Data,nil`,
+		"EchoCounts":    `return args.Counts,nil`,
+		"EchoSizes":     `return args.Sizes,nil`,
+		"Optional":      `return args.Flag,nil`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

@@ -92,7 +92,10 @@ func TestNestedIntegers(t *testing.T) {
 }
 
 func TestByteVector(t *testing.T) {
-	if string(ByteVector(nil)) != "[]" || string(ByteVector([]byte{0, 128, 255})) != "[0,128,255]" {
-		t.Fatal("expected a JSON byte sequence")
+	data := Bytes{0, 128, 255}
+	var empty Bytes
+	raw, err := json.Marshal([]*Bytes{nil, &empty, &data})
+	if err != nil || string(raw) != "[null,[],[0,128,255]]" {
+		t.Fatalf("byte arrays: %s %v", raw, err)
 	}
 }

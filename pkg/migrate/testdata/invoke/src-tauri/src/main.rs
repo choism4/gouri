@@ -19,6 +19,36 @@ fn echo_record(record: Record) -> Record {
 fn list_bytes(data: Vec<u8>) -> Vec<u8> {
     data
 }
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Packet {
+    id: u16,
+    body: Vec<u8>,
+    tail: Option<Vec<u8>>,
+    offsets: Vec<i16>,
+    parts: Vec<Vec<u8>>,
+}
+#[tauri::command]
+fn echo_packet(packet: Packet) -> Packet {
+    packet
+}
+#[tauri::command]
+fn optional_bytes(data: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    data
+}
+#[tauri::command]
+fn echo_parts(parts: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    parts
+}
+#[tauri::command]
+fn echo_counts(counts: Vec<Option<u32>>) -> Vec<Option<u32>> {
+    counts
+}
+#[tauri::command]
+fn echo_sizes(
+    sizes: std::collections::BTreeMap<String, u16>,
+) -> std::collections::BTreeMap<String, u16> {
+    sizes
+}
 #[tauri::command]
 fn ping() -> String {
     "ready".to_string()
@@ -39,6 +69,11 @@ fn main() {
             save_item,
             echo_record,
             list_bytes,
+            echo_packet,
+            optional_bytes,
+            echo_parts,
+            echo_counts,
+            echo_sizes,
             ping,
             optional,
             finish
