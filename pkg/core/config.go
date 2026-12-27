@@ -111,6 +111,12 @@ type UpdaterWindowsConfig struct {
 // BundleConfig configures application bundle resources such as icons, native frameworks,
 // extra resources, and platform-specific bundle metadata.
 type BundleConfig struct {
+	// The mobile CLI decodes these with tauri-utils at build time.
+	IOS     json.RawMessage `json:"iOS,omitempty"`
+	Android json.RawMessage `json:"android,omitempty"`
+	// IOSPlistDir locates automatic Info.plist and Info.ios.plist inputs
+	// when migration moved the configuration away from the source directory.
+	IOSPlistDir string `json:"iOSPlistDir,omitempty"`
 	// UseLocalToolsDir stores bundler downloads in target/.tauri. Migration
 	// preserves the Cargo working directory and any non-default target
 	// directory so a Go build can resolve the same paths without Cargo.

@@ -19,16 +19,18 @@ import (
 const ConfigFileName = "gouri.conf.json"
 
 // PlatformConfigFileName returns the per-platform overlay file name for a GOOS value
-// (gouri.macos.conf.json, gouri.windows.conf.json, gouri.linux.conf.json), mirroring
+// (macos, windows, linux, android or ios), mirroring
 // Tauri's tauri.<platform>.conf.json. It returns "" for platforms without an overlay.
 func PlatformConfigFileName(goos string) string {
-	switch strings.ToLower(strings.TrimSpace(goos)) {
+	switch platform := strings.ToLower(strings.TrimSpace(goos)); platform {
 	case "darwin", "macos":
 		return "gouri.macos.conf.json"
 	case "windows":
 		return "gouri.windows.conf.json"
 	case "linux":
 		return "gouri.linux.conf.json"
+	case "android", "ios":
+		return "gouri." + platform + ".conf.json"
 	default:
 		return ""
 	}

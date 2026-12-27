@@ -399,23 +399,22 @@ func (b *BuiltApplication) Close() error {
 // BuildDeps injects external collaborators for RunBuild so headless tests never
 // invoke real Xcode, simctl, codesign, or the login keychain.
 type BuildDeps struct {
-	BeforeBuild           BuildHook
-	Runner                cmutil.Runner
-	Env                   *cm.Env
-	Environ               []string
-	EnvLookup             func(string) (string, bool)
-	HostGOARCH            string
-	TauriConfig           TauriConfig
-	ConfigMetadata        ConfigMetadata
-	InfoPlistPath         *string
-	FileAssociationsPlist map[string]any
-	Resources             []ResourceEntry
-	App                   *app.App
-	Config                *cmapplecfg.Config
-	OutDir                string
-	GetConfig             func(*app.App, TauriConfig, []string, mobile.CliOptions, string) (*cmapplecfg.Config, cmapplecfg.Metadata, error)
-	EnsureInit            func(TauriConfig, *app.App, string, bool) error
-	SetupBuild            func(*RootBuildOptions, TauriConfig, BuildDirs) error
+	BeforeBuild    BuildHook
+	Runner         cmutil.Runner
+	Env            *cm.Env
+	Environ        []string
+	EnvLookup      func(string) (string, bool)
+	HostGOARCH     string
+	TauriConfig    TauriConfig
+	ConfigMetadata ConfigMetadata
+	PlistInputs
+	Resources  []ResourceEntry
+	App        *app.App
+	Config     *cmapplecfg.Config
+	OutDir     string
+	GetConfig  func(*app.App, TauriConfig, []string, mobile.CliOptions, string) (*cmapplecfg.Config, cmapplecfg.Metadata, error)
+	EnsureInit func(TauriConfig, *app.App, string, bool) error
+	SetupBuild func(*RootBuildOptions, TauriConfig, BuildDirs) error
 	// SetupRunsBeforeBuild tells RunBuild that SetupBuild already executed
 	// beforeBuildCommand so it is never run twice (while BeforeBuild remains
 	// populated for signing-policy inspection).
@@ -483,7 +482,7 @@ func runBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 			{"project.pbxproj", []any{dirs, deps.OutDir, deps.TauriConfig, deps.ConfigMetadata}},
 			{"beforeBuildCommand", deps.BeforeBuild},
 			{"resources", deps.Resources},
-			{"Info.plist", []any{deps.FileAssociationsPlist, deps.InfoPlistPath}},
+			{"Info.plist", deps.PlistInputs},
 		} {
 			if e := policy.checkJSON(entry.destination, entry.data); e != nil {
 				return e
@@ -604,14 +603,8 @@ func runBuild(ctx context.Context, opts BuildOptions, noiseLevel cm.NoiseLevel, 
 			"CFBundleShortVersionString": cfg.BundleVersionShort(),
 		}),
 	}
-	if p := filepath.Join(dirs.Tauri, "Info.plist"); fileExists(p) {
+	for _, p := range deps.PlistInputs.paths(dirs.Tauri, fileExists) {
 		srcPlists = append(srcPlists, helpers.PlistPath(p))
-	}
-	if p := filepath.Join(dirs.Tauri, "Info.ios.plist"); fileExists(p) {
-		srcPlists = append(srcPlists, helpers.PlistPath(p))
-	}
-	if deps.InfoPlistPath != nil {
-		srcPlists = append(srcPlists, helpers.PlistPath(*deps.InfoPlistPath))
 	}
 	if len(deps.FileAssociationsPlist) > 0 {
 		srcPlists = append(srcPlists, helpers.PlistDict(deps.FileAssociationsPlist))

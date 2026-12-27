@@ -334,6 +334,7 @@ var notConverted = []string{
 	"Build.CargoTrayIcon",        // Linux installer dependencies, not a request to create a tray
 	"Build.CargoBinaryName",      // only the CLI chooses the executable, independently of the package
 	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts", "Bundle.ToolsBaseDir", "Bundle.ToolsTargetDir",
+	"Bundle.IOS", "Bundle.Android", "Bundle.IOSPlistDir",
 	"Bundle.MacOS.BaseInfoPlist",
 	"Bundle.MacOS.InfoPlist.Path", "Bundle.MacOS.InfoPlist.Values", "Bundle.MacOS.Frameworks",
 	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements", "Bundle.MacOS.HardenedRuntime",
@@ -403,6 +404,8 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
 		"App.Windows[].BackgroundThrottling": "disabled",
 		"Bundle.Windows.SignCommand":         json.RawMessage(`"example %1"`),
+		"Bundle.IOS":                         json.RawMessage(`{"minimumSystemVersion":"16.0"}`),
+		"Bundle.Android":                     json.RawMessage(`{"minSdkVersion":26}`),
 		"Bundle.MacOS.DMG":                   json.RawMessage(`{"windowSize":{"width":800,"height":550}}`),
 		"Bundle.FileAssociations":            json.RawMessage(`[{"ext":["txt"]}]`),
 		"Bundle.Windows.WebviewInstallMode":  &core.WebviewInstallMode{Type: core.WebviewInstallFixedRuntime, Path: "runtime"},

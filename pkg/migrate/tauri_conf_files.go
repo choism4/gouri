@@ -16,9 +16,9 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 )
 
-// tauriPlatforms lists the desktop platforms whose tauri.<platform>.conf.json overlays
+// tauriPlatforms lists the platforms whose tauri.<platform>.conf.json overlays
 // are translated into gouri.<platform>.conf.json overlays.
-var tauriPlatforms = []string{"macos", "windows", "linux"}
+var tauriPlatforms = []string{"macos", "windows", "linux", "ios", "android"}
 
 // tauriConfigFile is a Tauri configuration file decoded into a generic JSON value.
 type tauriConfigFile struct {
@@ -207,7 +207,9 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 			keys("ext", "contentTypes", "name", "description", "role", "mimeType", "rank", "androidIntentActionFilters"),
 			map[string]*tauriKeySpec{"exportedType": {Children: keys("identifier", "conformsTo")}},
 		)}},
-		"macOS": tauriMacOSBundleSpec,
+		"macOS":   tauriMacOSBundleSpec,
+		"iOS":     {Children: keys("template", "frameworks", "developmentTeam", "bundleVersion", "minimumSystemVersion", "infoPlist")},
+		"android": {Children: keys("minSdkVersion", "versionCode", "autoIncrementVersionCode", "debugApplicationIdSuffix")},
 		"linux": {Children: map[string]*tauriKeySpec{
 			"deb": {Children: keys("depends", "recommends", "provides", "conflicts", "replaces", "files", "section", "priority",
 				"changelog", "desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript")},

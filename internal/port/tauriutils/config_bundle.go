@@ -2420,6 +2420,27 @@ var iosKeys = map[string]string{
 	"info-plist":             "infoPlist",
 }
 
+// UnmarshalJSON accepts Tauri's field aliases, validates the input and applies defaults.
+func (c *IosConfig) UnmarshalJSON(data []byte) error {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return err
+	}
+	out, err := decodeIosConfig(v)
+	if err != nil {
+		return err
+	}
+	*c = out
+	return nil
+}
+
+// MarshalJSON writes the canonical Tauri configuration.
+func (c IosConfig) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	c.writeJSON(&j)
+	return []byte(j.b.String()), nil
+}
+
 func decodeIosConfig(v any) (IosConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
@@ -2498,6 +2519,27 @@ var androidKeys = map[string]string{
 	"auto-increment-version-code": "autoIncrementVersionCode",
 	"debugApplicationIdSuffix":    "debugApplicationIdSuffix",
 	"debug-application-id-suffix": "debugApplicationIdSuffix",
+}
+
+// UnmarshalJSON accepts Tauri's field aliases, validates the input and applies defaults.
+func (c *AndroidConfig) UnmarshalJSON(data []byte) error {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return err
+	}
+	out, err := decodeAndroidConfig(v)
+	if err != nil {
+		return err
+	}
+	*c = out
+	return nil
+}
+
+// MarshalJSON writes the canonical Tauri configuration.
+func (c AndroidConfig) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	c.writeJSON(&j)
+	return []byte(j.b.String()), nil
 }
 
 func decodeAndroidConfig(v any) (AndroidConfig, error) {

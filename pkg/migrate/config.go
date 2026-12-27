@@ -61,6 +61,8 @@ type tauriConfigRaw struct {
 		UseLocalToolsDir json.RawMessage      `json:"useLocalToolsDir"`
 		Category         string               `json:"category,omitempty"`
 		FileAssociations json.RawMessage      `json:"fileAssociations"`
+		IOS              json.RawMessage      `json:"iOS"`
+		Android          json.RawMessage      `json:"android"`
 		Icon             []string             `json:"icon"`
 		Resources        core.BundleResources `json:"resources"`
 		Frameworks       []string             `json:"frameworks"`
@@ -381,8 +383,7 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 		if res.PlatformOverlays == nil {
 			res.PlatformOverlays = map[string][]byte{}
 		}
-		goos := map[string]string{"macos": "darwin", "windows": "windows", "linux": "linux"}[platform]
-		res.PlatformOverlays[core.PlatformConfigFileName(goos)] = append(patchBytes, '\n')
+		res.PlatformOverlays[core.PlatformConfigFileName(platform)] = append(patchBytes, '\n')
 	}
 	return res, nil
 }
@@ -819,6 +820,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
 			Windows:          tctx.windowsBundleOrNil(windowsBundle),
 		}
+		if err := tctx.mobileBundles(&bundleMeta, raw.Bundle.IOS, raw.Bundle.Android); err != nil {
+			return core.Config{}, nil, warnings, err
+		}
 		if err := decodeConfigBool(raw.Bundle.UseLocalToolsDir, &bundleMeta.UseLocalToolsDir, "bundle.useLocalToolsDir"); err != nil {
 			return core.Config{}, nil, warnings, err
 		}
@@ -927,6 +931,15 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 	}
 
+	// The iOS CLI also auto-discovers these files next to the original config.
+	if srcTauriDir != "" && tctx.rebase(".") != "." {
+		for _, name := range []string{"Info.plist", "Info.ios.plist"} {
+			if info, err := os.Stat(filepath.Join(srcTauriDir, name)); err == nil && !info.IsDir() {
+				bundleMeta.IOSPlistDir = tctx.rebase(".")
+				break
+			}
+		}
+	}
 	// Tauri reads Info.plist first and then applies the configured file.
 	if srcTauriDir != "" {
 		if info, statErr := os.Stat(filepath.Join(srcTauriDir, "Info.plist")); statErr == nil && !info.IsDir() {
@@ -1132,7 +1145,8 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
 	out.App.UseTauriOrigin = cfg.App.UseTauriOrigin
-	if cfg.Bundle.UseLocalToolsDir || len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
+	if len(cfg.Bundle.IOS) > 0 || len(cfg.Bundle.Android) > 0 || cfg.Bundle.IOSPlistDir != "" ||
+		cfg.Bundle.UseLocalToolsDir || len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		len(cfg.Bundle.FileAssociations) > 0 || cfg.Bundle.Active != nil || cfg.Bundle.Category != "" || cfg.Bundle.Targets != nil || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
 		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.EmptyLongDescription || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
