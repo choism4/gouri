@@ -803,7 +803,13 @@ func generateBackendGoWithFallback(
 			} else if omitSerdeField(f) {
 				tag += ",omitempty"
 			}
-			fmt.Fprintf(&buf, "\t%s %s `json:%q`%s\n", f.GoName, goType, tag, comment)
+			extra := ""
+			if appCommands {
+				if hint := plan.integerHint(f.RustType, goType); hint != "" {
+					extra = fmt.Sprintf(" tauriInt:%q", hint)
+				}
+			}
+			fmt.Fprintf(&buf, "\t%s %s `json:%q%s`%s\n", f.GoName, goType, tag, extra, comment)
 		}
 		buf.WriteString("}\n\n")
 		serde.methods(&buf, s)

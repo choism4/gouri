@@ -19,17 +19,17 @@ func TestDecode(t *testing.T) {
 		t.Fatalf("case: %d %v", n, err)
 	}
 	var no *bool
-	if err := args.Decode("no", "Option<bool>", &no); err != nil || no == nil || *no {
+	if err := args.Decode("no", "", &no); err != nil || no == nil || *no {
 		t.Fatalf("false: %v %v", no, err)
 	}
 	for _, key := range []string{"value", "absent"} {
 		optional := &n
-		if err := args.Decode(key, "Option<u16>", &optional); err != nil || optional != nil {
+		if err := args.Decode(key, "u16", &optional); err != nil || optional != nil {
 			t.Fatalf("optional %s: %v %v", key, optional, err)
 		}
 	}
 	var anyValue any = "original"
-	if err := args.Decode("any", "serde_json::Value", &anyValue); err != nil || anyValue != nil {
+	if err := args.Decode("any", "", &anyValue); err != nil || anyValue != nil {
 		t.Fatalf("any: %v %v", anyValue, err)
 	}
 	if err := args.Decode("value", "u32", &n); err == nil || err.Error() != "invalid args `value` for command `save`: invalid type: null, expected u32" || n != 7 {
@@ -56,14 +56,38 @@ func TestIntegerWidth(t *testing.T) {
 				t.Errorf("%s: got %s, want %s", tc.kind, b, tc.valid)
 			}
 		}
-		if err := args.Decode("v", "Option<"+tc.kind+">", out); err != nil {
+		if err := args.Decode("v", tc.kind, out); err != nil {
 			t.Fatal(err)
 		}
 		check()
-		if err := args.Decode("invalid", "Option<"+tc.kind+">", out); err == nil || !strings.Contains(err.Error(), "expected "+tc.kind) {
+		if err := args.Decode("invalid", tc.kind, out); err == nil || !strings.Contains(err.Error(), "expected "+tc.kind) {
 			t.Errorf("%s: %v", tc.kind, err)
 		}
 		check()
+	}
+}
+
+func TestNestedIntegers(t *testing.T) {
+	type Record struct {
+		Score *int              `json:"score" tauriInt:"i32"`
+		Sizes map[string][]uint `json:"sizes" tauriInt:"u16"`
+	}
+	var record Record
+	args := NewArgs("save", json.RawMessage(`{"ok":{"score":-2147483648,"sizes":{"a":[0,65535]}},"big":{"score":2147483648,"sizes":{}},"nested":{"sizes":{"a":[65536]}},"list":[null,4294967296]}`))
+	if err := args.Decode("ok", "", &record); err != nil || record.Score == nil || *record.Score != -2147483648 || len(record.Sizes["a"]) != 2 || record.Sizes["a"][1] != 65535 {
+		t.Fatalf("record: %#v %v", record, err)
+	}
+	for key, want := range map[string]string{"big": "expected i32", "nested": "expected u16"} {
+		if err := args.Decode(key, "", &record); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", key, err)
+		}
+	}
+	if record.Score == nil || *record.Score != -2147483648 {
+		t.Fatal("bad argument changed destination")
+	}
+	var numbers []*uint
+	if err := args.Decode("list", "u32", &numbers); err == nil || !strings.Contains(err.Error(), "expected u32") {
+		t.Errorf("list: %v", err)
 	}
 }
 

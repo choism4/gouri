@@ -197,6 +197,13 @@ func DecodeValue(v any, dst any) error {
 	return decodeArg(v, reflect.ValueOf(dst).Elem())
 }
 
+// DecodeValueWithInteger keeps the original Rust integer width when the
+// generated Go type uses int or uint. The hint follows pointers, sequence
+// elements and map values. Struct fields supply their own hints.
+func DecodeValueWithInteger(v any, dst any, integer string) error {
+	return decodeTypedArg(v, reflect.ValueOf(dst).Elem(), integer)
+}
+
 // InvalidType is the error of serde_json for a Value of the wrong type.
 func InvalidType(v any, expected string) error {
 	text, err := serdejson.Marshal(v)
@@ -227,7 +234,8 @@ func structFields(typ reflect.Type) ([]serdejson.Field, []int) {
 func decodeFields(out reflect.Value, fields []serdejson.Field, indices []int, values map[string]any) error {
 	for j, f := range fields {
 		if x, ok := values[f.Name]; ok {
-			if err := decodeArg(x, out.Field(indices[j])); err != nil {
+			hint := out.Type().Field(indices[j]).Tag.Get("tauriInt")
+			if err := decodeTypedArg(x, out.Field(indices[j]), hint); err != nil {
 				return err
 			}
 		}
@@ -238,6 +246,10 @@ func decodeFields(out reflect.Value, fields []serdejson.Field, indices []int, va
 // decodeArg maps the buffered Value into Go types. Custom enum visitors
 // implement json.Unmarshaler. Sequence elements use the same rules as fields.
 func decodeArg(v any, out reflect.Value) error {
+	return decodeTypedArg(v, out, "")
+}
+
+func decodeTypedArg(v any, out reflect.Value, integer string) error {
 	typ := out.Type()
 	if out.Kind() == reflect.Pointer {
 		if v == nil {
@@ -251,7 +263,7 @@ func decodeArg(v any, out reflect.Value) error {
 			seen[p] = true
 		}
 		out.Set(reflect.New(typ.Elem()))
-		return decodeArg(v, out.Elem())
+		return decodeTypedArg(v, out.Elem(), integer)
 	}
 	if out.Kind() == reflect.Interface && typ.NumMethod() == 0 {
 		if v != nil {
@@ -307,7 +319,7 @@ func decodeArg(v any, out reflect.Value) error {
 					continue
 				}
 			}
-			if err := decodeArg(x, out.Index(i)); err != nil {
+			if err := decodeTypedArg(x, out.Index(i), integer); err != nil {
 				return err
 			}
 		}
@@ -335,7 +347,7 @@ func decodeArg(v any, out reflect.Value) error {
 				}
 			}
 			item := reflect.New(typ.Elem()).Elem()
-			if err := decodeArg(p.Val, item); err != nil {
+			if err := decodeTypedArg(p.Val, item, integer); err != nil {
 				return err
 			}
 			out.SetMapIndex(key, item)
@@ -354,18 +366,16 @@ func decodeArg(v any, out reflect.Value) error {
 		out.SetBool(x)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		text, _ := serdejson.Marshal(v)
-		n, err := parseSignedInt([]byte(text), typ.Bits(), fmt.Sprintf("i%d", typ.Bits()))
+		bits, name := integerType(typ, integer)
+		n, err := parseSignedInt([]byte(text), bits, name)
 		if err != nil {
 			return err
 		}
 		out.SetInt(n)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		text, _ := serdejson.Marshal(v)
-		name := fmt.Sprintf("u%d", typ.Bits())
-		if typ.Kind() == reflect.Uint {
-			name = "usize"
-		}
-		n, err := parseUnsignedInt([]byte(text), typ.Bits(), name)
+		bits, name := integerType(typ, integer)
+		n, err := parseUnsignedInt([]byte(text), bits, name)
 		if err != nil {
 			return err
 		}
@@ -385,6 +395,35 @@ func decodeArg(v any, out reflect.Value) error {
 		return fmt.Errorf("unsupported argument type %s", typ)
 	}
 	return nil
+}
+
+func integerType(typ reflect.Type, hint string) (int, string) {
+	switch typ.Kind() {
+	case reflect.Int:
+		switch hint {
+		case "i8":
+			return 8, hint
+		case "i16":
+			return 16, hint
+		case "i32":
+			return 32, hint
+		case "isize":
+			return typ.Bits(), hint
+		}
+	case reflect.Uint:
+		switch hint {
+		case "u8":
+			return 8, hint
+		case "u16":
+			return 16, hint
+		case "u32":
+			return 32, hint
+		}
+		return typ.Bits(), "usize"
+	case reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return typ.Bits(), fmt.Sprintf("u%d", typ.Bits())
+	}
+	return typ.Bits(), fmt.Sprintf("i%d", typ.Bits())
 }
 
 // describeJSONType matches serde_json::Value's Unexpected::Display wording.

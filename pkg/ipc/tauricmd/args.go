@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
-	"strings"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -43,7 +42,9 @@ func NewArgs(name string, payload json.RawMessage) Args {
 // Decode reads one named argument, preserving the distinction between a
 // required value and a missing or null Option. The generated code calls it
 // in source order, so a bad call reports the same first error as Rust.
-func (a *Args) Decode(key, rustType string, dst any) error {
+// integer names the Rust integer stored in the Go type (including collection
+// values), or is empty when the Go type already has the required width.
+func (a *Args) Decode(key, integer string, dst any) error {
 	invalid := func(err error) error {
 		return &taurierr.Error{Kind: taurierr.ErrKindInvalidArgs, Arg0: a.name, Arg1: key, Cause: err}
 	}
@@ -59,69 +60,12 @@ func (a *Args) Decode(key, rustType string, dst any) error {
 	if !ok && field.Kind() != reflect.Pointer {
 		return invalid(fmt.Errorf("command %s missing required key %s", a.name, key))
 	}
-	// The generated signatures use Go int and uint for the smaller Rust
-	// integers. Deserialize at the original width before widening the value.
-	typ := wireInteger(rustType, field.Type())
-	if typ == nil {
-		typ = field.Type()
-	}
-	tmp := reflect.New(typ)
-	if err := port.DecodeValue(value, tmp.Interface()); err != nil {
+	tmp := reflect.New(field.Type())
+	if err := port.DecodeValueWithInteger(value, tmp.Interface(), integer); err != nil {
 		return invalid(err)
 	}
-	val := tmp.Elem()
-	if typ == field.Type() {
-		field.Set(val)
-		return nil
-	}
-	if typ.Kind() == reflect.Pointer {
-		if val.IsNil() {
-			field.SetZero()
-			return nil
-		}
-		field.Set(reflect.New(field.Type().Elem()))
-		field = field.Elem()
-		val = val.Elem()
-	}
-	field.Set(val.Convert(field.Type()))
+	field.Set(tmp.Elem())
 	return nil
-}
-
-func wireInteger(rustType string, t reflect.Type) reflect.Type {
-	raw := strings.TrimSpace(rustType)
-	optional := t.Kind() == reflect.Pointer
-	if optional {
-		t = t.Elem()
-		_, inner, found := strings.Cut(raw, "<")
-		if !found {
-			return nil
-		}
-		raw = strings.TrimSpace(strings.TrimSuffix(inner, ">"))
-	}
-	var typ reflect.Type
-	switch raw {
-	case "i8":
-		typ = reflect.TypeFor[int8]()
-	case "i16":
-		typ = reflect.TypeFor[int16]()
-	case "i32":
-		typ = reflect.TypeFor[int32]()
-	case "u8":
-		typ = reflect.TypeFor[uint8]()
-	case "u16":
-		typ = reflect.TypeFor[uint16]()
-	case "u32":
-		typ = reflect.TypeFor[uint32]()
-	default:
-		return nil
-	}
-	if !(t.Kind() == reflect.Int || t.Kind() == reflect.Uint) || !typ.ConvertibleTo(t) {
-		return nil
-	}
-	if optional {
-		return reflect.PointerTo(typ)
-	}
-	return typ
 }
 
 // ByteVector keeps a serialized Vec<u8> a JSON sequence, including when the

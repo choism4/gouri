@@ -3,6 +3,7 @@ package migrate
 import (
 	"bytes"
 	"fmt"
+	"strings"
 )
 
 // A migrated application's generated main and backend live together. Bind
@@ -28,7 +29,7 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			}
 			fmt.Fprintf(buf, "in:=tauricmd.NewArgs(%q,payload)\nvar args %s\n", diagnostic, plan.argsStructMap[cmd.GoMethodName])
 			for _, p := range cmd.Params {
-				fmt.Fprintf(buf, "if err:=in.Decode(%q,%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, p.RustType, p.GoName)
+				fmt.Fprintf(buf, "if err:=in.Decode(%q,%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, plan.integerHint(p.RustType, p.GoType), p.GoName)
 			}
 			args += ",args"
 		}
@@ -44,4 +45,52 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 		buf.WriteString("})\n")
 	}
 	buf.WriteString("return nil\n}\n\n")
+}
+
+// integerHint describes the integer at the value end of a generated Go
+// type. Go int and uint cover several Rust widths. Keep their Go signatures
+// while enforcing the original range, even in a nested container.
+func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
+	for i := 0; i <= len(p.typeAliases); i++ {
+		for {
+			rust = stripRustRefAndLifetime(rust)
+			if strings.HasPrefix(rust, "[") && strings.HasSuffix(rust, "]") {
+				rust, _, _ = strings.Cut(rust[1:len(rust)-1], ";")
+				continue
+			}
+			if elem, ok := unwrapGenericType(rust, "Option", "Vec", "VecDeque", "BTreeSet", "HashSet", "IndexSet", "Box", "Arc", "Rc", "Mutex", "RwLock", "Pin", "Cell", "RefCell", "SmallVec", "ThinVec"); ok {
+				rust = elem
+				continue
+			}
+			if inside, ok := unwrapGenericType(rust, "HashMap", "BTreeMap", "IndexMap", "FxHashMap", "AHashMap"); ok {
+				if parts := splitTopLevel(inside, ','); len(parts) >= 2 {
+					rust = parts[1]
+					continue
+				}
+			}
+			break
+		}
+		switch rust {
+		case "i8", "i16", "i32", "u8", "u16", "u32", "isize":
+			if strings.HasSuffix(goType, "byte") {
+				return ""
+			}
+			return rust
+		}
+		if j := strings.LastIndexAny(goType, "]*"); j >= 0 {
+			goType = goType[j+1:]
+		}
+		found := false
+		for _, a := range p.typeAliases {
+			if a.Name == goType {
+				rust, goType = a.RustTarget, a.GoTarget
+				found = true
+				break
+			}
+		}
+		if !found {
+			break
+		}
+	}
+	return ""
 }
