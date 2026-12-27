@@ -95,6 +95,38 @@ async function main() {
       return await Promise.all(items.map(async entry=>[entry.kind,await entry.text()]))
     } finally { await menu.close() }
   })
+  const id16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,255]
+  const configs = [
+    [],false,{}, {unknownOption:true}, {browserAcceleratorKeys:false},
+    {"browser-accelerator-keys":false},{browserAcceleratorKeys:1},
+    {browserAcceleratorKeys:null},{browserAcceleratorKeys:true,"browser-accelerator-keys":false},
+    {profileIdentifier:id16},{"profile-identifier":id16},{profileIdentifier:null},
+    {profileIdentifier:[]},{profileIdentifier:[-1,1]},{profileIdentifier:[...id16,300]},
+    {profileIdentifier:[...id16,6]}, {profileIdentifier:"a"},
+    {onNewWindow:null},{onNewWindow:false},{onNewWindow:"allowDefault"},
+    {onNewWindow:{}},{onNewWindow:{action:"?"}},{"on-new-window":{action:"deny"}},
+    {onNewWindow:{action:"deny",extra:true}},{onNewWindow:{action:"deny",urls:[]}},
+    {onNewWindow:{action:"allowDefault"}},{onNewWindow:{action:"allowDefault",urls:null}},
+    {onNewWindow:{action:"allowDefault",urls:[]}},{onNewWindow:{action:"allowTauriWindow"}},
+    {onNewWindow:{action:"allowTauriWindow",other:1}},{onNewWindow:{action:"allowTauriWindow",urls:false}},
+    {onNewWindow:{action:"allowTauriWindow",urls:[3]}},{onNewWindow:{action:"allowTauriWindow",urls:["https://*.example.test"]}},
+    {onNewWindow:{action:"allowTauriWindow",urls:["not-a-url"]}}
+  ]
+  for (const name of ["plugin:window|create","plugin:webview|create_webview_window"]) {
+    for (const raw of configs) {
+      const options = raw && !Array.isArray(raw) ? {label:"main",visible:false,...raw} : raw
+      await test(name,{options})
+    }
+  }
+  for (const v of [[],[3],["deny"],{action:null},{action:0},{action:{}},{action:[]},{action:"allowTauriWindow",urls:"text"},
+      {action:"allowDefault",urls:[null]},{action:"allowDefault",urls:[{}]},{action:"allowDefault",urls:["https://*.example.test/abc["]},
+      {action:"allowTauriWindow",urls:["http://host/a/**/b"]},{action:"allowDefault",urls:["**"]},
+      {action:"allowDefault",urls:["http://*.example.test:*/**"]}]) {
+    await test("plugin:window|create",{options:{label:"main",visible:false,onNewWindow:v}})
+  }
+  for (const onNewWindow of [["allowDefault"],["allowDefault",null],["allowTauriWindow",[]],
+      ["allowTauriWindow"],["allowDefault",null,1],["deny",null,1],["deny",true],["allowDefault","text"]])
+    await test("plugin:window|create",{options:{label:"main",visible:false,onNewWindow}})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

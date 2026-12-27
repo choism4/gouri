@@ -25,7 +25,9 @@
           "permissions": [
             "core:default",
             "core:app:allow-fetch-profile-identifiers",
-            "core:app:allow-remove-profile"
+            "core:app:allow-remove-profile",
+            "core:window:allow-create",
+            "core:webview:allow-create-webview-window"
           ]
         }
       ],

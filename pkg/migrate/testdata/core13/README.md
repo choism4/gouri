@@ -1,19 +1,22 @@
 # Tauri 2.13 core commands
 
 This fixture compares the same page and configuration on the Rust and
-migrated Go backends. The 119 replies in `replies.json` came from Tauri
+migrated Go backends. The 209 replies in `replies.json` came from Tauri
 2.13.1 on Linux with WebKitGTK. They include the seven additional core
 commands, malformed arguments, the global API, calls on a real tray
 resource and the eleven new predefined menu items. Menu checks cover
 default and custom text, nested submenus and insert, append and prepend.
+The two window creation commands deliberately reuse the label `main`.
+This checks whether arguments pass validation before Tauri reports an
+existing label. The checks do not open a new native window.
 The page replaces only the exact executable directory returned
 by the backend with `$EXE`. It preserves separators, extensions and all
 error text.
 
 The tray calls require the AppIndicator runtime (`libayatana-appindicator3-1`
 on Ubuntu) in addition to WebKitGTK. Run the Rust reference only in a
-disposable Linux test session. On Linux
-the profile calls return an empty list or success after validating the ID.
+disposable Linux test session. On Linux the profile calls return an
+empty list or success after validating the ID.
 The native profile stores on Apple and Windows have different behavior.
 The permission grants for both profile calls are explicit.
 

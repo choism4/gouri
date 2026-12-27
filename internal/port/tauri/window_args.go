@@ -314,7 +314,8 @@ var (
 		shapeField{[]string{"radius"}, optional(scalar[float64]), isOption},
 		shapeField{[]string{"color"}, optional(colorShape), isOption},
 		shapeField{[]string{"interactive"}, scalar[bool], hasDefault})
-	windowConfigShape = structure("WindowConfig", true, windowConfigFields()...)
+	windowConfigShape   = structure("WindowConfig", true, windowConfigFields(false)...)
+	windowConfigShape13 = structure("WindowConfig", true, windowConfigFields(true)...)
 )
 
 // colorShape asks the decoder of tauriutils, whose texts are those of upstream.
@@ -323,7 +324,7 @@ func colorShape(v any) (any, error) {
 	return v, err
 }
 
-func windowConfigFields() []shapeField {
+func windowConfigFields(modern bool) []shapeField {
 	webviewURL := untagged("WebviewUrlDeserializer", scalar[string])
 	margin := structure("PreventOverflowMargin", true,
 		shapeField{[]string{"width"}, scalar[uint32], required}, shapeField{[]string{"height"}, scalar[uint32], required})
@@ -340,7 +341,7 @@ func windowConfigFields() []shapeField {
 		return v, nil
 	}
 	text, flag, number := optional(scalar[string]), scalar[bool], optional(scalar[float64])
-	return []shapeField{
+	fields := []shapeField{
 		{[]string{"label"}, scalar[string], hasDefault},
 		{[]string{"create"}, flag, hasDefault},
 		{[]string{"url"}, webviewURL, hasDefault},
@@ -389,6 +390,7 @@ func windowConfigFields() []shapeField {
 		{[]string{"proxyUrl", "proxy-url"}, optional(proxyURL), isOption},
 		{[]string{"zoomHotkeysEnabled", "zoom-hotkeys-enabled"}, flag, hasDefault},
 		{[]string{"browserExtensionsEnabled", "browser-extensions-enabled"}, flag, hasDefault},
+		{[]string{"browserAcceleratorKeys", "browser-accelerator-keys"}, flag, hasDefault},
 		{[]string{"useHttpsScheme", "use-https-scheme"}, flag, hasDefault},
 		{[]string{"devtools"}, optional(flag), isOption},
 		{[]string{"backgroundColor", "background-color"}, optional(colorShape), isOption},
@@ -398,13 +400,25 @@ func windowConfigFields() []shapeField {
 		{[]string{"disableInputAccessoryView", "disable-input-accessory-view", "disable_input_accessory_view"}, flag, hasDefault},
 		{[]string{"dataDirectory", "data-directory"}, optional(expectString("path string")), hasDefault},
 		{[]string{"dataStoreIdentifier", "data-store-identifier"}, optional(tuple("an array of length 16", 16, scalar[uint8])), hasDefault},
+		{[]string{"profileIdentifier", "profile-identifier"}, optional(tuple("an array of length 16", 16, scalar[uint8])), hasDefault},
 		{[]string{"scrollBarStyle", "scroll-bar-style"}, variants("default", "fluentOverlay"), hasDefault},
 		{[]string{"limitNavigationsToAppBoundDomains", "limit-navigations-to-app-bound-domains"}, flag, hasDefault},
 		{[]string{"activityName", "activity-name"}, text, hasDefault},
 		{[]string{"createdByActivityName", "created-by-activity-name"}, text, hasDefault},
 		{[]string{"requestedBySceneIdentifier", "requested-by-scene-identifier"}, text, hasDefault},
 		{[]string{"generalAutofillEnabled", "general-autofill-enabled"}, flag, hasDefault},
+		{[]string{"onNewWindow", "on-new-window"}, func(v any) (any, error) { return v, nil }, hasDefault},
 	}
+	if modern {
+		return fields
+	}
+	return slices.DeleteFunc(fields, func(field shapeField) bool {
+		switch field.names[0] {
+		case "browserAcceleratorKeys", "profileIdentifier", "onNewWindow":
+			return true
+		}
+		return false
+	})
 }
 
 // configWith decodes a window configuration in which v is the value of key, or v itself.

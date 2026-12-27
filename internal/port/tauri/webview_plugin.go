@@ -275,19 +275,6 @@ func (c *wireColor) UnmarshalJSON(data []byte) error {
 	return fmt.Errorf("data did not match any variant of untagged enum InnerColor")
 }
 
-type wireWindowConfig struct {
-	cfg tauriutils.WindowConfig
-}
-
-func (c *wireWindowConfig) UnmarshalJSON(data []byte) error {
-	cfg, err := tauriutils.DecodeWindowConfig(data)
-	if err != nil {
-		return err
-	}
-	c.cfg = cfg
-	return nil
-}
-
 func decodeWireU8(v any) (uint8, error) {
 	switch n := v.(type) {
 	case uint64:
@@ -389,15 +376,15 @@ func createChildWebview(invoke ipc.Invoke, plugin string) (ipc.IpcResponse, *ipc
 	if ie != nil {
 		return nil, ie
 	}
-	options, ie := decodeArgAsync[wireWindowConfig](invoke, plugin, "options")
-	if ie != nil {
-		return nil, ie
+	options, err := decodeWindowOptions(invoke)
+	if err != nil {
+		return nil, invokeErrPtr(err)
 	}
 	window := app.GetWindow(label)
 	if window == nil {
 		return nil, invokeErrPtr(&taurierr.Error{Kind: ErrKindWindowNotFound})
 	}
-	c := &options.cfg
+	c := options
 	if c.X == nil {
 		return nil, invokeErrPtr(fmt.Errorf("missing parameter `options.x`"))
 	}
@@ -473,28 +460,28 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 
 			case "create_webview_window":
 				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
-					options, ie := decodeArgAsync[wireWindowConfig](invoke, plugin, "options")
-					if ie != nil {
-						return nil, ie
+					options, err := decodeWindowOptions(invoke)
+					if err != nil {
+						return nil, invokeErrPtr(err)
 					}
 					app, err := appHandleOrErr(invoke)
 					if err != nil {
 						return nil, invokeErrPtr(err)
 					}
-					if app.GetWebview(options.cfg.Label) != nil {
+					if app.GetWebview(options.Label) != nil {
 						return nil, invokeErrPtr(&taurierr.Error{
 							Kind: ErrKindWebviewLabelAlreadyExists,
-							Arg0: options.cfg.Label,
+							Arg0: options.Label,
 						})
 					}
-					if app.GetWindow(options.cfg.Label) != nil {
+					if app.GetWindow(options.Label) != nil {
 						return nil, invokeErrPtr(&taurierr.Error{
 							Kind: ErrKindWindowLabelAlreadyExists,
-							Arg0: options.cfg.Label,
+							Arg0: options.Label,
 						})
 					}
 					if c, ok := any(app).(webviewWindowCreator); ok {
-						if err := c.CreateWebviewWindowFromConfig(options.cfg); err != nil {
+						if err := c.CreateWebviewWindowFromConfig(*options); err != nil {
 							return nil, invokeErrPtr(err)
 						}
 						return jsonIpcResp(nil)

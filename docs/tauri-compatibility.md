@@ -309,6 +309,14 @@ were outside that run.
 - `gouri migrate` reads `tauri.conf.json` / `tauri.conf.json5` plus
   `Tauri.toml` and per-platform overlays and generates
   `gouri.conf.json`, Go bindings, and a bootable backend.
+- Tauri 2.13 window creation uses the same option names and defaults for
+  configured windows and calls from the frontend. On Windows,
+  `browserAcceleratorKeys: false` disables WebView2 browser shortcuts.
+  On desktop, `onNewWindow` defaults to `deny`. For `allowDefault` the
+  initial URL must match the optional `urls` list. `allowTauriWindow`
+  applies the list to later navigations of the managed window as well.
+  An empty list denies all initial URLs. The Cargo `url-pattern` feature
+  selects URLPattern matching. Other builds use glob patterns.
 - Check migration warnings and compare the generated config to the original.
   Plugin options are retained for backend code, including options for custom
   plugins. Keeping an option does not install a plugin or implement its behavior.

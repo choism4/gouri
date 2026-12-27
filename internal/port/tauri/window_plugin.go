@@ -294,11 +294,34 @@ func decodeEffects(v any) (tauriutils.WindowEffectsConfig, error) {
 }
 
 func decodeWindowConfig(v any) (tauriutils.WindowConfig, error) {
-	v, err := windowConfigShape(v)
+	return decodeWindowConfigWith(v, windowConfigShape, false)
+}
+
+func decodeWindowConfigWith(v any, shape shape, useURLPattern bool) (tauriutils.WindowConfig, error) {
+	v, err := shape(v)
 	if err != nil {
 		return tauriutils.WindowConfig{}, err
 	}
-	return configWith("", v)
+	config, err := configWith("", v)
+	if err == nil && config.OnNewWindow.URLs != nil {
+		_, err = config.OnNewWindow.URLMatcher(useURLPattern)
+	}
+	return config, err
+}
+
+// Both create commands deserialize WindowConfig. Select the same field
+// order, aliases and allowed names for the imported Tauri version.
+func decodeWindowOptions(inv ipc.Invoke) (*tauriutils.WindowConfig, error) {
+	decode := decodeWindowConfig
+	if app := appHandleFromInvoke(inv); app != nil && app.core != nil && app.core.context != nil {
+		ctx := app.core.context
+		if coreAtLeast13(ctx.TauriCrateVersion) {
+			decode = func(v any) (tauriutils.WindowConfig, error) {
+				return decodeWindowConfigWith(v, windowConfigShape13, ctx.URLPattern)
+			}
+		}
+	}
+	return decodeArgument(inv, "options", false, decode)
 }
 
 func decodeProgress(v any) (ProgressBarState, error) {
@@ -591,7 +614,7 @@ func runWindowCommand(inv ipc.Invoke, cmd string) (any, error) {
 	case "get_all_windows":
 		return slices.Sorted(maps.Keys(win.Windows())), nil
 	case "create":
-		cfg, err := decodeArgument(inv, "options", false, decodeWindowConfig)
+		cfg, err := decodeWindowOptions(inv)
 		if err != nil {
 			return nil, err
 		}
