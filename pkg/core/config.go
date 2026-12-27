@@ -144,7 +144,7 @@ type BundleConfig struct {
 	// native Gouri project, configuring targets opts into packaging.
 	Active *bool `json:"active,omitempty"`
 	// Targets mirrors Tauri's bundle.targets: "all" or a list of installer formats to
-	// build after the app (app, dmg, deb, rpm, appimage, nsis, msi). Formats for another OS are
+	// build after the app (app, dmg, deb, rpm, appimage, pacman, nsis, msi). Formats for another OS are
 	// ignored, like tauri-bundler. With active=true an omitted list means "all".
 	// Keep an explicitly empty list through a config round trip.
 	Targets BundleTargets `json:"targets,omitzero"`
@@ -416,7 +416,27 @@ const (
 type LinuxBundleConfig struct {
 	Deb      *DebConfig      `json:"deb,omitempty"`
 	Rpm      *RpmConfig      `json:"rpm,omitempty"`
+	Pacman   *PacmanConfig   `json:"pacman,omitempty"`
 	AppImage *AppImageConfig `json:"appimage,omitempty"`
+}
+
+// PacmanConfig is bundle.linux.pacman in Tauri 2.13. An explicit empty
+// package name or release is invalid, unlike an omitted one.
+type PacmanConfig struct {
+	Pkgname         *string           `json:"pkgname,omitempty"`
+	Pkgrel          *string           `json:"pkgrel,omitempty"`
+	Epoch           *uint32           `json:"epoch,omitempty"`
+	Maintainer      *string           `json:"maintainer,omitempty"`
+	Depends         []string          `json:"depends,omitempty"`
+	Optdepends      []string          `json:"optdepends,omitempty"`
+	Provides        []string          `json:"provides,omitempty"`
+	Conflicts       []string          `json:"conflicts,omitempty"`
+	Replaces        []string          `json:"replaces,omitempty"`
+	Files           map[string]string `json:"files,omitempty"`
+	DesktopTemplate string            `json:"desktopTemplate,omitempty"`
+	Install         string            `json:"install,omitempty"`
+	Changelog       string            `json:"changelog,omitempty"`
+	Source          []string          `json:"source,omitempty"`
 }
 
 // AppImageConfig is bundle.linux.appimage. The AppImage always carries the build host's
@@ -504,6 +524,7 @@ const (
 	BundleTargetDeb      = "deb"
 	BundleTargetRpm      = "rpm"
 	BundleTargetAppImage = "appimage"
+	BundleTargetPacman   = "pacman"
 	BundleTargetNSIS     = "nsis"
 	BundleTargetMSI      = "msi"
 )
@@ -516,7 +537,7 @@ func BundleTargetsForOS(goos string) []string {
 	case "windows":
 		return []string{BundleTargetNSIS, BundleTargetMSI}
 	case "linux":
-		return []string{BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage}
+		return []string{BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage, BundleTargetPacman}
 	}
 	return nil
 }
@@ -533,11 +554,11 @@ func ParseBundleTargets(names []string) (BundleTargets, error) {
 		switch name {
 		case "":
 			continue
-		case "all", BundleTargetApp, BundleTargetDMG, BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage, BundleTargetNSIS, BundleTargetMSI:
+		case "all", BundleTargetApp, BundleTargetDMG, BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage, BundleTargetPacman, BundleTargetNSIS, BundleTargetMSI:
 		case "updater":
 			return nil, errors.New("bundle target \"updater\" is Tauri v1 only; set bundle.createUpdaterArtifacts instead")
 		default:
-			return nil, fmt.Errorf("unknown bundle target %q (valid: all, app, dmg, deb, rpm, appimage, nsis, msi)", raw)
+			return nil, fmt.Errorf("unknown bundle target %q (valid: all, app, dmg, deb, rpm, appimage, pacman, nsis, msi)", raw)
 		}
 		if !seen[name] {
 			seen[name] = true

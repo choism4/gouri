@@ -36,10 +36,12 @@ func debConfig(cfg core.Config) core.DebConfig {
 }
 
 // A leading slash denotes the root of the installed package.
-func debFileTarget(key string) (string, error) {
+func debFileTarget(key string) (string, error) { return linuxFileTarget(key, "deb") }
+
+func linuxFileTarget(key, format string) (string, error) {
 	rel := path.Clean(strings.TrimLeft(filepath.ToSlash(key), "/"))
 	if rel == "." || !fs.ValidPath(rel) || strings.ContainsAny(rel, "\\\r\n\x00") {
-		return "", fmt.Errorf("bundle.linux.deb.files key %q is not a path inside the package", key)
+		return "", fmt.Errorf("bundle.linux.%s.files key %q is not a path inside the package", format, key)
 	}
 	return rel, nil
 }
@@ -70,15 +72,20 @@ func debInstallTree(dir string, cfg core.Config, app builtApp, withFiles bool) (
 	if !withFiles || len(deb.Files) == 0 {
 		return files, nil
 	}
-	for _, key := range slices.Sorted(maps.Keys(deb.Files)) {
-		dest, err := debFileTarget(key)
+	return linuxCustomFiles(files, dir, deb.Files, "deb")
+}
+
+func linuxCustomFiles(files []linuxTreeFile, dir string, extra map[string]string, format string) ([]linuxTreeFile, error) {
+	prefix := "bundle.linux." + format + ".files"
+	for _, key := range slices.Sorted(maps.Keys(extra)) {
+		dest, err := linuxFileTarget(key, format)
 		if err != nil {
 			return nil, err
 		}
-		if strings.TrimSpace(deb.Files[key]) == "" {
-			return nil, fmt.Errorf("bundle.linux.deb.files source for %q is empty", key)
+		if strings.TrimSpace(extra[key]) == "" {
+			return nil, fmt.Errorf(prefix+" source for %q is empty", key)
 		}
-		src := debFileSource(dir, deb.Files[key])
+		src := debFileSource(dir, extra[key])
 		err = filepath.WalkDir(src, func(p string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -87,7 +94,7 @@ func debInstallTree(dir string, cfg core.Config, app builtApp, withFiles bool) (
 			if err != nil {
 				return err
 			}
-			target, err := debFileTarget(path.Join(dest, filepath.ToSlash(rel)))
+			target, err := linuxFileTarget(path.Join(dest, filepath.ToSlash(rel)), format)
 			if err != nil {
 				return err
 			}
@@ -110,7 +117,7 @@ func debInstallTree(dir string, cfg core.Config, app builtApp, withFiles bool) (
 			return nil
 		})
 		if err != nil {
-			return nil, fmt.Errorf("bundle.linux.deb.files %q: %w", key, err)
+			return nil, fmt.Errorf(prefix+" %q: %w", key, err)
 		}
 	}
 	slices.SortFunc(files, func(a, b linuxTreeFile) int { return strings.Compare(a.rel, b.rel) })
@@ -119,7 +126,7 @@ func debInstallTree(dir string, cfg core.Config, app builtApp, withFiles bool) (
 	for _, file := range files {
 		for p := file.rel; p != "." && p != "/"; p = path.Dir(p) {
 			if isFile, seen := regular[p]; isFile || (seen && p == file.rel && !file.dir) {
-				return nil, fmt.Errorf("bundle.linux.deb.files would install a second file at /%s", p)
+				return nil, fmt.Errorf(prefix+" would install a second file at /%s", p)
 			}
 		}
 		regular[file.rel] = !file.dir

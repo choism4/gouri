@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/internal/bundletype"
@@ -217,6 +218,11 @@ func bundleDisabled(b core.BundleConfig) bool {
 	return (b.Active != nil && !*b.Active) || (b.Targets != nil && len(b.Targets) == 0)
 }
 
+func tauriCLI13(cli string) bool {
+	ver, _, ok := splitVersion("v" + cli)
+	return ok && ver[0] == 2 && !versionBefore("v"+cli, "v2.13.0")
+}
+
 // resolveInstallerTargets applies --bundles / --no-bundle over bundle.targets.
 func resolveInstallerTargets(cfg core.Config, bundlesFlag string, noBundle bool, goos string) ([]string, error) {
 	if noBundle {
@@ -253,6 +259,12 @@ func resolveInstallerTargets(cfg core.Config, bundlesFlag string, noBundle bool,
 		}
 	}
 	resolved := targets.Resolve(goos)
+	// The pre-2.13 CLI and existing Gouri applications use three Linux
+	// formats for "all". An explicit target is always available.
+	if goos == "linux" && hasTarget(targets, "all") && !hasTarget(targets, core.BundleTargetPacman) &&
+		!tauriCLI13(cfg.Build.TauriCLIVersion) && (cfg.Bundle.Linux == nil || cfg.Bundle.Linux.Pacman == nil) {
+		resolved = slices.DeleteFunc(resolved, func(t string) bool { return t == core.BundleTargetPacman })
+	}
 	if err := validateInstallerConfig(cfg, resolved); err != nil {
 		return nil, err
 	}
@@ -269,6 +281,11 @@ func validateInstallerConfig(cfg core.Config, targets []string) error {
 	}
 	if hasTarget(targets, core.BundleTargetMSI) {
 		if _, err := resolveMSIOptions(cfg); err != nil {
+			return err
+		}
+	}
+	if hasTarget(targets, core.BundleTargetPacman) {
+		if _, err := pacmanMetadata(cfg, resolveTargetArch()); err != nil {
 			return err
 		}
 	}
@@ -383,6 +400,8 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 			p     string
 		)
 		switch target {
+		case core.BundleTargetPacman:
+			paths, err = buildPacman(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetDeb:
 			p, err = buildDeb(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetRpm:
@@ -410,7 +429,8 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 				}
 			}
 			built = append(built, p)
-			if cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
+			// The Arch recipe and its sources are not updater downloads.
+			if target == core.BundleTargetPacman || cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
 				continue
 			}
 			// Every installer is signed; latest.json has one entry per installer type, the
@@ -443,7 +463,7 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 			artifacts = append(artifacts, updaterArtifact{Path: p, Installer: target, unlisted: unlisted})
 		}
 	}
-	if opts.noSign || cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
+	if opts.noSign || len(artifacts) == 0 || cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
 		return built, nil, nil
 	}
 	rep, err := produceUpdaterArtifacts(appDir, outDir, cfg, opts.updater, goos, goarch, artifacts, stderr)

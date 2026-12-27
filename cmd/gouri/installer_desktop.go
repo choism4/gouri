@@ -79,13 +79,13 @@ func installedDesktopEntry(appDir string, cfg core.Config, binaryName, templateP
 	}
 	vars := map[string]string{
 		"categories":       category.desktop,
-		"comment":          desktopEscapeString(strings.TrimSpace(cfg.Bundle.ShortDescription)),
+		"comment":          desktopEscapeString(cfg.Bundle.ShortDescription),
 		"exec":             desktopQuoteExecArg(binaryName),
 		"exec_arg":         execArg,
 		"icon":             desktopEscapeString(binaryName),
 		"name":             desktopEscapeString(cfg.ProductName),
 		"mime_type":        desktopEscapeString(strings.Join(mime, ";")),
-		"long_description": desktopEscapeString(strings.TrimSpace(cfg.Bundle.LongDescription)),
+		"long_description": desktopEscapeString(cfg.Bundle.LongDescription),
 	}
 	out, err := hbs.Render(tpl, vars)
 	if err != nil {

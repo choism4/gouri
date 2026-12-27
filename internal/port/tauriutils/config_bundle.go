@@ -20,6 +20,7 @@ const (
 	BundleTypeDeb      BundleType = "deb"
 	BundleTypeRpm      BundleType = "rpm"
 	BundleTypeAppImage BundleType = "appimage"
+	BundleTypePacman   BundleType = "pacman"
 	BundleTypeMsi      BundleType = "msi"
 	BundleTypeNsis     BundleType = "nsis"
 	BundleTypeApp      BundleType = "app"
@@ -31,6 +32,7 @@ func allBundleTypes() []BundleType {
 		BundleTypeDeb,
 		BundleTypeRpm,
 		BundleTypeAppImage,
+		BundleTypePacman,
 		BundleTypeMsi,
 		BundleTypeNsis,
 		BundleTypeApp,
@@ -52,6 +54,8 @@ func decodeBundleType(v any) (BundleType, error) {
 		return BundleTypeRpm, nil
 	case "appimage":
 		return BundleTypeAppImage, nil
+	case "pacman":
+		return BundleTypePacman, nil
 	case "msi":
 		return BundleTypeMsi, nil
 	case "nsis":
@@ -370,6 +374,9 @@ type LinuxConfig struct {
 	AppImage AppImageConfig
 	Deb      DebConfig
 	Rpm      RpmConfig
+	// Keep the serialized defaults of older projects when this 2.13
+	// field is absent.
+	Pacman *PacmanConfig
 }
 
 func defaultLinuxConfig() LinuxConfig {
@@ -384,6 +391,7 @@ var linuxKeys = map[string]string{
 	"appimage": "appimage",
 	"deb":      "deb",
 	"rpm":      "rpm",
+	"pacman":   "pacman",
 }
 
 func decodeLinuxConfig(v any) (LinuxConfig, error) {
@@ -391,7 +399,7 @@ func decodeLinuxConfig(v any) (LinuxConfig, error) {
 	if err != nil {
 		return LinuxConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, linuxKeys, "`appimage`, `deb`, `rpm`", true)
+	fm, err := serdeMatchFields(m, linuxKeys, "`appimage`, `deb`, `rpm`, `pacman`", true)
 	if err != nil {
 		return LinuxConfig{}, err
 	}
@@ -411,6 +419,11 @@ func decodeLinuxConfig(v any) (LinuxConfig, error) {
 			return LinuxConfig{}, err
 		}
 	}
+	if val, ok := fm["pacman"]; ok {
+		if out.Pacman, err = decodePacmanConfig(val); err != nil {
+			return LinuxConfig{}, err
+		}
+	}
 	return out, nil
 }
 
@@ -421,6 +434,10 @@ func (c LinuxConfig) writeJSON(j *jsonBuf) {
 	c.Deb.writeJSON(j)
 	j.writeRaw(`,"rpm":`)
 	c.Rpm.writeJSON(j)
+	if c.Pacman != nil {
+		j.writeRaw(`,"pacman":`)
+		c.Pacman.writeJSON(j)
+	}
 	j.writeByte('}')
 }
 

@@ -218,6 +218,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 				"changelog", "desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript", "compression")},
 			"rpm": {Children: keys("depends", "recommends", "provides", "conflicts", "obsoletes", "release", "epoch", "files",
 				"desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript", "compression")},
+			"pacman":   {Children: keys("pkgname", "pkgrel", "epoch", "maintainer", "depends", "optdepends", "provides", "conflicts", "replaces", "files", "desktopTemplate", "install", "changelog", "source")},
 			"appimage": {Children: keys("bundleMediaFramework", "files")},
 		}},
 		"windows": {Children: withChildren(keys("webviewInstallMode", "minimumWebview2Version", "allowDowngrades", "bundleVCRuntime", "digestAlgorithm", "certificateThumbprint", "timestampUrl", "tsp", "signCommand"), map[string]*tauriKeySpec{

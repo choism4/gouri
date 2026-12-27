@@ -29,7 +29,7 @@ func configureAssetMedia(ctx *Context) error {
 	kind, _ := tauriutils.CurrentBundleType()
 	var dirs []string
 	switch kind {
-	case tauriutils.BundleTypeDeb, tauriutils.BundleTypeRpm:
+	case tauriutils.BundleTypeDeb, tauriutils.BundleTypeRpm, tauriutils.BundleTypePacman:
 		if exe, err := tauriutils.CurrentExe(); err == nil {
 			dirs = packagedMediaDirs(exe, ctx.Config.ProductName)
 		}

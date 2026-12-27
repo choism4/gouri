@@ -336,9 +336,9 @@ func sourceDateEpoch() time.Time {
 	return time.Now().UTC().Truncate(time.Second)
 }
 
-// writeLinuxTar writes files (plus their parent directories) as ./-prefixed, root-owned
-// entries, the layout dpkg-deb produces.
-func writeLinuxTar(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
+// writeLinuxTar writes files (plus their parent directories) as root-owned
+// entries under the root expected by dpkg or makepkg.
+func writeLinuxTar(w io.Writer, files []linuxTreeFile, mtime time.Time, root string) error {
 	tw := tar.NewWriter(w)
 	dirs := map[string]bool{}
 	var addDir func(d string) error
@@ -350,9 +350,9 @@ func writeLinuxTar(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
 			return err
 		}
 		dirs[d] = true
-		return tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "./" + d + "/", Mode: 0o755, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU})
+		return tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: root + "/" + d + "/", Mode: 0o755, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU})
 	}
-	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "./", Mode: 0o755, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU}); err != nil {
+	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: root + "/", Mode: 0o755, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU}); err != nil {
 		return err
 	}
 	for _, f := range files {
@@ -366,7 +366,7 @@ func writeLinuxTar(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
 			return err
 		}
 		if f.link != "" {
-			if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeSymlink, Name: "./" + f.rel, Linkname: f.link, Mode: 0o777, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU}); err != nil {
+			if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeSymlink, Name: root + "/" + f.rel, Linkname: f.link, Mode: 0o777, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU}); err != nil {
 				return err
 			}
 			continue
@@ -375,7 +375,7 @@ func writeLinuxTar(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
 		if err != nil {
 			return err
 		}
-		err = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "./" + f.rel, Size: size, Mode: f.mode, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU})
+		err = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: root + "/" + f.rel, Size: size, Mode: f.mode, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU})
 		if err == nil {
 			_, err = io.CopyN(tw, rc, size)
 		}
@@ -461,7 +461,7 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	}
 	writeMember := func(w io.Writer, files []linuxTreeFile) error {
 		return writeCompressedArchive(w, "deb", kind, level, func(tar io.Writer) error {
-			return writeLinuxTar(tar, files, mtime)
+			return writeLinuxTar(tar, files, mtime, ".")
 		})
 	}
 	if err := writeMember(&controlTar, append(controlFiles, scripts...)); err != nil {

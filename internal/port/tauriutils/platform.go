@@ -218,6 +218,8 @@ func BundleTypeFromMarker(marker string, goos string) (BundleType, bool) {
 		return BundleTypeDeb, true
 	case "__TAURI_BUNDLE_TYPE_VAR_RPM":
 		return BundleTypeRpm, true
+	case "__TAURI_BUNDLE_TYPE_VAR_PAC":
+		return BundleTypePacman, true
 	case "__TAURI_BUNDLE_TYPE_VAR_APP":
 		return BundleTypeAppImage, true
 	case "__TAURI_BUNDLE_TYPE_VAR_MSI":

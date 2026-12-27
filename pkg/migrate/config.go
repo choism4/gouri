@@ -1813,7 +1813,7 @@ func (c translateContext) rebaseFiles(input map[string]string) map[string]string
 	return files
 }
 
-// linuxBundleOrNil rebases the paths of bundle.linux.deb, rpm and appimage (Tauri
+// linuxBundleOrNil rebases the paths of bundle.linux.deb, rpm, pacman and appimage (Tauri
 // resolves them against src-tauri) onto the gouri.conf.json directory, and drops a
 // bundle.linux that sets none of the keys Gouri translates.
 func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.LinuxBundleConfig {
@@ -1849,7 +1849,15 @@ func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.Linu
 			out.AppImage = &appImage
 		}
 	}
-	if out.Deb == nil && out.Rpm == nil && out.AppImage == nil {
+	if l.Pacman != nil {
+		pacman := *l.Pacman
+		for _, p := range []*string{&pacman.DesktopTemplate, &pacman.Install, &pacman.Changelog} {
+			*p = c.rebase(*p)
+		}
+		pacman.Files = c.rebaseFiles(pacman.Files)
+		out.Pacman = &pacman
+	}
+	if out.Deb == nil && out.Rpm == nil && out.AppImage == nil && out.Pacman == nil {
 		return nil
 	}
 	return out

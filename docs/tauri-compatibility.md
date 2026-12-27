@@ -352,6 +352,18 @@ were outside that run.
   install the corresponding command on the packaging machine. Check the
   resulting file with the target's `dpkg-deb`. Some versions reject
   `control.tar.bz2` even when the package comes from Tauri itself.
+- With Tauri CLI 2.13, `bundle.linux.pacman` generates the inputs for
+  Arch Linux's `makepkg` under `pacman/`. This includes a `.tar.gz`
+  containing the `data/` tree, `PKGBUILD`, `.SRCINFO` and any configured
+  install and changelog files. The CLI does not run these scripts or
+  publish the result. As in Tauri, the first source has the archive's
+  SHA-512 and additional sources use `SKIP`. Verify these before publishing.
+  Older CLI versions retain their original three Linux formats for `all`.
+  Pacman files are excluded from the updater's downloads.
+- Desktop entry descriptions retain surrounding whitespace. Line breaks
+  are escaped as Desktop Entry text to avoid generating extra keys or
+  invalid launcher files. A multiline description can therefore differ
+  from the raw template substitution in Tauri.
 - Linux `asset://` media on x86-64 and ARM64. For imported Tauri CLI 2.13
   projects, the Debian and RPM packages include the per-app GStreamer
   plugin. AppImages include it with `bundleMediaFramework` enabled.

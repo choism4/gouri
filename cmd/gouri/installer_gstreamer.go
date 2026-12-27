@@ -21,7 +21,7 @@ const (
 )
 
 func gstAssetFor(cli, goarch string) (gstasset.Target, bool) {
-	if _, _, ok := splitVersion("v" + cli); !ok || versionBefore("v"+cli, "v2.13.0") {
+	if !tauriCLI13(cli) {
 		return gstasset.Target{}, false
 	}
 	return gstasset.ForArch(goarch)

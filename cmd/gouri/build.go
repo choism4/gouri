@@ -67,7 +67,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&upd.baseURL, "updater-base-url", "", "URL the updater artifacts will be served from; writes latest.json with their download URLs and signatures (needs bundle.createUpdaterArtifacts)")
 	fs.StringVar(&upd.manifestPath, "updater-manifest", "", "Path of the update manifest to write or merge into (defaults to <out>/latest.json)")
 	fs.StringVar(&upd.notes, "updater-notes", "", "Release notes for the update manifest")
-	bundles := fs.String("bundles", "", "Comma-separated installers to build, overriding bundle.targets: all, app, dmg (macOS), deb, rpm, appimage (Linux), nsis, msi (Windows)")
+	bundles := fs.String("bundles", "", "Comma-separated installers to build, overriding bundle.targets: all, app, dmg (macOS), deb, rpm, appimage, pacman (Linux), nsis, msi (Windows)")
 	noSign := fs.Bool("no-sign", false, "Produce local artifacts without code, RPM or updater signing")
 	noBundle := fs.Bool("no-bundle", false, "Build only the app bundle or folder, skipping installers and updater artifacts")
 	runner := runnerFlag(fs)
