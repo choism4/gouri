@@ -528,7 +528,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			if b.inflight != nil && parsed.ID != "" {
 				inflightCall = b.beginHandoff(d, parsed.ID, cancel)
 			}
-			b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
+			b.dispatchOwned(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: slices.Clone(parsed.Args)}, func(entry ipc.ResponseEntry) {
 				defer cancel()
 				if inflightCall != nil && !b.inflight.Complete(inflightCall, entry) {
 					reply(fail(403))

@@ -1333,3 +1333,53 @@ func (d parentRawDispatch) WindowHandle() (any, error) {
 func (d parentRawDispatch) GTKWindow() (any, error) {
 	return d.raw, nil
 }
+
+type applicationCommandHost struct {
+	DesktopIPC
+	handle func(ipc.InvokeRequest, ipc.InvokeResolver) bool
+}
+
+func (h applicationCommandHost) Invoke(_ *Webview, r ipc.InvokeRequest, resolver ipc.InvokeResolver, next func([]byte, ipc.InvokeResolver) bool) bool {
+	if next != nil {
+		panic("application command received a plugin")
+	}
+	return h.handle(r, resolver)
+}
+
+func TestApplicationCommandHostFallback(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
+	for _, handled := range []bool{true, false} {
+		v, _ := testView(t)
+		hostCalls, fallbackCalls := 0, 0
+		v.manager().context.DesktopIPC = applicationCommandHost{handle: func(r ipc.InvokeRequest, resolver ipc.InvokeResolver) bool {
+			hostCalls++
+			if r.Command != "send" || string(r.Body.Data) != `{"a":2}` {
+				t.Fatal(r.Command, string(r.Body.Data))
+			}
+			if handled {
+				_ = resolver.ResolveAny("host")
+			}
+			return handled
+		}}
+		v.manager().invoke = func(i ipc.Invoke) bool {
+			fallbackCalls++
+			if i.Message.Command() != "send" || string(i.Message.Payload().JSON) != `{"a":2}` {
+				t.Fatal("fallback lost the request")
+			}
+			_ = i.Resolver.ResolveAny("fallback")
+			return true
+		}
+		req := ipc.InvokeRequest{Command: "send", Body: ipc.ProtocolBody{Data: []byte(`{"a":2}`)}}
+		var replies []string
+		v.invoke(req, nil, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
+			replies = append(replies, r.Ok.JSON)
+		})
+		want, calls := `"host"`, 0
+		if !handled {
+			want, calls = `"fallback"`, 1
+		}
+		if hostCalls != 1 || fallbackCalls != calls || len(replies) != 1 || replies[0] != want {
+			t.Fatalf("handled=%t host=%d fallback=%d replies=%v", handled, hostCalls, fallbackCalls, replies)
+		}
+	}
+}

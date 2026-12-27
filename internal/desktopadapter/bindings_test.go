@@ -413,7 +413,7 @@ func TestAdapterCommandSchedule(t *testing.T) {
 			}
 			return "x", nil
 		})
-		f.dispatch(f.d, core.InvokeRequest{Cmd: "read"}, func(e ipc.ResponseEntry) { replies <- e.OK }, func() {})
+		f.dispatchOwned(f.d, core.InvokeRequest{Cmd: "read"}, func(e ipc.ResponseEntry) { replies <- e.OK }, func() {})
 		if mode == "async" {
 			select {
 			case ok := <-replies:
@@ -720,7 +720,7 @@ func TestAdapterAsyncAlias(t *testing.T) {
 		f := fixture8(t, BindingOptions{Async: func(cmd string) bool { return cmd == ipc.CanonicalCommand(names[0]) }, Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{OK: true} }})
 		f.v.run = func(func()) error { t.Error("alias used owner thread"); return errors.New("unexpected") }
 		done := make(chan bool, 1)
-		f.dispatch(f.d, core.InvokeRequest{Cmd: names[1]}, func(e ipc.ResponseEntry) { done <- e.OK }, func() { done <- false })
+		f.dispatchOwned(f.d, core.InvokeRequest{Cmd: names[1]}, func(e ipc.ResponseEntry) { done <- e.OK }, func() { done <- false })
 		select {
 		case ok := <-done:
 			if !ok {

@@ -246,8 +246,9 @@ func (d document) live() bool {
 // mayRun is for the time before a command: the permission is for this window.
 func (d document) mayRun() bool { return d.live() && d.view.WindowLabel() == d.window }
 
-func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.ResponseEntry), cancelled func()) {
-	req.Args = slices.Clone(req.Args)
+// dispatchOwned takes ownership of req.Args. A handler may change them
+// or keep them beyond the return of the native callback.
+func (b *Bindings) dispatchOwned(d document, req core.InvokeRequest, done func(ipc.ResponseEntry), cancelled func()) {
 	b.start(d, b.beside(req.Cmd), func() ipc.ResponseEntry { return b.execute(d.ctx, req, d.envelope) }, done, cancelled)
 }
 
@@ -462,7 +463,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	req := core.InvokeRequest{ID: id, Cmd: r.Command, Args: slices.Clone(args)}
 	run := func() {
 		if next == nil {
-			b.dispatch(d, req, finish, gone)
+			b.dispatchOwned(d, req, finish, gone)
 			return
 		}
 		if name := twice(r.Command, req.Args); name != "" {
@@ -531,7 +532,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			if !d.mayRun() {
 				gone()
 			} else if !next(nil, resolver) {
-				b.dispatch(d, req, finish, gone)
+				b.dispatchOwned(d, req, finish, gone)
 			}
 		}) != nil {
 			gone()

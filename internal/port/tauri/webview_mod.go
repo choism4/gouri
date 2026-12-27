@@ -606,14 +606,6 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			_ = resolver.Reject("Command handler panicked")
 		}
 	}()
-	body := ipc.InvokeBody{JSON: req.Body.Data}
-	if req.Body.Raw {
-		body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: req.Body.Data}
-	}
-	headers := make(http.Header)
-	for _, h := range req.Headers.Iter() {
-		headers.Add(h.Name.String(), string(h.Value.Bytes()))
-	}
 	cmd := req.Command
 	raw, isPlugin := strings.CutPrefix(cmd, "plugin:")
 	host := w.manager().context.DesktopIPC
@@ -631,6 +623,18 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			}
 			return
 		}
+	} else if host != nil && host.Invoke(w, req, resolver, nil) {
+		// A desktop command handles the authorized request directly.
+		// Build a separate InvokeMessage only for the fallback handler.
+		return
+	}
+	body := ipc.InvokeBody{JSON: req.Body.Data}
+	if req.Body.Raw {
+		body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: req.Body.Data}
+	}
+	headers := make(http.Header)
+	for _, h := range req.Headers.Iter() {
+		headers.Add(h.Name.String(), string(h.Value.Bytes()))
 	}
 	call := ipc.Invoke{Context: req.Context, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
 	var next func([]byte, ipc.InvokeResolver) bool
@@ -644,7 +648,7 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			return w.manager().ExtendAPI(plugin, call)
 		}
 	}
-	if host != nil && host.Invoke(w, req, resolver, next) {
+	if isPlugin && host != nil && host.Invoke(w, req, resolver, next) {
 		return
 	}
 	if isPlugin {
