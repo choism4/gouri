@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
@@ -285,6 +286,33 @@ func TestTauriChannelAllowsCallbackZero(t *testing.T) {
 	}
 	if err := ipc.NewChannel[string](0, sender).Send("text"); err == nil {
 		t.Fatal("native zero-value channel sent a message")
+	}
+}
+
+func TestTauriChannelCollections(t *testing.T) {
+	var scripts []string
+	sender := ipc.ChannelSenderFunc(func(js string) error { scripts = append(scripts, js); return nil })
+	ch := ipc.NewTauriChannel[any](7, sender)
+	var empty map[bool]float64
+	for i, tt := range []struct {
+		value any
+		want  string
+	}{
+		{&empty, `message:{},index:0`},
+		{(*map[bool]float64)(nil), `message:null,index:1`},
+		{map[bool]float64{true: math.NaN(), false: 1.5}, `message:{"false":1.5,"true":null},index:2`},
+	} {
+		formatted, err := ch.FormatJS(tt.value)
+		if err != nil || !strings.Contains(formatted, tt.want) {
+			t.Fatal(formatted, err)
+		}
+		if err := ch.Send(tt.value); err != nil || scripts[i] != formatted {
+			t.Fatal(err, scripts)
+		}
+	}
+	legacy := ipc.NewChannel[any](7, sender)
+	if err := legacy.Send(empty); err == nil {
+		t.Fatal("legacy channel accepted boolean map keys")
 	}
 }
 

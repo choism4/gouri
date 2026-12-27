@@ -283,5 +283,8 @@
   {"name": "echo_ports", "args": {"ports": {"3.5": true}}, "err": "invalid args `ports` for command `echo_ports`: invalid type: floating point `3.5`, expected u16 at line 1 column 3"},
   {"name": "echo_ports", "args": {"ports": {"NaN": true}}, "err": "invalid args `ports` for command `echo_ports`: invalid value: expected key to be a number in quotes"},
   {"name": "echo_ports", "args": {"ports": {"9999999999999999999999999": true}}, "err": "invalid args `ports` for command `echo_ports`: invalid type: floating point `1e+25`, expected u16 at line 1 column 25"},
-  {"name": "measurements", "args": {}, "ok": {"samples": [1.5, null], "totals": {"false": null, "true": 2.5}, "notes": {}}}
+  {"name": "measurements", "args": {}, "ok": {"samples": [1.5, null], "totals": {"false": null, "true": 2.5}, "notes": {}}},
+  {"name": "reject_counts", "args": {"present": true}, "err": {}},
+  {"name": "reject_counts", "args": {"present": false}, "err": null},
+  {"name": "stream_maps", "ok": [{}, null, {"false": 1.5, "true": null}]}
 ]

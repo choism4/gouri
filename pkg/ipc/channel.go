@@ -119,25 +119,28 @@ func FormatChannelMessageJS(id uint64, index uint32, payload any) (string, error
 	if id == 0 {
 		return "", fmt.Errorf("%s: channel ID must be positive", ErrCodeInvalidArgs)
 	}
-	return formatChannelMessage(id, index, payload)
+	return formatChannelMessage(id, index, payload, false)
 }
 
-func formatChannelMessage(id uint64, index uint32, payload any) (string, error) {
+func formatChannelMessage(id uint64, index uint32, payload any, tauri bool) (string, error) {
 	if raw, ok := unwrapRawBinary(payload); ok {
 		return formatChannelBinaryMessage(id, index, raw.Data)
 	}
-	encoded, err := encodeChannelJSON(payload)
+	encoded, err := encodeChannelJSON(payload, tauri)
 	if err != nil {
 		return "", err
 	}
 	return runCallbackJS(id, fmt.Sprintf("{message:%s,index:%d}", encoded, index)), nil
 }
 
-func encodeChannelJSON(payload any) (string, error) {
-	if payload != nil {
+func encodeChannelJSON(payload any, tauri bool) (string, error) {
+	marshal := json.Marshal
+	if tauri {
+		marshal = MarshalTauriJSON
+	} else if payload != nil {
 		payload = NormalizeNilSlices(payload)
 	}
-	encoded, err := marshalSafeJSJSON(payload)
+	encoded, err := marshalSafeJSJSONWith(payload, marshal)
 	if err != nil {
 		return "", fmt.Errorf("%s: marshal channel payload: %w", ErrCodeInternal, err)
 	}
@@ -406,7 +409,7 @@ func (c *Channel[T]) FormatJS(chunk T) (string, error) {
 	st.mu.Lock()
 	idx := st.next
 	st.mu.Unlock()
-	return formatChannelMessage(c.id, idx, chunk)
+	return formatChannelMessage(c.id, idx, chunk, c.tauri)
 }
 
 func (c *Channel[T]) stateOrInit() *channelState {
@@ -436,7 +439,7 @@ func (c *Channel[T]) Send(chunk T) error {
 		raw, binary := unwrapRawBinary(chunk)
 		data := raw.Data
 		if !binary {
-			jsonText, err := encodeChannelJSON(chunk)
+			jsonText, err := encodeChannelJSON(chunk, true)
 			if err != nil {
 				return err
 			}
@@ -446,7 +449,7 @@ func (c *Channel[T]) Send(chunk T) error {
 		st.next++
 		return transport.SendChannelMessage(uint32(c.id), index, data, binary)
 	}
-	js, err := formatChannelMessage(c.id, st.next, chunk)
+	js, err := formatChannelMessage(c.id, st.next, chunk, c.tauri)
 	if err != nil {
 		return err
 	}

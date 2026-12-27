@@ -114,6 +114,14 @@ version = "2.12.7"
 		"EchoCodes":      `return args.Codes,nil`,
 		"EchoPorts":      `return args.Ports,nil`,
 		"Measurements":   `return Measurements{Samples:[]float32{1.5,float32(math.Inf(-1))},Totals:map[bool]float64{false:math.NaN(),true:2.5}},nil`,
+		"RejectCounts":   `var v map[string]uint;if !args.Present{return tauricmd.Reject((*map[string]uint)(nil))};return tauricmd.Reject(&v)`,
+		"StreamMaps": `out,err:=b.openChannel(ctx,args.Output)
+		if err!=nil{return err}
+		defer out.Close()
+		var empty map[bool]float64
+		if err:=out.Send(&empty);err!=nil{return err}
+		if err:=out.Send(nil);err!=nil{return err}
+		return out.Send(map[bool]float64{true:math.NaN(),false:1.5})`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

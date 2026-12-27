@@ -150,6 +150,17 @@ async function main(){
   for (const key of ["0","-0","127","-128","128","-129","-01","01","1.0","+1"," 1","1 ","1e2","","a","null","1x"]) await test("echo_codes",{codes:{[key]:"ok"}})
   for (const key of ["1","-0","-1","65535","65536","01","3.5","NaN","9999999999999999999999999"]) await test("echo_ports",{ports:{[key]:true}})
   await test("measurements",{})
+  for (const present of [true,false]) await rejection("reject_counts",{present})
+  const output=new window.__TAURI__.core.Channel()
+  const values=[]
+  const received=new Promise(resolve=>{output.onmessage=value=>{
+    values.push(value)
+    if(values.length===3)resolve(values)
+  }})
+  try {
+    await invoke("stream_maps",{output})
+    replies.push({name:"stream_maps",ok:await received})
+  } catch(err){replies.push({name:"stream_maps",err:String(err)})}
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

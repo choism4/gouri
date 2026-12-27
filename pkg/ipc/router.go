@@ -329,6 +329,10 @@ func codedErrorResponse(id, code, msg string) core.InvokeResponse {
 }
 
 func marshalSafeJSJSON(v any) (string, error) {
+	return marshalSafeJSJSONWith(v, json.Marshal)
+}
+
+func marshalSafeJSJSONWith(v any, marshal func(any) ([]byte, error)) (string, error) {
 	if raw, ok := unwrapRawMessage(v); ok {
 		trimmed := bytes.TrimSpace(raw)
 		if len(trimmed) == 0 {
@@ -343,7 +347,7 @@ func marshalSafeJSJSON(v any) (string, error) {
 		writeJSSafeBytes(&sb, trimmed)
 		return sb.String(), nil
 	}
-	b, err := json.Marshal(v)
+	b, err := marshal(v)
 	if err != nil {
 		return "", err
 	}

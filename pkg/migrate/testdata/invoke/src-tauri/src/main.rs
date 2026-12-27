@@ -292,6 +292,23 @@ fn measurements() -> Measurements {
     }
 }
 #[tauri::command]
+fn stream_maps(
+    output: tauri::ipc::Channel<Option<std::collections::BTreeMap<bool, f64>>>,
+) -> Result<(), String> {
+    for value in [
+        Some(Default::default()),
+        None,
+        Some([(true, f64::NAN), (false, 1.5)].into()),
+    ] {
+        output.send(value).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+#[tauri::command]
+fn reject_counts(present: bool) -> Result<(), Option<std::collections::HashMap<String, usize>>> {
+    Err(optional_counts(present))
+}
+#[tauri::command]
 fn finish(text: String) {
     println!("__WIRE__{}", text);
     std::process::exit(0);
@@ -332,6 +349,8 @@ fn main() {
             echo_codes,
             echo_ports,
             measurements,
+            stream_maps,
+            reject_counts,
             finish
         ])
         .run(tauri::generate_context!())

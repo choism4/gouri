@@ -13,6 +13,9 @@ import (
 // supplied JSON value, as in a Tauri Result<T, E> with a serializable E.
 // Ordinary Go errors still reject with their message string.
 func Reject(value any) error {
+	if _, isError := value.(error); !isError {
+		value = ipc.NormalizeTauriCollections(value)
+	}
 	e := port.InvokeErrorFromValue(value)
 	return portcommand.Rejection{RawMessage: e.Value, Message: e.Error()}
 }

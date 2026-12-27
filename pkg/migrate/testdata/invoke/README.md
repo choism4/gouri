@@ -4,7 +4,7 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 285 observations include integers and byte vectors inside structs, options,
+The 288 observations include integers and byte vectors inside structs, options,
 sequences and maps. They also cover original request headers, empty buffers,
 typed array views with an offset, raw responses and rejection of named
 arguments on a binary input. A regular array at the top level of a request
@@ -24,7 +24,10 @@ synchronous and asynchronous commands. They distinguish objects from
 JSON-looking strings and preserve arrays, null, false, numbers and empty
 strings. Nine further calls cover non-finite floats, empty and optional maps,
 and boolean keys. Another 35 calls check key parsing, range errors and a
-struct containing both non-finite floats and maps. On Tauri 2.12.1 with
+struct containing both non-finite floats and maps. Three more check
+empty and absent maps in rejected promises and ordered channel messages.
+
+On Tauri 2.12.1 with
 serde_json 1.0.133, two replies differ from the current reference. The
 app reports the older Tauri version and the error for a 25-digit key
 formats the exponent as `1e25` instead of `1e+25`.
