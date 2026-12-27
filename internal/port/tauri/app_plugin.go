@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/choism4/gouri/internal/bundletype"
 	"runtime"
+	"slices"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/image"
@@ -69,12 +70,6 @@ type wireTypeError struct {
 
 func (e *wireTypeError) Error() string {
 	return "invalid type: " + e.got + ", expected " + e.want
-}
-
-// defaultWindowIconProvider is optionally implemented by an AppHandle or host
-// once window/app stores the default window icon.
-type defaultWindowIconProvider interface {
-	DefaultWindowIcon() *image.Image
 }
 
 type supportsMultipleWindowsProvider interface {
@@ -306,20 +301,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				var (
-					provider defaultWindowIconProvider
-					hasProv  bool
-				)
-				if p, ok := any(app).(defaultWindowIconProvider); ok {
-					provider, hasProv = p, true
-				} else if p, ok := any(app.manager()).(defaultWindowIconProvider); ok {
-					provider, hasProv = p, true
-				}
-				if !hasProv {
-					_ = invoke.Resolver.Reject(MissingSliceError{"app.rs default_window_icon"})
-					return true
-				}
-				icon := provider.DefaultWindowIcon()
+				icon := app.DefaultWindowIcon()
 				if icon == nil {
 					_ = invoke.Resolver.ResolveAny(nil)
 					return true
@@ -328,7 +310,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				cloned := image.NewOwned(append([]byte(nil), icon.RGBA()...), icon.Width(), icon.Height())
+				cloned := image.NewOwned(slices.Clone(icon.RGBA), icon.Width, icon.Height)
 				rid := table.Add(&cloned)
 				_ = invoke.Resolver.ResolveAny(rid)
 				return true

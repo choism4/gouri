@@ -423,17 +423,6 @@ func TestCommandsRecordings(t *testing.T) {
 			if tc.Cmd == "plugin:path|resolve" && tc.OK && runtime.GOOS != recGOOS {
 				t.Skip("recorded on " + rec.OS + "; path|resolve uses host os.Getwd and runtime.GOOS")
 			}
-			// Documented deferred items that intentionally reject instead of silently succeeding.
-			if tc.Name == "app_default_window_icon_none" {
-				rest, _ := strings.CutPrefix(tc.Cmd, "plugin:")
-				pluginName, _, _ := strings.Cut(rest, "|")
-				handled, resp, got := dispatchPlugin(t, plugins[pluginName], h.webview, tc.Cmd, tc.Body)
-				if !handled || !got || !resp.IsErr || !strings.Contains(resp.Err.Error(), "is not implemented") {
-					t.Fatalf("deferred %s = (handled=%v got=%v isErr=%v err=%q), want MissingSliceError",
-						tc.Name, handled, got, resp.IsErr, resp.Err.Error())
-				}
-				return
-			}
 			// webview_close_ok closes the caller webview; run on a fresh harness
 			// so subsequent cases in the shared loop keep their webview.
 			targetWV := h.webview
@@ -709,6 +698,37 @@ func TestExactWireErrorWording(t *testing.T) {
 		if !resp.IsErr || resp.Err.Error() != tc.want {
 			t.Errorf("%s|%s %s:\ngot:  %q\nwant: %q", tc.plugin, tc.cmd, tc.body, resp.Err.Error(), tc.want)
 		}
+	}
+}
+
+func TestDefaultWindowIconIsAWebviewImage(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
+	h := newTestHarness(runtime.GOOS)
+	plugins := loadAllPlugins(t, runtime.GOOS, true)
+	pixels := []byte{1, 2, 3, 255, 4, 5, 6, 127}
+	h.app.core.context.DefaultIcon = &rt.Icon{RGBA: bytes.Clone(pixels), Width: 2, Height: 1}
+	handled, resp, done := dispatchPlugin(t, plugins["app"], h.webview, "plugin:app|default_window_icon", []byte(`{}`))
+	var rid uint32
+	if !handled || !done || resp.IsErr || resp.Ok.JSON == "null" || json.Unmarshal([]byte(resp.Ok.JSON), &rid) != nil {
+		t.Fatalf("default_window_icon: handled=%v done=%v resp=%+v", handled, done, resp)
+	}
+	h.app.core.context.DefaultIcon.RGBA[0] = 99
+	args := mustJSON(map[string]any{"rid": rid})
+	_, resp, _ = dispatchPlugin(t, plugins["image"], h.webview, "plugin:image|size", args)
+	if resp.IsErr || resp.Ok.JSON != `{"width":2,"height":1}` {
+		t.Fatalf("size: %+v", resp)
+	}
+	_, resp, _ = dispatchPlugin(t, plugins["image"], h.webview, "plugin:image|rgba", args)
+	if resp.IsErr || resp.Ok.Kind != ipc.InvokeResponseBodyRaw || !bytes.Equal(resp.Ok.Raw, pixels) {
+		t.Fatalf("rgba: %+v", resp)
+	}
+	_, resp, _ = dispatchPlugin(t, plugins["resources"], h.webview, "plugin:resources|close", args)
+	if resp.IsErr {
+		t.Fatalf("close: %+v", resp)
+	}
+	_, resp, _ = dispatchPlugin(t, plugins["image"], h.webview, "plugin:image|size", args)
+	if !resp.IsErr {
+		t.Fatal("closed icon still accessible")
 	}
 }
 
