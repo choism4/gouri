@@ -150,6 +150,17 @@ func scenarioShard(goos, name string, index, count int) int {
 	if goos == "darwin" && count == 3 && name == "dialog" {
 		return 1
 	}
+	// The Windows plugins scenario takes ~980 s. With both of the slow
+	// IME recordings (~360 s each on a busy host), part 2 hit the 45 min
+	// timeout before its final native view. Keep all three repetitions.
+	if goos == "windows" && count == 3 {
+		switch name {
+		case "ime-compose":
+			return 1
+		case "ime-candidate":
+			return 3
+		}
+	}
 	return index%max(count, 1) + 1
 }
 

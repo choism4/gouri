@@ -49,6 +49,14 @@ func TestScenarioShards(t *testing.T) {
 				if goos == "darwin" && count == 3 && s.name == "dialog" {
 					want = 1
 				}
+				if goos == "windows" && count == 3 {
+					switch s.name {
+					case "ime-compose":
+						want = 1
+					case "ime-candidate":
+						want = 3
+					}
+				}
 				if got := scenarioShard(goos, s.name, i, count); got != want {
 					t.Errorf("%s/%s: part %d of %d, want %d", goos, s.name, got, count, want)
 				}
