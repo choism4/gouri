@@ -318,6 +318,34 @@ func TestQueuedBytesAreOwned(t *testing.T) {
 	}
 }
 
+type borrowedBody []byte
+
+func (b borrowedBody) Body() (InvokeResponseBody, error) {
+	return InvokeResponseBody{Kind: InvokeResponseBodyRaw, Raw: b}, nil
+}
+
+func TestResolverOwnsRawBytes(t *testing.T) {
+	for _, response := range []IpcResponse{
+		InvokeResponseBody{Kind: InvokeResponseBodyRaw, Raw: []byte{1}},
+		NewResponse(NewInvokeResponseBodyRaw([]byte{1})),
+		borrowedBody{1},
+	} {
+		r, done := resolverProbe()
+		if err := r.Resolve(response); err != nil {
+			t.Fatal(err)
+		}
+		got := <-done
+		if got.IsErr || got.Ok.Kind != InvokeResponseBodyRaw || len(got.Ok.Raw) != 1 || got.Ok.Raw[0] != 1 {
+			t.Fatalf("%T: %#v", response, got)
+		}
+		got.Ok.Raw[0]++
+		again, err := response.Body()
+		if err != nil || again.Raw[0] != 1 {
+			t.Fatalf("%T shared application bytes with the responder", response)
+		}
+	}
+}
+
 func TestBodySnapshots(t *testing.T) {
 	b := NewInvokeResponseBodyRaw([]byte{1})
 	r := NewResponse(b)

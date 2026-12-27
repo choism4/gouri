@@ -408,7 +408,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			if !entry.OK {
 				_ = resolver.Reject(string(entry.Data))
 			} else if entry.IsBinary {
-				_ = resolver.Resolve(port.NewInvokeResponseBodyRaw(slices.Clone(entry.Data)))
+				_ = resolver.Resolve(port.InvokeResponseBody{Kind: port.InvokeResponseBodyRaw, Raw: entry.Data})
 			} else {
 				_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(entry.Data)))
 			}

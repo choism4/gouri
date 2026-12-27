@@ -70,7 +70,9 @@ type ProtocolReply struct {
 // ProtocolView supplies the manager, InvokeResolver, Channel and
 // format_callback. IsLocalURL must compare the parsed URL against trusted
 // application settings. A caller-supplied header cannot designate locality.
-// Dispatch may answer asynchronously. It is false if the authorization has ended and nothing ran. FormatRaw takes validated JSON.
+// Dispatch may answer asynchronously. It transfers ownership of the reply
+// bytes to the callback. It is false if the authorization has ended and
+// nothing ran. FormatRaw takes validated JSON.
 type ProtocolView interface {
 	Label() string
 	IsRegistered() bool
@@ -157,7 +159,7 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 					} else if reply.Body.Raw {
 						kind = rawType
 					}
-					res := http.NewResponse(slices.Clone(reply.Body.Data))
+					res := http.NewResponse(reply.Body.Data)
 					setHeader(res.Headers, responseHeader, status)
 					setHeader(res.Headers, "Content-Type", kind)
 					send(res)

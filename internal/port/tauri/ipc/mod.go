@@ -425,6 +425,14 @@ func InvokeResponseFromResult(okVal IpcResponse, errVal *InvokeError) InvokeResp
 	if okVal == nil {
 		return InvokeResponse{Ok: NewInvokeResponseBodyJSON("null")}
 	}
+	// The built-in bodies already provide a private, normalized snapshot.
+	// Keep taking our own snapshot for user implementations of IpcResponse.
+	switch value := okVal.(type) {
+	case InvokeResponseBody:
+		return InvokeResponse{Ok: value.normalized()}
+	case Response:
+		return InvokeResponse{Ok: value.body.normalized()}
+	}
 	body, err := okVal.Body()
 	if err != nil {
 		return InvokeResponse{IsErr: true, Err: InvokeErrorFromError(err)}
