@@ -81,9 +81,23 @@ func (c crate) has(feature string) bool {
 	return slices.Contains(c.features, feature)
 }
 
-// onlyServers reports whether tauri-plugin-sql is there for MySQL or PostgreSQL alone, which its translation does not have.
-func (c crate) onlyServers() bool {
-	return !c.has("sqlite") && (c.has("mysql") || c.has("postgres"))
+// sqlSource selects exactly the drivers compiled into the Rust application.
+// SQL() is the public Go shorthand for the SQLite-only feature set.
+func (c crate) sqlSource() (string, []string) {
+	var drivers, imports []string
+	if c.has("sqlite") {
+		drivers = append(drivers, "tauriplugin.SQLite()")
+	}
+	for _, name := range []string{"mysql", "postgres"} {
+		if c.has(name) {
+			imports = append(imports, "sql"+name)
+			drivers = append(drivers, "sql"+name+".Driver()")
+		}
+	}
+	if len(imports) == 0 && c.has("sqlite") {
+		return "tauriplugin.SQL()", nil
+	}
+	return "tauriplugin.SQL(tauriplugin.SQLDrivers(" + strings.Join(drivers, ", ") + "))", imports
 }
 
 // cratesOf returns the dependencies by the name that they have on crates.io.
@@ -105,12 +119,8 @@ func cratesOf(srcTauriDir string, requested ...string) map[string]crate {
 // needs a port, which is in the Rust code.
 func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config, builders pluginSetups) (names, warnings []string) {
 	for _, p := range translatedPlugins {
-		c, ok := crates["tauri-plugin-"+p.name]
-		if !ok || p.name == "sql" && c.onlyServers() {
+		if _, ok := crates["tauri-plugin-"+p.name]; !ok {
 			continue
-		}
-		if p.name == "sql" && (c.has("mysql") || c.has("postgres")) {
-			warnings = append(warnings, "tauri-plugin-sql: tauriplugin.SQL has SQLite only; for MySQL and PostgreSQL there is pkg/plugin/sql with a driver of database/sql")
 		}
 		if p.name == "updater" && (cfg.Plugins == nil || cfg.Plugins.Updater == nil) || p.name == "cli" && cfg.PluginConfig("cli") == nil {
 			warnings = append(warnings, fmt.Sprintf("tauri-plugin-%s needs plugins.%[1]s in the configuration; it was not added to main.go", p.name))
@@ -165,14 +175,23 @@ func TranslatedPluginModules(names []string) []string {
 	return modules
 }
 
+type pluginCode struct {
+	calls   string
+	drivers []string
+}
+
 // tauriPluginBlock is the part of main.go that adds the plugins.
-func tauriPluginBlock(names []string, crates map[string]crate, builders pluginSetups) string {
+func tauriPluginBlock(names []string, crates map[string]crate, builders pluginSetups) pluginCode {
+	var code pluginCode
 	var calls strings.Builder
 	var setup string
 	for _, p := range translatedPlugins {
 		for _, name := range names {
 			if name == p.name {
 				source := p.source
+				if name == "sql" {
+					source, code.drivers = crates["tauri-plugin-sql"].sqlSource()
+				}
 				if b := builders[name]; b.call != "" {
 					source = b.call
 					setup += b.before
@@ -191,8 +210,9 @@ func tauriPluginBlock(names []string, crates map[string]crate, builders pluginSe
 		}
 	}
 	if calls.Len() == 0 {
-		return ""
+		return code
 	}
-	return setup + "\n\t// The plugins of Cargo.toml that Gouri has as translations. The pages call them with the packages of Tauri.\n" +
+	code.calls = setup + "\n\t// The plugins of Cargo.toml that Gouri has as translations. The pages call them with the packages of Tauri.\n" +
 		"\topts = append(opts, gourirt.WithTauriPlugins(\n" + calls.String() + "\t))"
+	return code
 }

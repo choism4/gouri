@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/choism4/gouri/internal/projectdeps"
 )
 
 const (
@@ -37,6 +39,10 @@ func ResolveGouriRepoReplace(candidate string) string {
 // EnsureGoMod writes <outDir>/go.mod (and copies <repo>/go.sum when replacing a
 // local gouri checkout) if <outDir>/go.mod does not already exist.
 func EnsureGoMod(outDir, moduleSeed, gouriRepoReplace string) (goModPath string, written []string, resolvedReplace string, err error) {
+	return ensureGoMod(outDir, moduleSeed, gouriRepoReplace, nil)
+}
+
+func ensureGoMod(outDir, moduleSeed, gouriRepoReplace string, drivers []string) (goModPath string, written []string, resolvedReplace string, err error) {
 	goModPath = filepath.Join(outDir, "go.mod")
 	resolvedReplace = ResolveGouriRepoReplace(gouriRepoReplace)
 
@@ -47,7 +53,7 @@ func EnsureGoMod(outDir, moduleSeed, gouriRepoReplace string) (goModPath string,
 	}
 
 	modName := sanitizeGoModuleName(moduleSeed)
-	content := renderMigratedGoMod(modName, resolvedReplace)
+	content := renderMigratedGoMod(modName, resolvedReplace, drivers...)
 	if err := os.WriteFile(goModPath, []byte(content), 0o644); err != nil {
 		return "", nil, resolvedReplace, fmt.Errorf("write %s: %w", goModPath, err)
 	}
@@ -69,8 +75,8 @@ func EnsureGoMod(outDir, moduleSeed, gouriRepoReplace string) (goModPath string,
 	return goModPath, written, resolvedReplace, nil
 }
 
-func renderMigratedGoMod(moduleName, resolvedReplace string) string {
-	goVer, indirects := readGouriRepoGoModMeta(resolvedReplace)
+func renderMigratedGoMod(moduleName, resolvedReplace string, drivers ...string) string {
+	goVer, indirects := projectdeps.Read(resolvedReplace, drivers...)
 	if goVer == "" {
 		goVer = defaultGoVersion
 	}
@@ -95,47 +101,6 @@ func renderMigratedGoMod(moduleName, resolvedReplace string) string {
 		fmt.Fprintf(&b, "\nreplace %s => %s\n", gouriModulePath, resolvedReplace)
 	}
 	return b.String()
-}
-
-func readGouriRepoGoModMeta(repoPath string) (goVersion string, indirectRequires []string) {
-	if repoPath == "" {
-		return "", nil
-	}
-	data, err := os.ReadFile(filepath.Join(repoPath, "go.mod"))
-	if err != nil {
-		return "", nil
-	}
-
-	inBlock := false
-	for _, rawLine := range strings.Split(string(data), "\n") {
-		line := strings.TrimSpace(rawLine)
-		if idx := strings.Index(line, "//"); idx >= 0 {
-			line = strings.TrimSpace(line[:idx])
-		}
-		if line == "" {
-			continue
-		}
-		if strings.HasPrefix(line, "go ") {
-			goVersion = strings.TrimSpace(strings.TrimPrefix(line, "go "))
-			continue
-		}
-		if line == "require (" {
-			inBlock = true
-			continue
-		}
-		if inBlock {
-			if line == ")" {
-				inBlock = false
-				continue
-			}
-			indirectRequires = append(indirectRequires, line)
-			continue
-		}
-		if strings.HasPrefix(line, "require ") && !strings.Contains(line, "(") {
-			indirectRequires = append(indirectRequires, strings.TrimSpace(strings.TrimPrefix(line, "require ")))
-		}
-	}
-	return goVersion, indirectRequires
 }
 
 func sanitizeGoModuleName(seed string) string {

@@ -245,6 +245,15 @@ func Run(opts Options) (Report, error) {
 		filesWritten = append(filesWritten, compatWritten...)
 	}
 
+	var tauriPlugins, pluginWarnings []string
+	var pluginBlock pluginCode
+	if shouldEmitMain {
+		crates := cratesOf(srcTauriDir, cfg.Build.Features...)
+		tauriPlugins, pluginWarnings = detectTauriPlugins(crates, rustText(filepath.Join(srcTauriDir, "src")), cfg, scanRes.pluginBuilders)
+		pluginWarnings = append(pluginWarnings, missingPluginWarnings(crates)...)
+		pluginBlock = tauriPluginBlock(tauriPlugins, crates, scanRes.pluginBuilders)
+	}
+
 	initMod := opts.InitMod == nil || *opts.InitMod
 	var goModPath string
 	var gouriReplace string
@@ -254,7 +263,7 @@ func Run(opts Options) (Report, error) {
 			moduleSeed = filepath.Base(projectRoot)
 		}
 		var modWritten []string
-		goModPath, modWritten, gouriReplace, err = EnsureGoMod(outDir, moduleSeed, opts.GouriRepoReplace)
+		goModPath, modWritten, gouriReplace, err = ensureGoMod(outDir, moduleSeed, opts.GouriRepoReplace, pluginBlock.drivers)
 		if err != nil {
 			return Report{}, fmt.Errorf("init go.mod: %w", err)
 		}
@@ -265,23 +274,16 @@ func Run(opts Options) (Report, error) {
 	}
 
 	var mainGoPath string
-	var tauriPlugins, others []string
 	if shouldEmitMain {
-		var pluginWarnings, otherWarnings []string
-		crates := cratesOf(srcTauriDir, cfg.Build.Features...)
-		tauriPlugins, pluginWarnings = detectTauriPlugins(crates, rustText(filepath.Join(srcTauriDir, "src")), cfg, scanRes.pluginBuilders)
-		others, otherWarnings = detectAppPlugins(crates, cfg)
-		pluginWarnings = append(pluginWarnings, otherWarnings...)
 		var mainWritten []string
-		pluginBlock := tauriPluginBlock(tauriPlugins, crates, scanRes.pluginBuilders)
-		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, pluginBlock, others, scanRes.Commands)
+		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, pluginBlock, scanRes.Commands)
 		if err != nil {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
 		if len(mainWritten) == 0 {
 			filesKept = append(filesKept, mainGoPath)
-			tauriPlugins, others = nil, nil // the file that is there may not add them
+			tauriPlugins = nil // the file that is there may not add them
 		} else {
 			warnings = append(warnings, pluginWarnings...)
 		}
@@ -343,7 +345,6 @@ func Run(opts Options) (Report, error) {
 		GouriRepoReplace:    gouriReplace,
 		Config:              cfg,
 		TauriPlugins:        tauriPlugins,
-		Plugins:             others,
 		Commands:            commands,
 		Structs:             structs,
 		Enums:               enums,

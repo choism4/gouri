@@ -63,9 +63,9 @@ over `@gouri-apps/*` or `window.__GOURI__`, and all calls when the
 translated plugin has not been added.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
-`main.go` and prints which npm packages have to keep their original name. It
-also adds sql of `pkg/plugin` for an application that has tauri-plugin-sql for
-MySQL or PostgreSQL only. Its pages use `@gouri-apps/tauri-compat`. Check the
+`main.go` and prints which npm packages have to keep their original name. The
+SQL plugin uses `@tauri-apps/plugin-sql` with the same `sqlite`, `mysql` and
+`postgres` features as the Rust project. Check the
 warnings for callbacks, unresolved builder options and plugins that have
 no counterpart.
 
@@ -214,7 +214,7 @@ computer can then read the pages.
 | `plugin-single-instance` | Partial | Built-in; audit argv/cwd forwarding semantics. To bring the window forward call show, unminimize and set focus in the callback: as in Tauri, none of them implies the others |
 | `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
 | `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
-| `plugin-sql` | Partial | `tauriplugin.SQL()` for the original npm package: SQLite, with the migrations, addresses and errors of sqlx 0.8.6, compared with the plugin in 104,701 random calls. It uses the SQLite of the system, so functions that SQLite got later may be missing on an older one; `tauriplugin.SQLLibrary` names one that comes with the application. Go code uses `tauriplugin.OpenSQL`. MySQL and PostgreSQL are not there: for them, `pkg/plugin/sql` takes a driver of `database/sql`, for `@gouri-apps/tauri-compat` |
+| `plugin-sql` | Partial | `tauriplugin.SQL()` uses SQLite. `SQLDrivers` selects SQLite, MySQL and PostgreSQL in any combination. Uses SQLx 0.8.6 migration history and the original npm package. System SQLite versions can differ. Use `SQLLibrary` for the application’s own library and `OpenSQL` to access a pool from Go. Desktop coverage is described below. |
 | `plugin-http` | Implemented | `tauriplugin.HTTP()` for the original npm package: streams, redirects, proxies, `data:` addresses, and cookies in the same file as Tauri, so an application that was made with Tauri keeps them. The features `dangerous-settings`, `unsafe-headers` and `cookies` are options; `gzip`, `brotli`, `deflate` and `zstd` do not exist. `pkg/plugin/http` has its own client |
 | `plugin-websocket` | Implemented | `connect`, `send`, `disconnect` and listeners over an RFC 6455 client in Go; `tauriplugin.WebSocket()` for the original npm package, or `pkg/plugin/websocket` with `WithWindowEval`, where a capability can limit the URLs |
 | `plugin-upload` | Implemented | Upload and download with progress. As in Tauri, `tauriplugin.Upload()` has no scope: a page with the permission can send and write every file that the application can |
@@ -227,6 +227,22 @@ computer can then read the pages.
 | `plugin-notification` (mobile channels etc.) | Not yet | Mobile-only surfaces wait for mobile targets |
 | Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`, `plugin-haptics`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
 | Community plugins (Rust crates) | Not yet | Rust plugin code does not run in gouri; the JS API may be shimmed only if a Go equivalent is written. This is the biggest ecosystem gap vs Tauri today. |
+
+### SQL drivers
+
+Use `tauriplugin.SQL(tauriplugin.SQLDrivers(tauriplugin.SQLite(), sqlmysql.Driver(), sqlpostgres.Driver()))`
+to enable all three. The optional packages are `github.com/choism4/gouri/pkg/tauriplugin/sqlmysql`
+and `github.com/choism4/gouri/pkg/tauriplugin/sqlpostgres`. The migration CLI
+only imports the server packages enabled in Cargo. When porting a Rust
+`add_migrations` call, keep the database URL, version and SQL text identical
+in `tauriplugin.SQLMigrations` so previously applied migrations keep their checksums.
+
+The SQLite implementation was previously compared with Tauri in 104,701
+random calls. Additional desktop comparisons with tauri-plugin-sql 2.6.0
+used SQLite, MySQL 8.0 and PostgreSQL 16 on local sockets. These covered
+preparing statements, typed results, error responses, reopening databases
+and applying migrations across runtimes. Remote TLS and other server versions
+were outside that run.
 
 ## Configuration compatibility
 

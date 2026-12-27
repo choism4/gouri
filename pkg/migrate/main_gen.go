@@ -30,10 +30,10 @@ func GenerateMainGoWithMenus(menus []MigratedMenu) ([]byte, error) {
 // entrypoint incorporating discovered Rust menus and migrated plugin configs
 // (such as plugins.updater with Minisign verification and atomic bundle swap).
 func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, error) {
-	return generateMainGo(cfg, menus, "", nil, nil)
+	return generateMainGo(cfg, menus, pluginCode{}, nil)
 }
 
-func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock string, others []string, commands []RustCommand) ([]byte, error) {
+func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock pluginCode, commands []RustCommand) ([]byte, error) {
 	backendSetup, channelHelper := "", ""
 	if len(commands) != 0 {
 		backendSetup = "\n\tbackend.app = app"
@@ -53,13 +53,11 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 `
 	}
 	pluginImport := ""
-	if pluginBlock != "" {
+	if pluginBlock.calls != "" {
 		pluginImport = "\n\t\"github.com/choism4/gouri/pkg/tauriplugin\""
 	}
-	otherBlock, otherImports := appPluginBlock(others)
-	errorsImport := ""
-	if otherBlock != "" {
-		errorsImport = "\n\t\"errors\""
+	for _, driver := range pluginBlock.drivers {
+		pluginImport += "\n\t\"github.com/choism4/gouri/pkg/tauriplugin/" + driver + "\""
 	}
 	menuComment := formatMenuGuidanceComments(menus)
 	windowControllerComment := ""
@@ -105,7 +103,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 import (
 	"context"
 	"embed"
-	"encoding/json"` + errorsImport + `
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -117,7 +115,7 @@ import (
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
-	"github.com/choism4/gouri/pkg/plugin"` + otherImports + updaterImport + `
+	"github.com/choism4/gouri/pkg/plugin"` + updaterImport + `
 	"github.com/choism4/gouri/pkg/protocol"
 	gourirt "github.com/choism4/gouri/pkg/runtime"` + pluginImport + `
 )
@@ -277,7 +275,7 @@ func main() {
 			resp := assetHandler.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}))
-	}` + pluginBlock + menuComment + `
+	}` + pluginBlock.calls + menuComment + `
 	// Tauri adds its default menu only on macOS (the app menu every Mac app
 	// has); Linux and Windows windows get a menu bar only when the app sets one.
 	if runtime.GOOS == "darwin" {
@@ -302,7 +300,7 @@ func main() {
 	if err := plugin.RegisterAllOnRouter(router, plugin.WithAppConfig(cfg), plugin.WithWindowController(windowController)); err != nil {
 		logger.Error("register_plugins_failed", "error", err.Error())
 		os.Exit(1)
-	}` + otherBlock + updaterBlock + `
+	}` + updaterBlock + `
 
 	var smokePassed atomic.Bool
 	if smokeMode {
@@ -450,10 +448,10 @@ func EnsureMainGoWithMenus(outDir string, menus []MigratedMenu) (mainGoPath stri
 // EnsureMainGoWithConfig writes <outDir>/main.go if it does not already exist,
 // embedding menu guidance comments and migrated plugin wiring (such as updater).
 func EnsureMainGoWithConfig(outDir string, cfg core.Config, menus []MigratedMenu) (mainGoPath string, written []string, err error) {
-	return ensureMainGo(outDir, cfg, menus, "", nil, nil)
+	return ensureMainGo(outDir, cfg, menus, pluginCode{}, nil)
 }
 
-func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, pluginBlock string, others []string, commands []RustCommand) (mainGoPath string, written []string, err error) {
+func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, pluginBlock pluginCode, commands []RustCommand) (mainGoPath string, written []string, err error) {
 	mainGoPath = filepath.Join(outDir, "main.go")
 	if _, statErr := os.Stat(mainGoPath); statErr == nil {
 		return mainGoPath, nil, nil
@@ -461,7 +459,7 @@ func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, pluginBl
 		return "", nil, fmt.Errorf("stat %s: %w", mainGoPath, statErr)
 	}
 
-	src, err := generateMainGo(cfg, menus, pluginBlock, others, commands)
+	src, err := generateMainGo(cfg, menus, pluginBlock, commands)
 	if err != nil {
 		return "", nil, err
 	}

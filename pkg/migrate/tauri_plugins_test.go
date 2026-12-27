@@ -76,11 +76,11 @@ version = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 `, `fn run() { b.plugin(tauri_plugin_window_state::Builder::new().with_denylist(&["x"]).build()); app.global_shortcut().register("F1"); log::info!("x"); b.plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--quiet"]))); use tauri_plugin_store::StoreExt; }`)
-	want := []string{"single-instance", "window-state", "autostart", "dialog", "fs", "persisted-scope", "shell", "global-shortcut", "log", "os", "store", "updater"}
+	want := []string{"single-instance", "window-state", "autostart", "dialog", "fs", "persisted-scope", "shell", "global-shortcut", "log", "os", "store", "sql", "updater"}
 	if !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
 	}
-	if !slices.Equal(report.Plugins, []string{"sql"}) || !strings.Contains(main, "sql.New(") || !strings.Contains(main, "p.RegisterOnRouter(router)") {
+	if len(report.Plugins) != 0 || !strings.Contains(main, "tauriplugin.SQL(tauriplugin.SQLDrivers(sqlmysql.Driver()))") || strings.Contains(main, "sqlpostgres") || strings.Contains(main, "sql.New(") {
 		t.Errorf("%q", report.Plugins)
 	}
 	last := -1
@@ -117,7 +117,7 @@ tauri-plugin-single-instance = "2"
 		t.Error(got)
 	}
 	vetGenerated(t, report.OutputDir)
-	if got := TranslatedPluginModules(report.TauriPlugins); !slices.Equal(got, []string{"@tauri-apps/plugin-window-state", "@tauri-apps/plugin-autostart", "@tauri-apps/plugin-dialog", "@tauri-apps/plugin-fs", "@tauri-apps/plugin-shell", "@tauri-apps/plugin-global-shortcut", "@tauri-apps/plugin-log", "@tauri-apps/plugin-os", "@tauri-apps/plugin-store", "@tauri-apps/plugin-updater"}) {
+	if got := TranslatedPluginModules(report.TauriPlugins); !slices.Equal(got, []string{"@tauri-apps/plugin-window-state", "@tauri-apps/plugin-autostart", "@tauri-apps/plugin-dialog", "@tauri-apps/plugin-fs", "@tauri-apps/plugin-shell", "@tauri-apps/plugin-global-shortcut", "@tauri-apps/plugin-log", "@tauri-apps/plugin-os", "@tauri-apps/plugin-store", "@tauri-apps/plugin-sql", "@tauri-apps/plugin-updater"}) {
 		t.Error(got)
 	}
 }
@@ -144,13 +144,13 @@ tauri-plugin-stronghold = "2"
 	if want := []string{"single-instance", "deep-link", "store", "sql", "cli", "clipboard-manager", "upload", "websocket", "http"}; !slices.Equal(report.TauriPlugins, want) {
 		t.Errorf("%q, want %q", report.TauriPlugins, want)
 	}
-	for _, want := range []string{"}, tauriplugin.ForwardDeepLinks()),", "tauriplugin.DeepLink(),", "tauriplugin.SQL(),", "tauriplugin.CLI(),", "tauriplugin.HTTP(tauriplugin.HTTPUnsafeHeaders(), tauriplugin.HTTPNoCookies()),"} {
+	for _, want := range []string{"}, tauriplugin.ForwardDeepLinks()),", "tauriplugin.DeepLink(),", "tauriplugin.SQL(tauriplugin.SQLDrivers(tauriplugin.SQLite(), sqlpostgres.Driver())),", "tauriplugin.CLI(),", "tauriplugin.HTTP(tauriplugin.HTTPUnsafeHeaders(), tauriplugin.HTTPNoCookies()),"} {
 		if !strings.Contains(main, want) {
 			t.Errorf("main.go has no %s", want)
 		}
 	}
 	all := strings.Join(report.Warnings, "\n")
-	if !strings.Contains(all, "tauriplugin.SQLMigrations") || !strings.Contains(all, "tauriplugin.SQL has SQLite only") {
+	if !strings.Contains(all, "tauriplugin.SQLMigrations") || strings.Contains(all, "tauriplugin.SQL has SQLite only") {
 		t.Error(all)
 	}
 	if !strings.Contains(all, "tauri-plugin-stronghold has no counterpart") || !strings.Contains(all, "tauriplugin.CommandLine") || strings.Contains(all, "clipboard-manager has no") || strings.Contains(all, "is not supported") {
@@ -290,5 +290,54 @@ tauri-plugin-store="2"
 	}
 	if strings.Contains(main, "tauriplugin.AutostartArgs(") || strings.Contains(main, "OpenLinksOnClick(") {
 		t.Error("partial options")
+	}
+}
+
+func TestSQLFeatureMatrix(t *testing.T) {
+	for mask := 0; mask < 8; mask++ {
+		var features []string
+		for i, name := range []string{"sqlite", "mysql", "postgres"} {
+			if mask&(1<<i) != 0 {
+				features = append(features, `"`+name+`"`)
+			}
+		}
+		t.Run(strings.Join(features, "+"), func(t *testing.T) {
+			report, main := pluginApp(t, `{"identifier":"org.example.app","productName":"App","plugins":{"sql":{"preload":[]}}}`,
+				"[dependencies]\ntauri-plugin-sql={version=\"2\", features=["+strings.Join(features, ",")+"]}\n", "")
+			if !slices.Equal(report.TauriPlugins, []string{"sql"}) || len(report.Plugins) != 0 {
+				t.Fatalf("plugins %v, %v", report.TauriPlugins, report.Plugins)
+			}
+			data, err := os.ReadFile(filepath.Join(report.OutputDir, "go.mod"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(data)
+			for needle, want := range map[string]bool{
+				"tauriplugin.SQL(),":          mask == 1,
+				"tauriplugin.SQLDrivers()":    mask == 0,
+				"tauriplugin.SQLite()":        mask&1 != 0 && mask != 1,
+				"sqlmysql.Driver()":           mask&2 != 0,
+				"sqlpostgres.Driver()":        mask&4 != 0,
+				"pkg/tauriplugin/sqlmysql":    mask&2 != 0,
+				"pkg/tauriplugin/sqlpostgres": mask&4 != 0,
+			} {
+				if strings.Contains(main, needle) != want {
+					t.Errorf("main.go contains %q, want %v", needle, want)
+				}
+			}
+			for needle, want := range map[string]bool{
+				"github.com/go-mysql-org/go-mysql ": mask&2 != 0,
+				"github.com/pingcap/errors ":        mask&2 != 0,
+				"github.com/jackc/pgx/v5 ":          mask&4 != 0,
+				"github.com/jackc/puddle/v2 ":       mask&4 != 0,
+				"golang.org/x/text ":                mask&6 != 0,
+				"github.com/ebitengine/purego ":     true,
+				"golang.org/x/net ":                 true,
+			} {
+				if strings.Contains(got, needle) != want {
+					t.Errorf("go.mod contains %q, want %v", needle, want)
+				}
+			}
+		})
 	}
 }
