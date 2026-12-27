@@ -226,6 +226,7 @@ var needLoop = []string{
 
 // DecidesItself is for a plugin of Tauri that the application has added. Its commands wait for the user, a process or a
 // server beside the main thread, whatever Async says, and those that are not async in Tauri go there by themselves.
+// The Tauri bridge also follows that plugin's command names instead of falling back to Gouri aliases.
 func (b *Bindings) DecidesItself(plugin string) { b.itself.Store(plugin, true) }
 
 func (b *Bindings) beside(command string) bool {
@@ -302,10 +303,15 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		return false
 	}
 	pluginName, isPlugin := "", false
+	var alias, unbound bool
 	if raw, ok := strings.CutPrefix(r.Command, "plugin:"); ok {
 		isPlugin = true
 		pluginName, _, _ = strings.Cut(raw, "|")
-		if b.options.Direct == nil && b.options.Router == nil && !b.commands.Has(r.Command) {
+		if ipc.IsGatedCommand(r.Command) {
+			_, alias = b.itself.Load(pluginName)
+		}
+		unbound = b.options.Direct == nil && b.options.Router == nil && !b.commands.Has(r.Command)
+		if unbound && !alias {
 			return false
 		}
 	}
@@ -319,6 +325,16 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		return true
 	}
 	own := headers[ownContract] != ""
+	// Both bridges have already passed the same permission checks.
+	// A translated plugin exposes its upstream command names to Tauri.
+	// Do not fall through to a Gouri-only alias in the public router.
+	if alias && !own {
+		_ = resolver.Reject("Command " + r.Command + " not allowed by ACL")
+		return true
+	}
+	if unbound {
+		return false
+	}
 	id := headers[ipc.HeaderIPCReqID]
 	envelope := id != ""
 	if !envelope {

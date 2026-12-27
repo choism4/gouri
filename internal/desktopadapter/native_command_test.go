@@ -451,6 +451,7 @@ func callNative(t *testing.T, policy *ipc.IPCPolicy, o d.BindingOptions, cmd str
 
 // nativePage calls a command of the port's plugin "window", which is port here.
 type nativePage struct {
+	installed bool // as when a program adds a translated plugin through WithTauriPlugins
 	policy    *ipc.IPCPolicy
 	options   d.BindingOptions
 	own       bool // over window.__GOURI__
@@ -488,6 +489,9 @@ func (p nativePage) call(t *testing.T, cmd string) string {
 		p.options.Async = func(string) bool { return true } // as an application without WithMainThreadCommands
 	}
 	bindings := d.NewBindings(p.options)
+	if p.installed {
+		bindings.DecidesItself(p.name)
+	}
 	b, err = bindings.Connect(b, c, app)
 	check(err)
 	if p.first != nil {

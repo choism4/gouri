@@ -452,7 +452,7 @@ Promise.all([invoke("` + checked + `", { label: "asked" }), invoke("` + refused 
 // onlyTauri has plugins of Tauri and a router that knows none of their commands. The capabilities decide.
 func onlyTauri() error {
 	policy, err := ipc.ParseTauriCapabilitiesFS(fstest.MapFS{"capabilities/main.json": {Data: []byte(`{"identifier":"main","windows":["only"],
-		"permissions":["core:default","window-state:allow-filename","notification:allow-is-permission-granted","shell:allow-execute",
+		"permissions":["core:default","dialog:allow-message","window-state:allow-filename","notification:allow-is-permission-granted","shell:allow-execute",
 			{"identifier":"opener:allow-open-url","allow":[{"url":"https://*.example.invalid/*"}]}]}`)}}, "capabilities")
 	if err != nil {
 		return err
@@ -471,7 +471,8 @@ func onlyTauri() error {
 		select {
 		case got := <-reported:
 			if want := `{"got":["state.json","boolean","Not allowed to open url https://example.com/",` +
-				`"program not allowed on the configured shell scope: sh","ERR_PERMISSION_DENIED","function"]}`; got != want {
+				`"program not allowed on the configured shell scope: sh","ERR_PERMISSION_DENIED","function",` +
+				`"Command plugin:dialog|ask not allowed by ACL","Command plugin:dialog|confirm not allowed by ACL"]}`; got != want {
 				return fmt.Errorf("the page got %s, want %s", got, want)
 			}
 			return nil
@@ -479,12 +480,13 @@ func onlyTauri() error {
 			return errors.New("the page does not report")
 		}
 	}, desktopapp.WithIPCPolicy(policy), desktopapp.WithTauriPlugins(tauriplugin.WindowState(tauriplugin.StateFilename("state.json"), tauriplugin.WithoutWindows("only")),
-		tauriplugin.Notification(), tauriplugin.Opener(), tauriplugin.Shell(), tauriplugin.Process()),
+		tauriplugin.Notification(), tauriplugin.Opener(), tauriplugin.Shell(), tauriplugin.Process(), tauriplugin.Dialog()),
 		desktopapp.WithAssetProvider("gouri", site{"index.html": `<!doctype html><script>
 const { invoke } = window.__TAURI_INTERNALS__, said = (cmd, args) => invoke(cmd, args).catch(e => String(e).replace(/^(ERR_PERMISSION_DENIED): .*/, "$1"));
 Promise.all([said("plugin:window-state|filename"), said("plugin:notification|is_permission_granted").then(x => typeof x === "boolean" || x === null ? "boolean" : x),
   said("plugin:opener|open_url", { url: "https://example.com/" }), said("plugin:shell|execute", { program: "sh", args: [], options: {} }),
-  said("plugin:process|exit", { code: 3 }), typeof window.Notification])
+  said("plugin:process|exit", { code: 3 }), typeof window.Notification,
+  said("plugin:dialog|ask", { message: "Ask" }), said("plugin:dialog|confirm", { message: "Confirm" })])
   .then(got => invoke("report", { got }));
 </script>`}))
 }

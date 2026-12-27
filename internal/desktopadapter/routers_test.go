@@ -524,3 +524,61 @@ func TestThePortReadsWhatTheHandlerRead(t *testing.T) {
 		}
 	}
 }
+
+// With both plugins installed, a Tauri guest calls message with buttons. Its
+// permissions do not add the names used by the Gouri guest to the Tauri API.
+func TestTranslatedPluginKeepsGouriAliasesOnTheGouriBridge(t *testing.T) {
+	for _, pair := range []struct{ plugin, alias, upstream string }{
+		{"dialog", "ask", "message"},
+		{"dialog", "confirm", "message"},
+		{"process", "relaunch", "restart"},
+		{"fs", "watch_immediate", "watch"},
+		{"window-state", "restore_state_current", "restore_state"},
+	} {
+		prefix := "plugin:" + pair.plugin + "|"
+		cmd, gate := prefix+pair.alias, prefix+pair.upstream
+		policy := &ipc.IPCPolicy{DefaultDeny: true, ScopedACL: true, Rules: []ipc.CapabilityRule{{
+			ID: "default", Local: true, Windows: []string{"main"}, AllowedCommands: []string{gate},
+		}}}
+		for _, tc := range []struct {
+			own, translated bool
+			command, want   string
+		}{
+			{false, true, cmd, "Command " + cmd + " not allowed by ACL"},
+			{true, true, cmd, "from Gouri"},
+			{false, true, gate, "from Tauri"},
+			{false, false, cmd, "from Gouri"},
+		} {
+			router := ipc.NewRouter()
+			router.SetPolicy(policy)
+			portcommand.Plugin{To: router}.Bind(cmd, says("from Gouri"))
+			portcommand.Plugin{To: router}.Bind(gate, says("from Gouri"))
+			page := nativePage{policy: policy, name: pair.plugin, installed: tc.translated, own: tc.own, body: "{}", options: d.BindingOptions{Direct: router.Handle}, port: func(i port.Invoke) bool {
+				if i.Message.Command() != pair.upstream {
+					return false
+				}
+				_ = i.Resolver.ResolveAny("from Tauri")
+				return true
+			}}
+			body, _ := json.Marshal(tc.want)
+			want, _ := json.Marshal(string(body))
+			if answer := page.call(t, tc.command); answer != string(want) {
+				t.Errorf("%s own=%t translated=%t: %s, want %q", tc.command, tc.own, tc.translated, answer, tc.want)
+			}
+		}
+	}
+}
+
+func TestTranslatedDialogWithoutPublicHandlers(t *testing.T) {
+	const cmd = "plugin:dialog|ask"
+	policy := &ipc.IPCPolicy{DefaultDeny: true, ScopedACL: true, Rules: []ipc.CapabilityRule{{
+		ID: "default", Local: true, Windows: []string{"main"}, AllowedCommands: []string{"plugin:dialog|message"},
+	}}}
+	page := nativePage{policy: policy, name: "dialog", installed: true, body: "{}", port: func(i port.Invoke) bool {
+		t.Error("Tauri has no separate ask command")
+		return false
+	}}
+	if got := page.call(t, cmd); !strings.Contains(got, "Command "+cmd+" not allowed by ACL") {
+		t.Errorf("unexpected response %q", got)
+	}
+}

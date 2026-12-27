@@ -483,6 +483,13 @@ var compatCommandGates = map[string]string{
 	"__gouri_internal_toggle_maximize": "plugin:window|internal_toggle_maximize",
 }
 
+// IsGatedCommand reports whether cmd is a Gouri alias governed by a
+// different command's Tauri permission. It does not grant that permission.
+func IsGatedCommand(cmd string) bool {
+	_, ok := compatCommandGates[cmd]
+	return ok
+}
+
 // GatedCommands returns the commands of the @gouri-apps/tauri-compat shims that need the permission of the
 // upstream command cmd, sorted.
 func GatedCommands(cmd string) []string {
