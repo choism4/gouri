@@ -309,6 +309,7 @@ func hasTarget(targets []string, name string) bool {
 
 // platformBuildOpts carries the gouri build options the Windows and Linux builds need.
 type platformBuildOpts struct {
+	noSign     bool
 	jsonOut    bool
 	installers []string
 	updater    updaterFlags
@@ -342,7 +343,7 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 		case core.BundleTargetDeb:
 			p, err = buildDeb(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetRpm:
-			p, err = buildRpm(appDir, outDir, cfg, app, goarch)
+			p, err = buildRpm(appDir, outDir, cfg, app, goarch, opts.noSign)
 		case core.BundleTargetAppImage:
 			p, err = buildAppImage(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetNSIS:
@@ -394,7 +395,7 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 			artifacts = append(artifacts, updaterArtifact{Path: p, Installer: target, unlisted: unlisted})
 		}
 	}
-	if cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
+	if opts.noSign || cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
 		return built, nil, nil
 	}
 	rep, err := produceUpdaterArtifacts(appDir, outDir, cfg, opts.updater, goos, goarch, artifacts, stderr)

@@ -655,7 +655,7 @@ func rpmScripts(appDir string, rc core.RpmConfig) (map[uint32]string, error) {
 }
 
 // buildRpm writes <productName>-<version>-<release>.<arch>.rpm into outDir.
-func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch string) (string, error) {
+func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch string, noSign bool) (string, error) {
 	arch, err := rpmArch(goarch)
 	if err != nil {
 		return "", err
@@ -882,7 +882,7 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	h.int32s(rpmTagPayloadSHA256Algo, []uint32{8})
 	header := h.build(rpmTagHeaderImmutable)
 
-	sig, err := rpmSignatureHeader(header, payload, uint32(len(rawArchive)))
+	sig, err := rpmSignatureHeader(header, payload, uint32(len(rawArchive)), noSign)
 	if err != nil {
 		return "", err
 	}
@@ -956,7 +956,7 @@ const rpmSignatureReservedSpace = 4128
 // rpmSignatureHeader builds the signature header (padded to 8 bytes): SHA-1 and SHA-256 of
 // the main header, MD5 and size of header+payload, the uncompressed payload size, and,
 // with TAURI_SIGNING_RPM_KEY, an OpenPGP signature of the header made by gpg.
-func rpmSignatureHeader(header, payload []byte, archiveSize uint32) ([]byte, error) {
+func rpmSignatureHeader(header, payload []byte, archiveSize uint32, noSign bool) ([]byte, error) {
 	s := newRPMHeader()
 	sha1Sum := sha1.Sum(header)
 	sha256Sum := sha256.Sum256(header)
@@ -972,7 +972,7 @@ func rpmSignatureHeader(header, payload []byte, archiveSize uint32) ([]byte, err
 	s.int32s(rpmSigTagSize, []uint32{uint32(len(header) + len(payload))})
 	s.int32s(rpmSigTagPayloadSize, []uint32{archiveSize})
 	reserved := rpmSignatureReservedSpace
-	if key := os.Getenv("TAURI_SIGNING_RPM_KEY"); key != "" {
+	if key := os.Getenv("TAURI_SIGNING_RPM_KEY"); !noSign && key != "" {
 		sig, algo, err := gpgSignRPMHeader(key, os.Getenv("TAURI_SIGNING_RPM_KEY_PASSPHRASE"), header)
 		if err != nil {
 			return nil, fmt.Errorf("sign the .rpm with TAURI_SIGNING_RPM_KEY: %w", err)

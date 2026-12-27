@@ -157,7 +157,7 @@ func TestBuildRpm(t *testing.T) {
 		DesktopTemplate:   "desktop.hbs",
 		PostInstallScript: "post.sh",
 	}}
-	rpmPath, err := buildRpm(appDir, t.TempDir(), cfg, app, "amd64")
+	rpmPath, err := buildRpm(appDir, t.TempDir(), cfg, app, "amd64", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +397,7 @@ func TestBuildRpmCompressionAndSigning(t *testing.T) {
 			} else {
 				t.Setenv("TAURI_SIGNING_RPM_KEY", "")
 			}
-			p, err := buildRpm(appDir, t.TempDir(), cfg, app, "arm64")
+			p, err := buildRpm(appDir, t.TempDir(), cfg, app, "arm64", false)
 			if err != nil {
 				t.Fatal(err)
 			}

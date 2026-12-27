@@ -364,3 +364,55 @@ func TestBuildNoBundleSkipsUpdaterPackaging(t *testing.T) {
 		t.Fatalf("a packaged build must still require a signing key: %v", err)
 	}
 }
+
+func TestBuildNoSignDoesNotRequireReleaseCredentials(t *testing.T) {
+	for _, name := range signingKeyEnvs {
+		t.Setenv(name, "")
+	}
+	// Local packaging must not try the configured distribution identity.
+	t.Setenv("GOURI_CODESIGN_IDENTITY", "Uninstalled Test Identity")
+	t.Setenv("TAURI_SIGNING_RPM_KEY", "unused-for-this-build")
+	dir := pageApp(t, "local build")
+	const config = `{
+		"productName":"Reader","version":"1.0.0","identifier":"org.example.reader",
+		"build":{"frontendDist":"dist"},
+		"bundle":{"createUpdaterArtifacts":true,"macOS":{"entitlements":"missing.plist"}},
+		"plugins":{"updater":{"pubkey":"test-public-key"}}
+	}`
+	writeFiles(t, dir, map[string]string{core.ConfigFileName: config})
+	out := t.TempDir()
+	args := []string{"build", "--dir", dir, "--out", out, "--no-sign", "--json"}
+	if resolveTargetOS() == "linux" {
+		args = append(args, "--bundles", "deb,rpm")
+	}
+	var stdout, stderr bytes.Buffer
+	if err := dispatch(args, &stdout, &stderr); err != nil {
+		t.Fatalf("local build: %v\n%s", err, stderr.String())
+	}
+	var report BuildReport
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(report.BinaryPath) || report.Signed || report.SigningIdentity != "" || report.Updater != nil || report.Notarized {
+		t.Fatalf("unexpected signing result %+v", report)
+	}
+	if !strings.Contains(stderr.String(), "--no-sign") {
+		t.Errorf("missing unsigned build warning: %s", stderr.String())
+	}
+	if resolveTargetOS() == "linux" && len(report.Installers) != 2 {
+		t.Errorf("missing installers: %+v", report.Installers)
+	}
+	for _, file := range report.Installers {
+		if !exists(file) || exists(file+".sig") {
+			t.Errorf("missing installer or unexpected signature for %q", file)
+		}
+	}
+	if exists(filepath.Join(out, "latest.json")) || string(mustRead(t, filepath.Join(dir, core.ConfigFileName))) != config {
+		t.Error("unexpected updater manifest or modified config")
+	}
+	for _, extra := range [][]string{{"--notarize"}, {"--sign-identity", "id"}, {"--entitlements", "file"}, {"--hardened-runtime"}, {"--notary-profile", "profile"}, {"--updater-base-url", "https://example.org"}, {"--updater-manifest", "latest.json"}, {"--updater-notes", "notes"}} {
+		if err := dispatch(append(args, extra...), &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "--no-sign") {
+			t.Errorf("%v with --no-sign: %v", extra, err)
+		}
+	}
+}
