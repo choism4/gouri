@@ -108,6 +108,7 @@ type NOTIFYICONIDENTIFIER struct {
 // Sys is every system call of this package. Slices of UTF-16 end with a zero. Those also in menus.Sys do
 // the same as there.
 type Sys interface {
+	SHGetStockIconInfo(id int32, flags uint32) (HICON, HRESULT)
 	CreateIcon(width, height int32, planes, bitsPerPixel uint8, and, xor []byte) (HICON, trayicon.OsError)
 	LoadImageW(instance HINSTANCE, name menus.ImageName, kind uint32, cx, cy int32, flags uint32) (HICON, trayicon.OsError)
 	DestroyIcon(icon HICON) bool

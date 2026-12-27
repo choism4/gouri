@@ -104,6 +104,22 @@ type fakeTrayIcon struct {
 	closed    bool
 }
 
+func (t *fakeTrayIcon) SetNativeIcon(icon *muda.NativeIconValue) error {
+	name := "nil"
+	if icon != nil {
+		name = icon.FreedesktopName(false)
+	}
+	t.backend.record("SetNativeIcon(" + t.name + "," + name + ")")
+	if t.backend.setErr != nil {
+		return t.backend.setErr
+	}
+	if t.icon != nil {
+		t.icon.Close()
+		t.icon = nil
+	}
+	return nil
+}
+
 func (t *fakeTrayIcon) SetIcon(icon *Icon) error {
 	desc := "nil"
 	if icon != nil {

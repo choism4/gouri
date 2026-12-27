@@ -42,6 +42,10 @@ var selectors = map[muda.PredefinedKind]sel{
 // namedImg is NativeIcon::named_img: the symbol of the constant with the name of the image.
 func namedImg(icon muda.NativeIcon) string { return namedImgs[icon] }
 
+// NativeImageSymbol is the AppKit NSImageName constant used by both
+// menus and tray icons. Only the menu path resizes the shared image.
+func NativeImageSymbol(icon muda.NativeIcon) string { return namedImg(icon) }
+
 var namedImgs = map[muda.NativeIcon]string{
 	muda.NativeIconAdd:                      "NSImageNameAddTemplate",
 	muda.NativeIconStatusAvailable:          "NSImageNameStatusAvailable",

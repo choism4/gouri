@@ -143,6 +143,14 @@ type TrayIcon struct {
 
 func newTrayIcon(sys Sys, id trayicon.TrayIconId, attrs trayicon.TrayIconAttributes) (*TrayIcon, error) {
 	settleWaiting(sys)
+	if attrs.Icon == nil && attrs.NativeIcon != nil {
+		icon, err := stockIcon(sys, attrs.NativeIcon)
+		if err != nil {
+			return nil, err
+		}
+		defer closeIcon(icon)
+		attrs.Icon = icon
+	}
 	internalID := trayicon.NextInternalID()
 	guid := guidFromUint128(attrs.GUID)
 	menu, hpopupmenu, err := ownMenu(attrs.Menu)
@@ -211,6 +219,15 @@ func newTrayIcon(sys Sys, id trayicon.TrayIconId, attrs trayicon.TrayIconAttribu
 		}
 	}
 	return t, nil
+}
+
+func (t *TrayIcon) SetNativeIcon(native *muda.NativeIconValue) error {
+	icon, err := stockIcon(t.sys, native)
+	if err != nil {
+		return err
+	}
+	defer closeIcon(icon)
+	return t.SetIcon(icon)
 }
 
 // SetIcon is set_icon.

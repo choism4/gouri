@@ -9,6 +9,8 @@ import (
 
 type plainPlatformTray struct{}
 
+func (plainPlatformTray) SetNativeIcon(*muda.NativeIconValue) error { return nil }
+
 func (plainPlatformTray) SetIcon(*Icon) error                     { return nil }
 func (plainPlatformTray) SetMenu(muda.ContextMenu) error          { return nil }
 func (plainPlatformTray) SetTooltip(*string) error                { return nil }

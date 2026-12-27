@@ -67,6 +67,13 @@ func (b *Backend) NewTrayIcon(trayID trayicon.TrayIconId, attrs trayicon.TrayIco
 	}
 	t := &TrayIcon{b: b, id: trayID, attrs: attrs}
 	t.attrs.Icon, t.attrs.Menu = icon, menu
+	t.attrs.AutosaveName = ownString(attrs.AutosaveName)
+	if icon != nil {
+		t.attrs.NativeIcon = nil
+	} else if attrs.NativeIcon != nil {
+		owned := *attrs.NativeIcon
+		t.attrs.NativeIcon = &owned
+	}
 	t.attrs.Tooltip, t.attrs.Title = ownString(attrs.Tooltip), ownString(attrs.Title)
 	b.kit.pool(func() { err = t.create() })
 	if err != nil {
@@ -145,9 +152,12 @@ func (t *TrayIcon) create() error {
 	}
 	nsStatusItem := kit.send(t.b.systemStatusBar(), "statusItemWithLength:", variableStatusItemLength)
 	kit.retain(nsStatusItem)
+	if name := t.attrs.AutosaveName; name != nil {
+		kit.send(nsStatusItem, "setAutosaveName:", *name)
+	}
 
 	// Upstream panics without a button here, and further down in the functions that change the icon.
-	if err := t.b.setIconForNSStatusItemButton(nsStatusItem, t.attrs.Icon, t.attrs.IconIsTemplate); err != nil {
+	if err := t.setButtonImage(nsStatusItem, t.attrs.Icon, t.attrs.NativeIcon, t.attrs.IconIsTemplate); err != nil {
 		kit.release(nsStatusItem)
 		return err
 	}
@@ -193,26 +203,34 @@ func (t *TrayIcon) remove() {
 
 // SetIcon sets or removes the icon. As upstream, the new one is no template until the tray icon is shown
 // again, whatever SetIconAsTemplate said.
-func (t *TrayIcon) SetIcon(icon *trayicon.Icon) error { return t.setIcon(icon, false) }
+func (t *TrayIcon) SetIcon(icon *trayicon.Icon) error { return t.setIcon(icon, nil, false) }
 
 // SetIconWithAsTemplate sets or removes the icon, and says whether it is a template.
 func (t *TrayIcon) SetIconWithAsTemplate(icon *trayicon.Icon, isTemplate bool) error {
-	err := t.setIcon(icon, isTemplate)
+	err := t.setIcon(icon, nil, isTemplate)
 	if err == nil {
 		t.attrs.IconIsTemplate = isTemplate
 	}
 	return err
 }
 
-// setIcon is the common part of the two. If it fails, the tray icon keeps the icon it has.
-func (t *TrayIcon) setIcon(icon *trayicon.Icon, isTemplate bool) error {
+func (t *TrayIcon) SetNativeIcon(native *muda.NativeIconValue) error {
+	if native != nil {
+		owned := *native
+		native = &owned
+	}
+	return t.setIcon(nil, native, false)
+}
+
+// If loading the new image fails, the item keeps its previous icon.
+func (t *TrayIcon) setIcon(icon *trayicon.Icon, native *muda.NativeIconValue, isTemplate bool) error {
 	icon, err := own(icon)
 	if err != nil {
 		return err
 	}
 	if t.visible() {
 		t.b.kit.pool(func() {
-			if err = t.b.setIconForNSStatusItemButton(t.nsStatusItem, icon, isTemplate); err == nil {
+			if err = t.setButtonImage(t.nsStatusItem, icon, native, isTemplate); err == nil {
 				t.b.updateDimensions(t.trayTarget)
 			}
 		})
@@ -223,6 +241,10 @@ func (t *TrayIcon) setIcon(icon *trayicon.Icon, isTemplate bool) error {
 	}
 	closeIcon(t.attrs.Icon)
 	t.attrs.Icon = icon
+	t.attrs.NativeIcon = native
+	if t.attrs.Version >= trayicon.Version027 {
+		t.attrs.IconIsTemplate = isTemplate
+	}
 	return nil
 }
 
@@ -309,7 +331,8 @@ func (t *TrayIcon) SetTempDirPath(*string) {}
 
 // SetIconAsTemplate says whether the icon is a template, which macOS colors like the menu bar.
 func (t *TrayIcon) SetIconAsTemplate(isTemplate bool) {
-	if t.visible() {
+	// Never change the system template flag of a shared named image.
+	if t.attrs.NativeIcon == nil && t.visible() {
 		t.b.kit.pool(func() {
 			button := t.b.kit.send(t.nsStatusItem, "button")
 			if button == 0 {
@@ -447,12 +470,18 @@ func (t *TrayIcon) Close() {
 	})
 }
 
-// setIconForNSStatusItemButton is set_icon_for_ns_status_item_button. If it fails, the button keeps its
-// image. Upstream panics if there is no button, or if AppKit does not accept the image.
-func (b *Backend) setIconForNSStatusItemButton(nsStatusItem id, icon *trayicon.Icon, iconIsTemplate bool) error {
+const maxIconHeight = 22.0
+
+// setButtonImage implements set_icon_for_ns_status_item_button. An error
+// leaves the button's current image in place.
+func (t *TrayIcon) setButtonImage(nsStatusItem id, icon *trayicon.Icon, native *muda.NativeIconValue, iconIsTemplate bool) error {
+	b := t.b
 	button := b.kit.send(nsStatusItem, "button")
 	if button == 0 {
 		return errNoButton
+	}
+	if native != nil {
+		return b.setNativeImage(button, *native)
 	}
 	if icon == nil {
 		b.kit.send(button, "setImage:", id(0))
@@ -469,7 +498,10 @@ func (b *Backend) setIconForNSStatusItemButton(nsStatusItem id, icon *trayicon.I
 	}
 	width, height := inner.getSize()
 
-	const iconHeight = 18.0
+	iconHeight := 18.0
+	if t.attrs.Version >= trayicon.Version027 {
+		iconHeight = min(float64(height), maxIconHeight)
+	}
 	iconWidth := float64(width) / (float64(height) / iconHeight)
 
 	nsImage := b.kit.send(b.kit.send(b.kit.class("NSImage"), "alloc"), "initWithData:", pngIcon)
@@ -482,5 +514,36 @@ func (b *Backend) setIconForNSStatusItemButton(nsStatusItem id, icon *trayicon.I
 	b.kit.send(button, "setImagePosition:", uint64(imageLeft))
 	b.kit.send(nsImage, "setTemplate:", iconIsTemplate)
 	b.kit.release(nsImage)
+	return nil
+}
+
+// tray-icon 0.27.0 native_nsimage. AppKit shares named images across
+// the process. Only resize an owned copy, preserving the aspect ratio.
+func (b *Backend) setNativeImage(button id, icon muda.NativeIconValue) error {
+	var name any = icon.Raw
+	description := icon.Raw
+	if icon.Kind != muda.NativeIconRaw {
+		description = mudamacos.NativeImageSymbol(icon.Kind)
+		value := b.kit.constant(description)
+		if value == 0 {
+			return errors.New("no AppKit image named " + description)
+		}
+		name = value
+	}
+	image := b.kit.send(b.kit.class("NSImage"), "imageNamed:", name)
+	if image == 0 {
+		return errors.New("no AppKit image named " + description)
+	}
+	size := b.kit.sendSize(image, "size")
+	if size.height > maxIconHeight {
+		image = b.kit.send(image, "copy")
+		if image == 0 {
+			return errBadImage
+		}
+		defer b.kit.release(image)
+		b.kit.send(image, "setSize:", nsSize{size.width / (size.height / maxIconHeight), maxIconHeight})
+	}
+	b.kit.send(button, "setImage:", image)
+	b.kit.send(button, "setImagePosition:", uint64(imageLeft))
 	return nil
 }

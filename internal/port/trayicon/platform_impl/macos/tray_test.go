@@ -610,3 +610,49 @@ func TestInterruptedAnywhere(t *testing.T) {
 	}
 	t.Logf("%d cases", total)
 }
+
+func TestNativeTrayImage(t *testing.T) {
+	f := newFake(t)
+	attrs := trayicon.DefaultTrayIconAttributes()
+	attrs.Version = trayicon.Version027
+	attrs.AutosaveName = ptr("org.example.status")
+	attrs.NativeIcon = ptr(muda.NativeIconFromKind(muda.NativeIconAdd))
+	tray, err := trayicon.NewTrayIcon(f.b, attrs)
+	must(t, err)
+	defer tray.Close()
+	check := func(want ...string) {
+		t.Helper()
+		trace := strings.Join(f.take(), "\n")
+		for _, s := range want {
+			if !strings.Contains(trace, s) {
+				t.Errorf("missing %q in %s", s, trace)
+			}
+		}
+		if strings.Contains(trace, "named image setSize:") || strings.Contains(trace, "named image setTemplate:") {
+			t.Error("changed a shared system icon")
+		}
+	}
+	check("setAutosaveName:", "org.example.status", "imageNamed:", "NSImageNameAddTemplate", "named image copy", "setSize: {44 22}")
+	must(t, tray.SetIconAsTemplate(true))
+	f.expect()
+	missing := muda.NativeIconFromName("missing")
+	if err := tray.SetNativeIcon(&missing); err == nil || err.Error() != "no AppKit image named missing" {
+		t.Errorf("missing image: %v", err)
+	}
+	must(t, tray.SetVisible(false))
+	must(t, tray.SetVisible(true))
+	check("setAutosaveName:", "NSImageNameAddTemplate")
+	small := newIcon(t, f.b, 10, 5)
+	defer small.Close()
+	must(t, tray.SetIconWithAsTemplate(small, true))
+	check("setSize: {10 5}", "setTemplate: true")
+	large := newIcon(t, f.b, 60, 30)
+	defer large.Close()
+	must(t, tray.SetIcon(large))
+	check("setSize: {44 22}", "setTemplate: false")
+	must(t, tray.SetVisible(false))
+	must(t, tray.SetVisible(true))
+	check("setSize: {44 22}", "setTemplate: false")
+	must(t, tray.SetNativeIcon(nil))
+	check("setImage: nil")
+}

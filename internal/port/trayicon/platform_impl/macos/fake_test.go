@@ -166,7 +166,8 @@ func (f *fakeAppKit) autorelease(o id) id {
 	return o
 }
 
-func (f *fakeAppKit) class(name string) id { return f.sharedID(name) }
+func (f *fakeAppKit) constant(symbol string) id { return f.sharedID(symbol) }
+func (f *fakeAppKit) class(name string) id      { return f.sharedID(name) }
 
 func (f *fakeAppKit) get(o id, call string) *object {
 	f.t.Helper()
@@ -310,7 +311,17 @@ func (f *fakeAppKit) call(to id, s sel, args []any) any {
 	switch s {
 	case "systemStatusBar":
 		return f.sharedID("bar")
-	case "removeStatusItem:", "initWithFrame:", "setFrame:", "setWantsLayer:", "setToolTip:", "setTitle:",
+	case "imageNamed:":
+		if v, ok := args[0].(string); ok && v == "missing" {
+			return id(0)
+		}
+		return f.sharedID("named image")
+	case "size":
+		return nsSize{width: 60, height: 30}
+	case "copy":
+		v, _ := f.make("NSImage", f.numbered("copy"), 1)
+		return v
+	case "setAutosaveName:", "removeStatusItem:", "initWithFrame:", "setFrame:", "setWantsLayer:", "setToolTip:", "setTitle:",
 		"setImagePosition:", "highlight:", "setSize:", "setTemplate:", "initWithRect:options:owner:userInfo:":
 		return to
 	case "button":
@@ -397,6 +408,7 @@ func (f *fakeAppKit) send(to id, s sel, args ...any) id        { return f.call(t
 func (f *fakeAppKit) sendInt(to id, s sel, args ...any) int    { return f.call(to, s, args).(int) }
 func (f *fakeAppKit) sendFloat(to id, s sel, a ...any) float64 { return f.call(to, s, a).(float64) }
 func (f *fakeAppKit) sendPoint(to id, s sel, a ...any) nsPoint { return f.call(to, s, a).(nsPoint) }
+func (f *fakeAppKit) sendSize(to id, s sel, a ...any) nsSize   { return f.call(to, s, a).(nsSize) }
 func (f *fakeAppKit) sendRect(to id, s sel, a ...any) nsRect   { return f.call(to, s, a).(nsRect) }
 
 func (f *fakeAppKit) superUpdateTrackingAreas(view id) {

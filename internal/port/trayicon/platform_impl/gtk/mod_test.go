@@ -269,3 +269,56 @@ func TestRestartAndConcurrentTray(t *testing.T) {
 		t.Fatal(files, e)
 	}
 }
+
+func TestTrayIconThemeUpdates(t *testing.T) {
+	dir := t.TempDir()
+	var theme, name string
+	b := &Backend{
+		newIndicator: func(string, string, uint32) uintptr { return 42 },
+		status:       func(uintptr, uint32) {}, unref: func(uintptr) {},
+		theme: func(_ uintptr, path string) { theme = path },
+		icon:  func(_ uintptr, n, _ string) { name = n },
+	}
+	attrs := trayicon.DefaultTrayIconAttributes()
+	attrs.Version = trayicon.Version027
+	attrs.TempDirPath = &dir
+	folder := muda.NativeIconFromKind(muda.NativeIconFolder)
+	attrs.NativeIcon = &folder
+	tray, err := trayicon.NewTrayIconWithID(b, trayicon.NewTrayIconId("test"), attrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tray.Close()
+	first := theme
+	if name != folder.FreedesktopName(false) {
+		t.Errorf("native name: %s", name)
+	}
+	icon, err := trayicon.IconFromRGBA(b, []byte{1, 2, 3, 255}, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer icon.Close()
+	if err := tray.SetIcon(&icon); err != nil {
+		t.Fatal(err)
+	}
+	second := theme
+	if first == second || name != "tray-icon-test-1" {
+		t.Fatalf("theme %s -> %s, name %s", first, second, name)
+	}
+	if _, err := os.Stat(filepath.Join(second, name+".png")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tray.SetNativeIcon(&folder); err != nil || name != folder.FreedesktopName(false) {
+		t.Fatalf("native %s: %v", name, err)
+	}
+	third := theme
+	if err := tray.SetNativeIcon(nil); err != nil || name != "" {
+		t.Fatalf("clear %s: %v", name, err)
+	}
+	tray.Close()
+	for _, d := range []string{first, second, third, theme} {
+		if _, err := os.Stat(d); !os.IsNotExist(err) {
+			t.Errorf("stale directory %s: %v", d, err)
+		}
+	}
+}

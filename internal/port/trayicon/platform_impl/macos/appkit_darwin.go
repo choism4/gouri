@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/ebitengine/purego"
@@ -85,6 +86,14 @@ func (realAppKit) class(name string) id   { return id(objc.Class(name)) }
 func (realAppKit) retain(o id)            { objc.Retain(pureobjc.ID(o)) }
 func (realAppKit) release(o id)           { objc.Release(pureobjc.ID(o)) }
 
+func (realAppKit) constant(symbol string) id {
+	address, err := purego.Dlsym(purego.RTLD_DEFAULT, symbol)
+	if err != nil {
+		return 0
+	}
+	return **(**id)(unsafe.Pointer(&address))
+}
+
 func (realAppKit) superUpdateTrackingAreas(view id) {
 	objc.SendSuperVoid(pureobjc.ID(view), objc.Class("NSView"), objc.Sel("updateTrackingAreas"))
 }
@@ -123,6 +132,10 @@ func (realAppKit) sendFloat(to id, s sel, args ...any) float64 { return send[flo
 func (realAppKit) sendPoint(to id, s sel, args ...any) nsPoint {
 	p := send[objc.NSPoint](to, s, args)
 	return nsPoint{p.X, p.Y}
+}
+func (realAppKit) sendSize(to id, s sel, args ...any) nsSize {
+	z := send[objc.NSSize](to, s, args)
+	return nsSize{z.Width, z.Height}
 }
 func (realAppKit) sendRect(to id, s sel, args ...any) nsRect {
 	r := send[objc.NSRect](to, s, args)

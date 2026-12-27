@@ -39,6 +39,7 @@ type Backend struct {
 }
 type indicator struct{ *state }
 type state struct {
+	version trayicon.Version
 	b       *Backend
 	id      string
 	ptr     uintptr
@@ -53,10 +54,10 @@ func (b *Backend) NewTrayIcon(id trayicon.TrayIconId, a trayicon.TrayIconAttribu
 	if p == 0 {
 		return nil, errors.New("app_indicator_new failed")
 	}
-	i := &indicator{&state{b: b, id: id.Value, ptr: p}}
+	i := &indicator{&state{b: b, id: id.Value, ptr: p, version: a.Version}}
 	i.SetTempDirPath(a.TempDirPath)
 	b.status(p, 1)
-	if err := i.replace(a.Icon, 0, "icon"); err != nil {
+	if err := i.replace(a.Icon, a.NativeIcon, 0, "icon"); err != nil {
 		i.Close()
 		return nil, err
 	}
@@ -71,17 +72,42 @@ func (b *Backend) NewTrayIcon(id trayicon.TrayIconId, a trayicon.TrayIconAttribu
 }
 func (i *indicator) SetIcon(v *trayicon.Icon) error {
 	i.counter++ // Upstream advances even when writing fails. A retry uses the next name.
-	return i.replace(v, i.counter, "tray icon")
+	return i.replace(v, nil, i.counter, "tray icon")
+}
+
+func (i *indicator) SetNativeIcon(v *muda.NativeIconValue) error {
+	i.counter++
+	return i.replace(nil, v, i.counter, "tray icon")
 }
 
 // Prepare first. On I/O failure the shared setter contract requires that the
 // previously displayed file still exists, unlike remove-before-write upstream.
-func (i *indicator) replace(v *trayicon.Icon, n uint32, description string) error {
+func (i *indicator) replace(v *trayicon.Icon, native *muda.NativeIconValue, n uint32, description string) error {
 	parent, path, err := tempIconPath(i.dir, i.id, n)
 	if err != nil {
 		return err
 	}
 	f := ownedFile{path: path}
+	if i.version >= trayicon.Version027 {
+		// AppIndicator caches icons by search path. tray-icon 0.27
+		// switches to a fresh theme directory for each update.
+		parent, err = themeDirectory(parent)
+		if err != nil {
+			return err
+		}
+		path = filepath.Join(parent, filepath.Base(path))
+		f.path = path
+		f.dir, err = os.Lstat(parent)
+		if err != nil {
+			_ = os.Remove(parent)
+			return err
+		}
+		defer func() {
+			if f.dir != nil {
+				f.remove()
+			}
+		}()
+	}
 	if v != nil {
 		// A stale icon must be replaceable. Publish a private file by rename
 		// so opening it never follows an existing destination symlink.
@@ -104,10 +130,22 @@ func (i *indicator) replace(v *trayicon.Icon, n uint32, description string) erro
 			return e
 		}
 	}
+	name := path
+	if i.version >= trayicon.Version027 {
+		name = ""
+		if v != nil {
+			name = strings.TrimSuffix(filepath.Base(path), ".png")
+		}
+	}
+	if v == nil && native != nil {
+		name = native.FreedesktopName(false)
+	}
+	i.b.theme(i.ptr, parent)
+	i.b.icon(i.ptr, name, description)
+	// AppIndicator can still need the old file during the switch.
 	i.file.remove()
 	i.file = f
-	i.b.theme(i.ptr, parent)
-	i.b.icon(i.ptr, path, description)
+	f.dir = nil // the indicator now owns this directory
 	return nil
 }
 func (i *indicator) SetMenu(m muda.ContextMenu) error {
@@ -187,12 +225,38 @@ func (i *indicator) Close() {
 	}
 }
 
+func themeDirectory(parent string) (string, error) {
+	parent, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		return "", err
+	}
+	parent, err = filepath.Abs(parent)
+	if err != nil {
+		return "", err
+	}
+	for {
+		dir := filepath.Join(parent, fmt.Sprintf("tray-icon-%d-%d", os.Getpid(), trayicon.NextInternalID()))
+		err := os.Mkdir(dir, 0700)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		return dir, err
+	}
+}
+
 type ownedFile struct {
-	path string
-	info os.FileInfo
+	path      string
+	info, dir os.FileInfo
 }
 
 func (f ownedFile) remove() {
+	if f.dir != nil {
+		dir := filepath.Dir(f.path)
+		if info, err := os.Lstat(dir); err != nil || !os.SameFile(info, f.dir) {
+			return
+		}
+		defer os.Remove(dir) // leave any unrelated files alone
+	}
 	if f.info != nil {
 		if info, e := os.Lstat(f.path); e == nil && os.SameFile(info, f.info) {
 			_ = os.Remove(f.path)

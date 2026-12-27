@@ -148,6 +148,7 @@ func TestLedgerAndFakeCompleteness(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = pt.SetIcon(nil)
+	_ = pt.SetNativeIcon(nil)
 	pt.SetMenu(nil)
 	_ = pt.SetTooltip(nil)
 	pt.SetTitle(nil)

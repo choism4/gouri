@@ -15,6 +15,7 @@ import (
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/muda"
+	menus "github.com/choism4/gouri/internal/port/muda/platform_impl/windows"
 	"github.com/choism4/gouri/internal/port/trayicon"
 )
 
@@ -855,4 +856,40 @@ scenario two
 		}
 	}
 	equal(t, "log", withoutRepeatedMoves(strings.ReplaceAll(log, "\n>", "\n ")), want)
+}
+
+func (s *fakeSys) SHGetStockIconInfo(id int32, flags uint32) (HICON, HRESULT) {
+	equal(s.t, "stock id", id, int32(menus.SIID_FOLDER))
+	equal(s.t, "stock flags", flags, uint32(menus.SHGSI_ICON|menus.SHGSI_SMALLICON))
+	if s.refuseIcon {
+		return 0, -1
+	}
+	return s.createIcon(1, 1, []byte{0, 0}, []byte{11, 12, 13, 255}), 0
+}
+
+func TestStockTrayIcon(t *testing.T) {
+	s, _ := newFakeSys(t, &strings.Builder{})
+	defer s.checkNothingLeft()
+	folder, add := muda.NativeIconFromKind(muda.NativeIconFolder), muda.NativeIconFromKind(muda.NativeIconAdd)
+	attrs := trayicon.DefaultTrayIconAttributes()
+	attrs.NativeIcon = &add
+	if _, err := newTrayIcon(s, trayicon.NewTrayIconId("unsupported"), attrs); !errors.Is(err, trayicon.ErrStockIconUnavailable) {
+		t.Fatalf("Add: %v", err)
+	}
+	attrs.NativeIcon = &folder
+	tray := must(newTrayIcon(s, trayicon.NewTrayIconId("native"), attrs))
+	defer tray.Close()
+	first, _ := rawHandle(tray.userData.icon)
+	if first == 0 || s.icons[first].destroyed {
+		t.Fatal("missing stock icon")
+	}
+	s.refuseIcon = true
+	equal(t, "shell failure", tray.SetNativeIcon(&folder), trayicon.ErrStockIconUnavailable)
+	s.refuseIcon = false
+	equal(t, "preserved", s.icons[first].destroyed, false)
+	equal(t, "set", tray.SetNativeIcon(&folder), nil)
+	second, _ := rawHandle(tray.userData.icon)
+	equal(t, "replaced", s.icons[first].destroyed, true)
+	equal(t, "remove", tray.SetNativeIcon(nil), nil)
+	equal(t, "released", s.icons[second].destroyed, true)
 }

@@ -953,14 +953,26 @@ func createIconItemInfo(bitmap HBITMAP) *MENUITEMINFOW {
 	return &MENUITEMINFOW{CbSize: menuItemInfoSize, FMask: MIIM_BITMAP, HbmpItem: bitmap}
 }
 
-// nativeIconHBITMAP returns 0 for icons that Windows does not have.
-func nativeIconHBITMAP(sys Sys, icon muda.NativeIconValue) HBITMAP {
+// LoadStockIcon implements muda::NativeIcon::to_hicon. The caller owns
+// the returned HICON. Zero means the system has no stock equivalent.
+func LoadStockIcon(sys interface {
+	SHGetStockIconInfo(int32, uint32) (HICON, HRESULT)
+}, icon muda.NativeIconValue) HICON {
 	id, ok := stockIconID(icon)
 	if !ok {
 		return 0
 	}
 	handle, hr := sys.SHGetStockIconInfo(id, SHGSI_ICON|SHGSI_SMALLICON)
 	if hr < 0 || handle == 0 {
+		return 0
+	}
+	return handle
+}
+
+// nativeIconHBITMAP returns 0 for icons that Windows does not have.
+func nativeIconHBITMAP(sys Sys, icon muda.NativeIconValue) HBITMAP {
+	handle := LoadStockIcon(sys, icon)
+	if handle == 0 {
 		return 0
 	}
 	native := &PlatformIcon{sys: sys, handle: handle}

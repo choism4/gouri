@@ -55,6 +55,15 @@ func (t *MemoryTray) check(what string) {
 	}
 }
 
+func (t *MemoryTray) SetNativeIcon(icon *muda.NativeIconValue) error {
+	t.check("native icon")
+	t.Icon = ""
+	if icon != nil {
+		t.Icon = icon.FreedesktopName(false)
+	}
+	return nil
+}
+
 func (t *MemoryTray) SetIcon(icon *trayicon.Icon) error {
 	t.check("icon")
 	if t.Icon = ""; icon != nil {
