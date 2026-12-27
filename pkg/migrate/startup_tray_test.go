@@ -61,3 +61,29 @@ func TestTauriStartupTray(t *testing.T) {
 		}
 	}
 }
+
+func TestTrayImageMustBeAProjectImage(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "src-tauri")
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewNRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "outside.png"), b.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "invalid.png"), []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"../outside.png", "invalid.png", "missing.png"} {
+		if data, err := readTrayIcon(dir, name); err == nil || len(data) != 0 {
+			t.Errorf("unexpected image from %s", name)
+		}
+	}
+	if data, err := readTrayIcon("", filepath.Join(root, "outside.png")); err == nil || len(data) != 0 {
+		t.Error("byte-only migration read a file")
+	}
+}
