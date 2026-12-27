@@ -36,7 +36,11 @@ var subcommands = map[string]subcommandHandler{
 }
 
 func main() {
-	if err := dispatch(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+	handled, err := runnerEntry()
+	if !handled {
+		err = dispatch(os.Args[1:], os.Stdout, os.Stderr)
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "gouri: %v\n", err)
 		var ec interface{ ExitCode() int }
 		if errors.As(err, &ec) {

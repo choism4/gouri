@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/choism4/gouri/internal/proctree"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -38,15 +39,17 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 		folders = append(folders, path)
 		return nil
 	})
+	runner := runnerFlag(fs)
 	var configOverrides configFlag
 	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--smoke-test] [--timeout 5s] [--dev-url <url>] [--no-dev-server-wait] [--no-watch] [--additional-watch-folders <path>] [--config <json|file>]")
+		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--runner <command>] [--smoke-test] [--timeout 5s] [--dev-url <url>] [--no-dev-server-wait] [--no-watch] [--additional-watch-folders <path>] [--config <json|file>]")
 		fs.PrintDefaults()
 	}
 
 	reordered := reorderFlagsFirst(args, map[string]bool{
+		"runner": true, "r": true,
 		"dir":                      true,
 		"timeout":                  true,
 		"dev-url":                  true,
@@ -72,7 +75,7 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	proj := devProject{dir: absDir, overrides: overrides, tidying: new(sync.WaitGroup)}
+	proj := devProject{dir: absDir, runnerOverride: *runner, overrides: overrides, tidying: new(sync.WaitGroup)}
 	defer proj.tidying.Wait()
 
 	// Handle Ctrl-C / SIGTERM for the whole session, including the beforeDevCommand run and
@@ -110,8 +113,10 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 
 // devProject is the app being run by `gouri dev`.
 type devProject struct {
-	dir       string
-	overrides [][]byte
+	runnerOverride string
+	resolvedRunner *buildRunner
+	dir            string
+	overrides      [][]byte
 	// requireDist is false while a dev server serves the frontend (frontendDist need not
 	// be built yet, as in tauri dev).
 	requireDist  bool
@@ -125,7 +130,12 @@ type devProject struct {
 // build stages frontend assets and compiles the app with the current config layers. It
 // returns the directories it wrote inside the project (the staged copy of frontendDist),
 // which the watcher must not treat as source changes.
-func (p devProject) build(binPath string, stderr io.Writer) (staged []string, err error) {
+func (p devProject) build(binPath string, stderr io.Writer) ([]string, error) {
+	return p.buildForRun(binPath, stderr)
+}
+
+func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []string, err error) {
+	p.resolvedRunner = nil
 	if p.tidying != nil {
 		p.tidying.Wait()
 	}
@@ -136,6 +146,11 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, runConfiguredGoBuild(p.dir, binPath, false, stderr, core.Config{}, p.tidying)
 		}
+		return nil, err
+	}
+	overrideRunner(&cfg.Build, p.runnerOverride)
+	p.resolvedRunner, err = resolveBuildRunner(p.dir, cfg.Build)
+	if err != nil {
 		return nil, err
 	}
 	if staged, err = p.stageFrontend(cfg); err != nil {
@@ -259,8 +274,21 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 	return session, nil
 }
 
+func (p devProject) launchCommand(bin string, env []string, args ...string) (*exec.Cmd, func(), error) {
+	if p.resolvedRunner != nil {
+		invocation, err := p.resolvedRunner.command(runnerTask{DevBinary: bin}, env, args)
+		if err != nil {
+			return nil, nil, err
+		}
+		return invocation.Cmd, invocation.close, nil
+	}
+	cmd := exec.Command(bin, args...)
+	cmd.Dir = p.dir
+	cmd.Env = env
+	return cmd, func() {}, nil
+}
+
 func runDevSmokeTest(parent context.Context, proj devProject, timeout time.Duration, devURL string, stdout, stderr io.Writer) error {
-	absDir := proj.dir
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
@@ -272,20 +300,21 @@ func runDevSmokeTest(parent context.Context, proj devProject, timeout time.Durat
 	defer os.RemoveAll(tmpDir)
 
 	binPath := filepath.Join(tmpDir, "gouri-smoke"+hostExeSuffix())
-	if _, err := proj.build(binPath, stderr); err != nil {
+	if _, err := proj.buildForRun(binPath, stderr); err != nil {
 		return err
 	}
 
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, binPath, "--smoke-test")
-	cmd.Dir = absDir
-	cmd.Env = devChildEnv(true, timeout, devURL)
+	cmd, clean, err := proj.launchCommand(binPath, devChildEnv(true, timeout, devURL), "--smoke-test")
+	if err != nil {
+		return err
+	}
+	defer clean()
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-
-	if err := cmd.Run(); err != nil {
+	if err := proctree.Run(ctx, cmd); err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return fmt.Errorf("smoke test timed out after %s: %w", timeout, err)
 		}
@@ -303,7 +332,7 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 	defer os.RemoveAll(tmpDir)
 
 	binPath := filepath.Join(tmpDir, "gouri-dev-app"+hostExeSuffix())
-	var child *exec.Cmd
+	var child *proctree.Process
 	var childDone chan error
 
 	// Taken before the first build, so that a change made while it runs is not missed.
@@ -316,7 +345,7 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 	}
 	buildStderr := stderr
 	startApp := func() error {
-		staged, err := proj.build(binPath, buildStderr)
+		staged, err := proj.buildForRun(binPath, buildStderr)
 		// What the build wrote is output, not a source change.
 		if watch != nil {
 			watch.ignoreOutputs(staged)
@@ -325,33 +354,32 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 			return err
 		}
 		buildStderr = io.Discard // warn once, not after every change
-		cmd := exec.Command(binPath)
-		cmd.Dir = absDir
-		cmd.Env = devChildEnv(false, 0, devURL)
+		cmd, clean, err := proj.launchCommand(binPath, devChildEnv(false, 0, devURL))
+		if err != nil {
+			return err
+		}
 		cmd.Stdout = stdout
 		cmd.Stderr = stderr
-		if err := cmd.Start(); err != nil {
+		child, err = proctree.Start(sigCtx, cmd)
+		if err != nil {
+			clean()
 			return fmt.Errorf("start app: %w", err)
 		}
-		child = cmd
 		childDone = make(chan error, 1)
-		go func() {
-			childDone <- cmd.Wait()
-		}()
+		go func(p *proctree.Process, done chan<- error) {
+			err := p.Wait()
+			p.Release()
+			clean()
+			done <- err
+		}(child, childDone)
 		return nil
 	}
-
 	stopApp := func() {
-		if child == nil || child.Process == nil {
+		if child == nil {
 			return
 		}
-		terminateChildProcess(child.Process)
-		select {
-		case <-childDone:
-		case <-time.After(2 * time.Second):
-			_ = child.Process.Kill()
-			<-childDone
-		}
+		child.Stop()
+		<-childDone
 		child = nil
 		childDone = nil
 	}

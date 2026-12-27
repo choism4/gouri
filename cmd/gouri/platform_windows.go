@@ -3,19 +3,12 @@
 package main
 
 import (
-	"os"
 	"os/exec"
 	"syscall"
 )
 
 func hostExeSuffix() string {
 	return ".exe"
-}
-
-func terminateChildProcess(p *os.Process) {
-	if p != nil {
-		_ = p.Kill()
-	}
 }
 
 // shellCommand runs script through `cmd /S /C`, like tauri-cli hooks on Windows. The command

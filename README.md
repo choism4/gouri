@@ -184,7 +184,11 @@ gouri skill install
 # Then run in your coding agent: /tauri-to-gouri ./your-tauri-app
 ```
 
-`gouri migrate` reads `tauri.conf.json` or `tauri.conf.json5` plus `tauri.<platform>.conf.json` overlays, and prints a warning for every Tauri config key Gouri does not implement. `gouri dev` and `gouri build` run the migrated `beforeDevCommand`/`beforeBuildCommand` (waiting for `devUrl` like `tauri dev`) and accept `--config <json|file>` merge patches.
+`gouri migrate` reads `tauri.conf.json`, `tauri.conf.json5` or `Tauri.toml` together with desktop, iOS and Android overlays. It reports unrecognized configuration keys. `gouri dev` and `gouri build` run the migrated `beforeDevCommand`/`beforeBuildCommand` (waiting for `devUrl` like `tauri dev`) and accept `--config <json|file>` merge patches.
+
+`build.runner` accepts a command name or an object with `cmd`, `cwd` and `args`. `--runner` (`-r`) replaces the configured runner for one invocation. For a migrated application, relative runner paths resolve from the original Tauri project and its chosen working directory. Review runner commands and build hooks before building a project.
+
+Gouri builds with Go by default. For a custom desktop runner, Gouri passes Tauri's `build` or `run` arguments and provides a temporary `cargo` command through `CARGO` and `PATH` in the runner process. Delegated `cargo build` compiles the Go backend. Delegated `cargo run` launches the compiled development binary with the wrapper's environment and arguments after `--`. The adapter handles these two actions only. Wrappers that call Cargo by absolute path, require Cargo metadata or change Rust compiler flags need a Go-specific implementation.
 
 With an HTTP(S) URL in `build.frontendDist`, the release loads the page from that URL. As in Tauri, its origin is an application origin for local capabilities. Use an origin you control. The development server is selected independently by `build.devUrl`.
 

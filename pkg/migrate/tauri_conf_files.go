@@ -193,6 +193,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 	// withGlobalTauri (app in v2, build in v1) is translated to gouri.conf.json app.withGlobalTauri.
 	"build": {Children: withChildren(keys("devUrl", "frontendDist", "features", "removeUnusedCommands", "additionalWatchFolders", "beforeDevCommand", "beforeBuildCommand", "beforeBundleCommand", "devPath", "distDir", "withGlobalTauri"), map[string]*tauriKeySpec{
 		"windows": {Children: keys("staticVCRuntime")},
+		"runner":  {Children: keys("cmd", "args", "cwd")},
 	})},
 	"app": {Children: map[string]*tauriKeySpec{
 		"appDirectoriesOverride": {Children: keys("config", "data", "localData", "cache", "log")},
@@ -266,7 +267,6 @@ var tauriDefaults = map[string]any{
 var tauriKeyHints = map[string]string{
 	"build.additionalWatchFolders": "gouri dev only watches the backend directory",
 	"build.beforeBundleCommand":    "gouri build has no separate bundle step",
-	"build.runner":                 "Gouri builds with the Go toolchain",
 }
 
 // reportUntranslatedTauriKeys walks a Tauri config and returns one warning per key that is

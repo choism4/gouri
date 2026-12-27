@@ -810,7 +810,12 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // overrides it. Neither sets the display name. CargoTrayIcon records the
 // dependency on the tray library, including programmatically created trays.
 type BuildConfig struct {
-	Windows WindowsBuildConfig `json:"windows,omitzero"`
+	// Runner retains Tauri's executable or {cmd, cwd, args} form. RunnerBaseDir
+	// is where the source CLI resolves its relative working directory.
+	Runner            json.RawMessage    `json:"runner,omitempty"`
+	RunnerDevFeatures []string           `json:"runnerDevFeatures,omitempty"`
+	RunnerBaseDir     string             `json:"runnerBaseDir,omitempty"`
+	Windows           WindowsBuildConfig `json:"windows,omitzero"`
 	// Features records the source feature selection for migration and Go builds.
 	Features []string `json:"features,omitempty"`
 	// RemoveUnusedCommands limits command registration to commands named by
@@ -845,6 +850,9 @@ type WindowsBuildConfig struct {
 // buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
 // because it may be a string or an array of file paths.
 type buildConfigJSON struct {
+	Runner                 json.RawMessage    `json:"runner,omitempty"`
+	RunnerDevFeatures      []string           `json:"runnerDevFeatures,omitempty"`
+	RunnerBaseDir          string             `json:"runnerBaseDir,omitempty"`
 	Windows                WindowsBuildConfig `json:"windows,omitzero"`
 	Features               []string           `json:"features,omitempty"`
 	RemoveUnusedCommands   bool               `json:"removeUnusedCommands,omitempty"`
@@ -873,6 +881,9 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 	}
 	*b = BuildConfig{
 		Windows:                raw.Windows,
+		Runner:                 raw.Runner,
+		RunnerDevFeatures:      raw.RunnerDevFeatures,
+		RunnerBaseDir:          raw.RunnerBaseDir,
 		Features:               raw.Features,
 		RemoveUnusedCommands:   raw.RemoveUnusedCommands,
 		TauriCrateVersion:      raw.TauriCrateVersion,
@@ -914,6 +925,9 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	out := buildConfigJSON{
 		Windows:                b.Windows,
+		Runner:                 b.Runner,
+		RunnerDevFeatures:      b.RunnerDevFeatures,
+		RunnerBaseDir:          b.RunnerBaseDir,
 		Features:               b.Features,
 		RemoveUnusedCommands:   b.RemoveUnusedCommands,
 		TauriCrateVersion:      b.TauriCrateVersion,

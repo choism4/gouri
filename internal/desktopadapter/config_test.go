@@ -328,6 +328,7 @@ func TestTauriReadsConvertedConfigs(t *testing.T) {
 
 // Fields of core.Config that ConvertConfig leaves out, as only the gouri command reads them.
 var notConverted = []string{
+	"Build.RunnerDevFeatures", "Build.RunnerBaseDir", // CLI-only source path
 	"Build.Features",             // selected during migration and compilation
 	"Build.RemoveUnusedCommands", // tauri-utils emits false after the build has selected the commands
 	"Build.TauriCLIVersion",      // selects the original installer format during packaging only
@@ -387,6 +388,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 	}
 	// Values that mean something, where any text or number would be ignored.
 	special := map[string]any{
+		"Build.Runner":                                     json.RawMessage(`{"cmd":"custom","args":["abc"]}`),
 		"App.Security.Pattern":                             json.RawMessage(`{"use":"isolation","options":{"dir":"guard"}}`),
 		"App.Security.Isolation":                           &core.IsolationPage{HTML: []byte("guard")},
 		"App.Security.Headers":                             json.RawMessage(`{"Tauri-Custom-Header":"example"}`),

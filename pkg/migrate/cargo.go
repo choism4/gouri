@@ -10,6 +10,7 @@ import (
 )
 
 type cargoDefaults struct {
+	runnerDevFeatures                       []string
 	name, version, binary, tauri, workspace string
 	authors                                 []string
 	description, homepage, license          string
@@ -50,6 +51,17 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	defer src.Close()
 	manifest := readManifest(src, ".")
 	out.trayIcon = cargoTrayIcon(manifest, features)
+	// tauri-cli's dev_options enables each default except the custom
+	// protocol and named features that directly enable it.
+	names, _ := manifest["features"].(map[string]any)
+	defaults, _ := names["default"].([]any)
+	for _, f := range defaults {
+		name, _ := f.(string)
+		children, _ := names[name].([]any)
+		if name != "" && name != "tauri/custom-protocol" && !slices.Contains(children, any("tauri/custom-protocol")) {
+			out.runnerDevFeatures = append(out.runnerDevFeatures, name)
+		}
+	}
 	pkg, _ := manifest["package"].(map[string]any)
 	out.name, _ = pkg["name"].(string)
 	workspace, _ := pkg["workspace"].(string)

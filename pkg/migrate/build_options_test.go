@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
@@ -49,6 +50,38 @@ func TestWindowsBuildConfigAgainstTauri(t *testing.T) {
 		`{"other":false}`, `[true,true]`, `[1]`,
 	} {
 		if _, err := translatedBuild(t, `{"windows":`+invalid+`}`); err == nil {
+			t.Errorf("accepted %s", invalid)
+		}
+	}
+}
+
+// tauri-utils 2.10.4 RunnerConfig is an untagged string or object. Its object
+// variant skips null options, preserves an empty argument list and ignores
+// unrelated keys. The containing BuildConfig accepts null as no runner.
+func TestBuildRunnerAgainstTauri(t *testing.T) {
+	for input, want := range map[string]string{
+		`"cargo"`: `"cargo"`, `""`: `""`, `null`: `null`,
+		`{"cmd":"hello"}`:                          `{"cmd":"hello"}`,
+		`{"cmd":"hello","unused":false}`:           `{"cmd":"hello"}`,
+		`{"cmd":"hello","cwd":null,"args":null}`:   `{"cmd":"hello"}`,
+		`{"cmd":"hello","cwd":"subdir","args":[]}`: `{"cmd":"hello","cwd":"subdir","args":[]}`,
+		`{"cmd":"go","args":["-p","1"]}`:           `{"cmd":"go","args":["-p","1"]}`,
+	} {
+		app, err := translatedBuild(t, `{"runner":`+input+`}`)
+		if err != nil {
+			t.Errorf("%s: %v", input, err)
+			continue
+		}
+		got, err := json.Marshal(app.Config.Build.Runner)
+		if err != nil || string(got) != want {
+			t.Errorf("runner %s = %s, %v, want %s", input, got, err, want)
+		}
+	}
+	for _, invalid := range []string{
+		`{"cmd":false}`, `{"cmd":"go","args":true}`, `{"cmd":"go","args":[2]}`,
+		`{"cmd":"go","cwd":2}`, `{}`, `false`, `["go"]`,
+	} {
+		if _, err := translatedBuild(t, `{"runner":`+invalid+`}`); err == nil {
 			t.Errorf("accepted %s", invalid)
 		}
 	}

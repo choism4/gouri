@@ -43,6 +43,7 @@ type tauriConfigRaw struct {
 		Version     string `json:"version"`
 	} `json:"package"`
 	Build *struct {
+		Runner                 json.RawMessage   `json:"runner"`
 		Windows                json.RawMessage   `json:"windows"`
 		Features               []string          `json:"features"`
 		RemoveUnusedCommands   json.RawMessage   `json:"removeUnusedCommands"`
@@ -553,6 +554,20 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	if raw.Build != nil {
 		if err := decodeConfigBool(raw.Build.RemoveUnusedCommands, &buildCfg.RemoveUnusedCommands, "build.removeUnusedCommands"); err != nil {
 			return core.Config{}, nil, warnings, err
+		}
+		runner, err := tauriutils.UnmarshalRunnerConfigJSON(raw.Build.Runner)
+		if err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("build.runner: %w", err)
+		}
+		if runner != nil {
+			buildCfg.RunnerDevFeatures = cargo.runnerDevFeatures
+			buildCfg.Runner, err = runner.MarshalJSON()
+			if err != nil {
+				return core.Config{}, nil, warnings, err
+			}
+			if base := tctx.rebase("."); base != "." {
+				buildCfg.RunnerBaseDir = base
+			}
 		}
 		if len(raw.Build.Windows) != 0 {
 			w, err := tauriutils.UnmarshalWindowsBuildConfigJSON(raw.Build.Windows)

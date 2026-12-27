@@ -221,6 +221,18 @@ var runnerKeys = map[string]string{
 	"args": "args",
 }
 
+// UnmarshalRunnerConfigJSON accepts the string and object forms of build.runner.
+func UnmarshalRunnerConfigJSON(data []byte) (*RunnerConfig, error) {
+	return unmarshalOptional(data, decodeRunnerConfig)
+}
+
+// MarshalJSON preserves the runner variant and omits null options like serde.
+func (r RunnerConfig) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	r.writeJSON(&j)
+	return []byte(j.b.String()), nil
+}
+
 func decodeRunnerConfig(v any) (RunnerConfig, error) {
 	if s, ok := v.(string); ok {
 		return RunnerConfig{Command: s}, nil

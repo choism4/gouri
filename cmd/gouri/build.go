@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -70,15 +69,17 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	bundles := fs.String("bundles", "", "Comma-separated installers to build, overriding bundle.targets: all, app, dmg (macOS), deb, rpm, appimage (Linux), nsis, msi (Windows)")
 	noSign := fs.Bool("no-sign", false, "Produce local artifacts without code, RPM or updater signing")
 	noBundle := fs.Bool("no-bundle", false, "Build only the app bundle or folder, skipping installers and updater artifacts")
+	runner := runnerFlag(fs)
 	var configOverrides configFlag
 	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--config <json|file>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--bundles <list>] [--no-bundle] [--no-sign] [--dmg] [--notarize] [--notary-profile <name>] [--updater-base-url <url>] [--updater-manifest <path>] [--updater-notes <text>] [--json]")
+		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--runner <command>] [--out <dir>] [--config <json|file>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--bundles <list>] [--no-bundle] [--no-sign] [--dmg] [--notarize] [--notary-profile <name>] [--updater-base-url <url>] [--updater-manifest <path>] [--updater-notes <text>] [--json]")
 		fs.PrintDefaults()
 	}
 
 	reordered := reorderFlagsFirst(args, map[string]bool{
+		"runner": true, "r": true,
 		"dir":              true,
 		"out":              true,
 		"sign-identity":    true,
@@ -113,6 +114,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	overrideRunner(&cfg.Build, *runner)
 	if _, err := categoryFor(cfg); err != nil {
 		return err
 	}
@@ -521,18 +523,32 @@ func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.
 	}
 	args := goBuildArgs(projectDir, outputBin, release)
 	args = append(append([]string{"build"}, inputs...), args[1:]...)
-	cmd := exec.Command("go", args...)
-	cmd.Dir = projectDir
-	cmd.Env = env
-	var outBuf bytes.Buffer
-	cmd.Stdout = &outBuf
-	cmd.Stderr = &outBuf
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(outBuf.String())
-		if msg != "" {
-			return fmt.Errorf("go build failed: %w\n%s", err, msg)
+	var runner *buildRunner
+	if release {
+		runner, err = resolveBuildRunner(projectDir, cfg.Build)
+		if err != nil {
+			return err
 		}
-		return fmt.Errorf("go build failed: %w", err)
+	}
+	if runner != nil {
+		invocation, err := runner.command(runnerTask{ProjectDir: projectDir, BuildArgs: args}, env, nil)
+		if err != nil {
+			return err
+		}
+		defer invocation.close()
+		if err = invocation.build(stderr); err != nil {
+			return err
+		}
+	} else {
+		cmd := exec.Command("go", args...)
+		cmd.Dir = projectDir
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err != nil {
+			if msg := strings.TrimSpace(string(out)); msg != "" {
+				return fmt.Errorf("go build failed: %w\n%s", err, msg)
+			}
+			return fmt.Errorf("go build failed: %w", err)
+		}
 	}
 	warnOldGouri(outputBin, stderr)
 	// go list needs the same feature tags and source overlay as go build.

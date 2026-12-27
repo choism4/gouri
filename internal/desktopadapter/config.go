@@ -193,12 +193,16 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	c.Version = &version
 	c.Identifier = strings.TrimSpace(cfg.Identifier)
 	c.Build = convertBuild(cfg.Build)
+	runner, err := tauriutils.UnmarshalRunnerConfigJSON(cfg.Build.Runner)
+	if err != nil {
+		return Application{}, fmt.Errorf("build.runner: %w", err)
+	}
+	c.Build.Runner = runner
 	if d := c.Build.FrontendDist; d != nil && d.Kind == tauriutils.FrontendDistURL && app.FrontendURL == "" {
 		// A development session must not select the release page, including
 		// when GOURI_DEV selects dev mode without a dev server.
 		c.Build.FrontendDist = nil
 	}
-	var err error
 	if c.App.Security, err = convertSecurity(cfg.App.Security); err != nil {
 		return Application{}, err
 	}
