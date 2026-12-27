@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -106,7 +107,14 @@ func ParseTauriCapabilitiesFS(fsys fs.FS, dir string) (*IPCPolicy, error) {
 // LoadProjectCapabilities selects core permissions for a project's original
 // Tauri crate. The product version and the bundler version are independent.
 func LoadProjectCapabilities(fsys fs.FS, dir string, cfg core.Config) (*IPCPolicy, error) {
-	return loadCapabilities(fsys, dir, cfg.App.Security, projectCoreMinor(cfg), cfg.Build.RemoveUnusedCommands)
+	return LoadProjectCapabilitiesForArch(fsys, dir, cfg, runtime.GOARCH)
+}
+
+// LoadProjectCapabilitiesForArch uses the target architecture for command
+// selection when the build host and application have different CPUs.
+func LoadProjectCapabilitiesForArch(fsys fs.FS, dir string, cfg core.Config, goarch string) (*IPCPolicy, error) {
+	features, _ := cfg.Build.TauriForArch(goarch)
+	return loadCapabilities(fsys, dir, cfg.App.Security, projectCoreMinor(cfg), cfg.Build.RemoveUnusedCommands, features == nil || features.ConfigJSON5)
 }
 
 // LoadCapabilities builds the IPCPolicy of an application from its capability
@@ -122,10 +130,10 @@ func LoadProjectCapabilities(fsys fs.FS, dir string, cfg core.Config) (*IPCPolic
 // error. The result is nil when there is no capability at all: core and plugin
 // commands are refused then.
 func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IPCPolicy, error) {
-	return loadCapabilities(fsys, dir, security, bundledCore, false)
+	return loadCapabilities(fsys, dir, security, bundledCore, false, true)
 }
 
-func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, coreMinor int, trim bool) (*IPCPolicy, error) {
+func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, coreMinor int, trim, withJSON5 bool) (*IPCPolicy, error) {
 	var files []string
 	err := fs.WalkDir(fsys, dir, func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -147,7 +155,7 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, core
 				return fmt.Errorf("%s is a link to a folder, which is not followed; put the folder itself here", name)
 			}
 		}
-		if !d.IsDir() && IsCapabilityFile(rel) {
+		if !d.IsDir() && IsCapabilityFile(rel) && (withJSON5 || path.Ext(rel) != ".json5") {
 			files = append(files, rel)
 		}
 		return nil

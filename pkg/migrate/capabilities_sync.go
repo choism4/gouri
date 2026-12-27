@@ -86,7 +86,7 @@ func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.Conf
 	}
 
 	srcDir := filepath.Join(srcTauriDir, "capabilities")
-	names, ignored, err := sourceCapabilityFiles(srcTauriDir, platforms[""].Build.Features...)
+	names, ignored, err := sourceCapabilityFiles(srcTauriDir, needsJSON5Capabilities(srcTauriDir, platforms))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -162,7 +162,7 @@ func configByPlatform(res ProjectConfigResult) (map[string]core.Config, error) {
 
 // sourceCapabilityFiles lists the capability files Tauri reads in the project,
 // and says why other files in the folder have no effect.
-func sourceCapabilityFiles(srcTauriDir string, requested ...string) (names, warnings []string, err error) {
+func sourceCapabilityFiles(srcTauriDir string, withJSON5 bool) (names, warnings []string, err error) {
 	all, other, err := capabilityFileNames(filepath.Join(srcTauriDir, "capabilities"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil, nil
@@ -170,7 +170,6 @@ func sourceCapabilityFiles(srcTauriDir string, requested ...string) (names, warn
 	if err != nil {
 		return nil, nil, fmt.Errorf("read capabilities dir: %w", err)
 	}
-	withJSON5 := cargoHasFeature(srcTauriDir, "config-json5", requested...)
 	for _, name := range all {
 		if path.Ext(name) == ".json5" && !withJSON5 {
 			warnings = append(warnings, fmt.Sprintf("capabilities/%s has no effect: Tauri reads .json5 only with the cargo feature config-json5, which Cargo.toml does not enable; it was not copied", name))
@@ -187,11 +186,31 @@ func sourceCapabilityFiles(srcTauriDir string, requested ...string) (names, warn
 	return names, warnings, nil
 }
 
-// cargoHasFeature reports whether a tauri dependency in Cargo.toml enables
-// feature.
-func cargoHasFeature(srcTauriDir, feature string, requested ...string) bool {
-	crates := projectCrates(srcTauriDir, requested, true)
-	return crates["tauri"].has(feature) || crates["tauri-build"].has(feature)
+// Copy a JSON5 file if any translated build needs it. LoadProjectCapabilities
+// applies the selected platform and architecture when the application starts.
+func needsJSON5Capabilities(srcTauriDir string, platforms map[string]core.Config) bool {
+	known := false
+	for _, cfg := range platforms {
+		if f := cfg.Build.TauriFeatures; f != nil {
+			known = true
+			if f.ConfigJSON5 {
+				return true
+			}
+		}
+		for _, target := range cfg.Build.TauriTargets {
+			known = true
+			if target.Features.ConfigJSON5 {
+				return true
+			}
+		}
+	}
+	if known {
+		return false
+	}
+	// Standalone ScanCapabilities and SyncCapabilities have no translated config.
+	requested := platforms[""].Build.Features
+	deps := projectCrates(srcTauriDir, requested, false)
+	return configJSON5(deps["tauri"], deps["tauri-macros"], projectCrates(srcTauriDir, requested, true))
 }
 
 // capabilityFileNames lists the capability files in dir and its subfolders as
@@ -279,13 +298,13 @@ func ScanCapabilities(srcTauriDir string) ([]CapabilityMapping, []string, error)
 	if err != nil {
 		return nil, nil, err
 	}
-	mappings, more, err := scanCapabilities(srcTauriDir, manifest)
+	mappings, more, err := scanCapabilities(srcTauriDir, manifest, nil)
 	return mappings, append(warnings, more...), err
 }
 
 // scanCapabilities adds the capabilities written out in the configuration.
-func scanCapabilities(srcTauriDir string, security core.SecurityConfig, requested ...string) ([]CapabilityMapping, []string, error) {
-	files, _, err := sourceCapabilityFiles(srcTauriDir, requested...)
+func scanCapabilities(srcTauriDir string, security core.SecurityConfig, platforms map[string]core.Config) ([]CapabilityMapping, []string, error) {
+	files, _, err := sourceCapabilityFiles(srcTauriDir, needsJSON5Capabilities(srcTauriDir, platforms))
 	if err != nil {
 		return nil, nil, err
 	}

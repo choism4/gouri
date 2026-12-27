@@ -309,6 +309,9 @@ were outside that run.
   TOML files, `app.security.capabilities`, capabilities written in
   `tauri.conf.json` and `AppManifest::commands` are carried over, and
   `.json5` files when the project enables Tauri's `config-json5` feature.
+  File extensions are case-sensitive. Migration copies the files needed
+  by any target. The build and the running application use the JSON5
+  setting of the target OS and CPU, including the build script's features.
   Without any capability, core and plugin commands are refused as in
   Tauri. A rule matches the current host's `windows` pattern or the
   invoking view's `webviews` pattern, including character classes such as

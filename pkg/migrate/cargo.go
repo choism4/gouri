@@ -114,7 +114,8 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 
 // Resolve features of the tauri dependency, including renamed crates.
 func (s cargoSelection) tauri(manifest map[string]any, dest cargoTarget) (core.TauriTarget, bool) {
-	c, ok := s.dependenciesFor(manifest, false, dest)["tauri"]
+	deps := s.dependenciesFor(manifest, false, dest)
+	c, ok := deps["tauri"]
 	if !ok {
 		// Forwarded features can be explicit even without a local dependencies table.
 		if _, listed := manifest["dependencies"].(map[string]any); listed || !s.enabled["tauri"] {
@@ -126,7 +127,16 @@ func (s cargoSelection) tauri(manifest map[string]any, dest cargoTarget) (core.T
 		Unstable: c.has("unstable"), Devtools: c.has("devtools"),
 		ImagePNG: c.has("image-png"), ImageICO: c.has("image-ico"),
 		WebviewDataURL: c.has("webview-data-url"), MacOSProxy: c.has("macos-proxy"),
+		ConfigJSON5: configJSON5(c, deps["tauri-macros"], s.dependenciesFor(manifest, true, dest)),
 	}}, true
+}
+
+// The macros and the build script share the host copy of tauri-utils.
+// A direct runtime dependency on tauri-utils does not enable JSON5 there.
+func configJSON5(tauri, macros crate, build map[string]crate) bool {
+	return tauri.has("config-json5") || macros.has("config-json5") ||
+		build["tauri-build"].has("config-json5") || build["tauri-utils"].has("config-json5") ||
+		build["tauri-codegen"].has("config-json5")
 }
 
 // resolveWorkspace expands the member's dependency tables and returns the

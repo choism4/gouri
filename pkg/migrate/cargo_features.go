@@ -93,20 +93,20 @@ func (s cargoSelection) dependenciesFor(manifest map[string]any, build bool, des
 			crates[name] = c
 		}
 	}
-	add(manifest["dependencies"])
+	// Cargo's resolver v2 does not unify the application's regular
+	// dependencies with those of its build script.
+	section := "dependencies"
 	if build {
-		add(manifest["build-dependencies"])
+		section = "build-dependencies"
 	}
+	add(manifest[section])
 	targets, _ := manifest["target"].(map[string]any)
 	for selector, target := range targets {
 		if !dest.matches(selector) {
 			continue
 		}
 		table, _ := target.(map[string]any)
-		add(table["dependencies"])
-		if build {
-			add(table["build-dependencies"])
-		}
+		add(table[section])
 	}
 	return crates
 }

@@ -23,7 +23,7 @@ func trimAppCommands(dir string, src []byte, cfg core.Config) ([]byte, bool, err
 		return nil, false, err
 	}
 	defer root.Close()
-	policy, err := ipc.LoadProjectCapabilities(root.FS(), "capabilities", cfg)
+	policy, err := ipc.LoadProjectCapabilitiesForArch(root.FS(), "capabilities", cfg, resolveTargetArch())
 	if err != nil {
 		return nil, false, err
 	}

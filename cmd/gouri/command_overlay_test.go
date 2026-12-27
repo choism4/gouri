@@ -154,3 +154,30 @@ tauri={version="2",features=["macos-proxy"]}
 		t.Fatal("tag repeated", got)
 	}
 }
+
+func TestTrimCommandsUsesTargetJSON5(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "capabilities", "base.json"), `{"identifier":"base","windows":["main"],"permissions":["allow-name"]}`)
+	writeTestFile(t, filepath.Join(dir, "capabilities", "extra.json5"), `{identifier:'extra',windows:['main'],permissions:['allow-info']}`)
+	src := []byte(`package main
+func RegisterMigratedCommands(target router) {
+ target.Bind("name", func(){})
+ target.Bind("info", func(){})
+}`)
+	var cfg core.Config
+	cfg.App.Security.DeclaredCommands = []string{"name", "info"}
+	cfg.Build.RemoveUnusedCommands = true
+	cfg.Build.TauriFeatures = &core.TauriFeatures{}
+	cfg.Build.TauriTargets = map[string]core.TauriTarget{"arm64": {Features: core.TauriFeatures{ConfigJSON5: true}}}
+	for _, arch := range []string{"arm64", "amd64"} {
+		t.Setenv("GOARCH", arch)
+		out, changed, err := trimAppCommands(dir, src, cfg)
+		want := src
+		if arch == "amd64" {
+			want = bytes.Replace(src, []byte(`target.Bind("info", func(){})`), []byte(`if false { target.Bind("info", func(){}) }`), 1)
+		}
+		if err != nil || !bytes.Equal(out, want) || changed != (arch == "amd64") {
+			t.Fatalf("%s: %s, %v", arch, out, err)
+		}
+	}
+}

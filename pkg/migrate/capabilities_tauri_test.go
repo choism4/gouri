@@ -280,3 +280,77 @@ permissions=["fs:allow-remove"]`,
 		}
 	}
 }
+
+func TestJSON5CapabilitySelectionPerTarget(t *testing.T) {
+	const config = `{"identifier":"org.example.features"}`
+	const optional = `{identifier:"optional",windows:["main"],permissions:["core:app:allow-version"],}`
+	_, _, _, out := migrated(t, map[string]string{
+		"src-tauri/tauri.conf.json":         config,
+		"src-tauri/tauri.windows.conf.json": `{"build":{"features":["extra"]}}`,
+		"src-tauri/Cargo.toml": `[package]
+name="app"
+version="1.0.0"
+edition="2021"
+[features]
+extra=["shell/config-json5"]
+[dependencies]
+shell={package="tauri",version="2"}
+tauri-utils={version="2",features=["config-json5"]}
+[build-dependencies]
+tauri-build="2"
+[target.'cfg(all(target_os = "linux", target_arch="aarch64"))'.build-dependencies]
+utils={package="tauri-utils",version="2",features=["config-json5"]}
+[target.'cfg(target_os="macos")'.build-dependencies]
+tauri-build={version="2",features=["config-json5"]}`,
+		"src-tauri/capabilities/base.json":           `{"identifier":"base","windows":["main"],"permissions":["core:app:allow-name"]}`,
+		"src-tauri/capabilities/more/features.json5": optional,
+	})
+	if b, err := os.ReadFile(filepath.Join(out, "capabilities/more/features.json5")); err != nil || string(b) != optional {
+		t.Fatal("must preserve the file for the targets where it applies", err)
+	}
+	for _, tc := range []struct {
+		os, arch string
+		version  bool
+	}{
+		{"windows", "amd64", true}, {"darwin", "arm64", true},
+		{"linux", "arm64", true}, {"linux", "amd64", false}, {"android", "arm64", false},
+	} {
+		cfg, err := core.LoadConfigForTarget(filepath.Join(out, core.ConfigFileName), tc.os)
+		if err != nil {
+			t.Fatal(err)
+		}
+		policy, err := ipc.LoadProjectCapabilitiesForArch(os.DirFS(out), "capabilities", cfg, tc.arch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !allows(policy, "plugin:app|name") || allows(policy, "plugin:app|version") != tc.version {
+			t.Errorf("%s/%s: want JSON5 enabled = %v", tc.os, tc.arch, tc.version)
+		}
+	}
+}
+
+func TestJSON5CapabilityForwardedOnlyByOverlay(t *testing.T) {
+	_, _, _, out := migrated(t, map[string]string{
+		"src-tauri/tauri.conf.json":       conf2(""),
+		"src-tauri/tauri.linux.conf.json": `{"build":{"features":["more"]}}`,
+		"src-tauri/Cargo.toml": `[package]
+name="app"
+version="1.0.0"
+[dependencies]
+tauri="2"
+[features]
+more=["tauri/config-json5"]`,
+		"src-tauri/capabilities/base.json":      `{"identifier":"base","windows":["main"],"permissions":["core:app:allow-name"]}`,
+		"src-tauri/capabilities/features.json5": `{identifier:"info",windows:["main"],permissions:["core:app:allow-version"]}`,
+	})
+	for _, target := range []string{"linux", "windows"} {
+		cfg, err := core.LoadConfigForTarget(filepath.Join(out, core.ConfigFileName), target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		policy, err := ipc.LoadProjectCapabilities(os.DirFS(out), "capabilities", cfg)
+		if err != nil || allows(policy, "plugin:app|version") != (target == "linux") {
+			t.Fatalf("%s: overlay did not select capabilities, %v", target, err)
+		}
+	}
+}

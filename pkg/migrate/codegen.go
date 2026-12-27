@@ -12,8 +12,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-
-	"github.com/choism4/gouri/pkg/core"
 )
 
 const defaultPackageName = "main"
@@ -171,7 +169,11 @@ func Run(opts Options) (Report, error) {
 		filesWritten = append(filesWritten, overlayPath)
 	}
 
-	caps, capWarnings, err := scanCapabilities(srcTauriDir, cfg.App.Security, cfg.Build.Features...)
+	configs, err := configByPlatform(confRes)
+	if err != nil {
+		return Report{}, fmt.Errorf("read translated configuration: %w", err)
+	}
+	caps, capWarnings, err := scanCapabilities(srcTauriDir, cfg.App.Security, configs)
 	if err != nil {
 		return Report{}, err
 	}
@@ -249,12 +251,7 @@ func Run(opts Options) (Report, error) {
 
 	var tauriPlugins, pluginWarnings []string
 	var pluginBlock pluginCode
-	var configs map[string]core.Config
 	if shouldEmitMain {
-		configs, err = configByPlatform(confRes)
-		if err != nil {
-			return Report{}, fmt.Errorf("read translated configuration: %w", err)
-		}
 		member := loadCargoMember(projectRoot, srcTauriDir)
 		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders)
 	}
