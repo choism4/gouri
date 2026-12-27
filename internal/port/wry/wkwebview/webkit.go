@@ -14,7 +14,9 @@ package wkwebview
 // This is what Retained is in objc2, also for getters. No method keeps an ID it is given
 // unless it says so. An ID that a callback gets is borrowed for the call.
 //
-// Everything is for the main thread only, except Retain, IsMainThread and ExecAsync.
+// Calls are main-thread only except Retain, IsMainThread, ExecAsync, AutoreleasePool
+// and sending a scheme response (creating and releasing the NSHTTPURLResponse, and
+// the three TaskDid* messages). Task and URL references are released on the main thread.
 type webkit interface {
 	Retain(ID) ID
 	Release(ID) // nothing for 0

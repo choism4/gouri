@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/wry"
@@ -33,9 +34,16 @@ func createURLSchemeHandler(webviewID string, protocolIndex int) ID {
 		sys.AllocURLSchemeHandler, sys.InitObject, func() {})
 }
 
+const (
+	taskPending uint32 = iota
+	taskResponding
+	taskStopped
+)
+
 // schemeTask is a task that has not been answered or stopped. Its address is what the UUID is
 // upstream: a later task can be the same native object, but not the same schemeTask.
 type schemeTask struct {
+	state     atomic.Uint32
 	task      ID // retained
 	url       ID // retained; 0 while the request is read
 	webview   ID // only to compare
@@ -47,8 +55,8 @@ type schemeTask struct {
 // only.
 var schemeTasks = map[ID]*schemeTask{}
 
-// strandedTasks are tasks whose answer came on another thread and could not be handed to the main
-// one. Only the main thread may release what they hold, so the next call there does.
+// strandedTasks holds completed responses whose cleanup could not be queued. The next
+// protocol callback on the main thread removes them and releases the task and URL.
 var strandedTasks struct {
 	sync.Mutex
 	all []*schemeTask
@@ -60,7 +68,7 @@ func forgetStrandedTasks() {
 	strandedTasks.all = nil
 	strandedTasks.Unlock()
 	for _, t := range stranded {
-		t.forget()
+		t.finish()
 	}
 }
 
@@ -74,31 +82,35 @@ func addSchemeTask(task, webview ID, webviewID string) *schemeTask {
 	return t
 }
 
-// running is check_webview_id_valid and check_task_is_valid. forget removes the task when
-// its web view is closed, so there is one thing to look at.
-func (t *schemeTask) running() bool { return schemeTasks[t.task] == t }
+// A worker checks the state of this particular task, never the main-thread map.
+// Reusing the native address stops the previous task before registering its successor.
+func (t *schemeTask) running() bool { return t.state.Load() != taskStopped }
 
-// forget is remove_custom_task_key, and gives back what the responder holds upstream.
+// forget runs on the main thread. An in-flight response keeps both references until
+// its last call returns, even when WebKit stops the task from inside that call.
 func (t *schemeTask) forget() {
-	if !t.running() {
+	previous := t.state.Swap(taskStopped)
+	if previous == taskStopped {
 		return
 	}
 	delete(schemeTasks, t.task)
 	if t.cancel != nil {
 		t.cancel()
 	}
-	sys.Release(take(&t.url))
-	sys.Release(t.task)
+	if previous == taskPending {
+		t.release()
+	}
 }
 
-// hold keeps the task and its URL alive for a call, in which it can be stopped, and says whether
-// it is running. The caller calls release in every case.
-func (t *schemeTask) hold() (task, url ID, release func(), running bool) {
-	if !t.running() {
-		return 0, 0, func() {}, false
-	}
-	task, url = sys.Retain(t.task), sys.Retain(t.url)
-	return task, url, func() { sys.Release(url); sys.Release(task) }, true
+// finish runs once on the main thread for each successful transition to taskResponding.
+func (t *schemeTask) finish() {
+	t.forget()
+	t.release()
+}
+
+func (t *schemeTask) release() {
+	sys.Release(take(&t.url))
+	sys.Release(t.task)
 }
 
 // forgetSchemeTasks makes the answers to all tasks of a web view that is being closed come too
@@ -210,125 +222,84 @@ func readStream(stream ID) (body []byte, err error) {
 }
 
 func (t *schemeTask) respondWith404() {
-	defer t.forget()
-	task, url, release, running := t.hold()
-	defer release()
-	if !running {
+	if !t.state.CompareAndSwap(taskPending, taskResponding) {
 		return
 	}
-	response := sys.NewHTTPURLResponse(url, 404, http.HTTP11.String(), nil)
+	defer t.finish()
+	response := sys.NewHTTPURLResponse(t.url, 404, http.HTTP11.String(), nil)
 	if response == 0 {
 		return
 	}
 	defer sys.Release(response)
-	if t.running() && sys.TaskDidReceiveResponse(task, response) && t.running() {
-		sys.TaskDidFinish(task)
+	if t.running() && sys.TaskDidReceiveResponse(t.task, response) && t.running() {
+		sys.TaskDidFinish(t.task)
 	}
 }
 
-// respond is the responder. It works on every thread, but the answer is sent on the main one:
-// see OWNERSHIP.md.
-//
-// Upstream calls WebKit on the thread of the application, and WebKit waits for the main one with each of the
-// three messages. So the main loop goes on between them, and what it had to tell the page, like the focus after
-// a dialog, comes before the end of the answer. The three are queued one after the other here for that.
+// respond calls WKURLSchemeTask on the responding thread, as in Wry. WebKit can
+// run other work on the main thread between these calls. No registry lock is held.
 func (t *schemeTask) respond(response wry.Response[[]byte]) {
-	if sys.IsMainThread() {
-		defer recoverCallback("custom protocol response")
-		sys.AutoreleasePool(func() { t.answer(t.messages(response), func(next func()) { next() }) })
+	if !t.state.CompareAndSwap(taskPending, taskResponding) {
 		return
 	}
-	t.queue(func() { t.answer(t.messages(response), t.queue) })
-}
-
-// queue runs f on the main thread, later.
-func (t *schemeTask) queue(f func()) {
-	err := sys.ExecAsync(func() {
-		defer recoverCallback("custom protocol response")
-		f()
-	})
-	if err == nil {
-		return
-	}
-	slog.Error("wry: custom protocol response not sent", "err", err)
-	if sys.IsMainThread() {
-		t.forget()
-		return
-	}
-	strandedTasks.Lock()
-	defer strandedTasks.Unlock()
-	strandedTasks.all = append(strandedTasks.all, t)
-}
-
-// answer sends the first message and gives the rest to then. It uses the one answer of the task up. Nothing can
-// answer it again, so what it holds is given back also if the answer could not be sent; WebKit has the task until
-// it stops it.
-func (t *schemeTask) answer(messages []func(task, url ID) error, then func(func())) {
-	more := false
-	defer func() {
-		if !more {
-			t.forget()
+	defer recoverCallback("custom protocol response")
+	defer t.finishOnMain()
+	sys.AutoreleasePool(func() {
+		if err := t.answer(response); err != nil {
+			slog.Error("wry: Error responding to task", "err", err)
 		}
-	}()
-	task, url, release, running := t.hold()
-	defer release()
-	if !running {
-		return // upstream returns early too, without an error
-	}
-	if err := messages[0](task, url); err != nil {
-		slog.Error("wry: Error responding to task", "err", err)
+	})
+}
+
+func (t *schemeTask) finishOnMain() {
+	if sys.IsMainThread() {
+		t.finish()
 		return
 	}
-	if more = len(messages) > 1; more {
-		then(func() { t.answer(messages[1:], then) })
+	err := sys.ExecAsync(func() {
+		defer recoverCallback("custom protocol cleanup")
+		t.finish()
+	})
+	if err != nil {
+		slog.Error("wry: custom protocol cleanup deferred", "err", err)
+		strandedTasks.Lock()
+		strandedTasks.all = append(strandedTasks.all, t)
+		strandedTasks.Unlock()
 	}
 }
 
 // errTaskInvalid is CustomProtocolTaskInvalid: WebKit raised an exception, or the task was stopped by the message.
 var errTaskInvalid = errors.New("the custom protocol task is not running any more")
 
-// messages is fn response.
-//
-// Upstream quirks: of several headers with one name only the last is sent. The application can
-// overwrite content-length.
-func (t *schemeTask) messages(sent wry.Response[[]byte]) []func(task, url ID) error {
-	valid := func(ok bool) error {
-		if !ok || !t.running() {
-			return errTaskInvalid
+// answer is fn response. Of several headers with one name only the last is sent.
+// The application can overwrite content-length.
+func (t *schemeTask) answer(sent wry.Response[[]byte]) error {
+	headers := map[string]string{"content-length": strconv.Itoa(len(sent.Body))}
+	if mime, ok := sent.Headers.GetStr("content-type"); ok {
+		if _, err := mime.ToStr(); err != nil { // upstream panics
+			return fmt.Errorf("invalid content-type: %w", err)
 		}
-		return nil
 	}
-	return []func(task, url ID) error{
-		func(task, url ID) error {
-			headers := map[string]string{"content-length": strconv.Itoa(len(sent.Body))}
-			if mime, ok := sent.Headers.GetStr("content-type"); ok {
-				if _, err := mime.ToStr(); err != nil { // upstream panics
-					return fmt.Errorf("invalid content-type: %w", err)
-				}
-			}
-			for _, h := range sent.Headers.Iter() {
-				if value, err := h.Value.ToStr(); err == nil {
-					headers[h.Name.String()] = value
-				}
-			}
-			response := sys.NewHTTPURLResponse(url, int(sent.Status.Uint16()), sent.Version.String(), headers)
-			if response == 0 { // upstream panics
-				return fmt.Errorf("%w: NSHTTPURLResponse with the status %v", ErrNativeObject, sent.Status)
-			}
-			defer sys.Release(response)
-			if !t.running() {
-				return errTaskInvalid
-			}
-			return valid(sys.TaskDidReceiveResponse(task, response))
-		},
-		func(task, _ ID) error { return valid(sys.TaskDidReceiveData(task, sent.Body)) },
-		func(task, _ ID) error {
-			if !sys.TaskDidFinish(task) {
-				return errTaskInvalid
-			}
-			return nil
-		},
+	for _, h := range sent.Headers.Iter() {
+		if value, err := h.Value.ToStr(); err == nil {
+			headers[h.Name.String()] = value
+		}
 	}
+	response := sys.NewHTTPURLResponse(t.url, int(sent.Status.Uint16()), sent.Version.String(), headers)
+	if response == 0 { // upstream panics
+		return fmt.Errorf("%w: NSHTTPURLResponse with the status %v", ErrNativeObject, sent.Status)
+	}
+	defer sys.Release(response)
+	if !t.running() || !sys.TaskDidReceiveResponse(t.task, response) {
+		return errTaskInvalid
+	}
+	if !t.running() || !sys.TaskDidReceiveData(t.task, sent.Body) {
+		return errTaskInvalid
+	}
+	if !t.running() || !sys.TaskDidFinish(t.task) {
+		return errTaskInvalid
+	}
+	return nil
 }
 
 // stopTask is webView:stopURLSchemeTask:.

@@ -308,7 +308,9 @@ func (f *fake) on(name string, args ...any) func() {
 			entry += fmt.Sprintf(" %v", arg)
 		}
 	}
+	f.mu.Lock() // A worker can log a failed response at the same time.
 	f.log = append(f.log, entry)
+	f.mu.Unlock()
 	return func() {
 		if f.onCall != nil {
 			f.calls++
