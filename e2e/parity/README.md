@@ -22,7 +22,7 @@ with `macos_arm64=true`. Both the Tauri build and the drivers will use that
 runner type. Windows still runs alongside it. For example:
 
 ```sh
-gh workflow run parity.yml --ref "$(git branch --show-current)" -f macos_arm64=true -f only='^(drag-region|tray)$' -f runs=8
+gh workflow run parity.yml --ref "$(git branch --show-current)" -f macos_arm64=true -f only='^(drag-command|drag-region|tray)$' -f runs=8
 ```
 
 ## Reading a result

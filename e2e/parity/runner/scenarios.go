@@ -303,11 +303,40 @@ func scenarios() []scenario {
 			scenario{name: "ctrl-w", title: "Ctrl+W (no menu, so nothing should close)", do: accelerator('w', osinput.Ctrl, false)},
 		)
 	}
-	return append(append(list,
+	list = append(list,
 		scenario{name: "key-reload", title: "Browser reload key (Cmd/Ctrl+R)", do: accelerator('r', osinput.Primary(), false)},
 		scenario{name: "key-find", title: "Browser find key (Cmd/Ctrl+F)", do: accelerator('f', osinput.Primary(), false)},
 		scenario{name: "storage", title: "Storage handoff from Tauri to Gouri", do: storageScenario},
-	), append(stage6Scenarios(), append(imeScenarios(), nativeViewScenarios()...)...)...)
+	)
+	list = append(list, stage6Scenarios()...)
+	list = append(list, imeScenarios()...)
+	list = append(list, nativeViewScenarios()...)
+	return append(list, scenario{name: "drag-command", title: "Moving the window from a mousedown command", do: dragCommand})
+}
+
+// dragCommand uses the handle position, displacement and input timing of
+// Gate 4's TestDragRegionMovesWindow. Unlike drag-region the page starts the
+// drag explicitly. Keep the press, travel and release in one step so the
+// recorder never stops to query a window in the middle of the gesture.
+func dragCommand(r *run) {
+	r.activate()
+	r.step("add-handle", r.page("main", "dragHandle", nil))
+	r.step("drag", func() error {
+		p, err := r.element("main", "#drag-handle")
+		if err != nil {
+			return err
+		}
+		if err := r.press(p); err != nil {
+			return err
+		}
+		time.Sleep(200 * time.Millisecond) // 400 ms on the button including press.
+		end := point{p.X + 80, p.Y + 60}
+		if err := osinput.Path(r.in, osinput.Left, p.X, p.Y, end.X, end.Y, 20, 30*time.Millisecond); err != nil {
+			return err
+		}
+		time.Sleep(300 * time.Millisecond)
+		return r.in.Up(osinput.Left, end.X, end.Y)
+	})
 }
 
 // accelerator presses a shortcut twice; ends says that it ends the app.

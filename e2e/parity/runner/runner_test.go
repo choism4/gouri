@@ -46,6 +46,9 @@ func TestScenarioShards(t *testing.T) {
 		for i, s := range scenarios() {
 			for _, count := range []int{1, 2, 3, 4} {
 				want := i%count + 1
+				if count == 3 && s.name == "drag-command" {
+					want = 3
+				}
 				if goos == "darwin" && count == 3 && s.name == "dialog" {
 					want = 1
 				}
@@ -63,6 +66,38 @@ func TestScenarioShards(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestShortCommandDrag(t *testing.T) {
+	for _, goos := range []string{"darwin", "windows"} {
+		t.Run(goos, func(t *testing.T) {
+			rec := recorded(t, goos, "drag-command", 3)
+			args := []string{"-only", "^drag-command$", "-runs", "3"}
+			if code, why := rec.report(args...); code != 0 {
+				t.Fatalf("full gesture: %d: %.250s", code, why)
+			}
+			shorten := func(side string) {
+				for _, x := range rec.traces {
+					if x.Runtime != side {
+						continue
+					}
+					for _, step := range x.Steps {
+						if step.Name == "drag" {
+							step.Facts["page.main.api.window.outerPosition.x"] = 89
+						}
+					}
+				}
+			}
+			shorten("gouri")
+			if code, why := rec.report(args...); code != exitFindings {
+				t.Fatalf("only Gouri stopped short: %d: %.250s", code, why)
+			}
+			shorten("tauri")
+			if code, why := rec.report(args...); code != exitInconclusive {
+				t.Fatalf("reference also stopped short: %d: %.250s", code, why)
+			}
+		})
+	}
 }
 
 // The report must still reject a dialog recording mixed in from another

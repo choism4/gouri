@@ -114,6 +114,12 @@
    {"step": "hide", "facts": {"native.hidden.visible": false}},
    {"step": "close-main", "events": ["host.close-requested", "host.destroyed"], "inputs": ["click 0"]}
   ],
+  "drag-command": [
+   {"step": "place"},
+   {"step": "activate"},
+   {"step": "add-handle", "events": ["runtime:main.drag-handle.ready"]},
+   {"step": "drag", "events": ["dom:main.mousedown", "runtime:main.drag-handle.started"], "inputs": ["down 0", "drag 0", "up 0"], "facts": {"page.main.api.window.outerPosition.x": 140, "page.main.api.window.outerPosition.y": 90}}
+  ],
   "drag-region": [
    {"step": "place"},
    {"step": "activate"},

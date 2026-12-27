@@ -147,6 +147,10 @@ func recordAll(args []string) error {
 // transfers about 236 s (21 min for 16 runs scaled to 3), plus part 1
 // already has the 37 s mutant check. Keep the order within each part.
 func scenarioShard(goos, name string, index, count int) int {
+	// Keep the new gesture away from the long dialog and plugins parts.
+	if count == 3 && name == "drag-command" {
+		return 3
+	}
 	if goos == "darwin" && count == 3 && name == "dialog" {
 		return 1
 	}
