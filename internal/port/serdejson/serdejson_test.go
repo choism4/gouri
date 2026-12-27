@@ -225,3 +225,50 @@ func TestSelectedChildren(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLongAndEscapedStrings(t *testing.T) {
+	for _, s := range []string{"", "a", "한글", strings.Repeat("a", 1<<20), strings.Repeat("공백 😁 ", 8192)} {
+		for _, esc := range []string{"", "\n\\\t\"", "\x00😄"} {
+			want := s + esc + s
+			data, _ := json.Marshal(want)
+			got, err := Parse(data)
+			if err != nil || got != want {
+				t.Fatalf("round trip of %d bytes: %v", len(want), err)
+			}
+			clear(data)
+			if got != want {
+				t.Fatal("string shares the input buffer")
+			}
+		}
+	}
+	for input, want := range map[string]string{
+		"\"한a\xff\"":      "invalid unicode code point at line 1 column 6",
+		"\n\"a\\n뻐\xff\"": "invalid unicode code point at line 2 column 8",
+		"\"x\\ttext":      "EOF while parsing a string at line 1 column 8",
+		"\"ab\n\"":        "control character (\\u0000-\\u001F) found while parsing a string at line 1 column 4",
+	} {
+		if _, err := Parse([]byte(input)); err == nil || err.Error() != want {
+			t.Errorf("%q got %v, want %q", input, err, want)
+		}
+	}
+}
+
+func BenchmarkStringValue(b *testing.B) {
+	for _, tc := range []struct{ name, body string }{
+		{"short", "hello"},
+		{"plain", strings.Repeat("a", 1<<20)},
+		{"unicode", strings.Repeat("한글🍎", 10000)},
+		{"escaped", strings.Repeat("test\n", 10000)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			body, _ := json.Marshal(tc.body)
+			b.SetBytes(int64(len(body)))
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := Parse(body); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

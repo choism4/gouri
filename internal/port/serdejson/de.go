@@ -326,95 +326,109 @@ func (p *strictJSONParser) parseString() (string, error) {
 	p.advance() // '"'
 	var out strings.Builder
 	for {
-		if p.pos >= len(p.data) {
+		// Copy unescaped runs as a whole. The column counts bytes even for
+		// multibyte characters. A newline terminates the run as a control.
+		start := p.pos
+		end := start
+		for end < len(p.data) {
+			c := p.data[end]
+			if c == '"' || c == '\\' || c < 0x20 {
+				break
+			}
+			if c >= utf8.RuneSelf && !p.ignoring {
+				_, size := utf8.DecodeRune(p.data[end:])
+				if size == 1 {
+					p.pos = end
+					p.col += end - start
+					return "", p.errf("invalid unicode code point")
+				}
+				end += size
+			} else {
+				end++
+			}
+		}
+		p.pos = end
+		p.col += end - start
+		if end == len(p.data) {
 			return "", p.errf("EOF while parsing a string")
 		}
-		b := p.data[p.pos]
+		b := p.data[end]
 		if b == '"' {
 			p.advance()
+			if p.ignoring {
+				return "", nil
+			}
+			if out.Len() == 0 {
+				return string(p.data[start:end]), nil
+			}
+			out.Write(p.data[start:end])
 			return out.String(), nil
+		}
+		if !p.ignoring {
+			out.Write(p.data[start:end])
 		}
 		if b < 0x20 {
 			return "", p.errf("control character (\\u0000-\\u001F) found while parsing a string")
 		}
-		if b == '\\' {
-			p.advance()
-			if p.pos >= len(p.data) {
-				return "", p.errf("EOF while parsing a string")
+		// The run ended at an escape.
+		p.advance()
+		if p.pos >= len(p.data) {
+			return "", p.errf("EOF while parsing a string")
+		}
+		esc := p.advance()
+		switch esc {
+		case '"':
+			out.WriteByte('"')
+		case '\\':
+			out.WriteByte('\\')
+		case '/':
+			out.WriteByte('/')
+		case 'b':
+			out.WriteByte('\b')
+		case 'f':
+			out.WriteByte('\f')
+		case 'n':
+			out.WriteByte('\n')
+		case 'r':
+			out.WriteByte('\r')
+		case 't':
+			out.WriteByte('\t')
+		case 'u':
+			u1, err := p.parseHex4()
+			if err != nil {
+				return "", err
 			}
-			esc := p.advance()
-			switch esc {
-			case '"':
-				out.WriteByte('"')
-			case '\\':
-				out.WriteByte('\\')
-			case '/':
-				out.WriteByte('/')
-			case 'b':
-				out.WriteByte('\b')
-			case 'f':
-				out.WriteByte('\f')
-			case 'n':
-				out.WriteByte('\n')
-			case 'r':
-				out.WriteByte('\r')
-			case 't':
-				out.WriteByte('\t')
-			case 'u':
-				u1, err := p.parseHex4()
+			if p.ignoring {
+				continue
+			}
+			if u1 >= 0xD800 && u1 <= 0xDBFF {
+				// Must be followed by \uDC00..\uDFFF.
+				for _, want := range []byte{'\\', 'u'} {
+					if p.pos == len(p.data) {
+						return "", p.consumed("EOF while parsing a string")
+					}
+					if p.advance() != want {
+						return "", p.consumed("unexpected end of hex escape")
+					}
+				}
+				u2, err := p.parseHex4()
 				if err != nil {
 					return "", err
 				}
-				if p.ignoring {
-					continue
-				}
-				if u1 >= 0xD800 && u1 <= 0xDBFF {
-					// Must be followed by \uDC00..\uDFFF.
-					for _, want := range []byte{'\\', 'u'} {
-						if p.pos == len(p.data) {
-							return "", p.consumed("EOF while parsing a string")
-						}
-						if p.advance() != want {
-							return "", p.consumed("unexpected end of hex escape")
-						}
-					}
-					u2, err := p.parseHex4()
-					if err != nil {
-						return "", err
-					}
-					if u2 < 0xDC00 || u2 > 0xDFFF {
-						return "", p.consumed("lone leading surrogate in hex escape")
-					}
-					r := 0x10000 + ((rune(u1) - 0xD800) << 10) + (rune(u2) - 0xDC00)
-					out.WriteRune(r)
-				} else if u1 >= 0xDC00 && u1 <= 0xDFFF {
-					// Matches serde_json's wording on standalone trailing surrogate.
+				if u2 < 0xDC00 || u2 > 0xDFFF {
 					return "", p.consumed("lone leading surrogate in hex escape")
-				} else {
-					out.WriteRune(rune(u1))
 				}
-			default:
-				return "", p.consumed("invalid escape")
+				r := 0x10000 + ((rune(u1) - 0xD800) << 10) + (rune(u2) - 0xDC00)
+				out.WriteRune(r)
+			} else if u1 >= 0xDC00 && u1 <= 0xDFFF {
+				// Matches serde_json's wording on standalone trailing surrogate.
+				return "", p.consumed("lone leading surrogate in hex escape")
+			} else {
+				out.WriteRune(rune(u1))
 			}
-			continue
+		default:
+			return "", p.consumed("invalid escape")
 		}
-		if p.ignoring {
-			p.advance()
-			continue
-		}
-		if b < 0x80 {
-			p.advance()
-			out.WriteByte(b)
-			continue
-		}
-		r, sz := utf8.DecodeRune(p.data[p.pos:])
-		if r == utf8.RuneError && sz == 1 {
-			return "", p.errf("invalid unicode code point")
-		}
-		for i := 0; i < sz; i++ {
-			p.advance()
-		}
-		out.WriteRune(r)
 	}
 }
 
