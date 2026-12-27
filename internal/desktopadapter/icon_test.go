@@ -2,10 +2,55 @@ package desktopadapter
 
 import (
 	"bytes"
+	"errors"
+	stdimage "image"
+	"image/png"
+	"log/slog"
 	"testing"
+
+	"github.com/choism4/gouri/internal/port/tauri"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/pkg/core"
 
 	"github.com/choism4/gouri/internal/port/tauri/image"
 )
+
+func TestEmbeddedWindowIconAtStartup(t *testing.T) {
+	pixels := []byte{20, 30, 40, 128, 50, 60, 70, 255}
+	src := stdimage.NewNRGBA(stdimage.Rect(0, 0, 2, 1))
+	copy(src.Pix, pixels)
+	var b bytes.Buffer
+	if err := png.Encode(&b, src); err != nil {
+		t.Fatal(err)
+	}
+	for _, goos := range []string{"linux", "darwin"} {
+		t.Run(goos, func(t *testing.T) {
+			stop := errors.New("observed icon before native window creation")
+			app := &App{opts: Options{
+				Settings: Settings{GOOS: goos},
+				Logger:   slog.Default(),
+				Thread:   func() (uint64, bool) { return 1, true },
+				Builder:  func(rt.RuntimeType) *tauri.Builder { return nil },
+				Connect: []func(*tauri.Builder, *tauri.Context, Application) (*tauri.Builder, error){
+					func(_ *tauri.Builder, c *tauri.Context, _ Application) (*tauri.Builder, error) {
+						icon := c.DefaultIcon
+						if icon == nil || icon.Width != 2 || icon.Height != 1 || !bytes.Equal(icon.RGBA, pixels) {
+							t.Errorf("icon: %+v", icon)
+						}
+						return nil, stop
+					},
+				},
+			}}
+			cfg := core.Config{Identifier: "app.example.icon", App: core.AppConfig{WindowIconData: b.Bytes()}}
+			if err := app.Configure(cfg); err != nil {
+				t.Fatal(err)
+			}
+			if err := app.build(); !errors.Is(err, stop) {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 func TestLoadDefaultWindowIcon(t *testing.T) {
 	prev := defaultWindowIconFromResource

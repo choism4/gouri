@@ -386,6 +386,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"Bundle.Active":               pointer(true),
 		"Bundle.Targets":              core.BundleTargets{"deb"},
 		"App.Windows[].WindowEffects": func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),
+		"App.WindowIconData":          []byte{2},
 		"App.TrayIcon.IconData":       []byte{1},
 		"Build.DevURL":                "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
 		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
@@ -397,7 +398,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + string(app.TrayIconData)
+		return fmt.Sprintf("%s %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + string(app.TrayIconData) + string(app.WindowIconData)
 	}
 	before := result(base())
 

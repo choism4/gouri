@@ -784,10 +784,14 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 	}
 
+	windowIcon, iconErr := readWindowIcon(srcTauriDir, rawIcons)
+	if iconErr != nil {
+		warnings = append(warnings, fmt.Sprintf("%s: default window icon omitted: %v", tctx.fileName, iconErr))
+	}
 	var tray *core.TrayIconConfig
 	if raw.App != nil && raw.App.TrayIcon != nil {
 		t := raw.App.TrayIcon
-		data, err := readTrayIcon(srcTauriDir, t.IconPath)
+		data, err := readProjectIcon(srcTauriDir, t.IconPath)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s: app.trayIcon omitted: %v", tctx.fileName, err))
 		} else {
@@ -804,6 +808,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		MainBinaryName: raw.MainBinaryName,
 		App: core.AppConfig{
 			EnableGTKAppID:      raw.App != nil && raw.App.EnableGTKAppID,
+			WindowIconData:      windowIcon,
 			TrayIcon:            tray,
 			TauriWindowDefaults: tauriWindowDefaults,
 			Windows:             windows,
@@ -911,6 +916,7 @@ type configJSONOut struct {
 	Build       core.BuildConfig `json:"build"`
 	App         struct {
 		EnableGTKAppID      bool                 `json:"enableGTKAppId,omitempty"`
+		WindowIconData      []byte               `json:"windowIconData,omitempty"`
 		TrayIcon            *core.TrayIconConfig `json:"trayIcon,omitempty"`
 		TauriWindowDefaults bool                 `json:"tauriWindowDefaults,omitempty"`
 		Windows             []windowConfigOut    `json:"windows"`
@@ -932,6 +938,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Version = cfg.Version
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
+	out.App.WindowIconData = cfg.App.WindowIconData
 	out.App.TrayIcon = cfg.App.TrayIcon
 	out.App.TauriWindowDefaults = cfg.App.TauriWindowDefaults
 	out.App.Security = cfg.App.Security

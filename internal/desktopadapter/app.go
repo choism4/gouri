@@ -383,7 +383,14 @@ func (a *App) buildLocked(id uint64) error {
 	if set := a.opts.Native.identity; configured && set != nil {
 		set(converted.Config.Identifier, converted.Package.Name, tauriDefaults)
 	}
-	if context.DefaultIcon == nil {
+	if len(converted.WindowIconData) > 0 {
+		var icon *image.Image
+		if icon, err = a.decodeIcon(converted.WindowIconData); err != nil {
+			err = fmt.Errorf("app.windowIconData: %w", err)
+			return err
+		}
+		context.DefaultIcon = &tauriruntime.Icon{RGBA: icon.RGBA(), Width: icon.Width(), Height: icon.Height()}
+	} else if context.DefaultIcon == nil {
 		context.DefaultIcon = loadDefaultWindowIcon(a.effectiveGOOS())
 	}
 	native, err := a.connect(context, converted)

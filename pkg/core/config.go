@@ -891,6 +891,9 @@ type TrayIconConfig struct {
 
 // AppConfig holds window declarations and security settings.
 type AppConfig struct {
+	// WindowIconData embeds the PNG selected by Tauri codegen on Unix.
+	// Windows reads the application icon from its executable resource.
+	WindowIconData []byte          `json:"windowIconData,omitempty"`
 	EnableGTKAppID bool            `json:"enableGTKAppId,omitempty"`
 	TrayIcon       *TrayIconConfig `json:"trayIcon,omitempty"`
 	// TauriWindowDefaults preserves empty window lists and explicit blank titles

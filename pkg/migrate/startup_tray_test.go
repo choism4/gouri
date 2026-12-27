@@ -79,11 +79,11 @@ func TestTrayImageMustBeAProjectImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"../outside.png", "invalid.png", "missing.png"} {
-		if data, err := readTrayIcon(dir, name); err == nil || len(data) != 0 {
+		if data, err := readProjectIcon(dir, name); err == nil || len(data) != 0 {
 			t.Errorf("unexpected image from %s", name)
 		}
 	}
-	if data, err := readTrayIcon("", filepath.Join(root, "outside.png")); err == nil || len(data) != 0 {
+	if data, err := readProjectIcon("", filepath.Join(root, "outside.png")); err == nil || len(data) != 0 {
 		t.Error("byte-only migration read a file")
 	}
 }

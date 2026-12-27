@@ -42,6 +42,7 @@ var lateSettings = []struct {
 	{"build", lateUnread, nil}, // see devURL
 	{"app.windows", lateTaken, nil},
 	{"app.enableGTKAppId", lateRefused, func(a Application) any { return a.Config.App.EnableGTKAppID }},
+	{"app.windowIconData", lateRefused, func(a Application) any { return a.WindowIconData }},
 	{"app.trayIcon", lateRefused, func(a Application) any { return []any{a.Config.App.TrayIcon, a.TrayIconData} }},
 	{"app.tauriWindowDefaults", lateTaken, nil},
 	{"app.withGlobalTauri", lateTaken, nil},

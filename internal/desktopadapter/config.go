@@ -58,10 +58,11 @@ func (s Settings) readsDevURL() bool {
 // Application is a configuration in the types of the port. Config.App.Windows has the configured
 // windows in their order.
 type Application struct {
-	TrayIconData []byte
-	Config       tauriutils.Config
-	Package      tauriutils.PackageInfo
-	Assets       fs.FS // Config.Assets as given, nil if there are none
+	WindowIconData []byte
+	TrayIconData   []byte
+	Config         tauriutils.Config
+	Package        tauriutils.PackageInfo
+	Assets         fs.FS // Config.Assets as given, nil if there are none
 
 	// DisableIPC has the labels of configured windows without the bridge. Tauri has no such
 	// setting for a window.
@@ -174,6 +175,9 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	// The public asset router and page rewriter both read Csp directly.
 	if buildmode.DevMode(s.DevMode) && c.App.Security.DevCsp != nil {
 		c.App.Security.Csp = c.App.Security.DevCsp
+	}
+	if app.effectiveGOOS() != "windows" {
+		app.WindowIconData = slices.Clone(cfg.App.WindowIconData)
 	}
 	if t := cfg.App.TrayIcon; t != nil {
 		app.TrayIconData = append([]byte(nil), t.IconData...)
