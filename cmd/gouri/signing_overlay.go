@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/choism4/gouri/pkg/core"
 )
 
-// Like tauri-utils' WindowsConfig::to_tokens, keep packaging-only signing
-// inputs out of the runtime. An override alone is insufficient: go:embed
-// would still include the original bytes from every platform config file.
-func signingConfigOverlay(dir string) (path string, clean func(), err error) {
+// projectBuildOverlay prepares the build inputs without modifying source
+// files. A config override alone is insufficient for signing inputs because
+// go:embed also includes the original bytes from every platform file.
+func projectBuildOverlay(dir string, cfg core.Config) (path string, clean func(), err error) {
 	dir, err = filepath.Abs(dir)
 	if err != nil {
 		return "", nil, err
@@ -29,7 +31,9 @@ func signingConfigOverlay(dir string) (path string, clean func(), err error) {
 	}()
 	for _, e := range entries {
 		name := e.Name()
-		if !e.Type().IsRegular() || !strings.HasPrefix(name, "gouri") || !strings.HasSuffix(name, ".conf.json") {
+		commands := cfg.Build.RemoveUnusedCommands && name == "backend_migrated.go"
+		config := strings.HasPrefix(name, "gouri") && strings.HasSuffix(name, ".conf.json")
+		if !e.Type().IsRegular() || (!config && !commands) {
 			continue
 		}
 		src := filepath.Join(dir, name)
@@ -37,15 +41,21 @@ func signingConfigOverlay(dir string) (path string, clean func(), err error) {
 		if err != nil {
 			return "", nil, err
 		}
-		data, changed, err := withoutWindowsSigning(raw)
+		var data []byte
+		var changed bool
+		if commands {
+			data, changed, err = trimAppCommands(dir, raw, cfg)
+		} else {
+			data, changed, err = withoutWindowsSigning(raw)
+		}
 		if err != nil {
-			return "", nil, fmt.Errorf("prepare %s for embedding: %w", name, err)
+			return "", nil, fmt.Errorf("prepare %s for build: %w", name, err)
 		}
 		if !changed {
 			continue
 		}
 		if work == "" {
-			work, err = os.MkdirTemp("", "gouri-config-*")
+			work, err = os.MkdirTemp("", "gouri-build-*")
 			if err != nil {
 				return "", nil, err
 			}

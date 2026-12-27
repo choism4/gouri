@@ -30,6 +30,9 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
     if target == nil || backend == nil { return fmt.Errorf("target and backend must not be nil") }
 `)
 	for _, cmd := range plan.commands {
+		if cmd.RustFunction != "" && cmd.RustFunction != cmd.Name {
+			fmt.Fprintf(buf, "// Tauri function: %q\n", cmd.RustFunction)
+		}
 		fmt.Fprintf(buf, "target.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any,error) {\n", cmd.Name)
 		args := "ctx"
 		takesRequest := cmd.takesRequest()

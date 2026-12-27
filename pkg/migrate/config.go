@@ -23,12 +23,12 @@ const (
 
 // Rust booleans with serde(default) accept an absent key but reject an
 // explicit null. Go's json.Unmarshal into bool would silently accept both.
-func decodeBundleBool(raw json.RawMessage, dst *bool, name string) error {
+func decodeConfigBool(raw json.RawMessage, dst *bool, name string) error {
 	if len(raw) == 0 {
 		return nil
 	}
 	if bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, dst) != nil {
-		return fmt.Errorf("bundle.%s: expected a boolean", name)
+		return fmt.Errorf("%s: expected a boolean", name)
 	}
 	return nil
 }
@@ -44,6 +44,7 @@ type tauriConfigRaw struct {
 	} `json:"package"`
 	Build *struct {
 		Features               []string          `json:"features"`
+		RemoveUnusedCommands   json.RawMessage   `json:"removeUnusedCommands"`
 		DevURL                 string            `json:"devUrl"`
 		DevPath                string            `json:"devPath"`
 		FrontendDist           json.RawMessage   `json:"frontendDist"`
@@ -548,6 +549,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		CargoDescription:  cargo.description,
 	}
 	if raw.Build != nil {
+		if err := decodeConfigBool(raw.Build.RemoveUnusedCommands, &buildCfg.RemoveUnusedCommands, "build.removeUnusedCommands"); err != nil {
+			return core.Config{}, nil, warnings, err
+		}
 		buildCfg.DevURL = firstNonEmpty(raw.Build.DevURL, raw.Build.DevPath)
 		distRaw := raw.Build.FrontendDist
 		if len(bytes.TrimSpace(distRaw)) == 0 || bytes.Equal(bytes.TrimSpace(distRaw), []byte("null")) {
@@ -780,7 +784,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		var windowsBundle *core.WindowsBundleConfig
 		if w := raw.Bundle.Windows; w != nil {
 			windowsBundle = &w.WindowsBundleConfig
-			if err := decodeBundleBool(w.TimestampProtocol, &windowsBundle.TSP, "windows.tsp"); err != nil {
+			if err := decodeConfigBool(w.TimestampProtocol, &windowsBundle.TSP, "bundle.windows.tsp"); err != nil {
 				return core.Config{}, nil, warnings, err
 			}
 			command, err := tauriutils.UnmarshalSignCommandJSON(w.SignCommand)
@@ -814,7 +818,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
 			Windows:          tctx.windowsBundleOrNil(windowsBundle),
 		}
-		if err := decodeBundleBool(raw.Bundle.UseLocalToolsDir, &bundleMeta.UseLocalToolsDir, "useLocalToolsDir"); err != nil {
+		if err := decodeConfigBool(raw.Bundle.UseLocalToolsDir, &bundleMeta.UseLocalToolsDir, "bundle.useLocalToolsDir"); err != nil {
 			return core.Config{}, nil, warnings, err
 		}
 		if bundleMeta.UseLocalToolsDir {

@@ -103,7 +103,7 @@ func ParseTauriCapabilitiesFS(fsys fs.FS, dir string) (*IPCPolicy, error) {
 // LoadProjectCapabilities selects core permissions for a project's original
 // Tauri crate. The product version and the bundler version are independent.
 func LoadProjectCapabilities(fsys fs.FS, dir string, cfg core.Config) (*IPCPolicy, error) {
-	return loadCapabilities(fsys, dir, cfg.App.Security, projectCoreMinor(cfg))
+	return loadCapabilities(fsys, dir, cfg.App.Security, projectCoreMinor(cfg), cfg.Build.RemoveUnusedCommands)
 }
 
 // LoadCapabilities builds the IPCPolicy of an application from its capability
@@ -119,10 +119,10 @@ func LoadProjectCapabilities(fsys fs.FS, dir string, cfg core.Config) (*IPCPolic
 // error. The result is nil when there is no capability at all: core and plugin
 // commands are refused then.
 func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IPCPolicy, error) {
-	return loadCapabilities(fsys, dir, security, bundledCore)
+	return loadCapabilities(fsys, dir, security, bundledCore, false)
 }
 
-func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, coreMinor int) (*IPCPolicy, error) {
+func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, coreMinor int, trim bool) (*IPCPolicy, error) {
 	var files []string
 	err := fs.WalkDir(fsys, dir, func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -163,6 +163,10 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, core
 		Capabilities:     cloneJSONList(security.Capabilities),
 		DeclaredCommands: append([]string(nil), security.DeclaredCommands...),
 	}}
+	if trim {
+		resolver.collectCommands = true
+		policy.selection = &commandSelection{appACL: resolver.app != nil, commands: make(map[string]struct{})}
+	}
 	type loaded struct {
 		rule   CapabilityRule
 		appACL bool
@@ -222,10 +226,16 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, core
 	declared := resolver.app != nil
 	appACL := declared
 	for _, l := range active {
+		if trim {
+			for _, cmd := range l.rule.buildCommands {
+				policy.selection.commands[cmd] = struct{}{}
+			}
+			l.rule.buildCommands = nil
+		}
 		appACL = appACL || l.appACL
 		policy.Rules = append(policy.Rules, l.rule)
 	}
-	if len(policy.Rules) == 0 && !declared {
+	if len(policy.Rules) == 0 && !declared && !trim {
 		return nil, nil
 	}
 	policy.AllowLocalAppCommands = !appACL

@@ -57,6 +57,9 @@ func (r *Router) Bind(command string, handler core.InvokeHandler) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if !r.policy.registerPlugin(command) {
+		return
+	}
 	if r.handlers == nil {
 		r.handlers = make(map[string]core.InvokeHandler)
 	}
@@ -71,6 +74,9 @@ func (r *Router) Alias(command, target string) bool {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if !r.policy.registerPlugin(command) {
+		return false
+	}
 	handler := r.handlers[target]
 	if handler == nil {
 		return false

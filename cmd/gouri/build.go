@@ -257,7 +257,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
 	if err := withMacOSSDK(absDir, resolveTargetArch(), cfg.App.TauriWindowDefaults, activeMacOSSDK, func() error {
-		return runGoBuild(absDir, binaryPath, true, stderr)
+		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg)
 	}); err != nil {
 		return err
 	}
@@ -498,11 +498,15 @@ func goBuildArgs(projectDir, outputBin string, release bool) []string {
 // old Gouri library. After a development build the caller calls
 // dropReplacedCopies, so that the application starts without waiting for it.
 func runGoBuild(projectDir, outputBin string, release bool, stderr io.Writer) error {
+	return runConfiguredGoBuild(projectDir, outputBin, release, stderr, core.Config{})
+}
+
+func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.Writer, cfg core.Config) error {
 	env := goEnv()
 	ensureGoSumIfMissing(projectDir, env)
 
 	args := goBuildArgs(projectDir, outputBin, release)
-	overlay, clean, err := signingConfigOverlay(projectDir)
+	overlay, clean, err := projectBuildOverlay(projectDir, cfg)
 	if err != nil {
 		return err
 	}

@@ -425,6 +425,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 					cmd.Name = name
 					// tauri-macros passes stringify!(rename) to CommandItem.
 					cmd.RenameLiteral = wire
+					cmd.RustFunction = rustName
 				}
 				out.commands = append(out.commands, rawRustCommand{rustName: rustName, cmd: cmd, rawParams: params, scope: fn.scope})
 			}

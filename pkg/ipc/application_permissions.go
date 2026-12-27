@@ -12,8 +12,9 @@ import (
 // A resolver belongs to one project. A local permission must never alter the
 // bundled plugin table or the permissions of another running app.
 type permissionResolver struct {
-	coreMinor int
-	app       map[string]tauriPermissionDef
+	collectCommands bool
+	coreMinor       int
+	app             map[string]tauriPermissionDef
 }
 
 func newPermissionResolver(security core.SecurityConfig, coreMinor int) (permissionResolver, error) {

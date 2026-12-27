@@ -39,7 +39,8 @@ type CapabilityRule struct {
 	// command before it looks at the window.
 	DenyAllWindows bool `json:"denyAllWindows,omitempty"`
 	// notes are remarks about the permissions for the log at the start.
-	notes []string
+	notes         []string
+	buildCommands []string // collected before filtering for the target platform
 }
 
 // IPCPolicy enforces per-window and per-origin IPC isolation across WebView bridge
@@ -73,7 +74,8 @@ type IPCPolicy struct {
 	AllowAllCommands bool `json:"-"`
 
 	// security is the configuration LoadCapabilities built the policy from.
-	security *core.SecurityConfig
+	security  *core.SecurityConfig
+	selection *commandSelection
 }
 
 // AllowAll returns a policy without permission checks for the application's own
@@ -201,6 +203,7 @@ func (p *IPCPolicy) Clone() *IPCPolicy {
 		ScopedACL:             p.ScopedACL,
 		AllowAllCommands:      p.AllowAllCommands,
 		security:              p.security,
+		selection:             p.selection, // immutable once the policy is loaded
 	}
 	if len(p.Rules) > 0 {
 		cp.Rules = make([]CapabilityRule, len(p.Rules))
@@ -708,6 +711,7 @@ func (r permissionResolver) buildCapabilityRule(raw tauriCapabilityJSON) (Capabi
 		}
 		appACL = appACL || res.appACL
 		rule.notes = append(rule.notes, res.notes...)
+		rule.buildCommands = append(rule.buildCommands, res.buildCommands...)
 		rule.AllowedCommands = append(rule.AllowedCommands, res.allow...)
 		rule.DeniedCommands = append(rule.DeniedCommands, res.deny...)
 		rule.Scopes = append(rule.Scopes, res.scopes...)
@@ -727,11 +731,11 @@ func (r permissionResolver) buildCapabilityRule(raw tauriCapabilityJSON) (Capabi
 	// A capability for another platform, or for no platform at all (an empty
 	// list), is inactive: it neither allows nor denies.
 	if (raw.Platforms != nil && len(raw.Platforms) == 0) || !platformListIncludesCurrent(raw.Platforms) {
-		return CapabilityRule{ID: rule.ID}, appACL, nil
+		return CapabilityRule{ID: rule.ID, buildCommands: rule.buildCommands}, appACL, nil
 	}
 	// A capability without any origin matches nothing.
 	if !local && len(allowedOrigins) == 0 {
-		return CapabilityRule{ID: rule.ID}, appACL, nil
+		return CapabilityRule{ID: rule.ID, buildCommands: rule.buildCommands}, appACL, nil
 	}
 	// A capability without any window allows nothing (an empty Windows list
 	// never matches), but its denies still count.

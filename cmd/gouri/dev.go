@@ -161,7 +161,7 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 	// Platform metadata and --config are files that exist only during the build.
 	passing := targetOS == "windows" || targetOS == "darwin" && cfg.App.TauriWindowDefaults || cliPatch != nil
 	compile := func() error {
-		if err := runGoBuild(p.dir, binPath, false, stderr); err != nil {
+		if err := runConfiguredGoBuild(p.dir, binPath, false, stderr, cfg); err != nil {
 			return err
 		}
 		if passing {

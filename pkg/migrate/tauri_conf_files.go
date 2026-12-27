@@ -191,7 +191,7 @@ var tauriUpdaterSpec = &tauriKeySpec{Children: withChildren(
 // key with a non-default value is reported as a warning so nothing is dropped silently.
 var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "mainBinaryName", "productName", "version", "identifier"), map[string]*tauriKeySpec{
 	// withGlobalTauri (app in v2, build in v1) is translated to gouri.conf.json app.withGlobalTauri.
-	"build": {Children: keys("devUrl", "frontendDist", "additionalWatchFolders", "beforeDevCommand", "beforeBuildCommand", "beforeBundleCommand", "devPath", "distDir", "withGlobalTauri")},
+	"build": {Children: keys("devUrl", "frontendDist", "removeUnusedCommands", "additionalWatchFolders", "beforeDevCommand", "beforeBuildCommand", "beforeBundleCommand", "devPath", "distDir", "withGlobalTauri")},
 	"app": {Children: map[string]*tauriKeySpec{
 		"appDirectoriesOverride": {Children: keys("config", "data", "localData", "cache", "log")},
 		"enableGTKAppId":         leafKey,

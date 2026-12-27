@@ -220,12 +220,13 @@ func platformListIncludesCurrent(platforms []string) bool {
 // resolvedPermission is the flattened result of expanding a permission
 // identifier (including nested sets) against the upstream table.
 type resolvedPermission struct {
-	allow        []string
-	deny         []string
-	scopes       []ScopedCommands
-	globalScopes map[string]*CommandScope
-	appACL       bool
-	notes        []string // for the log
+	buildCommands []string
+	allow         []string
+	deny          []string
+	scopes        []ScopedCommands
+	globalScopes  map[string]*CommandScope
+	appACL        bool
+	notes         []string // for the log
 }
 
 // capabilityPermission is one entry of a capability's "permissions" array.
@@ -338,13 +339,14 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 			if !ok {
 				return fmt.Errorf("unknown application permission %q", pid)
 			}
-			// An explicit empty platform list never applies.
-			if def.Platforms != nil && len(def.Platforms) == 0 {
-				return nil
-			}
 		}
 		if !ok {
-			return resolveUnknownPermission(pid, &out)
+			previous := len(out.allow)
+			err := resolveUnknownPermission(pid, &out)
+			if r.collectCommands {
+				out.buildCommands = append(out.buildCommands, out.allow[previous:]...)
+			}
+			return err
 		}
 		if strings.HasPrefix(pid, "core:") && !availableInCore(def, r.coreMinor) {
 			if depth == 0 {
@@ -353,7 +355,12 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 			// The member had not been added to this default set yet.
 			return nil
 		}
-		if !platformListIncludesCurrent(def.Platforms) {
+		// tauri-utils collects allow lists at build time before platform
+		// filtering. A deny or an inactive platform still applies at runtime.
+		if r.collectCommands {
+			out.buildCommands = append(out.buildCommands, def.Allow...)
+		}
+		if (def.Platforms != nil && len(def.Platforms) == 0) || !platformListIncludesCurrent(def.Platforms) {
 			return nil
 		}
 		for _, member := range def.Set {
