@@ -980,4 +980,8 @@ func TestDisplayHandle(t *testing.T) {
 	if got, err := a.Handle().DisplayHandle(); err != nil || got != "display" {
 		t.Fatalf("AppHandle.DisplayHandle() = %v, %v", got, err)
 	}
+	window := &Window{managerRef: managerRef{app: a.Handle()}}
+	if got, err := window.DisplayHandle(); err != nil || got != "display" {
+		t.Fatalf("Window.DisplayHandle() = %v, %v", got, err)
+	}
 }

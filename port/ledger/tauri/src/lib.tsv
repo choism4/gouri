@@ -72,7 +72,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1095	ios	trait-fn	sealed::trait ManagerBase::scene_identifier	a437585dcfa8	translated	unit		internal/port/tauri/lib.go#managerSceneIdentifier	TestAppRuntimeDuringSetup and TestManagerUntilDestroyed cover app, handle and dispatch variants.
 1102	macos,windows,linux	impl	<UnsafeSend as Send>	9e1bd5083cc3	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 1106	macos,windows,linux	method	UnsafeSend::take	7f507dedba44	not-applicable	read			Rust compile-time or feature-specific wrapper. Runtime selection in Go is explicit.
-1112	macos,windows,linux	macro	run_main_thread!	f4435777cfed	missing	read			Blocking dispatch belongs with the menu and window adapters.
+1112	macos,windows,linux	macro	run_main_thread!	f4435777cfed	translated	unit		internal/port/tauri/menu_mod.go#runMainThread	Waits for the dispatched result or cancellation on loop shutdown. Not checked by a second person yet.
 1137	macos,windows,linux,ios,android	impl	<crate::State as FunctionArg>	b158f64f0b10	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 1138	macos,windows,linux,ios,android	method	<crate::State as FunctionArg>::to_datatype	3737c38ce08d	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.
 1143	macos,windows,linux,ios,android	impl	<crate::AppHandle as FunctionArg>	0b1394e580bf	not-applicable	read			Rust trait, marker or compile-time check with no Go runtime operation.

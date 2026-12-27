@@ -624,6 +624,10 @@ func (w *Window) AvailableMonitors() ([]Monitor, error) {
 	}
 	return out, nil
 }
+
+// DisplayHandle is raw_window_handle::HasDisplayHandle for a Window.
+func (w *Window) DisplayHandle() (any, error) { return w.AppHandle().DisplayHandle() }
+
 func (w *Window) WindowHandle() (any, error) {
 	h, err := w.detached.Dispatcher.WindowHandle()
 	return h, wrapRuntimeErr(err)

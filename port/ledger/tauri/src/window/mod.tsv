@@ -69,7 +69,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1018	macos,windows,linux,ios,android	impl	<Window as raw_window_handle::HasWindowHandle>	e9fe8ee77637	not-applicable	read			Rust trait impl header
 1019	macos,windows,linux,ios,android	method	<Window as raw_window_handle::HasWindowHandle>::window_handle	38ac4635f4db	translated	unit		internal/port/tauri/window_mod.go#Window.WindowHandle	translated against tauriruntime fake; not yet independently reviewed
 1026	macos,windows,linux,ios,android	impl	<Window as raw_window_handle::HasDisplayHandle>	1c44493b7dd2	not-applicable	read			Rust trait impl header
-1027	macos,windows,linux,ios,android	method	<Window as raw_window_handle::HasDisplayHandle>::display_handle	db33030bc0d0	missing	read			deferred: display handle comes from RuntimeHandle
+1027	macos,windows,linux,ios,android	method	<Window as raw_window_handle::HasDisplayHandle>::display_handle	db33030bc0d0	translated	unit		internal/port/tauri/window_mod.go#Window.DisplayHandle	Delegates to AppHandle. Not checked by a second person yet.
 1034	macos,windows,linux,ios,android	impl	<Window as Clone>	367f2df47db0	not-applicable	read			Rust trait impl header; Go shares *Window
 1035	macos,windows,linux,ios,android	method	<Window as Clone>::clone	a37b38ffd279	not-applicable	read			Go shares *Window pointer
 1047	macos,windows,linux,ios,android	impl	<Window as Hash>	9db1b8447ed3	not-applicable	read			Rust trait impl header; key maps by Label()
