@@ -216,5 +216,7 @@
   {"name":"tray.recreate","args":null,"ok":true},
   {"name":"tray.created.B","args":null,"ok":["A"]},
   {"name":"tray.close","args":null,"ok":null},
-  {"name":"tray.closed.B","args":null,"ok":["A","B"]}
+  {"name":"tray.closed.B","args":null,"ok":["A","B"]},
+  {"name":"document location","args":null,"ok":["tauri://localhost/","tauri://localhost","tauri:","localhost","localhost","","/","tauri://localhost/"]},
+  {"name":"asset URL","args":null,"ok":"asset://localhost/%2Ftmp%2Fexample%20demo.png"}
 ]

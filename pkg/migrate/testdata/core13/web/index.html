@@ -163,6 +163,11 @@ async function main() {
     await test("tray.close",null,()=>invoke("plugin:resources|close",{rid}))
     await snapshot("tray.closed.B",2)
   }
+  await test("document location",null,()=>{
+    const p = document.location
+    return [p.href,p.origin,p.protocol,p.hostname,p.host,p.port,p.pathname,document.baseURI]
+  })
+  await test("asset URL",null,()=>window.__TAURI__.core.convertFileSrc("/tmp/example demo.png"))
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

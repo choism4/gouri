@@ -53,6 +53,16 @@ func TestCheckGetURL(t *testing.T) {
 		check(false, "tauri://localhost")
 		check(true, "tauri://localhost")
 	}
+	for _, version := range []string{"2.13.0", "2.13.1"} {
+		m.context.TauriCrateVersion = version
+		if mappedScheme {
+			check(false, "http://tauri.localhost/")
+			check(true, "https://tauri.localhost/")
+		} else {
+			check(false, "tauri://localhost/")
+			check(true, "tauri://localhost/")
+		}
+	}
 	m.context.Config.Build.FrontendDist = &tauriutils.FrontendDist{Kind: tauriutils.FrontendDistURL, URL: "https://example.org/site"}
 	check(false, "https://example.org/site")
 	m.context.Dev = true

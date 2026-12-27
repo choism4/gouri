@@ -11,7 +11,6 @@ import (
 	"encoding/binary"
 	"maps"
 	"math/big"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -111,7 +110,17 @@ func (m *AppManager) AppURL(https bool) (*url.URL, error) {
 	if d := b.FrontendDist; !m.context.Dev && d != nil && d.Kind == tauriutils.FrontendDistURL {
 		return url.Parse(d.URL)
 	}
-	return url.Parse(protocol.Origin("tauri", https, runtime.GOOS == "windows" || runtime.GOOS == "android"))
+	return m.tauriProtocolURL(https, mappedScheme)
+}
+
+// The document URL gained an explicit root path in 2.13. Keep the
+// serialized origin (including IPC and CORS headers) path-free.
+func (m *AppManager) tauriProtocolURL(https, mapped bool) (*url.URL, error) {
+	base := protocol.Origin("tauri", https, mapped)
+	if coreAtLeast13(m.context.TauriCrateVersion) {
+		base += "/"
+	}
+	return url.Parse(base)
 }
 
 func (m *AppManager) HasProtocol(scheme string) bool {

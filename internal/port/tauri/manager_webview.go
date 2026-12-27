@@ -148,7 +148,7 @@ func (m *AppManager) resolveURL(a *rt.WebviewAttributes) (*url.URL, error) {
 	proxy := mobileOS && m.context.Dev
 	if a.URL.Kind == tauriutils.WebviewUrlApp {
 		if proxy && isLocalNetworkURL(base) {
-			base, _ = url.Parse("tauri://localhost")
+			base, _ = m.tauriProtocolURL(false, false)
 		}
 		if a.URL.Value == "index.html" {
 			return base, nil
@@ -160,7 +160,7 @@ func (m *AppManager) resolveURL(a *rt.WebviewAttributes) (*url.URL, error) {
 		return nil, e
 	}
 	if a.URL.Kind == tauriutils.WebviewUrlExternal && proxy && isLocalNetworkURL(u) && windowOrigin(base, false) == windowOrigin(u, false) {
-		return url.Parse("tauri://localhost")
+		return m.tauriProtocolURL(false, false)
 	}
 	return u, nil
 }
