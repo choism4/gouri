@@ -157,7 +157,7 @@ func (t *TrayIcon) create() error {
 	}
 
 	// Upstream panics without a button here, and further down in the functions that change the icon.
-	if err := t.setButtonImage(nsStatusItem, t.attrs.Icon, t.attrs.NativeIcon, t.attrs.IconIsTemplate); err != nil {
+	if err := t.b.setIconForNSStatusItemButton(nsStatusItem, t.attrs.Icon, t.attrs.NativeIcon, t.attrs.IconIsTemplate, t.attrs.Version); err != nil {
 		kit.release(nsStatusItem)
 		return err
 	}
@@ -230,7 +230,7 @@ func (t *TrayIcon) setIcon(icon *trayicon.Icon, native *muda.NativeIconValue, is
 	}
 	if t.visible() {
 		t.b.kit.pool(func() {
-			if err = t.setButtonImage(t.nsStatusItem, icon, native, isTemplate); err == nil {
+			if err = t.b.setIconForNSStatusItemButton(t.nsStatusItem, icon, native, isTemplate, t.attrs.Version); err == nil {
 				t.b.updateDimensions(t.trayTarget)
 			}
 		})
@@ -472,10 +472,9 @@ func (t *TrayIcon) Close() {
 
 const maxIconHeight = 22.0
 
-// setButtonImage implements set_icon_for_ns_status_item_button. An error
+// setIconForNSStatusItemButton implements set_icon_for_ns_status_item_button. An error
 // leaves the button's current image in place.
-func (t *TrayIcon) setButtonImage(nsStatusItem id, icon *trayicon.Icon, native *muda.NativeIconValue, iconIsTemplate bool) error {
-	b := t.b
+func (b *Backend) setIconForNSStatusItemButton(nsStatusItem id, icon *trayicon.Icon, native *muda.NativeIconValue, iconIsTemplate bool, version trayicon.Version) error {
 	button := b.kit.send(nsStatusItem, "button")
 	if button == 0 {
 		return errNoButton
@@ -499,7 +498,7 @@ func (t *TrayIcon) setButtonImage(nsStatusItem id, icon *trayicon.Icon, native *
 	width, height := inner.getSize()
 
 	iconHeight := 18.0
-	if t.attrs.Version >= trayicon.Version027 {
+	if version >= trayicon.Version027 {
 		iconHeight = min(float64(height), maxIconHeight)
 	}
 	iconWidth := float64(width) / (float64(height) / iconHeight)

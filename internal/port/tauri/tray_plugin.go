@@ -132,19 +132,17 @@ func trayValue[T any](key string, set func(*TrayIcon, T) error) command {
 	})
 }
 
-func trayImageCommand(set func(*TrayIcon, *image.Image) error) command {
-	return oneTray(func(c *commandCall) func(*TrayIcon) error {
-		w := c.webview()
-		var icon *jsImage
-		c.arg("icon", &icon)
-		return func(t *TrayIcon) error {
-			img, err := icon.into(w)
-			if err != nil {
-				return err
-			}
-			return set(t, img)
+func trayImageSetter(c *commandCall, set func(*TrayIcon, *image.Image) error) func(*TrayIcon) error {
+	w := c.webview()
+	var icon *jsImage
+	c.arg("icon", &icon)
+	return func(t *TrayIcon) error {
+		img, err := icon.into(w)
+		if err != nil {
+			return err
 		}
-	})
+		return set(t, img)
+	}
 }
 
 var trayCommands = map[string]command{
@@ -183,8 +181,8 @@ var trayCommands = map[string]command{
 			return nil, nil
 		}
 	}},
-	"set_icon":                     trayImageCommand((*TrayIcon).SetIcon),
-	"set_icon_templated":           trayImageCommand((*TrayIcon).SetIconTemplated),
+	"set_icon":                     oneTray(func(c *commandCall) func(*TrayIcon) error { return trayImageSetter(c, (*TrayIcon).SetIcon) }),
+	"set_icon_templated":           oneTray(func(c *commandCall) func(*TrayIcon) error { return trayImageSetter(c, (*TrayIcon).SetIconTemplated) }),
 	"set_native_icon":              trayValue("icon", (*TrayIcon).SetNativeIcon),
 	"show_menu":                    oneTray(func(*commandCall) func(*TrayIcon) error { return (*TrayIcon).ShowMenu }),
 	"set_show_menu_on_right_click": trayValue("onRight", (*TrayIcon).SetShowMenuOnRightClick),
