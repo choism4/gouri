@@ -156,7 +156,7 @@ func withChildren(base map[string]*tauriKeySpec, extra map[string]*tauriKeySpec)
 }
 
 var tauriWindowSpec = &tauriKeySpec{Children: keys(
-	"label", "title", "width", "height", "minWidth", "minHeight", "resizable", "visible",
+	"create", "label", "title", "width", "height", "minWidth", "minHeight", "resizable", "visible",
 	"titleBarStyle", "hiddenTitle", "transparent", "decorations", "alwaysOnTop", "skipTaskbar",
 	"shadow", "maximizable", "minimizable", "center", "theme", "trafficLightPosition",
 	"vibrancy", "userAgent", "disableIpc", "url", "dragDropEnabled", "useHttpsScheme",
@@ -227,7 +227,6 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 // for keys Gouri does not translate. A key set to its default changes nothing, so it is
 // not reported.
 var tauriDefaults = map[string]any{
-	"app.windows[].create":                 true,
 	"app.windows[].focus":                  true,
 	"app.windows[].focusable":              true,
 	"app.windows[].closable":               true,
@@ -253,7 +252,6 @@ var tauriKeyHints = map[string]string{
 	"app.security.devCsp":          "the development CSP is not applied; app.security.csp is used in dev and production",
 	"app.security.headers":         "custom response headers are not sent",
 	"app.trayIcon":                 "configure the tray at runtime with pkg/plugin/tray",
-	"app.windows[].create":         "Gouri creates every configured window at startup",
 	"bundle.fileAssociations":      "file associations are not registered",
 	"mainBinaryName":               "the binary name is derived from productName",
 	"build.additionalWatchFolders": "gouri dev only watches the backend directory",

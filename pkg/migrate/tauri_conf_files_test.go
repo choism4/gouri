@@ -142,7 +142,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	joined := strings.Join(warnings, "\n")
 	for _, want := range []string{
 		"mainBinaryName", "build.features", "app.windows[0].tabbingIdentifier",
-		"app.windows[0].create", "app.windows[0].x",
+		"app.windows[0].x",
 		"plugins.log",
 	} {
 		if !strings.Contains(joined, want+" is not supported") {
@@ -152,7 +152,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	// Keys set to Tauri's defaults change nothing and are not reported.
 	// app.withGlobalTauri is translated (window.__TAURI__ is injected), and so
 	// are app.security.capabilities and the settings for pkg/tauriplugin.
-	for _, quiet := range []string{"app.withGlobalTauri", "app.security.capabilities", "app.security.assetProtocol", "app.security.dangerousDisableAssetCspModification", "bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand", "plugins.shell"} {
+	for _, quiet := range []string{"app.windows[0].create", "app.withGlobalTauri", "app.security.capabilities", "app.security.assetProtocol", "app.security.dangerousDisableAssetCspModification", "bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand", "plugins.shell"} {
 		if strings.Contains(joined, quiet+" is not supported") {
 			t.Errorf("unexpected warning for default-valued %s:\n%s", quiet, joined)
 		}

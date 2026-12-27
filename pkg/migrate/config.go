@@ -122,6 +122,7 @@ type tauriDeepLinkRaw struct {
 }
 
 type tauriWindowRaw struct {
+	Create               *bool          `json:"create"`
 	Label                string         `json:"label"`
 	Title                string         `json:"title"`
 	Width                int            `json:"width"`
@@ -451,8 +452,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		rawWindows = raw.Tauri.Windows
 	}
 
-	if len(rawWindows) == 0 {
-		warnings = append(warnings, fmt.Sprintf("%s: app.windows is empty, so Tauri created no window at startup (windows came from Rust setup code); Gouri opens a default \"main\" window instead", tctx.fileName))
+	noDefaultWindow := len(rawWindows) == 0 && raw.Tauri == nil
+	if noDefaultWindow {
+		warnings = append(warnings, fmt.Sprintf("%s: no startup windows declared; port any windows created in Rust setup to Go", tctx.fileName))
 	}
 	windows := make([]core.WindowOptions, 0, len(rawWindows))
 	for _, w := range rawWindows {
@@ -476,6 +478,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			visible = &v
 		}
 		windows = append(windows, core.WindowOptions{
+			Create:               w.Create,
 			Label:                strings.TrimSpace(w.Label),
 			Title:                strings.TrimSpace(w.Title),
 			Width:                w.Width,
@@ -725,6 +728,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		Identifier:  identifier,
 		Build:       buildCfg,
 		App: core.AppConfig{
+			NoDefaultWindow: noDefaultWindow,
 			Windows:         windows,
 			WithGlobalTauri: withGlobalTauri,
 			MacOSPrivateApi: macOSPrivateApi,
@@ -783,6 +787,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 }
 
 type windowConfigOut struct {
+	Create               *bool          `json:"create,omitempty"`
 	Label                string         `json:"label"`
 	Title                string         `json:"title"`
 	Width                int            `json:"width"`
@@ -822,6 +827,7 @@ type configJSONOut struct {
 	Identifier  string           `json:"identifier"`
 	Build       core.BuildConfig `json:"build"`
 	App         struct {
+		NoDefaultWindow bool                `json:"noDefaultWindow,omitempty"`
 		Windows         []windowConfigOut   `json:"windows"`
 		Security        core.SecurityConfig `json:"security"`
 		WithGlobalTauri bool                `json:"withGlobalTauri,omitempty"`
@@ -839,6 +845,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Version = cfg.Version
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
+	out.App.NoDefaultWindow = cfg.App.NoDefaultWindow
 	out.App.Security = cfg.App.Security
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
@@ -855,6 +862,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.Windows = make([]windowConfigOut, len(cfg.App.Windows))
 	for i, w := range cfg.App.Windows {
 		win := windowConfigOut{
+			Create:               w.Create,
 			Label:                w.Label,
 			Title:                w.Title,
 			Width:                w.Width,

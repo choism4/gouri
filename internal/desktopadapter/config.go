@@ -185,6 +185,9 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 				return Application{}, fmt.Errorf("config: duplicate window label %q", w.Config.Label)
 			}
 		}
+		if options.Create != nil {
+			w.Config.Create = *options.Create
+		}
 		c.App.Windows = append(c.App.Windows, w.Config)
 		if w.DisableIPC {
 			app.DisableIPC[w.Config.Label] = true

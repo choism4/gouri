@@ -330,6 +330,7 @@ func TestTauriReadsConvertedConfigs(t *testing.T) {
 
 // Fields of core.Config that ConvertConfig leaves out, as only the gouri command reads them.
 var notConverted = []string{
+	"App.NoDefaultWindow", // core.ParseConfig applies this before conversion
 	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts", "Bundle.Targets",
 	"Bundle.MacOS.InfoPlist.Path", "Bundle.MacOS.InfoPlist.Values", "Bundle.MacOS.Frameworks",
 	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements", "Bundle.MacOS.HardenedRuntime",

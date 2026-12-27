@@ -829,8 +829,11 @@ func (h *HookCommand) IsEmpty() bool {
 
 // AppConfig holds window declarations and security settings.
 type AppConfig struct {
-	Windows  []WindowOptions `json:"windows"`
-	Security SecurityConfig  `json:"security"`
+	// NoDefaultWindow preserves Tauri's empty startup list. Native Gouri
+	// projects still get a main window unless they explicitly opt out.
+	NoDefaultWindow bool            `json:"noDefaultWindow,omitempty"`
+	Windows         []WindowOptions `json:"windows"`
+	Security        SecurityConfig  `json:"security"`
 	// WithGlobalTauri mirrors Tauri's app.withGlobalTauri: every window's main
 	// frame gets window.__TAURI__ (the @tauri-apps/api modules and the
 	// plugins' APIs) at document start.
@@ -958,6 +961,8 @@ type Position struct {
 // SetPosition, SetMinSize, InnerSize, OuterSize, InnerPosition, OuterPosition)
 // and the resize/move event payloads are physical pixels with a top-left origin.
 type WindowOptions struct {
+	// Create controls automatic creation only. Nil defaults to true.
+	Create *bool  `json:"create,omitempty"`
 	Label  string `json:"label"`
 	Title  string `json:"title"`
 	Width  int    `json:"width"`  // logical inner width
@@ -1098,7 +1103,7 @@ func ParseConfig(data []byte) (Config, error) {
 		cfg.Build.FrontendDist = DefaultFrontendDist
 	}
 
-	if len(cfg.App.Windows) == 0 {
+	if len(cfg.App.Windows) == 0 && !cfg.App.NoDefaultWindow {
 		cfg.App.Windows = []WindowOptions{
 			{
 				Label:     DefaultWindowLabel,

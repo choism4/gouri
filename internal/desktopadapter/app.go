@@ -435,6 +435,9 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 		}
 		a.mu.Unlock()
 		for _, o := range configured {
+			if o.Create != nil && !*o.Create {
+				continue
+			}
 			if _, err := a.createWindow(o); err != nil {
 				err = fmt.Errorf("create configured window %q: %w", o.Label, err)
 				a.mu.Lock()
