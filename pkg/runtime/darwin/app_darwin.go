@@ -220,6 +220,11 @@ func WithOnWindowResized(fn func(label string, width, height int)) Option {
 	return desktopapp.WithOnWindowResized(fn)
 }
 
+// WithOnWindowMoved reports a window's new outer position in physical pixels.
+func WithOnWindowMoved(fn func(label string, x, y int)) Option {
+	return desktopapp.WithOnWindowMoved(fn)
+}
+
 // WithOnWindowDestroyed sets the function that hears once of the end of each window.
 func WithOnWindowDestroyed(fn func(label string)) Option {
 	return desktopapp.WithOnWindowDestroyed(fn)

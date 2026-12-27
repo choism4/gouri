@@ -7,7 +7,9 @@ package core
 // (e.g. prevents a window from closing or defers application exit), while
 // returning true allows it to proceed.
 type WindowLifecycleHooks struct {
-	OnResized        func(label string, width, height int)
+	OnResized func(label string, width, height int)
+	// OnMoved reports the outer position in physical pixels, including negative coordinates.
+	OnMoved          func(label string, x, y int)
 	OnFocused        func(label string, focused bool)
 	OnCloseRequested func(label string) bool
 	OnDestroyed      func(label string)

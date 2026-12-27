@@ -111,6 +111,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		OnDownload:                   func(core.DownloadEvent) core.DownloadDecision { return core.DownloadDecision{} },
 		OnWindowFocusChanged:         func(string, bool) {},
 		OnWindowResized:              func(string, int, int) {},
+		OnWindowMoved:                func(string, int, int) {},
 		OnWindowDestroyed:            func(string) {},
 		OnWindowLiveResize:           func(string, bool) {},
 		OnWindowDPIChanged:           func(string, float64) {},

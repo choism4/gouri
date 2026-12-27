@@ -256,6 +256,16 @@ func (a *App) SetOnWindowResized(fn func(label string, width, height int)) {
 	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnResized = fn })
 }
 
+// WithOnWindowMoved reports a window's new outer position in physical pixels.
+func WithOnWindowMoved(fn func(label string, x, y int)) Option {
+	return func(a *App) { a.SetOnWindowMoved(fn) }
+}
+
+// SetOnWindowMoved is WithOnWindowMoved at any time.
+func (a *App) SetOnWindowMoved(fn func(label string, x, y int)) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnMoved = fn })
+}
+
 // WithOnWindowDestroyed sets the function that hears once of the end of each window.
 func WithOnWindowDestroyed(fn func(label string)) Option {
 	return func(a *App) { a.SetOnWindowDestroyed(fn) }

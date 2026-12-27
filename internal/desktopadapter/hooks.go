@@ -39,6 +39,7 @@ func (h *Hooks) Change(f func(*Callbacks)) {
 func (h *Hooks) SetWindowLifecycleHooks(n core.WindowLifecycleHooks) {
 	h.Change(func(c *Callbacks) {
 		replace(&c.OnResized, n.OnResized, n.OnResized != nil)
+		replace(&c.OnMoved, n.OnMoved, n.OnMoved != nil)
 		replace(&c.OnFocused, n.OnFocused, n.OnFocused != nil)
 		replace(&c.OnCloseRequested, n.OnCloseRequested, n.OnCloseRequested != nil)
 		replace(&c.OnDestroyed, n.OnDestroyed, n.OnDestroyed != nil)

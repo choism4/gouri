@@ -68,6 +68,7 @@ func TestOptions(t *testing.T) {
 		"WithOnDownload":                   {WithOnDownload(func(core.DownloadEvent) core.DownloadDecision { return core.DownloadDecision{} }), hook("OnDownload")},
 		"WithOnWindowFocusChanged":         {WithOnWindowFocusChanged(func(string, bool) {}), hook("OnFocused")},
 		"WithOnWindowResized":              {WithOnWindowResized(func(string, int, int) {}), hook("OnResized")},
+		"WithOnWindowMoved":                {WithOnWindowMoved(func(string, int, int) {}), hook("OnMoved")},
 		"WithOnWindowDestroyed":            {WithOnWindowDestroyed(func(string) {}), hook("OnDestroyed")},
 		"WithOnWindowLiveResize":           {WithOnWindowLiveResize(func(string, bool) {}), hook("OnLiveResize")},
 		"WithOnWindowDPIChanged":           {WithOnWindowDPIChanged(func(string, float64) {}), hook("OnDPIChanged")},

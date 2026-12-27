@@ -91,6 +91,7 @@ has a WithOn… option.
 | OnReopen | Reopen with hasVisibleWindows. Keep the public bool handling in the macOS adapter, since notification alone cannot express a decision. |
 | OnWindowFocusChanged / OnFocused | Focused(bool), one focus or blur per native notification. |
 | OnWindowResized / OnResized | Resized, physical inner width and height. Test scale changes with a resize in the same turn. |
+| OnWindowMoved / OnMoved | Moved, signed x and y in physical pixels. Forward zero and negative coordinates for displays to the left or above the primary display. |
 | OnWindowDestroyed / OnDestroyed | Destroyed once per generation after detachment. A veto emits none. |
 | OnWindowDPIChanged / OnDPIChanged | ScaleFactorChanged, pass the scale separately from the size. |
 | OnWindowLiveResize / OnLiveResize | A native hook tells begin and end, because a stream of Resized events cannot identify both edges. |

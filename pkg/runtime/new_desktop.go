@@ -99,6 +99,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if opts.OnWindowResized != nil {
 		out = append(out, desktopapp.WithOnWindowResized(opts.OnWindowResized))
 	}
+	if opts.OnWindowMoved != nil {
+		out = append(out, desktopapp.WithOnWindowMoved(opts.OnWindowMoved))
+	}
 	if opts.OnWindowDestroyed != nil {
 		out = append(out, desktopapp.WithOnWindowDestroyed(opts.OnWindowDestroyed))
 	}

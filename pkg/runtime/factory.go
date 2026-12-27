@@ -95,6 +95,7 @@ type AppOptions struct {
 	OnDownload                   core.DownloadHandler
 	OnWindowFocusChanged         func(label string, focused bool)
 	OnWindowResized              func(label string, width, height int)
+	OnWindowMoved                func(label string, x, y int)
 	OnWindowDestroyed            func(label string)
 	OnWindowLiveResize           func(label string, resizing bool)
 	OnWindowDPIChanged           func(label string, scaleFactor float64)
@@ -303,6 +304,13 @@ func WithOnWindowResized(fn func(label string, width, height int)) AppOption {
 	}
 }
 
+// WithOnWindowMoved reports a window's new outer position in physical pixels.
+func WithOnWindowMoved(fn func(label string, x, y int)) AppOption {
+	return func(o *AppOptions) {
+		o.OnWindowMoved = fn
+	}
+}
+
 // WithOnWindowDestroyed registers a callback invoked once when any window is destroyed.
 func WithOnWindowDestroyed(fn func(label string)) AppOption {
 	return func(o *AppOptions) {
@@ -329,6 +337,9 @@ func WithWindowLifecycleHooks(hooks core.WindowLifecycleHooks) AppOption {
 	return func(o *AppOptions) {
 		if hooks.OnResized != nil {
 			o.OnWindowResized = hooks.OnResized
+		}
+		if hooks.OnMoved != nil {
+			o.OnWindowMoved = hooks.OnMoved
 		}
 		if hooks.OnFocused != nil {
 			o.OnWindowFocusChanged = hooks.OnFocused

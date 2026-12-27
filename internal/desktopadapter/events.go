@@ -90,6 +90,10 @@ func (a *App) windowEvent(window *tauri.Window, e tauri.WindowEvent) {
 		if g := hooks.OnResized; g != nil {
 			name, f = "on_window_resized_panic", func(l string) { g(l, int(e.Size.Width), int(e.Size.Height)) }
 		}
+	case tauriruntime.WindowEventMoved:
+		if g := hooks.OnMoved; g != nil {
+			name, f = "on_window_moved_panic", func(l string) { g(l, int(e.Position.X), int(e.Position.Y)) }
+		}
 	case tauriruntime.WindowEventFocused:
 		if g := hooks.OnFocused; g != nil {
 			name, f = "on_window_focus_changed_panic", func(l string) { g(l, e.Focused) }
