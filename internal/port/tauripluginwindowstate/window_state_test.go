@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -172,5 +173,56 @@ func TestLoadSavedWindowStatesAndSaveFormat(t *testing.T) {
 	var saved map[string]WindowState
 	if err := json.Unmarshal(raw, &saved); err != nil || saved["main"] != next {
 		t.Fatalf("saved state: %+v, %v", saved, err)
+	}
+}
+
+// Upstream reads HashMap<String, WindowState> using serde_json::from_reader
+// and falls back to an empty cache if any entry is malformed.
+func TestStateFileUsesSerdeStructRules(t *testing.T) {
+	dir := t.TempDir()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	ctx := &tauri.Context{}
+	ctx.Config.App.AppDirectoriesOverride = &tauriutils.AppDirectoriesOverride{
+		IsDirectories: true, Directories: tauriutils.AppDirectoryOverrides{Config: &dir},
+	}
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	const state = `{"width":900,"height":650,"x":-25,"y":80,"prev_x":6,"prev_y":8,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}`
+	const seq = `[900,650,-25,80,6,8,false,true,true,false]`
+	want := WindowState{Width: 900, Height: 650, X: -25, Y: 80, PrevX: 6, PrevY: 8, Visible: true, Decorated: true}
+	for _, tc := range []struct {
+		name, data string
+		valid      bool
+	}{
+		{"named", `{"main":` + state + `}`, true},
+		{"positional", `{"main":` + seq + `}`, true},
+		{"unknown", `{"main":{"future":12,` + state[1:] + `}`, true},
+		{"missing", `{"main":{"width":900,"x":5}}`, false},
+		{"missing in another window", `{"main":` + state + `,"other":{}}`, false},
+		{"duplicate", `{"main":{"width":3,` + state[1:] + `}`, false},
+		{"null map", `null`, false},
+		{"null window", `{"main":null}`, false},
+		{"null field", `{"main":` + strings.Replace(state, "true", "null", 1) + `}`, false},
+		{"incorrect case", `{"main":` + strings.Replace(state, "height", "Height", 1) + `}`, false},
+		{"signed overflow", `{"main":` + strings.Replace(state, "-25", "2147483648", 1) + `}`, false},
+		{"unsigned underflow", `{"main":` + strings.Replace(state, "900", "-1", 1) + `}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(dir, DefaultFilename), []byte(tc.data), 0600); err != nil {
+				t.Fatal(err)
+			}
+			states, err := loadSavedWindowStates(app.Handle(), DefaultFilename)
+			if tc.valid {
+				if err != nil || len(states) != 1 || states["main"] != want {
+					t.Errorf("loaded %+v: %v", states, err)
+				}
+			} else if err == nil || states != nil {
+				t.Errorf("invalid layout loaded as %+v: %v", states, err)
+			}
+		})
 	}
 }

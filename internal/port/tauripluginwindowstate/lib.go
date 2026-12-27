@@ -17,7 +17,9 @@ import (
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
@@ -527,8 +529,15 @@ func loadSavedWindowStates(app *tauri.AppHandle, filename string) (map[string]Wi
 	if err != nil {
 		return nil, err
 	}
+	// Use the same typed decoder as a Tauri command. A partial or
+	// duplicated field invalidates the entire cache, and a positional
+	// struct is valid. Do not restore a partially decoded layout.
+	value, err := serdejson.Parse(data)
+	if err != nil {
+		return nil, err
+	}
 	var states map[string]WindowState
-	if err := json.Unmarshal(data, &states); err != nil {
+	if err := ipc.DecodeValue(value, &states); err != nil {
 		return nil, err
 	}
 	return states, nil
