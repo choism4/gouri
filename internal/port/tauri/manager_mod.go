@@ -251,12 +251,7 @@ func (m *AppManager) GetAsset(path string, https bool) (protocol.TauriAsset, err
 			out := protocol.TauriAsset{Bytes: slices.Clone(data)}
 			if strings.HasSuffix(key.String(), ".html") {
 				out.Bytes = []byte(string([]rune(string(out.Bytes))))
-				sec := m.context.Config.App.Security
-				csp := sec.Csp
-				if m.context.Dev && sec.DevCsp != nil {
-					csp = sec.DevCsp
-				}
-				if csp != nil {
+				if csp := m.csp(); csp != nil {
 					out.Bytes, out.CSPHeader = m.setCSP(out.Bytes, *csp, assets.CspHashes(key), https)
 				}
 			}
@@ -286,6 +281,14 @@ func replaceWithCallback(original, pattern string, replacement func() string) st
 		b.WriteString(replacement())
 		original = after
 	}
+}
+
+func (m *AppManager) csp() *tauriutils.Csp {
+	sec := m.context.Config.App.Security
+	if m.context.Dev && sec.DevCsp != nil {
+		return sec.DevCsp
+	}
+	return sec.Csp
 }
 
 func (m *AppManager) setCSP(data []byte, csp tauriutils.Csp, hashes []tauriutils.CspHash, https bool) ([]byte, *string) {

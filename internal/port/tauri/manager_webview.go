@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/dataurl"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/event"
@@ -24,6 +25,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/tauriutils/html2"
 	"github.com/choism4/gouri/internal/port/url"
 )
 
@@ -163,6 +165,37 @@ func (m *AppManager) resolveURL(a *rt.WebviewAttributes) (*url.URL, error) {
 	return u, nil
 }
 
+// prepareDataURL follows manager/webview.rs. The MIME type alone does not
+// decide whether a data URL needs the document's content security policy.
+func (m *AppManager) prepareDataURL(u *url.URL) error {
+	if !m.context.WebviewDataURL {
+		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: "data URLs are not supported without the `webview-data-url` feature."}
+	}
+	csp := m.csp()
+	if csp == nil {
+		return nil
+	}
+	d, err := dataurl.Process(u.String())
+	if err != nil {
+		return nil
+	}
+	b, err := d.Decode()
+	if err != nil {
+		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: err.Error()}
+	}
+	src := html2.FromUTF8Lossy(b)
+	if !strings.Contains(src, "<") || !strings.Contains(src, ">") {
+		return nil
+	}
+	doc, err := html2.ParseDoc(src)
+	if err != nil {
+		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: err.Error()}
+	}
+	html2.InjectCSP(doc, csp.String())
+	u.SetPath("text/html," + string(html2.SerializeDoc(doc)))
+	return nil
+}
+
 // A pending callback knows its generation before a dispatcher exists.
 // Keep only this token, not the native view, in long-lived handlers.
 type viewIdentity struct {
@@ -219,7 +252,9 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		return e
 	}
 	if u.Scheme() == "data" {
-		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: "data URLs are not supported without the `webview-data-url` feature."}
+		if err := m.prepareDataURL(u); err != nil {
+			return err
+		}
 	}
 	p.URL = u.String()
 	if runtime.GOOS == "android" {

@@ -125,6 +125,7 @@ func (s cargoSelection) tauri(manifest map[string]any, dest cargoTarget) (core.T
 	return core.TauriTarget{TrayIcon: c.has("tray-icon"), Features: core.TauriFeatures{
 		Unstable: c.has("unstable"), Devtools: c.has("devtools"),
 		ImagePNG: c.has("image-png"), ImageICO: c.has("image-ico"),
+		WebviewDataURL: c.has("webview-data-url"),
 	}}, true
 }
 

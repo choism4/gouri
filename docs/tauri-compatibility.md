@@ -276,7 +276,9 @@ were outside that run.
   where needed. It uses the same Rust target triples as the desktop
   build hooks (GNU on Linux and MSVC on Windows). Custom Rust targets,
   CPU instruction sets and simulator builds on Apple Silicon still need
-  review. The `unstable` feature enables child webview creation. Tray commands are available with `tray-icon`
+  review. The `unstable` feature enables child webview creation.
+  `webview-data-url` enables `data:` URLs and applies the configured
+  content security policy to embedded HTML. Tray commands are available with `tray-icon`
   or a configured tray, and `devtools` enables the developer tools command
   in release builds. `image-png` enables PNG decoding. `image-ico` enables
   ICO, PNG and BMP. Raw RGBA and existing image resources work even
