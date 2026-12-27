@@ -186,7 +186,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 		"macOSPrivateApi": leafKey,
 		"trayIcon":        {Children: keys("id", "iconPath", "iconAsTemplate", "menuOnLeftClick", "showMenuOnLeftClick", "title", "tooltip")},
 		"windows":         {Elem: tauriWindowSpec},
-		"security":        {Children: keys("csp", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
+		"security":        {Children: keys("csp", "devCsp", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
 	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
 		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license", "licenseFile"), map[string]*tauriKeySpec{
@@ -251,7 +251,6 @@ var tauriDefaults = map[string]any{
 var tauriKeyHints = map[string]string{
 	"app.security.pattern":         "the isolation pattern is not implemented, so IPC messages are not routed through the isolation iframe",
 	"app.security.freezePrototype": "Object.prototype is not frozen",
-	"app.security.devCsp":          "the development CSP is not applied; app.security.csp is used in dev and production",
 	"app.security.headers":         "custom response headers are not sent",
 	"bundle.fileAssociations":      "file associations are not registered",
 	"build.additionalWatchFolders": "gouri dev only watches the backend directory",

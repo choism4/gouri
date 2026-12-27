@@ -75,6 +75,7 @@ type tauriConfigRaw struct {
 		MacOSPrivateApi bool                 `json:"macOSPrivateApi"`
 		Security        *struct {
 			CSP           json.RawMessage           `json:"csp"`
+			DevCSP        json.RawMessage           `json:"devCsp"`
 			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
 			// A boolean or a list. Tauri 1 has it too.
 			DisabledCSP  *core.DisabledCSPModification `json:"dangerousDisableAssetCspModification"`
@@ -534,7 +535,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		})
 	}
 
-	var rawCSP json.RawMessage
+	var rawCSP, rawDevCSP json.RawMessage
+	if raw.App != nil && raw.App.Security != nil {
+		rawDevCSP = raw.App.Security.DevCSP
+	}
 	if raw.App != nil && raw.App.Security != nil && len(raw.App.Security.CSP) > 0 {
 		rawCSP = raw.App.Security.CSP
 	} else if raw.Tauri != nil && raw.Tauri.Security != nil && len(raw.Tauri.Security.CSP) > 0 {
@@ -556,7 +560,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	} else if raw.Tauri != nil && raw.Tauri.Security != nil {
 		disabledCSP = raw.Tauri.Security.DisabledCSP
 	}
-	if disabledCSP == nil && len(rawCSP) > 0 && string(rawCSP) != "null" {
+	if disabledCSP == nil && ((len(rawCSP) > 0 && string(rawCSP) != "null") || (len(rawDevCSP) > 0 && string(rawDevCSP) != "null")) {
 		disabledCSP = &core.DisabledCSPModification{}
 	}
 
@@ -569,6 +573,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	useTauriOrigin := true
 	csp, cspWarnings := normalizeCSP(rawCSP, useTauriOrigin)
 	warnings = append(warnings, cspWarnings...)
+	devCSP, devWarnings := normalizeCSP(rawDevCSP, useTauriOrigin)
+	for _, warning := range devWarnings {
+		warnings = append(warnings, strings.ReplaceAll(warning, "app.security.csp", "app.security.devCsp"))
+	}
 	// app.withGlobalTauri (build.withGlobalTauri in v1) carries over: Gouri
 	// injects window.__TAURI__ the same way.
 	withGlobalTauri := (raw.App != nil && raw.App.WithGlobalTauri) || (raw.Build != nil && raw.Build.WithGlobalTauri)
@@ -770,7 +778,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			MacOSPrivateApi:     macOSPrivateApi,
 			UseTauriOrigin:      useTauriOrigin,
 			Security: core.SecurityConfig{
-				CSP: csp,
+				CSP: csp, DevCSP: devCSP,
 
 				DangerousDisableAssetCSPModification: disabledCSP,
 

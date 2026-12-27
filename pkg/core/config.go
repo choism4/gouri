@@ -866,7 +866,8 @@ type AppConfig struct {
 
 // SecurityConfig defines webview content security settings.
 type SecurityConfig struct {
-	CSP string `json:"csp,omitempty"`
+	CSP    string `json:"csp,omitempty"`
+	DevCSP string `json:"devCsp,omitempty"`
 	// DangerousDisableAssetCSPModification is Tauri's app.security.dangerousDisableAssetCspModification. With false, or
 	// with the names of the directives that stay as they are, the scripts and styles of the application's own pages are
 	// named in its policy, as in Tauri: script-src gets a hash of each script, and style-src a nonce for each <style>. A

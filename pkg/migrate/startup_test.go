@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
@@ -84,6 +85,28 @@ func TestTauriTitlesOnLinux(t *testing.T) {
 		w := app.Config.App.Windows[i]
 		if w.Title != title || !w.Decorations {
 			t.Errorf("window %d title %q, decorations %t", i, w.Title, w.Decorations)
+		}
+	}
+}
+
+func TestTauriDevelopmentCSP(t *testing.T) {
+	const src = `{"identifier":"org.example.app","app":{"security":{"csp":"img-src 'self'","devCsp":{"img-src":["'self'","data:"]}}}}`
+	_, b, warnings, err := TranslateConfigBytesWithJSON([]byte(src), "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := core.ParseConfig(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dev := range []bool{true, false} {
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: "linux", DevMode: dev})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sec := app.Config.App.Security
+		if sec.DevCsp == nil || sec.Csp == nil || strings.Contains(sec.Csp.Policy, "data:") != dev {
+			t.Errorf("dev=%v: %v, %v, warnings %v", dev, sec.Csp, sec.DevCsp, warnings)
 		}
 	}
 }

@@ -169,6 +169,10 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	if c.App.Security, err = convertSecurity(cfg.App.Security); err != nil {
 		return Application{}, err
 	}
+	// The public asset router and page rewriter both read Csp directly.
+	if buildmode.DevMode(s.DevMode) && c.App.Security.DevCsp != nil {
+		c.App.Security.Csp = c.App.Security.DevCsp
+	}
 	if t := cfg.App.TrayIcon; t != nil {
 		app.TrayIconData = append([]byte(nil), t.IconData...)
 		c.App.TrayIcon = &tauriutils.TrayIconConfig{
@@ -458,6 +462,9 @@ func convertSecurity(c core.SecurityConfig) (tauriutils.SecurityConfig, error) {
 	out := tauriutils.DefaultSecurityConfig()
 	if csp := strings.TrimSpace(c.CSP); csp != "" {
 		out.Csp = &tauriutils.Csp{IsPolicy: true, Policy: gouricsp.AllowCommands(csp)}
+	}
+	if dev := strings.TrimSpace(c.DevCSP); dev != "" {
+		out.DevCsp = &tauriutils.Csp{IsPolicy: true, Policy: gouricsp.AllowCommands(dev)}
 	}
 	if d := c.DangerousDisableAssetCSPModification; d != nil {
 		out.DangerousDisableAssetCspModification = tauriutils.DisabledCspModificationKind{IsList: d.Directives != nil, Flag: d.All, List: clone(d.Directives)}
