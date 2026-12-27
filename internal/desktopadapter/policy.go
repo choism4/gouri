@@ -367,7 +367,7 @@ func (a *App) replacePolicy(policy *ipc.IPCPolicy) error {
 	if policy != nil && a.opts.IPC == nil {
 		return errNoIPCGate
 	}
-	policy = copyPolicy(policy)
+	policy = policy.Clone()
 	next, err := BuildRuntimeAuthority(policy, a.effectiveGOOS())
 	if err != nil {
 		return err

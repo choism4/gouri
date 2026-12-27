@@ -653,3 +653,51 @@ func TestTauriOriginBootstrapIncludesLoadHTML(t *testing.T) {
 		}
 	}
 }
+
+// A window can be replaced with the same label and a different scheme.
+// Both the native check and the context given to the router must observe
+// the same scheme during one call, and the next call must read it anew.
+func TestDocumentSchemeSnapshot(t *testing.T) {
+	secure := false
+	policy := allowPolicy("read")
+	d := &documentPolicy{useTauriOrigin: true, goos: "windows", IPCOptions: IPCOptions{Policy: policy, WindowHTTPS: func(_ string) bool {
+		current := secure
+		secure = !secure
+		return current
+	}}}
+	for _, useHTTPS := range []bool{false, true, false} {
+		origin := TauriOrigin("windows", useHTTPS)
+		other := TauriOrigin("windows", !useHTTPS)
+		ctx, _, err := d.Authorize("main", "main", origin+"/index.html", "read")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ipc.IsAppOrigin(ctx, origin) || ipc.IsAppOrigin(ctx, other) {
+			t.Fatalf("inconsistent scheme for %s", origin)
+		}
+		if len(policy.LocalOrigins) != 0 {
+			t.Fatal("changed the project's origins")
+		}
+	}
+}
+
+func BenchmarkDocumentAuthorization(b *testing.B) {
+	for _, n := range []int{1, 129, 513} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			const cmd = "plugin:app|version"
+			policy := allowPolicy(cmd)
+			for k := 1; k < n; k++ {
+				policy.Rules = append(policy.Rules, ipc.CapabilityRule{Windows: []string{fmt.Sprintf("panel-%d", k)}, Local: true, AllowedCommands: []string{cmd}})
+			}
+			policy.ScopedACL = true
+			policy.DefaultDeny = true
+			d := &documentPolicy{IPCOptions: IPCOptions{Policy: policy}, useTauriOrigin: true, goos: "linux"}
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, _, err := d.Authorize("main", "main", "tauri://localhost/index.html", cmd); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
