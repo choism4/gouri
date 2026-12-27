@@ -97,3 +97,23 @@ func BenchmarkInvokeHeaders(b *testing.B) {
 		}
 	}
 }
+
+func TestNormalizedHeaderNamesOwnTheInput(t *testing.T) {
+	for _, s := range []string{"tauri-callback", "Tauri-Callback", "TAURI-CALLBACK", "tauri-callbacK"} {
+		buf := []byte(s)
+		a, err := ParseHeaderNameBytes(buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		buf[0] = 'z'
+		b, err := ParseHeaderName(s)
+		if err != nil || a != b || a.String() != "tauri-callback" {
+			t.Fatalf("name %q: %q %q %v", s, a, b, err)
+		}
+	}
+	for _, s := range []string{"", "\x00a", "bad header", "UpperCASE\x7f", "ok-\x80", "a:bad"} {
+		if _, err := ParseHeaderName(s); err != ErrInvalidHeaderName {
+			t.Errorf("accepted name %q", s)
+		}
+	}
+}
