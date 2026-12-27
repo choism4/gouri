@@ -23,6 +23,13 @@ func projectBuildOverlay(dir string, cfg core.Config) (path string, clean func()
 		return "", nil, err
 	}
 	replacements := map[string]string{}
+	// Go looks up overlays by absolute filename. Its working directory can
+	// be the logical PWD or the physical path, e.g. /var vs /private/var
+	// on macOS. Both spellings must select the same build inputs.
+	physical, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", nil, err
+	}
 	var work string
 	defer func() {
 		if err != nil && work != "" {
@@ -65,6 +72,7 @@ func projectBuildOverlay(dir string, cfg core.Config) (path string, clean func()
 			return "", nil, err
 		}
 		replacements[src] = dst
+		replacements[filepath.Join(physical, name)] = dst
 	}
 	if work == "" {
 		return "", nil, nil

@@ -115,6 +115,42 @@ func TestWindowsSignConfig(t *testing.T) {
 	}
 }
 
+func TestBuildInLinkedWorkspace(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	physical, link := filepath.Join(root, "work"), filepath.Join(root, "workspace")
+	writeTestFile(t, filepath.Join(physical, core.ConfigFileName), `{"bundle":{"windows":{"signCommand":"tool %1"}}}`)
+	if err := os.Symlink(physical, link); err != nil {
+		t.Skipf("directory symlinks unavailable: %v", err)
+	}
+	path, clean, err := projectBuildOverlay(link, core.Config{})
+	if err != nil || clean == nil {
+		t.Fatalf("overlay: %q %v", path, err)
+	}
+	defer clean()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var overlay struct{ Replace map[string]string }
+	if err := json.Unmarshal(raw, &overlay); err != nil {
+		t.Fatal(err)
+	}
+	one, two := overlay.Replace[filepath.Join(link, core.ConfigFileName)], overlay.Replace[filepath.Join(physical, core.ConfigFileName)]
+	if one == "" || one != two {
+		t.Fatal(overlay.Replace)
+	}
+	tool := filepath.Join(link, "target", ".tauri", "tool")
+	if err := saveInstallerTool(tool, []byte("data")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(physical, "target", ".tauri", "tool")); err != nil || string(got) != "data" {
+		t.Fatalf("cache: %q %v", got, err)
+	}
+}
+
 func TestWindowsSigningBuildOnly(t *testing.T) {
 	root := t.TempDir()
 	writeTestFile(t, filepath.Join(root, "go.mod"), "module example.org/notes\n\ngo 1.25\n")

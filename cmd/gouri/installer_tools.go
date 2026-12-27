@@ -74,8 +74,18 @@ func selectToolsDirectory(local, cache, output, system string) (string, error) {
 // Installer compilers for two architectures can be running concurrently.
 // Publish only complete downloads, never a partially written installer.
 func saveInstallerTool(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	dir, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
 		return err
 	}
-	return scopedfile.WriteAtomic(path, data, 0644)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	// The workspace or cache root may have a logical name (e.g. /var on
+	// macOS). Keep the tools directory itself under the no-follow check.
+	root, err := filepath.EvalSymlinks(filepath.Dir(dir))
+	if err != nil {
+		return err
+	}
+	return scopedfile.WriteAtomic(filepath.Join(root, filepath.Base(dir), filepath.Base(path)), data, 0644)
 }
