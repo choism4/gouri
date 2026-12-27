@@ -46,7 +46,7 @@ import (
 
 func TestDelivery(t *testing.T) {
 	var calls []string
-	backend := &MigratedBackend{windowEval: func(label, js string) error {
+	backend := &MigratedBackend{trackChannels: true, windowEval: func(label, js string) error {
 		if label != "second" {
 			t.Errorf("wrong window %q", label)
 		}
@@ -94,6 +94,16 @@ func TestDelivery(t *testing.T) {
 	req.Args = []byte("{\"onEvent\":\"__CHANNEL__:4294967296\",\"count\":\"bad\"}")
 	if resp := r.Handle(native, req); resp.OK || !strings.Contains(resp.Error, "invalid channel value") {
 		t.Fatal("expected channel error before count", resp.Error)
+	}
+	req.Args = []byte("{\"onEvent\":\"__CHANNEL__:23\",\"count\":\"bad\"}")
+	dropped, _ := ipc.FormatChannelEndJS(23, 0)
+	if resp := r.Handle(child, req); resp.OK || !strings.Contains(resp.Error, "count") || len(pane) != 3 || pane[2] != dropped {
+		t.Fatal("channel not dropped on invalid count", resp.Error, pane)
+	}
+	req.Args = []byte("{\"onEvent\":\"__CHANNEL__:24\",\"count\":0}")
+	dropped, _ = ipc.FormatChannelEndJS(24, 0)
+	if resp := r.Handle(child, req); resp.OK || !strings.Contains(resp.Error, "not implemented: accept") || len(pane) != 4 || pane[3] != dropped {
+		t.Fatal("unused channel not dropped on handler return", resp.Error, pane)
 	}
 }
 `

@@ -39,7 +39,7 @@ func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock pluginCod
 		backendSetup = "\n\tbackend.app = app"
 	}
 	if hasCommandChannels(commands) {
-		backendSetup += "\n\tbackend.windowEval = gourirt.WindowEval(app)"
+		backendSetup += "\n\tbackend.windowEval = gourirt.WindowEval(app)\n\tbackend.trackChannels = true"
 		channelImport = "\n\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\""
 		channelHelper = `
 // openChannel returns a stream to the native caller. Never route callback
@@ -49,7 +49,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	if label == "" {
 		return nil, fmt.Errorf("missing channel caller")
 	}
-	id, err := tauricmd.ParseChannelID(token)
+	id, err := tauricmd.TakeChannelID(ctx,token)
 	if err != nil {
 		return nil, err
 	}

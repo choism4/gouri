@@ -16,10 +16,11 @@ import (
 // Args holds the original JSON message for one call. The diagnostic name
 // comes from the command macro and can include a quoted rename literal.
 type Args struct {
-	name   string
-	raw    bool
-	fields map[string]any
-	err    error
+	name     string
+	raw      bool
+	fields   map[string]any
+	channels *pendingChannels
+	err      error
 }
 
 // NewArgs reads the message once, using exact keys as in serde_json::Value.
@@ -88,8 +89,14 @@ func (a *Args) DecodeChannel(key string, dst *string) error {
 	if err := a.Decode(key, "", &token); err != nil {
 		return err
 	}
-	if _, err := ParseChannelID(token); err != nil {
+	id, err := ParseChannelID(token)
+	if err != nil {
 		return err
+	}
+	if a.channels != nil {
+		a.channels.mu.Lock()
+		a.channels.ids = append(a.channels.ids, id)
+		a.channels.mu.Unlock()
 	}
 	*dst = token
 	return nil

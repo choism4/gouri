@@ -843,6 +843,11 @@ func generateBackendGoWithFallback(
 	}
 	if hasCommandChannels(plan.commands) {
 		buf.WriteString("\twindowEval func(label, js string) error\n")
+		if appCommands {
+			// An older, preserved main.go has a helper that cannot take
+			// ownership from the scope. Keep its streams caller-managed.
+			buf.WriteString("\ttrackChannels bool\n")
+		}
 	}
 	buf.WriteString("}\n\n")
 

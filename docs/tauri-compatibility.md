@@ -117,8 +117,11 @@ Return `ipc.NewRawBinary(data, "")` for an ArrayBuffer, or use
 The generated command arguments keep the callback tokens for Tauri IPC
 channels. For example, port a Rust `on_event: Channel<Progress>` parameter
 using `ch, err := b.openChannel(ctx, args.OnEvent)` in the generated main
-package. Handle the error, call `ch.Send(progress)` for each update and
-call `ch.Close()` when the stream finishes. The helper sends updates to the invoking
+package. Open the channel before returning from the handler, even if a
+goroutine sends the updates later. Handle the error, call `ch.Send(progress)`
+for each update and call `ch.Close()` when the stream finishes. The generated
+handler closes any decoded channel it never opened, including when a later
+argument fails to decode. The helper sends updates to the invoking
 webview even when it moves to a different window. Delivery stops if that
 document navigates away or closes. For a Rust `InvokeResponseBody::Raw`
 chunk, use `ch.Send(ipc.NewRawBinary(data, ""))`. The page receives an
