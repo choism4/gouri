@@ -101,8 +101,8 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 	if parsed.Bundle.MacOS.InfoPlist == nil || len(parsed.Bundle.MacOS.InfoPlist.Values) == 0 {
 		t.Fatalf("expected inline InfoPlist values with CFBundleURLTypes, got %+v", parsed.Bundle.MacOS.InfoPlist)
 	}
-	if parsed.Bundle.MacOS.InfoPlist.Values["LSMinimumSystemVersion"] != "13.0" {
-		t.Fatalf("LSMinimumSystemVersion = %#v, want 13.0", parsed.Bundle.MacOS.InfoPlist.Values["LSMinimumSystemVersion"])
+	if parsed.Bundle.MacOS.MinimumSystemVersion == nil || *parsed.Bundle.MacOS.MinimumSystemVersion != "13.0" {
+		t.Fatalf("LSMinimumSystemVersion = %#v, want 13.0", parsed.Bundle.MacOS.MinimumSystemVersion)
 	}
 	urlTypes, ok := parsed.Bundle.MacOS.InfoPlist.Values["CFBundleURLTypes"].([]any)
 	if !ok || len(urlTypes) != 1 {

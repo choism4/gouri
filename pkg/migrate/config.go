@@ -109,7 +109,10 @@ type tauriMacOSBundleRaw struct {
 	Entitlements         string                `json:"entitlements"`
 	HardenedRuntime      *bool                 `json:"hardenedRuntime"`
 	InfoPlist            *core.InfoPlistConfig `json:"infoPlist"`
-	MinimumSystemVersion string                `json:"minimumSystemVersion"`
+	MinimumSystemVersion json.RawMessage       `json:"minimumSystemVersion"`
+	BundleName           *string               `json:"bundleName"`
+	BundleVersion        *string               `json:"bundleVersion"`
+	ExceptionDomain      *string               `json:"exceptionDomain"`
 }
 
 type tauriUpdaterRaw struct {
@@ -798,26 +801,37 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			}
 			ensureMacOS().InfoPlist = ip
 		}
-		if minVer := strings.TrimSpace(rawMacOS.MinimumSystemVersion); minVer != "" {
+		if rawMacOS.BundleName != nil || rawMacOS.BundleVersion != nil || rawMacOS.ExceptionDomain != nil {
 			m := ensureMacOS()
-			if m.InfoPlist == nil {
-				m.InfoPlist = &core.InfoPlistConfig{Values: map[string]any{}}
+			m.BundleName = rawMacOS.BundleName
+			m.BundleVersion = rawMacOS.BundleVersion
+			m.ExceptionDomain = rawMacOS.ExceptionDomain
+		}
+		if len(rawMacOS.MinimumSystemVersion) > 0 {
+			// tauri-utils treats missing and empty as the default version,
+			// while an explicit null suppresses LSMinimumSystemVersion.
+			var version *string
+			if err := json.Unmarshal(rawMacOS.MinimumSystemVersion, &version); err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("bundle.macOS.minimumSystemVersion: %w", err)
 			}
-			if m.InfoPlist.Path == "" {
-				if m.InfoPlist.Values == nil {
-					m.InfoPlist.Values = map[string]any{}
-				}
-				if _, exists := m.InfoPlist.Values["LSMinimumSystemVersion"]; !exists {
-					m.InfoPlist.Values["LSMinimumSystemVersion"] = minVer
-				}
+			if version == nil {
+				ensureMacOS().MinimumSystemVersion = new(string)
+			} else if *version != "" {
+				ensureMacOS().MinimumSystemVersion = version
 			}
 		}
 	}
 
-	// Auto-detect src-tauri/Info.plist when bundle.macOS.infoPlist was not explicitly specified.
-	if srcTauriDir != "" && (macOSCfg == nil || macOSCfg.InfoPlist == nil) {
+	// Tauri reads Info.plist first and then applies the configured file.
+	if srcTauriDir != "" {
 		if info, statErr := os.Stat(filepath.Join(srcTauriDir, "Info.plist")); statErr == nil && !info.IsDir() {
-			ensureMacOS().InfoPlist = &core.InfoPlistConfig{Path: tctx.rebase("Info.plist")}
+			m := ensureMacOS()
+			path := tctx.rebase("Info.plist")
+			if m.InfoPlist == nil {
+				m.InfoPlist = &core.InfoPlistConfig{Path: path}
+			} else if m.InfoPlist.Path != path {
+				m.BaseInfoPlist = path
+			}
 		}
 	}
 

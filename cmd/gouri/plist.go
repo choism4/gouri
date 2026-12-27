@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -55,43 +56,99 @@ func renderInfoPlistWithDir(appDir string, cfg core.Config, executableName strin
 	if category.mac != "" {
 		base["LSApplicationCategoryType"] = "public.app-category." + category.mac
 	}
+	tauri := cfg.App.TauriWindowDefaults
+	if tauri {
+		// Defaults in tauri-bundler 2.10.6, bundle/macos/app.rs.
+		base["CFBundleDevelopmentRegion"] = "English"
+		base["CFBundleInfoDictionaryVersion"] = "6.0"
+		base["CSResourcesFileMapped"] = true
+		base["LSRequiresCarbon"] = true
+		base["LSMinimumSystemVersion"] = "10.13"
+		if cfg.Bundle.Copyright != "" {
+			base["NSHumanReadableCopyright"] = cfg.Bundle.Copyright
+		}
+	}
 	if iconBundled {
 		base["CFBundleIconFile"] = "AppIcon"
-	}
-
-	if cfg.Bundle.MacOS != nil && cfg.Bundle.MacOS.InfoPlist != nil {
-		override := cfg.Bundle.MacOS.InfoPlist
-		if override.Path != "" {
-			srcPath := filepath.Clean(filepath.FromSlash(override.Path))
-			if !filepath.IsAbs(srcPath) && appDir != "" {
-				primary := filepath.Clean(filepath.Join(appDir, srcPath))
-				if _, statErr := os.Stat(primary); statErr == nil {
-					srcPath = primary
-				} else {
-					fallback := filepath.Clean(filepath.Join(appDir, "..", "src-tauri", srcPath))
-					if _, fbErr := os.Stat(fallback); fbErr == nil {
-						srcPath = fallback
-					} else {
-						srcPath = primary
-					}
-				}
-			}
-			raw, err := os.ReadFile(srcPath)
-			if err != nil {
-				return "", fmt.Errorf("read custom Info.plist %q: %w", srcPath, err)
-			}
-			parsed, err := parsePlistXML(raw)
-			if err != nil {
-				return "", fmt.Errorf("parse custom Info.plist %q: %w", srcPath, err)
-			}
-			mergePlistDicts(base, parsed)
-		}
-		if len(override.Values) > 0 {
-			mergePlistDicts(base, override.Values)
+		if tauri {
+			base["CFBundleIconFile"] = bundleIconName(cfg, findIconSource(appDir, cfg.Bundle.Icon))
 		}
 	}
-
+	if m := cfg.Bundle.MacOS; m != nil {
+		if m.BundleName != nil {
+			base["CFBundleName"] = *m.BundleName
+		}
+		if m.BundleVersion != nil {
+			base["CFBundleVersion"] = *m.BundleVersion
+		}
+		if v := m.MinimumSystemVersion; v != nil {
+			if *v == "" {
+				delete(base, "LSMinimumSystemVersion")
+			} else {
+				base["LSMinimumSystemVersion"] = *v
+			}
+		}
+		if m.ExceptionDomain != nil {
+			base["NSAppTransportSecurity"] = map[string]any{
+				"NSExceptionDomains": map[string]any{
+					*m.ExceptionDomain: map[string]any{
+						"NSExceptionAllowsInsecureHTTPLoads": true,
+						"NSIncludesSubdomains":               true,
+					},
+				},
+			}
+		}
+		// Tauri replaces top-level keys, including whole dictionaries.
+		// Native Gouri plist overrides merge nested dictionaries.
+		merge := mergePlistDicts
+		if tauri {
+			merge = func(dst, src map[string]any) { maps.Copy(dst, src) }
+		}
+		paths := []string{m.BaseInfoPlist}
+		if m.InfoPlist != nil {
+			paths = append(paths, m.InfoPlist.Path)
+		}
+		for _, name := range paths {
+			if name == "" {
+				continue
+			}
+			values, err := loadBundlePlist(appDir, name)
+			if err != nil {
+				return "", err
+			}
+			merge(base, values)
+		}
+		if m.InfoPlist != nil {
+			merge(base, m.InfoPlist.Values)
+		}
+	}
 	return renderPlistXML(base)
+}
+
+func loadBundlePlist(appDir, path string) (map[string]any, error) {
+	srcPath := filepath.Clean(filepath.FromSlash(path))
+	if !filepath.IsAbs(srcPath) && appDir != "" {
+		primary := filepath.Clean(filepath.Join(appDir, srcPath))
+		if _, statErr := os.Stat(primary); statErr == nil {
+			srcPath = primary
+		} else {
+			fallback := filepath.Clean(filepath.Join(appDir, "..", "src-tauri", srcPath))
+			if _, fbErr := os.Stat(fallback); fbErr == nil {
+				srcPath = fallback
+			} else {
+				srcPath = primary
+			}
+		}
+	}
+	raw, err := os.ReadFile(srcPath)
+	if err != nil {
+		return nil, fmt.Errorf("read custom Info.plist %q: %w", srcPath, err)
+	}
+	parsed, err := parsePlistXML(raw)
+	if err != nil {
+		return nil, fmt.Errorf("parse custom Info.plist %q: %w", srcPath, err)
+	}
+	return parsed, nil
 }
 
 func mergePlistDicts(dst, src map[string]any) {

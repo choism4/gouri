@@ -788,7 +788,7 @@ func bundleAppIcon(appDir string, cfg core.Config, contentsDir string) (iconBund
 		return false, "", nil
 	}
 
-	dstIcns := filepath.Join(contentsDir, "Resources", "AppIcon.icns")
+	dstIcns := filepath.Join(contentsDir, "Resources", bundleIconName(cfg, srcPath))
 	if strings.EqualFold(filepath.Ext(srcPath), ".icns") {
 		if err := copyRegularFile(srcPath, dstIcns); err != nil {
 			return false, "", fmt.Errorf("copy icns %q: %w", srcPath, err)
@@ -800,6 +800,21 @@ func bundleAppIcon(appDir string, cfg core.Config, contentsDir string) (iconBund
 		return false, "", err
 	}
 	return true, dstIcns, nil
+}
+
+func bundleIconName(cfg core.Config, src string) string {
+	if !cfg.App.TauriWindowDefaults {
+		return "AppIcon.icns"
+	}
+	if strings.EqualFold(filepath.Ext(src), ".icns") {
+		return filepath.Base(src)
+	}
+	// tauri-bundler uses product_name with its extension replaced.
+	name := sanitizeBundleName(cfg.ProductName)
+	if ext := filepath.Ext(name); ext != name {
+		name = strings.TrimSuffix(name, ext)
+	}
+	return name + ".icns"
 }
 
 func findIconSource(appDir string, configured []string) string {

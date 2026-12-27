@@ -100,7 +100,7 @@ func TestTranslateProjectConfigJSON5AndPlatformOverlays(t *testing.T) {
 	if w := mac.App.Windows[0]; w.TitleBarStyle != "Overlay" || !w.HiddenTitle {
 		t.Fatalf("macOS window overlay lost: %+v", w)
 	}
-	if mac.Bundle.MacOS == nil || mac.Bundle.MacOS.InfoPlist == nil || mac.Bundle.MacOS.InfoPlist.Values["LSMinimumSystemVersion"] != "12.0" {
+	if mac.Bundle.MacOS == nil || mac.Bundle.MacOS.MinimumSystemVersion == nil || *mac.Bundle.MacOS.MinimumSystemVersion != "12.0" {
 		t.Fatalf("macOS bundle overlay lost: %+v", mac.Bundle.MacOS)
 	}
 	win, err := core.LoadConfigForTarget(filepath.Join(outDir, core.ConfigFileName), "windows")

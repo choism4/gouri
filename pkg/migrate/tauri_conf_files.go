@@ -176,6 +176,7 @@ var tauriWindowSpec = &tauriKeySpec{Children: withChildren(keys(
 
 var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
 	"frameworks", "signingIdentity", "entitlements", "hardenedRuntime", "infoPlist", "minimumSystemVersion",
+	"bundleName", "bundleVersion", "exceptionDomain",
 )}
 
 // tauriUpdaterSpec is the updater plugin block, read from plugins.updater (v2) and
