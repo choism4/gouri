@@ -155,11 +155,12 @@ func (a *API) SchemeRequestMethod(request ID) (string, bool) { return str(a.sche
 // SchemeRequestWebView is 0 if there is no web view, or it has gone.
 func (a *API) SchemeRequestWebView(request ID) ID { return a.schemeView(request) }
 
-// SchemeRequestHeaders are the headers in their order. A name can come more than once.
-func (a *API) SchemeRequestHeaders(request ID) (headers [][2]string) {
+// SchemeRequestHeaders visits the headers in their order. A name can come
+// more than once. Both strings are owned by Go when passed to visit.
+func (a *API) SchemeRequestHeaders(request ID, visit func(name, value string)) {
 	h := a.schemeHeaders(request)
 	if h == 0 {
-		return nil
+		return
 	}
 	var iter soupIter
 	a.iterInit(&iter, h)
@@ -167,9 +168,8 @@ func (a *API) SchemeRequestHeaders(request ID) (headers [][2]string) {
 	for a.iterNext(&iter, &name, &value) != 0 {
 		n, _ := str(name)
 		v, _ := str(value)
-		headers = append(headers, [2]string{n, v})
+		visit(n, v)
 	}
-	return headers
 }
 
 // SchemeRequestBody reads the body up to its end, or to the first error.

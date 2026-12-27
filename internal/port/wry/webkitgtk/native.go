@@ -74,7 +74,7 @@ type webkit interface {
 	SchemeRequestURI(request ID) (string, bool)
 	SchemeRequestMethod(request ID) (string, bool)
 	SchemeRequestWebView(request ID) ID
-	SchemeRequestHeaders(request ID) [][2]string
+	SchemeRequestHeaders(request ID, visit func(name, value string))
 	SchemeRequestBody(request ID) []byte
 	SchemeRequestFinishURIError(request ID, message string)
 	SchemeRequestFinishFileError(request ID, message string)

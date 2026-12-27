@@ -377,8 +377,10 @@ func (f *fake) prop(id ID, name string) (string, bool) {
 func (f *fake) SchemeRequestURI(r ID) (string, bool)    { return f.prop(r, "uri") }
 func (f *fake) SchemeRequestMethod(r ID) (string, bool) { return f.prop(r, "method") }
 func (f *fake) SchemeRequestWebView(r ID) ID            { return f.get("SchemeRequestWebView", r).named["view"] }
-func (f *fake) SchemeRequestHeaders(r ID) [][2]string {
-	return f.get("SchemeRequestHeaders", r).headers
+func (f *fake) SchemeRequestHeaders(r ID, visit func(name, value string)) {
+	for _, header := range f.get("SchemeRequestHeaders", r).headers {
+		visit(header[0], header[1])
+	}
 }
 func (f *fake) SchemeRequestBody(r ID) []byte { return f.get("SchemeRequestBody", r).body }
 func (f *fake) answer(r ID, args ...any) {

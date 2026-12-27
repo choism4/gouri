@@ -250,23 +250,27 @@ func serve(request ID, handler wry.CustomProtocolHandler) {
 // Upstream quirk: a name that comes more than once keeps its last value only.
 func readRequest(request, view ID, uri string) (wry.Request[[]byte], error) {
 	builder := withPage(http.NewRequestBuilder().URI(uri).Method("GET"), view)
-	// Set request http headers
-	if headers := builder.HeadersMut(); headers != nil {
-		for _, header := range sys.SchemeRequestHeaders(request) {
-			name, err := http.ParseHeaderName(header[0])
-			if err != nil {
-				continue
-			}
-			if value, err := http.ParseHeaderValue(header[1]); err == nil {
-				_, _, _ = headers.TryInsert(name, value)
-			}
-		}
-	}
-	// Set request http method
 	if method, ok := sys.SchemeRequestMethod(request); ok {
 		builder = builder.Method(method)
 	}
-	return http.BuildRequest(builder, sys.SchemeRequestBody(request))
+	req, err := http.BuildRequest(builder, sys.SchemeRequestBody(request))
+	if err != nil {
+		return req, err
+	}
+	// BuildRequest isolates the finished request from earlier HeadersMut
+	// references. Populate its own table directly so the WebKit headers
+	// are parsed once and need no intermediate copy.
+	headers := req.Headers
+	sys.SchemeRequestHeaders(request, func(key, text string) {
+		name, err := http.ParseHeaderName(key)
+		if err != nil {
+			return
+		}
+		if value, err := http.ParseHeaderValue(text); err == nil {
+			_, _, _ = headers.TryInsert(name, value)
+		}
+	})
+	return req, nil
 }
 
 // respond is the responder: MainContext::invoke. On the thread of GTK the answer goes out at once, from another
