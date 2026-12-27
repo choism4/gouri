@@ -114,9 +114,26 @@ func lastRustName(path string) string {
 	return path
 }
 
+// A module imports command functions and data types through the same paths.
+type rustSymbols[T any] struct {
+	links map[string]string
+	paths map[string]*T
+	globs map[string][]string
+}
+
+func newRustSymbols[T any](modules []*rustModule) rustSymbols[T] {
+	idx := rustSymbols[T]{paths: map[string]*T{}, links: map[string]string{}, globs: map[string][]string{}}
+	for _, m := range modules {
+		idx.globs[m.path] = append(idx.globs[m.path], m.globs...)
+		for name, target := range m.imports {
+			idx.links[m.path+"::"+name] = target
+		}
+	}
+	return idx
+}
+
 type moduleTypes struct {
-	links      map[string]string
-	paths      map[string]*moduleStruct
+	rustSymbols[moduleStruct]
 	duplicates map[string]bool
 	warnings   []string
 }
@@ -148,12 +165,7 @@ func indexModuleTypes(raw *rawRustScan) *moduleTypes {
 	for _, e := range raw.enums {
 		reserved[e.Name] = true
 	}
-	idx := &moduleTypes{paths: map[string]*moduleStruct{}, duplicates: map[string]bool{}, links: map[string]string{}}
-	for _, m := range raw.modules {
-		for name, target := range m.imports {
-			idx.links[m.path+"::"+name] = target
-		}
-	}
+	idx := &moduleTypes{rustSymbols: newRustSymbols[moduleStruct](raw.modules), duplicates: map[string]bool{}}
 	for i := range structs {
 		s := &structs[i]
 		key := s.scope.path + "::" + s.rustName
@@ -186,7 +198,7 @@ var rustTypePath = regexp.MustCompile(`(?:r#)?[a-zA-Z_]\w*(?:::(?:r#)?[a-zA-Z_]\
 
 // Follow explicit re-exports of a module or a type. A repeated link
 // indicates a cycle, including one that keeps extending the path.
-func (idx *moduleTypes) follow(p string) *moduleStruct {
+func (idx *rustSymbols[T]) follow(p string) *T {
 	var seen map[string]bool
 	for {
 		if s := idx.paths[p]; s != nil {
@@ -214,19 +226,29 @@ func (idx *moduleTypes) follow(p string) *moduleStruct {
 	}
 }
 
-func (idx *moduleTypes) lookup(m *rustModule, p string) *moduleStruct {
-	first, _, more := strings.Cut(p, "::")
+func (idx *rustSymbols[T]) lookup(m *rustModule, p string) *T {
+	first, _, qualified := strings.Cut(p, "::")
+	full := m.absolute(p)
 	if target, ok := m.imports[first]; ok {
-		return idx.follow(target + p[len(first):])
+		full = target + p[len(first):]
+		qualified = true
 	}
-	if s := idx.follow(m.absolute(p)); s != nil {
+	if s := idx.follow(full); s != nil {
 		return s
 	}
-	if more || first == "crate" || first == "self" || first == "super" {
-		return nil
+	// A module may publish the functions of a submodule using pub use
+	// foo::*. Resolve one wildcard edge. Ambiguous names remain unresolved.
+	globs := m.globs
+	if qualified {
+		i := strings.LastIndex(full, "::")
+		if i < 0 {
+			return nil
+		}
+		globs = idx.globs[full[:i]]
+		p = full[i+2:]
 	}
-	var found *moduleStruct
-	for _, g := range m.globs {
+	var found *T
+	for _, g := range globs {
 		if s := idx.follow(g + "::" + p); s != nil {
 			if found != nil && found != s {
 				return nil

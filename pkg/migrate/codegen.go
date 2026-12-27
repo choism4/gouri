@@ -176,7 +176,7 @@ func Run(opts Options) (Report, error) {
 
 	nativeSignals, _ := DetectNativeEngineSignalsInDir(srcTauriDir)
 
-	scanRes, err := ScanRustProject(srcTauriDir, opts.IncludeTests)
+	scanRes, err := scanRustProject(srcTauriDir, opts.IncludeTests, true)
 	if err != nil {
 		return Report{}, err
 	}

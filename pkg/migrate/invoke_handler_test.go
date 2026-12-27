@@ -1,0 +1,107 @@
+package migrate
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestBackendUsesRegisteredCommands(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "src-tauri")
+	if err := os.MkdirAll(filepath.Join(root, "src"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, contents := range map[string]string{
+		"tauri.conf.json": `{"identifier":"com.example.handlers"}`,
+		"src/lib.rs": `
+            mod private;
+            mod public;
+            mod api { pub use crate::public::*; }
+            fn run() {
+                let _ = r##".invoke_handler(tauri::generate_handler![private::internal])"##;
+                // .invoke_handler(tauri::generate_handler![private::internal])
+                app.invoke_handler (
+                    handlers![
+                        api :: list_items, api::read,
+                    ],
+                );
+            }
+            use tauri::generate_handler as handlers;
+            #[cfg(test)]
+            mod tests {
+                fn test_app() { app.invoke_handler(tauri::generate_handler![private::internal]); }
+            }
+        `,
+		"src/private.rs": `
+            #[tauri::command] pub fn read(wrong: String) {}
+            #[tauri::command] pub fn internal() {}
+        `,
+		"src/public.rs": `
+            #[tauri::command] pub fn read(selected: i32) {}
+            #[tauri::command] pub fn list_items() {}
+        `,
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := ScanRustProject(root, false)
+	if err != nil || len(all.Commands) != 3 {
+		t.Fatalf("annotation inventory: %+v %v", all.Commands, err)
+	}
+	out := t.TempDir()
+	report, err := Run(Options{SourcePath: root, OutputDir: out, PackageName: "migrated", NoCompat: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Commands) != 2 || report.Commands[0].Name != "list_items" || report.Commands[1].SourceFile != "src/public.rs" {
+		t.Fatalf("generated commands: %+v, warnings %v", report.Commands, report.Warnings)
+	}
+	if warnings := strings.Join(report.Warnings, "\n"); !strings.Contains(warnings, `command "internal" omitted`) || !strings.Contains(warnings, `command "read" omitted`) {
+		t.Fatalf("missing omissions: %s", warnings)
+	}
+	b, err := os.ReadFile(filepath.Join(out, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(b); strings.Contains(s, " Internal(") || strings.Contains(s, "Wrong ") || !strings.Contains(s, "Selected ") || !strings.Contains(s, `"list_items"`) {
+		t.Fatalf("wrong bindings:\n%s", s)
+	}
+}
+
+func TestHandlerRecognition(t *testing.T) {
+	const prelude = `
+      #[tauri::command] fn public() {}
+      #[tauri::command] fn other() {}
+    `
+	for _, tc := range []struct {
+		name, code string
+		want       int
+		uncertain  bool
+	}{
+		{"source only", `fn run() {}`, 2, false},
+		{"literal only", `fn run() { let s = ".invoke_handler(tauri::generate_handler![])"; }`, 2, false},
+		{"handler", `fn run() { app.invoke_handler(tauri::generate_handler![public]); }`, 1, false},
+		{"empty", `fn run() { app.invoke_handler(tauri::generate_handler![]); }`, 0, false},
+		{"qualified", `fn run() { app . invoke_handler (::tauri :: generate_handler ! { self::public, }); }`, 1, false},
+		{"re-export", `mod api { pub use crate::public; } fn run(){app.invoke_handler(tauri::generate_handler![api::public]);}`, 1, false},
+		{"unresolved alias", `mod api { pub use crate::unknown::*; } fn run(){app.invoke_handler(tauri::generate_handler![api::public]);}`, 2, true},
+		{"nested module", `mod a { use super::*; fn run() { app.invoke_handler(tauri::generate_handler!(public)); } }`, 1, false},
+		{"conditional function", `#[cfg(desktop)] fn run(){app.invoke_handler(tauri::generate_handler![public]);}`, 2, true},
+		{"conditional command", `fn run(){app.invoke_handler(tauri::generate_handler![#[cfg(desktop)] public]);}`, 2, true},
+		{"generated", `fn run(){app.invoke_handler(my_handler![]);}`, 2, true},
+		{"variable", `fn run(){app.invoke_handler(commands);}`, 2, true},
+		{"unknown", `fn run(){app.invoke_handler(tauri::generate_handler![public, missing]);}`, 2, true},
+		{"ambiguous", `fn run(){app.invoke_handler(tauri::generate_handler![public]);app.invoke_handler(tauri::generate_handler![other]);}`, 2, true},
+		{"test", `#[cfg(test)] fn run(){app.invoke_handler(tauri::generate_handler![public]);}`, 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := parseRustSourceRaw("src/lib.rs", prelude+tc.code, false)
+			selectRegisteredCommands(&raw)
+			if len(raw.commands) != tc.want || strings.Contains(strings.Join(raw.warnings, "\n"), "invoke_handler:") != tc.uncertain {
+				t.Fatalf("commands=%v warnings=%v", raw.commands, raw.warnings)
+			}
+		})
+	}
+}

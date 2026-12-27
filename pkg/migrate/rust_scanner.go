@@ -33,6 +33,10 @@ func ScanRustDir(srcTauriDir string) ([]RustStruct, []RustCommand, []string, err
 // returns structs, enums, type aliases, #[tauri::command] functions, menus, and
 // detected injected runtime parameter types.
 func ScanRustProject(srcTauriDir string, includeTests bool) (RustScanResult, error) {
+	return scanRustProject(srcTauriDir, includeTests, false)
+}
+
+func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustScanResult, error) {
 	files, readWarnings, err := readRustSourceFiles(srcTauriDir, includeTests)
 	if err != nil {
 		return RustScanResult{}, err
@@ -52,11 +56,15 @@ func ScanRustProject(srcTauriDir string, includeTests bool) (RustScanResult, err
 		combined.enums = append(combined.enums, fileScan.enums...)
 		combined.typeAliases = append(combined.typeAliases, fileScan.typeAliases...)
 		combined.commands = append(combined.commands, fileScan.commands...)
+		combined.handlers = append(combined.handlers, fileScan.handlers...)
 		for k := range fileScan.injectedTypes {
 			combined.injectedTypes[k] = true
 		}
 	}
 
+	if forBackend && !includeTests && len(readWarnings) == 0 {
+		selectRegisteredCommands(&combined)
+	}
 	res := finalizeRustScan(combined)
 	res.Menus = scanRustMenusInFiles(files, includeTests)
 	return res, nil
@@ -100,6 +108,7 @@ type rawRustScan struct {
 	enums         []RustEnum
 	typeAliases   []moduleAlias
 	commands      []rawRustCommand
+	handlers      []invokeHandler
 	injectedTypes map[string]bool
 	warnings      []string
 }
@@ -348,10 +357,14 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 			}
 
 			if word == "fn" {
+				scope := scopes[len(scopes)-1]
 				if len(pendingAttrs) != 0 {
-					candidates = append(candidates, candidate{line, wordEnd, pendingAttrs, scopes[len(scopes)-1]})
+					candidates = append(candidates, candidate{line, wordEnd, pendingAttrs, scope})
 				}
 				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
+				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "invoke_handler") {
+					out.handlers = append(out.handlers, findInvokeHandlers(body, scope, relFile, line, pendingAttrs)...)
+				}
 				i = endIdx
 				line += addedLines
 				pendingAttrs = nil
