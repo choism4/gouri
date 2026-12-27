@@ -7,15 +7,14 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
-
-	"github.com/choism4/gouri/pkg/migrate"
 )
 
 const gouriModulePath = "github.com/choism4/gouri"
 
 // oldestAdvisedGouri is the first Gouri version an application should be built
-// with. A newer gouri command does not raise the version in go.mod.
-const oldestAdvisedGouri = "v0.5.0"
+// with, per SECURITY.md. Recommend the supported release even when a
+// development CLI needs a newer commit for its own generated bindings.
+const oldestAdvisedGouri = "v0.8.0"
 
 // warnOldGouri warns when the program was built with a Gouri library before
 // oldestAdvisedGouri. It reads the version from the program itself, as
@@ -36,18 +35,17 @@ func oldGouriWarning(deps []*debug.Module) string {
 		if dep.Path != gouriModulePath {
 			continue
 		}
-		used, todo := dep.Version, fmt.Sprintf("Run this in the project folder, then build again:\n    go get %s@%s", gouriModulePath, migrate.DefaultGouriModuleVersion)
+		used, todo := dep.Version, fmt.Sprintf("Run this in the project folder, then build again:\n    go get %s@%s", gouriModulePath, oldestAdvisedGouri)
 		if r := dep.Replace; r != nil {
 			if r.Path != gouriModulePath {
 				return "" // a local folder or a fork: its version says nothing
 			}
-			used, todo = r.Version, fmt.Sprintf("A replace line in go.mod or go.work selects this version. Remove it or raise it to %s, then build again.", migrate.DefaultGouriModuleVersion)
+			used, todo = r.Version, fmt.Sprintf("A replace line in go.mod or go.work selects this version. Remove it or raise it to %s, then build again.", oldestAdvisedGouri)
 		}
 		if !versionBefore(used, oldestAdvisedGouri) {
 			return ""
 		}
-		return fmt.Sprintf("gouri: warning: this application was built with the Gouri library %s. Versions before %s have known security problems, and a newer gouri command does not change the version in go.mod.\n  %s\n  Read the changelog of %s first: applications have to change something.\n",
-			used, oldestAdvisedGouri, todo, oldestAdvisedGouri)
+		return fmt.Sprintf("gouri: warning: this application uses Gouri %s, earlier than the supported %s baseline. Updating the CLI leaves the project's go.mod unchanged. Review the changelog before upgrading.\n  %s\n", used, oldestAdvisedGouri, todo)
 	}
 	return ""
 }

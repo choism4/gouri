@@ -19,7 +19,7 @@ import (
 
 const (
 	oldPseudo = "v0.1.2-0.20261207100312-78976f0166ed"
-	newPseudo = "v0.5.1-0.20270102030405-0123456789ab"
+	newPseudo = "v0.8.1-0.20270102030405-0123456789ab"
 )
 
 // fakeGouriProxy serves small stand-ins for Gouri modules from a folder, so the
@@ -52,11 +52,11 @@ func fakeGouriProxy(t *testing.T) {
 		}
 	}
 	gouriMod := "module " + gouriModulePath + "\n\ngo 1.25.0\n"
-	for _, v := range []string{"v0.4.1", oldPseudo, "v0.5.0", newPseudo} {
+	for _, v := range []string{"v0.4.1", oldPseudo, "v0.5.0", "v0.7.0", "v0.8.0", newPseudo} {
 		add(gouriModulePath, v, gouriMod, "package gouri\n")
 	}
 	add("example.com/fork", "v0.1.0", gouriMod, "package gouri\n")
-	add("example.com/addon", "v1.0.0", "module example.com/addon\n\ngo 1.25.0\n\nrequire "+gouriModulePath+" v0.5.0\n",
+	add("example.com/addon", "v1.0.0", "module example.com/addon\n\ngo 1.25.0\n\nrequire "+gouriModulePath+" v0.8.0\n",
 		"package addon\n\nimport _ \""+gouriModulePath+"\"\n")
 
 	t.Setenv("GOPROXY", "file:///"+strings.TrimPrefix(filepath.ToSlash(proxy), "/"))
@@ -95,7 +95,7 @@ func TestGoBuildWarnsAboutAnOldGouri(t *testing.T) {
 		"gouri/go.mod": "module " + gouriModulePath + "\n\ngo 1.25.0\n",
 		"gouri/lib.go": "package gouri\n",
 	}
-	goGet := "go get " + gouriModulePath + "@" + migrate.DefaultGouriModuleVersion
+	goGet := "go get " + gouriModulePath + "@v0.8.0"
 
 	tests := []struct {
 		name   string
@@ -108,18 +108,20 @@ func TestGoBuildWarnsAboutAnOldGouri(t *testing.T) {
 		{name: "old release", goMod: tinyGoMod(require + "v0.4.1"), want: []string{"v0.4.1", goGet}},
 		{name: "version written by old gouri init", goMod: tinyGoMod(require + oldPseudo), want: []string{oldPseudo, goGet}},
 		{name: "vendored old release", goMod: tinyGoMod(require + "v0.4.1"), vendor: true, want: []string{"v0.4.1", goGet}},
-		{name: "first good release", goMod: tinyGoMod(require + "v0.5.0")},
+		{name: "previous baseline", goMod: tinyGoMod(require + "v0.5.0"), want: []string{"v0.5.0", goGet}},
+		{name: "previous release", goMod: tinyGoMod(require + "v0.7.0"), want: []string{"v0.7.0", goGet}},
+		{name: "first good release", goMod: tinyGoMod(require + "v0.8.0")},
 		{name: "commit after the release", goMod: tinyGoMod(require + newPseudo)},
 		{name: "replaced by a local folder", goMod: tinyGoMod(require+"v0.4.1", replace+"./gouri"), files: localGouri},
 		{name: "replaced by a fork", goMod: tinyGoMod(require+"v0.4.1", replace+"example.com/fork v0.1.0")},
-		{name: "replaced by a good release", goMod: tinyGoMod(require+"v0.4.1", replace+gouriModulePath+" v0.5.0")},
-		{name: "held back by a replace line", goMod: tinyGoMod(require+"v0.5.0", replace+gouriModulePath+" v0.4.1"),
+		{name: "replaced by a good release", goMod: tinyGoMod(require+"v0.4.1", replace+gouriModulePath+" v0.8.0")},
+		{name: "held back by a replace line", goMod: tinyGoMod(require+"v0.8.0", replace+gouriModulePath+" v0.4.1"),
 			want: []string{"v0.4.1", "replace line"}},
 		{name: "workspace with a local Gouri", goMod: tinyGoMod(require + "v0.4.1"),
 			files: map[string]string{
 				"go.work": "go 1.25.0\n\nuse (\n\t.\n\t./gouri\n)\n", "gouri/go.mod": localGouri["gouri/go.mod"], "gouri/lib.go": localGouri["gouri/lib.go"]}},
 		{name: "workspace that replaces Gouri", goMod: tinyGoMod(require + "v0.4.1"),
-			files: map[string]string{"go.work": "go 1.25.0\n\nuse .\n\n" + replace + gouriModulePath + " v0.5.0\n"}},
+			files: map[string]string{"go.work": "go 1.25.0\n\nuse .\n\n" + replace + gouriModulePath + " v0.8.0\n"}},
 		{name: "raised by another module", goMod: tinyGoMod(require+"v0.4.1", "require example.com/addon v1.0.0"),
 			main: strings.Replace(tinyMain, "import _", "import _ \"example.com/addon\"\nimport _", 1)},
 	}
