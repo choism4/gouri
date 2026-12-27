@@ -1,0 +1,25 @@
+{
+  "productName": "WireExample",
+  "version": "0.1.0",
+  "identifier": "org.example.wireexample",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Wire",
+        "url": "index.html",
+        "width": 600,
+        "height": 500
+      }
+    ]
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icon.png"
+    ]
+  }
+}

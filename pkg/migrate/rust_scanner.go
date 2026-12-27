@@ -411,8 +411,10 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 			cmd, params, _, _, parsed := parseRustCommand(relFile, fn.line, cleaned, fn.pos, hasInternalAsync(fn.attrs), rename)
 			if parsed {
 				rustName := cmd.Name
-				if wire != "" {
-					cmd.Name = wire
+				if name, ok := extractRustStringLiteral(wire); ok && name != "" {
+					cmd.Name = name
+					// tauri-macros passes stringify!(rename) to CommandItem.
+					cmd.RenameLiteral = wire
 				}
 				out.commands = append(out.commands, rawRustCommand{rustName: rustName, cmd: cmd, rawParams: params, scope: fn.scope})
 			}
@@ -516,7 +518,7 @@ func hasTauriCommandAttr(attrs []rustAttr, imports map[string]bool) (bool, strin
 			case "rename_all":
 				renameAll, _ = extractRustStringLiteral(value)
 			case "rename":
-				wire, _ = extractRustStringLiteral(value)
+				wire = strings.TrimSpace(value)
 			}
 		}
 		return true, renameAll, wire

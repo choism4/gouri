@@ -162,6 +162,7 @@ type RustCommand struct {
 	Line           int         `json:"line"`
 	IsAsync        bool        `json:"isAsync"`
 	RenameAll      string      `json:"renameAll,omitempty"`
+	RenameLiteral  string      `json:"renameLiteral,omitempty"`
 	Params         []RustParam `json:"params"`
 	InjectedParams []RustParam `json:"injectedParams,omitempty"`
 	RustReturn     string      `json:"rustReturn"`

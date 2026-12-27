@@ -192,7 +192,7 @@ func Run(opts Options) (Report, error) {
 		scanRes.Enums,
 		scanRes.TypeAliases,
 		scanRes.Commands,
-		true,
+		true, shouldEmitMain,
 	)
 	warnings = append(warnings, backendWarnings...)
 	if err != nil {
@@ -361,14 +361,14 @@ func Run(opts Options) (Report, error) {
 
 // GenerateBackendGo emits gofmt-formatted Go structs and MigratedBackend command stubs.
 func GenerateBackendGo(pkgName string, structs []RustStruct, commands []RustCommand) ([]byte, error) {
-	out, _, err := generateBackendGoWithFallback(pkgName, structs, nil, nil, commands, false)
+	out, _, err := generateBackendGoWithFallback(pkgName, structs, nil, nil, commands, false, false)
 	return out, err
 }
 
 // GenerateBackendGoWithTypes emits gofmt-formatted Go structs, enum/type aliases,
 // undefined external type fallbacks, and MigratedBackend command stubs.
 func GenerateBackendGoWithTypes(pkgName string, structs []RustStruct, enums []RustEnum, typeAliases []RustTypeAlias, commands []RustCommand) ([]byte, []string, error) {
-	return generateBackendGoWithFallback(pkgName, structs, enums, typeAliases, commands, false)
+	return generateBackendGoWithFallback(pkgName, structs, enums, typeAliases, commands, false, false)
 }
 
 type normalizedCodegenPlan struct {
@@ -723,15 +723,19 @@ func generateBackendGoWithFallback(
 	enums []RustEnum,
 	typeAliases []RustTypeAlias,
 	commands []RustCommand,
-	allowUnformattedFallback bool,
+	allowUnformattedFallback, appCommands bool,
 ) ([]byte, []string, error) {
 	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands)
 	var buf bytes.Buffer
 
 	serde := planSerde(plan.structs)
 	var aliasedCommands []RustCommand
-	needsJSONDecode := false
+	needsJSONDecode, needsArgs := false, false
 	for _, cmd := range plan.commands {
+		if appCommands {
+			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.GoReturn == "[]byte"
+			continue
+		}
 		if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
 			aliasedCommands = append(aliasedCommands, cmd)
 			if len(cmd.Params) > 0 {
@@ -750,8 +754,14 @@ func generateBackendGoWithFallback(
 	if len(plan.commands) > 0 {
 		buf.WriteString("\t\"context\"\n")
 	}
-	if len(aliasedCommands) > 0 || serde.decode || serde.encode {
+	if len(aliasedCommands) > 0 || serde.decode || serde.encode || (appCommands && len(plan.commands) > 0) {
 		buf.WriteString("\t\"encoding/json\"\n")
+	}
+	if appCommands {
+		buf.WriteString("\t\"github.com/choism4/gouri/pkg/core\"\n")
+	}
+	if needsArgs {
+		buf.WriteString("\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
 	}
 	if serde.encode {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/ipc\"\n")
@@ -801,8 +811,7 @@ func generateBackendGoWithFallback(
 
 	buf.WriteString("// MigratedBackend hosts Go command stubs migrated from Tauri #[tauri::command] handlers.\n")
 	buf.WriteString("//\n")
-	buf.WriteString("// RegisterMigratedCommands binds these methods to a Gouri app or IPC router\n")
-	buf.WriteString("// and registers legacy snake_case aliases alongside BindStruct's lowerCamelCase names:\n")
+	buf.WriteString("// RegisterMigratedCommands binds these methods to a Gouri app or IPC router.\n")
 	buf.WriteString("//\n")
 	buf.WriteString("//\tif err := RegisterMigratedCommands(app, &MigratedBackend{}); err != nil {\n")
 	buf.WriteString("//\t\treturn err\n")
@@ -813,78 +822,11 @@ func generateBackendGoWithFallback(
 		buf.WriteString("type MigratedBackend struct{}\n\n")
 	}
 
-	buf.WriteString("// MigratedCommandTarget is satisfied by core.App and *ipc.Router.\n")
-	buf.WriteString("type MigratedCommandTarget interface {\n")
-	buf.WriteString("\tBindStruct(receiver any) error\n")
-	buf.WriteString("}\n\n")
-
-	buf.WriteString("// MigratedCommandAliases maps original Tauri command names (such as snake_case\n")
-	buf.WriteString("// identifiers) to the lowerCamelCase names registered by BindStruct.\n")
-	buf.WriteString("func MigratedCommandAliases() map[string]string {\n")
-	if len(aliasedCommands) == 0 {
-		buf.WriteString("\treturn map[string]string{}\n")
+	if appCommands {
+		emitAppCommands(&buf, plan)
 	} else {
-		buf.WriteString("\treturn map[string]string{\n")
-		for _, cmd := range aliasedCommands {
-			fmt.Fprintf(&buf, "\t\t%q: %q,\n", cmd.Name, toLowerCamelCase(cmd.GoMethodName))
-		}
-		buf.WriteString("\t}\n")
+		emitStructCommands(&buf, plan, aliasedCommands)
 	}
-	buf.WriteString("}\n\n")
-
-	buf.WriteString("// RegisterMigratedCommands binds all exported methods on backend via BindStruct\n")
-	buf.WriteString("// and registers legacy Tauri command aliases (such as snake_case names) when\n")
-	buf.WriteString("// target also exposes Bind(command, handler), so frontend invoke(...) calls\n")
-	buf.WriteString("// continue working with zero frontend edits.\n")
-	buf.WriteString("func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBackend) error {\n")
-	buf.WriteString("\tif target == nil {\n")
-	buf.WriteString("\t\treturn fmt.Errorf(\"target must not be nil\")\n")
-	buf.WriteString("\t}\n")
-	buf.WriteString("\tif err := target.BindStruct(backend); err != nil {\n")
-	buf.WriteString("\t\treturn err\n")
-	buf.WriteString("\t}\n")
-	if len(aliasedCommands) > 0 {
-		buf.WriteString("\tbindMethod := reflect.ValueOf(target).MethodByName(\"Bind\")\n")
-		buf.WriteString("\tif !bindMethod.IsValid() || bindMethod.Type().NumIn() != 2 || bindMethod.Type().In(0).Kind() != reflect.String {\n")
-		buf.WriteString("\t\treturn nil\n")
-		buf.WriteString("\t}\n")
-		buf.WriteString("\thandlerType := bindMethod.Type().In(1)\n")
-		buf.WriteString("\tbindAlias := func(cmd string, fn func(context.Context, json.RawMessage) (any, error)) {\n")
-		buf.WriteString("\t\tfnVal := reflect.ValueOf(fn)\n")
-		buf.WriteString("\t\tif !fnVal.Type().ConvertibleTo(handlerType) {\n")
-		buf.WriteString("\t\t\treturn\n")
-		buf.WriteString("\t\t}\n")
-		buf.WriteString("\t\tbindMethod.Call([]reflect.Value{reflect.ValueOf(cmd), fnVal.Convert(handlerType)})\n")
-		buf.WriteString("\t}\n")
-		for _, cmd := range aliasedCommands {
-			if len(cmd.Params) > 0 {
-				argsStruct := plan.argsStructMap[cmd.GoMethodName]
-				fmt.Fprintf(&buf, "\tbindAlias(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", cmd.Name)
-				fmt.Fprintf(&buf, "\t\tvar args %s\n", argsStruct)
-				buf.WriteString("\t\tif trimmed := bytes.TrimSpace(payload); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte(\"null\")) {\n")
-				buf.WriteString("\t\t\tif err := json.Unmarshal(trimmed, &args); err != nil {\n")
-				buf.WriteString("\t\t\t\treturn nil, err\n")
-				buf.WriteString("\t\t\t}\n")
-				buf.WriteString("\t\t}\n")
-				if cmd.GoReturn != "" {
-					fmt.Fprintf(&buf, "\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
-				} else {
-					fmt.Fprintf(&buf, "\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
-				}
-				buf.WriteString("\t})\n")
-			} else {
-				fmt.Fprintf(&buf, "\tbindAlias(%q, func(ctx context.Context, _ json.RawMessage) (any, error) {\n", cmd.Name)
-				if cmd.GoReturn != "" {
-					fmt.Fprintf(&buf, "\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
-				} else {
-					fmt.Fprintf(&buf, "\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
-				}
-				buf.WriteString("\t})\n")
-			}
-		}
-	}
-	buf.WriteString("\treturn nil\n")
-	buf.WriteString("}\n\n")
 
 	for _, cmd := range plan.commands {
 		argsStruct := plan.argsStructMap[cmd.GoMethodName]
@@ -958,6 +900,82 @@ func generateBackendGoWithFallback(
 		return nil, plan.warnings, fmt.Errorf("%s", diag)
 	}
 	return formatted, plan.warnings, nil
+}
+
+// Standalone generated libraries also support a target with BindStruct alone.
+func emitStructCommands(buf *bytes.Buffer, plan normalizedCodegenPlan, aliasedCommands []RustCommand) {
+	buf.WriteString("// MigratedCommandTarget is satisfied by core.App and *ipc.Router.\n")
+	buf.WriteString("type MigratedCommandTarget interface {\n")
+	buf.WriteString("\tBindStruct(receiver any) error\n")
+	buf.WriteString("}\n\n")
+
+	buf.WriteString("// MigratedCommandAliases maps original Tauri command names (such as snake_case\n")
+	buf.WriteString("// identifiers) to the lowerCamelCase names registered by BindStruct.\n")
+	buf.WriteString("func MigratedCommandAliases() map[string]string {\n")
+	if len(aliasedCommands) == 0 {
+		buf.WriteString("\treturn map[string]string{}\n")
+	} else {
+		buf.WriteString("\treturn map[string]string{\n")
+		for _, cmd := range aliasedCommands {
+			fmt.Fprintf(buf, "\t\t%q: %q,\n", cmd.Name, toLowerCamelCase(cmd.GoMethodName))
+		}
+		buf.WriteString("\t}\n")
+	}
+	buf.WriteString("}\n\n")
+
+	buf.WriteString("// RegisterMigratedCommands binds all exported methods on backend via BindStruct\n")
+	buf.WriteString("// and registers legacy Tauri command aliases (such as snake_case names) when\n")
+	buf.WriteString("// target also exposes Bind(command, handler), so frontend invoke(...) calls\n")
+	buf.WriteString("// continue working with zero frontend edits.\n")
+	buf.WriteString("func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBackend) error {\n")
+	buf.WriteString("\tif target == nil {\n")
+	buf.WriteString("\t\treturn fmt.Errorf(\"target must not be nil\")\n")
+	buf.WriteString("\t}\n")
+	buf.WriteString("\tif err := target.BindStruct(backend); err != nil {\n")
+	buf.WriteString("\t\treturn err\n")
+	buf.WriteString("\t}\n")
+	if len(aliasedCommands) > 0 {
+		buf.WriteString("\tbindMethod := reflect.ValueOf(target).MethodByName(\"Bind\")\n")
+		buf.WriteString("\tif !bindMethod.IsValid() || bindMethod.Type().NumIn() != 2 || bindMethod.Type().In(0).Kind() != reflect.String {\n")
+		buf.WriteString("\t\treturn nil\n")
+		buf.WriteString("\t}\n")
+		buf.WriteString("\thandlerType := bindMethod.Type().In(1)\n")
+		buf.WriteString("\tbindAlias := func(cmd string, fn func(context.Context, json.RawMessage) (any, error)) {\n")
+		buf.WriteString("\t\tfnVal := reflect.ValueOf(fn)\n")
+		buf.WriteString("\t\tif !fnVal.Type().ConvertibleTo(handlerType) {\n")
+		buf.WriteString("\t\t\treturn\n")
+		buf.WriteString("\t\t}\n")
+		buf.WriteString("\t\tbindMethod.Call([]reflect.Value{reflect.ValueOf(cmd), fnVal.Convert(handlerType)})\n")
+		buf.WriteString("\t}\n")
+		for _, cmd := range aliasedCommands {
+			if len(cmd.Params) > 0 {
+				argsStruct := plan.argsStructMap[cmd.GoMethodName]
+				fmt.Fprintf(buf, "\tbindAlias(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", cmd.Name)
+				fmt.Fprintf(buf, "\t\tvar args %s\n", argsStruct)
+				buf.WriteString("\t\tif trimmed := bytes.TrimSpace(payload); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte(\"null\")) {\n")
+				buf.WriteString("\t\t\tif err := json.Unmarshal(trimmed, &args); err != nil {\n")
+				buf.WriteString("\t\t\t\treturn nil, err\n")
+				buf.WriteString("\t\t\t}\n")
+				buf.WriteString("\t\t}\n")
+				if cmd.GoReturn != "" {
+					fmt.Fprintf(buf, "\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
+				} else {
+					fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
+				}
+				buf.WriteString("\t})\n")
+			} else {
+				fmt.Fprintf(buf, "\tbindAlias(%q, func(ctx context.Context, _ json.RawMessage) (any, error) {\n", cmd.Name)
+				if cmd.GoReturn != "" {
+					fmt.Fprintf(buf, "\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
+				} else {
+					fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
+				}
+				buf.WriteString("\t})\n")
+			}
+		}
+	}
+	buf.WriteString("\treturn nil\n")
+	buf.WriteString("}\n\n")
 }
 
 // None is serialized as JSON null by default. Unlike optional command

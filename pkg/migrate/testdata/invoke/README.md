@@ -1,0 +1,33 @@
+# Application command reference
+
+The Rust app runs the same calls as the generated desktop backend in
+`TestMigratedInvokeWebview`. The page records the value or the rejection
+from each promise, including an absent argument, explicit null, unsigned
+overflow, unexpected keys, a renamed command and byte vectors.
+
+`replies.json` records Tauri 2.12.1 with tauri-macros 2.7.1 and
+serde_json 1.0.133, on Linux arm64 with WebKitGTK. The Go test checks the
+complete array, in order. It does not require a Rust toolchain.
+
+To reproduce the reference on Linux from the repository root, in a
+disposable checkout with the desktop build dependencies installed, run
+
+```sh
+work=$(mktemp -d)
+cp -R pkg/migrate/testdata/invoke/. "$work"
+cp e2e/parity/app/src-tauri/icons/32x32.png "$work/src-tauri/icon.png"
+cd "$work/src-tauri"
+cargo update -p tauri-macros --precise 2.7.1
+cargo build --release
+dbus-run-session -- xvfb-run -a ./target/release/wireexample > "$work/output"
+sed -n 's/^__WIRE__//p' "$work/output" > "$work/actual.json"
+diff -u <(jq -S . ../replies.json) <(jq -S . "$work/actual.json")
+```
+
+The generated-app test uses the normal interactive GUI test guard.
+In a Linux test session with a virtual display, from the repository root, run
+
+```sh
+GOURI_GUI_TESTS=1 CGO_ENABLED=0 dbus-run-session -- xvfb-run -a \
+  go test -count=1 ./pkg/migrate -run '^TestMigratedInvokeWebview$'
+```

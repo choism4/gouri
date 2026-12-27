@@ -1,0 +1,125 @@
+package migrate
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/internal/guitest"
+)
+
+// This test sends the original frontend through the desktop bridge. The
+// reference replies came from the Rust application in testdata/invoke.
+func TestMigratedInvokeWebview(t *testing.T) {
+	if isWindowsSession0() {
+		t.Skip("requires an interactive desktop webview")
+	}
+	guitest.Require(t)
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS("testdata/invoke")); err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string) []byte {
+		t.Helper()
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("src-tauri/icon.png", read("../../e2e/parity/app/src-tauri/icons/32x32.png"))
+	repo, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "backend")
+	if _, err = Run(Options{SourcePath: root, OutputDir: dir, NoCompat: true, GouriRepoReplace: repo}); err != nil {
+		t.Fatal(err)
+	}
+	write("backend/dist/index.html", read(filepath.Join(root, "web/index.html")))
+
+	// Only fill in the generated stubs. Keep registration, decoding, error
+	// transport and response encoding identical to a new migration.
+	code := string(read(filepath.Join(dir, "backend_migrated.go")))
+	code = strings.Replace(code, "import (", "import (\n\"os\"\n", 1)
+	for method, body := range map[string]string{
+		"Ping": `return "ready",nil`,
+		"OpenRecord": `note:=""
+            if args.Note!=nil{note=*args.Note}
+            return fmt.Sprintf("%d-%s",args.ItemID,note),nil`,
+		"SaveItem":   `return fmt.Sprintf("%s-%t-%d",args.FirstName,args.Enabled,args.Count),nil`,
+		"EchoRecord": `return args.Record,nil`,
+		"ListBytes":  `return args.Data,nil`,
+		"Optional":   `return args.Flag,nil`,
+		"Finish": `fmt.Println("__WIRE__"+args.Text)
+            os.Exit(0)
+            return nil`,
+	} {
+		before, signature, ok := strings.Cut(code, "func (b *MigratedBackend) "+method+"(")
+		if !ok {
+			t.Fatalf("missing %s", method)
+		}
+		sig, stub, ok := strings.Cut(signature, "{\n")
+		if !ok {
+			t.Fatalf("missing %s body", method)
+		}
+		_, after, ok := strings.Cut(stub, "\n}")
+		if !ok {
+			t.Fatalf("unterminated %s", method)
+		}
+		code = before + "func (b *MigratedBackend) " + method + "(" + sig + "{\n" + body + "\n}" + after
+	}
+	write("backend/backend_migrated.go", []byte(code))
+	bin := filepath.Join(root, "wireexample")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	build := exec.Command("go", "build", "-mod=mod", "-o", bin, ".")
+	build.Dir = dir
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin)
+	cmd.Dir = dir
+	cmd.WaitDelay = 2 * time.Second
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	_, body, found := bytes.Cut(out, []byte("__WIRE__"))
+	if err != nil || !found {
+		t.Fatalf("run: %v\n%s\n%s", err, out, stderr.Bytes())
+	}
+	body, _, _ = bytes.Cut(body, []byte("\n"))
+	var got, want []map[string]any
+	if err = json.Unmarshal(body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(read(filepath.Join(root, "replies.json")), &want); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(want) || len(want) == 0 {
+		t.Fatalf("%d responses, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if !reflect.DeepEqual(got[i], want[i]) {
+			t.Errorf("call %d: got %v, want %v", i, got[i], want[i])
+		}
+	}
+}

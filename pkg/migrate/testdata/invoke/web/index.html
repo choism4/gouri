@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>IPC</title>
+<body><pre id="result"></pre><script>
+async function main(){
+  const result = document.getElementById("result")
+  const invoke = window.__TAURI_INTERNALS__.invoke
+  const normal={firstName:'한글',enabled:true,count:6}
+  let replies=[]
+  async function test(name,args){
+    let r={name,args}
+    try {r.ok=await invoke(name,args)} catch(e){r.err=String(e)}
+    result.textContent+=JSON.stringify(r)+"\n"
+    replies.push(r)
+  }
+  for (const args of [{},{other:'extra'}]) await test("ping",args)
+  for (const name of ['open_record','openRecord','open-item','no-such-command']) await test(name,{item_id:7})
+  for (const args of [{item_id:4,note:null},{item_id:43,note:"안녕"},{},{itemId:7},{ITEM_ID:7},{item_id:null},{item_id:false},{item_id:-1},{item_id:3.5},{item_id:4294967296},{item_id:3,note:1}]) await test("open-item",args)
+  for (const args of [normal,{},{first_name:"a",enabled:true,count:2},{...normal,firstName:5},{...normal,enabled:"false"},{...normal,count:false},{...normal,count:-2147483649},{...normal,extra:4}]) await test("save_item",args)
+  for (const record of [{name:'valid'},{name:'good',score:3},{name:'test',score:null},{name:43},{name:'a',note:1},{Name:"ignored"},{},null,[],['a',5]]) await test("echo_record",{record})
+  for (const data of [[],[0,255,128],[256],[-1],"AQI=",{},null]) await test("list_bytes",{data})
+  for (const args of [{},{flag:false},{flag:true},{flag:null},{flag:1}]) await test("optional",args)
+  await invoke("finish",{text:JSON.stringify(replies)})
+}
+main().catch(e=>document.getElementById("result").textContent+=String(e))
+</script></body>
