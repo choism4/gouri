@@ -236,6 +236,7 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 	if tctx.projectRoot == "" {
 		tctx.projectRoot = filepath.Dir(opts.SrcTauriDir)
 	}
+	tctx.tauriCLI = tctx.cliVersion()
 	baseJSON, err := json.Marshal(baseValue)
 	if err != nil {
 		return res, err
@@ -343,6 +344,7 @@ func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config
 }
 
 type translateContext struct {
+	tauriCLI     string
 	fallbackName string
 	srcTauriDir  string
 	outDir       string
@@ -445,6 +447,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	}
 
 	buildCfg := core.BuildConfig{
+		TauriCLIVersion:  tctx.tauriCLI,
 		CargoPackageName: cargo.name,
 		CargoBinaryName:  cargo.binary,
 		CargoTrayIcon:    cargo.trayIcon,
