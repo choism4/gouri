@@ -136,6 +136,33 @@ async function main() {
       nodes[0].nonce === nodes[1].nonce,
       style.getPropertyValue("--preference").trim(),style.getPropertyValue("--fallback").trim()]
   })
+  {
+    const ends = []
+    const id = "lifecycle"
+    let rid
+    async function create(tag) {
+      const cb = window.__TAURI_INTERNALS__.transformCallback(e=>{
+        if (e?.end) ends.push(tag)
+      })
+      ;[rid] = await invoke("plugin:tray|new",{options:{id},handler:"__CHANNEL__:"+cb})
+      return typeof rid === "number"
+    }
+    async function snapshot(name,count) {
+      await invoke("exe_dir")
+      for (let i=0; ends.length<count && i<100; ++i) {
+        await new Promise(resolve=>setTimeout(resolve,10))
+      }
+      await test(name,null,()=>ends.slice())
+    }
+    await test("tray.create",null,()=>create("A"))
+    await snapshot("tray.created.A",0)
+    await test("tray.remove",null,()=>tray.TrayIcon.removeById(id))
+    await snapshot("tray.removed.A",1)
+    await test("tray.recreate",null,()=>create("B"))
+    await snapshot("tray.created.B",1)
+    await test("tray.close",null,()=>invoke("plugin:resources|close",{rid}))
+    await snapshot("tray.closed.B",2)
+  }
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

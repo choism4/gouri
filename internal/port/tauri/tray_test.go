@@ -386,7 +386,41 @@ func TestTrayListenerReplacedDuringItsCall(t *testing.T) {
 	s.end()
 }
 
-// The listeners outlive the tray icon: a new one with the id has them again.
+func TestTrayListenerLivesWithIcon213(t *testing.T) {
+	guitest.Headless(t, "in-memory tray and menu events")
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	defer s.end()
+	s.app.manager().context.TauriCrateVersion = "2.13.1"
+	var got []string
+	send := func() {
+		s.main.do(func() {
+			s.app.dispatch(rt.RunEventUserEvent{Event: TrayIconEvent{Type: TrayIconEventLeave, ID: "t"}}, nil)
+		})
+	}
+	b := NewTrayIconBuilderWithID("t").OnMenuEvent(func(_ *AppHandle, e MenuEvent) { got = append(got, "menu "+e.ID) })
+	b.setListener(func(*TrayIcon, TrayIconEvent) { got = append(got, "old") }, func() { got = append(got, "released") })
+	retained := need[*TrayIcon](t)(b.Build(s.app))
+	send()
+	s.app.RemoveTrayByID("t").Close()
+	again := NewTrayIconBuilderWithID("t")
+	again.setListener(func(tray *TrayIcon, _ TrayIconEvent) {
+		tray.OnTrayIconEvent(func(*TrayIcon, TrayIconEvent) { got = append(got, "next") })
+		got = append(got, "new")
+	}, func() { got = append(got, "replaced") })
+	need[*TrayIcon](t)(again.Build(s.app)).Close()
+	send()
+	retained.Close()
+	retained.Close()
+	send()
+	s.main.do(func() {
+		s.app.dispatch(rt.RunEventUserEvent{Event: MenuEvent{ID: "x"}}, nil)
+	})
+	if want := []string{"old", "new", "replaced", "released", "next", "menu x"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+// Through 2.12 listeners outlive the tray icon: a new one with the id has them again.
 func TestTrayListenerOutlivesItsIcon(t *testing.T) {
 	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)

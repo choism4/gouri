@@ -362,6 +362,9 @@ func (b *TrayIconBuilder) buildInner(h *AppHandle) (*TrayIcon, resources.Resourc
 	}
 	t := &TrayIcon{inner: &trayInner{id: b.id, native: r.native, app: h, system: system}}
 	t.inner.refs.Store(1)
+	if attrs.Version == trayicon.Version027 {
+		t.inner.listener = &iconListener{}
+	}
 	rid := t.register(b.onMenuEvent, b.onTrayIconEvent, b.drop)
 	b.drop = nil
 	return t, rid, nil
@@ -374,11 +377,12 @@ func (b *TrayIconBuilder) Build(manager Manager) (*TrayIcon, error) {
 }
 
 type trayInner struct {
-	id     string
-	native nativeObject
-	app    *AppHandle
-	system menuTarget
-	refs   atomic.Int64
+	id       string
+	native   nativeObject
+	app      *AppHandle
+	system   menuTarget
+	listener *iconListener // shared with clones in 2.13
+	refs     atomic.Int64
 }
 
 // TrayIcon is one owner of a tray icon, as the handles of the menus are; see menu_mod.go. The table of the
@@ -431,6 +435,9 @@ func (t *TrayIcon) Close() {
 	if i.refs.Add(-1) == 0 {
 		// Upstream drops it on the thread it is on.
 		releaseOnMain(i.app, i.native.Close)
+		if i.listener != nil {
+			i.listener.replace(nil)
+		}
 	}
 }
 
@@ -442,6 +449,10 @@ func (t *TrayIcon) register(onMenuEvent func(*AppHandle, MenuEvent), onTrayIconE
 	owner := t.Clone()
 	owner.registered = true
 	rid := h.ResourcesTable().Add(owner)
+	if l := t.inner.listener; l != nil && onTrayIconEvent != nil {
+		l.replace(newTrayListener(onTrayIconEvent, drop))
+		onTrayIconEvent, drop = nil, nil
+	}
 	h.manager().Tray.Register(t.inner.id, rid, onTrayIconEvent, drop)
 	return rid
 }
@@ -454,6 +465,16 @@ func (t *TrayIcon) OnMenuEvent(f func(*AppHandle, MenuEvent)) { t.inner.app.OnMe
 
 // OnTrayIconEvent registers a handler for this tray icon events, in place of the one before.
 func (t *TrayIcon) OnTrayIconEvent(f func(*TrayIcon, TrayIconEvent)) {
+	if l := t.inner.listener; l != nil {
+		// Keep the last owner alive across a concurrent Close.
+		v := t.Clone()
+		if v == nil {
+			return
+		}
+		defer v.Close()
+		l.replace(newTrayListener(f, nil))
+		return
+	}
 	t.inner.app.manager().Tray.setListener(t.inner.id, f, nil)
 }
 

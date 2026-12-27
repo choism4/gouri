@@ -23,15 +23,45 @@ type TrayManager struct {
 	mu        sync.Mutex
 	icons     []trayEntry
 	listeners []func(*AppHandle, TrayIconEvent)
-	handlers  map[string]*trayListener // stay when the tray icon is removed, as upstream
+	handlers  map[string]*trayListener // through 2.12 listeners belong to the ID, even after removal
 }
 
 // trayListener is the owned closure of upstream: drop releases what f holds. It runs once, when another
-// listener has the place and no call of f is left.
+// listener takes its place or the owner is released and no call of f is left.
 type trayListener struct {
 	f    func(*TrayIcon, TrayIconEvent)
 	drop func()
-	refs atomic.Int64 // the place in handlers and each call
+	refs atomic.Int64 // the owner and each in-flight call
+}
+
+func newTrayListener(f func(*TrayIcon, TrayIconEvent), drop func()) *trayListener {
+	l := &trayListener{f: f, drop: drop}
+	l.refs.Store(1)
+	return l
+}
+
+// Tauri 2.13 stores the listener in the shared tray icon, so reusing an
+// ID cannot redirect an older icon's calls or keep its channel alive.
+type iconListener struct {
+	mu      sync.Mutex
+	current *trayListener
+}
+
+func (s *iconListener) replace(l *trayListener) {
+	s.mu.Lock()
+	old := s.current
+	s.current = l
+	s.mu.Unlock()
+	old.release()
+}
+
+func (s *iconListener) acquire() *trayListener {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current != nil {
+		s.current.refs.Add(1)
+	}
+	return s.current
 }
 
 func (l *trayListener) release() {
@@ -42,8 +72,7 @@ func (l *trayListener) release() {
 
 // setListener puts f and drop in the place of the listener before, in one step.
 func (m *TrayManager) setListener(id string, f func(*TrayIcon, TrayIconEvent), drop func()) {
-	l := &trayListener{f: f, drop: drop}
-	l.refs.Store(1)
+	l := newTrayListener(f, drop)
 	m.mu.Lock()
 	if m.handlers == nil {
 		m.handlers = map[string]*trayListener{}
@@ -123,17 +152,24 @@ func (m *TrayManager) dispatch(h *AppHandle, e TrayIconEvent) {
 	for _, f := range all {
 		f(h, e)
 	}
-	m.mu.Lock()
-	l := m.handlers[e.ID]
-	if l != nil {
-		l.refs.Add(1)
+	v := h.TrayByID(e.ID)
+	if v == nil {
+		return
 	}
-	m.mu.Unlock()
+	defer v.Close()
+	var l *trayListener
+	if owner := v.inner.listener; owner != nil {
+		l = owner.acquire()
+	} else {
+		m.mu.Lock()
+		l = m.handlers[e.ID]
+		if l != nil {
+			l.refs.Add(1)
+		}
+		m.mu.Unlock()
+	}
 	defer l.release()
 	if l != nil && l.f != nil {
-		if v := h.TrayByID(e.ID); v != nil {
-			defer v.Close()
-			l.f(v, e)
-		}
+		l.f(v, e)
 	}
 }

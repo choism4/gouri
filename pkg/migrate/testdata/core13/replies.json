@@ -208,5 +208,13 @@
   {"name":"plugin:window|create","args":{"options":{"label":"main","visible":false,"onNewWindow":["deny",null,1]}},"err":"invalid args `options` for command `create`: invalid length 2, expected 0 elements in sequence"},
   {"name":"plugin:window|create","args":{"options":{"label":"main","visible":false,"onNewWindow":["deny",true]}},"err":"invalid args `options` for command `create`: invalid length 1, expected 0 elements in sequence"},
   {"name":"plugin:window|create","args":{"options":{"label":"main","visible":false,"onNewWindow":["allowDefault","text"]}},"err":"invalid args `options` for command `create`: invalid type: string \"text\", expected a sequence"},
-  {"name":"styles","args":null,"ok":[2,true,true,"left","right"]}
+  {"name":"styles","args":null,"ok":[2,true,true,"left","right"]},
+  {"name":"tray.create","args":null,"ok":true},
+  {"name":"tray.created.A","args":null,"ok":[]},
+  {"name":"tray.remove","args":null,"ok":null},
+  {"name":"tray.removed.A","args":null,"ok":["A"]},
+  {"name":"tray.recreate","args":null,"ok":true},
+  {"name":"tray.created.B","args":null,"ok":["A"]},
+  {"name":"tray.close","args":null,"ok":null},
+  {"name":"tray.closed.B","args":null,"ok":["A","B"]}
 ]
