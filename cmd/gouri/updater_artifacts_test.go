@@ -324,3 +324,40 @@ func TestSignerCommands(t *testing.T) {
 		t.Fatal("expected a wrong password to fail")
 	}
 }
+
+func TestBuildNoBundleSkipsUpdaterPackaging(t *testing.T) {
+	for _, name := range signingKeyEnvs {
+		t.Setenv(name, "")
+	}
+	dir := pageApp(t, "reader")
+	const config = `{
+		"productName":"Reader","version":"1.0.0","identifier":"org.example.reader",
+		"build":{"frontendDist":"dist"},
+		"bundle":{"targets":"all","createUpdaterArtifacts":true},
+		"plugins":{"updater":{"pubkey":"test-public-key"}}
+	}`
+	writeFiles(t, dir, map[string]string{core.ConfigFileName: config})
+	args := []string{"build", "--dir", dir, "--out", filepath.Join(t.TempDir(), "out"), "--json"}
+	var stdout, stderr bytes.Buffer
+	if err := dispatch(append(args, "--no-bundle"), &stdout, &stderr); err != nil {
+		t.Fatalf("build without packaging: %v\n%s", err, stderr.String())
+	}
+	var report BuildReport
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(report.BinaryPath) || report.Updater != nil || len(report.Installers) != 0 || report.DMGPath != "" {
+		t.Fatalf("expected only the app, got %+v", report)
+	}
+	if got := string(mustRead(t, filepath.Join(dir, core.ConfigFileName))); got != config {
+		t.Fatalf("config changed: %s", got)
+	}
+	for _, flag := range []string{"--updater-base-url", "--updater-notes", "--updater-manifest"} {
+		if err := dispatch(append(args, "--no-bundle", flag, "value"), &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "--no-bundle") {
+			t.Errorf("%s with --no-bundle: %v", flag, err)
+		}
+	}
+	if err := dispatch(args, &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "TAURI_SIGNING_PRIVATE_KEY") {
+		t.Fatalf("a packaged build must still require a signing key: %v", err)
+	}
+}

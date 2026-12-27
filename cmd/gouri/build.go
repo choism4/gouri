@@ -67,7 +67,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&upd.manifestPath, "updater-manifest", "", "Path of the update manifest to write or merge into (defaults to <out>/latest.json)")
 	fs.StringVar(&upd.notes, "updater-notes", "", "Release notes for the update manifest")
 	bundles := fs.String("bundles", "", "Comma-separated installers to build, overriding bundle.targets: all, app, dmg (macOS), deb, rpm, appimage (Linux), nsis, msi (Windows)")
-	noBundle := fs.Bool("no-bundle", false, "Build only the app bundle or folder, skipping bundle.targets installers")
+	noBundle := fs.Bool("no-bundle", false, "Build only the app bundle or folder, skipping installers and updater artifacts")
 	var configOverrides configFlag
 	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
 
@@ -116,6 +116,14 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	}
 	if strings.HasSuffix(cfg.Identifier, ".app") {
 		fmt.Fprintf(stderr, "gouri build: warning: identifier %q ends with \".app\", which conflicts with the macOS application bundle extension\n", cfg.Identifier)
+	}
+	if *noBundle {
+		if upd != (updaterFlags{}) {
+			return errors.New("updater options cannot be used with --no-bundle")
+		}
+		// Tauri skips the updater together with packaging. Only change the
+		// build's local copy, leaving the app's runtime updater settings intact.
+		cfg.Bundle.CreateUpdaterArtifacts = core.UpdaterArtifactsOff
 	}
 	if err := checkUpdaterConfig(cfg, upd); err != nil {
 		return err
