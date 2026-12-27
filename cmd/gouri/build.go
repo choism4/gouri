@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -510,13 +511,25 @@ func runGoBuild(projectDir, outputBin string, release bool, stderr io.Writer) er
 	return runConfiguredGoBuild(projectDir, outputBin, release, stderr, core.Config{}, nil)
 }
 
+// projectBuildTags adds the Wry feature selected by Tauri for this binary.
+// Keep the user's feature names intact for build runners and dev hooks.
+func projectBuildTags(build core.BuildConfig, goos, goarch string) []string {
+	tags := build.Features
+	if goos == "darwin" {
+		if features, _ := build.TauriForArch(goarch); features != nil && features.MacOSProxy && !slices.Contains(tags, "macos_proxy") {
+			tags = append(slices.Clone(tags), "macos_proxy")
+		}
+	}
+	return tags
+}
+
 func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.Writer, cfg core.Config, tidying *sync.WaitGroup) error {
 	env := goEnv()
 	ensureGoSumIfMissing(projectDir, env)
 
 	var inputs []string
-	if len(cfg.Build.Features) > 0 {
-		inputs = append(inputs, "-tags="+strings.Join(cfg.Build.Features, ","))
+	if tags := projectBuildTags(cfg.Build, resolveTargetOS(), resolveTargetArch()); len(tags) > 0 {
+		inputs = append(inputs, "-tags="+strings.Join(tags, ","))
 	}
 	overlay, clean, err := projectBuildOverlay(projectDir, cfg)
 	if err != nil {

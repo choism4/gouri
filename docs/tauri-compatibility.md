@@ -278,7 +278,9 @@ were outside that run.
   CPU instruction sets and simulator builds on Apple Silicon still need
   review. The `unstable` feature enables child webview creation.
   `webview-data-url` enables `data:` URLs and applies the configured
-  content security policy to embedded HTML. Tray commands are available with `tray-icon`
+  content security policy to embedded HTML. On macOS, `macos-proxy`
+  enables the WebKit proxy implementation in both `gouri dev` and
+  `gouri build`. Tray commands are available with `tray-icon`
   or a configured tray, and `devtools` enables the developer tools command
   in release builds. `image-png` enables PNG decoding. `image-ico` enables
   ICO, PNG and BMP. Raw RGBA and existing image resources work even

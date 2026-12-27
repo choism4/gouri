@@ -5,8 +5,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/migrate"
@@ -104,5 +106,51 @@ func TestProjectFeaturesAreBuildTags(t *testing.T) {
 		if !bytes.Contains(data, []byte("features-enabled-marker")) || bytes.Contains(data, []byte("features-disabled-marker")) {
 			t.Fatalf("feature selection for release=%v", release)
 		}
+	}
+}
+
+func TestMacOSProxyBuildTags(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "src-tauri")
+	writeTestFile(t, filepath.Join(dir, "tauri.conf.json"), `{"identifier":"org.example.editor","build":{"features":["document_view"]}}`)
+	writeTestFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name="editor"
+version="1.0.0"
+[dependencies]
+tauri="2"
+[features]
+document_view=[]
+[target.'cfg(all(target_os="macos",target_arch="aarch64"))'.dependencies]
+tauri={version="2",features=["macos-proxy"]}
+`)
+	project, err := migrate.TranslateProjectConfig(migrate.ProjectConfigOptions{SrcTauriDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{core.ConfigFileName: {Data: project.ConfigJSON}}
+	for path, data := range project.PlatformOverlays {
+		files[path] = &fstest.MapFile{Data: data}
+	}
+	cfg, err := core.ParseConfigFS(files, "darwin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := []string{"document_view"}
+	want := []string{"document_view", "macos_proxy"}
+	for _, tt := range []struct {
+		os, arch string
+		tags     []string
+	}{
+		{"darwin", "arm64", want}, {"darwin", "amd64", original}, {"linux", "arm64", original}, {"windows", "arm64", original},
+	} {
+		if got := projectBuildTags(cfg.Build, tt.os, tt.arch); !slices.Equal(got, tt.tags) {
+			t.Errorf("%s/%s: %v, want %v", tt.os, tt.arch, got, tt.tags)
+		}
+	}
+	if !slices.Equal(cfg.Build.Features, original) {
+		t.Fatal("changed runner features", cfg.Build.Features)
+	}
+	cfg.Build.Features = slices.Clone(want)
+	if got := projectBuildTags(cfg.Build, "darwin", "arm64"); !slices.Equal(got, want) {
+		t.Fatal("tag repeated", got)
 	}
 }

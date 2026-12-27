@@ -806,6 +806,7 @@ type TauriFeatures struct {
 	ImagePNG       bool `json:"imagePng,omitempty"`
 	ImageICO       bool `json:"imageIco,omitempty"`
 	WebviewDataURL bool `json:"webviewDataUrl,omitempty"`
+	MacOSProxy     bool `json:"macOSProxy,omitempty"`
 }
 
 // TauriTarget holds a complete selection when a Cargo dependency differs
