@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -495,4 +496,63 @@ func TestVersionedTrayOptions(t *testing.T) {
 			}
 		})
 	}
+}
+
+type observingReleases struct {
+	rt.RuntimeHandle
+	posted chan struct{}
+}
+
+func (h observingReleases) ReleaseOnMainThread(f func()) error {
+	err := h.RuntimeHandle.ReleaseOnMainThread(f)
+	if err == nil {
+		select {
+		case h.posted <- struct{}{}:
+		default:
+		}
+	}
+	return err
+}
+
+func TestTauri13ExitWaitsForTrayRelease(t *testing.T) {
+	guitest.Headless(t, "the tray and its event queue use in-memory native objects")
+	s := newMenuApp(t, muda.TargetOSWindows)
+	s.app.manager().context.TauriCrateVersion = "2.13.1"
+	tray := need[*TrayIcon](t)(NewTrayIconBuilderWithID("t").Build(s.app))
+	tray.Close() // only the application table still owns it
+	h := s.app.app
+	posted := make(chan struct{}, 2)
+	h.handle = observingReleases{RuntimeHandle: h.handle, posted: posted}
+	s.main.hold(true)
+	defer s.main.hold(false)
+	returned := make(chan struct{})
+	go func() { h.CleanupBeforeExit(); close(returned) }()
+	// Both the native release and a signal after it must be queued.
+	for range 2 {
+		select {
+		case <-posted:
+		case <-returned:
+			t.Fatal("exit returned before the tray release ran")
+		case <-time.After(5 * time.Second):
+			t.Fatal("missing main-thread release")
+		}
+	}
+	select {
+	case <-returned:
+		t.Fatal("exit did not wait for the native release")
+	default:
+	}
+	// Ending the loop drops ordinary messages but must run queued releases.
+	s.main.end()
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Fatal("exit stranded at event loop shutdown")
+	}
+	s.menus.mu.Lock()
+	if len(s.menus.open) != 0 {
+		t.Errorf("still open after cleanup: %v", s.menus.open)
+	}
+	s.menus.mu.Unlock()
+	s.end()
 }

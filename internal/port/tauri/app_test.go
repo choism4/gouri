@@ -985,3 +985,36 @@ func TestDisplayHandle(t *testing.T) {
 		t.Fatalf("Window.DisplayHandle() = %v, %v", got, err)
 	}
 }
+
+// Releasing an app resource can call back into a different resource table.
+// As of Tauri 2.13 those tables must already be empty when that happens.
+func TestExitDetachesAllResourcesBeforeCleanup(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake uses in-memory windows and resource tables")
+	a, err := fakeBuilder().Build(&Context{TauriCrateVersion: "2.13.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	w, v, err := fakePair(a, "cleanup", "child")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	tables := []*resources.ResourceTable{a.table, w.table, v.table}
+	for i, table := range tables {
+		name := []string{"app", "window", "webview"}[i]
+		table.Add(trackedResource{func() {
+			for j, other := range tables {
+				if len(other.Names()) != 0 {
+					t.Errorf("closing %s still exposes table %d", name, j)
+				}
+			}
+			order = append(order, name)
+		}})
+	}
+	a.CleanupBeforeExit()
+	a.CleanupBeforeExit()
+	if got := strings.Join(order, ","); got != "app,window,webview" {
+		t.Fatal(got)
+	}
+}

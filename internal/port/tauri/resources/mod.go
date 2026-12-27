@@ -12,7 +12,9 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -231,13 +233,30 @@ func (t *ResourceTable) Close(rid ResourceId) error {
 // outside the table lock. If a resource's Close() panics, remaining resources
 // are still closed before re-panicking the first panic.
 func (t *ResourceTable) CloseAll() {
+	CloseResources(t.TakeAll())
+}
+
+// TakeAll transfers ownership of all entries to the caller. A callback
+// can acquire this or any other resource table, so never call it with
+// a table lock held. Rust drops the detached BTreeMap in ID order.
+func (t *ResourceTable) TakeAll() []Resource {
 	t.mu.Lock()
-	items := make([]Resource, 0, len(t.index))
-	for id, res := range t.index {
-		items = append(items, res)
-		delete(t.index, id)
-	}
+	entries := t.index
+	t.index = nil
 	t.mu.Unlock()
+	if len(entries) == 0 {
+		return nil
+	}
+	items := make([]Resource, 0, len(entries))
+	for _, id := range slices.Sorted(maps.Keys(entries)) {
+		items = append(items, entries[id])
+	}
+	return items
+}
+
+// CloseResources releases a batch acquired by TakeAll. Preserve the first
+// panic until every item in the batch has had a chance to close.
+func CloseResources(items []Resource) {
 	var (
 		hasPanic   bool
 		firstPanic any

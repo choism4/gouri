@@ -467,16 +467,48 @@ func (r managerRef) CleanupBeforeExit() {
 	m.Tray.mu.Lock()
 	m.Tray.icons = nil
 	m.Tray.mu.Unlock()
-	r.app.table.CloseAll()
-	m.Menu.clear()
+	batched := coreAtLeast13(m.context.TauriCrateVersion)
+	var pending []resources.Resource
+	clearTable := func(table *resources.ResourceTable) {
+		if batched {
+			pending = append(pending, table.TakeAll()...)
+		} else {
+			table.CloseAll()
+		}
+	}
+	clearTable(r.app.table)
+	if !batched {
+		m.Menu.clear()
+	}
 	for _, w := range m.Windows() {
-		w.table.CloseAll()
+		clearTable(w.table)
 		if runtime.GOOS == "windows" {
 			_ = w.Dispatcher().Hide()
 		}
 	}
 	for _, v := range m.Webviews() {
-		v.table.CloseAll()
+		clearTable(v.table)
+	}
+	if batched {
+		// Tauri 2.13 detaches every table before dropping anything.
+		// A tray release can need the main thread while a callback on
+		// that thread consults one of the other tables.
+		defer r.app.finishMainThreadReleases()
+		defer m.Menu.clear()
+		resources.CloseResources(pending)
+	}
+}
+
+// ReleaseOnMainThread is immediate on the main thread. On other threads
+// the runtime executes even the releases pending when the event loop ends.
+// An ordinary task could be discarded at shutdown, stranding the caller.
+func (h *AppHandle) finishMainThreadReleases() {
+	if h.handle == nil {
+		return
+	}
+	done := make(chan struct{})
+	if err := h.handle.ReleaseOnMainThread(func() { close(done) }); err == nil {
+		<-done
 	}
 }
 
