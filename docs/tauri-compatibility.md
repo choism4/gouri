@@ -289,7 +289,10 @@ computer can then read the pages.
    and copy the configured WebView2 folder for `webviewInstallMode.type`
    set to `fixedRuntime`. Place it under the Tauri backend directory and
    use a relative path. WiX also links `.msm` merge modules found next to
-   the built executable.
+   the built executable. With `bundleVCRuntime` enabled, both installers
+   include the target's Visual C++ runtime DLLs. Gouri uses the installed
+   Visual Studio `vswhere.exe` on Windows. To specify the location directly,
+   set `VCTOOLS_REDIST_DIR` to the parent of the versioned directories.
 7. **npm packages:** `@gouri-apps/api` and `@gouri-apps/tauri-compat` are
    currently consumed from the repo/generated `.gouri/tauri-compat`
       directory; public npm publication is pending. This line will be

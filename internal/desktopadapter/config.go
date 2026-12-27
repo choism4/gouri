@@ -610,6 +610,7 @@ func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
 		out.ExternalBin = pointer(clone(b.ExternalBin))
 	}
 	if win := b.Windows; win != nil {
+		out.Windows.BundleVCRuntime = win.BundleVCRuntime
 		out.Windows.MinimumWebview2Version = optional(win.MinimumWebview2Version)
 		if win.AllowDowngrades != nil {
 			out.Windows.AllowDowngrades = *win.AllowDowngrades

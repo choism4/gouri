@@ -186,8 +186,10 @@ func (b *BundleConfig) UnmarshalJSON(data []byte) error {
 
 // WindowsBundleConfig is bundle.windows.
 type WindowsBundleConfig struct {
-	Wix  *WixConfig  `json:"wix,omitempty"`
-	NSIS *NSISConfig `json:"nsis,omitempty"`
+	// BundleVCRuntime adds the Visual C++ runtime DLLs for the target architecture to NSIS and MSI.
+	BundleVCRuntime bool        `json:"bundleVCRuntime,omitempty"`
+	Wix             *WixConfig  `json:"wix,omitempty"`
+	NSIS            *NSISConfig `json:"nsis,omitempty"`
 	// WebviewInstallMode is how the installers make sure the WebView2 runtime is
 	// present; unset is {"type": "downloadBootstrapper", "silent": true}, like Tauri.
 	WebviewInstallMode *WebviewInstallMode `json:"webviewInstallMode,omitempty"`

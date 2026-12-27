@@ -610,7 +610,7 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 
 	// Payload: the executable and the sidecars next to it keep their names (the template's
 	// File elements have no Name); everything else is a resource staged under a neutral name.
-	payload, err := windowsPayload(app)
+	payload, err := windowsInstallerPayload(app, cfg, arch)
 	if err != nil {
 		return "", d, err
 	}

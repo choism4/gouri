@@ -1761,6 +1761,7 @@ func (c translateContext) windowsBundleOrNil(w *core.WindowsBundleConfig) *core.
 		return nil
 	}
 	out := &core.WindowsBundleConfig{
+		BundleVCRuntime:        w.BundleVCRuntime,
 		MinimumWebview2Version: w.MinimumWebview2Version,
 		AllowDowngrades:        w.AllowDowngrades,
 	}

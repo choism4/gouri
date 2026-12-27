@@ -507,7 +507,7 @@ func nsisTemplateData(appDir, work string, cfg core.Config, app builtApp, arch s
 
 	// Payload: the main binary keeps its name (the template copies it without /oname),
 	// everything else is staged under neutral names.
-	payload, err := windowsPayload(app)
+	payload, err := windowsInstallerPayload(app, cfg, arch)
 	if err != nil {
 		return nil, err
 	}
