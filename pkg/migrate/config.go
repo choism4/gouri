@@ -405,6 +405,17 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	if version == "" && raw.Package != nil {
 		version = strings.TrimSpace(raw.Package.Version)
 	}
+	if raw.Tauri == nil && srcTauriDir != "" {
+		if version == "" {
+			version = cargoPackageVersion(srcTauriDir)
+		} else if strings.HasSuffix(strings.ToLower(version), ".json") {
+			resolved, err := tctx.versionFromJSON(version)
+			if err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("%s: version %q: %w", tctx.fileName, version, err)
+			}
+			version = resolved
+		}
+	}
 	if version == "" {
 		version = core.DefaultVersion
 		warnings = append(warnings, fmt.Sprintf("missing version in tauri.conf.json; defaulted to %q", version))
