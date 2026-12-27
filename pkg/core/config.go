@@ -141,12 +141,44 @@ type BundleConfig struct {
 	Copyright        string `json:"copyright,omitempty"`
 	ShortDescription string `json:"shortDescription,omitempty"`
 	LongDescription  string `json:"longDescription,omitempty"`
+	// EmptyLongDescription preserves an explicit empty string. In an RPM it
+	// suppresses the fallback to ShortDescription without changing its value.
+	EmptyLongDescription bool `json:"-"`
 	// License is bundle.license, the package's license identifier (the RPM License tag).
 	License string `json:"license,omitempty"`
 	// LicenseFile is bundle.licenseFile, shown on the Windows installers' license page.
 	LicenseFile string               `json:"licenseFile,omitempty"`
 	Linux       *LinuxBundleConfig   `json:"linux,omitempty"`
 	Windows     *WindowsBundleConfig `json:"windows,omitempty"`
+}
+
+// Keep the public string field while distinguishing an explicit "" from an
+// absent or null longDescription, including across platform overlays.
+type bundleWire BundleConfig
+
+func (b BundleConfig) MarshalJSON() ([]byte, error) {
+	if b.LongDescription != "" || !b.EmptyLongDescription {
+		return json.Marshal(bundleWire(b))
+	}
+	return json.Marshal(struct {
+		bundleWire
+		LongDescription string `json:"longDescription"`
+	}{bundleWire: bundleWire(b)})
+}
+
+func (b *BundleConfig) UnmarshalJSON(data []byte) error {
+	v := struct {
+		*bundleWire
+		LongDescription *string `json:"longDescription"`
+	}{bundleWire: (*bundleWire)(b)}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	b.EmptyLongDescription = v.LongDescription != nil && *v.LongDescription == ""
+	if v.LongDescription != nil {
+		b.LongDescription = *v.LongDescription
+	}
+	return nil
 }
 
 // WindowsBundleConfig is bundle.windows.

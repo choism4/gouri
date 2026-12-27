@@ -57,7 +57,7 @@ type tauriConfigRaw struct {
 		Homepage         *string                 `json:"homepage"`
 		Copyright        string                  `json:"copyright"`
 		ShortDescription *string                 `json:"shortDescription"`
-		LongDescription  string                  `json:"longDescription"`
+		LongDescription  *string                 `json:"longDescription"`
 		License          *string                 `json:"license"`
 		Linux            *core.LinuxBundleConfig `json:"linux"`
 		LicenseFile      string                  `json:"licenseFile"`
@@ -633,15 +633,14 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		bundleExternalBin = tctx.rebaseList(normalizeBundlePaths(raw.Bundle.ExternalBin))
 		updaterArtifacts = raw.Bundle.CreateUpdaterArtifacts
 		bundleMeta = core.BundleConfig{
-			Active:          raw.Bundle.Active,
-			Category:        raw.Bundle.Category,
-			Targets:         raw.Bundle.Targets,
-			Publisher:       raw.Bundle.Publisher,
-			Copyright:       raw.Bundle.Copyright,
-			LongDescription: raw.Bundle.LongDescription,
-			LicenseFile:     tctx.rebase(raw.Bundle.LicenseFile),
-			Linux:           tctx.linuxBundleOrNil(raw.Bundle.Linux),
-			Windows:         tctx.windowsBundleOrNil(raw.Bundle.Windows),
+			Active:      raw.Bundle.Active,
+			Category:    raw.Bundle.Category,
+			Targets:     raw.Bundle.Targets,
+			Publisher:   raw.Bundle.Publisher,
+			Copyright:   raw.Bundle.Copyright,
+			LicenseFile: tctx.rebase(raw.Bundle.LicenseFile),
+			Linux:       tctx.linuxBundleOrNil(raw.Bundle.Linux),
+			Windows:     tctx.windowsBundleOrNil(raw.Bundle.Windows),
 		}
 		// Tauri v2 defaults to inactive even if installer settings exist.
 		// Record that distinction when Gouri would otherwise build a package.
@@ -658,6 +657,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	if b := raw.Bundle; b != nil {
 		if b.ShortDescription != nil {
 			bundleMeta.ShortDescription = *b.ShortDescription
+		}
+		if b.LongDescription != nil {
+			bundleMeta.LongDescription = *b.LongDescription
+			bundleMeta.EmptyLongDescription = *b.LongDescription == ""
 		}
 		if b.Homepage != nil {
 			bundleMeta.Homepage = *b.Homepage
@@ -844,6 +847,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Copyright:              bundleMeta.Copyright,
 			ShortDescription:       bundleMeta.ShortDescription,
 			LongDescription:        bundleMeta.LongDescription,
+			EmptyLongDescription:   bundleMeta.EmptyLongDescription,
 			License:                bundleMeta.License,
 			Linux:                  bundleMeta.Linux,
 			Windows:                bundleMeta.Windows,
@@ -950,7 +954,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.UseTauriOrigin = cfg.App.UseTauriOrigin
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		cfg.Bundle.Active != nil || cfg.Bundle.Category != "" || cfg.Bundle.Targets != nil || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
-		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
+		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.EmptyLongDescription || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
 		out.Bundle = &b
 	}

@@ -823,7 +823,7 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	summary := strings.TrimSpace(cfg.Bundle.ShortDescription)
 	h.i18n(rpmTagSummary, summary)
 	desc := cfg.Bundle.LongDescription
-	if desc == "" {
+	if desc == "" && !cfg.Bundle.EmptyLongDescription {
 		desc = summary
 	}
 	h.i18n(rpmTagDescription, desc)
