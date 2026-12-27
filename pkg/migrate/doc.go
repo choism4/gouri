@@ -16,9 +16,9 @@
 //   - Go code generation ([GenerateBackendGo], [GenerateMainGoWithConfig],
 //     [BindMigratedStruct], [EnsureGoMod]): Emits Go bindings, legacy command
 //     aliases, unit test scaffolds, and a bootable package main.
-//   - Frontend compatibility shim ([ExtractCompatShim], [TauriCompatAliases]):
-//     Unpacks the embedded @gouri-apps/tauri-compat shim so existing
-//     @tauri-apps/* frontend imports work with zero src/ edits.
+//   - Optional frontend shim ([ExtractCompatShim], [TauriCompatAliases]):
+//     Unpacks @gouri-apps/tauri-compat. The native desktop bridge accepts
+//     the original Tauri API and translated plugin packages directly.
 //   - Hybrid detection ([DetectNativeEngineSignalsInDir]): Flags native C/Rust
 //     domain engines suitable for Rung 2 purego.Dlopen cdylib bridging.
 //

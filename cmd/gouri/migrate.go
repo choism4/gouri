@@ -219,8 +219,9 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 	}
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "  End-to-end migration (tauri-to-gouri coding-agent skill):")
-	fmt.Fprintln(w, "    gouri migrate generated the deterministic scaffold (config, Go bindings, bootable main.go, and .gouri/tauri-compat).")
-	fmt.Fprintln(w, "    For a complete end-to-end migration (porting/bridging Rust command implementations, wiring frontend aliases, and running populated-data E2E verification):")
+	fmt.Fprintln(w, "    gouri migrate generated the deterministic scaffold in the output directory.")
+	fmt.Fprintln(w, "    Keep the original @tauri-apps/api imports, translated plugin packages and frontend build settings.")
+	fmt.Fprintln(w, "    Port the command bodies to Go and compare both backends using the same frontend and data.")
 	if len(r.SkillInstalledPaths) > 0 {
 		fmt.Fprintf(w, "    Skill installed: %s\n", strings.Join(r.SkillInstalledPaths, ", "))
 		fmt.Fprintf(w, "    Run in your agent: /tauri-to-gouri %s\n", sourceHint)

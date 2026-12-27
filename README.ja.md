@@ -23,7 +23,7 @@ Gouri は `CGO_ENABLED=0` のまま Go から各 OS のネイティブ WebView �
 1. **共有 `GOCACHE` 1 つ、Rust も C ツールチェーンも不要。** macOS `AppKit`/`WKWebView`（`purego`）、Windows `Win32`/`WebView2`（Pure Go `syscall` COM vtable）、Linux `GTK3`/`WebKitGTK`（`purego`）を `CGO_ENABLED=0` で直接バインド。ビルド時に Xcode・MSVC・MinGW・gcc は一切不要です。20 個の並列エージェント worktree でも、`74 GB` 分の `target/` を複製する代わりに単一の `185 MB` `GOCACHE` を共有できます（756 コマンドアプリ、Apple M4 Pro 計測。下の各ショーケースのキャッシュ容量はアプリ規模ごとに異なります）。
 2. **実 WebView の検証を 1 秒未満で完結。** `gouri dev --smoke-test` はアプリをビルドし、本物のネイティブ WebView（`WKWebView` / `WebView2` / `WebKitGTK`）を起動して JSON IPC、`gouri://` バイナリ + HTTP 206 Range、プラグイン動作を確認したうえで構造化 JSON（`"smoke.pass"`）を出力し、終了コード `0` で終了します（macOS **0.631 s** [`v0.1.0-bootstrap`, 2026-12-06, 再計測予定]、Windows **0.80 s**）。
 3. **`gouri://` による生バイナリストリーミング。** `pkg/ipc.BinaryRegistry` は各 OS のカスタムスキームハンドラ（`WKURLSchemeHandler`、`WebView2` `WebResourceRequested`、`WebKitGTK` URI スキーム）を通じて `[]byte` を JSON や base64 のオーバーヘッドなしでそのまま `ArrayBuffer` へ届け、RFC 7233 HTTP 206 Range にも対応します。macOS では 1 MiB の WebView fetch が `performance.now()` タイマー下限の **1.00 ms** に到達し、インプロセス `pkg/protocol` ルーティングは 4 MiB を中央値 **6.917 µs** で処理します。
-4. **Rust Tauri からの移行でもフロントエンドは無改変。** `gouri migrate` が `tauri.conf.json`、capabilities、Rust の `#[tauri::command]` シグネチャを解析して `gouri.conf.json`・Go バインディング・起動可能な `package main` バックエンドを生成し、`@gouri-apps/tauri-compat` が `@tauri-apps/*` API をシムします。Web UI を書き直さずに移行できます。
+4. **Tauri アプリの移行**。`gouri migrate` は既存の設定、権限、Rust コマンドのシグネチャを読み取り、`gouri.conf.json`、Go バインディング、`package main` バックエンドを生成します。フロントエンドはそのまま使い、コマンドの実装を Go に移植します。
 
 ![Gouri Build and Agent Verification Speed](docs/benchmarks/build_speed.svg)
 
@@ -123,7 +123,7 @@ Gouri は `CGO_ENABLED=0` のまま Go から各 OS のネイティブ WebView �
 すべての組み込みデスクトッププリミティブが `CGO_ENABLED=0` でコンパイルされ、対応する `@gouri-apps/tauri-compat` JS/TS バインディングを同梱しています（移行元 `src/` の変更は `0` 行）：
 
 - **`v0.8.0` のインストーラー** — `gouri build` は RPM に対応し、Tauri の NSIS と WiX のテンプレートを使用します。AppImage には GTK 3 と WebKitGTK が含まれます。
-- **Rust のコードから Go に移植した Tauri 公式プラグイン 24 個（`v0.7.0` 以降）：** autostart, cli, clipboard-manager, deep-link, dialog, fs, global-shortcut, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell, single-instance, sql, store, updater, upload, websocket, window-state。ページは元の `@tauri-apps/plugin-*` パッケージをそのまま使います。アプリは `gourirt.WithTauriPlugins` でプラグインを追加し、`gouri migrate` はこの行を自動で書きます。stronghold と、sql の MySQL・PostgreSQL は移植していません。[`docs/tauri-compatibility.md`](docs/tauri-compatibility.md) を参照してください。
+- **Rust のコードから Go に移植した Tauri 公式プラグイン 24 個（`v0.7.0` 以降）：** autostart, cli, clipboard-manager, deep-link, dialog, fs, global-shortcut, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell, single-instance, sql, store, updater, upload, websocket, window-state。ページは元の `@tauri-apps/plugin-*` パッケージをそのまま使います。アプリは `gourirt.WithTauriPlugins` でプラグインを追加し、`gouri migrate` はこの行を自動で書きます。Stronghold は未対応です。開発ブランチでは SQLite に加え、MySQL と PostgreSQL のドライバーも選べます。[`docs/tauri-compatibility.md`](docs/tauri-compatibility.md) を参照してください。
 - **ウィンドウ／オリジン別 IPC ケイパビリティ（`DisableIPC` + `IPCPolicy`）と自動 CSP：** `WindowOptions.DisableIPC` とフェイルクローズ設計の `IPCPolicy`（`DisableIPCWindows`、`Windows`・`AllowedOrigins`・`AllowedCommands`・`DeniedCommands`・`DefaultDeny` にマッチする `CapabilityRule`）を WebView ブリッジ注入と `Router` ディスパッチの双方で強制し、外部／非信頼ウィンドウを隔離します。さらに `gouri://` アセットに対して `app.security.csp` から `Content-Security-Policy` ヘッダを自動配信します。
 - **3 OS 共通 WebView フックと同期クローズガード：** `WKWebView`・`WebView2`・`WebKitGTK` 横断で `OnNavigation`、`UserAgent`（アプリ単位・ウィンドウ単位）、`OnPageLoad`（`started`/`finished`/`failed`）、`OnDownload`（インターセプト + カスタム `DestinationPath` + 完了コールバック）を統一提供。同期 `onCloseRequested` の `preventDefault()` を `OnWindowCloseRequested` に結線し、`plugin:event|*` 経由のウィンドウ間 `event.emit()` / `emitTo()` ブロードキャストに対応します。
 - **宣言的 `WindowOptions`・Vibrancy・メニューチェックマーク：** `WindowOptions`（`Vibrancy`、`TrafficLightPosition`、`Decorations`、`Shadow`、`Maximizable`、`Minimizable`、`Center`、`Theme`、`AlwaysOnTop`、`SkipTaskbar`、`TitleBarStyle`、`HiddenTitle`、`Transparent`、`UserAgent`、`DisableIPC`）、`MenuItem.Checked` / `Enabled`、`OnExitRequested` / `OnOpenURLs` / `OnReopen`、ネイティブ `tauri://drag-drop`、および `plugin:window|*` 制御を完備。
@@ -186,7 +186,7 @@ gouri skill install
 
 `gouri migrate` は `tauri.conf.json` / `tauri.conf.json5` および `tauri.<platform>.conf.json` オーバーレイを読み込み、Gouri 未実装の Tauri 設定キーがあればすべて警告を出力します。`gouri dev` と `gouri build` は移行済みの `beforeDevCommand`/`beforeBuildCommand` を実行し（`tauri dev` と同様に `devUrl` の待機に対応）、`--config <json|file>` マージパッチも受け付けます。
 
-フロントエンドのエイリアスを手動設定する場合は、`vite.config.ts` と `tsconfig.json` で `@tauri-apps/api`、`@tauri-apps/api/core`、`@tauri-apps/api/event`、`@tauri-apps/plugin-opener`、`@tauri-apps/plugin-dialog`、`@tauri-apps/plugin-fs`、`@tauri-apps/plugin-clipboard-manager` を `./.gouri/tauri-compat` に向け、`gouri dev --dir ./gouri-backend --smoke-test` と `gouri build --dir ./gouri-backend` を実行します。
+`@tauri-apps/api` のインポートと移植済みプラグインの元の npm パッケージはそのまま使います。生成された `main.go` がネイティブブリッジにプラグインを登録します。`--no-compat` は任意の JavaScript 互換パッケージの展開を省略します。同じフロントエンドで `gouri dev --dir ./gouri-backend --smoke-test` と `gouri build --dir ./gouri-backend` を実行します。
 
 ### 4. 検証ゲート（リポジトリチェックアウト）
 

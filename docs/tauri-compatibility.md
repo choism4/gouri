@@ -134,6 +134,13 @@ The WebView fixture in `pkg/migrate/testdata/invoke` compares both against
 a pinned Rust reference. A normal `Vec<u8>` result is a JSON array. A raw
 IPC response is a different type.
 
+An application binding for `[u8; 4]` uses `[4]byte`. The generator preserves
+literal lengths from 0 to 32, including nested arrays and arrays in aliases.
+For a symbolic length such as `[u8; N]`, verify the size when porting the
+command. A tuple such as `(String, i8)` becomes a generated Go struct
+with `Item0` and `Item1`. Its JSON representation is a positional array.
+Each position is required, including the null slot for an absent `Option`.
+
 For a Rust `tauri::ipc::Request<'_>`, read the original body with
 `request, ok := tauricmd.RequestFromContext(ctx)`. When `request.Raw` is
 true, `request.Body` contains bytes, including a possible zero-length body.
