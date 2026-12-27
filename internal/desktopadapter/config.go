@@ -514,6 +514,7 @@ func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
 	if b.ExternalBin != nil {
 		out.ExternalBin = pointer(clone(b.ExternalBin))
 	}
+	out.Category = optional(b.Category)
 	out.Publisher = optional(b.Publisher)
 	out.Homepage = optional(b.Homepage)
 	out.Copyright = optional(b.Copyright)

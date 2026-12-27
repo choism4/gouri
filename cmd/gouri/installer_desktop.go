@@ -57,8 +57,12 @@ func installedDesktopEntry(appDir string, cfg core.Config, binaryName, templateP
 		// %U hands deep-link URLs to the app; without a field code launchers drop them.
 		execArg = " %U"
 	}
+	category, err := categoryFor(cfg)
+	if err != nil {
+		return "", err
+	}
 	vars := map[string]string{
-		"categories":       "Utility;",
+		"categories":       category.desktop,
 		"comment":          desktopEscapeString(strings.TrimSpace(cfg.Bundle.ShortDescription)),
 		"exec":             desktopQuoteExecArg(binaryName),
 		"exec_arg":         execArg,

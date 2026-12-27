@@ -48,6 +48,13 @@ func renderInfoPlistWithDir(appDir string, cfg core.Config, executableName strin
 		"NSHighResolutionCapable":    true,
 		"LSMinimumSystemVersion":     "12.0",
 	}
+	category, err := categoryFor(cfg)
+	if err != nil {
+		return "", err
+	}
+	if category.mac != "" {
+		base["LSApplicationCategoryType"] = "public.app-category." + category.mac
+	}
 	if iconBundled {
 		base["CFBundleIconFile"] = "AppIcon"
 	}

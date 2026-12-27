@@ -316,7 +316,8 @@ func renderLinuxDesktopEntry(cfg core.Config, binaryPath, iconPath string) strin
 		fmt.Fprintf(&b, "Icon=%s\n", desktopEscapeString(iconPath))
 	}
 	b.WriteString("Terminal=false\n")
-	b.WriteString("Categories=Utility;\n")
+	category, _ := categoryFor(cfg) // validated before the build
+	fmt.Fprintf(&b, "Categories=%s\n", category.desktop)
 	return b.String()
 }
 

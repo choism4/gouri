@@ -112,6 +112,9 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if _, err := categoryFor(cfg); err != nil {
+		return err
+	}
 	if cfg.Identifier == "com.tauri.dev" {
 		return fmt.Errorf("you must change the bundle identifier in %s: the default value %q is not allowed as it must be unique across applications", core.ConfigFileName, cfg.Identifier)
 	}

@@ -41,6 +41,7 @@ type tauriConfigRaw struct {
 		WithGlobalTauri bool `json:"withGlobalTauri"`
 	} `json:"build"`
 	Bundle *struct {
+		Category    string               `json:"category,omitempty"`
 		Icon        []string             `json:"icon"`
 		Resources   core.BundleResources `json:"resources"`
 		Frameworks  []string             `json:"frameworks"`
@@ -629,6 +630,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		bundleExternalBin = tctx.rebaseList(normalizeBundlePaths(raw.Bundle.ExternalBin))
 		updaterArtifacts = raw.Bundle.CreateUpdaterArtifacts
 		bundleMeta = core.BundleConfig{
+			Category:         raw.Bundle.Category,
 			Targets:          raw.Bundle.Targets,
 			Publisher:        raw.Bundle.Publisher,
 			Homepage:         raw.Bundle.Homepage,
@@ -811,6 +813,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			ExternalBin:            bundleExternalBin,
 			CreateUpdaterArtifacts: updaterArtifacts,
 			MacOS:                  macOSCfg,
+			Category:               bundleMeta.Category,
 			Targets:                bundleMeta.Targets,
 			Publisher:              bundleMeta.Publisher,
 			Homepage:               bundleMeta.Homepage,
@@ -920,7 +923,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
 	out.App.UseTauriOrigin = cfg.App.UseTauriOrigin
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
-		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
+		cfg.Bundle.Category != "" || len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
 		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
 		out.Bundle = &b

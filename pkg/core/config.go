@@ -111,6 +111,8 @@ type UpdaterWindowsConfig struct {
 // BundleConfig configures application bundle resources such as icons, native frameworks,
 // extra resources, and platform-specific bundle metadata.
 type BundleConfig struct {
+	// Category is the Tauri application category for the desktop menu and Info.plist.
+	Category   string          `json:"category,omitempty"`
 	Icon       []string        `json:"icon,omitempty"`
 	Frameworks []string        `json:"frameworks,omitempty"`
 	Resources  BundleResources `json:"resources,omitempty"`
