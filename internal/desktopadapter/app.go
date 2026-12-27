@@ -336,6 +336,7 @@ func (a *App) buildLocked(id uint64) error {
 		context.TauriCrateVersion = converted.TauriCrateVersion
 		context.Unstable = converted.features.Unstable
 		context.WebviewDataURL = converted.features.WebviewDataURL
+		context.URLPattern = converted.features.URLPattern
 		context.DisableTray = converted.features.disableTray
 		context.Devtools = context.Devtools || converted.features.Devtools
 		if converted.features.source {

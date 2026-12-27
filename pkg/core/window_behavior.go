@@ -45,6 +45,7 @@ type WindowBehavior struct {
 	ActivityName                      *string          `json:"activityName,omitempty"`
 	CreatedByActivityName             *string          `json:"createdByActivityName,omitempty"`
 	RequestedBySceneIdentifier        *string          `json:"requestedBySceneIdentifier,omitempty"`
+	OnNewWindow                       *json.RawMessage `json:"onNewWindow,omitempty"`
 	GeneralAutofillEnabled            *bool            `json:"generalAutofillEnabled,omitempty"`
 }
 

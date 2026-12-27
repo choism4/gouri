@@ -433,6 +433,7 @@ type WindowConfig struct {
 	CreatedByActivityName            *string
 	RequestedBySceneIdentifier       *string
 	GeneralAutofillEnabled           bool
+	OnNewWindow                      OnNewWindow
 }
 
 // DefaultWindowConfig returns WindowConfig::default().
@@ -459,6 +460,7 @@ func DefaultWindowConfig() WindowConfig {
 		AllowLinkPreview:       true,
 		ScrollBarStyle:         ScrollBarStyleDefault,
 		GeneralAutofillEnabled: true,
+		OnNewWindow:            OnNewWindow{Action: NewWindowDeny},
 	}
 }
 
@@ -566,6 +568,8 @@ var windowKeys = map[string]string{
 	"created-by-activity-name":               "createdByActivityName",
 	"requestedBySceneIdentifier":             "requestedBySceneIdentifier",
 	"requested-by-scene-identifier":          "requestedBySceneIdentifier",
+	"onNewWindow":                            "onNewWindow",
+	"on-new-window":                          "onNewWindow",
 	"generalAutofillEnabled":                 "generalAutofillEnabled",
 	"general-autofill-enabled":               "generalAutofillEnabled",
 }
@@ -592,7 +596,7 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 	if err != nil {
 		return WindowConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, windowKeys, "`label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `browser-accelerator-keys`, `browserAcceleratorKeys`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `profile-identifier`, `profileIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`", true)
+	fm, err := serdeMatchFields(m, windowKeys, "`label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `browser-accelerator-keys`, `browserAcceleratorKeys`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `profile-identifier`, `profileIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`, `on-new-window`, `onNewWindow`", true)
 	if err != nil {
 		return WindowConfig{}, err
 	}
@@ -956,6 +960,11 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 			return WindowConfig{}, err
 		}
 	}
+	if val, ok := fm["onNewWindow"]; ok {
+		if out.OnNewWindow, err = decodeOnNewWindow(val); err != nil {
+			return WindowConfig{}, err
+		}
+	}
 	if val, ok := fm["generalAutofillEnabled"]; ok {
 		if out.GeneralAutofillEnabled, err = serdeExpectBool(val); err != nil {
 			return WindowConfig{}, err
@@ -1107,6 +1116,10 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeOptString(&first, "requestedBySceneIdentifier", c.RequestedBySceneIdentifier, true)
 	j.writeFieldPrefix(&first, "generalAutofillEnabled")
 	j.writeBool(c.GeneralAutofillEnabled)
+	if c.OnNewWindow.Action != "" && c.OnNewWindow.Action != NewWindowDeny {
+		j.writeFieldPrefix(&first, "onNewWindow")
+		c.OnNewWindow.writeJSON(j)
+	}
 	j.writeByte('}')
 }
 

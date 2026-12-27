@@ -44,15 +44,16 @@ func (NewWindowDeny) webviewResponse()   {}
 func (NewWindowCreate) webviewResponse() {}
 
 type webviewOptions struct {
-	label      string
-	attrs      rt.WebviewAttributes
-	navigation rt.NavigationHandler
-	resource   rt.WebResourceRequestHandler
-	newWindow  func(*url.URL, rt.NewWindowFeatures) NewWindowResponse
-	title      func(*Webview, string)
-	download   func(*Webview, rt.DownloadEvent) bool
-	page       func(*Webview, PageLoadPayload)
-	permission func(*Webview, rt.PermissionKind) rt.PermissionResponse
+	label               string
+	attrs               rt.WebviewAttributes
+	navigation          rt.NavigationHandler
+	resource            rt.WebResourceRequestHandler
+	newWindow           func(*url.URL, rt.NewWindowFeatures) NewWindowResponse
+	configuredNewWindow tauriutils.OnNewWindow
+	title               func(*Webview, string)
+	download            func(*Webview, rt.DownloadEvent) bool
+	page                func(*Webview, PageLoadPayload)
+	permission          func(*Webview, rt.PermissionKind) rt.PermissionResponse
 }
 
 // Each setter moves the state into a new owner. Copies share the same claim.
@@ -101,7 +102,7 @@ func WebviewBuilderFromConfig(config *tauriutils.WindowConfig) (*WebviewBuilder,
 		return nil, e
 	}
 	a.DataDirectory = c.DataDirectory
-	return ownWebview(&webviewOptions{label: c.Label, attrs: a}), nil
+	return ownWebview(&webviewOptions{label: c.Label, attrs: a, configuredNewWindow: c.OnNewWindow}), nil
 }
 func (b *WebviewBuilder) take() *webviewOptions {
 	if b == nil || b.state == nil {
@@ -237,7 +238,7 @@ func (b *WebviewBuilder) OnWebResourceRequest(f rt.WebResourceRequestHandler) *W
 	return b.change(func(o *webviewOptions) { o.resource = f })
 }
 func (b *WebviewBuilder) OnNewWindow(f func(*url.URL, rt.NewWindowFeatures) NewWindowResponse) *WebviewBuilder {
-	return b.change(func(o *webviewOptions) { o.newWindow = f })
+	return b.change(func(o *webviewOptions) { o.newWindow = f; o.configuredNewWindow = tauriutils.OnNewWindow{} })
 }
 func (b *WebviewBuilder) OnDocumentTitleChanged(f func(*Webview, string)) *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.title = f })
@@ -289,6 +290,12 @@ func (b *WebviewBuilder) pendingFor(m Manager, identity *viewIdentity) (*rt.Pend
 				}
 			}
 			return rt.NewWindowResponseDeny{}
+		}
+	} else if o.configuredNewWindow.Action != "" {
+		p.NewWindowHandler, e = configNewWindowHandler(m.AppHandle(), label, o.configuredNewWindow)
+		if e != nil {
+			p.Close()
+			return nil, e
 		}
 	}
 	if f := o.title; f != nil {

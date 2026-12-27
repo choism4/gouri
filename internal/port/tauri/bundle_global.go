@@ -10,6 +10,11 @@ package tauri
 
 import "github.com/choism4/gouri/internal/port/semver"
 
+func coreAtLeast13Patch1(crateVersion string) bool {
+	v, err := semver.ParseVersion(crateVersion)
+	return err == nil && v.Major == 2 && v.Compare(semver.Version{Major: 2, Minor: 13, Patch: 1}) >= 0
+}
+
 func coreAtLeast13(crateVersion string) bool {
 	v, err := semver.ParseVersion(crateVersion)
 	return err == nil && v.Major == 2 && v.Minor >= 13

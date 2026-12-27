@@ -213,3 +213,34 @@ func TestBrowserAcceleratorKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestOnNewWindowConfig(t *testing.T) {
+	for _, field := range []string{"onNewWindow", "on-new-window"} {
+		for _, test := range []struct {
+			source, action string
+			urls           []string
+		}{
+			{`{"action":"deny"}`, "deny", nil},
+			{`{"action":"allowTauriWindow","urls":[]}`, "allowTauriWindow", []string{}},
+			{`{"action":"allowDefault","urls":["https://example.test/**"]}`, "allowDefault", []string{"https://example.test/**"}},
+		} {
+			input := fmt.Sprintf(`{"productName":"Viewer","version":"0.1.0","identifier":"org.example.viewer","app":{"windows":[{"%s":%s}]}}`, field, test.source)
+			_, b, warnings, err := TranslateConfigBytesWithJSON([]byte(input), "Viewer")
+			if err != nil || len(warnings) > 0 {
+				t.Fatalf("%s: %v %v", field, err, warnings)
+			}
+			cfg, err := core.ParseConfig(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: "linux"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := app.Config.App.Windows[0].OnNewWindow
+			if got.Action != test.action || !reflect.DeepEqual(got.URLs, test.urls) {
+				t.Errorf("%s: got %#v", input, got)
+			}
+		}
+	}
+}

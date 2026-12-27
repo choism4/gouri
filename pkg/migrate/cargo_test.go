@@ -240,6 +240,7 @@ func TestCargoPluginFeatures(t *testing.T) {
 	}{
 		{"native", "[dependencies]\nother={version='1',features=['devtools','image-ico']}", "", nil, false},
 		{"plain", "[dependencies]\ntauri='2'", "", &core.TauriFeatures{}, false},
+		{"URL patterns", "[dependencies]\ntauri={version='2',features=['url-pattern']}", "", &core.TauriFeatures{URLPattern: true}, false},
 		{"data URLs", "[dependencies]\ntauri='2'\n[features]\nhtml=['tauri/webview-data-url']", "html", &core.TauriFeatures{WebviewDataURL: true}, false},
 		{"png", "[dependencies]\ntauri={version='2',features=['image-png']}", "", &core.TauriFeatures{ImagePNG: true}, false},
 		{"alias", "[dependencies]\nui={package='tauri',version='2',features=['image-ico']}\n[features]\ndefault=['ui/devtools']\nextra=['ui/tray-icon']", "extra", &core.TauriFeatures{ImageICO: true, Devtools: true}, true},

@@ -77,6 +77,7 @@ type Context struct {
 	Dev                    bool
 	Unstable               bool // tauri/unstable in the source application
 	WebviewDataURL         bool // tauri/webview-data-url
+	URLPattern             bool // tauri/url-pattern
 	Devtools               bool
 	DisableTray            bool
 	ImageDecoder           image.Decoder

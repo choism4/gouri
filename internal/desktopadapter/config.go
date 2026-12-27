@@ -318,6 +318,10 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 			return Window{}, fmt.Errorf("window options: %w", err)
 		}
 		w, err = tauriutils.DecodeWindowConfig(data)
+		if err == nil && w.OnNewWindow.URLs != nil {
+			features, _ := cfg.Build.TauriForArch(runtime.GOARCH)
+			_, err = w.OnNewWindow.URLMatcher(features != nil && features.URLPattern)
+		}
 		if err != nil {
 			return Window{}, fmt.Errorf("window options: %w", err)
 		}

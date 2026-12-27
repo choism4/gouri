@@ -806,6 +806,7 @@ type TauriFeatures struct {
 	ImagePNG       bool `json:"imagePng,omitempty"`
 	ImageICO       bool `json:"imageIco,omitempty"`
 	WebviewDataURL bool `json:"webviewDataUrl,omitempty"`
+	URLPattern     bool `json:"urlPattern,omitempty"`
 	MacOSProxy     bool `json:"macOSProxy,omitempty"`
 	ConfigJSON5    bool `json:"configJson5,omitempty"`
 }

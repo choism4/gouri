@@ -163,7 +163,7 @@ var windowBehaviorKeys = keys(
 	"tabbingIdentifier", "additionalBrowserArgs", "incognito", "parent", "proxyUrl", "zoomHotkeysEnabled",
 	"browserExtensionsEnabled", "browserAcceleratorKeys", "devtools", "javascriptDisabled", "allowLinkPreview", "disableInputAccessoryView",
 	"dataDirectory", "dataStoreIdentifier", "profileIdentifier", "scrollBarStyle", "limitNavigationsToAppBoundDomains",
-	"activityName", "createdByActivityName", "requestedBySceneIdentifier", "generalAutofillEnabled",
+	"activityName", "createdByActivityName", "requestedBySceneIdentifier", "generalAutofillEnabled", "onNewWindow",
 )
 
 var tauriWindowSpec = &tauriKeySpec{Children: withChildren(keys(
@@ -255,7 +255,6 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 // for keys Gouri does not translate. A key set to its default changes nothing, so it is
 // not reported.
 var tauriDefaults = map[string]any{
-	"app.windows[].onNewWindow":    map[string]any{"action": "deny"},
 	"build.additionalWatchFolders": []any{},
 	"tauri.bundle.active":          true,
 	"tauri.bundle.targets":         "all",
