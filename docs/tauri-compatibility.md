@@ -100,6 +100,11 @@ It does not run arbitrary macros or evaluate every `cfg` condition. Review
 any unresolved registrations before exposing the backend. The separate
 library-mode `BindStruct` API still supports Go naming aliases.
 
+Generated desktop apps run plain Rust `fn` commands on the main thread,
+including renamed commands. An `async fn` or a `#[tauri::command(async)]`
+command runs on its own goroutine. If you keep a previous `main.go`,
+pass the synchronous command names to `gourirt.WithMainThreadCommands`.
+
 The generated handlers decode named arguments in declaration order. Missing
 required values, null, a key in the wrong case and an out-of-range integer
 can produce different errors. Test invalid calls as well as successful ones.

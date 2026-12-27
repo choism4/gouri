@@ -418,14 +418,14 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 	}
 
 	for _, fn := range candidates {
-		if ok, rename, wire := hasTauriCommandAttr(fn.attrs, fn.scope.commands); ok {
-			cmd, params, _, _, parsed := parseRustCommand(relFile, fn.line, cleaned, fn.pos, hasInternalAsync(fn.attrs), rename)
+		if attr, ok := tauriCommandAttr(fn.attrs, fn.scope.commands); ok {
+			cmd, params, _, _, parsed := parseRustCommand(relFile, fn.line, cleaned, fn.pos, attr.async, attr.renameAll)
 			if parsed {
 				rustName := cmd.Name
-				if name, ok := extractRustStringLiteral(wire); ok && name != "" {
+				if name, ok := extractRustStringLiteral(attr.wire); ok && name != "" {
 					cmd.Name = name
 					// tauri-macros passes stringify!(rename) to CommandItem.
-					cmd.RenameLiteral = wire
+					cmd.RenameLiteral = attr.wire
 					cmd.RustFunction = rustName
 				}
 				out.commands = append(out.commands, rawRustCommand{rustName: rustName, cmd: cmd, rawParams: params, scope: fn.scope})
@@ -513,29 +513,38 @@ func recordCommandImports(names map[string]bool, item string) {
 	}
 }
 
-func hasTauriCommandAttr(attrs []rustAttr, imports map[string]bool) (bool, string, string) {
+type commandAttr struct {
+	renameAll, wire string
+	async           bool
+}
+
+func tauriCommandAttr(attrs []rustAttr, imports map[string]bool) (commandAttr, bool) {
 	for _, a := range attrs {
 		name, options, _ := strings.Cut(strings.TrimSpace(a.content), "(")
 		name = strings.TrimSpace(name)
 		if name != "tauri::command" && !imports[name] {
 			continue
 		}
-		var renameAll, wire string
+		attr := commandAttr{async: hasInternalAsync(attrs)}
 		for _, part := range splitTopLevel(strings.TrimSuffix(options, ")"), ',') {
+			if strings.TrimSpace(part) == "async" {
+				attr.async = true
+				continue
+			}
 			key, value, ok := strings.Cut(part, "=")
 			if !ok {
 				continue
 			}
 			switch strings.TrimSpace(key) {
 			case "rename_all":
-				renameAll, _ = extractRustStringLiteral(value)
+				attr.renameAll, _ = extractRustStringLiteral(value)
 			case "rename":
-				wire = strings.TrimSpace(value)
+				attr.wire = strings.TrimSpace(value)
 			}
 		}
-		return true, renameAll, wire
+		return attr, true
 	}
-	return false, "", ""
+	return commandAttr{}, false
 }
 
 func hasInternalAsync(attrs []rustAttr) bool {
