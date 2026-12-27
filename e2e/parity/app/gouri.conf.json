@@ -23,6 +23,7 @@
         "label": "main",
         "resizable": true,
         "title": "Parity App",
+        "url": "index.html",
         "width": 900
       }
     ],
