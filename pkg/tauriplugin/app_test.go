@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -40,6 +41,11 @@ func build(t *testing.T, plugins ...Plugin) core.App {
 // buildWith is build with the section "plugins" of the configuration.
 func buildWith(t *testing.T, config tauriutils.PluginConfig, plugins ...Plugin) (core.App, error) {
 	t.Helper()
+	return buildWithDirectory(t, config, "", plugins...)
+}
+
+func buildWithDirectory(t *testing.T, config tauriutils.PluginConfig, dir string, plugins ...Plugin) (core.App, error) {
+	t.Helper()
 	runtime.LockOSThread()
 	b := tauri.AdapterBuilderForTest(&runtimetest.Fake{})
 	for _, p := range plugins {
@@ -50,6 +56,11 @@ func buildWith(t *testing.T, config tauriutils.PluginConfig, plugins ...Plugin) 
 	}
 	c := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "App", Version: "1.0.0"}}
 	c.Config.Plugins = config
+	if dir != "" {
+		c.Config.App.AppDirectoriesOverride = &tauriutils.AppDirectoriesOverride{
+			IsDirectories: true, Directories: tauriutils.AppDirectoryOverrides{Config: &dir},
+		}
+	}
 	c.Config.Identifier = "com.example.app"
 	c.Config.App.Windows = []tauriutils.WindowConfig{tauriutils.DefaultWindowConfig()}
 	app, err := b.Build(c)
@@ -217,6 +228,75 @@ func TestStoreOptions(t *testing.T) {
 	}
 }
 
+func TestNativeWindowState(t *testing.T) {
+	dir := t.TempDir()
+	const file = "layouts.json"
+	path := filepath.Join(dir, file)
+	data := []byte(`{"editor":{"width":893,"height":621,"x":16,"y":25,"prev_x":4,"prev_y":9,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}}`)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	app, err := buildWithDirectory(t, nil, dir, WindowState(
+		// The fake sends Exit at the end of RunIteration. Its automatic
+		// save must leave both position and size for the manual calls.
+		StateFilename(file), SaveOnly(StateMaximized), SkipInitialState("editor"),
+		MapLabel(func(string) string { return "editor" }),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, err := WindowStateFilename(app); err != nil || name != file {
+		t.Fatalf("%q: %v", name, err)
+	}
+	w := app.(builtApp).handle.(*tauri.AppHandle).GetWindow("main")
+	checkSize := func(width, height uint32) {
+		t.Helper()
+		if size, err := w.InnerSize(); err != nil || size.Width != width || size.Height != height {
+			t.Fatalf("size %+v: %v", size, err)
+		}
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(RestoreWindowState(app, "main", StateSize))
+	checkSize(893, 621)
+	must(w.SetSize(dpi.PhysicalSize{Width: 752, Height: 480}))
+	must(SaveWindowState(app, StateSize))
+	saved, err := os.ReadFile(path)
+	must(err)
+	var layouts map[string]map[string]any
+	must(json.Unmarshal(saved, &layouts))
+	got := layouts["editor"]
+	if len(layouts) != 1 || got["width"] != 752.0 || got["height"] != 480.0 || got["x"] != 16.0 || got["y"] != 25.0 || got["prev_x"] != 4.0 || got["visible"] != true {
+		t.Fatalf("unexpected values after saving only the size: %s", saved)
+	}
+	must(w.SetSize(dpi.PhysicalSize{Width: 320, Height: 240}))
+	must(RestoreWindowState(app, "main", StatePosition))
+	if pos, err := w.OuterPosition(); err != nil || pos.X != 16 || pos.Y != 25 {
+		t.Fatalf("position %+v: %v", pos, err)
+	}
+	checkSize(320, 240)
+	must(RestoreWindowState(app, "main", StateSize))
+	checkSize(752, 480)
+	if err := RestoreWindowState(app, "missing", StateAll); err == nil || !strings.Contains(err.Error(), "missing") {
+		t.Errorf("missing window: %v", err)
+	}
+	if err := SaveWindowState(app, 1<<31); err == nil {
+		t.Error("accepted invalid save flags")
+	}
+	if err := RestoreWindowState(app, "main", StateAll|64); err == nil {
+		t.Error("accepted invalid restore flags")
+	}
+	unchanged, err := os.ReadFile(path)
+	must(err)
+	if !slices.Equal(unchanged, saved) {
+		t.Error("invalid request rewrote the file")
+	}
+}
+
 func TestMoveWindow(t *testing.T) {
 	app := build(t, Positioner())
 	at := func() [2]int32 {
@@ -330,6 +410,10 @@ func TestAppWithoutThePlugin(t *testing.T) {
 			return errors.Join(opened, registered, OnOpenURLs(a, nil), RegisterScheme(a, "x"), RegisterSchemes(a), UnregisterScheme(a, "x"))
 		},
 		"store": func(a core.App) error { _, err := OpenStore(a, "x.json"); return err },
+		"window-state": func(a core.App) error {
+			_, err := WindowStateFilename(a)
+			return errors.Join(err, SaveWindowState(a, StateAll), RestoreWindowState(a, "main", StateAll))
+		},
 		"global-shortcut": func(a core.App) error {
 			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"))
 		},

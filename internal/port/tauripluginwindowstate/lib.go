@@ -10,6 +10,7 @@ package tauripluginwindowstate
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -95,6 +96,40 @@ func (ps *pluginState) mappedLabel(label string) string {
 		return ps.mapLabel(label)
 	}
 	return label
+}
+
+// States shares the plugin configuration, cached positions and restore lock
+// between native callers, window events and page commands.
+type States struct {
+	plugin    *pluginState
+	cache     *windowStateCache
+	restoring *restoringWindowState
+}
+
+// Filename is AppHandleExt::filename.
+func (s *States) Filename() string { return s.plugin.filename }
+
+// Save is AppHandleExt::save_window_state.
+func (s *States) Save(app *tauri.AppHandle, bits uint32) error {
+	flags, err := getStateFlags(s.plugin, &bits)
+	if err != nil {
+		return err
+	}
+	return saveWindowState(app, s.plugin, s.cache, flags)
+}
+
+// Restore is WindowExt::restore_state. It works for a native Window as
+// well as for the Window underlying a WebviewWindow.
+func (s *States) Restore(app *tauri.AppHandle, label string, bits uint32) error {
+	flags, err := getStateFlags(s.plugin, &bits)
+	if err != nil {
+		return err
+	}
+	w := app.GetWindow(label)
+	if w == nil {
+		return fmt.Errorf("Couldn't find window with label: %s", label)
+	}
+	return restoreState(w, s.plugin, s.cache, s.restoring, flags)
 }
 
 // saveWindowState mirrors AppHandleExt::save_window_state.
@@ -393,6 +428,7 @@ func (b *Builder) Build() *tauri.Plugin {
 				cache.states = loaded
 				cache.mu.Unlock()
 			}
+			tauri.Manage(app, &States{ps, cache, restoring})
 			return nil
 		},
 		ExtendAPI: ps.extendAPI(cache, restoring),

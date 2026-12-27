@@ -21,6 +21,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauripluginpositioner"
 	"github.com/choism4/gouri/internal/port/tauripluginsql"
 	"github.com/choism4/gouri/internal/port/tauripluginstore"
+	"github.com/choism4/gouri/internal/port/tauripluginwindowstate"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -38,6 +39,38 @@ func find[T any](app core.App, plugin string) (state T, handle *tauri.AppHandle,
 		return state, nil, fmt.Errorf("tauriplugin: the application does not have the plugin %s; add it with runtime.WithTauriPlugins", plugin)
 	}
 	return *s.Inner(), handle, nil
+}
+
+// SaveWindowState writes the selected properties of the open windows to the
+// WindowState file. Use this before hiding a window to persist its visible
+// position. The call uses flags even if the plugin has a different SaveOnly
+// selection for automatic saves.
+func SaveWindowState(app core.App, flags StateFlags) error {
+	s, handle, err := find[*tauripluginwindowstate.States](app, "window-state")
+	if err != nil {
+		return err
+	}
+	return s.Save(handle, uint32(flags))
+}
+
+// RestoreWindowState applies the selected properties from the WindowState
+// plugin's cache to an open window. The label is the window's own label,
+// including when the plugin uses MapLabel to share its stored position.
+func RestoreWindowState(app core.App, label string, flags StateFlags) error {
+	s, handle, err := find[*tauripluginwindowstate.States](app, "window-state")
+	if err != nil {
+		return err
+	}
+	return s.Restore(handle, label, uint32(flags))
+}
+
+// WindowStateFilename returns the configured filename, by default ".window-state.json".
+func WindowStateFilename(app core.App) (string, error) {
+	s, _, err := find[*tauripluginwindowstate.States](app, "window-state")
+	if err != nil {
+		return "", err
+	}
+	return s.Filename(), nil
 }
 
 // SetAutostart says with the plugin Autostart whether the application starts when the person logs in.

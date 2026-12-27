@@ -121,6 +121,15 @@ func OpenSQL(core.App, string) (SQLDatabase, error) { return nil, errSystem }
 // SQLErrorCode is 0 on this system.
 func SQLErrorCode(error) int { return 0 }
 
+// SaveWindowState is an error on this system.
+func SaveWindowState(core.App, StateFlags) error { return errSystem }
+
+// RestoreWindowState is an error on this system.
+func RestoreWindowState(core.App, string, StateFlags) error { return errSystem }
+
+// WindowStateFilename is an error on this system.
+func WindowStateFilename(core.App) (string, error) { return "", errSystem }
+
 // OpenStore is an error on this system.
 func OpenStore(core.App, string, ...StoreOption) (StoreFile, error) { return nil, errSystem }
 
