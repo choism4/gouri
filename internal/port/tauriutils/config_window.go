@@ -416,6 +416,7 @@ type WindowConfig struct {
 	ProxyURL                         *string
 	ZoomHotkeysEnabled               bool
 	BrowserExtensionsEnabled         bool
+	BrowserAcceleratorKeys           bool
 	UseHTTPSScheme                   bool
 	Devtools                         *bool
 	BackgroundColor                  *Color
@@ -454,6 +455,7 @@ func DefaultWindowConfig() WindowConfig {
 		Decorations:            true,
 		TitleBarStyle:          DefaultTitleBarStyle(),
 		Shadow:                 true,
+		BrowserAcceleratorKeys: true,
 		AllowLinkPreview:       true,
 		ScrollBarStyle:         ScrollBarStyleDefault,
 		GeneralAutofillEnabled: true,
@@ -530,6 +532,8 @@ var windowKeys = map[string]string{
 	"proxy-url":                              "proxyUrl",
 	"zoomHotkeysEnabled":                     "zoomHotkeysEnabled",
 	"zoom-hotkeys-enabled":                   "zoomHotkeysEnabled",
+	"browserAcceleratorKeys":                 "browserAcceleratorKeys",
+	"browser-accelerator-keys":               "browserAcceleratorKeys",
 	"browserExtensionsEnabled":               "browserExtensionsEnabled",
 	"browser-extensions-enabled":             "browserExtensionsEnabled",
 	"useHttpsScheme":                         "useHttpsScheme",
@@ -588,7 +592,7 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 	if err != nil {
 		return WindowConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, windowKeys, "`label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `profile-identifier`, `profileIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`", true)
+	fm, err := serdeMatchFields(m, windowKeys, "`label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `browser-accelerator-keys`, `browserAcceleratorKeys`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `profile-identifier`, `profileIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`", true)
 	if err != nil {
 		return WindowConfig{}, err
 	}
@@ -845,6 +849,11 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 			return WindowConfig{}, err
 		}
 	}
+	if val, ok := fm["browserAcceleratorKeys"]; ok {
+		if out.BrowserAcceleratorKeys, err = serdeExpectBool(val); err != nil {
+			return WindowConfig{}, err
+		}
+	}
 	if val, ok := fm["browserExtensionsEnabled"]; ok {
 		if out.BrowserExtensionsEnabled, err = serdeExpectBool(val); err != nil {
 			return WindowConfig{}, err
@@ -1050,6 +1059,11 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeBool(c.ZoomHotkeysEnabled)
 	j.writeFieldPrefix(&first, "browserExtensionsEnabled")
 	j.writeBool(c.BrowserExtensionsEnabled)
+	// Preserve the 2.12 serialization when the 2.13 option is at its default.
+	if !c.BrowserAcceleratorKeys {
+		j.writeFieldPrefix(&first, "browserAcceleratorKeys")
+		j.writeBool(false)
+	}
 	j.writeFieldPrefix(&first, "useHttpsScheme")
 	j.writeBool(c.UseHTTPSScheme)
 	j.writeOptBool(&first, "devtools", c.Devtools, true)

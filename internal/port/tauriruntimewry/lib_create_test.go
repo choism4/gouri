@@ -90,6 +90,7 @@ func TestWebviewAttributes(t *testing.T) {
 			"theme":          (q.Theme != nil) == windows,
 			"scroll bar":     (q.ScrollBarStyle == wry.ScrollBarStyleFluentOverlay) == windows,
 			"extensions":     q.BrowserExtensionsEnabled == windows,
+			"accelerators":   q.BrowserAcceleratorKeys == !windows,
 			"extension path": (q.ExtensionPath != nil) == (windows || linux),
 			"data store":     (q.DataStoreIdentifier != nil) == (mac || ios),
 			"legacy profile": q.ProfileName == nil,

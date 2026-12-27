@@ -183,3 +183,33 @@ func TestWindowProfileIdentifier(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowserAcceleratorKeys(t *testing.T) {
+	for _, tc := range []struct {
+		field   string
+		enabled bool
+	}{
+		{"", true},
+		{`"browserAcceleratorKeys":false`, false},
+		{`"browser-accelerator-keys":false`, false},
+		{`"browserAcceleratorKeys":true`, true},
+	} {
+		input := []byte(`{"productName":"Viewer","version":"0.1.0","identifier":"org.example.viewer","app":{"windows":[{` + tc.field + `}]}}`)
+		_, b, warnings, err := TranslateConfigBytesWithJSON(input, "Viewer")
+		if err != nil || len(warnings) > 0 {
+			t.Fatalf("%s: %v %v", tc.field, err, warnings)
+		}
+		cfg, err := core.ParseConfig(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: "windows"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		attrs, err := tauriruntime.WebviewAttributesFromConfig(&app.Config.App.Windows[0])
+		if err != nil || attrs.BrowserAcceleratorKeys != tc.enabled {
+			t.Fatalf("%q: enabled=%v, %v", tc.field, attrs.BrowserAcceleratorKeys, err)
+		}
+	}
+}

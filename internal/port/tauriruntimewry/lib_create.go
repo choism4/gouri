@@ -364,6 +364,7 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		}
 		builder.WithScrollBarStyle(style)
 		builder.WithBrowserExtensionsEnabled(attributes.BrowserExtensionsEnabled)
+		builder.WithBrowserAcceleratorKeys(attributes.BrowserAcceleratorKeys)
 		// The legacy Apple-only data store identifier must not change the
 		// WebView2 profile of an existing Windows installation.
 		if profileID := attributes.ProfileIdentifier; profileID != nil {

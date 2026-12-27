@@ -161,7 +161,7 @@ var windowBehaviorKeys = keys(
 	"x", "y", "maxWidth", "maxHeight", "preventOverflow", "closable", "focus", "focusable", "maximized",
 	"alwaysOnBottom", "visibleOnAllWorkspaces", "contentProtected", "windowClassname", "noRedirectionBitmap",
 	"tabbingIdentifier", "additionalBrowserArgs", "incognito", "parent", "proxyUrl", "zoomHotkeysEnabled",
-	"browserExtensionsEnabled", "devtools", "javascriptDisabled", "allowLinkPreview", "disableInputAccessoryView",
+	"browserExtensionsEnabled", "browserAcceleratorKeys", "devtools", "javascriptDisabled", "allowLinkPreview", "disableInputAccessoryView",
 	"dataDirectory", "dataStoreIdentifier", "profileIdentifier", "scrollBarStyle", "limitNavigationsToAppBoundDomains",
 	"activityName", "createdByActivityName", "requestedBySceneIdentifier", "generalAutofillEnabled",
 )
@@ -255,12 +255,11 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 // for keys Gouri does not translate. A key set to its default changes nothing, so it is
 // not reported.
 var tauriDefaults = map[string]any{
-	"app.windows[].browserAcceleratorKeys": true,
-	"app.windows[].onNewWindow":            map[string]any{"action": "deny"},
-	"build.additionalWatchFolders":         []any{},
-	"tauri.bundle.active":                  true,
-	"tauri.bundle.targets":                 "all",
-	"tauri.allowlist":                      nil,
+	"app.windows[].onNewWindow":    map[string]any{"action": "deny"},
+	"build.additionalWatchFolders": []any{},
+	"tauri.bundle.active":          true,
+	"tauri.bundle.targets":         "all",
+	"tauri.allowlist":              nil,
 }
 
 // tauriKeyHints explains the consequence of dropping specific Tauri keys.

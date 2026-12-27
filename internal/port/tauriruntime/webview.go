@@ -334,6 +334,7 @@ type WebviewAttributes struct {
 	ProxyURL                  *url.URL
 	ZoomHotkeysEnabled        bool
 	BrowserExtensionsEnabled  bool
+	BrowserAcceleratorKeys    bool
 	ExtensionsPath            *string
 	DataStoreIdentifier       *[16]byte
 	ProfileIdentifier         *[16]byte
@@ -374,6 +375,7 @@ func WebviewAttributesFromConfig(config *tauriutils.WindowConfig) (WebviewAttrib
 		WithZoomHotkeysEnabled(config.ZoomHotkeysEnabled).
 		WithUseHTTPSScheme(config.UseHTTPSScheme).
 		WithBrowserExtensionsEnabled(config.BrowserExtensionsEnabled).
+		WithBrowserAcceleratorKeys(config.BrowserAcceleratorKeys).
 		WithBackgroundThrottling(config.BackgroundThrottling).
 		WithDevtools(config.Devtools).
 		WithTransparent(config.Transparent).
@@ -424,6 +426,7 @@ func NewWebviewAttributes(url tauriutils.WebviewUrl) WebviewAttributes {
 		DragDropHandlerEnabled: true,
 		Focus:                  true,
 		AllowLinkPreview:       true,
+		BrowserAcceleratorKeys: true,
 		GeneralAutofillEnabled: true,
 	}
 }
@@ -533,6 +536,12 @@ func (a WebviewAttributes) WithProxyURL(url *url.URL) WebviewAttributes {
 // WithZoomHotkeysEnabled sets whether page zooming by hotkeys is enabled.
 func (a WebviewAttributes) WithZoomHotkeysEnabled(enabled bool) WebviewAttributes {
 	a.ZoomHotkeysEnabled = enabled
+	return a
+}
+
+// WithBrowserAcceleratorKeys controls WebView2 browser shortcuts.
+func (a WebviewAttributes) WithBrowserAcceleratorKeys(enabled bool) WebviewAttributes {
+	a.BrowserAcceleratorKeys = enabled
 	return a
 }
 

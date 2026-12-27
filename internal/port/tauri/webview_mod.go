@@ -179,6 +179,9 @@ func (b *WebviewBuilder) ZoomHotkeysEnabled(enabled bool) *WebviewBuilder {
 func (b *WebviewBuilder) BrowserExtensionsEnabled(enabled bool) *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithBrowserExtensionsEnabled(enabled) })
 }
+func (b *WebviewBuilder) BrowserAcceleratorKeys(enabled bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithBrowserAcceleratorKeys(enabled) })
+}
 func (b *WebviewBuilder) UseHTTPSScheme(enabled bool) *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithUseHTTPSScheme(enabled) })
 }

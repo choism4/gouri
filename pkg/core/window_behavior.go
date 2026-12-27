@@ -30,6 +30,7 @@ type WindowBehavior struct {
 	Parent                    *string          `json:"parent,omitempty"`
 	ProxyURL                  *string          `json:"proxyUrl,omitempty"`
 	ZoomHotkeysEnabled        bool             `json:"zoomHotkeysEnabled,omitempty"`
+	BrowserAcceleratorKeys    *bool            `json:"browserAcceleratorKeys,omitempty"`
 	BrowserExtensionsEnabled  bool             `json:"browserExtensionsEnabled,omitempty"`
 	Devtools                  *bool            `json:"devtools,omitempty"`
 	JavaScriptDisabled        bool             `json:"javascriptDisabled,omitempty"`
