@@ -46,11 +46,17 @@ func (n *nativeSys) GetMessage(msg *MSG, hwnd HWND, msgMin, msgMax uint32) bool 
 		n.paint = 0
 		return true
 	}
-	ok := n.user32.GetMessage(msg, hwnd, msgMin, msgMax)
-	if msg.Message == WM_PAINT && n.GetCurrentThreadId() == n.loopThread {
+	return n.user32.GetMessage(msg, hwnd, msgMin, msgMax)
+}
+
+// Count real paints at the common dispatch point. The running loop uses
+// GetMessage, but once exit was requested it drains with PeekMessage.
+// A peek without removal or a synthetic paint must not satisfy this check.
+func (n *nativeSys) DispatchMessage(msg *MSG) {
+	if msg.Message == WM_PAINT && n.GetCurrentThreadId() == n.loopThread && !n.noScreen {
 		n.painted++
 	}
-	return ok
+	n.user32.DispatchMessage(msg)
 }
 
 func (n *nativeSys) PostThreadMessage(threadID, msg uint32, wParam, lParam uintptr) bool {
