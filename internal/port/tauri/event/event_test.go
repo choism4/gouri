@@ -466,3 +466,29 @@ func TestBufferedTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestEventCommandDiagnostics(t *testing.T) {
+	// listen and emit_to decode a serde_json::Value, including when a
+	// sequence carries the tag and label in place of an object.
+	for _, tt := range []struct{ raw, want string }{
+		{`null`, "invalid type: null, expected internally tagged enum EventTarget"},
+		{`[]`, "missing field `kind`"},
+		{`{"kind":3}`, "invalid type: integer `3`, expected variant identifier"},
+		{`{"kind":"window"}`, "unknown variant `window`, expected one of `Any`, `AnyLabel`, `App`, `Window`, `Webview`, `WebviewWindow`"},
+		{`{"kind":"Window"}`, "missing field `label`"},
+		{`{"kind":"Window","label":null}`, "invalid type: null, expected a string"},
+		{`["Webview"]`, "invalid length 0, expected struct variant EventTarget::Webview with 1 element"},
+		{`["Window",3,"extra"]`, "invalid type: integer `3`, expected a string"},
+		{`["Window","main","extra"]`, "invalid length 2, expected 1 element in sequence"},
+		{`["Any","unexpected"]`, "invalid length 1, expected 0 elements in sequence"},
+	} {
+		got := event.TargetOfApp()
+		if err := json.Unmarshal([]byte(tt.raw), &got); err == nil || err.Error() != tt.want || got != event.TargetOfApp() {
+			t.Errorf("decode %s: got %+v, %v, want %q", tt.raw, got, err, tt.want)
+		}
+	}
+	var name event.EventName
+	if err := json.Unmarshal([]byte("false"), &name); err == nil || err.Error() != "invalid type: boolean `false`, expected a string" {
+		t.Errorf("decode event name: %v", err)
+	}
+}

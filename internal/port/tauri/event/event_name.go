@@ -16,6 +16,7 @@ import (
 	"sort"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	tauri "github.com/choism4/gouri/internal/port/tauri/taurierr"
 )
 
@@ -78,8 +79,8 @@ func (e *EventName) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	s, err := serdejson.String(v)
-	if err != nil {
+	var s string
+	if err := ipc.DecodeValue(v, &s); err != nil {
 		return err
 	}
 	if !IsEventNameValid(s) {

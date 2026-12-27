@@ -8,7 +8,7 @@
 // - EmitJSScript interpolates emitArgs.Payload directly as raw JS (no U+2028/U+2029 escaping).
 // - EventInitializationScript uses `|| []` fallback and mutates `eventData.id = id` in place.
 // - UnlistenJSScript calls unregisterCallback(listener.handlerId) without deleting the entry.
-// - EventTarget uses serde's internally tagged enum rules via serdejson.Tagged
+// - EventTarget uses serde's internally tagged enum rules
 //   (exact field casing, duplicate consumed field rejection, extra fields ignored on unit variants,
 //   and sequence forms ["Any"] / ["Window","x"]).
 
@@ -18,6 +18,7 @@ import (
 	"fmt"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
 
 // EventId mirrors tauri::EventId (u32).
@@ -80,25 +81,65 @@ func (t EventTarget) MarshalJSON() ([]byte, error) {
 	}
 }
 
-// UnmarshalJSON matches #[serde(tag = "kind")] via serdejson.Tagged.
+// UnmarshalJSON mirrors #[serde(tag = "kind")]. For positional variants
+// the label is decoded before serde checks for unconsumed elements.
 func (t *EventTarget) UnmarshalJSON(data []byte) error {
 	tree, err := serdejson.Parse(data)
 	if err != nil {
 		return err
 	}
-	label := []serdejson.Field{{Name: "label"}}
-	tag, fields, err := serdejson.Tagged(tree, "kind", map[string][]serdejson.Field{
-		"Any": nil, "App": nil, "AnyLabel": label, "Window": label, "Webview": label, "WebviewWindow": label,
-	})
-	if err != nil {
-		return err
-	}
-	target := EventTarget{Kind: EventTargetKind(tag)}
-	if v, ok := fields["label"]; ok {
-		target.Label, err = serdejson.String(v)
+	var tag any
+	var fields *serdejson.Object
+	var tail []any
+	switch v := tree.(type) {
+	case *serdejson.Object:
+		var ok bool
+		tag, fields, ok, err = serdejson.TakeTag(v, "kind")
 		if err != nil {
 			return err
 		}
+		if !ok {
+			return fmt.Errorf("missing field `kind`")
+		}
+	case []any:
+		if len(v) == 0 {
+			return fmt.Errorf("missing field `kind`")
+		}
+		tag, tail = v[0], v[1:]
+	default:
+		return ipc.InvalidType(tree, "internally tagged enum EventTarget")
+	}
+	kind, ok := tag.(string)
+	if !ok {
+		return ipc.InvalidType(tag, "variant identifier")
+	}
+	target := EventTarget{Kind: EventTargetKind(kind)}
+	switch target.Kind {
+	case TargetAny, TargetApp:
+		if len(tail) > 0 {
+			return fmt.Errorf("invalid length %d, expected 0 elements in sequence", len(tail))
+		}
+	case TargetAnyLabel, TargetWindow, TargetWebview, TargetWebviewWindow:
+		var label any
+		if fields != nil {
+			m, err := serdejson.Struct(fields, serdejson.Field{Name: "label"})
+			if err != nil {
+				return err
+			}
+			label = m["label"]
+		} else if len(tail) == 0 {
+			return fmt.Errorf("invalid length 0, expected struct variant EventTarget::%s with 1 element", kind)
+		} else {
+			label = tail[0]
+		}
+		if err := ipc.DecodeValue(label, &target.Label); err != nil {
+			return err
+		}
+		if len(tail) > 1 {
+			return fmt.Errorf("invalid length %d, expected 1 element in sequence", len(tail))
+		}
+	default:
+		return fmt.Errorf("unknown variant `%s`, expected one of `Any`, `AnyLabel`, `App`, `Window`, `Webview`, `WebviewWindow`", kind)
 	}
 	*t = target
 	return nil
