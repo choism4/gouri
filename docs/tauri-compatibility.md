@@ -1,19 +1,19 @@
 # Tauri v2 API Compatibility
 
-> Statuses are conservative. **Partial** means a built-in implementation
-> exists but full Tauri v2 API parity (every function, option, event, and
-> error shape) has not been fully audited. The compat layer ships a
-> conformance surface list (`js/@gouri-apps/tauri-compat/conformance/`),
-> including an explicit unsupported-exports list; do not read
-> "Implemented" as "bug-for-bug identical".
-> Last complete review: gouri `v0.4.1` (2026-12-16). Capabilities and page
-> origins are updated for `v0.5.0`.
+To keep the original desktop frontend, run `gouri migrate` on the Tauri
+project, port the command bodies to Go and use the generated entry point.
+The desktop bridge handles the original `@tauri-apps/api` calls. The
+translated plugins listed below use their original npm packages too.
+`--no-compat` skips extraction of the optional `@gouri-apps/tauri-compat`
+package. Its [export list](../js/@gouri-apps/tauri-compat/conformance/)
+applies when you select that package through build aliases.
 
-Gouri ships a Tauri v2 compatibility layer (`@gouri-apps/tauri-compat`) so an
-existing Tauri v2 frontend can keep its `@tauri-apps/*` imports — via build
-aliases — while the Rust backend is replaced by a Pure Go backend generated
-by `gouri migrate`. Migrated showcases report **0 lines changed in the
-frontend `src/`**. This page tracks how far that compatibility actually goes.
+The [command reference app](../pkg/migrate/testdata/invoke/README.md)
+runs the same page and configuration with Tauri and the generated backend.
+It records resolved values, rejected promises, binary response types and
+channel messages. Each observation describes one input on that page.
+Check the same behaviors in your own app, including platform-specific
+events, permission errors and window state after a restart.
 
 ## Status key
 
@@ -28,12 +28,12 @@ frontend `src/`**. This page tracks how far that compatibility actually goes.
 | Tauri v2 area | gouri status | Notes |
 |---|---|---|
 | `core.invoke` (commands) | Implemented | Go bindings generated from Rust `#[tauri::command]` signatures by `gouri migrate`; IPC router with per-window/per-origin capability policy (`DisableIPC`, `IPCPolicy`) |
-| `core.Channel` | Implemented | Typed `ipc.Channel<T>` streaming |
-| `core.Resource` | Partial | No shared `plugin:resources` table; per-plugin close commands are gated as `plugin:resources|close` (per conformance unsupported list) |
+| `core.Channel` | Implemented | Generated bindings support direct channels and nested `JavaScriptChannelId` callbacks, including imported and re-exported types. |
+| `core.Resource` | Partial | The native [close command](../internal/port/tauri/resources/plugin.go) checks the invoking webview, its window and the app in order. Test resource lifetime for each plugin you use. |
 | `event` (emit/listen, emitTo) | Implemented | Cross-window `event.emit()` / `emitTo()` broadcast |
 | `window` / `webviewWindow` | Partial | Declarative `WindowOptions` (vibrancy, decorations, theme, always-on-top, transparency, user agent, …), `onCloseRequested` preventDefault, drag-drop events; audit remaining window APIs per OS |
 | `webview` | Partial | `OnNavigation`, `OnPageLoad`, `OnDownload`, per-window user agent on all 3 OSes; audit zoom/find/print etc. |
-| `app` | Partial | Several exports have no backend command yet (`getIdentifier`, `show`, `hide`, `setDockVisibility`, `supportsMultipleWindows`, `exit`, bundle-type and data-store helpers, per conformance unsupported list) |
+| `app` | Partial | The [app plugin](../internal/port/tauri/app_plugin.go) handles metadata, the default icon, theme, show and hide, exit, dock visibility, bundle type, multiple-window support and data stores. Results depend on the platform, bundle and capabilities. |
 | `menu` / `tray` | Partial | Native menus with checked/enabled state, tray companion; audit full menu API (submenus, predefined items, accelerators) per OS |
 | `path` | Partial | Built-in path plugin; audit coverage of every Tauri path helper |
 | `image` | Partial | The native Tauri bridge supports image resources, RGBA, size and Cargo-selected file and byte decoders. The optional JS compatibility package has its own export list. |
@@ -95,10 +95,18 @@ is available through `tauriplugin.WindowStateFilename(app)`.
 In a generated desktop app, `RegisterMigratedCommands` registers the exact
 command names used by `invoke`. Check the list against `generate_handler!`
 and the names used in the frontend. Migration resolves static Rust paths,
-imports, aliases and re-exports, and handles `rename` and `rename_all`.
-It does not run arbitrary macros or evaluate every `cfg` condition. Review
-any unresolved registrations before exposing the backend. The separate
-library-mode `BindStruct` API still supports Go naming aliases.
+imports, type aliases, re-exports, `rename` and `rename_all`. Commands with
+distinct wire names get separate Go methods even if both names convert
+to the same Go identifier.
+
+As in Tauri's `generate_handler!`, the first active registration for a
+wire name wins. Migration selects recognized platform guards on handler
+entries, command functions and entry points at build time. It can resolve
+separate desktop and mobile registrations when the targets are disjoint.
+Arbitrary macros, Cargo feature predicates and overlapping builders may
+require manual work. When a handler list cannot be resolved, migration
+warns and retains the discovered commands. Review that list before exposing
+the backend. The library-mode `BindStruct` API also supports Go aliases.
 
 Generated desktop apps run plain Rust `fn` commands on the main thread,
 including renamed commands. An `async fn` or a `#[tauri::command(async)]`
@@ -358,16 +366,18 @@ were outside that run.
    be described as such.
 2. **Community Rust plugins don't run.** Only the built-in plugins above
    have Go equivalents. Anything else needs a Go reimplementation.
-3. **Mobile targets don't exist yet.** iOS/Android Tauri apps cannot migrate
-   to gouri today.
-4. **Error shapes and edge semantics may differ.** Where Tauri returns
-   specific error strings/codes, gouri's compat layer aims to match, but
-      this has not been exhaustively audited per plugin.
-5. **Binary payloads:** gouri streams raw bytes over the `gouri://` scheme
-   (HTTP 206 Range, no JSON/base64). Code that assumed Tauri's IPC payload
-      encoding for large data should be re-checked; exact compat
-   behavior for `invoke` with binary args/returns is not yet fully
-   documented.
+3. **Mobile support is experimental.** Migration reads mobile overlays and
+   build guards. The [mobile hosts](../mobile/README.md) exercise a separate
+   lifecycle and ABI experiment. Desktop validation does not establish
+   compatibility on iOS or Android.
+4. **Errors depend on the original dependencies.** The command fixture
+   includes typed rejections and argument diagnostics. A different
+   `serde_json` release can change the formatting of a numeric error.
+   Check the rejection values your page actually uses.
+5. **Binary values have several wire types.** For original Tauri calls,
+   `Vec<u8>` results are JSON arrays. A raw `tauri::ipc::Response` arrives
+   as an `ArrayBuffer`. Verify empty input and views with nonzero offsets.
+   The `gouri://` streaming protocol has separate range request semantics.
 6. **Installers.** The targets are app/DMG (macOS), `.deb`/`.rpm`/AppImage
    (Linux), and NSIS/WiX-MSI (Windows), each installed and removed in CI on
    its OS. The Windows installers use the templates of tauri-bundler 2.11.1
