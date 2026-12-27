@@ -68,3 +68,41 @@ use tauri::command as invoke;
 		t.Fatal("main thread commands do not match Tauri")
 	}
 }
+
+// The sync/async split comes from the command declarations in Tauri
+// 2.12.7's crates/tauri/src/{app,path,image,resources,menu,tray}/plugin.rs.
+func TestGeneratedCoreCommandThreads(t *testing.T) {
+	main, err := GenerateMainGo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, opts, ok := strings.Cut(string(main), "gourirt.WithMainThreadCommands(")
+	if !ok {
+		t.Fatal("no core command thread assignments")
+	}
+	body, _, ok := strings.Cut(opts, ")")
+	if !ok {
+		t.Fatal("incomplete core command list")
+	}
+	seen := map[string]bool{}
+	for _, part := range strings.Split(body, ",") {
+		cmd := strings.Trim(strings.TrimSpace(part), `"`)
+		if cmd == "" {
+			continue
+		}
+		if seen[cmd] {
+			t.Fatalf("duplicate command %q", cmd)
+		}
+		seen[cmd] = true
+	}
+	for _, name := range []string{"app|version", "app|default_window_icon", "path|resolve", "resources|close", "image|rgba", "tray|new", "menu|append", "menu|set_as_windows_menu_for_nsapp"} {
+		if !seen["plugin:"+name] {
+			t.Errorf("%s should run on the main thread", name)
+		}
+	}
+	for _, name := range []string{"app|set_app_theme", "app|set_dock_visibility", "menu|popup", "menu|set_as_app_menu", "menu|set_as_window_menu", "event|listen", "window|create", "webview|reparent", "dialog|open"} {
+		if seen["plugin:"+name] {
+			t.Errorf("%s must stay asynchronous", name)
+		}
+	}
+}

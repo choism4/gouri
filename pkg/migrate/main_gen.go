@@ -282,6 +282,31 @@ func main() {
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
 		gourirt.WithIPCPolicy(ipcPolicy),` + threadOption + `
+		// Tauri 2.12.7 core commands dispatched on the event loop.
+		gourirt.WithMainThreadCommands(
+			"plugin:app|app_hide", "plugin:app|app_show", "plugin:app|bundle_type",
+			"plugin:app|default_window_icon", "plugin:app|exit", "plugin:app|identifier",
+			"plugin:app|name", "plugin:app|supports_multiple_windows", "plugin:app|tauri_version",
+			"plugin:app|version",
+			"plugin:path|basename", "plugin:path|dirname", "plugin:path|extname",
+			"plugin:path|is_absolute", "plugin:path|join", "plugin:path|normalize",
+			"plugin:path|resolve", "plugin:path|resolve_directory",
+			"plugin:image|from_bytes", "plugin:image|from_path", "plugin:image|new", "plugin:image|rgba",
+			"plugin:image|size",
+			"plugin:resources|close",
+			"plugin:menu|append", "plugin:menu|create_default", "plugin:menu|get", "plugin:menu|insert",
+			"plugin:menu|is_checked", "plugin:menu|is_enabled", "plugin:menu|items", "plugin:menu|new",
+			"plugin:menu|prepend", "plugin:menu|remove", "plugin:menu|remove_at",
+			"plugin:menu|set_accelerator", "plugin:menu|set_as_help_menu_for_nsapp",
+			"plugin:menu|set_as_windows_menu_for_nsapp", "plugin:menu|set_checked",
+			"plugin:menu|set_enabled", "plugin:menu|set_icon", "plugin:menu|set_text",
+			"plugin:menu|text",
+			"plugin:tray|get_by_id", "plugin:tray|new", "plugin:tray|remove_by_id",
+			"plugin:tray|set_icon", "plugin:tray|set_icon_as_template",
+			"plugin:tray|set_icon_with_as_template", "plugin:tray|set_menu",
+			"plugin:tray|set_show_menu_on_left_click", "plugin:tray|set_temp_dir_path",
+			"plugin:tray|set_title", "plugin:tray|set_tooltip", "plugin:tray|set_visible",
+		),
 		gourirt.WithInitScript(ipc.BridgeScript()),
 		gourirt.WithDirectIPCHandler(router.DirectIPCHandler()),
 		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
