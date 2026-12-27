@@ -23,7 +23,7 @@
             "main"
           ],
           "permissions": [
-            "core:path:allow-resolve-directory"
+            "core:default"
           ]
         }
       ],

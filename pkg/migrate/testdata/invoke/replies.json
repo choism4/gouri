@@ -216,5 +216,18 @@
   {"name": "echo_view", "args": {"value": ["page", 3]}, "ok": {"title": "page", "width": 3}},
   {"name": "echo_view", "args": {"value": ["page", 3, ["y"]]}, "ok": {"title": "page", "width": 3, "tags": ["y"]}},
   {"name": "echo_view", "args": {"value": ["page", false, 3]}, "err": "invalid args `value` for command `echo_view`: invalid type: boolean `false`, expected u16"},
-  {"name": "echo_view", "args": {"value": ["page", 9, [], true]}, "err": "invalid args `value` for command `echo_view`: invalid length 4, expected fewer elements in array"}
+  {"name": "echo_view", "args": {"value": ["page", 9, [], true]}, "err": "invalid args `value` for command `echo_view`: invalid length 4, expected fewer elements in array"},
+  {"name": "app.getName", "args": null, "ok": "WireExample"},
+  {"name": "app.getIdentifier", "args": null, "ok": "org.example.wireexample"},
+  {"name": "app.getVersion", "args": null, "ok": "0.1.0"},
+  {"name": "app.getTauriVersion", "args": null, "ok": "2.12.1"},
+  {"name": "app.supportsMultipleWindows", "args": null, "ok": true},
+  {"name": "app.defaultWindowIcon", "args": null, "err": "Command plugin:app|default_window_icon not allowed by ACL"},
+  {"name": "core.isTauri", "args": null, "ok": true},
+  {"name": "window.title", "args": null, "ok": "Wire"},
+  {"name": "window.labels", "args": null, "ok": ["main"]},
+  {"name": "webview.labels", "args": null, "ok": ["main"]},
+  {"name": "webviewWindow.labels", "args": null, "ok": ["main"]},
+  {"name": "image.new", "args": null, "ok": [{"width": 2, "height": 1}, [0, 1, 127, 255, 255, 5, 4, 0], "rejected the closed resource by its own id"]},
+  {"name": "menu.items", "args": null, "ok": ["오래된 제목", false, "새 제목", true, ["first"]]}
 ]

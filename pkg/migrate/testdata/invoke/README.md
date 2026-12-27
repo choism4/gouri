@@ -4,12 +4,20 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 218 observations include integers and byte vectors inside structs, options,
+The 231 observations include integers and byte vectors inside structs, options,
 sequences and maps. They also cover original request headers, empty buffers,
 typed array views with an offset, raw responses and rejection of named
 arguments on a binary input. A regular array at the top level of a request
 goes through the Tauri transport's binary path. The recorded bytes for
 `[1,2,255]` are the UTF-8 representation of `1,2,255`.
+
+The last 13 calls use the original global JavaScript API for application
+metadata, windows, webviews, an image and a menu under `core:default`.
+The reference includes the denied default icon request. After closing the
+image, the page checks the complete error string against the ID allocated in
+that same run. Only after this check does the page record an ID-independent
+result. The Go test supplies the app's edge from Cargo.lock so the reported
+Tauri crate version is the one used by the Rust reference.
 
 The path calls resolve all five user directory overrides. The
 fixture replaces only the home prefix and normalizes path separators so

@@ -91,6 +91,48 @@ async function main(){
     {width:5}, {title:"a"}, {title:"a",width:65536}, {title:"a",width:2,unknown:3},
     ["page",3], ["page",3,["y"]], ["page",false,3], ["page",9,[],true]
   ]) await test("echo_view",{value})
+  // Use the application's unmodified Tauri namespace. Compare both
+  // promise results and the rejection text received by a production page.
+  const api = window.__TAURI__
+  async function observe(name, call) {
+    const reply = {name, args: null}
+    try {reply.ok = await call()} catch (e) {reply.err = String(e)}
+    replies.push(reply)
+  }
+  for (const method of ["getName", "getIdentifier", "getVersion", "getTauriVersion", "supportsMultipleWindows", "defaultWindowIcon"])
+    await observe("app." + method, () => api.app[method]())
+  await observe("core.isTauri", () => api.core.isTauri())
+  await observe("window.title", () => api.window.getCurrentWindow().title())
+  await observe("window.labels", async () => (await api.window.getAllWindows()).map(w => w.label).sort())
+  await observe("webview.labels", async () => (await api.webview.getAllWebviews()).map(w => w.label).sort())
+  await observe("webviewWindow.labels", async () => (await api.webviewWindow.getAllWebviewWindows()).map(w => w.label).sort())
+  await observe("image.new", async () => {
+    const image = await api.image.Image.new(new Uint8Array([0,1,127,255,255,5,4,0]),2,1)
+    const rid = image.rid
+    const values = [await image.size(), Array.from(await image.rgba())]
+    await image.close()
+    try {
+      await image.size()
+      values.push("still open")
+    } catch (e) {
+      // A resource ID is chosen at runtime. Require the exact ID and message.
+      if (!Number.isInteger(rid) || String(e) !== "The resource id " + rid + " is invalid.") throw e
+      values.push("rejected the closed resource by its own id")
+    }
+    return values
+  })
+  await observe("menu.items", async () => {
+    const item = await api.menu.MenuItem.new({id:"first",text:"오래된 제목",enabled:false})
+    const result = [await item.text(),await item.isEnabled()]
+    await item.setText("새 제목")
+    await item.setEnabled(true)
+    result.push(await item.text(),await item.isEnabled())
+    const menu = await api.menu.Menu.new({id:"library",items:[item]})
+    result.push((await menu.items()).map(m=>m.id))
+    await menu.close()
+    await item.close()
+    return result
+  })
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

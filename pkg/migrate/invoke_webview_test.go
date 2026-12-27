@@ -42,6 +42,17 @@ func TestMigratedInvokeWebview(t *testing.T) {
 		}
 	}
 	write("src-tauri/icon.png", read("../../e2e/parity/app/src-tauri/icons/32x32.png"))
+	// The Go-only fixture needs just the dependency edge recorded by Cargo
+	// when the reference was built, not the entire platform dependency graph.
+	write("src-tauri/Cargo.lock", []byte(`version = 4
+[[package]]
+name = "wireexample"
+version = "0.1.0"
+dependencies = ["tauri"]
+[[package]]
+name = "tauri"
+version = "2.12.1"
+`))
 	repo, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
