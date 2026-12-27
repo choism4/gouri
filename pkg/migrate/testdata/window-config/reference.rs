@@ -21,8 +21,35 @@ fn main() {
         );
     }
     let defaults = resolve(json!({}));
+    let aliases: BTreeMap<String, String> =
+        serde_json::from_str(include_str!("aliases.json")).unwrap();
+    for (alias, field) in aliases {
+        let value = &fields[&field];
+        assert_eq!(
+            resolve(json!({(alias): value})),
+            resolve(json!({(field): value}))
+        );
+    }
+    let variants: Vec<Value> = serde_json::from_str(include_str!("variants.json")).unwrap();
+    let mut cases = Vec::new();
+    for input in variants {
+        let mut output = resolve(input);
+        let changed = output.as_object_mut().unwrap();
+        assert!(defaults
+            .as_object()
+            .unwrap()
+            .keys()
+            .all(|k| changed.contains_key(k)));
+        changed.retain(|k, v| defaults.get(k) != Some(v));
+        cases.push(output);
+    }
+    let mut nullable = Vec::new();
     let mut expected = BTreeMap::new();
     for (field, value) in fields {
+        if let Ok(cfg) = serde_json::from_value::<WindowConfig>(json!({(field.clone()): null})) {
+            assert_eq!(serde_json::to_value(cfg).unwrap(), defaults);
+            nullable.push(field.clone());
+        }
         let mut output = resolve(json!({(field.clone()): value}));
         let result = output.as_object_mut().unwrap().remove(&field).unwrap();
         let mut rest = defaults.clone();
@@ -31,6 +58,11 @@ fn main() {
         assert_ne!(defaults.get(&field), Some(&result), "default for {field}");
         expected.insert(field, result);
     }
-    let result = json!({"defaults": defaults, "fields": expected});
+    let result = json!({
+        "defaults": defaults,
+        "fields": expected,
+        "nullable": nullable,
+        "variants": cases,
+    });
     println!("{}", serde_json::to_string_pretty(&result).unwrap());
 }

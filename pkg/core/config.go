@@ -1119,7 +1119,10 @@ type WindowOptions struct {
 	Vibrancy             string    `json:"vibrancy,omitempty"`
 	URL                  string    `json:"url,omitempty"`
 	UserAgent            string    `json:"userAgent,omitempty"`
-	DisableIPC           bool      `json:"disableIpc,omitempty"`
+	// EmptyUserAgent preserves an explicit empty string through overlays.
+	// A missing userAgent inherits the application's user agent.
+	EmptyUserAgent bool `json:"-"`
+	DisableIPC     bool `json:"disableIpc,omitempty"`
 	// DragDropEnabled mirrors Tauri's dragDropEnabled (default true): the runtime
 	// handles OS file drops and emits tauri://drag-* events. On Windows this
 	// disables HTML5 drag and drop inside the page; set it to false to use that.

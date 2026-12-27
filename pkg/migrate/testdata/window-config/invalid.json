@@ -13,5 +13,22 @@
   {"scrollBarStyle": ""},
   {"generalAutofillEnabled": null},
   {"javascriptDisabled": []},
-  {"contentProtected": null}
+  {"contentProtected": null},
+  {"backgroundColor": "#abcdefg"},
+  {"backgroundColor": "#abcd"},
+  {"backgroundColor": "xx"},
+  {"backgroundColor": 123},
+  {"backgroundColor": [1, 2]},
+  {"backgroundColor": [1, 2, 3, -1]},
+  {"backgroundColor": [1, 2, 300]},
+  {"backgroundColor": {"red": 0, "blue": 3}},
+  {"backgroundColor": {"red": 1, "green": 2, "blue": 3, "alpha": 256}},
+  {"windowEffects": {}},
+  {"windowEffects": {"effects": ["unknown"]}},
+  {"trafficLightPosition": {"x": 2}},
+  {"backgroundThrottling": "unknown"},
+  {"label": 3},
+  {"url": true},
+  {"title": 0},
+  {"width": "900"}
 ]

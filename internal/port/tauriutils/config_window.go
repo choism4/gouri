@@ -43,15 +43,19 @@ func decodeWebviewUrl(v any) (WebviewUrl, error) {
 	if err != nil {
 		return WebviewUrl{}, fmt.Errorf("data did not match any variant of untagged enum WebviewUrlDeserializer")
 	}
-	// Match src/config.rs:88-107: parse via WHATWG url first, then select
-	// External (http/https) vs CustomProtocol (other schemes) vs App (path).
+	return ParseWebviewUrl(s), nil
+}
+
+// ParseWebviewUrl follows src/config.rs:88-107. Parse via WHATWG url first,
+// then select External (http/https), CustomProtocol (other schemes) or App (path).
+func ParseWebviewUrl(s string) WebviewUrl {
 	if u, err := porturl.Parse(s); err == nil {
 		if u.Scheme() == "https" || u.Scheme() == "http" {
-			return WebviewUrl{Kind: WebviewUrlExternal, Value: u.AsStr()}, nil
+			return WebviewUrl{Kind: WebviewUrlExternal, Value: u.AsStr()}
 		}
-		return WebviewUrl{Kind: WebviewUrlCustomProtocol, Value: u.AsStr()}, nil
+		return WebviewUrl{Kind: WebviewUrlCustomProtocol, Value: u.AsStr()}
 	}
-	return WebviewUrl{Kind: WebviewUrlApp, Value: s}, nil
+	return WebviewUrl{Kind: WebviewUrlApp, Value: s}
 }
 
 func (u WebviewUrl) writeJSON(j *jsonBuf) {

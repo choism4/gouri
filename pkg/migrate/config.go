@@ -138,26 +138,51 @@ func (windows *tauriV2Windows) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &objects); err != nil {
 		return err
 	}
+	if objects == nil {
+		return fmt.Errorf("app.windows: expected array")
+	}
+	result := make(tauriV2Windows, len(objects))
 	for i, obj := range objects {
 		if obj == nil {
 			return fmt.Errorf("app.windows[%d]: expected window object", i)
 		}
-		for k := range obj {
-			if windowBehaviorKeys[k] == nil {
-				delete(obj, k)
+		// Ignore unknown keys here so the migration report can name them.
+		// Gouri's two native extensions are handled by tauriWindowRaw.
+		known := make(map[string]json.RawMessage, len(obj))
+		for k, v := range obj {
+			if tauriWindowSpec.Children[k] != nil && k != "disableIpc" && k != "vibrancy" {
+				known[k] = v
 			}
 		}
-		if len(obj) > 0 {
-			raw, err := json.Marshal(obj)
-			if err != nil {
-				return err
-			}
-			if _, err := tauriutils.DecodeWindowConfig(raw); err != nil {
-				return fmt.Errorf("app.windows[%d]: %w", i, err)
-			}
+		raw, err := json.Marshal(known)
+		if err != nil {
+			return err
+		}
+		decoded, err := tauriutils.DecodeWindowConfig(raw)
+		if err != nil {
+			return fmt.Errorf("app.windows[%d]: %w", i, err)
+		}
+		// Tauri accepts RGB and RGBA tuples, objects and hex strings.
+		// Gouri's native window option accepts hex strings.
+		if c := decoded.BackgroundColor; c != nil {
+			obj["backgroundColor"] = json.RawMessage(fmt.Sprintf(`"#%02x%02x%02x%02x"`, c.R, c.G, c.B, c.A))
+		}
+		raw, err = json.Marshal(obj)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(raw, &result[i]); err != nil {
+			return fmt.Errorf("app.windows[%d]: %w", i, err)
+		}
+		if decoded.Theme != nil {
+			result[i].Theme = decoded.Theme.String()
+		}
+		if _, ok := obj["titleBarStyle"]; ok {
+			result[i].TitleBarStyle = decoded.TitleBarStyle.String()
 		}
 	}
-	return json.Unmarshal(data, (*[]tauriWindowRaw)(windows))
+	*windows = result
+	return nil
 }
 
 type tauriWindowRaw struct {
@@ -186,7 +211,7 @@ type tauriWindowRaw struct {
 	Theme                string         `json:"theme"`
 	TrafficLightPosition *core.Position `json:"trafficLightPosition"`
 	Vibrancy             string         `json:"vibrancy"`
-	UserAgent            string         `json:"userAgent"`
+	UserAgent            *string        `json:"userAgent"`
 	DisableIPC           *bool          `json:"disableIpc"`
 	URL                  string         `json:"url"`
 	DragDropEnabled      *bool          `json:"dragDropEnabled"`
@@ -566,6 +591,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		if w.Resizable != nil {
 			resizable = *w.Resizable
 		}
+		var userAgent string
+		if w.UserAgent != nil {
+			userAgent = *w.UserAgent
+			if !tauriWindowDefaults {
+				userAgent = strings.TrimSpace(userAgent)
+			}
+		}
 		var visible *bool
 		if w.Visible != nil {
 			v := *w.Visible
@@ -596,7 +628,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Theme:                strings.TrimSpace(w.Theme),
 			TrafficLightPosition: w.TrafficLightPosition,
 			Vibrancy:             strings.TrimSpace(w.Vibrancy),
-			UserAgent:            strings.TrimSpace(w.UserAgent),
+			UserAgent:            userAgent,
+			EmptyUserAgent:       tauriWindowDefaults && w.UserAgent != nil && userAgent == "",
 			DisableIPC:           w.DisableIPC != nil && *w.DisableIPC,
 			URL:                  strings.TrimSpace(w.URL),
 			DragDropEnabled:      w.DragDropEnabled,
@@ -970,7 +1003,7 @@ type windowConfigOut struct {
 	Theme                string         `json:"theme,omitempty"`
 	TrafficLightPosition *core.Position `json:"trafficLightPosition,omitempty"`
 	Vibrancy             string         `json:"vibrancy,omitempty"`
-	UserAgent            string         `json:"userAgent,omitempty"`
+	UserAgent            *string        `json:"userAgent,omitempty"`
 	DisableIPC           *bool          `json:"disableIpc,omitempty"`
 	URL                  string         `json:"url,omitempty"`
 	DragDropEnabled      *bool          `json:"dragDropEnabled,omitempty"`
@@ -1053,12 +1086,14 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 			Theme:                w.Theme,
 			TrafficLightPosition: w.TrafficLightPosition,
 			Vibrancy:             w.Vibrancy,
-			UserAgent:            w.UserAgent,
 			URL:                  w.URL,
 			DragDropEnabled:      w.DragDropEnabled,
 			UseHTTPSScheme:       w.UseHTTPSScheme,
 			BackgroundColor:      w.BackgroundColor,
 			BackgroundThrottling: w.BackgroundThrottling,
+		}
+		if w.UserAgent != "" || w.EmptyUserAgent {
+			win.UserAgent = &w.UserAgent
 		}
 		if w.Fullscreen {
 			v := true

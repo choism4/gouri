@@ -42,3 +42,32 @@ type WindowBehavior struct {
 	RequestedBySceneIdentifier        *string          `json:"requestedBySceneIdentifier,omitempty"`
 	GeneralAutofillEnabled            *bool            `json:"generalAutofillEnabled,omitempty"`
 }
+
+// Keep the exported Go string while distinguishing an explicit empty user
+// agent from the absence of the setting in a Tauri project.
+type windowWire WindowOptions
+
+func (w WindowOptions) MarshalJSON() ([]byte, error) {
+	if w.UserAgent != "" || !w.EmptyUserAgent {
+		return json.Marshal(windowWire(w))
+	}
+	return json.Marshal(struct {
+		windowWire
+		UserAgent string `json:"userAgent"`
+	}{windowWire: windowWire(w)})
+}
+
+func (w *WindowOptions) UnmarshalJSON(data []byte) error {
+	v := struct {
+		*windowWire
+		UserAgent *string `json:"userAgent"`
+	}{windowWire: (*windowWire)(w)}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	w.EmptyUserAgent = v.UserAgent != nil && *v.UserAgent == ""
+	if v.UserAgent != nil {
+		w.UserAgent = *v.UserAgent
+	}
+	return nil
+}

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
@@ -30,6 +31,8 @@ func TestWindowConfigAgainstTauri(t *testing.T) {
 	var reference struct {
 		Defaults map[string]any
 		Fields   map[string]any
+		Nullable []string
+		Variants []map[string]any
 	}
 	read("fields", &fields)
 	read("expected", &reference)
@@ -86,7 +89,38 @@ func TestWindowConfigAgainstTauri(t *testing.T) {
 		}
 	}
 	t.Run("defaults", func(t *testing.T) { check(t, map[string]any{}, reference.Defaults) })
+	var aliases map[string]string
+	read("aliases", &aliases)
+	for alias, key := range aliases {
+		t.Run("alias/"+alias, func(t *testing.T) {
+			want := maps.Clone(reference.Defaults)
+			want[key] = reference.Fields[key]
+			check(t, map[string]any{alias: fields[key]}, want)
+		})
+	}
+	var variants []map[string]any
+	read("variants", &variants)
+	if len(variants) != len(reference.Variants) {
+		t.Fatal("regenerate window variants using reference.rs")
+	}
+	for i, input := range variants {
+		t.Run(fmt.Sprintf("variant/%d", i), func(t *testing.T) {
+			want := maps.Clone(reference.Defaults)
+			maps.Copy(want, reference.Variants[i])
+			check(t, input, want)
+		})
+	}
 	for key, value := range fields {
+		t.Run("null/"+key, func(t *testing.T) {
+			if slices.Contains(reference.Nullable, key) {
+				check(t, map[string]any{key: nil}, reference.Defaults)
+				return
+			}
+			src := fmt.Sprintf(`{"identifier":"org.example.viewer","app":{"windows":[{%q:null}]}}`, key)
+			if _, _, _, err := TranslateConfigBytesWithJSON([]byte(src), "Viewer"); err == nil {
+				t.Errorf("accepted null for %s", key)
+			}
+		})
 		t.Run(key, func(t *testing.T) {
 			want := maps.Clone(reference.Defaults)
 			actual, ok := reference.Fields[key]

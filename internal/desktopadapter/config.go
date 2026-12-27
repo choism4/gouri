@@ -352,11 +352,15 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 		w.WindowEffects = vibrancy(o.Vibrancy)
 	}
 
-	agent := strings.TrimSpace(o.UserAgent)
-	if agent == "" {
-		agent = strings.TrimSpace(s.UserAgent)
+	if (tauriDefaults && o.UserAgent != "") || (o.EmptyUserAgent && o.UserAgent == "") {
+		w.UserAgent = pointer(o.UserAgent)
+	} else {
+		agent := strings.TrimSpace(o.UserAgent)
+		if agent == "" {
+			agent = strings.TrimSpace(s.UserAgent)
+		}
+		w.UserAgent = optional(agent)
 	}
-	w.UserAgent = optional(agent)
 	made := Window{Config: w, DisableIPC: o.DisableIPC, NoFirstPage: !page}
 	if cfg != nil {
 		made.GlobalTauri, made.MacOSPrivateAPI = cfg.App.WithGlobalTauri, cfg.App.MacOSPrivateApi
@@ -409,6 +413,11 @@ func windowURL(cfg *core.Config, own string, s Settings, useHTTPSScheme bool) (a
 		base = TauriOrigin(s.GOOS, useHTTPSScheme) + "/"
 	}
 
+	if useTauri && cfg.App.TauriWindowDefaults && dev == "" && own != "" {
+		// Keep an app path as a path until the Tauri manager joins it to
+		// the platform origin, including the query string and fragment.
+		return tauriutils.ParseWebviewUrl(own), true, nil
+	}
 	target := strings.TrimSpace(own)
 	// Tauri's WebviewUrl::App("index.html") uses the app URL itself.
 	// History routers observe the path. Keep /index.html and index.html?...

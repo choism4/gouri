@@ -1,0 +1,23 @@
+[
+  {"backgroundColor": [1, 78, 255]},
+  {"backgroundColor": [2, 3, 4, 0]},
+  {"backgroundColor": {"red": 10, "green": 20, "blue": 30}},
+  {"backgroundColor": {"red": 10, "green": 20, "blue": 30, "alpha": 40}},
+  {"backgroundColor": "03e"},
+  {"backgroundColor": "#3fA"},
+  {"backgroundColor": "113355"},
+  {"backgroundColor": "447799AA"},
+  {"backgroundColor": " #d0e1f2 "},
+  {"theme": "light"},
+  {"titleBarStyle": "overlay"},
+  {"userAgent": ""},
+  {"userAgent": " Replay/2.0 "},
+  {"title": " "},
+  {"title": ""},
+  {"url": "subdir/index.html?s=123#here"},
+  {"windowEffects": {"effects": []}},
+  {"preventOverflow": true},
+  {"preventOverflow": false},
+  {"theme": "navy"},
+  {"titleBarStyle": "unknown"}
+]
