@@ -60,6 +60,11 @@ func WithMainThreadCommands(names ...string) Option {
 	}
 }
 
+// WithTauriRequestCommands identifies the generated request bindings.
+func WithTauriRequestCommands(names ...string) Option {
+	return func(a *App) { a.set.requests = append(a.set.requests, names...) }
+}
+
 // WithDirectIPCHandler is WithRouter without the envelope of JSON.
 func WithDirectIPCHandler(fn ipc.DirectIPCHandler) Option {
 	return func(a *App) { a.set.direct = fn }

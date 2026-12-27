@@ -36,15 +36,22 @@ func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, er
 func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock pluginCode, commands []RustCommand) ([]byte, error) {
 	// The Tauri macro invokes a plain fn on the UI thread. Preserve its
 	// ordering, using the name the frontend actually invokes after rename.
-	var synchronous []string
+	var synchronous, requests []string
 	for _, cmd := range commands {
+		if cmd.takesRequest() {
+			requests = append(requests, fmt.Sprintf("%q", cmd.Name))
+		}
 		if !cmd.IsAsync {
 			synchronous = append(synchronous, fmt.Sprintf("%q", cmd.Name))
 		}
 	}
-	threadOption := ""
+	commandOptions := ""
 	if len(synchronous) > 0 {
-		threadOption = "\n\t\tgourirt.WithMainThreadCommands(" + strings.Join(uniqueSorted(synchronous), ", ") + "),"
+		commandOptions = "\n\t\tgourirt.WithMainThreadCommands(" + strings.Join(uniqueSorted(synchronous), ", ") + "),"
+	}
+
+	if len(requests) > 0 {
+		commandOptions += "\n\t\tgourirt.WithTauriRequestCommands(" + strings.Join(uniqueSorted(requests), ", ") + "),"
 	}
 
 	backendSetup, channelHelper, channelImport := "", "", ""
@@ -281,7 +288,7 @@ func main() {
 
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
-		gourirt.WithIPCPolicy(ipcPolicy),` + threadOption + `
+		gourirt.WithIPCPolicy(ipcPolicy),` + commandOptions + `
 		// Tauri 2.12.7 core commands dispatched on the event loop.
 		gourirt.WithMainThreadCommands(
 			"plugin:app|app_hide", "plugin:app|app_show", "plugin:app|bundle_type",

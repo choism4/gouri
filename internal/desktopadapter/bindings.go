@@ -36,6 +36,8 @@ type BindingOptions struct {
 	Async        func(command string) bool
 	OnMainThread func() bool
 	Store        ipc.ResponseStoreConfig
+	// Requests names the direct bindings that consume tauri::ipc::Request.
+	Requests []string
 }
 
 type Bindings struct {
@@ -61,8 +63,9 @@ func NewBindings(o BindingOptions) *Bindings {
 }
 
 // SetHandlers replaces Router and Direct of the options before the application is built.
-func (b *Bindings) SetHandlers(router func(context.Context, []byte) (string, error), direct ipc.DirectIPCHandler) {
+func (b *Bindings) SetHandlers(router func(context.Context, []byte) (string, error), direct ipc.DirectIPCHandler, requests ...string) {
 	b.options.Router, b.options.Direct = router, direct
+	b.options.Requests = slices.Clone(requests)
 }
 
 func (b *Bindings) Bind(name string, h core.InvokeHandler) { b.commands.Bind(name, h) }
@@ -398,7 +401,13 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			args = []byte(*payload.JSON)
 		}
 	} else if r.Body.Raw {
-		args = json.RawMessage(port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON())
+		if !isPlugin && !own && b.options.Direct != nil && slices.Contains(b.options.Requests, r.Command) {
+			// A generated request binding reads the raw bytes from context.
+			// There is no JSON argument to parse or expand into decimal digits.
+			args = nil
+		} else {
+			args = port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON()
+		}
 		if !isPlugin && !own {
 			d.ctx = portcommand.WithRawRequest(d.ctx, r.Command, args, r.Body.Data)
 		}

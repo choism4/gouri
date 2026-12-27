@@ -56,6 +56,7 @@ type settings struct {
 	router      RouterFunc
 	direct      ipc.DirectIPCHandler
 	mainThread  map[string]bool // commands, see WithMainThreadCommands
+	requests    []string        // commands taking a tauri::ipc::Request
 	plugins     []*tauri.Plugin // see WithTauriPlugins
 	settings    desktopadapter.Settings
 	smoke       desktopadapter.Options // SmokeTimeout alone
@@ -143,7 +144,7 @@ func (a *App) Run() error {
 
 func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	sys := wryrt.NativeSystem()
-	a.bindings.SetHandlers(a.set.router, a.set.direct)
+	a.bindings.SetHandlers(a.set.router, a.set.direct, a.set.requests...)
 
 	s := a.set.settings
 	s.GOOS = goruntime.GOOS

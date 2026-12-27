@@ -106,6 +106,8 @@ type AppOptions struct {
 	LocalOrigins                 []string
 	// TauriPlugins is what WithTauriPlugins adds.
 	TauriPlugins []tauripluginref.Plugin
+	// TauriRequestCommands is what WithTauriRequestCommands names.
+	TauriRequestCommands []string
 }
 
 // AppOption configures a platform-native core.App created via NewApp.
@@ -152,6 +154,16 @@ func WithDirectIPCHandler(fn ipc.DirectIPCHandler) AppOption {
 func WithMainThreadCommands(names ...string) AppOption {
 	return func(o *AppOptions) {
 		o.MainThreadCommands = append(o.MainThreadCommands, names...)
+	}
+}
+
+// WithTauriRequestCommands names application commands that read a Tauri
+// request with tauricmd.NewRequest. For binary calls through the direct
+// handler, the JSON argument is nil and the original bytes are available
+// from the request. Other handlers still get the usual JSON byte array.
+func WithTauriRequestCommands(names ...string) AppOption {
+	return func(o *AppOptions) {
+		o.TauriRequestCommands = append(o.TauriRequestCommands, names...)
 	}
 }
 

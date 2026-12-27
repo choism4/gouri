@@ -45,6 +45,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if len(opts.MainThreadCommands) > 0 {
 		out = append(out, desktopapp.WithMainThreadCommands(opts.MainThreadCommands...))
 	}
+	if len(opts.TauriRequestCommands) > 0 {
+		out = append(out, desktopapp.WithTauriRequestCommands(opts.TauriRequestCommands...))
+	}
 	if opts.DirectIPCHandler != nil {
 		out = append(out, desktopapp.WithDirectIPCHandler(opts.DirectIPCHandler))
 	}

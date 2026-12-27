@@ -22,6 +22,7 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
 
 // The port carries out plugin:window|destroy itself, without the router. What the router would say still counts, over
@@ -195,6 +196,42 @@ func TestAFunctionBeforeTheRouterMayChangeTheArguments(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestTauriRequestBinding(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, json              string
+		raw, own, registered, wantRaw bool
+	}{
+		{"direct", "\x00\xff", "", true, false, true, true},
+		{"empty", "", "", true, false, true, true},
+		{"array", "[0,255]", "[0,255]", false, false, true, false},
+		{"ordinary", "\x00\xff", "[0,255]", true, false, false, true},
+		{"gouri", "\x00\xff", "[0,255]", true, true, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			router := ipc.NewRouter()
+			router.Bind("read", func(ctx context.Context, payload json.RawMessage) (any, error) {
+				r := tauricmd.NewRequest(ctx, "read", payload)
+				body := tc.body
+				if !tc.wantRaw {
+					body = tc.json
+				}
+				if r.Raw != tc.wantRaw || string(r.Body) != body || string(payload) != tc.json || (tc.json == "" && payload != nil) {
+					t.Errorf("request %#v, args %q", r, payload)
+				}
+				return true, nil
+			})
+			o := d.BindingOptions{Direct: router.DirectIPCHandler(), Requests: []string{"another"}}
+			if tc.registered {
+				o.Requests = append(o.Requests, "read")
+			}
+			page := nativePage{policy: ipc.AllowAll(), options: o, body: tc.body, raw: tc.raw, own: tc.own}
+			if got := page.call(t, "read"); got != `"true"` {
+				t.Fatalf("reply %s", got)
+			}
+		})
 	}
 }
 

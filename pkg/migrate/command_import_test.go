@@ -69,6 +69,22 @@ use tauri::command as invoke;
 	}
 }
 
+func TestGeneratedRequestCommands(t *testing.T) {
+	_, cmds := ParseRustSource("lib.rs", `
+#[tauri::command] fn plain(a: Vec<u8>) {}
+#[tauri::command(rename = "read")] fn alternate(r: tauri::ipc::Request<'_>) {}
+#[tauri::command] async fn upload(r: ipc::Request<'_>) {}
+#[tauri::command] fn typed(r: Request) {}
+`)
+	got, err := generateMainGo(core.Config{}, nil, pluginCode{}, cmds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), `gourirt.WithTauriRequestCommands("read", "upload")`) {
+		t.Fatal("expected only the two tauri::ipc::Request bindings under their wire names")
+	}
+}
+
 // The sync/async split comes from the command declarations in Tauri
 // 2.12.7's crates/tauri/src/{app,path,image,resources,menu,tray}/plugin.rs.
 func TestGeneratedCoreCommandThreads(t *testing.T) {

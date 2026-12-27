@@ -15,7 +15,8 @@ type rawRequest struct {
 
 // WithRawRequest records the body kind before a raw Tauri message goes
 // through the application's JSON router. encoded is the adapter's private
-// copy. The router may change its own copy before the command runs.
+// copy, or nil for a direct request binding that needs no JSON. The
+// router may change its own copy before the command runs.
 func WithRawRequest(ctx context.Context, command string, encoded json.RawMessage, data []byte) context.Context {
 	return context.WithValue(ctx, rawKey{}, rawRequest{command, encoded, bytes.Clone(data)})
 }

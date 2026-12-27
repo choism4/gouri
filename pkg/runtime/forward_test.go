@@ -92,6 +92,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		Router:                       func(context.Context, []byte) (string, error) { return "", nil },
 		DirectIPCHandler:             func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{} },
 		MainThreadCommands:           []string{"now"},
+		TauriRequestCommands:         []string{"upload"},
 		Scheme:                       "custom",
 		AssetProvider:                fixtureAssetProvider{},
 		ProtocolHandler:              noopProto,
