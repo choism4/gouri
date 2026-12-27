@@ -232,6 +232,9 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 			}
 		}
 	}
+	if e = configureAssetMedia(ctx); e != nil {
+		return nil, e
+	}
 	args := rt.RuntimeInitArgs{ShouldTerminate: ctx.ShouldTerminate, Devtools: ctx.Devtools}
 	if runtime.GOOS == "windows" {
 		args.MsgHook = func(msg uintptr) bool {

@@ -234,8 +234,12 @@ func (f rpmFile) open() (io.ReadCloser, int64, error) {
 // rpmPayloadFiles starts with the shared Linux install tree. The Rust
 // bundler owns the top resource directory and adds only regular files
 // from custom source trees. Native projects also own intermediate directories.
-func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmConfig) ([]rpmFile, error) {
+func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmConfig, plugin []byte) ([]rpmFile, error) {
 	tree, err := linuxInstallTree(appDir, cfg, app, rc.DesktopTemplate)
+	if err != nil {
+		return nil, err
+	}
+	tree, err = addLinuxAssetPlugin(tree, cfg.ProductName, plugin, 0o755)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +257,10 @@ func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmCo
 	for _, f := range tree {
 		p := "/" + f.rel
 		mode := uint32(f.mode)
-		if imported && runtime.GOOS != "windows" {
+		isPlugin := len(plugin) != 0 && f.rel == gstAssetPath(cfg.ProductName)
+		if isPlugin {
+			owned[path.Dir(p)] = true
+		} else if imported && runtime.GOOS != "windows" {
 			// rpm::FileOptions inherits the source permissions. Use the
 			// generated launcher as the mode source for the installed entry.
 			src := f.src
@@ -654,7 +661,11 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	// Tauri CLI 2.12.3 switched RPM writers. Without an exact version
 	// use the newer writer, the baseline for the installer templates.
 	legacy := imported && versionBefore("v"+cfg.Build.TauriCLIVersion, "v2.12.3")
-	files, err := rpmPayloadFiles(appDir, cfg, app, rc)
+	plugin, err := linuxAssetPlugin(appDir, app.dir, cfg, goarch)
+	if err != nil {
+		return "", err
+	}
+	files, err := rpmPayloadFiles(appDir, cfg, app, rc, plugin)
 	if err != nil {
 		return "", err
 	}

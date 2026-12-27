@@ -115,6 +115,7 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 type devProject struct {
 	runnerOverride string
 	resolvedRunner *buildRunner
+	mediaDir       string
 	dir            string
 	overrides      [][]byte
 	// requireDist is false while a dev server serves the frontend (frontendDist need not
@@ -136,6 +137,7 @@ func (p devProject) build(binPath string, stderr io.Writer) ([]string, error) {
 
 func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []string, err error) {
 	p.resolvedRunner = nil
+	p.mediaDir = ""
 	if p.tidying != nil {
 		p.tidying.Wait()
 	}
@@ -195,6 +197,22 @@ func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []str
 	claims := outputClaims{}
 	if err := claims.claim(binPath, "the app executable"); err != nil {
 		return staged, err
+	}
+	if asset := cfg.App.Security.AssetProtocol; targetOS == "linux" && asset != nil && asset.Enable {
+		data, err := linuxAssetPlugin(p.dir, binDir, cfg, targetArch)
+		if err != nil {
+			return staged, err
+		}
+		if len(data) > 0 {
+			p.mediaDir = filepath.Join(binDir, ".gouri-gstreamer")
+			file := filepath.Join(p.mediaDir, gstAssetName)
+			if err := claims.claim(file, "the asset GStreamer plugin"); err != nil {
+				return staged, err
+			}
+			if err := saveInstallerTool(file, data); err != nil {
+				return staged, err
+			}
+		}
 	}
 	if _, err := bundleBinaryResources(p.dir, cfg, binDir, targetOS, claims); err != nil {
 		return staged, fmt.Errorf("copy bundle.resources for dev: %w", err)
@@ -281,6 +299,9 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 }
 
 func (p devProject) launchCommand(bin string, env []string, args ...string) (*exec.Cmd, func(), error) {
+	if p.mediaDir != "" {
+		env = mediaPluginEnv(env, p.mediaDir)
+	}
 	if p.resolvedRunner != nil {
 		invocation, err := p.resolvedRunner.command(runnerTask{DevBinary: bin}, env, args)
 		if err != nil {

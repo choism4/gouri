@@ -352,7 +352,16 @@ were outside that run.
   install the corresponding command on the packaging machine. Check the
   resulting file with the target's `dpkg-deb`. Some versions reject
   `control.tar.bz2` even when the package comes from Tauri itself.
-  The Linux asset library in Tauri CLI 2.13 is not yet bundled.
+- Linux `asset://` media on x86-64 and ARM64. For imported Tauri CLI 2.13
+  projects, the Debian and RPM packages include the per-app GStreamer
+  plugin. AppImages include it with `bundleMediaFramework` enabled.
+  The CLI checks Tauri's cache, then its own, before downloading
+  [gst-plugin-tauri v0.0.2](https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/tag/gst-plugin-tauri-v0.0.2).
+  For offline builds, point `GOURI_GSTREAMER_ASSET_PLUGIN` at the release
+  file for the target architecture. All copies are checked against the
+  same pinned SHA-256. With the asset protocol enabled, the 2.13 runtime
+  configures WebKit before launch. `gouri dev` stages the plugin with the
+  dev binary. Playback still depends on the system's media codecs.
 - Capabilities/permissions: Tauri capability files are scanned during
   migration, synced into the migrated app, and enforced through
   gouri's per-window/per-origin `IPCPolicy` with command scopes

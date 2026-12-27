@@ -417,6 +417,14 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	if err != nil {
 		return "", err
 	}
+	plugin, err := linuxAssetPlugin(appDir, app.dir, cfg, goarch)
+	if err != nil {
+		return "", err
+	}
+	files, err = addLinuxAssetPlugin(files, cfg.ProductName, plugin, 0o644)
+	if err != nil {
+		return "", err
+	}
 	mtime := sourceDateEpoch()
 
 	var md5sums strings.Builder
@@ -632,6 +640,17 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 	hook, err := bundleAppImageLibraries(appDirRoot, goarch, "/", opts, os.Stderr)
 	if err != nil {
 		return "", fmt.Errorf("bundle GTK and WebKitGTK into the AppImage: %w", err)
+	}
+	if opts.mediaFramework {
+		plugin, err := linuxAssetPlugin(appDir, app.dir, cfg, goarch)
+		if err != nil {
+			return "", err
+		}
+		if len(plugin) != 0 {
+			if err := saveInstallerTool(filepath.Join(appDirRoot, "usr", "lib", "gstreamer-1.0", gstAssetName), plugin); err != nil {
+				return "", err
+			}
+		}
 	}
 	if err := os.WriteFile(filepath.Join(appDirRoot, "AppRun"), []byte(appImageAppRun(hook, app.binaryName)), 0o755); err != nil {
 		return "", err
