@@ -348,6 +348,9 @@ func TestRouter_BinaryFastPathAndConfig(t *testing.T) {
 	// Dev mode config integration
 	devSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if r.URL.Path == "/server.html" {
+			w.Header().Set("Content-Security-Policy", "default-src 'none'")
+		}
 		_, _ = w.Write([]byte("<html>vite</html>"))
 	}))
 	defer devSrv.Close()
@@ -357,12 +360,20 @@ func TestRouter_BinaryFastPathAndConfig(t *testing.T) {
 		Identifier:  "io.github.choism4.test",
 		Build:       core.BuildConfig{DevURL: devSrv.URL},
 	}
+	devCfg.App.Security.CSP = "img-src 'self'"
+	devCfg.App.Security.DevCSP = "img-src 'self' data:"
 	devRouter, err := protocol.NewFromConfig(devCfg, true, reg)
 	if err != nil {
 		t.Fatalf("NewFromConfig dev error: %v", err)
 	}
 	if devAsset := devRouter.HandleURL(context.Background(), "gouri://localhost/index.html"); devAsset.StatusCode != http.StatusOK || string(devAsset.Data) != "<html>vite</html>" {
 		t.Fatalf("devRouter asset resp = %+v", devAsset)
+	} else if got := devAsset.Headers["Content-Security-Policy"]; got != devCfg.App.Security.DevCSP {
+		t.Fatalf("development CSP = %q", got)
+	}
+	serverPage := devRouter.HandleURL(context.Background(), "gouri://localhost/server.html")
+	if got := serverPage.Headers["Content-Security-Policy"]; got != "default-src 'none'" {
+		t.Fatalf("server CSP replaced: %q", got)
 	}
 	if devBin := devRouter.HandleURL(context.Background(), "gouri://localhost/binary/frame"); devBin.StatusCode != http.StatusOK || string(devBin.Data) != "small" {
 		t.Fatalf("devRouter binary resp = %+v", devBin)

@@ -84,7 +84,10 @@ func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, 
 	}
 
 	var assets core.AssetProvider
+	policy := strings.TrimSpace(cfg.App.Security.CSP)
 	if buildmode.DevMode(devMode) {
+		// Keep proxy responses unchanged unless the project supplied a development policy.
+		policy = strings.TrimSpace(cfg.App.Security.DevCSP)
 		if strings.TrimSpace(cfg.Build.DevURL) == "" {
 			return nil, fmt.Errorf("%w: devMode enabled but build.devUrl is empty", ErrInvalidDevURL)
 		}
@@ -95,7 +98,7 @@ func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, 
 		assets = proxy
 	} else if cfg.Assets != nil {
 		var fsOpts []FSOption
-		if policy := strings.TrimSpace(cfg.App.Security.CSP); policy != "" {
+		if policy != "" {
 			fsOpts = append(fsOpts, WithHeaders(map[string]string{
 				"Content-Security-Policy": csp.AllowCommands(policy),
 			}))
@@ -105,7 +108,7 @@ func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, 
 
 	baseOpts := make([]RouterOption, 0, 3+len(opts))
 	baseOpts = append(baseOpts, WithBinaryRegistry(binaries))
-	if policy := strings.TrimSpace(cfg.App.Security.CSP); policy != "" {
+	if policy != "" {
 		baseOpts = append(baseOpts, WithCSP(policy))
 	}
 	if assets != nil {
@@ -475,6 +478,7 @@ func (r *Router) handleContent(ctx context.Context, method, rawURL string, reqHe
 		if resp != nil && strings.EqualFold(method, http.MethodHead) {
 			resp.Data = nil
 		}
+		attachCSPHeader(resp, r.csp)
 		return resp
 	case *FSAssetProvider:
 		resp, err := p.ServeResponse(rawURL)
