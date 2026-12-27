@@ -704,6 +704,8 @@ func (r BundleResources) MarshalJSON() ([]byte, error) {
 // MacOSBundleConfig configures macOS-specific .app bundle overrides, native frameworks,
 // and code-signing settings.
 type MacOSBundleConfig struct {
+	// DMG contains Tauri's Finder layout and background for a disk image.
+	DMG json.RawMessage `json:"dmg,omitempty"`
 	// Files maps destinations under the app's Contents directory to source
 	// files or directories relative to the configuration file.
 	Files             map[string]string `json:"files,omitempty"`

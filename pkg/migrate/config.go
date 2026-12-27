@@ -110,6 +110,7 @@ type tauriConfigRaw struct {
 }
 
 type tauriMacOSBundleRaw struct {
+	DMG                  json.RawMessage       `json:"dmg"`
 	Files                map[string]string     `json:"files"`
 	ProviderShortName    *string               `json:"providerShortName"`
 	Frameworks           []string              `json:"frameworks"`
@@ -825,6 +826,19 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		return macOSCfg
 	}
 	if rawMacOS != nil {
+		if len(rawMacOS.DMG) != 0 {
+			dmg, err := tauriutils.UnmarshalDmgConfigJSON(rawMacOS.DMG)
+			if err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("bundle.macOS.dmg: %w", err)
+			}
+			if dmg.Background != nil {
+				*dmg.Background = tctx.rebase(*dmg.Background)
+			}
+			ensureMacOS().DMG, err = dmg.MarshalJSON()
+			if err != nil {
+				return core.Config{}, nil, warnings, err
+			}
+		}
 		if fws := tctx.rebaseList(normalizeBundlePaths(rawMacOS.Frameworks)); len(fws) > 0 {
 			ensureMacOS().Frameworks = fws
 		}

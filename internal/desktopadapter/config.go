@@ -220,6 +220,11 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	c.App.EnableGTKAppID = cfg.App.EnableGTKAppID
 	c.App.MacOSPrivateAPI = cfg.App.MacOSPrivateApi
 	c.Bundle = convertBundle(cfg.Bundle)
+	if mac := cfg.Bundle.MacOS; mac != nil && len(mac.DMG) > 0 {
+		if c.Bundle.MacOS.Dmg, err = tauriutils.UnmarshalDmgConfigJSON(mac.DMG); err != nil {
+			return Application{}, fmt.Errorf("config: bundle.macOS.dmg: %w", err)
+		}
+	}
 	if c.Bundle.FileAssociations, err = tauriutils.UnmarshalFileAssociationsJSON(cfg.Bundle.FileAssociations); err != nil {
 		return Application{}, fmt.Errorf("config: bundle.fileAssociations: %w", err)
 	}

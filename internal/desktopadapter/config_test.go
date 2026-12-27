@@ -398,6 +398,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"Build.DevURL":                                     "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
 		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
 		"App.Windows[].BackgroundThrottling": "disabled",
+		"Bundle.MacOS.DMG":                   json.RawMessage(`{"windowSize":{"width":800,"height":550}}`),
 		"Bundle.FileAssociations":            json.RawMessage(`[{"ext":["txt"]}]`),
 		"Bundle.Windows.WebviewInstallMode":  &core.WebviewInstallMode{Type: core.WebviewInstallFixedRuntime, Path: "runtime"},
 		"Bundle.Windows.Wix.Language":        core.NewWixLanguage(core.WixLanguageEntry{Language: "ko-KR"}),

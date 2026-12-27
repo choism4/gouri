@@ -51,8 +51,8 @@ PUBKEY="$(cat "$WORK/updater.key.pub")"
 mkdir -p "$WORK/app/res"
 echo "installed-resource-ok" > "$WORK/app/res/hello.txt"
 
-python3 - "$WORK/app" "$PUBKEY" "$PRODUCT" "$VERSION" <<'EOF'
-import json, re, sys
+python3 - "$WORK/app" "$PUBKEY" "$PRODUCT" "$VERSION" "$REPO_ROOT" <<'EOF'
+import json, os, re, shutil, sys
 app, pubkey, product, version = sys.argv[1:5]
 path = app + "/gouri.conf.json"
 cfg = json.load(open(path))
@@ -63,6 +63,15 @@ b["resources"] = {"res/hello.txt": "data/hello.txt"}
 b["createUpdaterArtifacts"] = True
 b["publisher"] = "Example Co"
 b["shortDescription"] = "Installer smoke test"
+if sys.platform == "darwin" and os.getenv("CI") == "true":
+    icons = sys.argv[5] + "/e2e/parity/app/src-tauri/icons/"
+    shutil.copyfile(icons + "128x128.png", app + "/paper.png")
+    shutil.copyfile(icons + "icon.icns", app + "/volume.icns")
+    b["icon"] = ["volume.icns"]
+    b.setdefault("macOS", {})["dmg"] = {
+        "background": "paper.png", "windowSize": {"width": 710, "height": 445},
+        "appPosition": {"x": 157, "y": 206}, "applicationFolderPosition": {"x": 520, "y": 212},
+    }
 # bundle.linux.appimage.files: an extra file placed in the AppImage (Tauri semantics).
 b.setdefault("linux", {})["appimage"] = {"files": {"/usr/share/inst-demo/extra.txt": "res/hello.txt"}}
 cfg.setdefault("plugins", {})["updater"] = {"pubkey": pubkey, "endpoints": ["https://dl.example.com/latest.json"]}
@@ -345,6 +354,14 @@ darwin)
   hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG" >/dev/null
   trap 'hdiutil detach "$MNT" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
   [ -L "$MNT/Applications" ] || fail "dmg lacks the Applications link"
+  if [ "${CI:-}" = true ]; then
+    arch=x64
+    if [ "$GOARCH" = arm64 ]; then arch=aarch64; fi
+    [ "$(basename "$DMG")" = "${PRODUCT}_${VERSION}_$arch.dmg" ] || fail "unexpected dmg name"
+    cmp "$WORK/app/paper.png" "$MNT/.background/paper.png" || fail "dmg background"
+    cmp "$WORK/app/volume.icns" "$MNT/.VolumeIcon.icns" || fail "dmg volume icon"
+    [ "$(GetFileInfo -aC "$MNT")" = 1 ] || fail "dmg custom icon flag"
+  fi
   mkdir -p "$WORK/Applications"
   ditto "$MNT/$PRODUCT.app" "$WORK/Applications/$PRODUCT.app"
   hdiutil detach "$MNT" >/dev/null

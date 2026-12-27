@@ -354,7 +354,16 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		}
 		if flags.dmg {
 			dmgPath = filepath.Join(resolvedOut, bundleName+".dmg")
-			if err := createDMG(bundlePath, dmgPath, cfg.ProductName, defaultReleaseCommandRunner); err != nil {
+			if cfg.App.TauriWindowDefaults || cfg.Bundle.MacOS != nil && len(cfg.Bundle.MacOS.DMG) != 0 {
+				name, err := tauriDMGName(cfg.ProductName, cfg.Version, resolveTargetArch())
+				if err != nil {
+					return err
+				}
+				dmgPath = filepath.Join(resolvedOut, name)
+				if err := createTauriDMG(absDir, bundlePath, dmgPath, iconFile, cfg, defaultReleaseCommandRunner); err != nil {
+					return err
+				}
+			} else if err := createDMG(bundlePath, dmgPath, cfg.ProductName, defaultReleaseCommandRunner); err != nil {
 				return err
 			}
 		}

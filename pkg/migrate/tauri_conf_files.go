@@ -176,7 +176,7 @@ var tauriWindowSpec = &tauriKeySpec{Children: withChildren(keys(
 
 var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
 	"frameworks", "signingIdentity", "entitlements", "hardenedRuntime", "infoPlist", "minimumSystemVersion",
-	"bundleName", "bundleVersion", "exceptionDomain", "files", "providerShortName",
+	"bundleName", "bundleVersion", "exceptionDomain", "files", "providerShortName", "dmg",
 )}
 
 // tauriUpdaterSpec is the updater plugin block, read from plugins.updater (v2) and
@@ -252,7 +252,6 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 var tauriDefaults = map[string]any{
 	"app.windows[].browserAcceleratorKeys": true,
 	"app.windows[].onNewWindow":            map[string]any{"action": "deny"},
-	"bundle.macOS.dmg":                     nil,
 	"build.windows":                        map[string]any{"staticVCRuntime": true},
 	"build.additionalWatchFolders":         []any{},
 	"tauri.bundle.active":                  true,

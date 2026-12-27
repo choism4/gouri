@@ -794,6 +794,23 @@ var dmgKeys = map[string]string{
 	"application-folder-position": "applicationFolderPosition",
 }
 
+// UnmarshalDmgConfigJSON reads the dmg section using the same defaults and
+// validation as the complete Tauri config.
+func UnmarshalDmgConfigJSON(data []byte) (DmgConfig, error) {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return DmgConfig{}, err
+	}
+	return decodeDmgConfig(v)
+}
+
+// MarshalJSON writes the Tauri representation, including default positions.
+func (c DmgConfig) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	c.writeJSON(&j)
+	return []byte(j.b.String()), nil
+}
+
 func decodeDmgConfig(v any) (DmgConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
