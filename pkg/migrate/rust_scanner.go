@@ -120,6 +120,14 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 		injectedTypes: make(map[string]bool),
 	}
 
+	// Rust imports apply to the entire module, even to earlier functions.
+	type candidate struct {
+		line, pos int
+		attrs     []rustAttr
+		imports   map[string]bool
+	}
+	var candidates []candidate
+	scopes := []map[string]bool{{}}
 	var pendingAttrs []rustAttr
 	line := 1
 	i := 0
@@ -249,6 +257,9 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 
 			if word == "use" || word == "static" {
 				endIdx, addedLines := skipRustSemicolonItem(cleaned, wordEnd)
+				if word == "use" {
+					recordCommandImports(scopes[len(scopes)-1], cleaned[wordEnd:endIdx])
+				}
 				i = endIdx
 				line += addedLines
 				pendingAttrs = nil
@@ -331,25 +342,12 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 			}
 
 			if word == "fn" {
-				fnLine := line
-				isCommand, cmdRenameAll := hasTauriCommandAttr(pendingAttrs)
-				isAsync := hasInternalAsync(pendingAttrs)
-				if isCommand {
-					parsed, rawParams, endIdx, addedLines, ok := parseRustCommand(relFile, fnLine, cleaned, wordEnd, isAsync, cmdRenameAll)
-					if ok {
-						out.commands = append(out.commands, rawRustCommand{
-							cmd:       parsed,
-							rawParams: rawParams,
-						})
-					}
-					i = endIdx
-					line += addedLines
-				} else {
-					// Skip non-command function signature & body so local structs/tokens don't leak.
-					endIdx, addedLines := skipFnItem(cleaned, wordEnd)
-					i = endIdx
-					line += addedLines
+				if len(pendingAttrs) != 0 {
+					candidates = append(candidates, candidate{line, wordEnd, pendingAttrs, scopes[len(scopes)-1]})
 				}
+				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
+				i = endIdx
+				line += addedLines
 				pendingAttrs = nil
 				continue
 			}
@@ -364,6 +362,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 				if p < n && cleaned[p] == ';' {
 					p++
 				} else if p < n && cleaned[p] == '{' {
+					scopes = append(scopes, map[string]bool{})
 					p++
 				}
 				i = p
@@ -377,11 +376,22 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 			continue
 		}
 
+		if ch == '}' && len(scopes) > 1 {
+			scopes = scopes[:len(scopes)-1]
+		}
 		// Any punctuation/operator resets pending attributes.
 		pendingAttrs = nil
 		i++
 	}
 
+	for _, fn := range candidates {
+		if ok, rename := hasTauriCommandAttr(fn.attrs, fn.imports); ok {
+			cmd, params, _, _, parsed := parseRustCommand(relFile, fn.line, cleaned, fn.pos, hasInternalAsync(fn.attrs), rename)
+			if parsed {
+				out.commands = append(out.commands, rawRustCommand{cmd: cmd, rawParams: params})
+			}
+		}
+	}
 	return out
 }
 
@@ -442,10 +452,33 @@ func extractSerdeRenameAll(attrs []rustAttr) string {
 	return ""
 }
 
-func hasTauriCommandAttr(attrs []rustAttr) (bool, string) {
+// Only explicit imports identify an unqualified attribute as Tauri's.
+func recordCommandImports(names map[string]bool, item string) {
+	item = strings.TrimSpace(strings.TrimSuffix(item, ";"))
+	path, ok := strings.CutPrefix(strings.TrimPrefix(item, "::"), "tauri::")
+	if !ok {
+		return
+	}
+	path = strings.TrimSpace(path)
+	if strings.HasPrefix(path, "{") && strings.HasSuffix(path, "}") {
+		path = path[1 : len(path)-1]
+	}
+	for _, part := range splitTopLevel(path, ',') {
+		words := strings.Fields(part)
+		if len(words) == 1 && words[0] == "command" {
+			names["command"] = true
+		} else if len(words) == 3 && words[0] == "command" && words[1] == "as" && words[2] != "_" && isCleanRustIdent(words[2]) {
+			names[words[2]] = true
+		}
+	}
+}
+
+func hasTauriCommandAttr(attrs []rustAttr, imports map[string]bool) (bool, string) {
 	for _, a := range attrs {
 		trimmed := strings.TrimSpace(a.content)
-		if trimmed == "tauri::command" || strings.HasPrefix(trimmed, "tauri::command(") || strings.HasPrefix(trimmed, "tauri::command ") {
+		name, _, _ := strings.Cut(trimmed, "(")
+		name = strings.TrimSpace(name)
+		if name == "tauri::command" || imports[name] {
 			renameAll := ""
 			if m := reRenameAll.FindStringSubmatch(trimmed); len(m) == 2 {
 				renameAll = m[1]
@@ -2115,28 +2148,6 @@ func matchBalanced(src string, openIdx int, openCh, closeCh byte) (int, int) {
 		i++
 	}
 	return n, addedLines
-}
-
-func skipFnItem(src string, pos int) (int, int) {
-	i := pos
-	n := len(src)
-	addedLines := 0
-	for i < n {
-		ch := src[i]
-		if ch == '\n' {
-			addedLines++
-			i++
-			continue
-		}
-		if ch == ';' {
-			return i + 1, addedLines
-		}
-		if ch == '{' {
-			return matchBalanced(src, i, '{', '}')
-		}
-		i++
-	}
-	return i, addedLines
 }
 
 func splitStructItems(body string) []string {
