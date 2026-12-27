@@ -178,7 +178,7 @@ func pageInWindow(page *ipc.PageCall, window, view string) *ipc.PageCall {
 		return page
 	}
 	copy := *page
-	copy.Window, copy.Webview = window, view
+	copy.Window, copy.Webview, copy.ExactLabels = window, view, true
 	return &copy
 }
 
@@ -237,7 +237,7 @@ func (a *App) schemeRequestContext(ctx context.Context, viewLabel string, r http
 		a.mu.Lock()
 		configured, policy := a.converted.DisableIPC, a.opts.Policy
 		a.mu.Unlock()
-		blocked = w.disableIPC || configured[w.label] || configured[viewLabel] || !policy.ShouldInjectBridgeForWebview(w.label, viewLabel) || policy.IsWindowDisabled(viewLabel)
+		blocked = w.disableIPC || configured[w.label] || configured[viewLabel] || !policy.ShouldInjectBridgeForWebview(w.label, viewLabel) || policy.IsNativeWindowDisabled(viewLabel)
 	}
 	if ctx == nil {
 		ctx = ipc.WithWindowLabel(context.Background(), winLabel)
@@ -269,6 +269,7 @@ func (a *App) schemePage(winLabel, viewLabel string, r http.Request[[]byte]) *ip
 			return &ipc.PageCall{
 				Window:      winLabel,
 				Webview:     viewLabel,
+				ExactLabels: true,
 				Origin:      ipc.OriginFromURL(sender.URL),
 				PageURL:     sender.URL,
 				AppDocument: sender.MainFrame && a.isAppHTMLDocument(viewLabel),
@@ -311,10 +312,11 @@ func standaloneSchemeContext(ctx context.Context, viewLabel string, r http.Reque
 			page = &ipc.PageCall{Window: viewLabel}
 		} else if sender.URL != "" {
 			page = &ipc.PageCall{
-				Window:  viewLabel,
-				Webview: viewLabel,
-				Origin:  ipc.OriginFromURL(sender.URL),
-				PageURL: sender.URL,
+				Window:      viewLabel,
+				Webview:     viewLabel,
+				ExactLabels: true,
+				Origin:      ipc.OriginFromURL(sender.URL),
+				PageURL:     sender.URL,
 			}
 		}
 	}
@@ -344,7 +346,7 @@ func (a *App) IPCAccess(webview string) (IPCAccess, error) {
 	a.mu.Unlock()
 	// A second webview in a window has a label of its own. Neither may be excluded. A late Configure
 	// can exclude the label of an open window; to let one in again takes a new window.
-	blocked := w.disableIPC || configured[w.label] || configured[webview] || !policy.ShouldInjectBridgeForWebview(w.label, webview) || policy.IsWindowDisabled(webview)
+	blocked := w.disableIPC || configured[w.label] || configured[webview] || !policy.ShouldInjectBridgeForWebview(w.label, webview) || policy.IsNativeWindowDisabled(webview)
 	return IPCAccess{Window: w.label, Policy: policy, Blocked: blocked}, nil
 }
 

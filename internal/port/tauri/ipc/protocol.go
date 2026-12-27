@@ -151,7 +151,7 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 			gone := func() { fail(http.StatusForbidden, "the document that sent the request is gone") }
 			p.SchemeSender(view, r, func(sender CommittedSender) {
 				req.Headers.RemoveStr(DocumentHeader)
-				if sender.Label == "" {
+				if !IsSchemeSender(sender, view.Label()) {
 					fail(DocumentRefused, "the document that sent the request is not known")
 					return
 				}

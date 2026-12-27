@@ -221,6 +221,13 @@ func (d *Documents) is(value string) (*liveDocument, bool) {
 	return live, true
 }
 
+// IsSchemeSender distinguishes a document returned by SchemeSender from
+// a refusal. An empty label on its own says nothing about document identity.
+func IsSchemeSender(sender CommittedSender, label string) bool {
+	return sender.Label == label && sender.MainFrame && !sender.FrameUnknown &&
+		sender.URL != "" && sender.IsCurrent != nil && sender.IsCurrent()
+}
+
 func (d *Documents) sender(value string) CommittedSender {
 	live, ok := d.is(value)
 	if !ok {

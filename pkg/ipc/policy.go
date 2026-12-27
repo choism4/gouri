@@ -132,9 +132,6 @@ func (p *IPCPolicy) localOriginsOverride() []string {
 }
 
 func (r *CapabilityRule) matchesTarget(window, webview string) bool {
-	if webview == "" {
-		webview = window // the window-only API assumes a single webview
-	}
 	return matchCapabilityLabel(r.Windows, window) || matchCapabilityLabel(r.Webviews, webview)
 }
 
@@ -142,9 +139,6 @@ func (r *CapabilityRule) matchesTarget(window, webview string) bool {
 // Literal labels and the common all-labels pattern avoid parsing a glob.
 func matchCapabilityLabel(patterns []string, label string) bool {
 	for _, pat := range patterns {
-		if pat == "" {
-			continue
-		}
 		if pat == "*" {
 			return true
 		}
@@ -164,14 +158,14 @@ func matchCapabilityLabel(patterns []string, label string) bool {
 // AllowsRemoteOrigin reports whether some rule matching windowLabel lists
 // (origin, pageURL) explicitly in its AllowedOrigins.
 func (p *IPCPolicy) AllowsRemoteOrigin(windowLabel, origin, pageURL string) bool {
-	return p.allowsRemoteOrigin(windowLabel, "", origin, pageURL)
+	label := normalizeWindowLabel(windowLabel)
+	return p.allowsRemoteOrigin(label, label, origin, pageURL)
 }
 
-func (p *IPCPolicy) allowsRemoteOrigin(windowLabel, view, origin, pageURL string) bool {
+func (p *IPCPolicy) allowsRemoteOrigin(label, view, origin, pageURL string) bool {
 	if p == nil {
 		return false
 	}
-	label := normalizeWindowLabel(windowLabel)
 	for _, r := range p.Rules {
 		if !r.matchesTarget(label, view) || len(r.AllowedOrigins) == 0 {
 			continue
@@ -203,10 +197,11 @@ func (p *IPCPolicy) AuthorizeOrigin(windowLabel, origin, pageURL, cmd string) er
 }
 
 func (p *IPCPolicy) authorizeOrigin(c caller, cmd string) error {
-	if p.isLocal(c) || p.allowsRemoteOrigin(c.window, c.webview, c.origin, c.pageURL) {
+	label, view := c.labels()
+	if p.isLocal(c) || p.allowsRemoteOrigin(label, view, c.origin, c.pageURL) {
 		return nil
 	}
-	return fmt.Errorf("ipc permission denied: command %q not allowed from remote origin %q on window %q%s", cmd, c.effectiveOrigin(), normalizeWindowLabel(c.window), ownServerHint(c.effectiveOrigin()))
+	return fmt.Errorf("ipc permission denied: command %q not allowed from remote origin %q on window %q%s", cmd, c.effectiveOrigin(), label, ownServerHint(c.effectiveOrigin()))
 }
 
 // AuthorizeNative authorizes an IPC message received from a webview: it applies
@@ -283,26 +278,30 @@ func (p *IPCPolicy) IsActive() bool {
 
 // IsWindowDisabled reports whether windowLabel is in DisableIPCWindows.
 func (p *IPCPolicy) IsWindowDisabled(windowLabel string) bool {
+	return p.IsNativeWindowDisabled(normalizeWindowLabel(windowLabel))
+}
+
+// IsNativeWindowDisabled checks the exact label of a registered window or view.
+func (p *IPCPolicy) IsNativeWindowDisabled(label string) bool {
 	if p == nil || len(p.DisableIPCWindows) == 0 {
 		return false
 	}
-	label := normalizeWindowLabel(windowLabel)
 	return matchGlobList(p.DisableIPCWindows, label)
 }
 
 // ShouldInjectBridge reports whether the global IPC bridge (__GOURI__ / __TAURI_INTERNALS__)
 // should be injected for windowLabel during WebView creation.
 func (p *IPCPolicy) ShouldInjectBridge(windowLabel string) bool {
-	return p.ShouldInjectBridgeForWebview(windowLabel, "")
+	label := normalizeWindowLabel(windowLabel)
+	return p.ShouldInjectBridgeForWebview(label, label)
 }
 
 // ShouldInjectBridgeForWebview applies bridge settings to the native pair.
-func (p *IPCPolicy) ShouldInjectBridgeForWebview(windowLabel, view string) bool {
+func (p *IPCPolicy) ShouldInjectBridgeForWebview(label, view string) bool {
 	if p == nil || !p.IsActive() {
 		return true
 	}
-	label := normalizeWindowLabel(windowLabel)
-	if p.IsWindowDisabled(label) {
+	if p.IsNativeWindowDisabled(label) {
 		return false
 	}
 	if p.AllowLocalAppCommands || p.AllowAllCommands {
@@ -331,14 +330,14 @@ func (p *IPCPolicy) ShouldInjectBridgeForWebview(windowLabel, view string) bool 
 // rules for windowLabel. If any matching bridge-enabled rule has empty AllowedOrigins
 // (meaning no origin restriction for that rule), restricted is false.
 func (p *IPCPolicy) AllowedOriginsForWindow(windowLabel string) (origins []string, restricted bool) {
-	return p.allowedOriginsForWebview(windowLabel, "")
+	label := normalizeWindowLabel(windowLabel)
+	return p.allowedOriginsForWebview(label, label)
 }
 
-func (p *IPCPolicy) allowedOriginsForWebview(windowLabel, view string) (origins []string, restricted bool) {
+func (p *IPCPolicy) allowedOriginsForWebview(label, view string) (origins []string, restricted bool) {
 	if p == nil || len(p.Rules) == 0 {
 		return nil, false
 	}
-	label := normalizeWindowLabel(windowLabel)
 	seen := make(map[string]struct{})
 	var out []string
 	hasMatchingRule := false
@@ -393,8 +392,8 @@ func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*
 }
 
 func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error) {
-	label := normalizeWindowLabel(c.window)
-	if p.IsWindowDisabled(label) {
+	label, view := c.labels()
+	if p.IsNativeWindowDisabled(label) {
 		return nil, fmt.Errorf("ipc permission denied: ipc disabled for window %q", label)
 	}
 	local := p.isLocal(c)
@@ -431,7 +430,7 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 
 	for i := range p.Rules {
 		r := &p.Rules[i]
-		inWindow := r.matchesTarget(label, c.webview)
+		inWindow := r.matchesTarget(label, view)
 		if !inWindow && !r.DenyAllWindows {
 			continue
 		}
@@ -732,8 +731,10 @@ func (r permissionResolver) parseTauriCapability(data []byte) (CapabilityRule, b
 func (r permissionResolver) buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) {
 	rule := CapabilityRule{ID: strings.TrimSpace(raw.Identifier), DenyAllWindows: true}
 
-	windows := normalizeCleanStrings(raw.Windows)
-	webviews := normalizeCleanStrings(raw.Webviews)
+	// Patterns are literal inputs to the Tauri glob parser. In particular,
+	// "" matches a view explicitly named "", and " main " never matches main.
+	windows := dedupStrings(raw.Windows)
+	webviews := dedupStrings(raw.Webviews)
 
 	// Local origins are not copied into the rule: they are resolved from the
 	// policy at authorization time, so IPCPolicy.LocalOrigins can narrow them.
@@ -815,19 +816,6 @@ func MapTauriPermissionToCommands(perm string) []string {
 		return nil
 	}
 	return dedupStrings(res.allow)
-}
-
-func normalizeCleanStrings(in []string) []string {
-	if len(in) == 0 {
-		return nil
-	}
-	var out []string
-	for _, s := range in {
-		if t := strings.TrimSpace(s); t != "" {
-			out = append(out, t)
-		}
-	}
-	return dedupStrings(out)
 }
 
 func dedupStrings(in []string) []string {

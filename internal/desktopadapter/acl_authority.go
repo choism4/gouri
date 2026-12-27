@@ -211,9 +211,6 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		compile := func(kind string, patterns []string) ([]acl.GlobPattern, error) {
 			var out []acl.GlobPattern
 			for _, pat := range patterns {
-				if pat == "" {
-					continue
-				}
 				compiled, err := globCompiler.CompileGlob(pat)
 				if err != nil {
 					return nil, fmt.Errorf("capability %q %s pattern %q: %w", capID, kind, pat, err)

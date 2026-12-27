@@ -35,6 +35,9 @@ type PageCall struct {
 	Window, Origin, PageURL string
 	// Webview is the native label of the calling view. It defaults to Window.
 	Webview string
+	// ExactLabels means the runtime verified both labels, including empty
+	// strings. Otherwise missing labels use the single-window defaults.
+	ExactLabels bool
 	// AppDocument is set when the page is a document the application loaded
 	// from an HTML string.
 	AppDocument bool
@@ -49,7 +52,7 @@ func (g RuntimeGuard) isLocal(c caller) bool {
 }
 
 func (g RuntimeGuard) caller(call PageCall) caller {
-	c := caller{window: call.Window, webview: call.Webview, origin: call.Origin, pageURL: call.PageURL, fromPage: true, message: true}
+	c := caller{window: call.Window, webview: call.Webview, exactLabels: call.ExactLabels, origin: call.Origin, pageURL: call.PageURL, fromPage: true, message: true}
 	if eff := c.effectiveOrigin(); eff == "" || strings.EqualFold(eff, aboutBlank) {
 		c.own = call.AppDocument
 	} else {
@@ -61,14 +64,16 @@ func (g RuntimeGuard) caller(call PageCall) caller {
 // Context attaches what the runtime knows about the call to ctx: the window,
 // the origin, the page and, for the router, the runtime's policy.
 func (g RuntimeGuard) Context(ctx context.Context, call PageCall) context.Context {
-	ctx = WithNativeWindowLabel(ctx, call.Window)
+	c := g.caller(call)
+	window, _ := c.labels()
+	ctx = WithNativeWindowLabel(ctx, window)
 	if call.Origin != "" {
 		ctx = WithOrigin(ctx, call.Origin)
 	}
 	if call.PageURL != "" {
 		ctx = WithPageURL(ctx, call.PageURL)
 	}
-	return context.WithValue(ctx, runtimeCallKey{}, runtimeCall{webview: call.Webview, own: g.caller(call).own, policy: g.Policy, origins: g.Origins})
+	return context.WithValue(ctx, runtimeCallKey{}, runtimeCall{webview: call.Webview, exactLabels: call.ExactLabels, own: c.own, policy: g.Policy, origins: g.Origins})
 }
 
 // SchemeContext attaches the runtime's policy and own origins to the context of
@@ -116,8 +121,9 @@ func (g RuntimeGuard) Authorize(call PageCall, cmd string) error {
 		_, err := g.Policy.authorizeCall(c, cmd)
 		return err
 	}
-	if g.Policy.IsWindowDisabled(call.Window) {
-		return fmt.Errorf("ipc permission denied: ipc disabled for window %q", normalizeWindowLabel(call.Window))
+	label, _ := c.labels()
+	if g.Policy.IsNativeWindowDisabled(label) {
+		return fmt.Errorf("ipc permission denied: ipc disabled for window %q", label)
 	}
 	if g.Policy.isLocal(c) && !isCoreCommand(cmd) {
 		// A router checks the call itself. Without one, this is a command the

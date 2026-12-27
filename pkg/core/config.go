@@ -1415,12 +1415,14 @@ func ParseConfig(data []byte) (Config, error) {
 	seenLabels := make(map[string]struct{}, len(cfg.App.Windows))
 	for i := range cfg.App.Windows {
 		w := &cfg.App.Windows[i]
-		w.Label = strings.TrimSpace(w.Label)
-		if w.Label == "" {
-			if i == 0 {
-				w.Label = DefaultWindowLabel
-			} else {
-				w.Label = fmt.Sprintf("window-%d", i)
+		if !cfg.App.TauriWindowDefaults {
+			w.Label = strings.TrimSpace(w.Label)
+			if w.Label == "" {
+				if i == 0 {
+					w.Label = DefaultWindowLabel
+				} else {
+					w.Label = fmt.Sprintf("window-%d", i)
+				}
 			}
 		}
 		if _, dup := seenLabels[w.Label]; dup {

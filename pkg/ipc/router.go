@@ -168,7 +168,7 @@ func (r *Router) Commands() []string {
 
 // HandleWithOrigin dispatches req with natively-verified windowLabel and origin metadata.
 func (r *Router) HandleWithOrigin(ctx context.Context, windowLabel, origin string, req core.InvokeRequest) core.InvokeResponse {
-	ctx = WithNativeWindowLabel(ctx, windowLabel)
+	ctx = WithNativeWindowLabel(ctx, normalizeWindowLabel(windowLabel))
 	ctx = WithOrigin(ctx, origin)
 	return r.Handle(ctx, req)
 }
@@ -274,7 +274,7 @@ func (r *Router) HandleRaw(ctx context.Context, raw []byte) core.InvokeResponse 
 	if err := json.Unmarshal(trimmed, &envelope); err != nil {
 		return codedErrorResponse(envelope.ID, ErrCodeInvalidJSON, err.Error())
 	}
-	if NativeWindowLabelFromContext(ctx) == "" && !hasWindowLabel(ctx) {
+	if !HasNativeWindowLabel(ctx) && !hasWindowLabel(ctx) {
 		ctx = WithWindowLabel(ctx, envelope.WindowLabel)
 	}
 	if len(envelope.Headers) > 0 {

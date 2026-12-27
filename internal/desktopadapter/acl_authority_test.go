@@ -395,3 +395,34 @@ func TestCapabilityWebviewTargets(t *testing.T) {
 		t.Fatal("changed the committed page")
 	}
 }
+
+func TestExplicitEmptyTauriTargets(t *testing.T) {
+	for _, target := range []string{"windows", "webviews"} {
+		files := fstest.MapFS{"access.json": {Data: []byte(`{"identifier":"access","` + target + `":[""," main "],"permissions":["core:window:allow-title"]}`)}}
+		pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		auth, err := BuildRuntimeAuthority(pol, "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		const cmd = "plugin:window|title"
+		guard := ipc.RuntimeGuard{Policy: pol}
+		for _, w := range []string{"", "main"} {
+			for _, v := range []string{"", "main"} {
+				want := target == "windows" && w == "" || target == "webviews" && v == ""
+				page := ipc.PageCall{Window: w, Webview: v, ExactLabels: true, Origin: "gouri://localhost"}
+				err := guard.Authorize(page, cmd)
+				entries := auth.ResolveAccess(cmd, w, v, port.LocalOrigin())
+				if (err == nil) != want || (len(entries) > 0) != want {
+					t.Errorf("%s window %q view %q: guard=%v, entries=%d, want allowed=%t", target, w, v, err, len(entries), want)
+				}
+			}
+		}
+	}
+	d := &documentPolicy{IPCOptions: IPCOptions{Policy: ipc.AllowAll()}}
+	if _, _, err := d.Authorize("", "", "gouri://localhost/", "who"); err == nil {
+		t.Fatal("accepted missing identity without a registered view")
+	}
+}

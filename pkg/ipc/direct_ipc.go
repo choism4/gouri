@@ -539,7 +539,7 @@ func ServeDirectIPCHTTP(ctx context.Context, handler DirectIPCHandler, method, r
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if NativeWindowLabelFromContext(ctx) == "" && !hasWindowLabel(ctx) && req.WindowLabel != "" {
+	if !HasNativeWindowLabel(ctx) && !hasWindowLabel(ctx) && req.WindowLabel != "" {
 		ctx = WithWindowLabel(ctx, req.WindowLabel)
 	}
 	ctx = WithPageURL(WithOrigin(ctx, from.Origin), from.PageURL)

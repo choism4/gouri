@@ -13,6 +13,7 @@ import (
 // caller describes where a command comes from.
 type caller struct {
 	window, webview, origin, pageURL string
+	exactLabels                      bool
 	// fromPage is set by the runtimes for messages of a webview. Such a call
 	// without an origin and a page address is not local.
 	fromPage bool
@@ -22,6 +23,17 @@ type caller struct {
 	// own is set when the runtime confirmed that the page is the application's
 	// own content (devUrl, WithLocalOrigins, a document it loaded itself).
 	own bool
+}
+
+func (c caller) labels() (string, string) {
+	if c.exactLabels {
+		return c.window, c.webview
+	}
+	window := normalizeWindowLabel(c.window)
+	if c.webview == "" {
+		return window, window
+	}
+	return window, c.webview
 }
 
 func (c caller) effectiveOrigin() string {
@@ -48,7 +60,8 @@ func authorizeAll(ctx context.Context, c caller, own *IPCPolicy, cmd string) (po
 			policies = append(policies, p)
 		}
 	}
-	if len(policies) == 0 || (!own.decides() && own.IsWindowDisabled(c.window)) {
+	label, _ := c.labels()
+	if len(policies) == 0 || (!own.decides() && own.IsNativeWindowDisabled(label)) {
 		// A policy without rules can still disable a window. Without any policy
 		// core commands are refused, and the error says how to add one.
 		_, err = own.authorizeCall(c, cmd)
@@ -76,11 +89,12 @@ func authorizeAll(ctx context.Context, c caller, own *IPCPolicy, cmd string) (po
 
 // runtimeCall is what the runtime tells the router about one call.
 type runtimeCall struct {
-	webview string
-	own     bool
-	policy  *IPCPolicy
-	origins []string
-	probe   *policyProbe
+	webview     string
+	exactLabels bool
+	own         bool
+	policy      *IPCPolicy
+	origins     []string
+	probe       *policyProbe
 	// page and ipcDisabled describe the window of a custom protocol request.
 	page        *PageCall
 	ipcDisabled bool
@@ -101,20 +115,21 @@ func withPageCall(ctx context.Context) context.Context {
 
 func callerFromContext(ctx context.Context) caller {
 	window := NativeWindowLabelFromContext(ctx)
-	native := window != ""
+	native := HasNativeWindowLabel(ctx)
 	if !native {
 		window = WindowLabelFromContext(ctx)
 	}
 	page, _ := ctx.Value(pageCallKey{}).(bool)
 	rc, fromRuntime := ctx.Value(runtimeCallKey{}).(runtimeCall)
 	return caller{
-		window:   window,
-		webview:  rc.webview,
-		origin:   OriginFromContext(ctx),
-		pageURL:  PageURLFromContext(ctx),
-		fromPage: native || (page && fromRuntime),
-		message:  native || page,
-		own:      rc.own || (fromRuntime && matchExactOrigin(rc.origins, OriginFromContext(ctx))),
+		window:      window,
+		webview:     rc.webview,
+		exactLabels: native && (rc.exactLabels || window == ""),
+		origin:      OriginFromContext(ctx),
+		pageURL:     PageURLFromContext(ctx),
+		fromPage:    native || (page && fromRuntime),
+		message:     native || page,
+		own:         rc.own || (fromRuntime && matchExactOrigin(rc.origins, OriginFromContext(ctx))),
 	}
 }
 

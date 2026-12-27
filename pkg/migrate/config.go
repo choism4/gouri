@@ -202,6 +202,8 @@ func (windows *tauriV2Windows) UnmarshalJSON(data []byte) error {
 		if err := json.Unmarshal(raw, &result[i]); err != nil {
 			return fmt.Errorf("app.windows[%d]: %w", i, err)
 		}
+		// The default applies only when the label is omitted.
+		result[i].Label = decoded.Label
 		if decoded.Theme != nil {
 			result[i].Theme = decoded.Theme.String()
 		}
@@ -661,6 +663,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		if w.Resizable != nil {
 			resizable = *w.Resizable
 		}
+		if !tauriWindowDefaults {
+			w.Label = strings.TrimSpace(w.Label)
+		}
 		var userAgent string
 		if w.UserAgent != nil {
 			userAgent = *w.UserAgent
@@ -677,7 +682,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			WindowBehavior:       w.WindowBehavior,
 			WindowEffects:        w.WindowEffects,
 			Create:               w.Create,
-			Label:                strings.TrimSpace(w.Label),
+			Label:                w.Label,
 			Title:                title,
 			Resizable:            resizable,
 			Visible:              visible,

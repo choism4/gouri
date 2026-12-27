@@ -26,7 +26,7 @@ type channelsKey struct{}
 // it is decoded. Defer the returned cleanup before reading the first argument.
 func (a *Args) TrackChannels(ctx context.Context) (context.Context, func()) {
 	sender := ipc.ChannelSenderFromContext(ctx)
-	if sender == nil || ipc.NativeWindowLabelFromContext(ctx) == "" {
+	if sender == nil || !ipc.HasNativeWindowLabel(ctx) {
 		return ctx, func() {}
 	}
 	p := &pendingChannels{}
@@ -84,7 +84,7 @@ func (id JavaScriptChannelID) MarshalJSON() ([]byte, error) {
 // The caller owns the returned stream and must close it when finished.
 func (id JavaScriptChannelID) ChannelOn(ctx context.Context) (*ipc.Channel[any], error) {
 	sender := ipc.ChannelSenderFromContext(ctx)
-	if sender == nil || ipc.NativeWindowLabelFromContext(ctx) == "" {
+	if sender == nil || !ipc.HasNativeWindowLabel(ctx) {
 		return nil, errors.New("missing channel caller")
 	}
 	return ipc.NewTauriChannel[any](uint32(id), sender), nil

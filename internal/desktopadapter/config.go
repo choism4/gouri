@@ -314,7 +314,7 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 // nil if the application was not configured.
 //
 // A value that the current backends ignore is ignored here too: a size or minimum size that is not
-// positive, a theme, background color or throttling policy they do not know. core.ParseConfig
+// positive (except Tauri dimensions), or an unknown theme, color or throttling policy. core.ParseConfig
 // refuses some of them earlier.
 func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, error) {
 	w := tauriutils.DefaultWindowConfig()
@@ -333,15 +333,18 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 		}
 	}
 
-	w.Label = strings.TrimSpace(o.Label)
-	if w.Label == "" {
-		w.Label = core.DefaultWindowLabel
+	tauriDefaults := cfg != nil && cfg.App.TauriWindowDefaults
+	w.Label = o.Label
+	if !tauriDefaults {
+		w.Label = strings.TrimSpace(o.Label)
+		if w.Label == "" {
+			w.Label = core.DefaultWindowLabel
+		}
 	}
 	if !tauriruntime.IsLabelValid(w.Label) {
 		return Window{}, InvalidLabelError{w.Label}
 	}
 	w.Title = o.Title
-	tauriDefaults := cfg != nil && cfg.App.TauriWindowDefaults
 	if !tauriDefaults && w.Title == "" {
 		w.Title = "Gouri"
 		if cfg != nil && cfg.ProductName != "" {

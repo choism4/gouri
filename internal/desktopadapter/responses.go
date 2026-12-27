@@ -331,7 +331,7 @@ func checkDirectOriginForRequest(useTauriOrigin bool, goos string, https bool, l
 					raw = "gouri://localhost"
 				}
 			}
-		} else if !isWindowsOrAndroid(goos) && sender.Label != "" && sender.Label == label && sender.MainFrame && !sender.FrameUnknown && sender.URL != "" {
+		} else if !isWindowsOrAndroid(goos) && sender.Label == label && (label != "" || port.IsSchemeSender(sender, label)) && sender.MainFrame && !sender.FrameUnknown && sender.URL != "" {
 			// WebKit omits Origin on same-origin fetches to a custom scheme.
 			// Accept an absent Origin only when the live main-frame document's
 			// attested URL shares the exact origin of the request URI; never
@@ -435,7 +435,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			return
 		}
 		p.SchemeSender(v, r, func(sender port.CommittedSender) {
-			if sender.Label == "" { // nothing has run, so the key script sends it once more
+			if !port.IsSchemeSender(sender, label) { // nothing has run, so the key script sends it once more
 				reply(fail(int(port.DocumentRefused.Uint16())))
 				return
 			}

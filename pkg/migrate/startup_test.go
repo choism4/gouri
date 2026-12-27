@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -168,6 +169,40 @@ func TestTauriWindowPlatformValues(t *testing.T) {
 		}
 		if c := w.BackgroundColor; !w.Transparent || c == nil || c.R != 0x12 || c.G != 0x34 || c.B != 0x56 || c.A != 0x78 {
 			t.Errorf("%s: transparent=%v background=%v", platform, w.Transparent, c)
+		}
+	}
+}
+
+func TestTauriStartupLabels(t *testing.T) {
+	translate := func(windows string) ([]tauriutils.WindowConfig, error) {
+		_, b, _, err := TranslateConfigBytesWithJSON([]byte(`{"identifier":"com.example.labels","app":{"windows":`+windows+`}}`), "Demo")
+		if err != nil {
+			return nil, err
+		}
+		cfg, err := core.ParseConfig(b)
+		if err != nil {
+			return nil, err
+		}
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: "linux"})
+		if err != nil {
+			return nil, err
+		}
+		return app.Config.App.Windows, nil
+	}
+	windows, err := translate(`[{},{"label":""}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(windows) != 2 || windows[0].Label != "main" || windows[1].Label != "" {
+		t.Fatalf("lost omitted vs explicit empty label: %+v", windows)
+	}
+	for src, want := range map[string]string{
+		`[{"label":" "}]`:       `window label " "`,
+		`[{"label":"second "}]`: `window label "second "`,
+		`[{},{}]`:               `duplicate window label "main"`,
+	} {
+		if _, err := translate(src); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %s", src, err, want)
 		}
 	}
 }

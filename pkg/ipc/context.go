@@ -37,15 +37,13 @@ func WithWindowLabel(ctx context.Context, label string) context.Context {
 }
 
 // WindowLabelFromContext returns the originating window label stored on ctx,
-// defaulting to core.DefaultWindowLabel when absent or blank.
+// defaulting to core.DefaultWindowLabel when absent. Native Tauri labels may be empty.
 func WindowLabelFromContext(ctx context.Context) string {
 	if ctx == nil {
 		return core.DefaultWindowLabel
 	}
 	if label, ok := ctx.Value(windowLabelContextKey{}).(string); ok {
-		if trimmed := strings.TrimSpace(label); trimmed != "" {
-			return trimmed
-		}
+		return label
 	}
 	return core.DefaultWindowLabel
 }
@@ -54,22 +52,29 @@ func hasWindowLabel(ctx context.Context) bool {
 	if ctx == nil {
 		return false
 	}
-	label, ok := ctx.Value(windowLabelContextKey{}).(string)
-	return ok && strings.TrimSpace(label) != ""
+	_, ok := ctx.Value(windowLabelContextKey{}).(string)
+	return ok
 }
 
-// WithNativeWindowLabel stores the runtime-verified originating window label
-// (and sets the active WindowLabel) so JS-supplied windowLabel fields cannot spoof it.
+// WithNativeWindowLabel stores the runtime-verified window label verbatim.
+// A registered Tauri window may have an empty label. Client-supplied fields
+// must never override this value.
 func WithNativeWindowLabel(ctx context.Context, label string) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	trimmed := strings.TrimSpace(label)
-	if trimmed == "" {
-		trimmed = core.DefaultWindowLabel
+	ctx = context.WithValue(ctx, nativeWindowLabelContextKey{}, label)
+	return context.WithValue(ctx, windowLabelContextKey{}, label)
+}
+
+// HasNativeWindowLabel distinguishes a native Tauri window named "" from a
+// call with no window. A client-supplied label never sets this context key.
+func HasNativeWindowLabel(ctx context.Context) bool {
+	if ctx == nil {
+		return false
 	}
-	ctx = context.WithValue(ctx, nativeWindowLabelContextKey{}, trimmed)
-	return context.WithValue(ctx, windowLabelContextKey{}, trimmed)
+	_, ok := ctx.Value(nativeWindowLabelContextKey{}).(string)
+	return ok
 }
 
 // NativeWindowLabelFromContext returns the runtime-verified window label if set, or "".
@@ -254,9 +259,9 @@ func DecodeRawBody(args json.RawMessage) ([]byte, bool) {
 // native window return the empty string.
 func NativeWebviewLabelFromContext(ctx context.Context) string {
 	window := NativeWindowLabelFromContext(ctx)
-	if window != "" {
-		if view := runtimeCallFrom(ctx).webview; view != "" {
-			return view
+	if HasNativeWindowLabel(ctx) {
+		if rc := runtimeCallFrom(ctx); rc.exactLabels || rc.webview != "" {
+			return rc.webview
 		}
 	}
 	return window

@@ -169,7 +169,7 @@ func (s *policySlot) Scripts(w, v string, generated, user []rt.InitializationScr
 	return s.current.Load().Scripts(w, v, generated, user)
 }
 func (s *policySlot) Authorize(w, v, doc, cmd string) (context.Context, string, error) {
-	return s.current.Load().authorizeWithDoc(w, v, doc, cmd, s.OwnDocument(v))
+	return s.current.Load().authorizeWithDoc(w, v, doc, cmd, s.OwnDocument(v), s.owner.Load())
 }
 func (s *policySlot) OwnDocument(v string) bool {
 	owner := s.owner.Load()
@@ -214,11 +214,11 @@ func (s *policySlot) replace(p *ipc.IPCPolicy) error {
 }
 
 func (d *documentPolicy) blocked(label string) bool {
-	return d.disabled[label] || d.Policy.IsWindowDisabled(label) || (d.Disabled != nil && d.Disabled(label))
+	return d.disabled[label] || d.Policy.IsNativeWindowDisabled(label) || (d.Disabled != nil && d.Disabled(label))
 }
 
 func (d *documentPolicy) Authorize(window, view, document, command string) (context.Context, string, error) {
-	return d.authorizeWithDoc(window, view, document, command, false)
+	return d.authorizeWithDoc(window, view, document, command, false, nil)
 }
 
 // Refused writes the line that a developer looks for when a command does nothing. Without the arguments, which may be
@@ -227,12 +227,28 @@ func (d *documentPolicy) Refused(window, view, document, command, reason string)
 	cmp.Or(d.Logger, slog.Default()).Warn("ipc_permission_denied", "window", window, "webview", view, "origin", ipc.OriginFromURL(document), "cmd", command, "error", reason)
 }
 
-func (d *documentPolicy) authorizeWithDoc(window, view, document, command string, appDoc bool) (context.Context, string, error) {
+// A Tauri label can be explicitly empty. Only the active app's registry
+// can distinguish that pair from a missing native request identity.
+func (a *App) registeredPair(window, view string) bool {
+	if a == nil {
+		return false
+	}
+	a.mu.Lock()
+	native := a.native
+	a.mu.Unlock()
+	if native == nil {
+		return false
+	}
+	v := native.GetWebview(view)
+	return v != nil && v.Label() == view && v.WindowLabel() == window && v.IsRegistered()
+}
+
+func (d *documentPolicy) authorizeWithDoc(window, view, document, command string, appDoc bool, owner *App) (context.Context, string, error) {
 	deny := func(err error) (context.Context, string, error) {
 		return nil, "", fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
 	}
 	origin := ipc.OriginFromURL(document)
-	if origin == "" || window == "" || view == "" || command == "" {
+	if origin == "" || command == "" || (window == "" || view == "") && !owner.registeredPair(window, view) {
 		return deny(errors.New("ipc permission denied: missing native request identity"))
 	}
 	ownBlank := appDoc && strings.EqualFold(origin, "about:blank")
@@ -248,7 +264,7 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 		return deny(fmt.Errorf("ipc permission denied: ipc disabled for window %q", window))
 	}
 	policy, guard := d.windowPolicy(window)
-	call := ipc.PageCall{Window: window, Webview: view, Origin: origin, PageURL: document, AppDocument: ownBlank}
+	call := ipc.PageCall{Window: window, Webview: view, ExactLabels: true, Origin: origin, PageURL: document, AppDocument: ownBlank}
 	var scope *ipc.CommandScope
 	if command != port.FetchChannelCommand && !d.decides() && (d.Direct != nil || d.Router != nil) {
 		if err := guard.Authorize(call, command); err != nil {
