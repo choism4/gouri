@@ -233,6 +233,11 @@ version = "`+version+`"
 		}
 	}
 	if len(got) != len(want) || len(want) == 0 {
+		for i := 0; i < min(len(got), len(want)); i++ {
+			if !reflect.DeepEqual(got[i], want[i]) {
+				t.Fatalf("%d responses, want %d. First difference at call %d: got %v, want %v", len(got), len(want), i, got[i], want[i])
+			}
+		}
 		t.Fatalf("%d responses, want %d", len(got), len(want))
 	}
 	for i := range want {

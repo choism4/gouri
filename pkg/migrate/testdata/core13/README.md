@@ -10,7 +10,9 @@ The page replaces only the exact executable directory returned
 by the backend with `$EXE`. It preserves separators, extensions and all
 error text.
 
-Run the Rust reference only in a disposable Linux test session. On Linux
+The tray calls require the AppIndicator runtime (`libayatana-appindicator3-1`
+on Ubuntu) in addition to WebKitGTK. Run the Rust reference only in a
+disposable Linux test session. On Linux
 the profile calls return an empty list or success after validating the ID.
 The native profile stores on Apple and Windows have different behavior.
 The permission grants for both profile calls are explicit.
