@@ -99,6 +99,7 @@ type rawRustCommand struct {
 }
 
 type rawCommandParam struct {
+	request  bool
 	rustName string
 	goName   string
 	jsonName string
@@ -1339,8 +1340,13 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 
 		seenParamNames := make(map[string]int)
 		for _, rp := range rc.rawParams {
-			if isInjectedTypeExpr(rp.rustType, injected) {
+			if rp.request || isInjectedTypeExpr(rp.rustType, injected) {
+				var typ string
+				if rp.request {
+					typ = "tauricmd.Request"
+				}
 				cmd.InjectedParams = append(cmd.InjectedParams, RustParam{
+					GoType:   typ,
 					RustName: rp.rustName,
 					GoName:   rp.goName,
 					JSONName: rp.rustName,
@@ -1452,33 +1458,30 @@ func isRequestParam(base string, hadAngle bool) bool {
 	}
 }
 
-func mapCommandReturnType(rustRet string) (goType string, returnsResult bool) {
+func commandSuccessType(rustRet string) (string, bool) {
 	t := strings.TrimSpace(rustRet)
-	if t == "" || t == "()" {
-		return "", false
-	}
-
 	if inner, ok := unwrapGenericType(t, "Result", "tauri::Result", "anyhow::Result", "std::result::Result"); ok {
 		args := splitTopLevel(inner, ',')
-		okType := "()"
-		if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
-			okType = strings.TrimSpace(args[0])
+		if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
+			return "()", true
 		}
-		if okType == "()" {
-			return "", true
-		}
-		mapped, _ := MapRustType(okType)
-		if mapped == "" || !IsValidGoType(mapped) {
-			mapped = "any"
-		}
-		return mapped, true
+		return strings.TrimSpace(args[0]), true
 	}
+	return t, false
+}
 
-	mapped, _ := MapRustType(t)
-	if mapped == "" || !IsValidGoType(mapped) {
-		return "", false
+func mapCommandReturnType(okType string, returnsResult bool) string {
+	if okType == "" || okType == "()" {
+		return ""
 	}
-	return mapped, false
+	mapped, _ := MapRustType(okType)
+	if mapped == "" || !IsValidGoType(mapped) {
+		if returnsResult {
+			return "any"
+		}
+		return ""
+	}
+	return mapped
 }
 
 // MapRustType maps a Rust type expression to an idiomatic Go type and reports

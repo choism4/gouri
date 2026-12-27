@@ -99,8 +99,8 @@ version = "2.12.1"
     return map[string]any{"kind":kind,"value":value,"header":header},nil`,
 		"RawReply": `request,ok:=tauricmd.RequestFromContext(ctx)
     if !ok{return nil,fmt.Errorf("missing request")}
-    if request.Raw {return ipc.NewRawBinary(request.Body,""),nil}
-    return ipc.NewRawBinary([]byte{1,0,255},""),nil`,
+    if request.Raw {return request.Body,nil}
+    return []byte{1,0,255},nil`,
 		"InspectMixed": `h,_:=ipc.HeaderFromContext(ctx,"x-example")
     return args.Name+":"+h,nil`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)

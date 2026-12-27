@@ -8,6 +8,43 @@ import (
 	"testing"
 )
 
+func TestCommandBodyImports(t *testing.T) {
+	structs, cmds := ParseRustSource("lib.rs", `
+use tauri::ipc::{Request as Input, Response as Reply};
+use tauri::ipc as wire;
+struct Response { name: String }
+struct Request { count: usize }
+#[tauri::command] fn first(req: Input<'_>)->Result<Reply, String>{}
+#[tauri::command] fn second(req: wire::Request<'_>)->wire::InvokeResponseBody{}
+#[tauri::command] fn third(req: Request)->Response{}
+#[tauri::command] fn bytes()->Vec<u8>{}
+mod access {
+  pub use tauri::ipc::Response as Output;
+}
+#[tauri::command] fn nested()->access::Output{}
+`)
+	if len(cmds) != 5 {
+		t.Fatalf("commands %#v", cmds)
+	}
+	for _, cmd := range cmds {
+		request := cmd.Name == "first" || cmd.Name == "second"
+		response := request || cmd.Name == "nested"
+		if cmd.takesRequest() != request || cmd.ReturnsIPCResponse != response || cmd.ReturnsResult != (cmd.Name == "first") || (response && cmd.GoReturn != "any") {
+			t.Errorf("%s classified incorrectly: %+v", cmd.Name, cmd)
+		}
+		if cmd.Name == "third" && (len(cmd.Params) != 1 || cmd.GoReturn != "Response") {
+			t.Errorf("local types: %+v", cmd)
+		}
+	}
+	b, _, err := generateBackendGoWithFallback("main", structs, nil, nil, cmds, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(b), "tauricmd.EncodeResponse(") != 3 || strings.Contains(string(b), "type Reply = any") || strings.Contains(string(b), "type Output = any") {
+		t.Fatalf("generated backend:\n%s", b)
+	}
+}
+
 func TestModuleQualifiedStructs(t *testing.T) {
 	root := t.TempDir()
 	write := func(name, text string) {

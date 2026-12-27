@@ -9,7 +9,7 @@ import (
 func (c RustCommand) takesRequest() bool {
 	for _, p := range c.InjectedParams {
 		base, _, generic := strings.Cut(stripRustRefAndLifetime(p.RustType), "<")
-		if isRequestParam(strings.TrimSpace(base), generic) {
+		if p.GoType == "tauricmd.Request" || isRequestParam(strings.TrimSpace(base), generic) {
 			return true
 		}
 	}
@@ -62,8 +62,10 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			args += ",args"
 		}
 		call := "backend." + cmd.GoMethodName + "(" + args + ")"
-		switch cmd.GoReturn {
-		case "":
+		switch {
+		case cmd.ReturnsIPCResponse:
+			fmt.Fprintf(buf, "return tauricmd.EncodeResponse(%s)\n", call)
+		case cmd.GoReturn == "":
 			fmt.Fprintf(buf, "return nil,%s\n", call)
 		default:
 			fmt.Fprintf(buf, "return %s\n", call)

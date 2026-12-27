@@ -746,7 +746,7 @@ func generateBackendGoWithFallback(
 	needsJSONDecode := false
 	for _, cmd := range plan.commands {
 		if appCommands {
-			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest()
+			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.ReturnsIPCResponse
 			continue
 		}
 		if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
@@ -906,6 +906,9 @@ func generateBackendGoWithFallback(
 				}
 			}
 		}
+		if appCommands && cmd.ReturnsIPCResponse {
+			buf.WriteString("\t// Return []byte for an ArrayBuffer or a string containing serialized JSON.\n")
+		}
 		if appCommands && cmd.takesRequest() {
 			buf.WriteString("\t// Read the original body with tauricmd.RequestFromContext(ctx) and headers with ipc.HeaderFromContext(ctx, name).\n")
 		}
@@ -913,6 +916,9 @@ func generateBackendGoWithFallback(
 			var skipped []string
 			for _, ip := range cmd.InjectedParams {
 				base, _, _ := strings.Cut(stripRustRefAndLifetime(ip.RustType), "<")
+				if appCommands && ip.GoType == "tauricmd.Request" {
+					continue
+				}
 				if appCommands && (base == "AppHandle" || strings.HasSuffix(base, "::AppHandle")) {
 					fmt.Fprintf(&buf, "\t// Use b.app for the injected AppHandle %s.\n", ip.RustName)
 					continue

@@ -294,7 +294,24 @@ func (idx *moduleTypes) expression(m *rustModule, expr string, params map[string
 	})
 }
 
+// Resolve imports and re-exports of the IPC types before their final
+// component (Request or Response) can collide with an application type.
+func (idx *moduleTypes) ipcBodyTypes(modules []*rustModule) rustSymbols[string] {
+	types := newRustSymbols[string](modules)
+	for _, m := range modules {
+		for _, name := range []string{"Request", "Response", "InvokeResponseBody"} {
+			for _, path := range []string{"tauri::ipc::", "ipc::"} {
+				if key := m.absolute(path + name); idx.paths[key] == nil && idx.links[key] == "" {
+					types.paths[key] = &name
+				}
+			}
+		}
+	}
+	return types
+}
+
 func (idx *moduleTypes) resolve(raw *rawRustScan) {
+	bodies := idx.ipcBodyTypes(raw.modules)
 	for i := range raw.structs {
 		s := &raw.structs[i]
 		for j := range s.Fields {
@@ -313,10 +330,20 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 	for i := range raw.commands {
 		rc := &raw.commands[i]
 		cmd := &rc.cmd
-		cmd.GoReturn, cmd.ReturnsResult = mapCommandReturnType(idx.expression(rc.scope, cmd.RustReturn, nil))
+		ret, result := commandSuccessType(idx.expression(rc.scope, cmd.RustReturn, nil))
+		cmd.ReturnsResult = result
+		cmd.GoReturn = mapCommandReturnType(ret, result)
+		if kind := bodies.lookup(rc.scope, ret); kind != nil && (*kind == "Response" || *kind == "InvokeResponseBody") {
+			cmd.GoReturn = "any"
+			cmd.ReturnsIPCResponse = true
+		}
 		for j := range rc.rawParams {
 			p := &rc.rawParams[j]
 			p.resolved = idx.expression(rc.scope, p.rustType, nil)
+			base, _, _ := strings.Cut(stripRustRefAndLifetime(p.resolved), "<")
+			if kind := bodies.lookup(rc.scope, strings.TrimSpace(base)); kind != nil && *kind == "Request" {
+				p.request = true
+			}
 		}
 	}
 	for i := range raw.structs {

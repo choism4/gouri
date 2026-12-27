@@ -177,19 +177,20 @@ type RustField struct {
 
 // RustCommand represents a #[tauri::command] function extracted from Rust source.
 type RustCommand struct {
-	Name           string      `json:"name"`
-	GoMethodName   string      `json:"goMethodName"`
-	SourceFile     string      `json:"sourceFile"`
-	Line           int         `json:"line"`
-	IsAsync        bool        `json:"isAsync"`
-	RenameAll      string      `json:"renameAll,omitempty"`
-	RenameLiteral  string      `json:"renameLiteral,omitempty"`
-	RustFunction   string      `json:"rustFunction,omitempty"` // function name before renaming
-	Params         []RustParam `json:"params"`
-	InjectedParams []RustParam `json:"injectedParams,omitempty"`
-	RustReturn     string      `json:"rustReturn"`
-	GoReturn       string      `json:"goReturn,omitempty"`
-	ReturnsResult  bool        `json:"returnsResult"`
+	Name               string      `json:"name"`
+	GoMethodName       string      `json:"goMethodName"`
+	SourceFile         string      `json:"sourceFile"`
+	Line               int         `json:"line"`
+	IsAsync            bool        `json:"isAsync"`
+	RenameAll          string      `json:"renameAll,omitempty"`
+	RenameLiteral      string      `json:"renameLiteral,omitempty"`
+	RustFunction       string      `json:"rustFunction,omitempty"` // function name before renaming
+	Params             []RustParam `json:"params"`
+	InjectedParams     []RustParam `json:"injectedParams,omitempty"`
+	RustReturn         string      `json:"rustReturn"`
+	GoReturn           string      `json:"goReturn,omitempty"`
+	ReturnsResult      bool        `json:"returnsResult"`
+	ReturnsIPCResponse bool        `json:"returnsIPCResponse,omitempty"`
 }
 
 // RustParam represents a parameter of a #[tauri::command] function.
