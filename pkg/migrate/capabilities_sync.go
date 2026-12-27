@@ -190,15 +190,7 @@ func sourceCapabilityFiles(srcTauriDir string, requested ...string) (names, warn
 // cargoHasFeature reports whether a tauri dependency in Cargo.toml enables
 // feature.
 func cargoHasFeature(srcTauriDir, feature string, requested ...string) bool {
-	data, err := os.ReadFile(filepath.Join(srcTauriDir, "Cargo.toml"))
-	if err != nil {
-		return false
-	}
-	manifest, err := parseTOML(data)
-	if err != nil {
-		return false
-	}
-	crates := selectCargoFeatures(manifest, requested).dependencies(manifest, true)
+	crates := projectCrates(srcTauriDir, requested, true)
 	return crates["tauri"].has(feature) || crates["tauri-build"].has(feature)
 }
 

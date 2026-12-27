@@ -107,16 +107,7 @@ func (c crate) sqlSource(call string) (string, []string) {
 
 // cratesOf returns the dependencies by the name that they have on crates.io.
 func cratesOf(srcTauriDir string, requested ...string) map[string]crate {
-	crates := map[string]crate{}
-	data, err := os.ReadFile(filepath.Join(srcTauriDir, "Cargo.toml"))
-	if err != nil {
-		return crates
-	}
-	manifest, err := parseTOML(data)
-	if err != nil {
-		return crates
-	}
-	return selectCargoFeatures(manifest, requested).dependencies(manifest, false)
+	return projectCrates(srcTauriDir, requested, false)
 }
 
 // detectTauriPlugins returns the names of the translated plugins that Cargo.toml has. A warning says what of the Rust

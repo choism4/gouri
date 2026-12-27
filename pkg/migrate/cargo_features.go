@@ -103,3 +103,34 @@ func (s cargoSelection) dependencies(manifest map[string]any, build bool) map[st
 	}
 	return crates
 }
+
+// A workspace dependency is inherited only where the member explicitly
+// requests it. Features add together, optional is local to the member and
+// defaults enabled at the workspace level cannot be disabled by a member.
+func inheritCargoDependencies(member, shared map[string]any) {
+	inherit := func(table map[string]any) {
+		for _, key := range []string{"dependencies", "build-dependencies"} {
+			deps, _ := table[key].(map[string]any)
+			for alias, dep := range deps {
+				local, _ := dep.(map[string]any)
+				if local["workspace"] != true || shared[alias] == nil {
+					continue
+				}
+				common, _ := shared[alias].(map[string]any)
+				if name, ok := common["package"].(string); ok {
+					local["package"] = name
+				}
+				base, _ := common["features"].([]any)
+				extra, _ := local["features"].([]any)
+				local["features"] = append(slices.Clone(base), extra...)
+				local["default-features"] = common["default-features"] != false || local["default-features"] == true
+			}
+		}
+	}
+	inherit(member)
+	targets, _ := member["target"].(map[string]any)
+	for _, raw := range targets {
+		target, _ := raw.(map[string]any)
+		inherit(target)
+	}
+}

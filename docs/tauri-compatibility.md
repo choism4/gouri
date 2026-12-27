@@ -263,7 +263,10 @@ were outside that run.
   plugins. Keeping an option does not install a plugin or implement its behavior.
   Verify each plugin against its original npm client and permissions.
 - Migration reads the `tauri` dependency and follows feature aliases from
-  Cargo defaults and `build.features`. The `unstable` feature enables
+  Cargo defaults and `build.features`. For dependencies declared with
+  `workspace = true`, migration adds the shared features declared in the
+  selected project's `[workspace.dependencies]` table to the member's
+  features. The `unstable` feature enables
   child webview creation. Tray commands are available with `tray-icon`
   or a configured tray, and `devtools` enables the developer tools command
   in release builds. `image-png` enables PNG decoding. `image-ico` enables

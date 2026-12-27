@@ -52,6 +52,7 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	}
 	defer src.Close()
 	manifest := readManifest(src, ".")
+	lockDir, ws := resolveWorkspace(project, dir, manifest)
 	if tauri, ok := cargoTauri(manifest, features); ok {
 		out.trayIcon = tauri.has("tray-icon")
 		out.tauriFeatures = &core.TauriFeatures{
@@ -72,8 +73,6 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	}
 	pkg, _ := manifest["package"].(map[string]any)
 	out.name, _ = pkg["name"].(string)
-	workspace, _ := pkg["workspace"].(string)
-	lockDir, ws := cargoWorkspace(project, dir, workspace)
 	out.workspace = lockDir
 	field := func(key string) any {
 		if inherited, _ := pkg[key].(map[string]any); inherited["workspace"] == true {
@@ -118,6 +117,50 @@ func cargoTauri(manifest map[string]any, features []string) (crate, bool) {
 	return crate{}, false
 }
 
+// resolveWorkspace expands the member's dependency tables and returns the
+// matching workspace package fields. The member is a private parse tree.
+func resolveWorkspace(project *os.Root, dir string, member map[string]any) (string, map[string]any) {
+	pkg, _ := member["package"].(map[string]any)
+	name, _ := pkg["workspace"].(string)
+	lockDir, ws := cargoWorkspace(project, dir, name)
+	shared, _ := ws["dependencies"].(map[string]any)
+	if len(shared) != 0 {
+		inheritCargoDependencies(member, shared)
+	}
+	fields, _ := ws["package"].(map[string]any)
+	return lockDir, fields
+}
+
+// Plugin generation and capability selection use the same Cargo feature
+// sources as config translation, including workspace dependency aliases.
+func projectCrates(srcTauriDir string, requested []string, build bool) map[string]crate {
+	abs, err := filepath.Abs(srcTauriDir)
+	if err != nil {
+		return nil
+	}
+	root, _, err := ResolveSourcePaths(abs)
+	if err != nil {
+		root = abs
+	}
+	dir, err := filepath.Rel(root, abs)
+	if err != nil || !filepath.IsLocal(dir) {
+		return nil
+	}
+	project, err := os.OpenRoot(root)
+	if err != nil {
+		return nil
+	}
+	defer project.Close()
+	src, err := project.OpenRoot(dir)
+	if err != nil {
+		return nil
+	}
+	defer src.Close()
+	manifest := readManifest(src, ".")
+	resolveWorkspace(project, dir, manifest)
+	return selectCargoFeatures(manifest, requested).dependencies(manifest, build)
+}
+
 func cargoWorkspace(root *os.Root, dir, workspace string) (string, map[string]any) {
 	local := dir
 	if workspace != "" {
@@ -130,8 +173,7 @@ func cargoWorkspace(root *os.Root, dir, workspace string) (string, map[string]an
 	for filepath.IsLocal(dir) {
 		ws, ok := readManifest(root, dir)["workspace"].(map[string]any)
 		if ok {
-			pkg, _ := ws["package"].(map[string]any)
-			return dir, pkg
+			return dir, ws
 		}
 		if workspace != "" || dir == "." {
 			break

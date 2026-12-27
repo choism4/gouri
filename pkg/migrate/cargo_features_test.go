@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -97,5 +98,71 @@ func TestMigrateBuildFeaturesSelectJSON5Capabilities(t *testing.T) {
 		if allows(policy, "plugin:window|title") != (feature != "links") {
 			t.Errorf("JSON5 capability, feature %q", feature)
 		}
+	}
+}
+
+func TestCargoWorkspaceFeatures(t *testing.T) {
+	policy, cfg, _, out := migrated(t, map[string]string{
+		"Cargo.toml": `[workspace]
+members=["src-tauri"]
+[workspace.dependencies]
+ui={package="tauri",version="2",features=["image-png","unstable"]}
+build={package="tauri-build",version="2",features=["config-json5"]}
+database={package="tauri-plugin-sql",version="2",features=["sqlite"]}
+tauri-plugin-store="2"`,
+		"src-tauri/Cargo.toml": `[package]
+name="app"
+version="0.1.0"
+[dependencies]
+ui={workspace=true,features=["image-ico"]}
+database={workspace=true,optional=true}
+[build-dependencies]
+build.workspace=true
+[features]
+default=["ui/devtools"]
+extra=["ui/tray-icon","dep:database","database?/postgres"]`,
+		"src-tauri/tauri.conf.json":            `{"identifier":"org.example.notes","build":{"features":["extra"]}}`,
+		"src-tauri/capabilities/example.json5": `{identifier:'example', windows:['main'],permissions:['core:window:allow-title']}`,
+	})
+	f := cfg.Build.TauriFeatures
+	if f == nil || !f.ImagePNG || !f.ImageICO || !f.Devtools || !f.Unstable || !cfg.Build.CargoTrayIcon {
+		t.Fatalf("Tauri features %+v tray=%v", f, cfg.Build.CargoTrayIcon)
+	}
+	if !allows(policy, "plugin:window|title") {
+		t.Error("inherited config-json5 ignored")
+	}
+	data, err := os.ReadFile(filepath.Join(out, "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := string(data)
+	if !strings.Contains(main, "tauriplugin.SQLite()") || !strings.Contains(main, "sqlpostgres") || strings.Contains(main, "tauriplugin.Store(") {
+		t.Errorf("unexpected workspace plugins in generated main:\n%s", main)
+	}
+}
+
+func TestCargoMemberDefaults(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "src-tauri")
+	writeFile(t, filepath.Join(dir, "tauri.conf.json"), "{}")
+	writeFile(t, filepath.Join(dir, "..", "Cargo.toml"), `[workspace.dependencies]
+first={package="tauri-plugin-http",version="2",default-features=false,features=["unsafe-headers"]}
+second={version="1",default-features=false}
+third="1"
+unused="2"
+local={version="1",features=["shared"]}`)
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name="demo"
+version="1.0.0"
+[dependencies]
+second={workspace=true,default-features=true}
+third={workspace=true,default-features=false}
+local="1"
+[target.'cfg(unix)'.dependencies]
+first={workspace=true,features=["unsafe-headers","dangerous-settings"]}`)
+	crates := cratesOf(dir)
+	h := crates["tauri-plugin-http"]
+	if len(crates) != 4 || !h.noDefaults || !slices.Equal(h.features, []string{"dangerous-settings", "unsafe-headers"}) ||
+		crates["second"].noDefaults || crates["third"].noDefaults || len(crates["local"].features) != 0 {
+		t.Errorf("unexpected workspace crates: %+v", crates)
 	}
 }
