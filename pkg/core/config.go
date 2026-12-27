@@ -766,7 +766,8 @@ type MacOSBundleConfig struct {
 	Frameworks      []string         `json:"frameworks,omitempty"`
 	SigningIdentity string           `json:"signingIdentity,omitempty"`
 	Entitlements    string           `json:"entitlements,omitempty"`
-	HardenedRuntime bool             `json:"hardenedRuntime,omitempty"`
+	// Explicit false must survive a platform override of Tauri's true default.
+	HardenedRuntime bool `json:"hardenedRuntime"`
 }
 
 // InfoPlistConfig represents custom Info.plist overrides specified either as a file path

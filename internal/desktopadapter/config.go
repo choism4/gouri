@@ -715,6 +715,7 @@ func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
 		}
 	}
 	if mac := b.MacOS; mac != nil {
+		out.MacOS.HardenedRuntime = mac.HardenedRuntime
 		if mac.Files != nil {
 			out.MacOS.Files = maps.Clone(mac.Files)
 		}

@@ -11,7 +11,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/fstest"
 
+	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -267,5 +269,36 @@ func TestMigratedUpdaterLeavesRelaunchToProcessPlugin(t *testing.T) {
 	}
 	if strings.Contains(string(src), "updater.NewBundleInstaller(bundlePath, true)") {
 		t.Fatal("installation schedules a second, unconditional relaunch")
+	}
+}
+
+func TestHardenedRuntimePlatformOverride(t *testing.T) {
+	dir := t.TempDir()
+	for file, data := range map[string]string{
+		"tauri.conf.json":       `{"identifier":"org.example.test","bundle":{"macOS":{"bundleName":"Demo"}}}`,
+		"tauri.macos.conf.json": `{"bundle":{"macOS":{"hardenedRuntime":false}}}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{"gouri.conf.json": {Data: result.ConfigJSON}, "gouri.macos.conf.json": {Data: result.PlatformOverlays["gouri.macos.conf.json"]}}
+	for _, system := range []string{"linux", "darwin"} {
+		cfg, err := core.ParseConfigFS(files, system)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: system})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := system != "darwin"
+		if m := cfg.Bundle.MacOS; m == nil || m.HardenedRuntime != want || app.Config.Bundle.MacOS.HardenedRuntime != want {
+			t.Errorf("%s: expected hardenedRuntime=%t after applying platform configuration", system, want)
+		}
 	}
 }

@@ -912,7 +912,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	var macOSCfg *core.MacOSBundleConfig
 	ensureMacOS := func() *core.MacOSBundleConfig {
 		if macOSCfg == nil {
-			macOSCfg = &core.MacOSBundleConfig{}
+			macOSCfg = &core.MacOSBundleConfig{HardenedRuntime: tauriWindowDefaults}
 		}
 		return macOSCfg
 	}
@@ -940,10 +940,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			ensureMacOS().Entitlements = ent
 		}
 		if rawMacOS.HardenedRuntime != nil {
-			if *rawMacOS.HardenedRuntime {
-				ensureMacOS().HardenedRuntime = true
-			}
-		} else if macOSCfg != nil && macOSCfg.SigningIdentity != "" && macOSCfg.SigningIdentity != "-" {
+			ensureMacOS().HardenedRuntime = *rawMacOS.HardenedRuntime
+		} else if !tauriWindowDefaults && macOSCfg != nil && macOSCfg.SigningIdentity != "" && macOSCfg.SigningIdentity != "-" {
 			macOSCfg.HardenedRuntime = true
 		}
 		if rawMacOS.InfoPlist != nil && (rawMacOS.InfoPlist.Path != "" || len(rawMacOS.InfoPlist.Values) > 0) {

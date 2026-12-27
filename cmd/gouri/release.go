@@ -49,9 +49,11 @@ func resolveMacOSSignConfig(appDir string, cfg core.Config, flagIdentity, flagEn
 		if ent := strings.TrimSpace(cfg.Bundle.MacOS.Entitlements); ent != "" {
 			out.Entitlements = ent
 		}
-		if cfg.Bundle.MacOS.HardenedRuntime {
-			out.HardenedRuntime = true
-		}
+		out.HardenedRuntime = cfg.Bundle.MacOS.HardenedRuntime
+	} else if cfg.App.TauriWindowDefaults {
+		// Tauri defaults to hardened runtime even if an identity is
+		// supplied only at build time. This does not select an identity.
+		out.HardenedRuntime = true
 	}
 
 	if envID := strings.TrimSpace(os.Getenv("GOURI_CODESIGN_IDENTITY")); envID != "" {
