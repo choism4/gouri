@@ -14,7 +14,7 @@ type cargoDefaults struct {
 	name, version, binary, tauri, workspace string
 	authors                                 []string
 	description, homepage, license          string
-	ambiguous, trayIcon                     bool
+	ambiguous, trayIcon, unstable           bool
 }
 
 func readManifest(root *os.Root, dir string) map[string]any {
@@ -50,7 +50,9 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	}
 	defer src.Close()
 	manifest := readManifest(src, ".")
-	out.trayIcon = cargoTrayIcon(manifest, features)
+	tauri := cargoTauri(manifest, features)
+	out.trayIcon = tauri.has("tray-icon")
+	out.unstable = tauri.has("unstable")
 	// tauri-cli's dev_options enables each default except the custom
 	// protocol and named features that directly enable it.
 	names, _ := manifest["features"].(map[string]any)
@@ -96,15 +98,18 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	return out
 }
 
-// Cargo features can enable a tray even without app.trayIcon.
-func cargoTrayIcon(manifest map[string]any, features []string) bool {
+// Resolve features of the tauri dependency, including renamed crates.
+func cargoTauri(manifest map[string]any, features []string) crate {
 	selected := selectCargoFeatures(manifest, features)
 	if c, ok := selected.dependencies(manifest, false)["tauri"]; ok {
-		return c.has("tray-icon")
+		return c
 	}
 	// Feature forwarding can be explicit even without a local dependencies table.
 	_, listed := manifest["dependencies"].(map[string]any)
-	return !listed && selected.enabled["tauri"] && slices.Contains(selected.forwarded["tauri"], "tray-icon")
+	if !listed && selected.enabled["tauri"] {
+		return crate{features: selected.forwarded["tauri"]}
+	}
+	return crate{}
 }
 
 func cargoWorkspace(root *os.Root, dir, workspace string) (string, map[string]any) {

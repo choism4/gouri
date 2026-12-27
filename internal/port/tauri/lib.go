@@ -73,6 +73,7 @@ type Context struct {
 	Authority              *ipc.RuntimeAuthority
 	Pattern                Pattern
 	Dev                    bool
+	Unstable               bool // tauri/unstable in the source application
 	// DevRootCertificate is the PEM text of TAURI_DEV_ROOT_CERTIFICATE. The program embeds it, because a phone
 	// does not have the variable at run time.
 	DevRootCertificate []byte

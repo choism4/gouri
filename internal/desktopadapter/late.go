@@ -73,6 +73,9 @@ func lateRefusals(built, next Application, s Settings) (fields []string) {
 	if built.FrontendURL != next.FrontendURL {
 		fields = append(fields, "build.frontendDist")
 	}
+	if built.CargoUnstable != next.CargoUnstable {
+		fields = append(fields, "build.cargoUnstable")
+	}
 	if built.TauriCrateVersion != next.TauriCrateVersion {
 		fields = append(fields, "build.tauriCrateVersion")
 	}

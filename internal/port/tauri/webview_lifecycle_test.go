@@ -447,3 +447,42 @@ func TestWindowAddChildClosingWindowAndLabelFree(t *testing.T) {
 		}
 	})
 }
+
+func TestWebviewChildFeature(t *testing.T) {
+	guitest.Headless(t, "The app window dispatcher records child bounds in memory.")
+	h, win, disp, wp := newLifecycleTestEnv(t)
+	main := attachTestChild(t, win, "main", &lifecycleViewDispatch{})
+	command := func(name, body, want string) {
+		t.Helper()
+		handled, result, got := dispatchPlugin(t, wp, main, "plugin:webview|"+name, []byte(body))
+		if !handled || !got || result.IsErr != (want != "") || result.IsErr && result.Err.Error() != want {
+			t.Fatalf("%s(%s) got %+v, expected %q", name, body, result, want)
+		}
+	}
+	const args = `{"windowLabel":"main","options":{"label":"pane","x":3.5,"y":-4,"width":200,"height":110}}`
+	const required = "this feature requires the `unstable` flag on Cargo.toml"
+	command("create_webview", "{}", required)
+	command("create_webview", args, required)
+	command("reparent", `{"window":"absent"}`, "")
+	command("reparent", `{"window":"main"}`, "cannot reparent when using a WebviewWindow")
+	if len(disp.created) != 0 || main.Window() != win {
+		t.Fatal("stable build changed the view hierarchy")
+	}
+	h.core.context.Unstable = true
+	command("create_webview", `{"windowLabel":"missing","options":{}}`, "window not found")
+	command("create_webview", `{"windowLabel":"main","options":{}}`, "missing parameter `options.x`")
+	command("create_webview", `{"windowLabel":"main","options":{"x":1}}`, "missing parameter `options.y`")
+	command("create_webview", args, "")
+	child := h.GetWebview("pane")
+	if child == nil || child.Window() != win || disp.lastBounds == nil || disp.lastBounds.Position != (dpi.LogicalPosition{X: 3.5, Y: -4}) || disp.lastBounds.Size != (dpi.LogicalSize{Width: 200, Height: 110}) {
+		t.Fatalf("child bounds: %+v", disp.lastBounds)
+	}
+	command("create_webview", args, "a webview with label `pane` already exists")
+	if len(disp.created) != 1 || h.GetWebview("pane") != child {
+		t.Fatal("duplicate insertion changed the registered view")
+	}
+	command("webview_close", `{"label":"pane"}`, "")
+	if h.GetWebview("pane") != nil || h.GetWebview("main") != main {
+		t.Fatal("wrong webview closed")
+	}
+}

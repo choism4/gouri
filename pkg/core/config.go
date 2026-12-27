@@ -809,6 +809,8 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // and CargoBinaryName is the selected executable before mainBinaryName
 // overrides it. Neither sets the display name. CargoTrayIcon records the
 // dependency on the tray library, including programmatically created trays.
+// CargoUnstable enables child webviews when the source tauri dependency
+// selected the unstable feature.
 type BuildConfig struct {
 	// Runner retains Tauri's executable or {cmd, cwd, args} form. RunnerBaseDir
 	// is where the source CLI resolves its relative working directory.
@@ -829,6 +831,7 @@ type BuildConfig struct {
 	CargoPackageName       string       `json:"cargoPackageName,omitempty"`
 	CargoBinaryName        string       `json:"cargoBinaryName,omitempty"`
 	CargoTrayIcon          bool         `json:"cargoTrayIcon,omitempty"`
+	CargoUnstable          bool         `json:"cargoUnstable,omitempty"`
 	CargoAuthors           []string     `json:"cargoAuthors,omitempty"`
 	CargoDescription       string       `json:"cargoDescription,omitempty"`
 	DevURL                 string       `json:"devUrl,omitempty"`
@@ -861,6 +864,7 @@ type buildConfigJSON struct {
 	CargoPackageName       string             `json:"cargoPackageName,omitempty"`
 	CargoBinaryName        string             `json:"cargoBinaryName,omitempty"`
 	CargoTrayIcon          bool               `json:"cargoTrayIcon,omitempty"`
+	CargoUnstable          bool               `json:"cargoUnstable,omitempty"`
 	CargoAuthors           []string           `json:"cargoAuthors,omitempty"`
 	CargoDescription       string             `json:"cargoDescription,omitempty"`
 	DevURL                 string             `json:"devUrl,omitempty"`
@@ -891,6 +895,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		CargoPackageName:       raw.CargoPackageName,
 		CargoBinaryName:        raw.CargoBinaryName,
 		CargoTrayIcon:          raw.CargoTrayIcon,
+		CargoUnstable:          raw.CargoUnstable,
 		CargoAuthors:           raw.CargoAuthors,
 		CargoDescription:       raw.CargoDescription,
 		DevURL:                 raw.DevURL,
@@ -935,6 +940,7 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 		CargoPackageName:       b.CargoPackageName,
 		CargoBinaryName:        b.CargoBinaryName,
 		CargoTrayIcon:          b.CargoTrayIcon,
+		CargoUnstable:          b.CargoUnstable,
 		CargoAuthors:           b.CargoAuthors,
 		CargoDescription:       b.CargoDescription,
 		DevURL:                 b.DevURL,

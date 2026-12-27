@@ -378,8 +378,41 @@ type webviewWindowCreator interface {
 	CreateWebviewWindowFromConfig(cfg tauriutils.WindowConfig) error
 }
 
-type webviewReparenter interface {
-	Reparent(window *Window) error
+// createChildWebview implements desktop_commands::create_webview. Stable
+// builds reject the command before parsing any arguments.
+func createChildWebview(invoke ipc.Invoke, plugin string) (ipc.IpcResponse, *ipc.InvokeError) {
+	app := appHandleFromInvoke(invoke)
+	if app == nil || app.core.context == nil || !app.core.context.Unstable {
+		return nil, invokeErrPtr(&taurierr.Error{Kind: ErrKindUnstableFeatureNotSupported})
+	}
+	label, ie := decodeArgAsync[string](invoke, plugin, "windowLabel")
+	if ie != nil {
+		return nil, ie
+	}
+	options, ie := decodeArgAsync[wireWindowConfig](invoke, plugin, "options")
+	if ie != nil {
+		return nil, ie
+	}
+	window := app.GetWindow(label)
+	if window == nil {
+		return nil, invokeErrPtr(&taurierr.Error{Kind: ErrKindWindowNotFound})
+	}
+	c := &options.cfg
+	if c.X == nil {
+		return nil, invokeErrPtr(fmt.Errorf("missing parameter `options.x`"))
+	}
+	if c.Y == nil {
+		return nil, invokeErrPtr(fmt.Errorf("missing parameter `options.y`"))
+	}
+	builder, err := WebviewBuilderFromConfig(c)
+	if err != nil {
+		return nil, invokeErrPtr(err)
+	}
+	_, err = window.AddChild(builder, dpi.LogicalPosition{X: *c.X, Y: *c.Y}, dpi.LogicalSize{Width: c.Width, Height: c.Height})
+	if err != nil {
+		return nil, invokeErrPtr(err)
+	}
+	return jsonIpcResp(nil)
 }
 
 // webviewPlugin mirrors tauri::webview::plugin::init with devtools disabled
@@ -478,7 +511,7 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 			switch cmd {
 			case "create_webview":
 				invoke.Resolver.RespondAsync(func() (ipc.IpcResponse, *ipc.InvokeError) {
-					return nil, invokeErrPtr(&taurierr.Error{Kind: ErrKindUnstableFeatureNotSupported})
+					return createChildWebview(invoke, plugin)
 				})
 				return true
 
@@ -796,13 +829,15 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 						return nil, invokeErrPtr(err)
 					}
 					if win := target.GetWindow(windowLabel); win != nil {
-						if rep, ok := any(target).(webviewReparenter); ok {
-							if err := rep.Reparent(win); err != nil {
-								return nil, invokeErrPtr(err)
-							}
-							return jsonIpcResp(nil)
+						// Tauri checks both owners in stable builds. Release the
+						// current window lock before enumerating its webviews.
+						c := target.manager().context
+						if (c == nil || !c.Unstable) && (target.Window().isWebviewWindow() || win.isWebviewWindow()) {
+							return nil, invokeErrPtr(&Error{Kind: ErrKindCannotReparentWebviewWindow})
 						}
-						return nil, invokeErrPtr(MissingSliceError{"webview/mod.rs reparent"})
+						if err := target.Reparent(win); err != nil {
+							return nil, invokeErrPtr(err)
+						}
 					}
 					return jsonIpcResp(nil)
 				})

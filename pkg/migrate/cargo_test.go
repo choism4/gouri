@@ -199,3 +199,32 @@ func TestCargoBundleFallbacks(t *testing.T) {
 		}
 	}
 }
+
+func TestCargoChildWebviewSelection(t *testing.T) {
+	for _, tt := range []struct {
+		manifest, build string
+		want            bool
+	}{
+		{"[dependencies]\ntauri='2'", "", false},
+		{"[dependencies]\ntauri={version='2',features=['unstable']}", "", true},
+		{"[dependencies]\ntauri='2'\n[features]\noptional=['tauri/unstable']", "", false},
+		{"[dependencies]\ntauri='2'\n[features]\noptional=['tauri/unstable']", "optional", true},
+		{"[dependencies]\nwindowing={package='tauri',version='2'}\n[features]\ndefault=['windowing/unstable']", "", true},
+		{"[dependencies]\ntauri='2'\nother={version='1',features=['unstable']}", "", false},
+	} {
+		dir := filepath.Join(t.TempDir(), "src-tauri")
+		writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='panes'\nversion='1.0.0'\n"+tt.manifest)
+		writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"build":{"features":["`+tt.build+`"]}}`)
+		got, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := core.ParseConfig(got.ConfigJSON)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Build.CargoUnstable != tt.want {
+			t.Errorf("unstable = %v, want %v for %s (%s)", cfg.Build.CargoUnstable, tt.want, tt.manifest, tt.build)
+		}
+	}
+}
