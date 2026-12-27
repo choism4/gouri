@@ -1033,3 +1033,55 @@ func TestAppTauriVersionIsPerApplication(t *testing.T) {
 		}
 	}
 }
+
+func TestImageCommandFeatures(t *testing.T) {
+	guitest.Headless(t, "The webview and image resource table are in memory.")
+	h := newTestHarness("linux")
+	ints := make([]int, len(testPNG1x1Red))
+	for i, b := range testPNG1x1Red {
+		ints[i] = int(b)
+	}
+	raw := mustJSON(map[string]any{"bytes": ints})
+	for _, d := range []image.Decoder{image.NoFormats, image.PNGOnly, image.AllFormats} {
+		wp, err := imagePluginWithDecoder(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.app.core.context.ImageDecoder = d
+		for _, command := range []string{"from_path", "from_bytes"} {
+			if d == image.NoFormats {
+				_, result, _ := dispatchPlugin(t, wp, h.webview, "plugin:image|"+command, []byte("{}"))
+				want := command + " is only supported if the `image-ico` or `image-png` Cargo features are enabled"
+				if !result.IsErr || result.Err.Error() != want {
+					t.Errorf("%s result %+v", command, result)
+				}
+			}
+		}
+		_, result, _ := dispatchPlugin(t, wp, h.webview, "plugin:image|from_bytes", raw)
+		if result.IsErr != (d == image.NoFormats) {
+			t.Fatalf("decoder %d got %+v", d, result)
+		}
+		_, result, _ = dispatchPlugin(t, wp, h.webview, "plugin:image|new", []byte(`{"rgba":[1,2,3,4],"width":1,"height":1}`))
+		if result.IsErr {
+			t.Fatal(result.Err)
+		}
+		id, err := image.NewCmd(h.webview.ResourcesTable(), []byte{1, 2, 3, 4}, 1, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, js := range []image.JsImage{
+			{Kind: image.JsImageResource, Resource: id},
+			{Kind: image.JsImageRGBA, RGBA: []byte{4, 3, 2, 1}, Width: 1, Height: 1},
+			{Kind: image.JsImageBytes, Bytes: testPNG1x1Red},
+		} {
+			img, err := h.webview.decodeImage(js)
+			if d == image.NoFormats && js.Kind == image.JsImageBytes {
+				if err == nil || err.Error() != "expected RGBA image data, found raw bytes" {
+					t.Fatalf("raw bytes: %v", err)
+				}
+			} else if err != nil || img.Width() != 1 || img.Height() != 1 {
+				t.Fatalf("image %d: %v", js.Kind, err)
+			}
+		}
+	}
+}

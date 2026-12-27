@@ -84,13 +84,29 @@ func (s *wireBorrowedStr) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (w *Webview) decodeImage(value image.JsImage) (*image.Image, error) {
+	decoder := image.AllFormats
+	if ctx := w.manager().context; ctx != nil {
+		decoder = ctx.ImageDecoder
+	}
+	return decoder.IntoImg(value, w.ResourcesTable())
+}
+
 // imagePlugin mirrors tauri::image::plugin::init.
-func imagePlugin() (*Plugin, error) {
+func imagePlugin() (*Plugin, error) { return imagePluginWithDecoder(image.AllFormats) }
+
+func imagePluginWithDecoder(decoder image.Decoder) (*Plugin, error) {
 	return &Plugin{
 		Name: "image",
 		ExtendAPI: func(invoke ipc.Invoke) bool {
 			const plugin = "image"
-			switch invoke.Message.Command() {
+			command := invoke.Message.Command()
+			// Feature-disabled handlers take no arguments in Tauri.
+			if decoder == image.NoFormats && (command == "from_bytes" || command == "from_path") {
+				_ = invoke.Resolver.Reject(decoder.DisabledError(command))
+				return true
+			}
+			switch command {
 			case "new":
 				rgba, ok := decodeCommandArg[[]byte](invoke, plugin, "rgba")
 				if !ok {
@@ -121,7 +137,7 @@ func imagePlugin() (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				rid, err := image.FromBytesCmd(table, data)
+				rid, err := decoder.FromBytesCmd(table, data)
 				resolveCommandResult(invoke, rid, err)
 				return true
 
@@ -134,7 +150,7 @@ func imagePlugin() (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				rid, err := image.FromPathCmd(table, string(p))
+				rid, err := decoder.FromPathCmd(table, string(p))
 				resolveCommandResult(invoke, rid, err)
 				return true
 

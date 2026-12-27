@@ -13,6 +13,7 @@ import (
 	"slices"
 
 	"github.com/choism4/gouri/internal/port/tauri/event"
+	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
@@ -74,6 +75,9 @@ type Context struct {
 	Pattern                Pattern
 	Dev                    bool
 	Unstable               bool // tauri/unstable in the source application
+	Devtools               bool
+	DisableTray            bool
+	ImageDecoder           image.Decoder
 	// DevRootCertificate is the PEM text of TAURI_DEV_ROOT_CERTIFICATE. The program embeds it, because a phone
 	// does not have the variable at run time.
 	DevRootCertificate []byte

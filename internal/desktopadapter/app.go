@@ -317,6 +317,7 @@ func (a *App) buildLocked(id uint64) error {
 	}
 	context := &tauri.Context{
 		Dev:         buildmode.DevMode(a.opts.Settings.DevMode),
+		Devtools:    buildmode.DevMode(a.opts.Settings.DevMode) || buildmode.Development(),
 		DefaultMenu: tauri.DefaultMenu,
 		// Upstream crates/tauri/src/scope/mod.rs:53-72: when protocol-asset is
 		// disabled, Scopes::allow_file and Scopes::allow_directory are Ok(())
@@ -332,7 +333,12 @@ func (a *App) buildLocked(id uint64) error {
 	if configured {
 		context.Config, context.PackageInfo = converted.Config, converted.Package
 		context.TauriCrateVersion = converted.TauriCrateVersion
-		context.Unstable = converted.CargoUnstable
+		context.Unstable = converted.features.Unstable
+		context.DisableTray = converted.features.disableTray
+		context.Devtools = context.Devtools || converted.features.Devtools
+		if converted.features.source {
+			context.ImageDecoder = image.DecoderFor(converted.features.ImagePNG, converted.features.ImageICO)
+		}
 		if converted.Config.App.TrayIcon != nil {
 			context.BuildTray = func(h *tauri.AppHandle, cfg *tauriutils.TrayIconConfig) error {
 				img, err := a.decodeIcon(converted.TrayIconData)

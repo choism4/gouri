@@ -262,6 +262,13 @@ were outside that run.
   Plugin options are retained for backend code, including options for custom
   plugins. Keeping an option does not install a plugin or implement its behavior.
   Verify each plugin against its original npm client and permissions.
+- Migration reads the `tauri` dependency and follows feature aliases from
+  Cargo defaults and `build.features`. The `unstable` feature enables
+  child webview creation. Tray commands are available with `tray-icon`
+  or a configured tray, and `devtools` enables the developer tools command
+  in release builds. `image-png` enables PNG decoding. `image-ico` enables
+  ICO, PNG and BMP. Raw RGBA and existing image resources work even
+  without either decoder. Re-run migration after changing Cargo features.
 - Cargo package and workspace metadata supply missing bundle fields such as
   the short description, homepage and license. Explicit empty strings stay
   empty. Check `build.tauriCliVersion` against the CLI used for packaging,

@@ -191,11 +191,11 @@ func (i *jsImage) UnmarshalJSON(data []byte) error {
 }
 
 // into is JsImage::into_img with a copy of the image, nil for nil.
-func (i *jsImage) into(t *resources.ResourceTable) (*image.Image, error) {
+func (i *jsImage) into(w *Webview) (*image.Image, error) {
 	if i == nil {
 		return nil, nil
 	}
-	img, err := i.IntoImg(t)
+	img, err := w.decodeImage(i.JsImage)
 	if err != nil {
 		return nil, ioError(err)
 	}
@@ -301,11 +301,11 @@ func (a *aboutPayload) UnmarshalJSON(data []byte) error {
 }
 
 // intoMetadata is AboutMetadata::into_metadata.
-func (a *aboutPayload) intoMetadata(t *resources.ResourceTable) (*AboutMetadata, error) {
+func (a *aboutPayload) intoMetadata(w *Webview) (*AboutMetadata, error) {
 	if a == nil {
 		return nil, nil
 	}
-	icon, err := a.icon.into(t)
+	icon, err := a.icon.into(w)
 	if err != nil {
 		return nil, err
 	}
@@ -404,7 +404,6 @@ type (
 )
 
 func (p SubmenuPayload) create(w *Webview) (*Submenu, error) {
-	t := w.ResourcesTable()
 	b := NewSubmenuBuilder(w, p.Text)
 	b.id = p.ID
 	defer b.Close()
@@ -415,7 +414,7 @@ func (p SubmenuPayload) create(w *Webview) (*Submenu, error) {
 		if p.Icon.native != nil {
 			b.SubmenuNativeIcon(*p.Icon.native)
 		} else {
-			icon, err := p.Icon.image.into(t)
+			icon, err := p.Icon.image.into(w)
 			if err != nil {
 				return nil, err
 			}
@@ -445,7 +444,7 @@ func (p IconMenuItemPayload) create(w *Webview) (item *IconMenuItem, err error) 
 		item, err = newNativeIconMenuItem(w, p.ID, p.Text, enabledOr(p.Enabled), p.Icon.native, p.Accelerator)
 	} else {
 		var icon *image.Image
-		if icon, err = p.Icon.image.into(w.ResourcesTable()); err == nil {
+		if icon, err = p.Icon.image.into(w); err == nil {
 			item, err = newIconMenuItem(w, p.ID, p.Text, enabledOr(p.Enabled), icon, p.Accelerator)
 		}
 	}
@@ -467,7 +466,7 @@ func (p PredefinedMenuItemPayload) create(w *Webview) (*PredefinedMenuItem, erro
 	if create := predefinedItems[p.Item.index].create; create != nil {
 		return create(w, p.Text)
 	}
-	metadata, err := p.Item.about.intoMetadata(w.ResourcesTable())
+	metadata, err := p.Item.about.intoMetadata(w)
 	if err != nil {
 		return nil, err
 	}
@@ -966,7 +965,7 @@ var menuCommands = map[string]command{
 			case icon.native != nil:
 				return nil, i.SetNativeIcon(icon.native)
 			}
-			img, err := icon.image.into(w.ResourcesTable())
+			img, err := icon.image.into(w)
 			if err != nil {
 				return nil, err
 			}

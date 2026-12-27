@@ -797,6 +797,16 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 	return []byte("null"), nil
 }
 
+// TauriFeatures describes the Tauri dependency selected by Cargo. A nil
+// feature set keeps the defaults of projects created directly with Gouri.
+// The tray feature also controls packaging and is stored in CargoTrayIcon.
+type TauriFeatures struct {
+	Unstable bool `json:"unstable,omitempty"`
+	Devtools bool `json:"devtools,omitempty"`
+	ImagePNG bool `json:"imagePng,omitempty"`
+	ImageICO bool `json:"imageIco,omitempty"`
+}
+
 // BuildConfig configures development server and static frontend asset paths, and the
 // frontend hook commands `gouri dev` and `gouri build` run (Tauri v2 build.* semantics).
 //
@@ -809,8 +819,6 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // and CargoBinaryName is the selected executable before mainBinaryName
 // overrides it. Neither sets the display name. CargoTrayIcon records the
 // dependency on the tray library, including programmatically created trays.
-// CargoUnstable enables child webviews when the source tauri dependency
-// selected the unstable feature.
 type BuildConfig struct {
 	// Runner retains Tauri's executable or {cmd, cwd, args} form. RunnerBaseDir
 	// is where the source CLI resolves its relative working directory.
@@ -827,20 +835,20 @@ type BuildConfig struct {
 	// getTauriVersion. It is independent of the app version and the bundler.
 	TauriCrateVersion string `json:"tauriCrateVersion,omitempty"`
 	// TauriCLIVersion records the resolved JS CLI behind the original bundles.
-	TauriCLIVersion        string       `json:"tauriCliVersion,omitempty"`
-	CargoPackageName       string       `json:"cargoPackageName,omitempty"`
-	CargoBinaryName        string       `json:"cargoBinaryName,omitempty"`
-	CargoTrayIcon          bool         `json:"cargoTrayIcon,omitempty"`
-	CargoUnstable          bool         `json:"cargoUnstable,omitempty"`
-	CargoAuthors           []string     `json:"cargoAuthors,omitempty"`
-	CargoDescription       string       `json:"cargoDescription,omitempty"`
-	DevURL                 string       `json:"devUrl,omitempty"`
-	FrontendDist           string       `json:"-"`
-	FrontendDistFiles      []string     `json:"-"`
-	AdditionalWatchFolders []string     `json:"additionalWatchFolders,omitempty"`
-	BeforeDevCommand       *HookCommand `json:"beforeDevCommand,omitempty"`
-	BeforeBuildCommand     *HookCommand `json:"beforeBuildCommand,omitempty"`
-	BeforeBundleCommand    *HookCommand `json:"beforeBundleCommand,omitempty"`
+	TauriCLIVersion        string         `json:"tauriCliVersion,omitempty"`
+	CargoPackageName       string         `json:"cargoPackageName,omitempty"`
+	CargoBinaryName        string         `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon          bool           `json:"cargoTrayIcon,omitempty"`
+	TauriFeatures          *TauriFeatures `json:"tauriFeatures,omitempty"`
+	CargoAuthors           []string       `json:"cargoAuthors,omitempty"`
+	CargoDescription       string         `json:"cargoDescription,omitempty"`
+	DevURL                 string         `json:"devUrl,omitempty"`
+	FrontendDist           string         `json:"-"`
+	FrontendDistFiles      []string       `json:"-"`
+	AdditionalWatchFolders []string       `json:"additionalWatchFolders,omitempty"`
+	BeforeDevCommand       *HookCommand   `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand     *HookCommand   `json:"beforeBuildCommand,omitempty"`
+	BeforeBundleCommand    *HookCommand   `json:"beforeBundleCommand,omitempty"`
 }
 
 // WindowsBuildConfig retains the MSVC runtime preference exposed by Tauri.
@@ -864,7 +872,7 @@ type buildConfigJSON struct {
 	CargoPackageName       string             `json:"cargoPackageName,omitempty"`
 	CargoBinaryName        string             `json:"cargoBinaryName,omitempty"`
 	CargoTrayIcon          bool               `json:"cargoTrayIcon,omitempty"`
-	CargoUnstable          bool               `json:"cargoUnstable,omitempty"`
+	TauriFeatures          *TauriFeatures     `json:"tauriFeatures,omitempty"`
 	CargoAuthors           []string           `json:"cargoAuthors,omitempty"`
 	CargoDescription       string             `json:"cargoDescription,omitempty"`
 	DevURL                 string             `json:"devUrl,omitempty"`
@@ -895,7 +903,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		CargoPackageName:       raw.CargoPackageName,
 		CargoBinaryName:        raw.CargoBinaryName,
 		CargoTrayIcon:          raw.CargoTrayIcon,
-		CargoUnstable:          raw.CargoUnstable,
+		TauriFeatures:          raw.TauriFeatures,
 		CargoAuthors:           raw.CargoAuthors,
 		CargoDescription:       raw.CargoDescription,
 		DevURL:                 raw.DevURL,
@@ -940,7 +948,7 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 		CargoPackageName:       b.CargoPackageName,
 		CargoBinaryName:        b.CargoBinaryName,
 		CargoTrayIcon:          b.CargoTrayIcon,
-		CargoUnstable:          b.CargoUnstable,
+		TauriFeatures:          b.TauriFeatures,
 		CargoAuthors:           b.CargoAuthors,
 		CargoDescription:       b.CargoDescription,
 		DevURL:                 b.DevURL,

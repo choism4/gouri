@@ -108,7 +108,7 @@ func (t Type) newRuntime(args tauriruntime.RuntimeInitArgs, anyThread bool) (tau
 				windows:      &windowsStore{windows: map[tauriruntime.WindowID]*windowWrapper{}},
 			},
 			webviewRuntimeInstalled: err == nil,
-			devtools:                t.Devtools || t.DebugAssertions,
+			devtools:                args.Devtools || t.Devtools || t.DebugAssertions,
 			debugAssertions:         t.DebugAssertions,
 		},
 		eventLoop: eventLoop,

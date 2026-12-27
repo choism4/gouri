@@ -231,7 +231,7 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 			}
 		}
 	}
-	args := rt.RuntimeInitArgs{ShouldTerminate: ctx.ShouldTerminate}
+	args := rt.RuntimeInitArgs{ShouldTerminate: ctx.ShouldTerminate, Devtools: ctx.Devtools}
 	if runtime.GOOS == "windows" {
 		args.MsgHook = func(msg uintptr) bool {
 			m.Menu.mu.Lock()
@@ -303,9 +303,14 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	}()
 	a := &App{h.managerRef, &appLoop{runtime: r, setupHook: o.setup, configured: o.configured}}
 	if o.core == nil {
-		o.core = []func() (*Plugin, error){pathPlugin, m.eventPlugin, windowPlugin, webviewPlugin, appPlugin, resourcesPlugin, imagePlugin}
+		webview := func() (*Plugin, error) { return webviewPluginWithDevtools(ctx.Devtools) }
+		images := func() (*Plugin, error) { return imagePluginWithDecoder(ctx.ImageDecoder) }
+		o.core = []func() (*Plugin, error){pathPlugin, m.eventPlugin, windowPlugin, webview, appPlugin, resourcesPlugin, images}
 		if runtime.GOOS != "ios" && runtime.GOOS != "android" {
-			o.core = append(o.core, menuPlugin, trayPlugin)
+			o.core = append(o.core, menuPlugin)
+			if !ctx.DisableTray {
+				o.core = append(o.core, trayPlugin)
+			}
 		}
 	}
 	for _, makePlugin := range o.core {

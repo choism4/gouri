@@ -22,7 +22,11 @@ func NewCmd(table *resources.ResourceTable, rgba []byte, width, height uint32) (
 
 // FromBytesCmd mirrors `plugin:image|from_bytes`.
 func FromBytesCmd(table *resources.ResourceTable, data []byte) (resources.ResourceId, error) {
-	img, err := FromBytes(data)
+	return AllFormats.FromBytesCmd(table, data)
+}
+
+func (d Decoder) FromBytesCmd(table *resources.ResourceTable, data []byte) (resources.ResourceId, error) {
+	img, err := d.FromBytes(data)
 	if err != nil {
 		return 0, err
 	}
@@ -31,7 +35,11 @@ func FromBytesCmd(table *resources.ResourceTable, data []byte) (resources.Resour
 
 // FromPathCmd mirrors `plugin:image|from_path`.
 func FromPathCmd(table *resources.ResourceTable, p string) (resources.ResourceId, error) {
-	img, err := FromPath(p)
+	return AllFormats.FromPathCmd(table, p)
+}
+
+func (d Decoder) FromPathCmd(table *resources.ResourceTable, p string) (resources.ResourceId, error) {
+	img, err := d.FromPath(p)
 	if err != nil {
 		return 0, err
 	}

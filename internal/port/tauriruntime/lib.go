@@ -313,6 +313,8 @@ type EventLoopProxy interface {
 
 // RuntimeInitArgs are the arguments a runtime starts with. The zero value is upstream's default.
 type RuntimeInitArgs struct {
+	// Devtools carries the application build setting to the runtime.
+	Devtools bool
 	// AppID is the GTK application id (Linux and the BSDs).
 	AppID *string
 	// MsgHook sees every message of the loop before it is translated, as a pointer to a MSG that is

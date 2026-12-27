@@ -223,8 +223,43 @@ func TestCargoChildWebviewSelection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.Build.CargoUnstable != tt.want {
-			t.Errorf("unstable = %v, want %v for %s (%s)", cfg.Build.CargoUnstable, tt.want, tt.manifest, tt.build)
+		if cfg.Build.TauriFeatures == nil {
+			t.Fatalf("missing Tauri feature selection: %s", got.ConfigJSON)
 		}
+		if cfg.Build.TauriFeatures.Unstable != tt.want {
+			t.Errorf("unstable = %v, want %v for %s (%s)", cfg.Build.TauriFeatures.Unstable, tt.want, tt.manifest, tt.build)
+		}
+	}
+}
+
+func TestCargoPluginFeatures(t *testing.T) {
+	for _, tt := range []struct {
+		name, manifest, build string
+		want                  *core.TauriFeatures
+		tray                  bool
+	}{
+		{"native", "[dependencies]\nother={version='1',features=['devtools','image-ico']}", "", nil, false},
+		{"plain", "[dependencies]\ntauri='2'", "", &core.TauriFeatures{}, false},
+		{"png", "[dependencies]\ntauri={version='2',features=['image-png']}", "", &core.TauriFeatures{ImagePNG: true}, false},
+		{"alias", "[dependencies]\nui={package='tauri',version='2',features=['image-ico']}\n[features]\ndefault=['ui/devtools']\nextra=['ui/tray-icon']", "extra", &core.TauriFeatures{ImageICO: true, Devtools: true}, true},
+		{"weak", "[dependencies]\nui={package='tauri',version='2',optional=true}\n[features]\npng=['ui?/image-png']", "png", nil, false},
+		{"enabled", "[dependencies]\nui={package='tauri',version='2',optional=true}\n[features]\npng=['ui?/image-png','dep:ui']", "png", &core.TauriFeatures{ImagePNG: true}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "src-tauri")
+			writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='features'\nversion='1.0.0'\n"+tt.manifest)
+			writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"build":{"features":["`+tt.build+`"]}}`)
+			got, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := core.ParseConfig(got.ConfigJSON)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f := cfg.Build.TauriFeatures; (f == nil) != (tt.want == nil) || f != nil && *f != *tt.want || cfg.Build.CargoTrayIcon != tt.tray {
+				t.Errorf("got features %+v tray=%v, want %+v tray=%v", f, cfg.Build.CargoTrayIcon, tt.want, tt.tray)
+			}
+		})
 	}
 }

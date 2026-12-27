@@ -4,9 +4,8 @@
 //
 // Translated from tauri 2.12.7, src/image/mod.rs.
 //
-// Supported formats match Cargo features `image-png` and `image-ico`
-// (image 0.25.10 with default-features = false): PNG and ICO only.
-// JPEG, GIF, BMP, WebP, etc. are rejected.
+// With the image crate's default features disabled, image-png enables PNG
+// and image-ico enables PNG, BMP and ICO. See DecoderFor.
 //
 // Pixel decoding notes vs Go stdlib / Rust `image 0.25.10`:
 //   - 16-bit PNG samples (NRGBA64, RGBA64, Gray16) are rounded via
@@ -18,10 +17,8 @@
 //     DIBs, applies the AND mask at every depth (including 32bpp), checks entry
 //     dimensions against enclosed PNG/BMP headers, requires embedded PNGs to be
 //     8-bit RGBA, and validates exact XOR+mask data sizes.
-//   - Windows `FromIconResource` / `FromAppIconResource` (LoadImageW / GDI) are
-//     not implemented in this headless slice and are marked `missing` in the ledger.
 
-// Package image implements Tauri's Image resource, PNG/ICO decoding, JsImage,
+// Package image implements Tauri's Image resource, PNG/ICO/BMP decoding, JsImage,
 // and image plugin commands.
 package image
 
@@ -35,6 +32,7 @@ import (
 	stdimage "image"
 	"image/color"
 	"image/png"
+	"io"
 	"math/bits"
 	"os"
 	"syscall"
@@ -109,16 +107,40 @@ func CheckRGBASize(img Image) error {
 	return nil
 }
 
-// FromBytes mirrors Image::from_bytes supporting PNG and ICO only (matching
-// Cargo features `image-png` and `image-ico` on `image 0.25.10`).
-func FromBytes(data []byte) (Image, error) {
-	if bytes.HasPrefix(data, pngMagic) {
-		return decodePNG(data)
+// Decoder is the set of image formats compiled into the source Tauri app.
+// Go callers with no source manifest retain the full decoder.
+type Decoder uint8
+
+const (
+	AllFormats Decoder = iota
+	PNGOnly
+	NoFormats
+)
+
+// DecoderFor reflects the Cargo features of the image crate. Its ICO
+// decoder also enables PNG, which can be embedded in icon files.
+func DecoderFor(png, ico bool) Decoder {
+	if ico {
+		return AllFormats
 	}
-	if len(data) >= 6 && data[0] == 0 && data[1] == 0 && data[2] == 1 && data[3] == 0 {
-		return decodeICO(data)
+	if png {
+		return PNGOnly
 	}
-	return Image{}, fmt.Errorf("failed to process image: The image format could not be determined")
+	return NoFormats
+}
+
+func (d Decoder) DisabledError(command string) error {
+	return fmt.Errorf("%s is only supported if the `image-ico` or `image-png` Cargo features are enabled", command)
+}
+
+// FromBytes mirrors Image::from_bytes with both Tauri image features.
+func FromBytes(data []byte) (Image, error) { return AllFormats.FromBytes(data) }
+
+func (d Decoder) FromBytes(data []byte) (Image, error) {
+	if d == NoFormats {
+		return Image{}, d.DisabledError("from_bytes")
+	}
+	return d.decode(data)
 }
 
 func formatIOError(err error) error {
@@ -134,12 +156,17 @@ func formatIOError(err error) error {
 }
 
 // FromPath mirrors Image::from_path.
-func FromPath(p string) (Image, error) {
+func FromPath(p string) (Image, error) { return AllFormats.FromPath(p) }
+
+func (d Decoder) FromPath(p string) (Image, error) {
+	if d == NoFormats {
+		return Image{}, d.DisabledError("from_path")
+	}
 	data, err := os.ReadFile(p)
 	if err != nil {
 		return Image{}, formatIOError(err)
 	}
-	return FromBytes(data)
+	return d.FromBytes(data)
 }
 
 func decodePNG(data []byte) (Image, error) {
@@ -148,6 +175,9 @@ func decodePNG(data []byte) (Image, error) {
 	// limit is that of image 0.25.10, 512 MiB.
 	head, err := png.DecodeConfig(bytes.NewReader(cleaned))
 	if err != nil {
+		if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+			return Image{}, errors.New("failed to process image: unexpected end of file")
+		}
 		return Image{}, fmt.Errorf("failed to process image: %w", err)
 	}
 	perPixel := uint64(4)
@@ -167,6 +197,9 @@ func decodePNG(data []byte) (Image, error) {
 	}
 	img, err := png.Decode(bytes.NewReader(cleaned))
 	if err != nil {
+		if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+			return Image{}, errors.New("failed to process image: unexpected end of file")
+		}
 		return Image{}, fmt.Errorf("failed to process image: %w", err)
 	}
 	return imageToNRGBA8(img)
@@ -955,6 +988,10 @@ func (j *JsImage) UnmarshalJSON(data []byte) error {
 
 // IntoImg mirrors JsImage::into_img using the given ResourceTable.
 func (j JsImage) IntoImg(table *resources.ResourceTable) (*Image, error) {
+	return AllFormats.IntoImg(j, table)
+}
+
+func (d Decoder) IntoImg(j JsImage, table *resources.ResourceTable) (*Image, error) {
 	switch j.Kind {
 	case JsImageResource:
 		if table == nil {
@@ -962,13 +999,19 @@ func (j JsImage) IntoImg(table *resources.ResourceTable) (*Image, error) {
 		}
 		return resources.Get[*Image](table, j.Resource)
 	case JsImagePath:
-		img, err := FromPath(j.Path)
+		if d == NoFormats {
+			return nil, errors.New("expected RGBA image data, found a file path")
+		}
+		img, err := d.FromPath(j.Path)
 		if err != nil {
 			return nil, err
 		}
 		return &img, nil
 	case JsImageBytes:
-		img, err := FromBytes(j.Bytes)
+		if d == NoFormats {
+			return nil, errors.New("expected RGBA image data, found raw bytes")
+		}
+		img, err := d.FromBytes(j.Bytes)
 		if err != nil {
 			return nil, err
 		}

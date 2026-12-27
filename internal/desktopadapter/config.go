@@ -73,7 +73,11 @@ type Application struct {
 	UseTauriOrigin bool
 	// TauriCrateVersion belongs to the imported application, not the CLI.
 	TauriCrateVersion string
-	CargoUnstable     bool
+	features          struct {
+		core.TauriFeatures
+		disableTray bool
+		source      bool
+	}
 	// PolicyOfTauri names the scripts and styles of the pages in their policy. See
 	// core.SecurityConfig.DangerousDisableAssetCSPModification.
 	PolicyOfTauri bool
@@ -168,13 +172,17 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		DisableIPC:        map[string]bool{},
 		UseTauriOrigin:    cfg.App.UseTauriOrigin,
 		TauriCrateVersion: cfg.Build.TauriCrateVersion,
-		CargoUnstable:     cfg.Build.CargoUnstable,
 		PolicyOfTauri:     cfg.App.Security.DangerousDisableAssetCSPModification != nil,
 		GOOS:              s.GOOS,
 		DevURL:            activeDevURL(&cfg, s),
 		FrontendURL:       activeFrontendURL(&cfg, s),
 		WindowHTTPS:       map[string]bool{},
 		DeclaredCommands:  clone(cfg.App.Security.DeclaredCommands),
+	}
+	if features := cfg.Build.TauriFeatures; features != nil {
+		app.features.TauriFeatures = *features
+		app.features.source = true
+		app.features.disableTray = !cfg.Build.CargoTrayIcon && cfg.App.TrayIcon == nil
 	}
 	for _, raw := range cfg.App.Security.AppPermissions {
 		app.AppPermissions = append(app.AppPermissions, string(raw))

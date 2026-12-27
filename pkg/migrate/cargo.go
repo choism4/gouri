@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/pkg/core"
 )
 
 type cargoDefaults struct {
@@ -14,7 +15,8 @@ type cargoDefaults struct {
 	name, version, binary, tauri, workspace string
 	authors                                 []string
 	description, homepage, license          string
-	ambiguous, trayIcon, unstable           bool
+	tauriFeatures                           *core.TauriFeatures
+	ambiguous, trayIcon                     bool
 }
 
 func readManifest(root *os.Root, dir string) map[string]any {
@@ -50,9 +52,13 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	}
 	defer src.Close()
 	manifest := readManifest(src, ".")
-	tauri := cargoTauri(manifest, features)
-	out.trayIcon = tauri.has("tray-icon")
-	out.unstable = tauri.has("unstable")
+	if tauri, ok := cargoTauri(manifest, features); ok {
+		out.trayIcon = tauri.has("tray-icon")
+		out.tauriFeatures = &core.TauriFeatures{
+			Unstable: tauri.has("unstable"), Devtools: tauri.has("devtools"),
+			ImagePNG: tauri.has("image-png"), ImageICO: tauri.has("image-ico"),
+		}
+	}
 	// tauri-cli's dev_options enables each default except the custom
 	// protocol and named features that directly enable it.
 	names, _ := manifest["features"].(map[string]any)
@@ -99,17 +105,17 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 }
 
 // Resolve features of the tauri dependency, including renamed crates.
-func cargoTauri(manifest map[string]any, features []string) crate {
+func cargoTauri(manifest map[string]any, features []string) (crate, bool) {
 	selected := selectCargoFeatures(manifest, features)
 	if c, ok := selected.dependencies(manifest, false)["tauri"]; ok {
-		return c
+		return c, true
 	}
 	// Feature forwarding can be explicit even without a local dependencies table.
 	_, listed := manifest["dependencies"].(map[string]any)
 	if !listed && selected.enabled["tauri"] {
-		return crate{features: selected.forwarded["tauri"]}
+		return crate{features: selected.forwarded["tauri"]}, true
 	}
-	return crate{}
+	return crate{}, false
 }
 
 func cargoWorkspace(root *os.Root, dir, workspace string) (string, map[string]any) {

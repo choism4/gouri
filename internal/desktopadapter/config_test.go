@@ -368,7 +368,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		no := false
 		return core.Config{
 			ProductName: "p", Identifier: "i",
-			Build: core.BuildConfig{FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}, BeforeBundleCommand: &core.HookCommand{Script: "s"}},
+			Build: core.BuildConfig{TauriFeatures: &core.TauriFeatures{}, FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}, BeforeBundleCommand: &core.HookCommand{Script: "s"}},
 			App: core.AppConfig{
 				TrayIcon: &core.TrayIconConfig{},
 				Windows:  []core.WindowOptions{{Label: "w", TrafficLightPosition: &core.Position{X: 1, Y: 1}}},
@@ -418,7 +418,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %q %t %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.CargoUnstable, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.AppPermissions) + string(app.TrayIconData) + string(app.WindowIconData) + fmt.Sprintf("%+v", app.Isolation)
+		return fmt.Sprintf("%s %+v %q %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.AppPermissions) + string(app.TrayIconData) + string(app.WindowIconData) + fmt.Sprintf("%+v", app.Isolation)
 	}
 	before := result(base())
 
@@ -722,5 +722,39 @@ func TestWindowsWebviewInstallMode(t *testing.T) {
 		if got := convertBundle(cfg).Windows.WebviewInstallMode; got != tc.want {
 			t.Errorf("got %+v, want %+v", got, tc.want)
 		}
+	}
+}
+
+func TestCargoPluginFeatures(t *testing.T) {
+	for _, tt := range []struct {
+		name                           string
+		imported, tray, icon, disabled bool
+	}{
+		{"native", false, false, false, false},
+		{"plain", true, false, false, true},
+		{"feature", true, true, false, false},
+		{"configured", true, false, true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var cfg core.Config
+			if tt.imported {
+				cfg.Build.TauriFeatures = &core.TauriFeatures{ImagePNG: true, Devtools: true}
+			}
+			cfg.Build.CargoTrayIcon = tt.tray
+			if tt.icon {
+				cfg.App.TrayIcon = &core.TrayIconConfig{}
+			}
+			app, err := ConvertConfig(cfg, Settings{GOOS: "linux"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.imported {
+				*cfg.Build.TauriFeatures = core.TauriFeatures{}
+			}
+			f := app.features
+			if f.source != tt.imported || f.disableTray != tt.disabled || f.Devtools != tt.imported || f.ImagePNG != tt.imported || f.ImageICO {
+				t.Errorf("converted features %+v", f)
+			}
+		})
 	}
 }

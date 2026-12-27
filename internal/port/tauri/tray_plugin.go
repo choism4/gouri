@@ -67,7 +67,7 @@ func newTrayCommand(w *Webview, o TrayIconOptions, handler ipc.Channel) (any, er
 		b.Menu(m)
 	}
 	if o.Icon != nil {
-		icon, err := o.Icon.into(t)
+		icon, err := o.Icon.into(w)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +156,7 @@ var trayCommands = map[string]command{
 		var icon *jsImage
 		c.arg("icon", &icon)
 		return func(t *TrayIcon) error {
-			img, err := icon.into(w.ResourcesTable())
+			img, err := icon.into(w)
 			if err != nil {
 				return err
 			}
@@ -190,7 +190,7 @@ var trayCommands = map[string]command{
 		var asTemplate bool
 		c.arg("asTemplate", &asTemplate)
 		return func(t *TrayIcon) error {
-			img, err := icon.into(w.ResourcesTable())
+			img, err := icon.into(w)
 			if err != nil {
 				return err
 			}
