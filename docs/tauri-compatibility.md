@@ -288,7 +288,8 @@ computer can then read the pages.
    its OS. The Windows installers use the templates of tauri-bundler 2.11.1
    and copy the configured WebView2 folder for `webviewInstallMode.type`
    set to `fixedRuntime`. Place it under the Tauri backend directory and
-   use a relative path. Automatic inclusion of `.msm` files is pending.
+   use a relative path. WiX also links `.msm` merge modules found next to
+   the built executable.
 7. **npm packages:** `@gouri-apps/api` and `@gouri-apps/tauri-compat` are
    currently consumed from the repo/generated `.gouri/tauri-compat`
       directory; public npm publication is pending. This line will be

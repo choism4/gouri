@@ -449,6 +449,37 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
+// tauri-bundler scans only the folder containing the main executable.
+// A merge module is linked by WiX, not copied as an application binary.
+// Rust's regex class for the ID is [^\w\d\.], with Unicode word characters.
+var invalidMergeID = regexp.MustCompile(`[^\pL\p{Nl}\pM\p{Nd}\p{Pc}\x{200C}\x{200D}.]`)
+
+func wixMergeModules(dir string) ([]any, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var modules []any
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".msm") {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		if err := wixSafe("merge module", path); err != nil {
+			return nil, err
+		}
+		modules = append(modules, map[string]any{
+			"name": invalidMergeID.ReplaceAllString(entry.Name(), ""),
+			"path": path,
+		})
+	}
+	return modules, nil
+}
+
 // msiData is the template data plus what buildMSI needs beside it.
 type msiData struct {
 	data       map[string]any
@@ -481,6 +512,10 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 			return "", d, err
 		}
 	}
+	modules, err := wixMergeModules(app.dir)
+	if err != nil {
+		return "", d, fmt.Errorf("collect merge modules: %w", err)
+	}
 	data := map[string]any{
 		"product_name":         cfg.ProductName,
 		"version":              opts.version,
@@ -491,7 +526,7 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 		"upgrade_code":         strings.ToLower(upgradeCode),
 		"allow_downgrades":     opts.allowDowngrades,
 		"main_binary_name":     strings.TrimSuffix(app.binaryName, ".exe"),
-		"merge_modules":        []any{},
+		"merge_modules":        modules,
 		"install_webview":      opts.webviewMode != core.WebviewInstallSkip,
 		"component_group_refs": opts.cfg.ComponentGroupRefs,
 		"component_refs":       opts.cfg.ComponentRefs,
