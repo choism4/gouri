@@ -1229,11 +1229,15 @@ func encodeJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
-// syncFrontendAssets stages build.frontendDist (a directory or Tauri-style file list) into
+// syncFrontendAssets stages a local build.frontendDist (directory or Tauri-style file list) into
 // <appDir>/dist so //go:embed all:dist embeds fresh assets. With require set (gouri build,
 // or gouri dev without a dev server) a missing frontendDist is an error, matching
 // tauri-cli's "Unable to find your web assets" check instead of embedding stale files.
 func syncFrontendAssets(appDir string, b core.BuildConfig, require bool) (synced bool, src string, err error) {
+	if b.FrontendURL() != "" {
+		// The webview loads this URL at runtime. Do not fetch or stage it.
+		return false, "", nil
+	}
 	if len(b.FrontendDistFiles) > 0 {
 		return syncFrontendDistFiles(appDir, b.FrontendDistFiles)
 	}

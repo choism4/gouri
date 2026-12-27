@@ -663,3 +663,33 @@ func TestBundleActivationAndTargetList(t *testing.T) {
 		t.Fatalf("activation %v, targets %v", b.Active, b.Targets)
 	}
 }
+
+func TestProductionFrontendURL(t *testing.T) {
+	const prod = "http://127.0.0.1:18763/root/"
+	const dev = "http://127.0.0.1:18764/dev/"
+	cfg := core.Config{Build: core.BuildConfig{FrontendDist: prod, DevURL: dev}}
+	cfg.App.UseTauriOrigin, cfg.App.TauriWindowDefaults = true, true
+	cfg.App.Windows = []core.WindowOptions{{Label: "main", URL: "subdir/index.html?s=123#here"}}
+	release, err := ConvertConfig(cfg, Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := release.Config.Build.FrontendDist
+	if d == nil || d.Kind != tauriutils.FrontendDistURL || d.URL != prod || release.FrontendURL != prod || release.DevURL != "" {
+		t.Fatalf("production URL = %+v (frontend %q, dev %q)", d, release.FrontendURL, release.DevURL)
+	}
+	// Tauri 2.12.7 resolves this path at window creation using the configured base.
+	u := release.Config.App.Windows[0].URL
+	if u.Kind != tauriutils.WebviewUrlApp || u.Value != cfg.App.Windows[0].URL {
+		t.Fatalf("lost relative URL: %+v", u)
+	}
+	for _, s := range []Settings{{DevMode: true}, {EnvDev: "1"}, {EnvDevURL: dev}} {
+		app, err := ConvertConfig(cfg, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := app.Config.App.Windows[0].URL.Value; got != dev+cfg.App.Windows[0].URL || app.FrontendURL != "" || app.DevURL != dev {
+			t.Errorf("dev window = %q, frontend %q, dev %q", got, app.FrontendURL, app.DevURL)
+		}
+	}
+}

@@ -537,10 +537,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		if dir, files, err := parseTauriFrontendDist(distRaw); err != nil {
 			return core.Config{}, nil, warnings, fmt.Errorf("%s: build.frontendDist: %w", tctx.fileName, err)
 		} else if isRemoteURL(dir) {
-			if buildCfg.DevURL == "" {
-				buildCfg.DevURL = dir
-			}
-			warnings = append(warnings, fmt.Sprintf("%s: build.frontendDist is the remote URL %q; Gouri embeds production assets and cannot load a remote production URL, so the window falls back to embedded dist/ (the URL is kept as build.devUrl for gouri dev)", tctx.fileName, dir))
+			buildCfg.FrontendDist = dir
 		} else if len(files) > 0 {
 			for _, f := range files {
 				buildCfg.FrontendDistFiles = append(buildCfg.FrontendDistFiles, tctx.rebase(f))

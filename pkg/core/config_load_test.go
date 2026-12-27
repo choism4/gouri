@@ -101,8 +101,14 @@ func TestParseConfigFrontendDistForms(t *testing.T) {
 		t.Fatalf("file list must round-trip, got %s (%v)", out, err)
 	}
 
-	if _, err := ParseConfig(cfgJSON(`"build":{"frontendDist":"https://example.com/app"}`)); err == nil || !strings.Contains(err.Error(), "is a URL") {
-		t.Fatalf("remote frontendDist must be rejected with a clear error, got %v", err)
+	cfg, err = ParseConfig(cfgJSON(`"build":{"frontendDist":"https://EXAMPLE.com:443/app?q=1#home"}`))
+	if err != nil || cfg.Build.FrontendURL() != "https://example.com/app?q=1#home" || cfg.Build.DevURL != "" {
+		t.Fatalf("remote frontendDist: %+v, %v", cfg.Build, err)
+	}
+	for _, invalid := range []string{"https://", "http://example.com:65536", "ftp://example.com/"} {
+		if _, err := ParseConfig(cfgJSON(`"build":{"frontendDist":"` + invalid + `"}`)); err == nil || !strings.Contains(err.Error(), "frontendDist") {
+			t.Errorf("invalid frontendDist %q: %v", invalid, err)
+		}
 	}
 	if _, err := ParseConfig(cfgJSON(`"build":{"frontendDist":[]}`)); err == nil {
 		t.Fatal("empty frontendDist file list must be rejected")

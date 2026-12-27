@@ -202,6 +202,7 @@ func (a *App) ipcGuard(windowLabel string) ipc.RuntimeGuard {
 		useTauriOrigin: cfg.UseTauriOrigin,
 		goos:           cfg.effectiveGOOS(),
 		devURL:         cfg.DevURL,
+		frontendURL:    cfg.FrontendURL,
 		windowHTTPS:    cfg.WindowHTTPS,
 	}
 	return dp.guard(windowLabel)
@@ -287,6 +288,7 @@ func standaloneSchemeContext(ctx context.Context, viewLabel string, r http.Reque
 			useTauriOrigin: app.UseTauriOrigin,
 			goos:           app.effectiveGOOS(),
 			devURL:         app.DevURL,
+			frontendURL:    app.FrontendURL,
 			windowHTTPS:    app.WindowHTTPS,
 		}
 	}

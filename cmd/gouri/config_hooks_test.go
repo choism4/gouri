@@ -123,6 +123,18 @@ func TestBuildRejectsMissingFrontendDistAndPlaceholderIdentifier(t *testing.T) {
 	}
 }
 
+func TestSyncFrontendAssetsProductionURL(t *testing.T) {
+	app := t.TempDir()
+	b := core.BuildConfig{FrontendDist: "https://example.org/app/"}
+	synced, src, err := syncFrontendAssets(app, b, true)
+	if err != nil || synced || src != "" {
+		t.Fatalf("staged a remote URL: %t %q %v", synced, src, err)
+	}
+	if entries, err := os.ReadDir(app); err != nil || len(entries) != 0 {
+		t.Errorf("unexpected staged files: %v, %v", entries, err)
+	}
+}
+
 func TestSyncFrontendAssetsFileListAndIsolation(t *testing.T) {
 	appDir := t.TempDir()
 	web := filepath.Join(t.TempDir(), "web")

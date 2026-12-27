@@ -78,6 +78,8 @@ type Application struct {
 	PolicyOfTauri bool
 	// GOOS is the target OS used during conversion (empty defaults to runtime.GOOS).
 	GOOS string
+	// FrontendURL is the configured production page base when active.
+	FrontendURL string
 	// DevURL is the active dev server URL, when development mode selects one.
 	DevURL string
 	// WindowHTTPS records per-window UseHTTPSScheme values for configured windows.
@@ -105,6 +107,14 @@ func isWindowsOrAndroid(goos string) bool {
 // http(s)://tauri.localhost on Windows/Android).
 func TauriOrigin(goos string, https bool) string {
 	return protocol.Origin("tauri", https, isWindowsOrAndroid(goos))
+}
+
+func activeFrontendURL(cfg *core.Config, s Settings) string {
+	s = s.effective()
+	if cfg == nil || s.SmokeTest || strings.TrimSpace(s.EnvDevURL) != "" || s.readsDevURL() {
+		return ""
+	}
+	return cfg.Build.FrontendURL()
 }
 
 func activeDevURL(cfg *core.Config, s Settings) string {
@@ -156,6 +166,7 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		PolicyOfTauri:     cfg.App.Security.DangerousDisableAssetCSPModification != nil,
 		GOOS:              s.GOOS,
 		DevURL:            activeDevURL(&cfg, s),
+		FrontendURL:       activeFrontendURL(&cfg, s),
 		WindowHTTPS:       map[string]bool{},
 		DeclaredCommands:  clone(cfg.App.Security.DeclaredCommands),
 	}
@@ -172,6 +183,11 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	c.Version = &version
 	c.Identifier = strings.TrimSpace(cfg.Identifier)
 	c.Build = convertBuild(cfg.Build)
+	if d := c.Build.FrontendDist; d != nil && d.Kind == tauriutils.FrontendDistURL && app.FrontendURL == "" {
+		// A development session must not select the release page, including
+		// when GOURI_DEV selects dev mode without a dev server.
+		c.Build.FrontendDist = nil
+	}
 	var err error
 	if c.App.Security, err = convertSecurity(cfg.App.Security); err != nil {
 		return Application{}, err
@@ -408,17 +424,20 @@ func windowURL(cfg *core.Config, own string, s Settings, useHTTPSScheme bool) (a
 	useTauri := cfg != nil && cfg.App.UseTauriOrigin
 	base, page := appBaseURL, cfg != nil || s.AppScheme
 	dev := activeDevURL(cfg, s)
+	frontend := activeFrontendURL(cfg, s)
 	switch {
 	case dev != "":
 		base = dev
 		if strings.TrimSpace(s.EnvDevURL) != "" {
 			page = true
 		}
+	case frontend != "":
+		base = frontend
 	case useTauri:
 		base = TauriOrigin(s.GOOS, useHTTPSScheme) + "/"
 	}
 
-	if useTauri && cfg.App.TauriWindowDefaults && dev == "" && own != "" {
+	if useTauri && (cfg.App.TauriWindowDefaults || frontend != "") && dev == "" && own != "" {
 		// Keep an app path as a path until the Tauri manager joins it to
 		// the platform origin, including the query string and fragment.
 		return tauriutils.ParseWebviewUrl(own), true, nil
@@ -488,7 +507,9 @@ func convertBuild(b core.BuildConfig) tauriutils.BuildConfig {
 			out.DevURL = pointer(u.AsStr())
 		}
 	}
-	if len(b.FrontendDistFiles) > 0 {
+	if front := b.FrontendURL(); front != "" {
+		out.FrontendDist = &tauriutils.FrontendDist{Kind: tauriutils.FrontendDistURL, URL: front}
+	} else if len(b.FrontendDistFiles) > 0 {
 		out.FrontendDist = &tauriutils.FrontendDist{Kind: tauriutils.FrontendDistFiles, Files: clone(b.FrontendDistFiles)}
 	} else {
 		dir := b.FrontendDist

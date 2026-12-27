@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+
+	porturl "github.com/choism4/gouri/internal/port/url"
 )
 
 // ConfigFileName is the base Gouri configuration file name.
@@ -239,10 +241,24 @@ func ValidateIdentifier(id string) error {
 	return nil
 }
 
+// FrontendURL returns the production page base for an HTTP(S) frontendDist.
+// Files, directories and development server URLs are separate inputs.
+func (b BuildConfig) FrontendURL() string {
+	dist := strings.TrimSpace(b.FrontendDist)
+	if len(b.FrontendDistFiles) > 0 || !strings.Contains(dist, "://") {
+		return ""
+	}
+	u, err := porturl.Parse(dist)
+	if err != nil || !u.HasHost() || (u.Scheme() != "https" && u.Scheme() != "http") {
+		return ""
+	}
+	return u.AsStr()
+}
+
 func validateFrontendDist(b *BuildConfig) error {
 	dist := strings.TrimSpace(b.FrontendDist)
-	if lower := strings.ToLower(dist); strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.Contains(lower, "://") {
-		return fmt.Errorf("config: build.frontendDist %q is a URL; Gouri embeds production frontend assets and cannot load a remote URL, so set it to a directory or a list of files", dist)
+	if strings.Contains(dist, "://") && b.FrontendURL() == "" {
+		return fmt.Errorf("config: build.frontendDist must be an HTTP(S) URL, directory or list of files")
 	}
 	b.FrontendDist = dist
 	for i, f := range b.FrontendDistFiles {

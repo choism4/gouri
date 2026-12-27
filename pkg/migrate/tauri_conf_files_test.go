@@ -186,11 +186,11 @@ func TestTranslateConfigTauriWindowDefaultsAndFrontendDistForms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Build.DevURL != "https://app.example.com" || cfg.Build.FrontendDist != core.DefaultFrontendDist {
+	if cfg.Build.DevURL != "" || cfg.Build.FrontendDist != "https://app.example.com" || cfg.Build.FrontendURL() != "https://app.example.com/" {
 		t.Fatalf("remote frontendDist handling = %+v", cfg.Build)
 	}
-	if !strings.Contains(strings.Join(warnings, "\n"), "remote URL") {
-		t.Fatalf("remote frontendDist must be reported, got %v", warnings)
+	if strings.Contains(strings.Join(warnings, "\n"), "cannot load") {
+		t.Fatalf("unexpected frontendDist warning: %v", warnings)
 	}
 }
 

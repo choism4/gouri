@@ -68,6 +68,7 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 			useTauriOrigin: app.UseTauriOrigin,
 			goos:           app.effectiveGOOS(),
 			devURL:         app.DevURL,
+			frontendURL:    app.FrontendURL,
 			windowHTTPS:    maps.Clone(app.WindowHTTPS),
 		})
 		c.DocumentPolicy = slot
@@ -82,6 +83,7 @@ type documentPolicy struct {
 	useTauriOrigin bool
 	goos           string
 	devURL         string
+	frontendURL    string
 	windowHTTPS    map[string]bool
 }
 
@@ -99,7 +101,9 @@ func (d *documentPolicy) usesHTTPS(window string) bool {
 
 func (d *documentPolicy) extraOrigins() []string {
 	var out []string
-	if d.devURL != "" && !buildmode.Production() {
+	if origin := ipc.OriginFromURL(d.frontendURL); origin != "" {
+		out = append(out, origin)
+	} else if d.devURL != "" && !buildmode.Production() {
 		if devOrigin := ipc.OriginFromURL(d.devURL); devOrigin != "" {
 			out = append(out, devOrigin)
 		}
