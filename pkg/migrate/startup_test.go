@@ -206,3 +206,27 @@ func TestTauriStartupLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestDeferredTauriWindowsDoNotReserveLabels(t *testing.T) {
+	const src = `{"identifier":"org.example.deferred","app":{"windows":[{"create":false,"useHttpsScheme":true},{},{"label":"other ","create":false},{"create":false}]}}`
+	_, b, _, err := TranslateConfigBytesWithJSON([]byte(src), "Demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := core.ParseConfig(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := desktopadapter.Settings{GOOS: "windows"}
+	app, err := desktopadapter.ConvertConfig(cfg, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	windows := app.Config.App.Windows
+	if len(windows) != 4 || windows[0].Create || !windows[0].UseHTTPSScheme || !windows[1].Create || windows[2].Label != "other " || windows[3].Create || app.WindowHTTPS["main"] {
+		t.Fatalf("deferred windows changed startup settings: %s", b)
+	}
+	if _, err := desktopadapter.ConvertWindow(&cfg, cfg.App.Windows[2], settings); err == nil {
+		t.Fatal("a deferred declaration still needs a valid label when opened")
+	}
+}

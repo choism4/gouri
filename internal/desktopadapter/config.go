@@ -270,20 +270,24 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	if c.Plugins, err = convertPlugins(cfg.Plugins); err != nil {
 		return Application{}, err
 	}
+	labels := make(map[string]bool, len(cfg.App.Windows))
 	for i, options := range cfg.App.Windows {
-		w, err := ConvertWindow(&cfg, options, s)
+		deferred := cfg.App.TauriWindowDefaults && !options.CreatesOnStartup()
+		w, err := convertWindow(&cfg, options, s, deferred)
 		if err != nil {
 			return Application{}, fmt.Errorf("config: app.windows[%d]: %w", i, err)
 		}
-		for _, other := range c.App.Windows {
-			if other.Label == w.Config.Label {
-				return Application{}, fmt.Errorf("config: duplicate window label %q", w.Config.Label)
-			}
-		}
-		if options.Create != nil {
-			w.Config.Create = *options.Create
-		}
+		w.Config.Create = options.CreatesOnStartup()
 		c.App.Windows = append(c.App.Windows, w.Config)
+		// A deferred Tauri declaration is not a live window. It reserves
+		// neither the label nor that window's scheme and IPC settings.
+		if deferred {
+			continue
+		}
+		if labels[w.Config.Label] {
+			return Application{}, fmt.Errorf("config: duplicate window label %q", w.Config.Label)
+		}
+		labels[w.Config.Label] = true
 		if w.DisableIPC {
 			app.DisableIPC[w.Config.Label] = true
 		}
@@ -317,6 +321,10 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 // positive (except Tauri dimensions), or an unknown theme, color or throttling policy. core.ParseConfig
 // refuses some of them earlier.
 func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, error) {
+	return convertWindow(cfg, o, s, false)
+}
+
+func convertWindow(cfg *core.Config, o core.WindowOptions, s Settings, deferred bool) (Window, error) {
 	w := tauriutils.DefaultWindowConfig()
 	if o.WindowBehavior != (core.WindowBehavior{}) {
 		data, err := json.Marshal(o.WindowBehavior)
@@ -341,7 +349,7 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 			w.Label = core.DefaultWindowLabel
 		}
 	}
-	if !tauriruntime.IsLabelValid(w.Label) {
+	if !deferred && !tauriruntime.IsLabelValid(w.Label) {
 		return Window{}, InvalidLabelError{w.Label}
 	}
 	w.Title = o.Title

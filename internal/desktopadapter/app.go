@@ -502,7 +502,7 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 		}
 		a.mu.Unlock()
 		for _, o := range configured {
-			if o.Create != nil && !*o.Create {
+			if !o.CreatesOnStartup() {
 				continue
 			}
 			if _, err := a.createWindow(o); err != nil {

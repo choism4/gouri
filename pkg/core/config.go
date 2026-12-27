@@ -1302,6 +1302,12 @@ type WindowOptions struct {
 	UseHTTPSScheme bool `json:"useHttpsScheme,omitempty"`
 }
 
+// CreatesOnStartup reports whether the app instantiates this declaration
+// during setup. A hidden window still has a live label.
+func (w WindowOptions) CreatesOnStartup() bool {
+	return w.Create == nil || *w.Create
+}
+
 // IsVisible reports whether the window should be shown immediately upon creation.
 // A nil Visible pointer defaults to true for backwards compatibility.
 func (w WindowOptions) IsVisible() bool {
@@ -1425,10 +1431,12 @@ func ParseConfig(data []byte) (Config, error) {
 				}
 			}
 		}
-		if _, dup := seenLabels[w.Label]; dup {
-			return Config{}, fmt.Errorf("config: duplicate window label %q", w.Label)
+		if !cfg.App.TauriWindowDefaults || w.CreatesOnStartup() {
+			if _, dup := seenLabels[w.Label]; dup {
+				return Config{}, fmt.Errorf("config: duplicate window label %q", w.Label)
+			}
+			seenLabels[w.Label] = struct{}{}
 		}
-		seenLabels[w.Label] = struct{}{}
 
 		if !cfg.App.TauriWindowDefaults && strings.TrimSpace(w.Title) == "" {
 			w.Title = cfg.ProductName
