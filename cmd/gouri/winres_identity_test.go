@@ -200,7 +200,7 @@ func TestWindowsBuildRespectsMainBinaryNameAndDevEmbedsResources(t *testing.T) {
 		t.Fatal(err)
 	}
 	proj := devProject{dir: projectDir, requireDist: true}
-	if err := proj.build(devExe, io.Discard); err != nil {
+	if _, err := proj.build(devExe, io.Discard); err != nil {
 		t.Fatalf("GOOS=windows devProject.build() failed: %v", err)
 	}
 	assertPEIdentity(t, devExe)

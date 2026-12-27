@@ -30,7 +30,8 @@ func createTray(t *testing.T, a *App, showMenuOnLeftClick bool) Point {
 		}{&r.X, &r.Y, &r.W, &r.H}) != nil {
 			return false
 		}
-		stable := r.W > 0 && r.H > 0 && r == prev
+		// Before macOS puts the icon into the menu bar, its place is below the screen.
+		stable := r.W > 0 && r.H > 0 && r.Y < r.H && r == prev
 		prev = r
 		if !stable {
 			time.Sleep(100 * time.Millisecond)

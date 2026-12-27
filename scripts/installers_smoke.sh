@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds every installer `gouri build` produces on this OS from a generated app, then installs
 # it the way a user would, checks the installed tree, and uninstalls it:
-#   Linux:   .deb (apt install / apt remove) and .AppImage (--appimage-extract, extract-and-run)
+#   Linux:   .deb (apt install / apt remove), .rpm (dnf install / dnf remove in a Fedora
+#            container, see rpm_install_smoke.sh) and .AppImage (--appimage-extract, extract-and-run)
 #   Windows: NSIS setup.exe (/S, uninstall.exe /S) and MSI (msiexec /i /qn, msiexec /x /qn)
 #   macOS:   .dmg (hdiutil attach, copy the .app out, codesign --verify, detach)
 # Each installer is also a signed updater artifact: latest.json and the signatures are checked
@@ -62,6 +63,8 @@ b["resources"] = {"res/hello.txt": "data/hello.txt"}
 b["createUpdaterArtifacts"] = True
 b["publisher"] = "Example Co"
 b["shortDescription"] = "Installer smoke test"
+# bundle.linux.appimage.files: an extra file placed in the AppImage (Tauri semantics).
+b.setdefault("linux", {})["appimage"] = {"files": {"/usr/share/inst-demo/extra.txt": "res/hello.txt"}}
 cfg.setdefault("plugins", {})["updater"] = {"pubkey": pubkey, "endpoints": ["https://dl.example.com/latest.json"]}
 json.dump(cfg, open(path, "w"), indent=2)
 
@@ -109,7 +112,7 @@ if command -v cargo >/dev/null 2>&1; then
 fi
 
 case "$GOOS" in
-  linux) BUNDLES=deb,appimage OS=linux ;;
+  linux) BUNDLES=deb,rpm,appimage OS=linux ;;
   windows) BUNDLES=nsis,msi OS=windows ;;
   darwin) BUNDLES=dmg OS=darwin ;;
 esac
@@ -142,9 +145,11 @@ case "$GOOS" in
 linux)
   DEB="$OUT/${PRODUCT}_${VERSION}_${DEBARCH}.deb"
   APPIMAGE="$OUT/${PRODUCT}_${VERSION}_${AIARCH}.AppImage"
-  [ -f "$DEB" ] && [ -f "$APPIMAGE" ] || fail "installers missing: $(ls "$OUT")"
+  RPM="$OUT/${PRODUCT}-${VERSION}-1.${UARCH}.rpm"
+  [ -f "$DEB" ] && [ -f "$RPM" ] && [ -f "$APPIMAGE" ] || fail "installers missing: $(ls "$OUT")"
   verify_ref appimage "$APPIMAGE"
   verify_sig "$DEB"
+  verify_sig "$RPM"
   "$REF" "$OUT/latest.json" "$OS" "$UARCH" deb "$DEB" "$PUBKEY" 2>/dev/null && fail "linux-$UARCH must point at the AppImage" || true
 
   echo "==> .deb: inspect, install, probe, remove"
@@ -157,28 +162,90 @@ linux)
     $SUDO apt-get install -y "$DEB"
   fi
   dpkg -s inst-demo | grep -q "Status: install ok installed" || fail "dpkg does not list inst-demo as installed"
-  for f in "/usr/bin/$BIN" "/usr/lib/$PRODUCT/data/hello.txt" "/usr/share/applications/$BIN.desktop"; do
+  for f in "/usr/bin/$BIN" "/usr/lib/$PRODUCT/data/hello.txt" "/usr/share/applications/$PRODUCT.desktop"; do
     [ -e "$f" ] || fail "missing $f"
   done
-  if command -v desktop-file-validate >/dev/null; then desktop-file-validate "/usr/share/applications/$BIN.desktop"; fi
+  if command -v desktop-file-validate >/dev/null; then desktop-file-validate "/usr/share/applications/$PRODUCT.desktop"; fi
   probe_ok "/usr/bin/$BIN"
   [ "$PROBE_DIR" = "/usr/lib/$PRODUCT/data/hello.txt" ] || fail "resource_dir of the .deb install is $PROBE_DIR"
   if [ "$GUI" = 1 ]; then xvfb-run -a "/usr/bin/$BIN" --smoke-test; fi
   $SUDO dpkg --purge inst-demo
   [ ! -e "/usr/bin/$BIN" ] && [ ! -e "/usr/lib/$PRODUCT" ] || fail "files left after removal"
 
+  echo "==> .rpm: install, probe and remove in a Fedora container"
+  if command -v docker >/dev/null 2>&1; then
+    # Docker's seccomp profile blocks the user namespaces WebKitGTK's bubblewrap sandbox
+    # needs, so the container run of --smoke-test turns the web process sandbox off.
+    docker run --rm -e GOURI_GUI_TESTS="$GUI" -e WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+      -v "$OUT:/pkgs:ro" -v "$REPO_ROOT/scripts:/scripts:ro" \
+      "${GOURI_RPM_IMAGE:-fedora:44}" bash /scripts/rpm_install_smoke.sh "/pkgs/$(basename "$RPM")" "$PRODUCT" "$BIN" inst-demo
+  elif [ -n "${CI:-}" ]; then
+    fail "docker is needed to install the .rpm in a Fedora container"
+  else
+    echo "   (no docker: .rpm install skipped)"
+  fi
+
   echo "==> AppImage: extract, run extracted, extract-and-run"
   (cd "$WORK" && "$APPIMAGE" --appimage-extract >/dev/null)
-  for f in AppRun "$BIN.desktop" "usr/bin/$BIN" "usr/lib/$PRODUCT/data/hello.txt"; do
+  for f in AppRun "$PRODUCT.desktop" "usr/bin/$BIN" "usr/lib/$PRODUCT/data/hello.txt" usr/share/inst-demo/extra.txt \
+    usr/lib/libgtk-3.so.0 usr/lib/libwebkit2gtk-4.1.so.0 usr/lib/gtk-3.0 usr/share/glib-2.0/schemas; do
     [ -e "$WORK/squashfs-root/$f" ] || fail "AppImage lacks $f"
   done
+  ls "$WORK"/squashfs-root/usr/lib/*/webkit2gtk-4.1/WebKitWebProcess >/dev/null || fail "AppImage lacks WebKitWebProcess"
+  echo "   AppImage carries $(find "$WORK/squashfs-root/usr/lib" -name '*.so*' | wc -l) libraries, $(du -sh "$APPIMAGE" | cut -f1)"
   probe_ok "$WORK/squashfs-root/AppRun"
   case "$PROBE_DIR" in "$WORK/squashfs-root/usr/lib/$PRODUCT/data/hello.txt") ;; *) fail "AppImage resource_dir: $PROBE_DIR" ;; esac
   APPIMAGE_EXTRACT_AND_RUN=1 probe_ok "$APPIMAGE"
   if [ "$GUI" = 1 ]; then APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a "$APPIMAGE" --smoke-test; fi
+  if [ "$GUI" = 1 ] && [ -n "${GOURI_APPIMAGE_CLEAN_IMAGE:-}" ]; then
+    # An AppImage runs on distributions with the build host's glibc or newer (as Tauri's
+    # does), so "host-release" means the official image of the build host's own release.
+    if [ "$GOURI_APPIMAGE_CLEAN_IMAGE" = host-release ]; then
+      GOURI_APPIMAGE_CLEAN_IMAGE="$(. /etc/os-release && echo "$ID:$VERSION_ID")"
+    fi
+    echo "==> AppImage: launch in a clean $GOURI_APPIMAGE_CLEAN_IMAGE container without GTK or WebKitGTK"
+    cp "$APPIMAGE" "$WORK/clean.AppImage"
+    docker run --rm -v "$WORK:/w:ro" -v "$REPO_ROOT/scripts/appimage_clean_launch.sh:/launch.sh:ro" \
+      -v "$REPO_ROOT/cmd/gouri/appimage_excludelist.txt:/excludelist:ro" -e GOURI_SMOKE_TIMEOUT \
+      "$GOURI_APPIMAGE_CLEAN_IMAGE" bash /launch.sh /w/clean.AppImage /excludelist
+  fi
   ;;
 
 windows)
+  # nsis_cycle FLAG INSTDIR HIVE SHORTCUTROOT: silent install (with FLAG), check the tree,
+  # registry and Start menu shortcut, probe, silent uninstall and check nothing is left.
+  nsis_cycle() {
+    local flag="$1" inst="$2" hive="$3" smroot="$4" key view=""
+    key="$hive\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT"
+    # Like tauri-bundler's, the x64 installer writes HKLM in the 64-bit view (SetRegView 64);
+    # nothing may land in WOW6432Node, or Apps & features lists the app twice.
+    [ "$hive" = HKLM ] && view=/reg:64
+    # MSYS_NO_PATHCONV keeps Git Bash from turning /S, /v, /i ... into paths.
+    MSYS_NO_PATHCONV=1 "$SETUP" /S $flag
+    [ -f "$inst/$BIN.exe" ] && [ -f "$inst/data/hello.txt" ] && [ -f "$inst/uninstall.exe" ] || fail "NSIS $flag install tree: $(ls -R "$inst" 2>&1)"
+    MSYS_NO_PATHCONV=1 reg query "$key" $view /v DisplayVersion | grep -q "$VERSION" || fail "NSIS $flag uninstall key missing from $hive"
+    if [ "$hive" = HKLM ]; then
+      MSYS_NO_PATHCONV=1 reg query "$key" /reg:32 >/dev/null 2>&1 && fail "NSIS $flag uninstall key written to WOW6432Node" || true
+      [ ! -e "$(winenv LOCALAPPDATA)/$PRODUCT/$BIN.exe" ] || fail "NSIS $flag per-machine install went to LOCALAPPDATA"
+    else
+      MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 >/dev/null 2>&1 && fail "NSIS $flag per-user install wrote HKLM" || true
+    fi
+    [ -f "$smroot/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "NSIS $flag Start menu shortcut missing"
+    probe_ok "$inst/$BIN.exe"
+    if [ "$GUI" = 1 ]; then "$inst/$BIN.exe" --smoke-test; fi
+    MSYS_NO_PATHCONV=1 "$inst/uninstall.exe" /S
+    # The uninstaller copies itself to %TEMP% and returns before it finishes; tauri-bundler's
+    # removes the install directory before the shortcuts and registry keys, so wait for all.
+    for _ in $(seq 1 90); do
+      if [ ! -e "$inst" ] && [ ! -e "$smroot/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] &&
+        ! MSYS_NO_PATHCONV=1 reg query "$key" $view >/dev/null 2>&1; then break; fi
+      sleep 1
+    done
+    [ ! -e "$inst" ] || fail "NSIS $flag uninstall left $(ls -R "$inst")"
+    [ ! -e "$smroot/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "NSIS $flag uninstall left the Start menu shortcut"
+    MSYS_NO_PATHCONV=1 reg query "$key" $view >/dev/null 2>&1 && fail "NSIS $flag uninstall key left behind" || true
+  }
+
   SETUP="$OUT/${PRODUCT}_${VERSION}_${WINARCH}-setup.exe"
   MSI="$OUT/${PRODUCT}_${VERSION}_${WINARCH}_en-US.msi"
   [ -f "$SETUP" ] && [ -f "$MSI" ] || fail "installers missing: $(ls "$OUT")"
@@ -186,23 +253,17 @@ windows)
   verify_sig "$SETUP"
 
   echo "==> NSIS: silent install, probe, registry, silent uninstall"
-  # MSYS_NO_PATHCONV keeps Git Bash from turning /S, /v, /i ... into paths.
-  MSYS_NO_PATHCONV=1 "$SETUP" /S
-  INST="$(winenv LOCALAPPDATA)/$PRODUCT"
-  [ -f "$INST/$BIN.exe" ] && [ -f "$INST/data/hello.txt" ] && [ -f "$INST/uninstall.exe" ] || fail "NSIS install tree: $(ls -R "$INST" 2>&1)"
-  MSYS_NO_PATHCONV=1 reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /v DisplayVersion | grep -q "$VERSION" || fail "uninstall key missing"
-  [ -f "$(winenv APPDATA)/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "Start menu shortcut missing"
-  probe_ok "$INST/$BIN.exe"
-  if [ "$GUI" = 1 ]; then "$INST/$BIN.exe" --smoke-test; fi
-  MSYS_NO_PATHCONV=1 "$INST/uninstall.exe" /S
-  # The uninstaller copies itself to %TEMP% and returns before it finishes. Removing the
-  # (by then empty) install directory is its last step, after the shortcut and the
-  # registry keys, so the directory being gone means the uninstall has finished.
-  for _ in $(seq 1 60); do [ -e "$INST" ] || break; sleep 1; done
-  [ ! -e "$INST" ] || fail "NSIS uninstall left $(ls -R "$INST")"
-  MSYS_NO_PATHCONV=1 reg query "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" >/dev/null 2>&1 && fail "uninstall key left behind" || true
+  nsis_cycle "" "$(winenv LOCALAPPDATA)/$PRODUCT" HKCU "$(winenv APPDATA)"
 
+  # The NSIS uninstaller keeps the folder of the application in the registry, and the MSI installs there again: both
+  # templates are tauri-bundler's.
+  forget_install_dir() {
+    for root in HKCU HKLM; do
+      MSYS_NO_PATHCONV=1 reg delete "$root\\Software\\Example Co\\$PRODUCT" /f /reg:64 >/dev/null 2>&1 || true
+    done
+  }
   echo "==> MSI: quiet install, probe, quiet uninstall"
+  forget_install_dir
   MSIW="$(cygpath -w "$MSI")"
   MSYS_NO_PATHCONV=1 msiexec /i "$MSIW" /qn /l*v "$(cygpath -w "$WORK/msi-install.log")" || { cat "$WORK/msi-install.log"; fail "msiexec /i"; }
   PF="$(winenv ProgramFiles)/$PRODUCT"
@@ -212,31 +273,66 @@ windows)
   MSYS_NO_PATHCONV=1 msiexec /x "$MSIW" /qn /l*v "$(cygpath -w "$WORK/msi-remove.log")" || { cat "$WORK/msi-remove.log"; fail "msiexec /x"; }
   [ ! -e "$PF/$BIN.exe" ] || fail "MSI uninstall left files"
 
-  echo "==> NSIS perMachine: rebuild, silent install (the runner is elevated), probe, uninstall"
+  for mode in perMachine both; do
+    echo "==> NSIS installMode $mode: rebuild, silent installs, probe, uninstall"
+    python3 - "$WORK/app/gouri.conf.json" "$mode" <<'PYEOF'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+cfg["bundle"].setdefault("windows", {})["nsis"] = {"installMode": sys.argv[2]}
+json.dump(cfg, open(sys.argv[1], "w"), indent=2)
+PYEOF
+    (cd "$WORK/app" && TAURI_SIGNING_PRIVATE_KEY="$WORK/updater.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=smoke-pw \
+      "$WORK/gouri$EXE" build --bundles nsis >/dev/null)
+    verify_sig "$SETUP"
+    if [ "$mode" = perMachine ]; then
+      nsis_cycle "" "$(winenv ProgramFiles)/$PRODUCT" HKLM "$(winenv ProgramData)"
+    else
+      # installMode both: the install-mode page's choice, made on the command line.
+      # NSIS's MultiUser.nsh installs per-user into FOLDERID_UserProgramFiles.
+      nsis_cycle /CURRENTUSER "$(winenv LOCALAPPDATA)/Programs/$PRODUCT" HKCU "$(winenv APPDATA)"
+      nsis_cycle /ALLUSERS "$(winenv ProgramFiles)/$PRODUCT" HKLM "$(winenv ProgramData)"
+    fi
+  done
+
+  forget_install_dir
+  echo "==> MSI bundle.windows.wix.language [en-US, ko-KR]: one MSI per language (ICE-validated), install ko-KR"
   python3 - "$WORK/app/gouri.conf.json" <<'PYEOF'
 import json, sys
 cfg = json.load(open(sys.argv[1]))
-cfg["bundle"].setdefault("windows", {})["nsis"] = {"installMode": "perMachine"}
+cfg["bundle"].setdefault("windows", {})["wix"] = {"language": ["en-US", "ko-KR"]}
 json.dump(cfg, open(sys.argv[1], "w"), indent=2)
 PYEOF
+  rm -f "$OUT"/*.msi
   (cd "$WORK/app" && TAURI_SIGNING_PRIVATE_KEY="$WORK/updater.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=smoke-pw \
-    "$WORK/gouri$EXE" build --bundles nsis >/dev/null)
-  verify_sig "$SETUP"
-  MSYS_NO_PATHCONV=1 "$SETUP" /S
-  PM="$(winenv ProgramFiles)/$PRODUCT"
-  [ -f "$PM/$BIN.exe" ] && [ -f "$PM/data/hello.txt" ] && [ -f "$PM/uninstall.exe" ] || fail "perMachine install tree: $(ls -R "$PM" 2>&1)"
-  [ ! -e "$(winenv LOCALAPPDATA)/$PRODUCT/$BIN.exe" ] || fail "perMachine installed into LOCALAPPDATA"
-  # Like tauri-bundler's, the x64 installer writes HKLM in the 64-bit view (SetRegView 64);
-  # nothing may land in WOW6432Node, or Apps & features lists the app twice.
-  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 /v DisplayVersion | grep -q "$VERSION" || fail "perMachine uninstall key missing from the 64-bit HKLM view"
-  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:32 >/dev/null 2>&1 && fail "perMachine uninstall key written to WOW6432Node" || true
-  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Example Co\\$PRODUCT" /reg:64 /ve | grep -qi "Program Files" || fail "perMachine install-dir key missing from the 64-bit HKLM view"
-  [ -f "$(winenv ProgramData)/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "all-users Start menu shortcut missing"
-  probe_ok "$PM/$BIN.exe"
-  MSYS_NO_PATHCONV=1 "$PM/uninstall.exe" /S
-  for _ in $(seq 1 60); do [ -e "$PM" ] || break; sleep 1; done
-  [ ! -e "$PM" ] || fail "perMachine uninstall left $(ls -R "$PM")"
-  MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 >/dev/null 2>&1 && fail "perMachine uninstall key left behind" || true
+    "$WORK/gouri$EXE" build --bundles msi >/dev/null)
+  KO="$OUT/${PRODUCT}_${VERSION}_${WINARCH}_ko-KR.msi"
+  [ -f "$MSI" ] && [ -f "$KO" ] || fail "per-language MSIs missing: $(ls "$OUT")"
+  verify_sig "$KO"
+  # msi_property MSI NAME: a Property table value, read through the Windows Installer COM
+  # API (it has no type library, so every call goes through InvokeMember).
+  cat > "$WORK/msi-property.ps1" <<'PSEOF'
+param([string]$Path, [string]$Name)
+$ErrorActionPreference = 'Stop'
+function Call($o, $m, $kind, $a) { $o.GetType().InvokeMember($m, $kind, $null, $o, $a) }
+$i = New-Object -ComObject WindowsInstaller.Installer
+$db = Call $i 'OpenDatabase' 'InvokeMethod' @($Path, 0)
+$v = Call $db 'OpenView' 'InvokeMethod' @("SELECT Value FROM Property WHERE Property='$Name'")
+Call $v 'Execute' 'InvokeMethod' $null | Out-Null
+$r = Call $v 'Fetch' 'InvokeMethod' $null
+if ($r -eq $null) { exit 1 }
+Write-Output (Call $r 'StringData' 'GetProperty' @(1))
+PSEOF
+  msi_property() {
+    MSYS_NO_PATHCONV=1 powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$WORK/msi-property.ps1")" -Path "$(cygpath -w "$1")" -Name "$2" | tr -d '\r'
+  }
+  [ "$(msi_property "$MSI" ProductLanguage)" = 1033 ] || fail "en-US MSI ProductLanguage: $(msi_property "$MSI" ProductLanguage)"
+  [ "$(msi_property "$KO" ProductLanguage)" = 1042 ] || fail "ko-KR MSI ProductLanguage: $(msi_property "$KO" ProductLanguage)"
+  KOW="$(cygpath -w "$KO")"
+  MSYS_NO_PATHCONV=1 msiexec /i "$KOW" /qn /l*v "$(cygpath -w "$WORK/msi-ko-install.log")" || { cat "$WORK/msi-ko-install.log"; fail "msiexec /i ko-KR"; }
+  [ -f "$PF/$BIN.exe" ] && [ -f "$PF/data/hello.txt" ] || fail "ko-KR MSI install tree: $(ls -R "$PF" 2>&1)"
+  probe_ok "$PF/$BIN.exe"
+  MSYS_NO_PATHCONV=1 msiexec /x "$KOW" /qn /l*v "$(cygpath -w "$WORK/msi-ko-remove.log")" || { cat "$WORK/msi-ko-remove.log"; fail "msiexec /x ko-KR"; }
+  [ ! -e "$PF/$BIN.exe" ] || fail "ko-KR MSI uninstall left files"
   ;;
 
 darwin)

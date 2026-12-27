@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -52,8 +53,10 @@ type tauriConfigRaw struct {
 		Copyright        string                  `json:"copyright"`
 		ShortDescription string                  `json:"shortDescription"`
 		LongDescription  string                  `json:"longDescription"`
+		License          string                  `json:"license"`
 		Linux            *core.LinuxBundleConfig `json:"linux"`
-		// Only wix.upgradeCode and nsis.installMode are read; the spec reports the rest.
+		LicenseFile      string                  `json:"licenseFile"`
+		// The keys tauriConfigSpec lists are read; the spec reports the rest.
 		Windows *core.WindowsBundleConfig `json:"windows"`
 	} `json:"bundle"`
 	Plugins *struct {
@@ -583,8 +586,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Copyright:        raw.Bundle.Copyright,
 			ShortDescription: raw.Bundle.ShortDescription,
 			LongDescription:  raw.Bundle.LongDescription,
-			Linux:            raw.Bundle.Linux,
-			Windows:          windowsBundleOrNil(raw.Bundle.Windows),
+			License:          raw.Bundle.License,
+			LicenseFile:      tctx.rebase(raw.Bundle.LicenseFile),
+			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
+			Windows:          tctx.windowsBundleOrNil(raw.Bundle.Windows),
 		}
 	}
 
@@ -748,8 +753,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Copyright:              bundleMeta.Copyright,
 			ShortDescription:       bundleMeta.ShortDescription,
 			LongDescription:        bundleMeta.LongDescription,
+			License:                bundleMeta.License,
 			Linux:                  bundleMeta.Linux,
 			Windows:                bundleMeta.Windows,
+			LicenseFile:            bundleMeta.LicenseFile,
 		},
 		Plugins: pluginsCfg,
 	}
@@ -838,7 +845,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.UseTauriOrigin = cfg.App.UseTauriOrigin
 	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
 		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
-		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
+		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
 		out.Bundle = &b
 	}
@@ -1516,20 +1523,103 @@ func tauriResourceDest(src string) string {
 	return strings.Join(segs, "/")
 }
 
-// windowsBundleOrNil drops a bundle.windows that sets none of the keys Gouri translates, so
-// a Tauri config with only (reported) untranslated Windows keys adds nothing to gouri.conf.json.
-func windowsBundleOrNil(w *core.WindowsBundleConfig) *core.WindowsBundleConfig {
+// linuxBundleOrNil rebases the paths of bundle.linux.deb, rpm and appimage (Tauri
+// resolves them against src-tauri) onto the gouri.conf.json directory, and drops a
+// bundle.linux that sets none of the keys Gouri translates.
+func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.LinuxBundleConfig {
+	if l == nil {
+		return nil
+	}
+	out := &core.LinuxBundleConfig{}
+	if l.Deb != nil {
+		deb := *l.Deb
+		deb.DesktopTemplate = c.rebase(deb.DesktopTemplate)
+		if len(deb.Depends) > 0 || len(deb.Recommends) > 0 || deb.Section != "" || deb.Priority != "" || deb.DesktopTemplate != "" {
+			out.Deb = &deb
+		}
+	}
+	if l.Rpm != nil {
+		rpm := *l.Rpm
+		for _, p := range []*string{&rpm.DesktopTemplate, &rpm.PreInstallScript, &rpm.PostInstallScript, &rpm.PreRemoveScript, &rpm.PostRemoveScript} {
+			*p = c.rebase(*p)
+		}
+		if len(rpm.Files) > 0 {
+			files := make(map[string]string, len(rpm.Files))
+			for dest, src := range rpm.Files {
+				files[dest] = c.rebase(src)
+			}
+			rpm.Files = files
+		}
+		if !reflect.DeepEqual(rpm, core.RpmConfig{}) {
+			out.Rpm = &rpm
+		}
+	}
+	if l.AppImage != nil {
+		appImage := *l.AppImage
+		if len(appImage.Files) > 0 {
+			files := make(map[string]string, len(appImage.Files))
+			for dest, src := range appImage.Files {
+				files[dest] = c.rebase(src)
+			}
+			appImage.Files = files
+		}
+		if appImage.BundleMediaFramework || len(appImage.Files) > 0 {
+			out.AppImage = &appImage
+		}
+	}
+	if out.Deb == nil && out.Rpm == nil && out.AppImage == nil {
+		return nil
+	}
+	return out
+}
+
+// windowsBundleOrNil translates bundle.windows, rebasing its paths, and drops it when it
+// sets none of the keys Gouri translates, so a Tauri config with only (reported)
+// untranslated Windows keys adds nothing to gouri.conf.json.
+func (c translateContext) windowsBundleOrNil(w *core.WindowsBundleConfig) *core.WindowsBundleConfig {
 	if w == nil {
 		return nil
 	}
-	out := &core.WindowsBundleConfig{}
-	if w.Wix != nil && w.Wix.UpgradeCode != "" {
-		out.Wix = &core.WixConfig{UpgradeCode: w.Wix.UpgradeCode}
+	out := &core.WindowsBundleConfig{
+		MinimumWebview2Version: w.MinimumWebview2Version,
+		AllowDowngrades:        w.AllowDowngrades,
 	}
-	if w.NSIS != nil && w.NSIS.InstallMode != "" {
-		out.NSIS = &core.NSISConfig{InstallMode: w.NSIS.InstallMode}
+	if m := w.WebviewInstallMode; m != nil {
+		cp := *m
+		if cp.Path != "" {
+			cp.Path = c.rebase(cp.Path)
+		}
+		out.WebviewInstallMode = &cp
 	}
-	if out.Wix == nil && out.NSIS == nil {
+	if w.Wix != nil {
+		x := *w.Wix
+		for _, p := range []*string{&x.Template, &x.BannerPath, &x.DialogImagePath} {
+			*p = c.rebase(*p)
+		}
+		if len(x.FragmentPaths) > 0 {
+			x.FragmentPaths = c.rebaseList(x.FragmentPaths)
+		}
+		x.Language = x.Language.WithLocalePaths(c.rebase)
+		if !reflect.ValueOf(x).IsZero() {
+			out.Wix = &x
+		}
+	}
+	if w.NSIS != nil {
+		n := *w.NSIS
+		for _, p := range []*string{&n.Template, &n.HeaderImage, &n.SidebarImage, &n.InstallerIcon, &n.UninstallerIcon, &n.UninstallerHeaderImage, &n.InstallerHooks} {
+			*p = c.rebase(*p)
+		}
+		if len(n.CustomLanguageFiles) > 0 {
+			n.CustomLanguageFiles = make(map[string]string, len(w.NSIS.CustomLanguageFiles))
+			for lang, p := range w.NSIS.CustomLanguageFiles {
+				n.CustomLanguageFiles[lang] = c.rebase(p)
+			}
+		}
+		if !reflect.ValueOf(n).IsZero() {
+			out.NSIS = &n
+		}
+	}
+	if reflect.ValueOf(*out).IsZero() {
 		return nil
 	}
 	return out

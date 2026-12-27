@@ -416,7 +416,7 @@ jobs:
       - name: Go test (Linux / Windows — CLI hooks, config and build outputs)
         if: runner.os != 'macOS'
         shell: bash
-        run: CGO_ENABLED=0 go test -race=false ./pkg/migrate ./cmd/gouri -run 'Hook|DevServer|DevFrontend|BeforeBuild|MissingFrontendDist|FrontendDistForms|ConfigOverride|GoTargetTriple|PlatformConfigOverlays|TranslateProjectConfig|Untranslated|JSON5|ResolveSourcePaths|TauriResourceDest|ValidateIdentifier|BuildWindowsExe|WindowsIcon|SysoLinksFor|BuildLinuxBundles|DesktopExec|BundleOutputCollisions|DevBuildCopies|WindowsResourcesLoad|WindowsSmokeExitTiming|BuildDebLayout|LinuxInstallTree|DebPackageName|RenderNSIS|RenderWXS|UUIDv5|ResolveInstallerTargets|InstallersAreSigned|V1Compatible|EncodeICO|TranslateBundleTargets'
+        run: CGO_ENABLED=0 go test -race=false ./pkg/migrate ./cmd/gouri -run 'Hook|DevServer|DevFrontend|BeforeBuild|MissingFrontendDist|FrontendDistForms|ConfigOverride|GoTargetTriple|PlatformConfigOverlays|TranslateProjectConfig|Untranslated|JSON5|ResolveSourcePaths|TauriResourceDest|ValidateIdentifier|BuildWindowsExe|WindowsIcon|SysoLinksFor|BuildLinuxBundles|DesktopExec|BundleOutputCollisions|DevBuildCopies|DevWatch|WindowsResourcesLoad|WindowsSmokeExitTiming|BuildDebLayout|LinuxInstallTree|DebPackageName|RenderNSIS|RenderWXS|UUIDv5|ResolveInstallerTargets|InstallersAreSigned|V1Compatible|EncodeICO|TranslateBundleTargets'
 
       # Pure Go with explicit target pairs. Linux and Windows both build
       # this same matrix, including when macOS is out of scope.

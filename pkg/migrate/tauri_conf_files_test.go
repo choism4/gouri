@@ -212,7 +212,19 @@ func TestRunRebasesPathsHooksAndResourcesOntoOutputDir(t *testing.T) {
   "bundle": {
     "icon": ["icons/icon.png"],
     "resources": ["assets/*", "data/config.json", "../shared/lib.txt"],
-    "macOS": { "entitlements": "Entitlements.plist" }
+    "macOS": { "entitlements": "Entitlements.plist" },
+    "licenseFile": "LICENSE",
+    "windows": {
+      "allowDowngrades": false,
+      "minimumWebview2Version": "110.0.1531.0",
+      "webviewInstallMode": { "type": "embedBootstrapper", "silent": false },
+      "nsis": {
+        "installMode": "both", "languages": ["English", "Korean"], "displayLanguageSelector": true,
+        "customLanguageFiles": { "Korean": "nsis/ko.nsh" }, "compression": "bzip2", "startMenuFolder": "Tools",
+        "installerHooks": "nsis/hooks.nsh", "headerImage": "nsis/header.bmp", "installerIcon": "icons/setup.ico",
+        "template": "nsis/installer.nsi", "installerTarget": "x86-unicode"
+      }
+    }
   }
 }`)
 	outDir := filepath.Join(root, "apps", "desktop")
@@ -235,6 +247,23 @@ func TestRunRebasesPathsHooksAndResourcesOntoOutputDir(t *testing.T) {
 	}
 	if got := rep.Config.Bundle.MacOS.Entitlements; got != "../../src-tauri/Entitlements.plist" {
 		t.Errorf("entitlements = %q", got)
+	}
+	if got := rep.Config.Bundle.LicenseFile; got != "../../src-tauri/LICENSE" {
+		t.Errorf("licenseFile = %q", got)
+	}
+	if w := rep.Config.Bundle.Windows; w == nil || w.AllowDowngrades == nil || *w.AllowDowngrades || w.MinimumWebview2Version != "110.0.1531.0" ||
+		w.WebviewInstallMode == nil || w.WebviewInstallMode.Type != "embedBootstrapper" || w.WebviewInstallMode.Silent == nil || *w.WebviewInstallMode.Silent {
+		t.Errorf("bundle.windows = %+v", w)
+	} else if n := w.NSIS; n == nil || n.InstallMode != "both" || strings.Join(n.Languages, ",") != "English,Korean" || !n.DisplayLanguageSelector ||
+		n.CustomLanguageFiles["Korean"] != "../../src-tauri/nsis/ko.nsh" || n.Compression != "bzip2" || n.StartMenuFolder != "Tools" ||
+		n.InstallerHooks != "../../src-tauri/nsis/hooks.nsh" || n.HeaderImage != "../../src-tauri/nsis/header.bmp" ||
+		n.InstallerIcon != "../../src-tauri/icons/setup.ico" || n.Template != "../../src-tauri/nsis/installer.nsi" || n.InstallerTarget != "x86-unicode" {
+		t.Errorf("bundle.windows.nsis = %+v", n)
+	}
+	for _, w := range rep.Warnings {
+		if strings.Contains(w, "bundle.") {
+			t.Errorf("unexpected warning: %s", w)
+		}
 	}
 	// Sorted by source (core encodes source->dest maps in key order).
 	wantRes := core.BundleResources{
@@ -356,15 +385,91 @@ func TestTranslateBundleTargetsAndInstallerMetadata(t *testing.T) {
 		t.Fatalf("gouri.conf.json round trip: %v %+v", err, back.Bundle)
 	}
 	// Other bundle.windows keys are still reported, and add no empty windows object.
-	other, otherBytes, otherWarnings, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"windows":{"nsis":{"compression":"zlib"}}}}`), "pkg")
+	other, otherBytes, otherWarnings, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"windows":{"timestampUrl":"http://timestamp.example"}}}`), "pkg")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other.Bundle.Windows != nil || strings.Contains(string(otherBytes), `"windows": {}`) || !strings.Contains(strings.Join(otherWarnings, "\n"), "bundle.windows.nsis.compression") {
+	if other.Bundle.Windows != nil || strings.Contains(string(otherBytes), `"windows": {}`) || !strings.Contains(strings.Join(otherWarnings, "\n"), "bundle.windows.timestampUrl") {
 		t.Fatalf("untranslated bundle.windows: %+v %v", other.Bundle.Windows, otherWarnings)
 	}
 	// A target Gouri does not build is an error, not a silent drop.
-	if _, _, _, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"targets":["rpm"]}}`), "pkg"); err == nil {
-		t.Fatal("bundle.targets rpm must be rejected")
+	if _, _, _, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"targets":["updater"]}}`), "pkg"); err == nil {
+		t.Fatal("bundle.targets updater must be rejected")
+	}
+}
+
+// bundle.license and bundle.linux.rpm are carried over for gouri build's .rpm, with the
+// template, script and files paths rebased from src-tauri onto gouri.conf.json's directory.
+func TestTranslateRpmConfig(t *testing.T) {
+	root := t.TempDir()
+	srcTauri := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(srcTauri, "tauri.conf.json"), `{
+  "productName": "Pkg", "version": "1.0.0", "identifier": "com.example.pkg",
+  "bundle": {
+    "targets": ["rpm"], "license": "MIT",
+    "linux": {
+      "deb": { "desktop-template": "linux/deb.desktop" },
+      "rpm": {
+        "depends": ["libfoo >= 1"], "recommends": ["bar"], "provides": ["pkg-virtual"], "conflicts": ["old"], "obsoletes": ["older"],
+        "release": "2", "epoch": 1, "files": { "/usr/share/pkg/extra": "linux/extra" },
+        "desktopTemplate": "linux/pkg.desktop", "preInstallScript": "linux/pre.sh", "postInstallScript": "linux/post.sh",
+        "pre-remove-script": "linux/preun.sh", "postRemoveScript": "linux/postun.sh",
+        "compression": { "type": "zstd", "level": 10 }
+      }
+    }
+  }
+}`)
+	outDir := filepath.Join(root, "gouri-backend")
+	res, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: srcTauri, OutputDir: outDir, ProjectRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range res.Warnings {
+		if strings.Contains(w, "bundle.") {
+			t.Errorf("unexpected warning: %s", w)
+		}
+	}
+	back, err := core.ParseConfig(res.ConfigJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := back.Bundle
+	if strings.Join(b.Targets, ",") != "rpm" || b.License != "MIT" || b.Linux == nil || b.Linux.Rpm == nil || b.Linux.Deb == nil {
+		t.Fatalf("bundle = %+v", b)
+	}
+	r := b.Linux.Rpm
+	if b.Linux.Deb.DesktopTemplate != "../src-tauri/linux/deb.desktop" || r.DesktopTemplate != "../src-tauri/linux/pkg.desktop" ||
+		r.PreInstallScript != "../src-tauri/linux/pre.sh" || r.PostInstallScript != "../src-tauri/linux/post.sh" ||
+		r.PreRemoveScript != "../src-tauri/linux/preun.sh" || r.PostRemoveScript != "../src-tauri/linux/postun.sh" ||
+		r.Files["/usr/share/pkg/extra"] != "../src-tauri/linux/extra" {
+		t.Fatalf("paths not rebased: %+v %+v", r, b.Linux.Deb)
+	}
+	if r.Release != "2" || r.Epoch != 1 || r.Depends[0] != "libfoo >= 1" || r.Recommends[0] != "bar" || r.Provides[0] != "pkg-virtual" ||
+		r.Conflicts[0] != "old" || r.Obsoletes[0] != "older" || r.Compression == nil || r.Compression.Type != "zstd" || *r.Compression.Level != 10 {
+		t.Fatalf("rpm = %+v", r)
+	}
+}
+
+// bundle.linux.appimage (bundleMediaFramework, files) carries over; other AppImage keys
+// are still reported.
+func TestTranslateAppImageBundleConfig(t *testing.T) {
+	cfg, confBytes, warnings, err := TranslateConfigBytesWithJSON([]byte(`{
+  "productName": "Pkg", "version": "1.0.0", "identifier": "com.example.pkg",
+  "bundle": { "linux": { "appimage": { "bundleMediaFramework": true, "files": { "/usr/share/pkg/readme.txt": "readme.txt" }, "bundleXdgOpen": true } } }
+}`), "pkg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ai := cfg.Bundle.Linux.AppImage
+	if ai == nil || !ai.BundleMediaFramework || ai.Files["/usr/share/pkg/readme.txt"] != "readme.txt" {
+		t.Fatalf("bundle.linux.appimage = %+v", ai)
+	}
+	joined := strings.Join(warnings, "\n")
+	if !strings.Contains(joined, "bundle.linux.appimage.bundleXdgOpen") || strings.Contains(joined, "bundleMediaFramework") || strings.Contains(joined, "appimage.files") {
+		t.Fatalf("warnings = %v", warnings)
+	}
+	back, err := core.ParseConfig(confBytes)
+	if err != nil || back.Bundle.Linux == nil || back.Bundle.Linux.AppImage == nil || !back.Bundle.Linux.AppImage.BundleMediaFramework {
+		t.Fatalf("gouri.conf.json round trip: %v %+v", err, back.Bundle.Linux)
 	}
 }

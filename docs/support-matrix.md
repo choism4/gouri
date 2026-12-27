@@ -55,9 +55,10 @@ Notes:
   machine; gouri loads it dynamically at run time.
 - WebView2 is preinstalled on most current Windows 10/11 systems, but it is
   not guaranteed on every machine (older installs, LTSC, stripped images).
-    The NSIS installer checks the registry for the WebView2 runtime and,
-  if missing, downloads and silently installs Microsoft's Evergreen
-  bootstrapper (Tauri's `downloadBootstrapper` behavior). A
+  The installers check the registry for the WebView2 runtime and,
+  if missing, download and silently install Microsoft's Evergreen
+  bootstrapper (Tauri's `downloadBootstrapper` behavior);
+  `webviewInstallMode` can put it into the installer or skip it. A
   fixed-version bundled runtime is not offered by the installer today.
 - Minimum Windows version: not yet documented or tested as a floor.
 - Engine behavior tracks the installed WebView2/Chromium version, which
@@ -68,8 +69,8 @@ Notes:
 - At run time, gouri dynamically loads system libraries:
   - `libgtk-3`
   - `libwebkit2gtk-4.1` (`4.0` was the last resort up to v0.5.0)
-- These are **not** bundled by default, including in the AppImage; on
-  a minimal system they must be installed via the distribution's
+- The AppImage contains those of the computer that built it, as Tauri's
+  does. In every other case they must be installed via the distribution's
   package manager. The `.deb` declares them as dependencies
   (`libwebkit2gtk-4.1-0`, `libgtk-3-0` on Debian/Ubuntu; package names
   on other distros have not been documented yet).

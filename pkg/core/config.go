@@ -124,37 +124,218 @@ type BundleConfig struct {
 	CreateUpdaterArtifacts UpdaterArtifacts   `json:"createUpdaterArtifacts,omitempty"`
 	MacOS                  *MacOSBundleConfig `json:"macOS,omitempty"`
 	// Targets mirrors Tauri's bundle.targets: "all" or a list of installer formats to
-	// build after the app (app, dmg, deb, appimage, nsis, msi). Formats for another OS are
+	// build after the app (app, dmg, deb, rpm, appimage, nsis, msi). Formats for another OS are
 	// ignored, like tauri-bundler. Unset builds only the app bundle or folder.
 	Targets BundleTargets `json:"targets,omitempty"`
 	// Publisher, Homepage, Copyright, ShortDescription and LongDescription fill installer
 	// metadata the way tauri-bundler does (deb Maintainer/Description, NSIS and MSI
 	// publisher, Add/Remove Programs links).
-	Publisher        string               `json:"publisher,omitempty"`
-	Homepage         string               `json:"homepage,omitempty"`
-	Copyright        string               `json:"copyright,omitempty"`
-	ShortDescription string               `json:"shortDescription,omitempty"`
-	LongDescription  string               `json:"longDescription,omitempty"`
-	Linux            *LinuxBundleConfig   `json:"linux,omitempty"`
-	Windows          *WindowsBundleConfig `json:"windows,omitempty"`
+	Publisher        string `json:"publisher,omitempty"`
+	Homepage         string `json:"homepage,omitempty"`
+	Copyright        string `json:"copyright,omitempty"`
+	ShortDescription string `json:"shortDescription,omitempty"`
+	LongDescription  string `json:"longDescription,omitempty"`
+	// License is bundle.license, the package's license identifier (the RPM License tag).
+	License string `json:"license,omitempty"`
+	// LicenseFile is bundle.licenseFile, shown on the Windows installers' license page.
+	LicenseFile string               `json:"licenseFile,omitempty"`
+	Linux       *LinuxBundleConfig   `json:"linux,omitempty"`
+	Windows     *WindowsBundleConfig `json:"windows,omitempty"`
 }
 
 // WindowsBundleConfig is bundle.windows.
 type WindowsBundleConfig struct {
 	Wix  *WixConfig  `json:"wix,omitempty"`
 	NSIS *NSISConfig `json:"nsis,omitempty"`
+	// WebviewInstallMode is how the installers make sure the WebView2 runtime is
+	// present; unset is {"type": "downloadBootstrapper", "silent": true}, like Tauri.
+	WebviewInstallMode *WebviewInstallMode `json:"webviewInstallMode,omitempty"`
+	// MinimumWebview2Version makes the installers update an older WebView2 runtime.
+	MinimumWebview2Version string `json:"minimumWebview2Version,omitempty"`
+	// AllowDowngrades lets an installer replace a newer installed version; unset is true.
+	AllowDowngrades *bool `json:"allowDowngrades,omitempty"`
 }
+
+// WebviewInstallMode is tauri-utils' WebviewInstallMode: {"type": "skip"},
+// {"type": "downloadBootstrapper"|"embedBootstrapper"|"offlineInstaller", "silent": b}.
+// tauri-bundler's {"type": "fixedRuntime", "path": ...} is rejected by gouri build.
+type WebviewInstallMode struct {
+	Type   string `json:"type"`
+	Silent *bool  `json:"silent,omitempty"`
+	Path   string `json:"path,omitempty"`
+}
+
+// WebView2 install modes.
+const (
+	WebviewInstallSkip                 = "skip"
+	WebviewInstallDownloadBootstrapper = "downloadBootstrapper"
+	WebviewInstallEmbedBootstrapper    = "embedBootstrapper"
+	WebviewInstallOfflineInstaller     = "offlineInstaller"
+	WebviewInstallFixedRuntime         = "fixedRuntime"
+)
 
 // WixConfig is bundle.windows.wix. UpgradeCode replaces the GUID tauri-bundler derives
 // from productName, so a renamed product still upgrades its earlier MSI installs.
 type WixConfig struct {
 	UpgradeCode string `json:"upgradeCode,omitempty"`
+	// Version overrides the MSI ProductVersion (major.minor.patch[.build]).
+	Version string `json:"version,omitempty"`
+	// Language is the MSI language or languages; one MSI is built per language.
+	Language WixLanguage `json:"language,omitzero"`
+	// Template is a custom handlebars main.wxs using tauri-bundler's variables.
+	Template string `json:"template,omitempty"`
+	// FragmentPaths are extra .wxs sources compiled and linked into the MSI.
+	FragmentPaths      []string `json:"fragmentPaths,omitempty"`
+	ComponentGroupRefs []string `json:"componentGroupRefs,omitempty"`
+	ComponentRefs      []string `json:"componentRefs,omitempty"`
+	FeatureGroupRefs   []string `json:"featureGroupRefs,omitempty"`
+	FeatureRefs        []string `json:"featureRefs,omitempty"`
+	MergeRefs          []string `json:"mergeRefs,omitempty"`
+	// EnableElevatedUpdateTask installs tauri-bundler's "Update <productName> - Skip UAC"
+	// scheduled task.
+	EnableElevatedUpdateTask bool `json:"enableElevatedUpdateTask,omitempty"`
+	// BannerPath (493x58) and DialogImagePath (493x312) are WixUI bitmaps.
+	BannerPath      string `json:"bannerPath,omitempty"`
+	DialogImagePath string `json:"dialogImagePath,omitempty"`
+	FipsCompliant   bool   `json:"fipsCompliant,omitempty"`
 }
 
-// NSISConfig is bundle.windows.nsis. InstallMode is "currentUser" (the default) or
-// "perMachine"; tauri-bundler's "both" needs its install-mode page and is rejected.
+// WixLanguage is tauri-utils' WixLanguage: a language ("en-US", the default), a list of
+// languages, or a map of language to {"localePath": "<.wxl file>"}.
+type WixLanguage struct {
+	entries []WixLanguageEntry
+	form    int // 0 one, 1 list, 2 map
+}
+
+// WixLanguageEntry is one MSI language and its optional localization file.
+type WixLanguageEntry struct {
+	Language   string
+	LocalePath string
+}
+
+// NewWixLanguage returns the list form of WixLanguage.
+func NewWixLanguage(entries ...WixLanguageEntry) WixLanguage {
+	form := 1
+	for _, e := range entries {
+		if e.LocalePath != "" {
+			form = 2
+		}
+	}
+	return WixLanguage{entries: entries, form: form}
+}
+
+// Entries returns the languages to build, en-US when none is set; the map form is sorted.
+func (l WixLanguage) Entries() []WixLanguageEntry {
+	if len(l.entries) == 0 {
+		return []WixLanguageEntry{{Language: "en-US"}}
+	}
+	return append([]WixLanguageEntry(nil), l.entries...)
+}
+
+// IsZero reports an unset language, for omitempty.
+func (l WixLanguage) IsZero() bool { return len(l.entries) == 0 }
+
+// UnmarshalJSON accepts the string, list and map forms.
+func (l *WixLanguage) UnmarshalJSON(data []byte) error {
+	var one string
+	if err := json.Unmarshal(data, &one); err == nil {
+		*l = WixLanguage{entries: []WixLanguageEntry{{Language: one}}}
+		return nil
+	}
+	var list []string
+	if err := json.Unmarshal(data, &list); err == nil {
+		*l = WixLanguage{form: 1}
+		for _, s := range list {
+			l.entries = append(l.entries, WixLanguageEntry{Language: s})
+		}
+		return nil
+	}
+	var m map[string]struct {
+		LocalePath *string `json:"localePath"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&m); err != nil {
+		return errors.New(`bundle.windows.wix.language must be a language, a list of languages or a map of language to {"localePath": ...}`)
+	}
+	*l = WixLanguage{form: 2}
+	for lang, c := range m {
+		e := WixLanguageEntry{Language: lang}
+		if c.LocalePath != nil {
+			e.LocalePath = *c.LocalePath
+		}
+		l.entries = append(l.entries, e)
+	}
+	sort.Slice(l.entries, func(i, j int) bool { return l.entries[i].Language < l.entries[j].Language })
+	return nil
+}
+
+// MarshalJSON writes the form the language was given in.
+func (l WixLanguage) MarshalJSON() ([]byte, error) {
+	switch {
+	case len(l.entries) == 0:
+		return []byte(`null`), nil
+	case l.form == 0 && len(l.entries) == 1:
+		return json.Marshal(l.entries[0].Language)
+	case l.form == 2:
+		m := map[string]map[string]string{}
+		for _, e := range l.entries {
+			c := map[string]string{}
+			if e.LocalePath != "" {
+				c["localePath"] = e.LocalePath
+			}
+			m[e.Language] = c
+		}
+		return json.Marshal(m)
+	}
+	list := make([]string, len(l.entries))
+	for i, e := range l.entries {
+		list[i] = e.Language
+	}
+	return json.Marshal(list)
+}
+
+// WithLocalePaths returns l with each locale path mapped by f (gouri migrate rebases them).
+func (l WixLanguage) WithLocalePaths(f func(string) string) WixLanguage {
+	out := WixLanguage{form: l.form, entries: append([]WixLanguageEntry(nil), l.entries...)}
+	for i := range out.entries {
+		if out.entries[i].LocalePath != "" {
+			out.entries[i].LocalePath = f(out.entries[i].LocalePath)
+		}
+	}
+	return out
+}
+
+// NSISConfig is bundle.windows.nsis, with tauri-utils' NsisConfig fields. gouri build
+// renders tauri-bundler's installer.nsi (or Template) with them; paths are relative to the
+// app directory.
 type NSISConfig struct {
+	// Template is a custom handlebars .nsi template using tauri-bundler's variables.
+	Template string `json:"template,omitempty"`
+	// InstallerTarget is "x86-unicode" (the default), "x86-ansi" or "amd64-unicode".
+	InstallerTarget        string `json:"installerTarget,omitempty"`
+	HeaderImage            string `json:"headerImage,omitempty"`
+	SidebarImage           string `json:"sidebarImage,omitempty"`
+	InstallerIcon          string `json:"installerIcon,omitempty"`
+	UninstallerIcon        string `json:"uninstallerIcon,omitempty"`
+	UninstallerHeaderImage string `json:"uninstallerHeaderImage,omitempty"`
+	// InstallMode is "currentUser" (the default), "perMachine" or "both" (the user picks
+	// on an install-mode page; silent installs take /ALLUSERS or /CURRENTUSER).
 	InstallMode string `json:"installMode,omitempty"`
+	// Languages are NSIS language names; unset is ["English"].
+	Languages []string `json:"languages,omitempty"`
+	// CustomLanguageFiles maps a language to an .nsh file with tauri-bundler's messages.
+	CustomLanguageFiles     map[string]string `json:"customLanguageFiles,omitempty"`
+	DisplayLanguageSelector bool              `json:"displayLanguageSelector,omitempty"`
+	// Compression is "lzma" (the default), "zlib", "bzip2" or "none".
+	Compression     string `json:"compression,omitempty"`
+	StartMenuFolder string `json:"startMenuFolder,omitempty"`
+	// InstallerHooks is an .nsh file defining NSIS_HOOK_PREINSTALL, NSIS_HOOK_POSTINSTALL,
+	// NSIS_HOOK_PREUNINSTALL, NSIS_HOOK_POSTUNINSTALL or NSIS_HOOK_PREFINISHPAGE macros.
+	InstallerHooks string `json:"installerHooks,omitempty"`
+	// MinimumWebview2Version is the deprecated spelling of
+	// bundle.windows.minimumWebview2Version.
+	MinimumWebview2Version string `json:"minimumWebview2Version,omitempty"`
 }
 
 // NSIS install modes.
@@ -166,8 +347,65 @@ const (
 
 // LinuxBundleConfig is bundle.linux.
 type LinuxBundleConfig struct {
-	Deb *DebConfig `json:"deb,omitempty"`
+	Deb      *DebConfig      `json:"deb,omitempty"`
+	Rpm      *RpmConfig      `json:"rpm,omitempty"`
+	AppImage *AppImageConfig `json:"appimage,omitempty"`
 }
+
+// AppImageConfig is bundle.linux.appimage. The AppImage always carries the build host's
+// GTK 3 and WebKitGTK, like tauri-bundler.
+type AppImageConfig struct {
+	// BundleMediaFramework also bundles GStreamer and its plugins, for audio and video.
+	BundleMediaFramework bool `json:"bundleMediaFramework,omitempty"`
+	// Files maps a path inside the AppImage to a file or directory, relative to the app
+	// directory, copied there.
+	Files map[string]string `json:"files,omitempty"`
+}
+
+// RpmConfig is bundle.linux.rpm, with tauri-utils' RpmConfig fields. Paths are relative to
+// the app directory. Depends, Recommends, Provides, Conflicts and Obsoletes entries are a
+// package name, "name op version" (op is one of = < > <= >=) or an rpm rich dependency in
+// parentheses.
+type RpmConfig struct {
+	Depends    []string `json:"depends,omitempty"`
+	Recommends []string `json:"recommends,omitempty"`
+	Provides   []string `json:"provides,omitempty"`
+	Conflicts  []string `json:"conflicts,omitempty"`
+	Obsoletes  []string `json:"obsoletes,omitempty"`
+	// Release is the RPM release; empty means "1".
+	Release string `json:"release,omitempty"`
+	Epoch   uint32 `json:"epoch,omitempty"`
+	// Files maps an absolute path in the package to a file or directory in the app; a
+	// directory is copied recursively.
+	Files map[string]string `json:"files,omitempty"`
+	// DesktopTemplate is a handlebars template for the .desktop entry, rendered with
+	// tauri-bundler's main.desktop variables (categories, comment, exec, exec_arg, icon,
+	// name, mime_type, long_description).
+	DesktopTemplate   string `json:"desktopTemplate,omitempty"`
+	PreInstallScript  string `json:"preInstallScript,omitempty"`
+	PostInstallScript string `json:"postInstallScript,omitempty"`
+	PreRemoveScript   string `json:"preRemoveScript,omitempty"`
+	PostRemoveScript  string `json:"postRemoveScript,omitempty"`
+	// Compression of the payload; unset is gzip level 6, like tauri-bundler.
+	Compression *RpmCompression `json:"compression,omitempty"`
+}
+
+// RpmCompression is tauri-utils' RpmCompression: {"type": "gzip"|"zstd"|"xz"|"bzip2",
+// "level": n} or {"type": "none"}. A level outside the algorithm's range is clamped, like
+// tauri-bundler; an omitted level uses the algorithm's default.
+type RpmCompression struct {
+	Type  string `json:"type"`
+	Level *int   `json:"level,omitempty"`
+}
+
+// RPM payload compression types.
+const (
+	RpmCompressionGzip  = "gzip"
+	RpmCompressionZstd  = "zstd"
+	RpmCompressionXz    = "xz"
+	RpmCompressionBzip2 = "bzip2"
+	RpmCompressionNone  = "none"
+)
 
 // DebConfig is bundle.linux.deb: extra control fields for the .deb package.
 type DebConfig struct {
@@ -175,6 +413,9 @@ type DebConfig struct {
 	Recommends []string `json:"recommends,omitempty"`
 	Section    string   `json:"section,omitempty"`
 	Priority   string   `json:"priority,omitempty"`
+	// DesktopTemplate is a handlebars template for the .desktop entry of the .deb and the
+	// AppImage, like tauri-bundler's (see RpmConfig.DesktopTemplate).
+	DesktopTemplate string `json:"desktopTemplate,omitempty"`
 }
 
 // Bundle target names accepted in bundle.targets and gouri build --bundles.
@@ -182,6 +423,7 @@ const (
 	BundleTargetApp      = "app"
 	BundleTargetDMG      = "dmg"
 	BundleTargetDeb      = "deb"
+	BundleTargetRpm      = "rpm"
 	BundleTargetAppImage = "appimage"
 	BundleTargetNSIS     = "nsis"
 	BundleTargetMSI      = "msi"
@@ -195,7 +437,7 @@ func BundleTargetsForOS(goos string) []string {
 	case "windows":
 		return []string{BundleTargetNSIS, BundleTargetMSI}
 	case "linux":
-		return []string{BundleTargetDeb, BundleTargetAppImage}
+		return []string{BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage}
 	}
 	return nil
 }
@@ -212,13 +454,11 @@ func ParseBundleTargets(names []string) (BundleTargets, error) {
 		switch name {
 		case "":
 			continue
-		case "all", BundleTargetApp, BundleTargetDMG, BundleTargetDeb, BundleTargetAppImage, BundleTargetNSIS, BundleTargetMSI:
-		case "rpm":
-			return nil, errors.New("bundle target \"rpm\" is not built by gouri; use \"deb\" or \"appimage\" on Linux")
+		case "all", BundleTargetApp, BundleTargetDMG, BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage, BundleTargetNSIS, BundleTargetMSI:
 		case "updater":
 			return nil, errors.New("bundle target \"updater\" is Tauri v1 only; set bundle.createUpdaterArtifacts instead")
 		default:
-			return nil, fmt.Errorf("unknown bundle target %q (valid: all, app, dmg, deb, appimage, nsis, msi)", raw)
+			return nil, fmt.Errorf("unknown bundle target %q (valid: all, app, dmg, deb, rpm, appimage, nsis, msi)", raw)
 		}
 		if !seen[name] {
 			seen[name] = true

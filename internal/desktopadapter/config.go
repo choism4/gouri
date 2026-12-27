@@ -483,6 +483,8 @@ func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
 	out.Publisher = optional(b.Publisher)
 	out.Homepage = optional(b.Homepage)
 	out.Copyright = optional(b.Copyright)
+	out.License = optional(b.License)
+	out.LicenseFile = optional(b.LicenseFile)
 	out.ShortDescription = optional(b.ShortDescription)
 	out.LongDescription = optional(b.LongDescription)
 	return out

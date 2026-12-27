@@ -257,9 +257,13 @@ func hangulMode() (bool, error) {
 		return false, err
 	}
 	const control, getMode, native = 0x0283, 1, 1 // WM_IME_CONTROL, IMC_GETCONVERSIONMODE, IME_CMODE_NATIVE
-	mode, ok := sendTimeout(call(pGetDefaultIMEWnd, hwnd), control, getMode, 0)
+	ime := call(pGetDefaultIMEWnd, hwnd)
+	if ime == 0 {
+		return false, fmt.Errorf("%w: no default IME window", errModeUnavailable)
+	}
+	mode, ok := sendTimeout(ime, control, getMode, 0)
 	if !ok {
-		return false, errors.New("the input method does not tell its mode")
+		return false, fmt.Errorf("%w: WM_IME_CONTROL failed", errModeUnavailable)
 	}
 	return mode&native != 0, nil
 }

@@ -244,13 +244,28 @@ func resolveInstallerTargets(cfg core.Config, bundlesFlag string, noBundle bool,
 // the build stops before compiling instead of producing an installer that ignores them.
 func validateInstallerConfig(cfg core.Config, targets []string) error {
 	if hasTarget(targets, core.BundleTargetNSIS) {
-		if _, err := nsisInstallMode(cfg); err != nil {
+		if _, err := resolveNSISOptions(cfg); err != nil {
 			return err
 		}
 	}
 	if hasTarget(targets, core.BundleTargetMSI) {
-		if _, err := wixUpgradeCode(cfg); err != nil {
+		if _, err := resolveMSIOptions(cfg); err != nil {
 			return err
+		}
+	}
+	if hasTarget(targets, core.BundleTargetRpm) {
+		if _, err := rpmArch(resolveTargetArch()); err != nil {
+			return err
+		}
+		if err := validateRpmConfig(cfg); err != nil {
+			return err
+		}
+	}
+	if hasTarget(targets, core.BundleTargetAppImage) && cfg.Bundle.Linux != nil && cfg.Bundle.Linux.AppImage != nil {
+		for k := range cfg.Bundle.Linux.AppImage.Files {
+			if _, err := appImageFileTarget(k); err != nil {
+				return err
+			}
 		}
 	}
 	if hasTarget(targets, core.BundleTargetDeb) && cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
@@ -264,24 +279,6 @@ func validateInstallerConfig(cfg core.Config, targets []string) error {
 		}
 	}
 	return nil
-}
-
-// nsisInstallMode returns bundle.windows.nsis.installMode, defaulting to currentUser.
-func nsisInstallMode(cfg core.Config) (string, error) {
-	mode := ""
-	if cfg.Bundle.Windows != nil && cfg.Bundle.Windows.NSIS != nil {
-		mode = strings.TrimSpace(cfg.Bundle.Windows.NSIS.InstallMode)
-	}
-	switch mode {
-	case "", core.NSISInstallCurrentUser:
-		return core.NSISInstallCurrentUser, nil
-	case core.NSISInstallPerMachine:
-		return core.NSISInstallPerMachine, nil
-	case core.NSISInstallBoth:
-		return "", errors.New(`bundle.windows.nsis.installMode "both" is not supported (it needs tauri-bundler's install-mode page); use "currentUser" or "perMachine"`)
-	default:
-		return "", fmt.Errorf(`bundle.windows.nsis.installMode %q is invalid; use "currentUser" or "perMachine"`, mode)
-	}
 }
 
 // wixUpgradeCode returns bundle.windows.wix.upgradeCode without braces, or
@@ -337,51 +334,65 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 		if err != nil {
 			return nil, nil, fmt.Errorf("bundle %s: %w", target, err)
 		}
-		var p string
+		var (
+			paths []string
+			p     string
+		)
 		switch target {
 		case core.BundleTargetDeb:
 			p, err = buildDeb(appDir, outDir, cfg, app, goarch)
+		case core.BundleTargetRpm:
+			p, err = buildRpm(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetAppImage:
 			p, err = buildAppImage(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetNSIS:
-			p, err = buildNSIS(appDir, outDir, cfg, app, goarch)
+			p, err = buildNSIS(appDir, outDir, cfg, app, goarch, stderr)
 		case core.BundleTargetMSI:
-			p, err = buildMSI(appDir, outDir, cfg, app, goarch)
+			// One MSI per bundle.windows.wix.language.
+			paths, err = buildMSI(appDir, outDir, cfg, app, goarch)
 		default:
 			continue
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("bundle %s: %w", target, err)
 		}
-		built = append(built, p)
-		if cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
-			continue
+		if p != "" {
+			paths = []string{p}
 		}
-		if cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsV1Compatible {
-			var archive string
-			switch target {
-			case core.BundleTargetNSIS:
-				archive = strings.TrimSuffix(p, ".exe") + ".nsis.zip"
-				err = createSingleFileZip(p, archive)
-			case core.BundleTargetMSI:
-				archive = strings.TrimSuffix(p, ".msi") + ".msi.zip"
-				err = createSingleFileZip(p, archive)
-			case core.BundleTargetAppImage:
-				archive = p + ".tar.gz"
-				err = createSingleFileTarGz(p, archive)
-			}
-			if err != nil {
-				return nil, nil, err
-			}
-			if archive != "" {
-				// tauri-cli signs both the installer and its v1 archive; the manifest lists the archive.
-				artifacts = append(artifacts, updaterArtifact{Path: p, Installer: target, unlisted: true})
-				artifacts = append(artifacts, updaterArtifact{Path: archive, Installer: target})
-				built = append(built, archive)
+		for i, p := range paths {
+			built = append(built, p)
+			if cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
 				continue
 			}
+			// Every installer is signed; latest.json has one entry per installer type, the
+			// first language's MSI (en-US unless bundle.windows.wix.language says otherwise).
+			unlisted := i > 0
+			if cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsV1Compatible {
+				var archive string
+				switch target {
+				case core.BundleTargetNSIS:
+					archive = strings.TrimSuffix(p, ".exe") + ".nsis.zip"
+					err = createSingleFileZip(p, archive)
+				case core.BundleTargetMSI:
+					archive = strings.TrimSuffix(p, ".msi") + ".msi.zip"
+					err = createSingleFileZip(p, archive)
+				case core.BundleTargetAppImage:
+					archive = p + ".tar.gz"
+					err = createSingleFileTarGz(p, archive)
+				}
+				if err != nil {
+					return nil, nil, err
+				}
+				if archive != "" {
+					// tauri-cli signs both the installer and its v1 archive; the manifest lists the archive.
+					artifacts = append(artifacts, updaterArtifact{Path: p, Installer: target, unlisted: true})
+					artifacts = append(artifacts, updaterArtifact{Path: archive, Installer: target, unlisted: unlisted})
+					built = append(built, archive)
+					continue
+				}
+			}
+			artifacts = append(artifacts, updaterArtifact{Path: p, Installer: target, unlisted: unlisted})
 		}
-		artifacts = append(artifacts, updaterArtifact{Path: p, Installer: target})
 	}
 	if cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
 		return built, nil, nil
