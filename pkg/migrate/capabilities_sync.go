@@ -86,7 +86,7 @@ func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.Conf
 	}
 
 	srcDir := filepath.Join(srcTauriDir, "capabilities")
-	names, ignored, err := sourceCapabilityFiles(srcTauriDir)
+	names, ignored, err := sourceCapabilityFiles(srcTauriDir, platforms[""].Build.Features...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -162,7 +162,7 @@ func configByPlatform(res ProjectConfigResult) (map[string]core.Config, error) {
 
 // sourceCapabilityFiles lists the capability files Tauri reads in the project,
 // and says why other files in the folder have no effect.
-func sourceCapabilityFiles(srcTauriDir string) (names, warnings []string, err error) {
+func sourceCapabilityFiles(srcTauriDir string, requested ...string) (names, warnings []string, err error) {
 	all, other, err := capabilityFileNames(filepath.Join(srcTauriDir, "capabilities"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil, nil
@@ -170,7 +170,7 @@ func sourceCapabilityFiles(srcTauriDir string) (names, warnings []string, err er
 	if err != nil {
 		return nil, nil, fmt.Errorf("read capabilities dir: %w", err)
 	}
-	withJSON5 := cargoHasFeature(srcTauriDir, "config-json5")
+	withJSON5 := cargoHasFeature(srcTauriDir, "config-json5", requested...)
 	for _, name := range all {
 		if strings.EqualFold(path.Ext(name), ".json5") && !withJSON5 {
 			warnings = append(warnings, fmt.Sprintf("capabilities/%s has no effect: Tauri reads .json5 only with the cargo feature config-json5, which Cargo.toml does not enable; it was not copied", name))
@@ -189,7 +189,7 @@ func sourceCapabilityFiles(srcTauriDir string) (names, warnings []string, err er
 
 // cargoHasFeature reports whether a tauri dependency in Cargo.toml enables
 // feature.
-func cargoHasFeature(srcTauriDir, feature string) bool {
+func cargoHasFeature(srcTauriDir, feature string, requested ...string) bool {
 	data, err := os.ReadFile(filepath.Join(srcTauriDir, "Cargo.toml"))
 	if err != nil {
 		return false
@@ -198,19 +198,8 @@ func cargoHasFeature(srcTauriDir, feature string) bool {
 	if err != nil {
 		return false
 	}
-	for _, table := range []string{"dependencies", "build-dependencies"} {
-		deps, _ := manifest[table].(map[string]any)
-		for _, crate := range []string{"tauri", "tauri-build"} {
-			dep, _ := deps[crate].(map[string]any)
-			features, _ := dep["features"].([]any)
-			for _, f := range features {
-				if f == feature {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	crates := selectCargoFeatures(manifest, requested).dependencies(manifest, true)
+	return crates["tauri"].has(feature) || crates["tauri-build"].has(feature)
 }
 
 // capabilityFileNames lists the capability files in dir and its subfolders as
@@ -303,8 +292,8 @@ func ScanCapabilities(srcTauriDir string) ([]CapabilityMapping, []string, error)
 }
 
 // scanCapabilities adds the capabilities written out in the configuration.
-func scanCapabilities(srcTauriDir string, security core.SecurityConfig) ([]CapabilityMapping, []string, error) {
-	files, _, err := sourceCapabilityFiles(srcTauriDir)
+func scanCapabilities(srcTauriDir string, security core.SecurityConfig, requested ...string) ([]CapabilityMapping, []string, error) {
+	files, _, err := sourceCapabilityFiles(srcTauriDir, requested...)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -257,7 +258,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
 	if err := withMacOSSDK(absDir, resolveTargetArch(), cfg.App.TauriWindowDefaults, activeMacOSSDK, func() error {
-		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg)
+		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, nil)
 	}); err != nil {
 		return err
 	}
@@ -495,17 +496,19 @@ func goBuildArgs(projectDir, outputBin string, release bool) []string {
 }
 
 // runGoBuild compiles the application and warns on stderr when it contains an
-// old Gouri library. After a development build the caller calls
-// dropReplacedCopies, so that the application starts without waiting for it.
+// old Gouri library.
 func runGoBuild(projectDir, outputBin string, release bool, stderr io.Writer) error {
-	return runConfiguredGoBuild(projectDir, outputBin, release, stderr, core.Config{})
+	return runConfiguredGoBuild(projectDir, outputBin, release, stderr, core.Config{}, nil)
 }
 
-func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.Writer, cfg core.Config) error {
+func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.Writer, cfg core.Config, tidying *sync.WaitGroup) error {
 	env := goEnv()
 	ensureGoSumIfMissing(projectDir, env)
 
-	args := goBuildArgs(projectDir, outputBin, release)
+	var inputs []string
+	if len(cfg.Build.Features) > 0 {
+		inputs = append(inputs, "-tags="+strings.Join(cfg.Build.Features, ","))
+	}
 	overlay, clean, err := projectBuildOverlay(projectDir, cfg)
 	if err != nil {
 		return err
@@ -514,9 +517,10 @@ func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.
 		defer clean()
 	}
 	if overlay != "" {
-		args = append([]string{"build", "-overlay=" + overlay}, args[1:]...)
+		inputs = append(inputs, "-overlay="+overlay)
 	}
-
+	args := goBuildArgs(projectDir, outputBin, release)
+	args = append(append([]string{"build"}, inputs...), args[1:]...)
 	cmd := exec.Command("go", args...)
 	cmd.Dir = projectDir
 	cmd.Env = env
@@ -531,8 +535,13 @@ func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.
 		return fmt.Errorf("go build failed: %w", err)
 	}
 	warnOldGouri(outputBin, stderr)
-	if release {
-		dropReplacedCopies(projectDir, true)
+	// go list needs the same feature tags and source overlay as go build.
+	// Only queue this work if all its inputs outlive this call.
+	tidy := func() { dropReplacedCopies(projectDir, release, inputs...) }
+	if tidying != nil && clean == nil {
+		tidying.Go(tidy)
+	} else {
+		tidy()
 	}
 	return nil
 }

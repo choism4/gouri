@@ -552,6 +552,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		if err := decodeConfigBool(raw.Build.RemoveUnusedCommands, &buildCfg.RemoveUnusedCommands, "build.removeUnusedCommands"); err != nil {
 			return core.Config{}, nil, warnings, err
 		}
+		buildCfg.Features = raw.Build.Features
 		buildCfg.DevURL = firstNonEmpty(raw.Build.DevURL, raw.Build.DevPath)
 		distRaw := raw.Build.FrontendDist
 		if len(bytes.TrimSpace(distRaw)) == 0 || bytes.Equal(bytes.TrimSpace(distRaw), []byte("null")) {

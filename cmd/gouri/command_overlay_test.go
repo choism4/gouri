@@ -64,7 +64,7 @@ permissions=["allow-keep","allow-open-record"]
 			current.App.Security.DeclaredCommands = nil
 		}
 		bin := filepath.Join(t.TempDir(), "notes"+hostExeSuffix())
-		if err := runConfiguredGoBuild(root, bin, true, io.Discard, current); err != nil {
+		if err := runConfiguredGoBuild(root, bin, true, io.Discard, current, nil); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(bin)
@@ -78,6 +78,31 @@ permissions=["allow-keep","allow-open-record"]
 		}
 		if after, err := os.ReadFile(file); err != nil || string(after) != source {
 			t.Fatal("modified source", err)
+		}
+	}
+}
+
+func TestProjectFeaturesAreBuildTags(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "go.mod"), "module example.org/notes\n\ngo 1.25\n")
+	writeTestFile(t, filepath.Join(root, "main.go"), "package main\nfunc main(){println(feature)}\n")
+	writeTestFile(t, filepath.Join(root, "feature.go"), "//go:build document_view\n\npackage main\nconst feature=\"features-enabled-marker\"\n")
+	writeTestFile(t, filepath.Join(root, "other.go"), "//go:build !document_view\n\npackage main\nconst feature=\"features-disabled-marker\"\n")
+	cfg, _, err := migrate.TranslateConfigBytes([]byte(`{"identifier":"org.example.notes","build":{"features":["document_view","tauri/tray-icon","custom-protocol"]}}`), "Notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, release := range []bool{false, true} {
+		bin := filepath.Join(t.TempDir(), "notes"+hostExeSuffix())
+		if err := runConfiguredGoBuild(root, bin, release, io.Discard, cfg, nil); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(bin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(data, []byte("features-enabled-marker")) || bytes.Contains(data, []byte("features-disabled-marker")) {
+			t.Fatalf("feature selection for release=%v", release)
 		}
 	}
 }

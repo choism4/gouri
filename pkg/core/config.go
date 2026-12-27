@@ -804,6 +804,8 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // overrides it. Neither sets the display name. CargoTrayIcon records the
 // dependency on the tray library, including programmatically created trays.
 type BuildConfig struct {
+	// Features records the source feature selection for migration and Go builds.
+	Features []string `json:"features,omitempty"`
 	// RemoveUnusedCommands limits command registration to commands named by
 	// the selected capabilities, as in tauri-macros' generate_handler!.
 	RemoveUnusedCommands bool `json:"removeUnusedCommands,omitempty"`
@@ -829,6 +831,7 @@ type BuildConfig struct {
 // buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
 // because it may be a string or an array of file paths.
 type buildConfigJSON struct {
+	Features               []string        `json:"features,omitempty"`
 	RemoveUnusedCommands   bool            `json:"removeUnusedCommands,omitempty"`
 	TauriCrateVersion      string          `json:"tauriCrateVersion,omitempty"`
 	TauriCLIVersion        string          `json:"tauriCliVersion,omitempty"`
@@ -854,6 +857,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("build: %w", err)
 	}
 	*b = BuildConfig{
+		Features:               raw.Features,
 		RemoveUnusedCommands:   raw.RemoveUnusedCommands,
 		TauriCrateVersion:      raw.TauriCrateVersion,
 		TauriCLIVersion:        raw.TauriCLIVersion,
@@ -893,6 +897,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 // MarshalJSON encodes frontendDist as a file list when FrontendDistFiles is set, else as a string.
 func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	out := buildConfigJSON{
+		Features:               b.Features,
 		RemoveUnusedCommands:   b.RemoveUnusedCommands,
 		TauriCrateVersion:      b.TauriCrateVersion,
 		TauriCLIVersion:        b.TauriCLIVersion,

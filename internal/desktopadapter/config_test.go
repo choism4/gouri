@@ -328,6 +328,7 @@ func TestTauriReadsConvertedConfigs(t *testing.T) {
 
 // Fields of core.Config that ConvertConfig leaves out, as only the gouri command reads them.
 var notConverted = []string{
+	"Build.Features",             // selected during migration and compilation
 	"Build.RemoveUnusedCommands", // tauri-utils emits false after the build has selected the commands
 	"Build.TauriCLIVersion",      // selects the original installer format during packaging only
 	"Build.CargoTrayIcon",        // Linux installer dependencies, not a request to create a tray

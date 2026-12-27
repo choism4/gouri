@@ -122,15 +122,6 @@ type devProject struct {
 	tidying *sync.WaitGroup
 }
 
-// tidy removes the copies that the last build replaced.
-func (p devProject) tidy() {
-	if p.tidying == nil {
-		dropReplacedCopies(p.dir, false)
-		return
-	}
-	p.tidying.Go(func() { dropReplacedCopies(p.dir, false) })
-}
-
 // build stages frontend assets and compiles the app with the current config layers. It
 // returns the directories it wrote inside the project (the staged copy of frontendDist),
 // which the watcher must not treat as source changes.
@@ -143,11 +134,7 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 	cfg, cliPatch, err := loadProjectConfig(p.dir, targetOS, p.overrides)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			if err := runGoBuild(p.dir, binPath, false, stderr); err != nil {
-				return nil, err
-			}
-			p.tidy()
-			return nil, nil
+			return nil, runConfiguredGoBuild(p.dir, binPath, false, stderr, core.Config{}, p.tidying)
 		}
 		return nil, err
 	}
@@ -161,13 +148,11 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 	// Platform metadata and --config are files that exist only during the build.
 	passing := targetOS == "windows" || targetOS == "darwin" && cfg.App.TauriWindowDefaults || cliPatch != nil
 	compile := func() error {
-		if err := runConfiguredGoBuild(p.dir, binPath, false, stderr, cfg); err != nil {
-			return err
-		}
+		tidy := p.tidying
 		if passing {
-			dropReplacedCopies(p.dir, false)
+			tidy = nil
 		}
-		return nil
+		return runConfiguredGoBuild(p.dir, binPath, false, stderr, cfg, tidy)
 	}
 	build := compile
 	if targetOS == "windows" {
@@ -182,9 +167,6 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 	}
 	if err := withCLIOverrideFile(p.dir, cliPatch, build); err != nil {
 		return staged, err
-	}
-	if !passing {
-		p.tidy()
 	}
 	// Like tauri dev (which copies them into target/debug), resources and sidecars sit next
 	// to the dev executable, where resolveResource and sidecar lookups find them.

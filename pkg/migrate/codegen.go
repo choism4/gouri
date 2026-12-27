@@ -169,7 +169,7 @@ func Run(opts Options) (Report, error) {
 		filesWritten = append(filesWritten, overlayPath)
 	}
 
-	caps, capWarnings, err := scanCapabilities(srcTauriDir, cfg.App.Security)
+	caps, capWarnings, err := scanCapabilities(srcTauriDir, cfg.App.Security, cfg.Build.Features...)
 	if err != nil {
 		return Report{}, err
 	}
@@ -268,7 +268,7 @@ func Run(opts Options) (Report, error) {
 	var tauriPlugins, others []string
 	if shouldEmitMain {
 		var pluginWarnings, otherWarnings []string
-		crates := cratesOf(srcTauriDir)
+		crates := cratesOf(srcTauriDir, cfg.Build.Features...)
 		tauriPlugins, pluginWarnings = detectTauriPlugins(crates, rustText(filepath.Join(srcTauriDir, "src")), cfg, scanRes.pluginBuilders)
 		others, otherWarnings = detectAppPlugins(crates, cfg)
 		pluginWarnings = append(pluginWarnings, otherWarnings...)

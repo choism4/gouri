@@ -87,7 +87,7 @@ func (c crate) onlyServers() bool {
 }
 
 // cratesOf returns the dependencies by the name that they have on crates.io.
-func cratesOf(srcTauriDir string) map[string]crate {
+func cratesOf(srcTauriDir string, requested ...string) map[string]crate {
 	crates := map[string]crate{}
 	data, err := os.ReadFile(filepath.Join(srcTauriDir, "Cargo.toml"))
 	if err != nil {
@@ -97,33 +97,7 @@ func cratesOf(srcTauriDir string) map[string]crate {
 	if err != nil {
 		return crates
 	}
-	add := func(table map[string]any) {
-		deps, _ := table["dependencies"].(map[string]any)
-		for key, dep := range deps {
-			fields, _ := dep.(map[string]any)
-			if real, ok := fields["package"].(string); ok {
-				key = real
-			}
-			c, known := crates[key]
-			defaults, given := fields["default-features"].(bool)
-			c.noDefaults = given && !defaults && (c.noDefaults || !known)
-			features, _ := fields["features"].([]any)
-			for _, f := range features {
-				if f, ok := f.(string); ok {
-					c.features = append(c.features, f)
-				}
-			}
-			crates[key] = c
-		}
-	}
-	add(manifest)
-	targets, _ := manifest["target"].(map[string]any)
-	for _, target := range targets {
-		if table, ok := target.(map[string]any); ok {
-			add(table)
-		}
-	}
-	return crates
+	return selectCargoFeatures(manifest, requested).dependencies(manifest, false)
 }
 
 // detectTauriPlugins returns the names of the translated plugins that Cargo.toml has. A warning says what of the Rust

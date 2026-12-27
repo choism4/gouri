@@ -84,38 +84,15 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	return out
 }
 
-// A tray may be created in setup, without an app.trayIcon entry. Follow
-// local feature aliases without recursing through cycles in a manifest.
+// Cargo features can enable a tray even without app.trayIcon.
 func cargoTrayIcon(manifest map[string]any, features []string) bool {
-	deps, _ := manifest["dependencies"].(map[string]any)
-	tauri, _ := deps["tauri"].(map[string]any)
-	direct, _ := tauri["features"].([]any)
-	for _, v := range direct {
-		if v == "tray-icon" {
-			return true
-		}
+	selected := selectCargoFeatures(manifest, features)
+	if c, ok := selected.dependencies(manifest, false)["tauri"]; ok {
+		return c.has("tray-icon")
 	}
-	aliases, _ := manifest["features"].(map[string]any)
-	seen := map[string]bool{}
-	queue := append([]string{"default"}, features...)
-	for len(queue) > 0 {
-		f := queue[0]
-		queue = queue[1:]
-		if f == "tauri/tray-icon" || f == "tauri?/tray-icon" {
-			return true
-		}
-		if seen[f] {
-			continue
-		}
-		seen[f] = true
-		list, _ := aliases[f].([]any)
-		for _, v := range list {
-			if s, ok := v.(string); ok {
-				queue = append(queue, s)
-			}
-		}
-	}
-	return false
+	// Feature forwarding can be explicit even without a local dependencies table.
+	_, listed := manifest["dependencies"].(map[string]any)
+	return !listed && selected.enabled["tauri"] && slices.Contains(selected.forwarded["tauri"], "tray-icon")
 }
 
 func cargoWorkspace(root *os.Root, dir, workspace string) (string, map[string]any) {
