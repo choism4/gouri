@@ -51,8 +51,8 @@ var translatedPlugins = []translatedPlugin{
 	{name: "os", source: "tauriplugin.OS()", module: "@tauri-apps/plugin-os"},
 	{name: "store", builder: true, source: "tauriplugin.Store()", module: "@tauri-apps/plugin-store", uses: `\bStoreExt\b`,
 		hint: "app.store(…) of Rust code is tauriplugin.OpenStore in Go, and app.get_store(…) is tauriplugin.GetStore"},
-	{name: "sql", source: "tauriplugin.SQL()", module: "@tauri-apps/plugin-sql", uses: `\badd_migrations\(|\bDbInstances\b`,
-		hint: "the migrations of Rust code go to tauriplugin.SQLMigrations, with the same versions and the same text; Go code uses a database with tauriplugin.OpenSQL"},
+	{name: "sql", builder: true, source: "tauriplugin.SQL()", module: "@tauri-apps/plugin-sql", uses: `\badd_migrations\s*\(|\bDbInstances\b`,
+		hint: "preserve unresolved migrations in tauriplugin.SQLMigrations with the same versions and text. Use tauriplugin.OpenSQL in Go for DbInstances"},
 	{name: "cli", source: "tauriplugin.CLI()", module: "@tauri-apps/plugin-cli", uses: `\.cli\(\)`,
 		hint: "app.cli().matches() and matches_from of Rust code are tauriplugin.CommandLine and tauriplugin.ParseCommandLine in Go"},
 	{name: "clipboard-manager", source: "tauriplugin.ClipboardManager()", module: "@tauri-apps/plugin-clipboard-manager"},
@@ -83,7 +83,7 @@ func (c crate) has(feature string) bool {
 
 // sqlSource selects exactly the drivers compiled into the Rust application.
 // SQL() is the public Go shorthand for the SQLite-only feature set.
-func (c crate) sqlSource() (string, []string) {
+func (c crate) sqlSource(call string) (string, []string) {
 	var drivers, imports []string
 	if c.has("sqlite") {
 		drivers = append(drivers, "tauriplugin.SQLite()")
@@ -95,9 +95,14 @@ func (c crate) sqlSource() (string, []string) {
 		}
 	}
 	if len(imports) == 0 && c.has("sqlite") {
-		return "tauriplugin.SQL()", nil
+		return call, nil
 	}
-	return "tauriplugin.SQL(tauriplugin.SQLDrivers(" + strings.Join(drivers, ", ") + "))", imports
+	option := "tauriplugin.SQLDrivers(" + strings.Join(drivers, ", ") + ")"
+	const start = "tauriplugin.SQL("
+	if call != start+")" {
+		option += ", "
+	}
+	return start + option + strings.TrimPrefix(call, start), imports
 }
 
 // cratesOf returns the dependencies by the name that they have on crates.io.
@@ -137,10 +142,16 @@ func detectTauriPlugins(crates map[string]crate, rust string, cfg core.Config, b
 			warnings = append(warnings, "the callback of "+crate+" has to be written in main.go, at tauriplugin.SingleInstance")
 		case builders[p.name].call != "":
 			// Statically resolved. No Rust options remain.
+		case p.name == "sql" && regexp.MustCompile(`\badd_migrations\s*\(`).MatchString(rust):
+			// The migration-specific warning below explains what to port.
 		case builders[p.name].unresolved, p.builder && regexp.MustCompile(`\b`+crate+`::Builder\b`).MatchString(rust):
 			warnings = append(warnings, fmt.Sprintf("the Rust code makes %s with a Builder; carry its options over to tauriplugin in main.go", crate))
 		}
-		if p.uses != "" && regexp.MustCompile(p.uses).MatchString(rust) {
+		uses := p.uses
+		if p.name == "sql" && builders[p.name].call != "" {
+			uses = `\bDbInstances\b`
+		}
+		if uses != "" && regexp.MustCompile(uses).MatchString(rust) {
 			warnings = append(warnings, "tauri-plugin-"+p.name+": "+p.hint)
 		}
 	}
@@ -189,12 +200,12 @@ func tauriPluginBlock(names []string, crates map[string]crate, builders pluginSe
 		for _, name := range names {
 			if name == p.name {
 				source := p.source
-				if name == "sql" {
-					source, code.drivers = crates["tauri-plugin-sql"].sqlSource()
-				}
 				if b := builders[name]; b.call != "" {
 					source = b.call
 					setup += b.before
+				}
+				if name == "sql" {
+					source, code.drivers = crates["tauri-plugin-sql"].sqlSource(source)
 				}
 				for _, f := range p.features {
 					if crates["tauri-plugin-"+name].has(f[0]) {

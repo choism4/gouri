@@ -233,9 +233,18 @@ computer can then read the pages.
 Use `tauriplugin.SQL(tauriplugin.SQLDrivers(tauriplugin.SQLite(), sqlmysql.Driver(), sqlpostgres.Driver()))`
 to enable all three. The optional packages are `github.com/choism4/gouri/pkg/tauriplugin/sqlmysql`
 and `github.com/choism4/gouri/pkg/tauriplugin/sqlpostgres`. The migration CLI
-only imports the server packages enabled in Cargo. When porting a Rust
-`add_migrations` call, keep the database URL, version and SQL text identical
-in `tauriplugin.SQLMigrations` so previously applied migrations keep their checksums.
+only imports the server packages enabled in Cargo.
+
+For a direct `.plugin(tauri_plugin_sql::Builder::default()...)` registration
+in `main` or `run`, the CLI translates static `add_migrations` lists into
+`tauriplugin.SQLMigrations`. It accepts literal `vec!` lists, immutable local
+lists and SQL from `include_str!` files under `src-tauri` with the `.sql`
+extension. It preserves the file's original UTF-8 bytes and translates
+`MigrationKind::Down` entries without running them. If a list is dynamic,
+conditional or only partly resolved, the CLI warns and leaves the migration
+lists for that builder out of the generated code. Port them before starting
+the app, keeping the database URL, version and SQL text identical so the
+checksums of existing migrations match.
 
 The SQLite implementation was previously compared with Tauri in 104,701
 random calls. Additional desktop comparisons with tauri-plugin-sql 2.6.0

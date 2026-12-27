@@ -65,7 +65,7 @@ func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustSca
 	var builders pluginSetups
 	if forBackend && !includeTests && len(readWarnings) == 0 {
 		selectRegisteredCommands(&combined)
-		builders = resolvePluginSetups(combined.modules)
+		builders = resolvePluginSetups(combined.modules, srcTauriDir)
 	}
 	res := finalizeRustScan(combined)
 	res.pluginBuilders = builders
@@ -371,7 +371,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
 				scope.recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, false)
 				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "build") && strings.Contains(body, "::") {
-					scope.pluginFunctions = append(scope.pluginFunctions, body)
+					scope.pluginFunctions = append(scope.pluginFunctions, pluginFunction{body: body, file: relFile, conditional: scope.conditional || conditionalPlugin(pendingAttrs)})
 				}
 				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "invoke_handler") {
 					out.handlers = append(out.handlers, findInvokeHandlers(body, scope, relFile, line, pendingAttrs)...)
@@ -393,6 +393,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 					p++
 				} else if p < n && cleaned[p] == '{' {
 					module := newRustModule(scopes[len(scopes)-1].path + "::" + name)
+					module.conditional = scopes[len(scopes)-1].conditional || conditionalPlugin(pendingAttrs)
 					scopes = append(scopes, module)
 					out.modules = append(out.modules, module)
 					p++

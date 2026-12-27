@@ -10,7 +10,8 @@ import (
 // Scopes stay private to the scanner. Reports retain the original Rust
 // expressions, even when different paths require distinct Go type names.
 type rustModule struct {
-	pluginFunctions []string
+	pluginFunctions []pluginFunction
+	conditional     bool
 	defaults        []defaultItem
 	defaultVariants map[string]string
 	path            string

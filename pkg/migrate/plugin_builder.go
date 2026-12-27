@@ -60,17 +60,36 @@ func (m *rustModule) pluginPath(s string) string {
 	return path
 }
 
+type pluginFunction struct {
+	file        string
+	body        string
+	conditional bool
+}
+
+var cfgAttribute = regexp.MustCompile(`\bcfg\s*\(`)
+
+func conditionalPlugin(attrs []rustAttr) bool {
+	for _, attr := range attrs {
+		if cfgAttribute.MatchString(attr.content) {
+			return true
+		}
+	}
+	return false
+}
+
 type pluginSetups map[string]pluginSetup
 
 type pluginBuilder struct {
-	plugin  translatedPlugin
-	scope   *rustModule
-	symbols rustSymbols[defaultItem]
-	opts    []builderOption
+	project, file string
+	plugin        translatedPlugin
+	scope         *rustModule
+	prefix        string // preceding Rust statements in the current function
+	symbols       rustSymbols[defaultItem]
+	opts          []builderOption
 }
 type builderOption struct{ condition, value string }
 
-func resolvePluginSetups(modules []*rustModule) pluginSetups {
+func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 	result := pluginSetups{}
 	known := map[string]translatedPlugin{}
 	for _, p := range translatedPlugins {
@@ -80,15 +99,17 @@ func resolvePluginSetups(modules []*rustModule) pluginSetups {
 	}
 	items := defaultSymbols(modules)
 	for _, scope := range modules {
-		for _, body := range scope.pluginFunctions {
+		for _, fn := range scope.pluginFunctions {
+			body := fn.body
 			masked := maskRustLiterals(body)
 			for _, match := range rustConstructor.FindAllStringSubmatchIndex(masked, -1) {
 				plugin, ok := known[scope.pluginPath(body[match[2]:match[3]])]
 				if !ok {
 					continue
 				}
-				b := pluginBuilder{scope: scope, plugin: plugin, symbols: items}
-				if _, seen := result[plugin.name]; seen || !b.chain(body, masked, match[0], match[1]) {
+				b := pluginBuilder{scope: scope, plugin: plugin, symbols: items, project: project, file: fn.file}
+				conditionalSQL := plugin.name == "sql" && (fn.conditional || !directSQLPlugin(masked[:match[0]]))
+				if _, seen := result[plugin.name]; seen || conditionalSQL || !b.chain(body, masked, match[0], match[1]) {
 					result[plugin.name] = pluginSetup{unresolved: true}
 				} else {
 					result[plugin.name] = b.source()
@@ -102,6 +123,7 @@ func resolvePluginSetups(modules []*rustModule) pluginSetups {
 // Accept a directly chained builder or a named builder with adjacent
 // shadowing statements. Don't guess how an arbitrary function transforms it.
 func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
+	b.prefix = body[:start]
 	binding := rustLetBefore.FindStringSubmatch(masked[:start])
 	var condition string
 	seen := map[string]bool{}
@@ -149,11 +171,14 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 			return arg == "" && condition == ""
 		}
 		switch method {
-		case "skip_initial_state", "args", "arg", "target", "targets", "clear_targets", "level_for":
+		case "skip_initial_state", "args", "arg", "target", "targets", "clear_targets", "level_for", "add_migrations":
 		default:
 			if seen[method] {
 				return false
 			}
+		}
+		if b.plugin.name == "sql" && condition != "" {
+			return false
 		}
 		seen[method] = true
 		value, ok := b.option(method, arg)
@@ -267,6 +292,10 @@ func (b *pluginBuilder) label(expr string) string {
 func (b *pluginBuilder) option(method, arg string) (string, bool) {
 	var value string
 	switch b.plugin.name {
+	case "sql":
+		if method == "add_migrations" {
+			value = b.sqlMigrations(arg)
+		}
 	case "log":
 		return b.logOption(method, arg)
 	case "window-state":
