@@ -240,6 +240,13 @@ type macOSBuildFlags struct {
 	updater         updaterFlags
 }
 
+// tauri-bundler keeps the linker's signature when no identity was selected.
+// An extra ad hoc signing pass would bind the icon, plist and other resources
+// to a different code identity. Keep the legacy default for native projects.
+func (f macOSBuildFlags) shouldSignApp(cfg core.Config, sign macOSSignConfig) bool {
+	return !f.noSign && (!cfg.App.TauriWindowDefaults || sign.Explicit || f.entitlements != "" || f.hardenedRuntime)
+}
+
 func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuildFlags, stdout, stderr io.Writer) error {
 
 	bundleName := sanitizeBundleName(cfg.ProductName)
@@ -347,7 +354,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 				}
 			}
 		}
-		if _, lookErr := exec.LookPath("codesign"); !flags.noSign && lookErr == nil {
+		if _, lookErr := exec.LookPath("codesign"); flags.shouldSignApp(cfg, signCfg) && lookErr == nil {
 			if err := signMacOSBundle(bundlePath, signCfg, defaultReleaseCommandRunner); err != nil {
 				return err
 			}
