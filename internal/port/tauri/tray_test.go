@@ -460,3 +460,39 @@ func TestTrayCommands213(t *testing.T) {
 		s.end()
 	}
 }
+
+func TestVersionedTrayOptions(t *testing.T) {
+	guitest.Headless(t, "tray commands use an in-memory platform")
+	const nine = `[null,null,null,null,null,null,null,null,null]`
+	const thirteen = `[null,null,null,null,null,null,null,null,null,null,null,null,null]`
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		t.Run(version, func(t *testing.T) {
+			s := newMenuApp(t, muda.TargetOSLinux)
+			defer s.end()
+			s.app.manager().context.TauriCrateVersion = version
+			for _, test := range []struct{ options, legacy, modern string }{
+				{`{"id":"compat","nativeIcon":12}`, "", "expected string or map"},
+				{`{"id":"older","iconIsTemplate":"bad"}`, "", "expected a boolean"},
+				{nine, "", "invalid length 9, expected struct TrayIconOptions with 13 elements"},
+				{thirteen, "invalid length 13, expected fewer elements in array", ""},
+				{`[false]`, "expected a string", "expected a string"},
+				{`[null,false]`, "expected a tuple of size 2", "expected a tuple of size 2"},
+			} {
+				answer, ok := s.invoke("tray|new", `{"handler":"__CHANNEL__:0","options":`+test.options+`}`)
+				want := test.legacy
+				if version == "2.13.1" {
+					want = test.modern
+				}
+				if !ok || answer.IsErr != (want != "") {
+					t.Fatalf("options %s: wanted %q, got %s", test.options, want, answer.Err.Value)
+				}
+				if want != "" {
+					var msg string
+					if err := json.Unmarshal(answer.Err.Value, &msg); err != nil || !strings.HasSuffix(msg, want) {
+						t.Fatalf("options %s: got %s, want %q", test.options, answer.Err.Value, want)
+					}
+				}
+			}
+		})
+	}
+}

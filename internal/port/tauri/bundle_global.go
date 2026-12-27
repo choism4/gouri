@@ -37,3 +37,11 @@ func GlobalTauriScript() string {
 
 // GlobalTauriScriptSHA256 is the pinned SHA-256 of tauri 2.12.7 scripts/bundle.global.js.
 const GlobalTauriScriptSHA256 = "9d930033a51fa4880268bbc2504f73e2575e23854537a0f8bbe07d423c35e3e6"
+
+func (w *Webview) usesCore13() bool {
+	if w == nil {
+		return false
+	}
+	ctx := w.manager().context
+	return ctx != nil && coreAtLeast13(ctx.TauriCrateVersion)
+}

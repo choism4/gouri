@@ -48,11 +48,39 @@ type TrayIconOptions struct {
 	Title                *string     `json:"title"`
 	TempDirPath          *pathBuf    `json:"tempDirPath"`
 	AutosaveName         *string     `json:"autosaveName"`
-	IconIsTemplate       *bool       `json:"iconIsTemplate"`
 	IconAsTemplate       *bool       `json:"iconAsTemplate"`
+	IconIsTemplate       *bool       `json:"iconIsTemplate"`
 	MenuOnLeftClick      *bool       `json:"menuOnLeftClick"`
 	ShowMenuOnLeftClick  *bool       `json:"showMenuOnLeftClick"`
 	ShowMenuOnRightClick *bool       `json:"showMenuOnRightClick"`
+}
+
+func readTrayIconOptions(c *commandCall, w *Webview) (out TrayIconOptions) {
+	if w.usesCore13() {
+		c.arg("options", &out)
+		return out
+	}
+
+	// The type name, field count and order are part of serde's wire
+	// format. The older struct ignores the newer keys in a JSON object.
+	type TrayIconOptions struct {
+		ID                  *string  `json:"id"`
+		Menu                *itemRef `json:"menu"`
+		Icon                *jsImage `json:"icon"`
+		Tooltip             *string  `json:"tooltip"`
+		Title               *string  `json:"title"`
+		TempDirPath         *pathBuf `json:"tempDirPath"`
+		IconAsTemplate      *bool    `json:"iconAsTemplate"`
+		MenuOnLeftClick     *bool    `json:"menuOnLeftClick"`
+		ShowMenuOnLeftClick *bool    `json:"showMenuOnLeftClick"`
+	}
+	var old TrayIconOptions
+	c.arg("options", &old)
+	out.ID, out.Menu, out.Icon = old.ID, old.Menu, old.Icon
+	out.Tooltip, out.Title, out.TempDirPath = old.Tooltip, old.Title, old.TempDirPath
+	out.IconAsTemplate = old.IconAsTemplate
+	out.MenuOnLeftClick, out.ShowMenuOnLeftClick = old.MenuOnLeftClick, old.ShowMenuOnLeftClick
+	return out
 }
 
 // newTrayCommand is the command new. It takes handler, also when it fails.
@@ -91,7 +119,7 @@ func newTrayCommand(w *Webview, o TrayIconOptions, handler ipc.Channel) (any, er
 	if o.ShowMenuOnRightClick != nil {
 		b.ShowMenuOnRightClick(*o.ShowMenuOnRightClick)
 	}
-	if ctx := w.manager().context; o.Icon == nil && o.IconAsTemplate != nil && (ctx == nil || !coreAtLeast13(ctx.TauriCrateVersion)) {
+	if o.Icon == nil && o.IconAsTemplate != nil && !w.usesCore13() {
 		b.IconAsTemplate(*o.IconAsTemplate)
 	}
 	if o.MenuOnLeftClick != nil {
@@ -148,8 +176,7 @@ func trayImageSetter(c *commandCall, set func(*TrayIcon, *image.Image) error) fu
 var trayCommands = map[string]command{
 	"new": {run: func(c *commandCall) func() (any, error) {
 		w := c.webview()
-		var options TrayIconOptions
-		c.arg("options", &options)
+		options := readTrayIconOptions(c, w)
 		var handler ipc.Channel
 		if c.err == nil {
 			c.item.Key = "handler"

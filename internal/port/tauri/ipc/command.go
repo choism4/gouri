@@ -292,9 +292,21 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		// the slot itself is required and null represents None.
 		switch x := v.(type) {
 		case []any:
-			if len(x) != len(fields) {
-				return fmt.Errorf("invalid length %d, expected struct %s with %d elements", len(x), name, len(fields))
+			// A serde visitor reads fields from the sequence in declaration
+			// order. An invalid present field precedes a length error.
+			for i, index := range indices {
+				if i == len(x) {
+					return fmt.Errorf("invalid length %d, expected struct %s with %d elements", len(x), name, len(fields))
+				}
+				hint := typ.Field(index).Tag.Get("tauriInt")
+				if err := decodeTypedArg(x[i], out.Field(index), hint); err != nil {
+					return err
+				}
 			}
+			if len(x) > len(fields) {
+				return fmt.Errorf("invalid length %d, expected fewer elements in array", len(x))
+			}
+			return nil
 		case *serdejson.Object:
 		default:
 			return mismatch("struct " + name)

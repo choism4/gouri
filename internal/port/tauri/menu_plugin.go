@@ -749,19 +749,11 @@ func oneItem(not []ItemKind, run func(c *commandCall) func(IsMenuItem) (any, err
 // eachItem is a command that adds items.
 func eachItem(add func(m menuResource, item IsMenuItem, position int) error, hasPosition bool) command {
 	return command{run: func(c *commandCall) func() (any, error) {
-		if menuUses13(c.webview()) {
+		if c.webview().usesCore13() {
 			return addMenuItems[predefined13](c, add, hasPosition)
 		}
 		return addMenuItems[predefined](c, add, hasPosition)
 	}}
-}
-
-func menuUses13(w *Webview) bool {
-	if w == nil {
-		return false
-	}
-	ctx := w.manager().context
-	return ctx != nil && coreAtLeast13(ctx.TauriCrateVersion)
 }
 
 func addMenuItems[P menuPreset](c *commandCall, add func(m menuResource, item IsMenuItem, position int) error, hasPosition bool) func() (any, error) {
@@ -826,7 +818,7 @@ func prepareNewMenu[P menuPreset](c *commandCall) func() (any, error) {
 
 var menuCommands = map[string]command{
 	"new": {run: func(c *commandCall) func() (any, error) {
-		if menuUses13(c.webview()) {
+		if c.webview().usesCore13() {
 			return prepareNewMenu[predefined13](c)
 		}
 		return prepareNewMenu[predefined](c)
