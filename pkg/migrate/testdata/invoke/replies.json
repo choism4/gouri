@@ -286,5 +286,14 @@
   {"name": "measurements", "args": {}, "ok": {"samples": [1.5, null], "totals": {"false": null, "true": 2.5}, "notes": {}}},
   {"name": "reject_counts", "args": {"present": true}, "err": {}},
   {"name": "reject_counts", "args": {"present": false}, "err": null},
-  {"name": "stream_maps", "ok": [{}, null, {"false": 1.5, "true": null}]}
+  {"name": "stream_maps", "ok": [{}, null, {"false": 1.5, "true": null}]},
+  {"name": "stream_nested", "ok": "ready"},
+  {"name": "stream_maps", "args": {"output": null}, "err": "invalid args `output` for command `stream_maps`: invalid type: null, expected a string"},
+  {"name": "stream_nested", "args": {"watch": {"output": null}}, "err": "invalid args `watch` for command `stream_nested`: invalid type: null, expected a string"},
+  {"name": "stream_maps", "args": {"output": 1}, "err": "invalid args `output` for command `stream_maps`: invalid type: integer `1`, expected a string"},
+  {"name": "stream_nested", "args": {"watch": {"output": 1}}, "err": "invalid args `watch` for command `stream_nested`: invalid type: integer `1`, expected a string"},
+  {"name": "stream_maps", "args": {"output": "invalid"}, "err": "invalid channel value `invalid`, expected a string in the `__CHANNEL__:ID` format"},
+  {"name": "stream_nested", "args": {"watch": {"output": "invalid"}}, "err": "invalid args `watch` for command `stream_nested`: invalid channel value `invalid`, expected a string in the `__CHANNEL__:ID` format"},
+  {"name": "stream_maps", "args": {"output": "__CHANNEL__:4294967296"}, "err": "invalid channel value `__CHANNEL__:4294967296`, expected a string in the `__CHANNEL__:ID` format"},
+  {"name": "stream_nested", "args": {"watch": {"output": "__CHANNEL__:4294967296"}}, "err": "invalid args `watch` for command `stream_nested`: invalid channel value `__CHANNEL__:4294967296`, expected a string in the `__CHANNEL__:ID` format"}
 ]

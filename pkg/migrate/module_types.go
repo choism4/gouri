@@ -139,6 +139,7 @@ func newRustSymbols[T any](modules []*rustModule) rustSymbols[T] {
 
 type moduleTypes struct {
 	rustSymbols[moduleStruct]
+	ipcTypes   rustSymbols[string]
 	duplicates map[string]bool
 	warnings   []string
 }
@@ -286,6 +287,9 @@ func (idx *moduleTypes) expression(m *rustModule, expr string, params map[string
 			s.used = true
 			return s.goName
 		}
+		if kind := idx.ipcTypes.lookup(m, p); kind != nil && *kind == "JavaScriptChannelId" {
+			return *kind
+		}
 		if idx.duplicates[lastRustName(p)] {
 			idx.warnings = append(idx.warnings, fmt.Sprintf("ambiguous struct %q in %s mapped to any", p, m.path))
 			return "serde_json::Value"
@@ -294,12 +298,12 @@ func (idx *moduleTypes) expression(m *rustModule, expr string, params map[string
 	})
 }
 
-// Resolve imports and re-exports of the IPC types before their final
-// component (Request or Response) can collide with an application type.
-func (idx *moduleTypes) ipcBodyTypes(modules []*rustModule) rustSymbols[string] {
+// Resolve imports and re-exports before the final component of a Tauri
+// IPC type can collide with an application type.
+func (idx *moduleTypes) ipcSymbols(modules []*rustModule) rustSymbols[string] {
 	types := newRustSymbols[string](modules)
 	for _, m := range modules {
-		for _, name := range []string{"Request", "Response", "InvokeResponseBody"} {
+		for _, name := range []string{"Request", "Response", "InvokeResponseBody", "Channel", "JavaScriptChannelId"} {
 			for _, path := range []string{"tauri::ipc::", "ipc::"} {
 				if key := m.absolute(path + name); idx.paths[key] == nil && idx.links[key] == "" {
 					types.paths[key] = &name
@@ -311,7 +315,7 @@ func (idx *moduleTypes) ipcBodyTypes(modules []*rustModule) rustSymbols[string] 
 }
 
 func (idx *moduleTypes) resolve(raw *rawRustScan) {
-	bodies := idx.ipcBodyTypes(raw.modules)
+	idx.ipcTypes = idx.ipcSymbols(raw.modules)
 	for i := range raw.structs {
 		s := &raw.structs[i]
 		for j := range s.Fields {
@@ -333,7 +337,7 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 		ret, result := commandSuccessType(idx.expression(rc.scope, cmd.RustReturn, nil))
 		cmd.ReturnsResult = result
 		cmd.GoReturn = mapCommandReturnType(ret, result)
-		if kind := bodies.lookup(rc.scope, ret); kind != nil && (*kind == "Response" || *kind == "InvokeResponseBody") {
+		if kind := idx.ipcTypes.lookup(rc.scope, ret); kind != nil && (*kind == "Response" || *kind == "InvokeResponseBody") {
 			cmd.GoReturn = "any"
 			cmd.ReturnsIPCResponse = true
 		}
@@ -341,8 +345,9 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 			p := &rc.rawParams[j]
 			p.resolved = idx.expression(rc.scope, p.rustType, nil)
 			base, _, _ := strings.Cut(stripRustRefAndLifetime(p.resolved), "<")
-			if kind := bodies.lookup(rc.scope, strings.TrimSpace(base)); kind != nil && *kind == "Request" {
-				p.request = true
+			if kind := idx.ipcTypes.lookup(rc.scope, strings.TrimSpace(base)); kind != nil {
+				p.request = *kind == "Request"
+				p.channel = *kind == "Channel"
 			}
 		}
 	}

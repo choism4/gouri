@@ -122,6 +122,10 @@ version = "2.12.7"
 		if err:=out.Send(&empty);err!=nil{return err}
 		if err:=out.Send(nil);err!=nil{return err}
 		return out.Send(map[bool]float64{true:math.NaN(),false:1.5})`,
+		"StreamNested": `out,err:=args.Watch.Output.ChannelOn(ctx)
+		if err!=nil{return err}
+		defer out.Close()
+		return out.Send("ready")`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

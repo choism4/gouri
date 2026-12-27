@@ -100,6 +100,7 @@ type rawRustCommand struct {
 
 type rawCommandParam struct {
 	request  bool
+	channel  bool
 	rustName string
 	goName   string
 	jsonName string
@@ -1355,7 +1356,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 				continue
 			}
 			goType, optional := MapRustType(rp.resolved)
-			if isCommandChannel(rp.rustType) && !(declaredTypes["Channel"] && rp.rustType == "Channel") {
+			if rp.channel || isCommandChannel(rp.rustType) && !(declaredTypes["Channel"] && rp.rustType == "Channel") {
 				goType, optional = "string", false
 			}
 			if goType == "" || !IsValidGoType(goType) {
@@ -1366,6 +1367,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 				GoName:   uniqueGoIdent(rp.goName, seenParamNames),
 				JSONName: rp.jsonName,
 				RustType: rp.rustType,
+				Channel:  rp.channel,
 				GoType:   goType,
 				Optional: optional,
 			})

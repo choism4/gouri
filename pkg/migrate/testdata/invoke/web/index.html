@@ -161,6 +161,16 @@ async function main(){
     await invoke("stream_maps",{output})
     replies.push({name:"stream_maps",ok:await received})
   } catch(err){replies.push({name:"stream_maps",err:String(err)})}
+  const nested=new window.__TAURI__.core.Channel()
+  const ready=new Promise(resolve=>{nested.onmessage=resolve})
+  try {
+    await invoke("stream_nested",{watch:{output:nested}})
+    replies.push({name:"stream_nested",ok:await ready})
+  } catch(err){replies.push({name:"stream_nested",err:String(err)})}
+  for(const output of [null,1,"invalid","__CHANNEL__:4294967296"]){
+    await test("stream_maps",{output})
+    await test("stream_nested",{watch:{output}})
+  }
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

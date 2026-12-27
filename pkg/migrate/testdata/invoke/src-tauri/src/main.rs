@@ -291,9 +291,25 @@ fn measurements() -> Measurements {
         notes: Default::default(),
     }
 }
+mod delivery {
+    pub use tauri::ipc::{Channel as Sender, JavaScriptChannelId as Client};
+}
+use delivery::{Client as EventId, Sender as Stream};
+
+#[derive(serde::Deserialize)]
+struct Watch {
+    output: EventId,
+}
+
+#[tauri::command]
+fn stream_nested(webview: tauri::Webview, watch: Watch) -> Result<(), String> {
+    let channel = watch.output.channel_on(webview);
+    channel.send("ready").map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn stream_maps(
-    output: tauri::ipc::Channel<Option<std::collections::BTreeMap<bool, f64>>>,
+    output: Stream<Option<std::collections::BTreeMap<bool, f64>>>,
 ) -> Result<(), String> {
     for value in [
         Some(Default::default()),
@@ -350,6 +366,7 @@ fn main() {
             echo_ports,
             measurements,
             stream_maps,
+            stream_nested,
             reject_counts,
             finish
         ])

@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+func (p RustParam) isChannel() bool {
+	return p.GoType == "string" && (p.Channel || isCommandChannel(p.RustType))
+}
+
 func (c RustCommand) takesRequest() bool {
 	for _, p := range c.InjectedParams {
 		base, _, generic := strings.Cut(stripRustRefAndLifetime(p.RustType), "<")
@@ -53,7 +57,7 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 				buf.WriteString("if backend.trackChannels { var finishChannels func(); ctx,finishChannels=in.TrackChannels(ctx);defer finishChannels() }\n")
 			}
 			for _, p := range cmd.Params {
-				if p.GoType == "string" && isCommandChannel(p.RustType) {
+				if p.isChannel() {
 					fmt.Fprintf(buf, "if err:=in.DecodeChannel(%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, p.GoName)
 					continue
 				}

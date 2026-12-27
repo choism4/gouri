@@ -719,7 +719,7 @@ func isGoPredeclaredType(ident string) bool {
 func hasCommandChannels(commands []RustCommand) bool {
 	for _, cmd := range commands {
 		for _, p := range cmd.Params {
-			if p.GoType == "string" && isCommandChannel(p.RustType) {
+			if p.isChannel() {
 				return true
 			}
 		}
@@ -900,7 +900,7 @@ func generateBackendGoWithFallback(
 		}
 
 		for _, p := range cmd.Params {
-			if p.GoType == "string" && isCommandChannel(p.RustType) {
+			if p.isChannel() {
 				if pkgName == "main" {
 					fmt.Fprintf(&buf, "\t// Open with b.openChannel(ctx, args.%s). Call Send for each update and Close when the stream ends.\n", p.GoName)
 				} else {

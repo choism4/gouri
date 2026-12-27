@@ -242,3 +242,30 @@ func TestApplicationChannelStruct(t *testing.T) {
 		t.Fatal(cmds)
 	}
 }
+
+func TestImportedChannelTypes(t *testing.T) {
+	structs, cmds := ParseRustSource("main.rs", `
+ mod events {
+    pub use tauri::ipc::{Channel as Sender,JavaScriptChannelId as Token};
+ }
+ use events::{Sender as Pipe,Token as Id};
+ #[derive(serde::Deserialize)]
+ struct Watch { target: Id, other:Option<Id>, more:Vec<Id> }
+ #[tauri::command]
+ fn subscribe(watch:Watch,output:Pipe<String>) {}
+`)
+	if len(cmds) != 1 || len(cmds[0].Params) != 2 || !hasCommandChannels(cmds) {
+		t.Fatal(cmds)
+	}
+	if p := cmds[0].Params[1]; p.RustType != "Pipe<String>" || p.GoType != "string" || !p.Channel {
+		t.Fatal(p)
+	}
+	if len(structs) != 1 || len(structs[0].Fields) != 3 {
+		t.Fatal(structs)
+	}
+	for i, want := range []string{"JavaScriptChannelId", "*JavaScriptChannelId", "[]JavaScriptChannelId"} {
+		if got := structs[0].Fields[i].GoType; got != want {
+			t.Errorf("field %d: got %s, want %s", i, got, want)
+		}
+	}
+}

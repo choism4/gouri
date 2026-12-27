@@ -195,6 +195,7 @@ type RustCommand struct {
 
 // RustParam represents a parameter of a #[tauri::command] function.
 type RustParam struct {
+	Channel  bool   `json:"channel,omitempty"`
 	RustName string `json:"rustName"`
 	GoName   string `json:"goName"`
 	JSONName string `json:"jsonName"`
