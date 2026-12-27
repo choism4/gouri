@@ -743,7 +743,7 @@ func generateBackendGoWithFallback(
 	}
 	var buf bytes.Buffer
 
-	needsArgs := appCommands && plan.useByteVectors()
+	needsArgs := appCommands && plan.useSequenceTypes()
 	serde := planSerde(&plan, appCommands)
 	needsArgs = needsArgs || plan.channelID || serde.strict || (appCommands && slices.ContainsFunc(plan.enums, func(e RustEnum) bool { return len(e.Variants) > 0 }))
 	var aliasedCommands []RustCommand

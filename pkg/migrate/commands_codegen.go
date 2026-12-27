@@ -3,6 +3,7 @@ package migrate
 import (
 	"bytes"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -108,30 +109,82 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 	buf.WriteString("return nil\n}\n\n")
 }
 
-// useByteVectors covers every emitted byte slice, including the inner
+// Keep fixed lengths in generated app bindings. The scanner's public
+// mapping uses slices, so refine the resolved Go type without rebuilding
+// names chosen for imported, renamed or generic types.
+func appArrayType(rust, goType string) string {
+	if !strings.Contains(rust, ";") || !strings.Contains(goType, "[]") {
+		return goType
+	}
+	rust = stripRustRefAndLifetime(rust)
+	if strings.HasPrefix(rust, "[") && len(rust) > 2 && strings.HasSuffix(rust, "]") && strings.HasPrefix(goType, "[]") {
+		parts := splitTopLevel(rust[1:len(rust)-1], ';')
+		size := ""
+		if len(parts) == 2 {
+			// Serde provides Deserialize for [T; 0] through [T; 32].
+			// Never copy an unevaluated Rust expression into generated Go.
+			literal := strings.TrimSuffix(strings.TrimSpace(parts[1]), "usize")
+			literal = strings.ReplaceAll(literal, "_", "")
+			base := 10
+			if strings.HasPrefix(literal, "0x") || strings.HasPrefix(literal, "0o") || strings.HasPrefix(literal, "0b") {
+				base = 0
+			}
+			if n, err := strconv.ParseUint(literal, base, 8); err == nil && n <= 32 {
+				size = strconv.Itoa(int(n))
+			}
+		}
+		return "[" + size + "]" + appArrayType(parts[0], goType[2:])
+	}
+	if option, ok := unwrapGenericType(rust, "Option"); ok && strings.HasPrefix(goType, "*") {
+		return "*" + appArrayType(option, goType[1:])
+	}
+	if elem, ok := unwrapGenericType(rust, "Vec", "VecDeque", "BTreeSet", "HashSet", "IndexSet", "ThinVec", "SmallVec"); ok && strings.HasPrefix(goType, "[]") {
+		if _, small := unwrapGenericType(rust, "SmallVec", "ThinVec"); small && len(elem) > 2 && strings.HasPrefix(elem, "[") && strings.HasSuffix(elem, "]") {
+			// Inline storage capacity does not restrict a vector's length.
+			elem = splitTopLevel(elem[1:len(elem)-1], ';')[0]
+		}
+		return "[]" + appArrayType(elem, goType[2:])
+	}
+	if inner, ok := unwrapGenericType(rust, "HashMap", "BTreeMap", "IndexMap", "FxHashMap", "AHashMap"); ok && strings.HasPrefix(goType, "map[") {
+		if parts := splitTopLevel(inner, ','); len(parts) >= 2 {
+			if key, value, ok := strings.Cut(goType, "]"); ok {
+				return key + "]" + appArrayType(parts[1], value)
+			}
+		}
+	}
+	if inner, ok := unwrapGenericType(rust, "Box", "Arc", "Rc", "Mutex", "RwLock", "Pin", "Cell", "RefCell", "Cow"); ok && inner != "" {
+		parts := splitTopLevel(inner, ',')
+		return appArrayType(parts[len(parts)-1], goType)
+	}
+	return goType
+}
+
+// useSequenceTypes covers every emitted byte slice, including the inner
 // sequence in Vec<Vec<u8>>. It runs after type resolution so the library's
 // qualified identifier cannot be mistaken for an unresolved Rust struct.
-func (p *normalizedCodegenPlan) useByteVectors() bool {
+func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 	used := false
-	convert := func(typ *string) {
+	convert := func(rust string, typ *string) {
+		*typ = appArrayType(rust, *typ)
 		if prefix, ok := strings.CutSuffix(*typ, "[]byte"); ok {
 			*typ = prefix + "tauricmd.Bytes"
 			used = true
 		}
 	}
 	for i := range p.typeAliases {
-		convert(&p.typeAliases[i].GoTarget)
+		convert(p.typeAliases[i].RustTarget, &p.typeAliases[i].GoTarget)
 	}
 	for _, s := range p.structs {
 		for i := range s.Fields {
-			convert(&s.Fields[i].GoType)
+			convert(s.Fields[i].RustType, &s.Fields[i].GoType)
 		}
 	}
 	for i := range p.commands {
 		cmd := &p.commands[i]
-		convert(&cmd.GoReturn)
+		ret, _ := commandSuccessType(cmd.RustReturn)
+		convert(ret, &cmd.GoReturn)
 		for j := range cmd.Params {
-			convert(&cmd.Params[j].GoType)
+			convert(cmd.Params[j].RustType, &cmd.Params[j].GoType)
 		}
 	}
 	return used
@@ -153,8 +206,8 @@ func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
 	for i := 0; i <= len(p.typeAliases); i++ {
 		for {
 			rust = stripRustRefAndLifetime(rust)
-			if strings.HasPrefix(rust, "[") && strings.HasSuffix(rust, "]") {
-				rust, _, _ = strings.Cut(rust[1:len(rust)-1], ";")
+			if strings.HasPrefix(rust, "[") && len(rust) > 2 && strings.HasSuffix(rust, "]") {
+				rust = splitTopLevel(rust[1:len(rust)-1], ';')[0]
 				continue
 			}
 			if elem, ok := unwrapGenericType(rust, "Option", "Vec", "VecDeque", "BTreeSet", "HashSet", "IndexSet", "Box", "Arc", "Rc", "Mutex", "RwLock", "Pin", "Cell", "RefCell", "SmallVec", "ThinVec"); ok {

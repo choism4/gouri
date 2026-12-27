@@ -8,6 +8,7 @@ func TestIntegerMapHints(t *testing.T) {
 		{Name: "Group", RustName: "Group", RustTarget: "BTreeMap<i8,u16>", GoTarget: "map[int]uint"},
 	}}
 	for _, tt := range []struct{ rust, goType, want string }{
+		{"[[BTreeMap<i8, [u16; 3]>; 1]; 2]", "[2][1]map[int][3]uint", "i8:u16"},
 		{"HashMap<String,u16>", "map[string]uint", "u16"},
 		{"BTreeMap<Option<u32>,bool>", "map[string]bool", ""},
 		{"BTreeMap<i8,String>", "map[int]string", "i8:"},
@@ -75,5 +76,24 @@ func TestScanKeepsRenamedCommandsWithSameGoName(t *testing.T) {
 	`)
 	if len(cmds) != 3 || cmds[0].GoMethodName != "LookupItem" || cmds[1].GoMethodName != "LookupItem2" || cmds[2].GoMethodName != "LookupItem3" || !cmds[2].IsAsync || cmds[2].Name != "viewer.lookup" {
 		t.Fatal(cmds)
+	}
+}
+
+func TestAppArrayType(t *testing.T) {
+	for _, tc := range []struct{ rust, typ, want string }{
+		{"[[u8; 4]; 2]", "[][]byte", "[2][4]byte"},
+		{"[Vec<u8>; 2]", "[][]byte", "[2][]byte"},
+		{"Option<[[crate::mod1::Event; 32]; 0]>", "*[][]Event2", "*[0][32]Event2"},
+		{"std::collections::HashMap<u16, Box<Vec<[i8; 0x04]>>>", "map[uint][][]int", "map[uint][][4]int"},
+		{"Cow<'a, [i8; 010usize]>", "[]int", "[10]int"},
+		{"SmallVec<[[u8; 4]; 20]>", "[][]byte", "[][4]byte"},
+		{"[u8; SIZE]", "[]byte", "[]byte"},
+		{"Vec<[u8; 128]>", "[][]byte", "[][]byte"},
+		{"[u8; 2+2]", "[]byte", "[]byte"},
+		{"[i8; 4]", "any", "any"},
+	} {
+		if got := appArrayType(tc.rust, tc.typ); got != tc.want {
+			t.Errorf("%s: got %s, want %s", tc.rust, got, tc.want)
+		}
 	}
 }

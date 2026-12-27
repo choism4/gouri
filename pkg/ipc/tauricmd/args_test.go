@@ -125,3 +125,25 @@ func TestDecodeChannelToken(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeFixedArray(t *testing.T) {
+	for _, tc := range []struct{ value, want string }{
+		{`[0,255]`, ""},
+		{`"AA=="`, `invalid type: string "AA==", expected an array of length 2`},
+		{`[1]`, "invalid length 1, expected an array of length 2"},
+		{`[1,2,3,4]`, "invalid length 4, expected fewer elements in array"},
+		{`[256]`, "invalid value: integer `256`, expected u8"},
+		{`[0,-1,2]`, "invalid value: integer `-1`, expected u8"},
+	} {
+		args := NewArgs("save", json.RawMessage(`{"data":`+tc.value+`}`))
+		var data [2]byte
+		err := args.Decode("data", "u8", &data)
+		if tc.want == "" {
+			if err != nil || data != [2]byte{0, 255} {
+				t.Errorf("%s: data=%v, err=%v", tc.value, data, err)
+			}
+		} else if err == nil || err.Error() != "invalid args `data` for command `save`: "+tc.want {
+			t.Errorf("%s: got %v, want %s", tc.value, err, tc.want)
+		}
+	}
+}

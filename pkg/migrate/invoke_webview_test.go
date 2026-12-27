@@ -20,6 +20,8 @@ import (
 // reference replies came from the Rust application in testdata/invoke.
 func TestMigratedInvokeWebview(t *testing.T) {
 	compareMigratedWebview(t, "invoke", "2.12.7", "math", map[string]string{
+		"EchoRgba":        `return args.Value,nil`,
+		"EchoRoute":       `return args.Value,nil`,
 		"EchoView":        `return args.Value,nil`,
 		"EchoTheme":       `return args.Value,nil`,
 		"EchoLayout":      `return args.Value,nil`,

@@ -15,6 +15,27 @@ struct PlatformView {
 }
 
 #[tauri::command]
+fn echo_rgba(value: [u8; 4]) -> [u8; 4] {
+    value
+}
+
+type Point = [i8; 2];
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Route {
+    origin: Point,
+    steps: Vec<[u16; 2]>,
+    color: Option<[u8; 3]>,
+    matrix: [[f32; 2]; 2],
+    empty: [i32; 0],
+}
+
+#[tauri::command]
+fn echo_route(value: Route) -> Route {
+    value
+}
+
+#[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
 }
@@ -492,6 +513,8 @@ fn main() {
             echo_theme,
             echo_layout,
             echo_palette,
+            echo_rgba,
+            echo_route,
             echo_view,
             echo_record,
             list_bytes,

@@ -316,17 +316,33 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 			return err
 		}
 		return decodeFields(out, fields, indices, values)
-	case reflect.Slice, reflect.Array:
+	case reflect.Array:
+		seq, ok := v.([]any)
+		if !ok {
+			if out.Len() == 0 {
+				return mismatch("an empty array")
+			}
+			return mismatch(fmt.Sprintf("an array of length %d", out.Len()))
+		}
+		// Serde reads the expected elements before checking for extras.
+		for i := 0; i < out.Len(); i++ {
+			if i == len(seq) {
+				return fmt.Errorf("invalid length %d, expected an array of length %d", i, out.Len())
+			}
+			if err := decodeTypedArg(seq[i], out.Index(i), integer); err != nil {
+				return err
+			}
+		}
+		if len(seq) > out.Len() {
+			return fmt.Errorf("invalid length %d, expected fewer elements in array", len(seq))
+		}
+	case reflect.Slice:
 		seq, ok := v.([]any)
 		if !ok {
 			return mismatch("a sequence")
 		}
-		if out.Kind() == reflect.Slice {
-			out.Set(reflect.MakeSlice(typ, len(seq), len(seq)))
-		} else if len(seq) != out.Len() {
-			return fmt.Errorf("invalid length %d, expected %d", len(seq), out.Len())
-		}
-		bytes := typ.Elem().Kind() == reflect.Uint8 && out.Kind() == reflect.Slice
+		out.Set(reflect.MakeSlice(typ, len(seq), len(seq)))
+		bytes := typ.Elem().Kind() == reflect.Uint8
 		for i, x := range seq {
 			if bytes { // a page writes large files this way
 				if n, ok := x.(uint64); ok && n < 256 {
