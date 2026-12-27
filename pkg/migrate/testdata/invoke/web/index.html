@@ -133,6 +133,16 @@ async function main(){
     await item.close()
     return result
   })
+  // Catch the value itself. String(error) would hide the difference
+  // between a serialized object and a JavaScript object.
+  async function rejection(name,args) {
+    try { replies.push({name,args,ok:await invoke(name,args)}) }
+    catch(err) { replies.push({name,args,err}) }
+  }
+  for (const value of [null,false,0,42,"","plain",'{"code":3}',[1,null,"a"],{code:7,items:[{id:5}]}]) {
+    await rejection("reject_value",{value})
+  }
+  await rejection("reject_async",{})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

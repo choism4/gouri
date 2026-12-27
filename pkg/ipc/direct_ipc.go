@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -291,6 +292,9 @@ func lookupHeaderCI(headers map[string]string, name string) string {
 // zero redundant JSON marshaling for json.RawMessage and RawBinary payloads.
 func EncodeDirectResponseEntry(resp core.InvokeResponse) (ResponseEntry, error) {
 	if !resp.OK {
+		if rejection, ok := resp.Data.(portcommand.Rejection); ok {
+			return ResponseEntry{ContentType: "application/json", Data: rejection.RawMessage}, nil
+		}
 		msg := resp.Error
 		if msg == "" {
 			msg = "ERR_UNKNOWN: IPC call failed"

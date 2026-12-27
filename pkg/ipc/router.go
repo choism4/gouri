@@ -245,7 +245,11 @@ func (r *Router) handle(ctx context.Context, req core.InvokeRequest) (resp core.
 
 	data, err := handler(ctx, req.Args)
 	if err != nil {
-		return core.NewInvokeErrorResponse(req.ID, err), false
+		resp := core.NewInvokeErrorResponse(req.ID, err)
+		if rejection, ok := err.(portcommand.Rejection); ok {
+			resp.Data = rejection
+		}
+		return resp, false
 	}
 	return core.NewInvokeResponse(req.ID, NormalizeNilSlices(data)), false
 }

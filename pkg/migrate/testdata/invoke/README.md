@@ -4,20 +4,26 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 231 observations include integers and byte vectors inside structs, options,
+The 241 observations include integers and byte vectors inside structs, options,
 sequences and maps. They also cover original request headers, empty buffers,
 typed array views with an offset, raw responses and rejection of named
 arguments on a binary input. A regular array at the top level of a request
 goes through the Tauri transport's binary path. The recorded bytes for
 `[1,2,255]` are the UTF-8 representation of `1,2,255`.
 
-The last 13 calls use the original global JavaScript API for application
+Thirteen calls use the original global JavaScript API for application
 metadata, windows, webviews, an image and a menu under `core:default`.
 The reference includes the denied default icon request. After closing the
 image, the page checks the complete error string against the ID allocated in
 that same run. Only after this check does the page record an ID-independent
 result. The Go test supplies the app's edge from Cargo.lock so the reported
 Tauri crate version is the one used by the Rust reference.
+
+The last ten calls keep the exact error value caught by JavaScript for
+synchronous and asynchronous commands. They distinguish objects from
+JSON-looking strings and preserve arrays, null, false, numbers and empty
+strings. The same calls were checked on Tauri 2.12.7 with tauri-macros
+2.7.6 and serde_json 1.0.157. Only the app's Tauri version changed.
 
 The path calls resolve all five user directory overrides. The
 fixture replaces only the home prefix and normalizes path separators so

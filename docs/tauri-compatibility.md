@@ -119,8 +119,19 @@ For a Rust `tauri::ipc::Request<'_>`, read the original body with
 `request, ok := tauricmd.RequestFromContext(ctx)`. When `request.Raw` is
 true, `request.Body` contains bytes, including a possible zero-length body.
 Otherwise it contains JSON. Read headers with `ipc.HeaderFromContext`.
-Return `ipc.NewRawBinary(data, "")` for an ArrayBuffer, or use
-`tauricmd.Bytes` for a JSON array of numbers in a struct.
+A newly generated desktop app passes raw requests to those commands
+without building a JSON array first.
+
+When the Rust result is `tauri::ipc::Response` or `InvokeResponseBody`,
+return `[]byte` for an ArrayBuffer or a string containing serialized JSON.
+Explicit `ipc.NewRawBinary(data, "")` and `json.RawMessage` also work.
+Use `tauricmd.Bytes` for a JSON array of numbers in a struct.
+
+For `Result<T, E>`, a Go error rejects the promise with its message. Use
+`tauricmd.Reject(value)` to preserve a serializable error value. For
+example, `return "", tauricmd.Reject(map[string]any{"code": 7})` lets a
+frontend catch handler read `err.code` as a number. A Go error containing
+the text `{"code":7}` reaches JavaScript as a string.
 
 The generated command arguments keep the callback tokens for Tauri IPC
 channels. For example, port a Rust `on_event: Channel<Progress>` parameter

@@ -906,6 +906,9 @@ func generateBackendGoWithFallback(
 				}
 			}
 		}
+		if appCommands && cmd.ReturnsResult {
+			buf.WriteString("\t// Use tauricmd.Reject(value) to reject with a structured JSON value.\n")
+		}
 		if appCommands && cmd.ReturnsIPCResponse {
 			buf.WriteString("\t// Return []byte for an ArrayBuffer or a string containing serialized JSON.\n")
 		}

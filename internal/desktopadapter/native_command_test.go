@@ -199,6 +199,30 @@ func TestAFunctionBeforeTheRouterMayChangeTheArguments(t *testing.T) {
 	}
 }
 
+func TestCommandRejection(t *testing.T) {
+	router := ipc.NewRouter()
+	router.Bind("reject", func(context.Context, json.RawMessage) (any, error) {
+		return nil, tauricmd.Reject(map[string]int{"code": 7})
+	})
+	router.Bind("text", func(context.Context, json.RawMessage) (any, error) {
+		return nil, errors.New(`{"code":7}`)
+	})
+	for name, options := range map[string]d.BindingOptions{
+		"direct": {Direct: router.DirectIPCHandler()},
+		"captured": {Router: func(ctx context.Context, payload []byte) (string, error) {
+			return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, payload))
+		}},
+	} {
+		page := nativePage{policy: ipc.AllowAll(), options: options, body: "{}"}
+		for cmd, want := range map[string]string{"reject": `{"code":7}`, "text": `"{\"code\":7}"`} {
+			data, _ := json.Marshal(want)
+			if got := page.call(t, cmd); got != string(data) {
+				t.Errorf("%s %s got %s, want %s", name, cmd, got, data)
+			}
+		}
+	}
+}
+
 func TestTauriRequestBinding(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, json              string

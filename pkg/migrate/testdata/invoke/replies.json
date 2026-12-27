@@ -229,5 +229,15 @@
   {"name": "webview.labels", "args": null, "ok": ["main"]},
   {"name": "webviewWindow.labels", "args": null, "ok": ["main"]},
   {"name": "image.new", "args": null, "ok": [{"width": 2, "height": 1}, [0, 1, 127, 255, 255, 5, 4, 0], "rejected the closed resource by its own id"]},
-  {"name": "menu.items", "args": null, "ok": ["오래된 제목", false, "새 제목", true, ["first"]]}
+  {"name": "menu.items", "args": null, "ok": ["오래된 제목", false, "새 제목", true, ["first"]]},
+  {"name": "reject_value", "args": {"value": null}, "err": null},
+  {"name": "reject_value", "args": {"value": false}, "err": false},
+  {"name": "reject_value", "args": {"value": 0}, "err": 0},
+  {"name": "reject_value", "args": {"value": 42}, "err": 42},
+  {"name": "reject_value", "args": {"value": ""}, "err": ""},
+  {"name": "reject_value", "args": {"value": "plain"}, "err": "plain"},
+  {"name": "reject_value", "args": {"value": "{\"code\":3}"}, "err": "{\"code\":3}"},
+  {"name": "reject_value", "args": {"value": [1, null, "a"]}, "err": [1, null, "a"]},
+  {"name": "reject_value", "args": {"value": {"code": 7, "items": [{"id": 5}]}}, "err": {"code": 7, "items": [{"id": 5}]}},
+  {"name": "reject_async", "args": {}, "err": {"code": 3, "message": "다시 시도"}}
 ]

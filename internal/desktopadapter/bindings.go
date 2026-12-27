@@ -414,7 +414,9 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	}
 	reply := func(entry ipc.ResponseEntry) {
 		if !envelope {
-			if !entry.OK {
+			if !entry.OK && entry.ContentType == "application/json" {
+				_ = resolver.InvokeError(port.InvokeError{Value: entry.Data})
+			} else if !entry.OK {
 				_ = resolver.Reject(string(entry.Data))
 			} else if entry.IsBinary {
 				_ = resolver.Resolve(port.InvokeResponseBody{Kind: port.InvokeResponseBodyRaw, Raw: entry.Data})

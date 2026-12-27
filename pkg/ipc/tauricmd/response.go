@@ -4,8 +4,18 @@ import (
 	"encoding/json"
 	"errors"
 
+	port "github.com/choism4/gouri/internal/port/tauri/ipc"
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/ipc"
 )
+
+// Reject returns a command error that rejects the frontend promise with the
+// supplied JSON value, as in a Tauri Result<T, E> with a serializable E.
+// Ordinary Go errors still reject with their message string.
+func Reject(value any) error {
+	e := port.InvokeErrorFromValue(value)
+	return portcommand.Rejection{RawMessage: e.Value, Message: e.Error()}
+}
 
 // EncodeResponse prepares a migrated tauri::ipc::Response. Rust's
 // InvokeResponseBody accepts bytes as a raw body and a String as serialized

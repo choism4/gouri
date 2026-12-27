@@ -227,6 +227,14 @@ fn optional(flag: Option<bool>) -> Option<bool> {
     flag
 }
 #[tauri::command]
+fn reject_value(value: serde_json::Value) -> Result<(), serde_json::Value> {
+    Err(value)
+}
+#[tauri::command]
+async fn reject_async() -> Result<String, serde_json::Value> {
+    Err(serde_json::json!({"message": "다시 시도", "code": 3}))
+}
+#[tauri::command]
 fn finish(text: String) {
     println!("__WIRE__{}", text);
     std::process::exit(0);
@@ -256,6 +264,8 @@ fn main() {
             inspect_mixed,
             ping,
             optional,
+            reject_value,
+            reject_async,
             finish
         ])
         .run(tauri::generate_context!())

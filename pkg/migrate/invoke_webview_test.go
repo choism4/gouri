@@ -103,6 +103,8 @@ version = "2.12.1"
     return []byte{1,0,255},nil`,
 		"InspectMixed": `h,_:=ipc.HeaderFromContext(ctx,"x-example")
     return args.Name+":"+h,nil`,
+		"RejectValue": `return tauricmd.Reject(args.Value)`,
+		"RejectAsync": `return "",tauricmd.Reject(map[string]any{"message":"다시 시도","code":3})`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

@@ -6,6 +6,15 @@ import (
 	"encoding/json"
 )
 
+// Rejection keeps a command's JSON error value separate from the text
+// used by the Go router. Even a string that looks like JSON stays a string.
+type Rejection struct {
+	json.RawMessage
+	Message string
+}
+
+func (r Rejection) Error() string { return r.Message }
+
 type rawKey struct{}
 type rawRequest struct {
 	command string
