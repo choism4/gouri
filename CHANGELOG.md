@@ -4,6 +4,10 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- `gouri migrate` finds imported Rust commands and preserves Tauri v2 startup windows, deferred creation, blank titles, window effects and configured tray icons. It also carries over the main binary name, GTK app ID setting, development CSP and versions from project JSON files or explicit Cargo package versions.
+
 ## [v0.8.0] - 2026-12-27
 
 Install the new CLI. To update the library in an existing application, run `go get github.com/choism4/gouri@v0.8.0` and `go mod tidy` in the project folder, then rebuild. Refresh the vendor folder with `go mod vendor` if you use one.

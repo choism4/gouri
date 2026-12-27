@@ -69,6 +69,20 @@ MySQL or PostgreSQL only; its pages use `@gouri-apps/tauri-compat`. The callback
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
 
+For Tauri v2, `gouri migrate` sets `app.tauriWindowDefaults`. An empty
+window list stays empty, explicit blank titles stay blank, and macOS title
+bar styles leave Linux decorations alone. A window with `create: false`
+remains in the configuration for the backend to create later. A window
+with `visible: false` still starts unless creation is disabled. Port any
+windows created by Rust setup code to Go. Otherwise an application without
+a startup window can run without opening a window.
+
+The generated configuration embeds the configured tray image. Re-run
+migration after changing the source image. Check migration warnings for
+unreadable images and implement tray event handlers and menus in Go.
+Development builds use `app.security.devCsp` when present. Production
+builds continue to use `app.security.csp`.
+
 `gouri migrate` also sets `app.useTauriOrigin`, so the pages keep the address
 that they have in Tauri (`tauri://localhost`, on Windows
 `http://tauri.localhost`), and with it their `localStorage` and IndexedDB and
