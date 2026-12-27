@@ -662,19 +662,19 @@ type tauriCapabilityJSON struct {
 // plugins to enforce. A capability restricted to other "platforms" yields a
 // rule that matches nothing.
 func ParseTauriCapabilityJSON(data []byte) (CapabilityRule, error) {
-	rule, _, err := parseTauriCapability(data, bundledCore)
+	rule, _, err := (permissionResolver{coreMinor: bundledCore}).parseTauriCapability(data)
 	return rule, err
 }
 
-func parseTauriCapability(data []byte, coreMinor int) (CapabilityRule, bool, error) {
+func (r permissionResolver) parseTauriCapability(data []byte) (CapabilityRule, bool, error) {
 	var raw tauriCapabilityJSON
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return CapabilityRule{}, false, fmt.Errorf("parse tauri capability JSON: %w", err)
 	}
-	return buildCapabilityRule(raw, coreMinor)
+	return r.buildCapabilityRule(raw)
 }
 
-func buildCapabilityRule(raw tauriCapabilityJSON, coreMinor int) (CapabilityRule, bool, error) {
+func (r permissionResolver) buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) {
 	rule := CapabilityRule{ID: strings.TrimSpace(raw.Identifier), DenyAllWindows: true}
 
 	targets := normalizeCleanStrings(append(append([]string(nil), raw.Windows...), raw.Webviews...))
@@ -702,7 +702,7 @@ func buildCapabilityRule(raw tauriCapabilityJSON, coreMinor int) (CapabilityRule
 		if entry.Identifier == "" {
 			return CapabilityRule{}, false, fmt.Errorf("capability %q permission #%d: identifier must not be empty", rule.ID, i)
 		}
-		res, err := resolveTauriPermission(entry, coreMinor)
+		res, err := r.resolveTauriPermission(entry)
 		if err != nil {
 			return CapabilityRule{}, false, fmt.Errorf("capability %q: %w", rule.ID, err)
 		}
@@ -752,7 +752,7 @@ func MapTauriPermissionToCommands(perm string) []string {
 	if trimmed == "" {
 		return nil
 	}
-	res, err := resolveTauriPermission(capabilityPermission{Identifier: trimmed}, bundledCore)
+	res, err := (permissionResolver{coreMinor: bundledCore}).resolveTauriPermission(capabilityPermission{Identifier: trimmed})
 	if err != nil {
 		return nil
 	}

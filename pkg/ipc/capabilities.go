@@ -24,7 +24,7 @@ const capabilitySchemaFolder = "schemas"
 // parseTauriCapabilityFile parses any of the capability file shapes accepted by
 // Tauri: a single capability object, an array of capabilities, or an object
 // with a "capabilities" array.
-func parseTauriCapabilityFile(data []byte, coreMinor int) ([]CapabilityRule, bool, error) {
+func (r permissionResolver) parseTauriCapabilityFile(data []byte) ([]CapabilityRule, bool, error) {
 	var list []tauriCapabilityJSON
 	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
 		if err := json.Unmarshal(data, &list); err != nil {
@@ -51,7 +51,7 @@ func parseTauriCapabilityFile(data []byte, coreMinor int) ([]CapabilityRule, boo
 	var rules []CapabilityRule
 	appACL := false
 	for _, c := range list {
-		rule, acl, err := buildCapabilityRule(c, coreMinor)
+		rule, acl, err := r.buildCapabilityRule(c)
 		if err != nil {
 			return nil, false, err
 		}
@@ -112,7 +112,7 @@ func LoadProjectCapabilities(fsys fs.FS, dir string, cfg core.Config) (*IPCPolic
 //   - *.json, *.json5 and *.toml files in dir and all its subfolders are read;
 //   - when security.Capabilities is set, only the capabilities it names are
 //     active, together with the ones written out in the list itself;
-//   - when security.DeclaredCommands is set, the application's own commands
+//   - with an app manifest (DeclaredCommands or AppPermissions), app commands
 //     need a permission as well.
 //
 // A file that cannot be read or parsed, and a name without a capability, is an
@@ -154,8 +154,13 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, core
 	}
 	sort.Strings(files)
 
+	resolver, err := newPermissionResolver(security, coreMinor)
+	if err != nil {
+		return nil, err
+	}
 	policy := &IPCPolicy{DefaultDeny: true, ScopedACL: true, security: &core.SecurityConfig{
-		Capabilities:     append([]json.RawMessage(nil), security.Capabilities...),
+		AppPermissions:   cloneJSONList(security.AppPermissions),
+		Capabilities:     cloneJSONList(security.Capabilities),
 		DeclaredCommands: append([]string(nil), security.DeclaredCommands...),
 	}}
 	type loaded struct {
@@ -172,7 +177,7 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, core
 		if err != nil {
 			return nil, fmt.Errorf("capability %s: %w", name, err)
 		}
-		rules, acl, err := parseTauriCapabilityFile(data, coreMinor)
+		rules, acl, err := resolver.parseTauriCapabilityFile(data)
 		if err != nil {
 			return nil, fmt.Errorf("capability %s: %w", name, err)
 		}
@@ -202,7 +207,7 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, core
 				}
 				continue
 			}
-			rule, acl, err := parseTauriCapability(entry, coreMinor)
+			rule, acl, err := resolver.parseTauriCapability(entry)
 			if err != nil {
 				return nil, fmt.Errorf("app.security.capabilities[%d]: %w", i, err)
 			}
@@ -214,14 +219,9 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, core
 		}
 	}
 
-	declared := len(security.DeclaredCommands) > 0
+	declared := resolver.app != nil
 	appACL := declared
 	for _, l := range active {
-		if declared {
-			if err := checkDeclaredCommands(l.rule, security.DeclaredCommands); err != nil {
-				return nil, err
-			}
-		}
 		appACL = appACL || l.appACL
 		policy.Rules = append(policy.Rules, l.rule)
 	}
@@ -239,30 +239,11 @@ func logNotes(file string, rule *CapabilityRule) {
 	rule.notes = nil
 }
 
-// checkDeclaredCommands refuses a permission for an application command that
-// the project does not declare, as tauri-build does.
-func checkDeclaredCommands(rule CapabilityRule, declared []string) error {
-	for _, cmd := range append(append([]string(nil), rule.AllowedCommands...), rule.DeniedCommands...) {
-		if isCoreCommand(cmd) {
-			continue
-		}
-		known := false
-		for _, d := range declared {
-			// Permission names cannot tell "_" from "-".
-			known = known || strings.ReplaceAll(d, "-", "_") == cmd
-		}
-		if !known {
-			return fmt.Errorf("capability %q: the application command %q is not in app.security.declaredCommands", rule.ID, cmd)
-		}
-	}
-	return nil
-}
-
 // CheckSecurityConfig reports settings in app.security that policy was not
 // built with, so that a capability list in gouri.conf.json cannot be ignored
 // silently. A nil policy is reported too: the list has no effect on it.
 func CheckSecurityConfig(policy *IPCPolicy, security core.SecurityConfig) error {
-	if len(security.Capabilities) == 0 && len(security.DeclaredCommands) == 0 {
+	if len(security.Capabilities) == 0 && len(security.DeclaredCommands) == 0 && len(security.AppPermissions) == 0 {
 		return nil
 	}
 	if policy != nil && policy.AllowAllCommands {
@@ -270,10 +251,11 @@ func CheckSecurityConfig(policy *IPCPolicy, security core.SecurityConfig) error 
 	}
 	if policy != nil && policy.security != nil &&
 		sameJSONList(policy.security.Capabilities, security.Capabilities) &&
+		sameJSONList(policy.security.AppPermissions, security.AppPermissions) &&
 		reflect.DeepEqual(append([]string{}, policy.security.DeclaredCommands...), append([]string{}, security.DeclaredCommands...)) {
 		return nil
 	}
-	return errors.New("app.security.capabilities or declaredCommands is set in gouri.conf.json, but the IPC policy was not built from it; load it with ipc.LoadCapabilities(files, \"capabilities\", cfg.App.Security)")
+	return errors.New("app.security.capabilities, declaredCommands or appPermissions is set in gouri.conf.json, but the IPC policy was not built from it; load it with ipc.LoadCapabilities(files, \"capabilities\", cfg.App.Security)")
 }
 
 func sameJSONList(a, b []json.RawMessage) bool {

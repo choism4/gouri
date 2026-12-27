@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/choism4/gouri/internal/appacl"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -293,17 +294,21 @@ type capabilityFileRaw struct {
 // ScanCapabilities maps the permissions in the capability files of
 // <srcTauriDir>/capabilities to plugins and declared application commands.
 func ScanCapabilities(srcTauriDir string) ([]CapabilityMapping, []string, error) {
-	declared, warnings, err := scanDeclaredCommands(srcTauriDir)
+	manifest, warnings, err := scanAppManifest(srcTauriDir)
 	if err != nil {
 		return nil, nil, err
 	}
-	mappings, more, err := scanCapabilities(srcTauriDir, core.SecurityConfig{DeclaredCommands: declared})
+	mappings, more, err := scanCapabilities(srcTauriDir, manifest)
 	return mappings, append(warnings, more...), err
 }
 
 // scanCapabilities adds the capabilities written out in the configuration.
 func scanCapabilities(srcTauriDir string, security core.SecurityConfig) ([]CapabilityMapping, []string, error) {
 	files, _, err := sourceCapabilityFiles(srcTauriDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	manifest, err := appacl.Manifest(security.DeclaredCommands, security.AppPermissions)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -326,6 +331,13 @@ func scanCapabilities(srcTauriDir string, security core.SecurityConfig) ([]Capab
 					continue
 				}
 				plugin, supported, note := capabilityTarget(permName, security.DeclaredCommands)
+				if manifest != nil && !strings.Contains(permName, ":") && !supported {
+					_, perm := manifest.Permissions[permName]
+					_, set := manifest.PermissionSets[permName]
+					if perm || set || (permName == "default" && manifest.DefaultPermission != nil) {
+						plugin, supported, note = "app:"+permName, true, "Application permission from the Tauri manifest"
+					}
+				}
 				mappings = append(mappings, CapabilityMapping{
 					CapabilityFile: source,
 					CapabilityID:   raw.Identifier,

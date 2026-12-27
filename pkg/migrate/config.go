@@ -310,11 +310,11 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 		projectRoot:  opts.ProjectRoot,
 		fileName:     filepath.Base(confPath),
 	}
-	declared, declaredWarnings, err := scanDeclaredCommands(opts.SrcTauriDir)
+	manifest, declaredWarnings, err := scanAppManifest(opts.SrcTauriDir)
 	if err != nil {
 		return res, err
 	}
-	tctx.declaredCommands = declared
+	tctx.manifest = manifest
 	if tctx.projectRoot == "" {
 		tctx.projectRoot = filepath.Dir(opts.SrcTauriDir)
 	}
@@ -433,8 +433,8 @@ type translateContext struct {
 	frontendDir  string
 	projectRoot  string
 	fileName     string
-	// declaredCommands are the application commands that need a permission.
-	declaredCommands []string
+	// The app manifest is shared by the base and all platform overrides.
+	manifest core.SecurityConfig
 }
 
 // rebase converts a path that Tauri resolves against srcTauriDir into one relative to the
@@ -1023,7 +1023,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 				AssetProtocol: assetProtocol,
 				Capabilities:  capabilities,
 				// The commands build.rs declares need a permission.
-				DeclaredCommands: tctx.declaredCommands,
+				DeclaredCommands: tctx.manifest.DeclaredCommands,
+				AppPermissions:   tctx.manifest.AppPermissions,
 			},
 		},
 		Bundle:  bundleMeta,

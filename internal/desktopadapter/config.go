@@ -86,6 +86,8 @@ type Application struct {
 	WindowHTTPS map[string]bool
 	// DeclaredCommands mirrors core.SecurityConfig.DeclaredCommands.
 	DeclaredCommands []string
+	// AppPermissions keeps the manifest snapshot used to build the IPC policy.
+	AppPermissions []string
 	// Isolation is a private, compiled page. It must never be exposed by the app asset protocol.
 	Isolation *core.IsolationPage
 }
@@ -171,6 +173,9 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		FrontendURL:       activeFrontendURL(&cfg, s),
 		WindowHTTPS:       map[string]bool{},
 		DeclaredCommands:  clone(cfg.App.Security.DeclaredCommands),
+	}
+	for _, raw := range cfg.App.Security.AppPermissions {
+		app.AppPermissions = append(app.AppPermissions, string(raw))
 	}
 	if page := cfg.App.Security.Isolation; page != nil {
 		app.Isolation = &core.IsolationPage{HTML: slices.Clone(page.HTML), Scripts: clone(page.Scripts), Styles: clone(page.Styles)}
