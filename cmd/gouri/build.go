@@ -1123,6 +1123,9 @@ func resolveMainBinaryName(cfg core.Config) string {
 		}
 		return sanitizeBinaryName(custom)
 	}
+	if target := strings.TrimSpace(cfg.Build.CargoBinaryName); target != "" {
+		return sanitizeBinaryName(target)
+	}
 	return sanitizeBinaryName(cfg.ProductName)
 }
 

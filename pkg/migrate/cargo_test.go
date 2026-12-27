@@ -1,0 +1,110 @@
+package migrate
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+func TestCargoBinaryChoice(t *testing.T) {
+	for _, tc := range []struct {
+		name, manifest, conf, want string
+		files                      []string
+	}{
+		{"package", "", `{}`, "my-reader", []string{"src/main.rs"}},
+		{"product is independent", "", `{"productName":"Reader"}`, "my-reader", nil},
+		{"declared target", "[[bin]]\nname='viewer'\npath='src/main.rs'", `{}`, "viewer", []string{"src/main.rs"}},
+		{"declared filename", "[[bin]]\nname='reader'\nfilename='viewer'", `{}`, "viewer", nil},
+		{"default run", "default-run='viewer'\n[[bin]]\nname='editor'\n[[bin]]\nname='viewer'", `{}`, "viewer", nil},
+		{"required features", "[[bin]]\nname='editor'\nrequired-features=['edit']\n[[bin]]\nname='viewer'", `{}`, "viewer", nil},
+		{"feature enabled", "[[bin]]\nname='editor'\nrequired-features=['edit']\n[[bin]]\nname='viewer'\nrequired-features=['view']", `{"build":{"features":["edit"]}}`, "editor", nil},
+		{"inferred", "", `{}`, "viewer", []string{"src/bin/viewer.rs"}},
+		{"inferred directory", "", `{}`, "viewer", []string{"src/bin/viewer/main.rs"}},
+		{"ambiguous", "", `{}`, "", []string{"src/bin/a.rs", "src/bin/b.rs"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "src-tauri")
+			writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='my-reader'\nversion='0.3.0'\n"+tc.manifest)
+			writeFile(t, filepath.Join(dir, "tauri.conf.json"), tc.conf)
+			for _, file := range tc.files {
+				writeFile(t, filepath.Join(dir, file), "fn main() {}")
+			}
+			got, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := core.ParseConfig(got.ConfigJSON)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.Build.CargoBinaryName != tc.want || got.Config.MainBinaryName != "" {
+				t.Errorf("explicit name %q, Cargo name %q, want %q", got.Config.MainBinaryName, out.Build.CargoBinaryName, tc.want)
+			}
+			if tc.want == "" && !strings.Contains(strings.Join(got.Warnings, "\n"), "default-run") {
+				t.Error("missing ambiguous target warning")
+			}
+			if !strings.Contains(tc.conf, "productName") && got.Config.ProductName != "my-reader" {
+				t.Errorf("product %q", got.Config.ProductName)
+			}
+		})
+	}
+}
+
+func TestCargoWorkspaceVersion(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "app", "src-tauri")
+	writeFile(t, filepath.Join(root, "Cargo.toml"), "[workspace.package]\nversion='2.1.0'\n")
+	writeFile(t, filepath.Join(dir, "tauri.conf.json"), "{}")
+	for _, tc := range []struct{ manifest, project, want string }{
+		{"", root, "2.1.0"},
+		{"workspace='../..'", root, "2.1.0"},
+		{"workspace='../..'", filepath.Dir(dir), core.DefaultVersion},
+		{"", filepath.Dir(dir), core.DefaultVersion},
+		{"[workspace.package]\nversion='3.1.2'", root, "3.1.2"},
+	} {
+		writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='reader'\nversion.workspace=true\n"+tc.manifest)
+		got, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir, ProjectRoot: tc.project})
+		if err != nil || got.Config.Version != tc.want {
+			t.Errorf("%s: version %q, want %q, err %v", tc.manifest, got.Config.Version, tc.want, err)
+		}
+	}
+}
+
+func TestCargoTargetsAndPlatformOverrides(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "src-tauri")
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name = "base"
+version = "0.1.0"
+[[bin]]
+name = "reader"
+required-features = ["read"]
+[[bin]]
+name = "editor"
+required-features = ["edit"]
+`)
+	writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"productName":"Desktop","build":{"features":["read"]}}`)
+	writeFile(t, filepath.Join(dir, "tauri.linux.conf.json"), `{"build":{"features":["edit"]}}`)
+	writeFile(t, filepath.Join(dir, "tauri.windows.conf.json"), `{"mainBinaryName":"custom"}`)
+	result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{core.ConfigFileName: {Data: result.ConfigJSON}}
+	for name, data := range result.PlatformOverlays {
+		files[name] = &fstest.MapFile{Data: data}
+	}
+	for _, tc := range []struct{ goos, target, explicit string }{
+		{"darwin", "reader", ""}, {"windows", "reader", "custom"}, {"linux", "editor", ""},
+	} {
+		cfg, err := core.ParseConfigFS(files, tc.goos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Build.CargoBinaryName != tc.target || cfg.MainBinaryName != tc.explicit || cfg.ProductName != "Desktop" {
+			t.Errorf("%s: target %q, explicit %q, product %q", tc.goos, cfg.Build.CargoBinaryName, cfg.MainBinaryName, cfg.ProductName)
+		}
+	}
+}

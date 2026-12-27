@@ -1,0 +1,152 @@
+package migrate
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/choism4/gouri/internal/port/tauriutils"
+)
+
+type cargoDefaults struct {
+	name, version, binary string
+	ambiguous             bool
+}
+
+func readManifest(root *os.Root, dir string) map[string]any {
+	data, err := root.ReadFile(filepath.Join(dir, "Cargo.toml"))
+	if err != nil {
+		return nil
+	}
+	value, err := tauriutils.ParseTOMLValue(string(data), "Cargo.toml")
+	if err != nil {
+		return nil
+	}
+	table, _ := value.(map[string]any)
+	return table
+}
+
+// Cargo supplies metadata even when the Tauri config omits it. Read the
+// manifest directly, without invoking Cargo or following a workspace outside
+// the project the caller selected.
+func (c translateContext) cargoDefaults(features []string) cargoDefaults {
+	var out cargoDefaults
+	project, err := os.OpenRoot(c.projectRoot)
+	if err != nil {
+		return out
+	}
+	defer project.Close()
+	dir, err := filepath.Rel(c.projectRoot, c.srcTauriDir)
+	if err != nil || !filepath.IsLocal(dir) {
+		return out
+	}
+	src, err := project.OpenRoot(dir)
+	if err != nil {
+		return out
+	}
+	defer src.Close()
+	manifest := readManifest(src, ".")
+	pkg, _ := manifest["package"].(map[string]any)
+	out.name, _ = pkg["name"].(string)
+	version, _ := pkg["version"].(string)
+	inherited, _ := pkg["version"].(map[string]any)
+	if inherited["workspace"] == true {
+		workspace, _ := pkg["workspace"].(string)
+		version = workspaceVersion(project, dir, workspace)
+	}
+	out.version, _ = tauriutils.ParseSemver(version)
+	if out.name != "" {
+		preferred, _ := pkg["default-run"].(string)
+		bins, _ := manifest["bin"].([]any)
+		out.binary = selectCargoBinary(src, out.name, preferred, bins, features)
+		out.ambiguous = out.binary == ""
+	}
+	return out
+}
+
+func workspaceVersion(root *os.Root, dir, workspace string) string {
+	if workspace != "" {
+		if filepath.IsAbs(workspace) {
+			return ""
+		}
+		dir = filepath.Join(dir, filepath.FromSlash(workspace))
+	}
+	for filepath.IsLocal(dir) {
+		ws, ok := readManifest(root, dir)["workspace"].(map[string]any)
+		if ok {
+			pkg, _ := ws["package"].(map[string]any)
+			version, _ := pkg["version"].(string)
+			return version
+		}
+		if workspace != "" || dir == "." {
+			break
+		}
+		dir = filepath.Dir(dir)
+	}
+	return ""
+}
+
+// Mirror tauri-cli's get_binaries: an explicit main target wins, then
+// default-run, then the only remaining binary. Never guess between targets.
+func selectCargoBinary(src *os.Root, name, preferred string, bins []any, features []string) string {
+	targets := map[string]bool{}
+	paths := map[string]bool{}
+declared:
+	for _, value := range bins {
+		bin, _ := value.(map[string]any)
+		requires, _ := bin["required-features"].([]any)
+		for _, v := range requires {
+			f, _ := v.(string)
+			if !slices.Contains(features, f) {
+				continue declared
+			}
+		}
+		filename, _ := bin["filename"].(string)
+		target, _ := bin["name"].(string)
+		target = firstNonEmpty(filename, target)
+		if target == "" {
+			continue
+		}
+		if target == name || target == preferred {
+			return target
+		}
+		targets[target] = true
+		if path, ok := bin["path"].(string); ok {
+			paths[filepath.Clean(filepath.FromSlash(path))] = true
+		}
+	}
+	if preferred != "" {
+		return preferred
+	}
+	add := func(target, path string) {
+		if targets[target] || paths[path] {
+			return
+		}
+		if info, err := src.Stat(path); err == nil && info.Mode().IsRegular() {
+			targets[target] = true
+		}
+	}
+	add(name, filepath.Join("src", "main.rs"))
+	if dir, err := src.Open(filepath.Join("src", "bin")); err == nil {
+		entries, _ := dir.ReadDir(-1)
+		dir.Close()
+		for _, entry := range entries {
+			path := filepath.Join("src", "bin", entry.Name())
+			if entry.IsDir() {
+				add(entry.Name(), filepath.Join(path, "main.rs"))
+			} else if stem, ok := strings.CutSuffix(entry.Name(), ".rs"); ok {
+				add(stem, path)
+			}
+		}
+	}
+	switch len(targets) {
+	case 0:
+		return name
+	case 1:
+		for target := range targets {
+			return target
+		}
+	}
+	return ""
+}

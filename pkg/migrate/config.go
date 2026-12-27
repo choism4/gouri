@@ -30,6 +30,7 @@ type tauriConfigRaw struct {
 		Version     string `json:"version"`
 	} `json:"package"`
 	Build *struct {
+		Features           []string          `json:"features"`
 		DevURL             string            `json:"devUrl"`
 		DevPath            string            `json:"devPath"`
 		FrontendDist       json.RawMessage   `json:"frontendDist"`
@@ -389,9 +390,24 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 
 	warnings := reportUntranslatedTauriKeys(tctx.fileName, reportOn)
 
+	var cargo cargoDefaults
+	if raw.Tauri == nil && srcTauriDir != "" {
+		var features []string
+		if raw.Build != nil {
+			features = raw.Build.Features
+		}
+		cargo = tctx.cargoDefaults(features)
+		if cargo.ambiguous && raw.MainBinaryName == "" {
+			warnings = append(warnings, "Cargo.toml: multiple binary targets without a main target or default-run; set mainBinaryName in the generated config")
+		}
+	}
+
 	productName := strings.TrimSpace(raw.ProductName)
 	if productName == "" && raw.Package != nil {
 		productName = strings.TrimSpace(raw.Package.ProductName)
+	}
+	if productName == "" {
+		productName = cargo.name
 	}
 	if productName == "" {
 		if strings.TrimSpace(fallbackName) != "" && fallbackName != "." && fallbackName != string(filepath.Separator) {
@@ -408,7 +424,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	}
 	if raw.Tauri == nil && srcTauriDir != "" {
 		if version == "" {
-			version = cargoPackageVersion(srcTauriDir)
+			version = cargo.version
 		} else if strings.HasSuffix(strings.ToLower(version), ".json") {
 			resolved, err := tctx.versionFromJSON(version)
 			if err != nil {
@@ -431,7 +447,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		warnings = append(warnings, fmt.Sprintf("missing identifier in tauri.conf.json; defaulted to %q", identifier))
 	}
 
-	var buildCfg core.BuildConfig
+	buildCfg := core.BuildConfig{CargoBinaryName: cargo.binary}
 	if raw.Build != nil {
 		buildCfg.DevURL = firstNonEmpty(raw.Build.DevURL, raw.Build.DevPath)
 		distRaw := raw.Build.FrontendDist

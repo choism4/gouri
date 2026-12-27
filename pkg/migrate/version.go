@@ -41,26 +41,3 @@ func (c translateContext) versionFromJSON(name string) (string, error) {
 	}
 	return version, nil
 }
-
-// Without a configured version, tauri-codegen uses CARGO_PKG_VERSION.
-// Leave workspace inheritance and unavailable manifests to the warned fallback.
-func cargoPackageVersion(dir string) string {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return ""
-	}
-	defer root.Close()
-	data, err := root.ReadFile("Cargo.toml")
-	if err != nil {
-		return ""
-	}
-	value, err := tauriutils.ParseTOMLValue(string(data), "Cargo.toml")
-	if err != nil {
-		return ""
-	}
-	manifest, _ := value.(map[string]any)
-	pkg, _ := manifest["package"].(map[string]any)
-	v, _ := pkg["version"].(string)
-	version, _ := tauriutils.ParseSemver(v)
-	return version
-}

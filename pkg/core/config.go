@@ -707,8 +707,10 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // build.frontendDist accepts either a directory path (FrontendDist) or, like Tauri's
 // FrontendDist::Files, a JSON array of individual files (FrontendDistFiles) that are
 // served from the asset root by file name. Remote URLs are rejected by ParseConfig
-// because Gouri always embeds production assets.
+// because Gouri always embeds production assets. CargoBinaryName preserves the
+// inferred target of an imported project independently of mainBinaryName.
 type BuildConfig struct {
+	CargoBinaryName    string       `json:"cargoBinaryName,omitempty"`
 	DevURL             string       `json:"devUrl,omitempty"`
 	FrontendDist       string       `json:"-"`
 	FrontendDistFiles  []string     `json:"-"`
@@ -719,6 +721,7 @@ type BuildConfig struct {
 // buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
 // because it may be a string or an array of file paths.
 type buildConfigJSON struct {
+	CargoBinaryName    string          `json:"cargoBinaryName,omitempty"`
 	DevURL             string          `json:"devUrl,omitempty"`
 	FrontendDist       json.RawMessage `json:"frontendDist,omitempty"`
 	BeforeDevCommand   *HookCommand    `json:"beforeDevCommand,omitempty"`
@@ -734,6 +737,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("build: %w", err)
 	}
 	*b = BuildConfig{
+		CargoBinaryName:    raw.CargoBinaryName,
 		DevURL:             raw.DevURL,
 		BeforeDevCommand:   raw.BeforeDevCommand,
 		BeforeBuildCommand: raw.BeforeBuildCommand,
@@ -763,6 +767,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 // MarshalJSON encodes frontendDist as a file list when FrontendDistFiles is set, else as a string.
 func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	out := buildConfigJSON{
+		CargoBinaryName:    b.CargoBinaryName,
 		DevURL:             b.DevURL,
 		BeforeDevCommand:   b.BeforeDevCommand,
 		BeforeBuildCommand: b.BeforeBuildCommand,
