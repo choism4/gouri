@@ -1,3 +1,24 @@
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlatformView {
+    title: String,
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    compact: bool,
+    #[cfg(all(not(target_os = "ios"), any(unix, windows)))]
+    #[serde(alias = "old_width")]
+    width: u16,
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+    phone: Option<String>,
+    #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tags: Vec<String>,
+}
+
+#[tauri::command]
+fn echo_view(value: PlatformView) -> PlatformView {
+    value
+}
+
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Theme {
@@ -222,6 +243,7 @@ fn main() {
             echo_theme,
             echo_layout,
             echo_palette,
+            echo_view,
             echo_record,
             list_bytes,
             echo_packet,

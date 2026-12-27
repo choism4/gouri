@@ -4,11 +4,40 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestGeneratedSerdeDirections(t *testing.T) {
 	report, _ := pluginApp(t, `{"identifier":"org.example.events"}`, "", `
+        #[derive(Debug, Serialize, Deserialize)]
+        struct PlatformFields {
+            #[cfg(target_os = "macos")]
+            #[serde(rename="system")]
+            apple: String,
+            #[cfg(windows)]
+            #[serde(rename="system")]
+            win: String,
+            #[cfg(target_family="unix")]
+            #[cfg(not(target_os="macos"))]
+            #[serde(rename="system")]
+            unix: String,
+            #[cfg(mobile)]
+            mobile: String,
+            #[cfg(desktop)]
+            #[serde(alias="old")]
+            name: String,
+            #[cfg(not(windows))]
+            #[serde(default,skip_serializing_if="Option::is_none")]
+            optional: Option<String>,
+        }
+        #[derive(Debug, Serialize, Deserialize)]
+        struct Window {
+            #[serde(flatten)]
+            details: PlatformFields,
+            #[serde(flatten)]
+            rest: std::collections::HashMap<String,serde_json::Value>,
+        }
         #[derive(Debug, Serialize, Deserialize)]
         struct Settings {
             label: String,
@@ -56,5 +85,23 @@ func TestGeneratedSerdeDirections(t *testing.T) {
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestFieldConfigOutsidePlatform(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+        #[derive(Serialize, Deserialize)]
+        struct Flags {
+            #[cfg(all(unix,feature="tools"))]
+            #[cfg(not(target_os="ios"))]
+            width: u16,
+        }
+    `, false)
+	if len(scan.Structs) != 1 || len(scan.Structs[0].Fields) != 1 {
+		t.Fatal(scan)
+	}
+	guard, warnings := fieldConditions("Flags", scan.Structs[0].Fields[0])
+	if guard != `!(runtime.GOOS == "ios")` || len(warnings) != 1 || !strings.Contains(warnings[0], `Flags.Width needs manual translation for cfg(all(unix,feature="tools"))`) {
+		t.Fatalf("guard %q, warnings %v", guard, warnings)
 	}
 }

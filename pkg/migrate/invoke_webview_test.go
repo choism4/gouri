@@ -57,6 +57,7 @@ func TestMigratedInvokeWebview(t *testing.T) {
 	code := string(read(filepath.Join(dir, "backend_migrated.go")))
 	code = strings.Replace(code, "import (", "import (\n\"os\"\n", 1)
 	for method, body := range map[string]string{
+		"EchoView":        `return args.Value,nil`,
 		"EchoTheme":       `return args.Value,nil`,
 		"EchoLayout":      `return args.Value,nil`,
 		"EchoPalette":     `return args.Value,nil`,

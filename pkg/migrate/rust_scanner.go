@@ -665,7 +665,7 @@ func parseStructFields(body, structRenameAll string, skipNone bool) []RustField 
 		}
 
 		var renameOverride, skipIf, defaultFunc string
-		var aliases []string
+		var aliases, cfg []string
 		var hasDefault bool
 		var skipped, always, skipOut, skipIn, flatten bool
 		for _, fa := range fieldAttrs {
@@ -674,6 +674,10 @@ func parseStructFields(body, structRenameAll string, skipNone bool) []RustField 
 				continue
 			}
 			attr, params, ok := strings.Cut(fa, "(")
+			if ok && strings.TrimSpace(attr) == "cfg" {
+				cfg = append(cfg, strings.TrimSpace(strings.TrimSuffix(params, ")")))
+				continue
+			}
 			if !ok || strings.TrimSpace(attr) != "serde" {
 				continue
 			}
@@ -718,6 +722,7 @@ func parseStructFields(body, structRenameAll string, skipNone bool) []RustField 
 
 		goFieldName := uniqueGoIdent(sanitizeGoIdent(rustIdentToGoPascal(rustName), "Field"), seenFieldNames)
 		fields = append(fields, RustField{
+			Cfg:      cfg,
 			RustName: rustName,
 			GoName:   goFieldName,
 			RustType: collapseSpaces(rustType),

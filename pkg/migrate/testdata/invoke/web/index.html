@@ -85,6 +85,12 @@ async function main(){
     await test("echo_layout",{value})
   for (const value of [{},{flags:[]},{flags:["On","Off"]},{flags:[1]},{flags:["on"]},{flags:[null]},{flags:[],theme:"black",layout:"foo",override_theme:"original"},{flags:[],override_theme:null},{flags:[],override_theme:"notknown"},{flags:[],theme:null},{flags:[],layout:["compact"]}])
     await test("echo_palette",{value})
+  for (const value of [
+    {title:"view",width:1}, {title:"view",old_width:8,tags:["창"]},
+    {title:"",width:0,tags:[]}, {title:"",width:0,compact:true}, {title:"",width:0,phone:null},
+    {width:5}, {title:"a"}, {title:"a",width:65536}, {title:"a",width:2,unknown:3},
+    ["page",3], ["page",3,["y"]], ["page",false,3], ["page",9,[],true]
+  ]) await test("echo_view",{value})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

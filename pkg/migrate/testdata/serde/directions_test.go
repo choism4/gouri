@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -42,6 +43,28 @@ func TestRoundTrip(t *testing.T) {
 	if settings.InitialValue != nil || !settings.State || settings.Label != "one" {
 		t.Errorf("wrong update %+v", settings)
 	}
+
+	var window Window
+	decode(&window, `{"system":"local","old":"primary","mobile":"ignored","extra":1}`)
+	f := window.Details
+	if len(window.Rest) != 2 || window.Rest["mobile"] != "ignored" || f.Name != "primary" || f.Mobile != "" {
+		t.Errorf("wrong active fields: %+v", window)
+	}
+	wantSystem := "unix"
+	switch runtime.GOOS {
+	case "darwin":
+		wantSystem = "apple"
+	case "windows":
+		wantSystem = "windows"
+	}
+	for os, v := range map[string]string{"apple": f.Apple, "windows": f.Win, "unix": f.Unix} {
+		if (os == wantSystem) != (v == "local") {
+			t.Errorf("%s: %q", os, v)
+		}
+	}
+	encode(window, `{"system":"local","name":"primary","mobile":"ignored","extra":1}`)
+	f.Apple, f.Win, f.Unix, f.Mobile = "apple", "windows", "unix", "phone"
+	encode(f, `{"system":"`+wantSystem+`","name":"primary"}`)
 
 	var action Action
 	decode(&action, `{"name":"next","custom":true,"value":{"n":42}}`)

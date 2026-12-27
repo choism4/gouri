@@ -10,10 +10,10 @@ import (
 // type even if a method is removed during the port. Generate extra methods
 // only on structs that cannot be represented with ordinary tags.
 type serdePlan struct {
-	types          map[string]RustStruct
-	plan           *normalizedCodegenPlan
-	app, strict    bool
-	decode, encode bool
+	types               map[string]RustStruct
+	plan                *normalizedCodegenPlan
+	app, strict, target bool
+	decode, encode      bool
 }
 
 func serdeMethods(s RustStruct) (decode, encode bool) {
@@ -22,7 +22,7 @@ func serdeMethods(s RustStruct) (decode, encode bool) {
 			continue
 		}
 		decode = decode || f.SkipSerializing != f.SkipDeserializing || (f.Flatten && !f.SkipDeserializing)
-		encode = encode || (f.Flatten && !f.SkipSerializing)
+		encode = encode || ((f.Flatten || f.platform != "") && !f.SkipSerializing)
 	}
 	return
 }
@@ -31,6 +31,13 @@ func planSerde(plan *normalizedCodegenPlan, app bool) serdePlan {
 	p := serdePlan{types: make(map[string]RustStruct, len(plan.structs)), plan: plan, app: app}
 	for _, s := range plan.structs {
 		p.types[s.Name] = s
+	}
+	for _, s := range plan.structs {
+		for _, f := range s.Fields {
+			if !f.Skipped && !(f.SkipDeserializing && f.SkipSerializing) && strings.Contains(f.platform, "runtime.GOOS") {
+				p.target = true
+			}
+		}
 		decode, encode := serdeMethods(s)
 		if p.needsFieldDecoder(s) {
 			p.strict = true
@@ -78,7 +85,7 @@ func (p serdePlan) needsFieldDecoder(s RustStruct) bool {
 		return true
 	}
 	for _, f := range s.Fields {
-		if !f.Skipped && !f.SkipDeserializing && !f.Flatten && (len(f.Aliases) > 0 || f.Default) {
+		if !f.Skipped && !f.SkipDeserializing && (f.platform != "" || (f.Flatten && p.childHasPlatform(f)) || (!f.Flatten && (len(f.Aliases) > 0 || f.Default))) {
 			return true
 		}
 	}
@@ -91,10 +98,27 @@ func (p serdePlan) fieldDecoder(b *bytes.Buffer, s RustStruct) {
 		name = s.Name
 	}
 	fmt.Fprintf(b, "func (dst *%s) UnmarshalJSON(data []byte) error {\n var next %s\n", s.Name, s.Name)
-	fmt.Fprintf(b, "if err:=tauricmd.DecodeStruct(data,%q,%t,\n", name, s.DenyUnknownFields)
+	conditional := false
+	for _, f := range s.Fields {
+		if !f.Skipped && !f.SkipDeserializing && f.platform != "" {
+			conditional = true
+			break
+		}
+	}
+	if conditional {
+		fmt.Fprintf(b, "fields:=make([]tauricmd.Field,0,%d)\n", len(s.Fields))
+	} else {
+		fmt.Fprintf(b, "if err:=tauricmd.DecodeStruct(data,%q,%t,\n", name, s.DenyUnknownFields)
+	}
 	for _, f := range s.Fields {
 		if f.Skipped || f.SkipDeserializing {
 			continue
+		}
+		if f.platform != "" {
+			fmt.Fprintf(b, "if %s {\n", f.platform)
+		}
+		if conditional {
+			b.WriteString("fields=append(fields,")
 		}
 		fmt.Fprintf(b, "tauricmd.Field{Name:%q,Dest:&next.%s,", f.JSONName, f.GoName)
 		if len(f.Aliases) > 0 {
@@ -111,20 +135,19 @@ func (p serdePlan) fieldDecoder(b *bytes.Buffer, s RustStruct) {
 		}
 		if f.Flatten {
 			b.WriteString("Flatten:true,")
-			if child, ok := p.types[strings.TrimPrefix(f.GoType, "*")]; ok {
-				var keys []string
-				for _, k := range child.Fields {
-					if !k.Skipped && !k.SkipDeserializing && !k.Flatten {
-						keys = append(keys, k.JSONName)
-						keys = append(keys, k.Aliases...)
-					}
-				}
-				if len(keys) > 0 {
-					fmt.Fprintf(b, "Keys:%#v,", keys)
-				}
-			}
+			p.flattenedKeys(b, f)
 		}
-		b.WriteString("},\n")
+		if conditional {
+			b.WriteString("})\n")
+		} else {
+			b.WriteString("},\n")
+		}
+		if f.platform != "" {
+			b.WriteString("}\n")
+		}
+	}
+	if conditional {
+		fmt.Fprintf(b, "if err:=tauricmd.DecodeStruct(data,%q,%t,fields...", name, s.DenyUnknownFields)
 	}
 	b.WriteString(");err!=nil{return err}\n*dst=next\nreturn nil\n}\n\n")
 }
@@ -200,6 +223,9 @@ func (p serdePlan) marshal(b *bytes.Buffer, s RustStruct) {
 		if f.Skipped || f.SkipSerializing {
 			continue
 		}
+		if guard := outputGuard(f); guard != "" {
+			fmt.Fprintf(b, "if %s {\n", guard)
+		}
 		if f.Flatten {
 			fmt.Fprintf(b, `{
                 raw,err:=json.Marshal(ipc.NormalizeTauriCollections(src.%s))
@@ -209,8 +235,13 @@ func (p serdePlan) marshal(b *bytes.Buffer, s RustStruct) {
                 for k,v:=range entries {object[k]=v}
             }
 `, f.GoName)
+		} else if f.platform != "" {
+			fmt.Fprintf(b, "raw,err:=json.Marshal(ipc.NormalizeTauriCollections(src.%s));if err!=nil{return nil,err}\nobject[%q]=raw\n", f.GoName, f.JSONName)
 		} else {
 			fmt.Fprintf(b, "if v,ok:=direct[%q];ok{object[%q]=v}\n", f.JSONName, f.JSONName)
+		}
+		if f.platform != "" {
+			b.WriteString("}\n")
 		}
 	}
 	b.WriteString("return json.Marshal(object)\n}\n\n")

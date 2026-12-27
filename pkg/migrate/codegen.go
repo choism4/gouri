@@ -726,6 +726,9 @@ func generateBackendGoWithFallback(
 	allowUnformattedFallback, appCommands bool,
 ) ([]byte, []string, error) {
 	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands)
+	if appCommands {
+		plan.platformFields()
+	}
 	var buf bytes.Buffer
 
 	needsArgs := appCommands && plan.useByteVectors()
@@ -750,6 +753,9 @@ func generateBackendGoWithFallback(
 	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
 
 	buf.WriteString("import (\n")
+	if serde.target {
+		buf.WriteString("\t\"runtime\"\n")
+	}
 	if needsJSONDecode {
 		buf.WriteString("\t\"bytes\"\n")
 	}
@@ -804,7 +810,7 @@ func generateBackendGoWithFallback(
 				goType = "any"
 			}
 			tag := f.JSONName
-			if f.SkipSerializing || f.Flatten {
+			if f.SkipSerializing || f.Flatten || f.platform != "" {
 				tag = "-"
 			} else if omitSerdeField(f) {
 				tag += ",omitempty"

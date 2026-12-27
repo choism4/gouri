@@ -203,5 +203,18 @@
   {"name": "echo_palette", "args": {"value": {"flags": [], "override_theme": null}}, "ok": {"theme": "follow_system", "layout": "twoColumn", "override_theme": null, "flags": []}},
   {"name": "echo_palette", "args": {"value": {"flags": [], "override_theme": "notknown"}}, "err": "invalid args `value` for command `echo_palette`: unknown variant `notknown`, expected one of `light`, `original`, `white`, `black`, `night`, `follow_system`, `o_l_e_d_mode`"},
   {"name": "echo_palette", "args": {"value": {"flags": [], "theme": null}}, "err": "invalid args `value` for command `echo_palette`: invalid type: null, expected string or map"},
-  {"name": "echo_palette", "args": {"value": {"flags": [], "layout": ["compact"]}}, "err": "invalid args `value` for command `echo_palette`: invalid type: sequence, expected string or map"}
+  {"name": "echo_palette", "args": {"value": {"flags": [], "layout": ["compact"]}}, "err": "invalid args `value` for command `echo_palette`: invalid type: sequence, expected string or map"},
+  {"name": "echo_view", "args": {"value": {"title": "view", "width": 1}}, "ok": {"title": "view", "width": 1}},
+  {"name": "echo_view", "args": {"value": {"title": "view", "old_width": 8, "tags": ["창"]}}, "ok": {"title": "view", "width": 8, "tags": ["창"]}},
+  {"name": "echo_view", "args": {"value": {"title": "", "width": 0, "tags": []}}, "ok": {"title": "", "width": 0}},
+  {"name": "echo_view", "args": {"value": {"title": "", "width": 0, "compact": true}}, "err": "invalid args `value` for command `echo_view`: unknown field `compact`, expected one of `title`, `old_width`, `width`, `tags`"},
+  {"name": "echo_view", "args": {"value": {"title": "", "width": 0, "phone": null}}, "err": "invalid args `value` for command `echo_view`: unknown field `phone`, expected one of `title`, `old_width`, `width`, `tags`"},
+  {"name": "echo_view", "args": {"value": {"width": 5}}, "err": "invalid args `value` for command `echo_view`: missing field `title`"},
+  {"name": "echo_view", "args": {"value": {"title": "a"}}, "err": "invalid args `value` for command `echo_view`: missing field `width`"},
+  {"name": "echo_view", "args": {"value": {"title": "a", "width": 65536}}, "err": "invalid args `value` for command `echo_view`: invalid value: integer `65536`, expected u16"},
+  {"name": "echo_view", "args": {"value": {"title": "a", "width": 2, "unknown": 3}}, "err": "invalid args `value` for command `echo_view`: unknown field `unknown`, expected one of `title`, `old_width`, `width`, `tags`"},
+  {"name": "echo_view", "args": {"value": ["page", 3]}, "ok": {"title": "page", "width": 3}},
+  {"name": "echo_view", "args": {"value": ["page", 3, ["y"]]}, "ok": {"title": "page", "width": 3, "tags": ["y"]}},
+  {"name": "echo_view", "args": {"value": ["page", false, 3]}, "err": "invalid args `value` for command `echo_view`: invalid type: boolean `false`, expected u16"},
+  {"name": "echo_view", "args": {"value": ["page", 9, [], true]}, "err": "invalid args `value` for command `echo_view`: invalid length 4, expected fewer elements in array"}
 ]

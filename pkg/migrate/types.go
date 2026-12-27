@@ -155,6 +155,8 @@ type RustStruct struct {
 
 // RustField represents a field inside a RustStruct.
 type RustField struct {
+	Cfg               []string `json:"cfg,omitempty"`
+	platform          string   // generated from Cfg for app wire types
 	Aliases           []string `json:"aliases,omitempty"`
 	Default           bool     `json:"default,omitempty"`
 	DefaultFunc       string   `json:"defaultFunc,omitempty"`
