@@ -1,0 +1,17 @@
+[
+  {"focus": null},
+  {"closable": 1},
+  {"focusable": "false"},
+  {"maxWidth": "800"},
+  {"x": true},
+  {"proxyUrl": "relative-path"},
+  {"preventOverflow": {"height": 12}},
+  {"preventOverflow": {"width": -1, "height": 1}},
+  {"dataStoreIdentifier": [1, 2, 3]},
+  {"dataStoreIdentifier": [256, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]},
+  {"scrollBarStyle": "none"},
+  {"scrollBarStyle": ""},
+  {"generalAutofillEnabled": null},
+  {"javascriptDisabled": []},
+  {"contentProtected": null}
+]

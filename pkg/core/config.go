@@ -1080,6 +1080,7 @@ type Position struct {
 // SetPosition, SetMinSize, InnerSize, OuterSize, InnerPosition, OuterPosition)
 // and the resize/move event payloads are physical pixels with a top-left origin.
 type WindowOptions struct {
+	WindowBehavior
 	// WindowEffects is the Tauri effect list and its platform-specific options.
 	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
 	// Create controls automatic creation only. Nil defaults to true.

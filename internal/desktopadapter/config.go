@@ -250,6 +250,16 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 // refuses some of them earlier.
 func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, error) {
 	w := tauriutils.DefaultWindowConfig()
+	if o.WindowBehavior != (core.WindowBehavior{}) {
+		data, err := json.Marshal(o.WindowBehavior)
+		if err != nil {
+			return Window{}, fmt.Errorf("window options: %w", err)
+		}
+		w, err = tauriutils.DecodeWindowConfig(data)
+		if err != nil {
+			return Window{}, fmt.Errorf("window options: %w", err)
+		}
+	}
 
 	w.Label = strings.TrimSpace(o.Label)
 	if w.Label == "" {
@@ -287,8 +297,7 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 	if o.MinHeight > 0 {
 		w.MinHeight = pointer(float64(o.MinHeight))
 	}
-	// Pass center through so the new backend follows Tauri's placement; the old
-	// backends keep centering every window. core.WindowOptions has no X or Y.
+	// The Tauri builder applies center after the explicit position.
 	w.Center = o.Center
 
 	w.Resizable = o.Resizable

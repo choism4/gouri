@@ -1114,17 +1114,6 @@
       }
     }
   },
-  "key only Tauri has": {
-    "darwin": {
-      "error": "config: unsupported key(s) app.windows[0].closable; Gouri does not implement them (remove them or see docs for the supported gouri.conf.json fields)"
-    },
-    "linux": {
-      "error": "config: unsupported key(s) app.windows[0].closable; Gouri does not implement them (remove them or see docs for the supported gouri.conf.json fields)"
-    },
-    "windows": {
-      "error": "config: unsupported key(s) app.windows[0].closable; Gouri does not implement them (remove them or see docs for the supported gouri.conf.json fields)"
-    }
-  },
   "label twice": {
     "darwin": {
       "error": "config: duplicate window label \"a\""
@@ -2599,6 +2588,77 @@
     },
     "windows": {
       "error": "parse config JSON: json: cannot unmarshal string into Go struct field WindowOptions.app.windows.width of type int"
+    }
+  },
+  "window without a close button": {
+    "darwin": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "closable": false,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "linux": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "closable": false,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
+    },
+    "windows": {
+      "config": {
+        "app": {
+          "windows": [
+            {
+              "closable": false,
+              "height": 768.0,
+              "label": "main",
+              "resizable": false,
+              "title": "Demo",
+              "url": "gouri://localhost/",
+              "width": 1024.0
+            }
+          ]
+        },
+        "build": {
+          "frontendDist": "./dist"
+        },
+        "identifier": "org.example.demo",
+        "productName": "Demo",
+        "version": "0.1.0"
+      }
     }
   },
   "wrong address": {

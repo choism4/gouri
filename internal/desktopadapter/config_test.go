@@ -208,7 +208,6 @@ var refusals = map[string]struct{ gouri, tauri string }{
 	"no identifier":                        {"identifier is required", "missing field `identifier`"},
 	"wrong identifier":                     {`identifier "org.example/demo"`, ""},
 	"unknown key":                          {"unsupported key(s) app.windows[0].colour", "unknown field `colour`"},
-	"key only Tauri has":                   {"unsupported key(s) app.windows[0].closable", ""},
 	"key only Gouri has":                   {"", "unknown field `disableIpc`"},
 }
 
@@ -384,14 +383,18 @@ func TestEveryFieldIsConverted(t *testing.T) {
 	}
 	// Values that mean something, where any text or number would be ignored.
 	special := map[string]any{
-		"App.Security.Headers":        json.RawMessage(`{"Tauri-Custom-Header":"example"}`),
-		"App.AppDirectoriesOverride":  json.RawMessage(`{"data":"$HOME/example"}`),
-		"Bundle.Active":               pointer(true),
-		"Bundle.Targets":              core.BundleTargets{"deb"},
-		"App.Windows[].WindowEffects": func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),
-		"App.WindowIconData":          []byte{2},
-		"App.TrayIcon.IconData":       []byte{1},
-		"Build.DevURL":                "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
+		"App.Security.Headers":                             json.RawMessage(`{"Tauri-Custom-Header":"example"}`),
+		"App.AppDirectoriesOverride":                       json.RawMessage(`{"data":"$HOME/example"}`),
+		"Bundle.Active":                                    pointer(true),
+		"Bundle.Targets":                                   core.BundleTargets{"deb"},
+		"App.Windows[].WindowEffects":                      func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),
+		"App.Windows[].WindowBehavior.PreventOverflow":     pointer(json.RawMessage(`true`)),
+		"App.Windows[].WindowBehavior.DataStoreIdentifier": pointer(json.RawMessage(`[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]`)),
+		"App.Windows[].WindowBehavior.ProxyURL":            pointer("http://localhost:8080"),
+		"App.Windows[].WindowBehavior.ScrollBarStyle":      "fluentOverlay",
+		"App.WindowIconData":                               []byte{2},
+		"App.TrayIcon.IconData":                            []byte{1},
+		"Build.DevURL":                                     "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
 		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
 		"App.Windows[].BackgroundThrottling": "disabled",
 		"Bundle.Windows.Wix.Language":        core.NewWixLanguage(core.WixLanguageEntry{Language: "ko-KR"}),
@@ -462,8 +465,8 @@ func change(t *testing.T, path string, v reflect.Value) {
 		v.SetUint(v.Uint() + 1)
 	case reflect.Float64:
 		v.SetFloat(v.Float() + 0.5)
-	case reflect.Pointer: // *bool, where nil is another word for one of the two
-		if v.Type().Elem().Kind() == reflect.String || v.Type().Elem().Kind() == reflect.Int {
+	case reflect.Pointer:
+		if v.Type().Elem().Kind() != reflect.Bool {
 			v.Set(reflect.New(v.Type().Elem()))
 			return
 		}

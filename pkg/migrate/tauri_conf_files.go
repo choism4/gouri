@@ -155,13 +155,24 @@ func withChildren(base map[string]*tauriKeySpec, extra map[string]*tauriKeySpec)
 	return base
 }
 
-var tauriWindowSpec = &tauriKeySpec{Children: keys(
+// Additional window options use the same field names in the Tauri source,
+// the generated project and the desktop adapter.
+var windowBehaviorKeys = keys(
+	"x", "y", "maxWidth", "maxHeight", "preventOverflow", "closable", "focus", "focusable", "maximized",
+	"alwaysOnBottom", "visibleOnAllWorkspaces", "contentProtected", "windowClassname", "noRedirectionBitmap",
+	"tabbingIdentifier", "additionalBrowserArgs", "incognito", "parent", "proxyUrl", "zoomHotkeysEnabled",
+	"browserExtensionsEnabled", "devtools", "javascriptDisabled", "allowLinkPreview", "disableInputAccessoryView",
+	"dataDirectory", "dataStoreIdentifier", "scrollBarStyle", "limitNavigationsToAppBoundDomains",
+	"activityName", "createdByActivityName", "requestedBySceneIdentifier", "generalAutofillEnabled",
+)
+
+var tauriWindowSpec = &tauriKeySpec{Children: withChildren(keys(
 	"windowEffects", "create", "label", "title", "width", "height", "minWidth", "minHeight", "resizable", "visible",
 	"titleBarStyle", "hiddenTitle", "transparent", "decorations", "alwaysOnTop", "skipTaskbar",
 	"shadow", "maximizable", "minimizable", "center", "theme", "trafficLightPosition",
 	"vibrancy", "userAgent", "disableIpc", "url", "dragDropEnabled", "useHttpsScheme",
 	"backgroundColor", "fullscreen", "acceptFirstMouse", "backgroundThrottling",
-)}
+), windowBehaviorKeys)}
 
 var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
 	"frameworks", "signingIdentity", "entitlements", "hardenedRuntime", "infoPlist", "minimumSystemVersion",
@@ -234,13 +245,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 // for keys Gouri does not translate. A key set to its default changes nothing, so it is
 // not reported.
 var tauriDefaults = map[string]any{
-	"app.windows[].focus":                  true,
-	"app.windows[].focusable":              true,
-	"app.windows[].closable":               true,
 	"app.windows[].browserAcceleratorKeys": true,
-	"app.windows[].allowLinkPreview":       true,
-	"app.windows[].generalAutofillEnabled": true,
-	"app.windows[].scrollBarStyle":         "default",
 	"app.windows[].onNewWindow":            map[string]any{"action": "deny"},
 	"app.security.pattern":                 map[string]any{"use": "brownfield"},
 	"bundle.macOS.dmg":                     nil,

@@ -70,7 +70,7 @@ type tauriConfigRaw struct {
 		AppDirectoriesOverride json.RawMessage      `json:"appDirectoriesOverride,omitempty"`
 		EnableGTKAppID         bool                 `json:"enableGTKAppId,omitempty"`
 		TrayIcon               *core.TrayIconConfig `json:"trayIcon"`
-		Windows                []tauriWindowRaw     `json:"windows"`
+		Windows                tauriV2Windows       `json:"windows"`
 		WithGlobalTauri        bool                 `json:"withGlobalTauri"`
 		MacOSPrivateApi        bool                 `json:"macOSPrivateApi"`
 		Security               *struct {
@@ -128,7 +128,40 @@ type tauriDeepLinkRaw struct {
 	Desktop json.RawMessage `json:"desktop"`
 }
 
+// Validate the raw values before encoding/json can coalesce null, false and
+// an absent key. Only check known Tauri settings here. The migration report
+// handles unknown names and the v1 window structure has its own defaults.
+type tauriV2Windows []tauriWindowRaw
+
+func (windows *tauriV2Windows) UnmarshalJSON(data []byte) error {
+	var objects []map[string]json.RawMessage
+	if err := json.Unmarshal(data, &objects); err != nil {
+		return err
+	}
+	for i, obj := range objects {
+		if obj == nil {
+			return fmt.Errorf("app.windows[%d]: expected window object", i)
+		}
+		for k := range obj {
+			if windowBehaviorKeys[k] == nil {
+				delete(obj, k)
+			}
+		}
+		if len(obj) > 0 {
+			raw, err := json.Marshal(obj)
+			if err != nil {
+				return err
+			}
+			if _, err := tauriutils.DecodeWindowConfig(raw); err != nil {
+				return fmt.Errorf("app.windows[%d]: %w", i, err)
+			}
+		}
+	}
+	return json.Unmarshal(data, (*[]tauriWindowRaw)(windows))
+}
+
 type tauriWindowRaw struct {
+	core.WindowBehavior
 	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
 
 	Create               *bool          `json:"create"`
@@ -539,6 +572,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			visible = &v
 		}
 		windows = append(windows, core.WindowOptions{
+			WindowBehavior:       w.WindowBehavior,
 			WindowEffects:        w.WindowEffects,
 			Create:               w.Create,
 			Label:                strings.TrimSpace(w.Label),
@@ -911,6 +945,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 }
 
 type windowConfigOut struct {
+	core.WindowBehavior
 	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
 
 	Create               *bool          `json:"create,omitempty"`
@@ -999,6 +1034,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.Windows = make([]windowConfigOut, len(cfg.App.Windows))
 	for i, w := range cfg.App.Windows {
 		win := windowConfigOut{
+			WindowBehavior:       w.WindowBehavior,
 			WindowEffects:        w.WindowEffects,
 			Create:               w.Create,
 			Label:                w.Label,

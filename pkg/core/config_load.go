@@ -303,10 +303,11 @@ func collectUnknownKeys(v any, t reflect.Type, path string, out *[]string) {
 			return
 		}
 		fields := make(map[string]reflect.Type, t.NumField())
-		for i := 0; i < t.NumField(); i++ {
-			f := t.Field(i)
+		// encoding/json promotes the exported fields of an untagged
+		// embedded struct, including WindowBehavior on WindowOptions.
+		for _, f := range reflect.VisibleFields(t) {
 			name := strings.Split(f.Tag.Get("json"), ",")[0]
-			if name == "-" || !f.IsExported() {
+			if name == "-" || !f.IsExported() || f.Anonymous && name == "" {
 				continue
 			}
 			if name == "" {
