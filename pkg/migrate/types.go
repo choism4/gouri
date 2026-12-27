@@ -141,13 +141,14 @@ type RustStruct struct {
 
 // RustField represents a field inside a RustStruct.
 type RustField struct {
-	RustName string `json:"rustName"`
-	GoName   string `json:"goName"`
-	RustType string `json:"rustType"`
-	GoType   string `json:"goType"`
-	JSONName string `json:"jsonName"`
-	Optional bool   `json:"optional,omitempty"`
-	Skipped  bool   `json:"skipped,omitempty"`
+	RustName          string `json:"rustName"`
+	GoName            string `json:"goName"`
+	RustType          string `json:"rustType"`
+	GoType            string `json:"goType"`
+	JSONName          string `json:"jsonName"`
+	Optional          bool   `json:"optional,omitempty"`
+	Skipped           bool   `json:"skipped,omitempty"`
+	SkipSerializingIf string `json:"skipSerializingIf,omitempty"`
 }
 
 // RustCommand represents a #[tauri::command] function extracted from Rust source.

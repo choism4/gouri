@@ -15,8 +15,6 @@ import (
 
 var (
 	reRenameAll = regexp.MustCompile(`rename_all\s*=\s*"([^"]+)"`)
-	reRename    = regexp.MustCompile(`rename\s*=\s*"([^"]+)"`)
-	reSerdeSkip = regexp.MustCompile(`\bskip\b`)
 	reCfgTest   = regexp.MustCompile(`^cfg\s*\(\s*(?:test|all\s*\(\s*test\b)`)
 )
 
@@ -535,7 +533,14 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 			endIdx, nl2 := matchBalanced(src, p, '{', '}')
 			body := src[p+1 : endIdx-1]
 			renameAll := extractSerdeRenameAll(attrs)
-			fields := parseStructFields(body, renameAll, genericParams)
+			skipNone := false
+			for _, attr := range attrs {
+				switch strings.TrimSpace(attr.content) {
+				case "skip_serializing_none", "serde_with::skip_serializing_none":
+					skipNone = true
+				}
+			}
+			fields := parseStructFields(body, renameAll, genericParams, skipNone)
 			goName := sanitizeGoIdent(rustIdentToGoPascal(strings.TrimPrefix(name, "r#")), "MigratedStruct")
 			return RustStruct{
 				Name:       goName,
@@ -570,7 +575,7 @@ func collectGenericTypeParams(genericList string, out map[string]bool) {
 	}
 }
 
-func parseStructFields(body, structRenameAll string, genericParams map[string]bool) []RustField {
+func parseStructFields(body, structRenameAll string, genericParams map[string]bool, skipNone bool) []RustField {
 	chunks := splitStructItems(body)
 	fields := make([]RustField, 0, len(chunks))
 	seenFieldNames := make(map[string]int)
@@ -614,17 +619,34 @@ func parseStructFields(body, structRenameAll string, genericParams map[string]bo
 			continue
 		}
 
-		var renameOverride string
-		var skipped bool
+		var renameOverride, skipIf string
+		var skipped, always bool
 		for _, fa := range fieldAttrs {
-			if strings.HasPrefix(fa, "serde") {
-				if m := reRename.FindStringSubmatch(fa); len(m) == 2 {
-					renameOverride = m[1]
-				}
-				if reSerdeSkip.MatchString(fa) && !strings.Contains(fa, "skip_serializing_if") {
+			if fa == "serialize_always" {
+				always = true
+				continue
+			}
+			attr, params, ok := strings.Cut(fa, "(")
+			if !ok || strings.TrimSpace(attr) != "serde" {
+				continue
+			}
+			// Parse individual parameters. A renamed field may itself be
+			// called "skip", and a quoted value may contain commas.
+			for _, part := range splitTopLevel(strings.TrimSuffix(params, ")"), ',') {
+				key, value, _ := strings.Cut(part, "=")
+				value = strings.Trim(strings.TrimSpace(value), `"`)
+				switch strings.TrimSpace(key) {
+				case "rename":
+					renameOverride = value
+				case "skip":
 					skipped = true
+				case "skip_serializing_if":
+					skipIf = value
 				}
 			}
+		}
+		if skipNone && !always && skipIf == "" && isRustOptionType(rustType) {
+			skipIf = "Option::is_none"
 		}
 
 		jsonName := applySerdeRename(rustName, renameOverride, structRenameAll)
@@ -638,13 +660,14 @@ func parseStructFields(body, structRenameAll string, genericParams map[string]bo
 		}
 		goFieldName := uniqueGoIdent(sanitizeGoIdent(rustIdentToGoPascal(rustName), "Field"), seenFieldNames)
 		fields = append(fields, RustField{
-			RustName: rustName,
-			GoName:   goFieldName,
-			RustType: collapseSpaces(rustType),
-			GoType:   goType,
-			JSONName: jsonName,
-			Optional: optional,
-			Skipped:  skipped,
+			RustName:          rustName,
+			GoName:            goFieldName,
+			RustType:          collapseSpaces(rustType),
+			GoType:            goType,
+			JSONName:          jsonName,
+			Optional:          optional,
+			Skipped:           skipped,
+			SkipSerializingIf: skipIf,
 		})
 	}
 

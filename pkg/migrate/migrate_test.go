@@ -1446,6 +1446,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct ListPayload {
     pub items: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub maybe_items: Option<Vec<String>>,
 }
 
@@ -1495,12 +1496,13 @@ pub fn submit_items(items: Vec<String>, maybe_items: Option<Vec<String>>) -> Lis
 					Optional: true,
 				},
 				{
-					RustName: "maybe_items",
-					GoName:   "MaybeItems",
-					RustType: "Option<Vec<String>>",
-					GoType:   "*[]string",
-					JSONName: "maybe_items",
-					Optional: true,
+					RustName:          "maybe_items",
+					GoName:            "MaybeItems",
+					RustType:          "Option<Vec<String>>",
+					GoType:            "*[]string",
+					JSONName:          "maybe_items",
+					Optional:          true,
+					SkipSerializingIf: "Option::is_none",
 				},
 			},
 		},
