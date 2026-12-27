@@ -385,6 +385,38 @@ func TestReparent(t *testing.T) {
 	eq(t, "without a parent nothing happens", f.calls, []string(nil))
 }
 
+func TestFixedContainerBounds(t *testing.T) {
+	f := newFake(t)
+	a := wry.DefaultWebViewAttributes()
+	a.ID = ptr("child")
+	platform := wry.DefaultPlatformSpecificWebViewAttributes()
+	initial := wry.Rect{Position: tao.LogicalPosition{X: 30, Y: 40}, Size: wry.LogicalSize{Width: 180, Height: 150}}
+	a.Bounds = &initial
+	w, err := NewGTK(FixedContainer(f.own("GtkFixed")), &a, &platform)
+	ok(t, err)
+	defer func() { ok(t, w.Close()) }()
+	check := func(want wry.Rect) {
+		t.Helper()
+		got, err := w.Bounds()
+		ok(t, err)
+		eq(t, "requested geometry before allocation", got, want)
+	}
+	check(initial)
+	next := wry.Rect{Position: tao.LogicalPosition{X: -10, Y: 20}, Size: wry.LogicalSize{Width: 300, Height: 200}}
+	ok(t, w.SetBounds(next))
+	check(next)
+	ok(t, w.ReparentWidget(FixedContainer(f.own("GtkFixed"))))
+	check(next)
+	ok(t, w.ReparentWidget(f.own("GtkBox")))
+	eq(t, "clear minimum size outside fixed parent", f.objects[w.webview].fixed[2:], []int32{-1, -1})
+	f.calls = nil
+	ok(t, w.SetBounds(initial))
+	eq(t, "box layout", f.calls, []string{"scale"})
+	ok(t, w.ReparentWidget(FixedContainer(f.own("GtkFixed"))))
+	ok(t, w.SetBounds(initial))
+	check(initial)
+}
+
 func TestBounds(t *testing.T) {
 	f := newFake(t)
 	w := f.view("GtkFixed", nil)

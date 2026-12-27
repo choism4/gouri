@@ -161,7 +161,11 @@ func NewGTK(container any, attributes *wry.WebViewAttributes, plAttrs *wry.Platf
 	if err := ready(); err != nil {
 		return nil, err
 	}
-	return newGTK(widget(container), attributes, plAttrs)
+	v, err := newGTK(widget(container), attributes, plAttrs)
+	if err == nil {
+		_, v.fixedLayout = container.(FixedContainer)
+	}
+	return v, err
 }
 
 func newGTK(container ID, attributes *wry.WebViewAttributes, plAttrs *wry.PlatformSpecificWebViewAttributes) (_ *InnerWebView, err error) {
