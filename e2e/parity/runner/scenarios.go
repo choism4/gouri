@@ -54,6 +54,24 @@ func mainWindow(extra map[string]any) map[string]any {
 	return w
 }
 
+// The macOS 26 runners report a work area of (0,31) 1024x677.
+// AppKit clamps y=30 to 31 and a 900x640 window stops at (124,67)
+// on both runtimes. Leave room for the complete gesture, including
+// the title bar. Keep the same handle and distance on both systems.
+func startPosition() []int {
+	if mac {
+		return []int{60, 40}
+	}
+	return []int{60, 30}
+}
+
+func dragWindows() []map[string]any {
+	if !mac {
+		return nil
+	}
+	return []map[string]any{mainWindow(map[string]any{"width": 820, "height": 570})}
+}
+
 // configured are the windows the app opens at launch.
 func (s *scenario) configured() []map[string]any {
 	if s.windows == nil {
@@ -74,7 +92,7 @@ func (s *scenario) config() string {
 // default position is one difference (in "launch" and "place"), not one in
 // every coordinate that follows.
 func (r *run) activate() {
-	r.step("place", r.windowCall("main", "setPosition", map[string]any{"logicalPosition": []int{60, 30}}))
+	r.step("place", r.windowCall("main", "setPosition", map[string]any{"logicalPosition": startPosition()}))
 	r.step("activate", func() error {
 		p, err := r.at("main", point{740, 500})
 		if err != nil {
@@ -258,7 +276,7 @@ func scenarios() []scenario {
 				r.expect("hidden")
 				r.step("close-main", r.button("main", closeButton))
 			}},
-		{name: "drag-region", title: "Dragging and double-clicking a drag region", do: func(r *run) {
+		{name: "drag-region", windows: dragWindows(), title: "Dragging and double-clicking a drag region", do: func(r *run) {
 			r.activate()
 			region := func() (point, error) { return r.element("main", "#drag-region") }
 			r.dragSteps("drag", region, 70, 40)
@@ -311,7 +329,7 @@ func scenarios() []scenario {
 	list = append(list, stage6Scenarios()...)
 	list = append(list, imeScenarios()...)
 	list = append(list, nativeViewScenarios()...)
-	return append(list, scenario{name: "drag-command", title: "Moving the window from a mousedown command", do: dragCommand})
+	return append(list, scenario{name: "drag-command", windows: dragWindows(), title: "Moving the window from a mousedown command", do: dragCommand})
 }
 
 // dragCommand uses the handle position, displacement and input timing of

@@ -68,6 +68,34 @@ func TestScenarioShards(t *testing.T) {
 	})
 }
 
+func TestFullDragFitsMacWorkArea(t *testing.T) {
+	onEveryOS(func(goos string) {
+		if goos != "darwin" {
+			return
+		}
+		const top = 31
+		const right = 1024
+		const bottom = top + 677
+		p := startPosition()
+		if p[1] < top {
+			t.Errorf("placement above work area: %d", p[1])
+		}
+		for _, s := range scenarios() {
+			if s.name != "drag-region" && s.name != "drag-command" {
+				continue
+			}
+			w := s.configured()[0]
+			width, height := w["width"].(int), w["height"].(int)
+			if width < 760 || height < 530 {
+				t.Errorf("%s: handle clipped at %dx%d", s.name, width, height)
+			}
+			if p[0]+width+80 > right || p[1]+height+60+28 > bottom {
+				t.Errorf("%s: drag hits work area boundary", s.name)
+			}
+		}
+	})
+}
+
 func TestShortCommandDrag(t *testing.T) {
 	for _, goos := range []string{"darwin", "windows"} {
 		t.Run(goos, func(t *testing.T) {

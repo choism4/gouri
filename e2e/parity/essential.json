@@ -1,6 +1,6 @@
 {
  "common": [
-  {"step": "place", "facts": {"page.main.api.window.outerPosition.x": 60, "page.main.api.window.outerPosition.y": 30}},
+  {"step": "place", "facts": {"page.main.api.window.outerPosition.x": 60}, "windows": {"facts": {"page.main.api.window.outerPosition.y": 30}}, "darwin": {"facts": {"page.main.api.window.outerPosition.y": 40}}},
   {"step": "activate", "events": ["dom:main.click"], "inputs": ["click 0"]}
  ],
  "scenarios": {
@@ -118,13 +118,13 @@
    {"step": "place"},
    {"step": "activate"},
    {"step": "add-handle", "events": ["runtime:main.drag-handle.ready"]},
-   {"step": "drag", "events": ["dom:main.mousedown", "runtime:main.drag-handle.started"], "inputs": ["down 0", "drag 0", "up 0"], "facts": {"page.main.api.window.outerPosition.x": 140, "page.main.api.window.outerPosition.y": 90}}
+   {"step": "drag", "events": ["dom:main.mousedown", "runtime:main.drag-handle.started"], "inputs": ["down 0", "drag 0", "up 0"], "facts": {"page.main.api.window.outerPosition.x": 140}, "windows": {"facts": {"page.main.api.window.outerPosition.y": 90}}, "darwin": {"facts": {"page.main.api.window.outerPosition.y": 100}}}
   ],
   "drag-region": [
    {"step": "place"},
    {"step": "activate"},
    {"step": "drag-held", "events": ["dom:main.mousedown"], "inputs": ["down 0", "drag 0"]},
-   {"step": "drag-released", "facts": {"page.main.api.window.outerPosition.x": 130, "page.main.api.window.outerPosition.y": 70}, "inputs": ["up 0"]},
+   {"step": "drag-released", "facts": {"page.main.api.window.outerPosition.x": 130}, "windows": {"facts": {"page.main.api.window.outerPosition.y": 70}}, "darwin": {"facts": {"page.main.api.window.outerPosition.y": 80}}, "inputs": ["up 0"]},
    {"step": "double-click", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["click 0"]},
    {"step": "double-click-again", "facts": {"page.main.api.window.isMaximized": false}, "inputs": ["click 0"]}
   ],

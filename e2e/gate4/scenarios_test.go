@@ -666,6 +666,19 @@ func TestTypingAfterActivationWithoutClick(t *testing.T) {
 func TestDragRegionMovesWindow(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
+	if runtime.GOOS == "darwin" {
+		// The 1024x768 macOS runner has a 1024x677 work area. A centered
+		// 900x640 window hits the Dock before it has moved 60 points.
+		// Give it the same room as the drag-command comparison with Tauri.
+		scale := a.Geometry("main").Scale
+		px := func(points float64) int { return int(math.Round(scale * points)) }
+		a.MustCall("main", "set-size", map[string]int{"w": px(820), "h": px(570)})
+		a.MustCall("main", "set-position", map[string]int{"x": px(60), "y": px(40)})
+		Eventually(t, 5*time.Second, "room for the full window drag", func() bool {
+			g := a.Geometry("main")
+			return g.OuterX == px(60) && g.OuterY == px(40) && g.InnerW == px(820) && g.InnerH == px(570)
+		})
+	}
 	p := a.Locate("main", "#drag-handle")
 	before := a.ContentRect("main")
 	const dx, dy = 80.0, 60.0

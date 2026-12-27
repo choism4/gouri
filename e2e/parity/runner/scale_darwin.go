@@ -163,7 +163,7 @@ func changeScale() (func() error, error) {
 // toMainDisplay has the app put its window on the main display, which changeScale has put in the place of the other. In
 // the recordings the window is there already, because it keeps its position, and the call changes nothing.
 func (r *run) toMainDisplay() error {
-	return r.windowCall("main", "setPosition", map[string]any{"logicalPosition": []int{60, 30}})()
+	return r.windowCall("main", "setPosition", map[string]any{"logicalPosition": startPosition()})()
 }
 
 // add makes a virtual display with the size of b in points and twice the pixels.

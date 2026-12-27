@@ -7,4 +7,3 @@
 #
 # Format (whitespace separated, reason runs to end of line):
 #   GOOS     Test                               Ref (GitHub PR or issue)              Reason
-darwin/arm64 TestDragRegionMovesWindow        https://github.com/choism4/gouri/issues/57   (passes on macos-15-intel) start_dragging passes [NSApp currentEvent] from the async IPC handler, so the window follows only part of the drag
