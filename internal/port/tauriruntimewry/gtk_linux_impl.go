@@ -324,15 +324,13 @@ type ownedWebkit interface {
 	Release()
 }
 
-func gtkView(w *wry.WebView) wry.WebViewExtUnix { return w.Inner().(wry.WebViewExtUnix) }
-
 func (s *systemLinux) Webview(_ *tao.Window, w *wry.WebView) (any, func()) {
-	obj := gtkView(w).RawWebView().(ownedWebkit)
+	obj := w.RawWebView().(ownedWebkit)
 	return obj.Get(), obj.Release
 }
 
 func (s *systemLinux) NewWindowWebview(w *wry.WebView) (any, error) {
-	return gtkView(w).RawWebView(), nil
+	return w.RawWebView(), nil
 }
 
 func (s *systemLinux) Reparent(w *wry.WebView, window *tao.Window) error {
@@ -340,7 +338,7 @@ func (s *systemLinux) Reparent(w *wry.WebView, window *tao.Window) error {
 	if box == nil {
 		return wry.MessageSenderError{}
 	}
-	return gtkView(w).ReparentWidget(box)
+	return w.ReparentWidget(box)
 }
 
 func (s *systemLinux) ResizeHandler() ResizeHandler { return s.gtk }

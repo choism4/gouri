@@ -1137,6 +1137,31 @@ func TestEnumsAndDragDropVariants(t *testing.T) {
 	}
 }
 
+type gtkTestView struct {
+	*fakeInnerWebView
+	widget any
+	err    error
+}
+
+func (v *gtkTestView) RawWebView() any                 { return v.fakeInnerWebView }
+func (v *gtkTestView) ReparentWidget(widget any) error { v.widget = widget; return v.err }
+
+func TestWebViewExtUnix(t *testing.T) {
+	inner := &gtkTestView{fakeInnerWebView: &fakeInnerWebView{}, err: errors.New("move failed")}
+	var view WebViewExtUnix = NewWebView(inner)
+	if view.RawWebView() != inner.fakeInnerWebView {
+		t.Fatal("wrong underlying web view")
+	}
+	widget := new(int)
+	if err := view.ReparentWidget(widget); err != inner.err || inner.widget != widget {
+		t.Fatalf("forwarded target %v, error %v", inner.widget, err)
+	}
+	other := NewWebView(inner.fakeInnerWebView)
+	if other.RawWebView() != nil || other.ReparentWidget(widget) != errNoWebViewBackend {
+		t.Fatal("unexpected GTK support")
+	}
+}
+
 func TestNewGTKAndDarwinDataStoreBackend(t *testing.T) {
 	prev := currentBackend()
 	t.Cleanup(func() { SetBackend(prev) })

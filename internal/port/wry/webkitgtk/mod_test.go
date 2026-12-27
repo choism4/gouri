@@ -338,10 +338,17 @@ func TestCloseInsideOfEveryOperation(t *testing.T) {
 func TestReparent(t *testing.T) {
 	f := newFake(t)
 	w := f.view("GtkBox", nil)
+	view := wry.NewWebView(w)
+	refs := f.objects[w.webview].refs
+	clone := view.RawWebView().(Owned)
+	eq(t, "cloned web view", clone.Get(), w.webview)
+	eq(t, "owned reference", f.objects[w.webview].refs, refs+1)
+	clone.Release()
+	eq(t, "released reference", f.objects[w.webview].refs, refs)
 	for _, c := range [][2]string{{"GtkFixed", "fixed 0 0"}, {"GtkWindow", "add"}, {"GtkBox", "pack"}} {
 		f.calls = nil
 		target := f.own(c[0])
-		ok(t, w.ReparentWidget(target))
+		ok(t, view.ReparentWidget(target))
 		eq(t, "calls", f.calls, []string{"remove", c[1]})
 		eq(t, "parent", f.objects[w.webview].parent, target)
 	}
@@ -357,7 +364,8 @@ func TestReparent(t *testing.T) {
 			ok(t, w.Close())
 		}
 	}
-	eq(t, "closed as it was taken out", w.ReparentWidget(target), ErrWebViewClosed)
+	eq(t, "closed as it was taken out", view.ReparentWidget(target), ErrWebViewClosed)
+	eq(t, "closed reference", view.RawWebView().(Owned).Get(), ID(0))
 	eq(t, "children", len(f.objects[target].children), 0)
 
 	// The application gives up the new container as the web view leaves the old one.

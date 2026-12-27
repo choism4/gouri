@@ -807,7 +807,7 @@ func (*gtkRuntime) DetachWindow(*tao.Window)           {}
 func (*gtkRuntime) UpdateDragRegion(*tao.Window, bool) {}
 
 func (g *gtkRuntime) AttachWebview(w *wry.WebView) {
-	view := gtkView(w).RawWebView().(ownedWebkit)
+	view := w.RawWebView().(ownedWebkit)
 	defer view.Release()
 	v := view.Get()
 	if v == 0 {
