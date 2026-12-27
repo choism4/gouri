@@ -81,7 +81,7 @@ type logOptions struct {
 	levels      []targetLevel
 	filters     []func(level slog.Level, target string) bool
 	formatter   func(LogRecord) string
-	local       bool
+	local       *bool
 	colors      *LogColors
 	keep        *int
 	maxSize     *uint64
@@ -92,6 +92,21 @@ type logOptions struct {
 // LogTargets replaces the places for the log. The default is LogStdout() and LogDir("").
 func LogTargets(targets ...LogTarget) LogOption {
 	return func(o *logOptions) { o.targets = &targets }
+}
+
+// AddLogTarget appends a destination to the current list, including the
+// standard destinations if LogTargets has not been called.
+func AddLogTarget(target LogTarget) LogOption {
+	return func(o *logOptions) {
+		var current []LogTarget
+		if o.targets == nil {
+			current = []LogTarget{LogStdout(), LogDir("")}
+		} else {
+			current = *o.targets
+		}
+		targets := append(current[:len(current):len(current)], target)
+		o.targets = &targets
+	}
 }
 
 // LogLevel leaves out what is less important than level. The default is LogLevelTrace.
@@ -117,7 +132,13 @@ func LogFormat(fn func(LogRecord) string) LogOption {
 // LogLocalTime uses the time of the computer in the lines and in the names of old files. Like Tauri it also puts the
 // level before the target.
 func LogLocalTime() LogOption {
-	return func(o *logOptions) { o.local = true }
+	return func(o *logOptions) { local := true; o.local = &local }
+}
+
+// LogUTC explicitly selects UTC and puts the level before the target,
+// matching timezone_strategy(UseUtc). Omitting it uses UTC with target first.
+func LogUTC() LogOption {
+	return func(o *logOptions) { local := false; o.local = &local }
 }
 
 // LogColor is a colour in a terminal.

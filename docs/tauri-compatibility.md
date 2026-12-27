@@ -69,6 +69,15 @@ MySQL or PostgreSQL only. Its pages use `@gouri-apps/tauri-compat`. Check the
 warnings for callbacks, unresolved builder options and plugins that have
 no counterpart.
 
+Migration carries over static opener link handling and autostart arguments,
+the app name and the macOS launcher when a single builder sets them. This
+does not enable login startup. For `tauri-plugin-log`, it preserves simple
+target lists and appends in order, literal file paths and names, levels,
+time zones, rotation, size limits and startup behavior. Application-specific
+filters, formatters and paths computed at runtime require Go code. A warning
+means the builder was left at its defaults, including its log destinations.
+Check these before running with production data.
+
 For `tauri-plugin-window-state`, migration recognizes a single builder with
 static state flags, file name, excluded windows and labels whose initial
 restore is skipped. It resolves simple constants and target-specific flags

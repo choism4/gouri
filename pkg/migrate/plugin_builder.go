@@ -148,8 +148,12 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		if method == "build" {
 			return arg == "" && condition == ""
 		}
-		if method != "skip_initial_state" && method != "args" && method != "arg" && seen[method] {
-			return false
+		switch method {
+		case "skip_initial_state", "args", "arg", "target", "targets", "clear_targets", "level_for":
+		default:
+			if seen[method] {
+				return false
+			}
 		}
 		seen[method] = true
 		value, ok := b.option(method, arg)
@@ -185,7 +189,7 @@ func (b *pluginBuilder) source() pluginSetup {
 		return pluginSetup{call: b.plugin.source}
 	}
 	call := strings.TrimSuffix(b.plugin.source, "()")
-	variable := map[string]string{"window-state": "layoutOpts", "autostart": "loginOpts", "opener": "linkOpts"}[b.plugin.name]
+	variable := map[string]string{"window-state": "layoutOpts", "autostart": "loginOpts", "opener": "linkOpts", "log": "logOpts"}[b.plugin.name]
 	var direct []string
 	var setup strings.Builder
 	for _, opt := range b.opts {
@@ -211,11 +215,44 @@ func (b *pluginBuilder) source() pluginSetup {
 	return pluginSetup{before: setup.String(), call: call + "(" + args + ")"}
 }
 
+// call accepts one complete Rust call. In particular an appended method such
+// as a per-target formatter must not be mistaken for part of the arguments.
+func (b *pluginBuilder) call(expr string) (name, arg string, ok bool) {
+	open := strings.IndexByte(expr, '(')
+	if open < 1 || !strings.HasSuffix(expr, ")") {
+		return "", "", false
+	}
+	if stop, _ := matchBalanced(expr, open, '(', ')'); stop != len(expr) {
+		return "", "", false
+	}
+	arg = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr[open+1:len(expr)-1]), ","))
+	return b.scope.pluginPath(strings.TrimSpace(expr[:open])), arg, true
+}
+
 // Return quoted Go strings only. A Rust identifier must resolve to a
 // literal string constant in the correct source module.
 func (b *pluginBuilder) label(expr string) string {
-	if value, ok := extractRustStringLiteral(expr); ok {
-		return strconv.Quote(value)
+	expr = strings.TrimSpace(expr)
+	if name, arg, ok := b.call(expr); ok && (name == "String::from" || name == "std::string::String::from") {
+		expr = arg
+	}
+	for _, suffix := range []string{".to_string()", ".to_owned()", ".into()"} {
+		expr = strings.TrimSpace(strings.TrimSuffix(expr, suffix))
+	}
+	expr = strings.TrimSpace(strings.TrimPrefix(expr, "&"))
+	if strings.HasPrefix(expr, `"`) {
+		if value, err := strconv.Unquote(expr); err == nil {
+			return strconv.Quote(value)
+		}
+		return ""
+	}
+	if isRawStringStart(expr, 0) {
+		if end, _ := skipRustString(expr, 0); end == len(expr) {
+			if value, ok := extractRustStringLiteral(expr); ok {
+				return strconv.Quote(value)
+			}
+		}
+		return ""
 	}
 	item := b.symbols.lookup(b.scope, expr)
 	var value string
@@ -230,6 +267,8 @@ func (b *pluginBuilder) label(expr string) string {
 func (b *pluginBuilder) option(method, arg string) (string, bool) {
 	var value string
 	switch b.plugin.name {
+	case "log":
+		return b.logOption(method, arg)
 	case "window-state":
 		value = b.windowOption(method, arg)
 	case "opener":
