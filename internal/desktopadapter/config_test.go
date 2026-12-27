@@ -332,8 +332,7 @@ var notConverted = []string{
 	"Build.CargoTrayIcon",   // Linux installer dependencies, not a request to create a tray
 	"Build.CargoBinaryName", // only the CLI chooses the executable, independently of the package
 	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts",
-	"Bundle.MacOS.BundleName", "Bundle.MacOS.BundleVersion", "Bundle.MacOS.ExceptionDomain",
-	"Bundle.MacOS.MinimumSystemVersion", "Bundle.MacOS.BaseInfoPlist",
+	"Bundle.MacOS.BaseInfoPlist",
 	"Bundle.MacOS.InfoPlist.Path", "Bundle.MacOS.InfoPlist.Values", "Bundle.MacOS.Frameworks",
 	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements", "Bundle.MacOS.HardenedRuntime",
 	"Bundle.Linux.Deb.Depends", "Bundle.Linux.Deb.Recommends", "Bundle.Linux.Deb.Section", "Bundle.Linux.Deb.Priority",

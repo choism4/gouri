@@ -105,6 +105,8 @@ type tauriConfigRaw struct {
 }
 
 type tauriMacOSBundleRaw struct {
+	Files                map[string]string     `json:"files"`
+	ProviderShortName    *string               `json:"providerShortName"`
 	Frameworks           []string              `json:"frameworks"`
 	SigningIdentity      string                `json:"signingIdentity"`
 	Entitlements         string                `json:"entitlements"`
@@ -802,8 +804,12 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			}
 			ensureMacOS().InfoPlist = ip
 		}
-		if rawMacOS.BundleName != nil || rawMacOS.BundleVersion != nil || rawMacOS.ExceptionDomain != nil {
+		if len(rawMacOS.Files) != 0 {
+			ensureMacOS().Files = tctx.rebaseFiles(rawMacOS.Files)
+		}
+		if rawMacOS.BundleName != nil || rawMacOS.BundleVersion != nil || rawMacOS.ExceptionDomain != nil || rawMacOS.ProviderShortName != nil {
 			m := ensureMacOS()
+			m.ProviderShortName = rawMacOS.ProviderShortName
 			m.BundleName = rawMacOS.BundleName
 			m.BundleVersion = rawMacOS.BundleVersion
 			m.ExceptionDomain = rawMacOS.ExceptionDomain
@@ -1664,6 +1670,18 @@ func tauriResourceDest(src string) string {
 	return strings.Join(segs, "/")
 }
 
+// Rebase only the sources. Destination keys are literal package paths.
+func (c translateContext) rebaseFiles(input map[string]string) map[string]string {
+	if len(input) == 0 {
+		return nil
+	}
+	files := make(map[string]string, len(input))
+	for dest, src := range input {
+		files[dest] = c.rebase(src)
+	}
+	return files
+}
+
 // linuxBundleOrNil rebases the paths of bundle.linux.deb, rpm and appimage (Tauri
 // resolves them against src-tauri) onto the gouri.conf.json directory, and drops a
 // bundle.linux that sets none of the keys Gouri translates.
@@ -1672,22 +1690,13 @@ func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.Linu
 		return nil
 	}
 	out := &core.LinuxBundleConfig{}
-	rebaseFiles := func(input map[string]string) map[string]string {
-		if len(input) == 0 {
-			return nil
-		}
-		files := make(map[string]string, len(input))
-		for dest, src := range input {
-			files[dest] = c.rebase(src)
-		}
-		return files
-	}
+
 	if l.Deb != nil {
 		deb := *l.Deb
 		for _, p := range []*string{&deb.DesktopTemplate, &deb.Changelog, &deb.PreInstallScript, &deb.PostInstallScript, &deb.PreRemoveScript, &deb.PostRemoveScript} {
 			*p = c.rebase(*p)
 		}
-		deb.Files = rebaseFiles(deb.Files)
+		deb.Files = c.rebaseFiles(deb.Files)
 		if !reflect.DeepEqual(deb, core.DebConfig{}) {
 			out.Deb = &deb
 		}
@@ -1697,14 +1706,14 @@ func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.Linu
 		for _, p := range []*string{&rpm.DesktopTemplate, &rpm.PreInstallScript, &rpm.PostInstallScript, &rpm.PreRemoveScript, &rpm.PostRemoveScript} {
 			*p = c.rebase(*p)
 		}
-		rpm.Files = rebaseFiles(rpm.Files)
+		rpm.Files = c.rebaseFiles(rpm.Files)
 		if !reflect.DeepEqual(rpm, core.RpmConfig{}) {
 			out.Rpm = &rpm
 		}
 	}
 	if l.AppImage != nil {
 		appImage := *l.AppImage
-		appImage.Files = rebaseFiles(appImage.Files)
+		appImage.Files = c.rebaseFiles(appImage.Files)
 		if appImage.BundleMediaFramework || len(appImage.Files) > 0 {
 			out.AppImage = &appImage
 		}

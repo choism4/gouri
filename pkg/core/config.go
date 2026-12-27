@@ -699,9 +699,13 @@ func (r BundleResources) MarshalJSON() ([]byte, error) {
 // MacOSBundleConfig configures macOS-specific .app bundle overrides, native frameworks,
 // and code-signing settings.
 type MacOSBundleConfig struct {
-	BundleName      *string `json:"bundleName,omitempty"`
-	BundleVersion   *string `json:"bundleVersion,omitempty"`
-	ExceptionDomain *string `json:"exceptionDomain,omitempty"`
+	// Files maps destinations under the app's Contents directory to source
+	// files or directories relative to the configuration file.
+	Files             map[string]string `json:"files,omitempty"`
+	ProviderShortName *string           `json:"providerShortName,omitempty"`
+	BundleName        *string           `json:"bundleName,omitempty"`
+	BundleVersion     *string           `json:"bundleVersion,omitempty"`
+	ExceptionDomain   *string           `json:"exceptionDomain,omitempty"`
 	// Nil selects the bundler default. An empty string omits the key
 	// (minimumSystemVersion set to null in the source Tauri config).
 	MinimumSystemVersion *string `json:"minimumSystemVersion,omitempty"`

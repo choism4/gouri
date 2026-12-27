@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/url"
 	"runtime"
 	"slices"
@@ -548,6 +549,13 @@ func convertSecurity(c core.SecurityConfig) (tauriutils.SecurityConfig, error) {
 	return out, nil
 }
 
+func copyString(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	return pointer(*s)
+}
+
 func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
 	out := tauriutils.DefaultBundleConfig()
 	if b.Active != nil {
@@ -576,6 +584,18 @@ func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
 	}
 	if b.ExternalBin != nil {
 		out.ExternalBin = pointer(clone(b.ExternalBin))
+	}
+	if mac := b.MacOS; mac != nil {
+		if mac.Files != nil {
+			out.MacOS.Files = maps.Clone(mac.Files)
+		}
+		out.MacOS.BundleName = copyString(mac.BundleName)
+		out.MacOS.BundleVersion = copyString(mac.BundleVersion)
+		out.MacOS.ExceptionDomain = copyString(mac.ExceptionDomain)
+		out.MacOS.ProviderShortName = copyString(mac.ProviderShortName)
+		if mac.MinimumSystemVersion != nil {
+			out.MacOS.MinimumSystemVersion = optional(*mac.MinimumSystemVersion)
+		}
 	}
 	out.Category = optional(b.Category)
 	out.Publisher = optional(b.Publisher)

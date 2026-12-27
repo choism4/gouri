@@ -301,6 +301,22 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		return fmt.Errorf("write Info.plist: %w", err)
 	}
 
+	if cfg.Bundle.MacOS != nil && len(cfg.Bundle.MacOS.Files) > 0 {
+		if err := claims.claim(plistPath, "Info.plist"); err != nil {
+			return err
+		}
+		for _, path := range frameworksBundled {
+			if err := claims.claimCopy(path, path, "the bundled frameworks"); err != nil {
+				return err
+			}
+		}
+		custom, err := bundleMacOSFiles(absDir, contentsPath, cfg, claims)
+		if err != nil {
+			return fmt.Errorf("bundle macOS files: %w", err)
+		}
+		resourcesBundled = append(resourcesBundled, custom...)
+	}
+
 	var signCfg macOSSignConfig
 	if !flags.noSign {
 		signCfg, err = resolveMacOSSignConfig(absDir, cfg, flags.signIdentity, flags.entitlements, flags.hardenedRuntime)
