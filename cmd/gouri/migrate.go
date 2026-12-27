@@ -200,7 +200,7 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 			fmt.Fprintf(w, "    - %s\n", f)
 		}
 		if slices.Contains(r.FilesKept, r.GoModPath) {
-			fmt.Fprintf(w, "    go.mod keeps its Gouri version. To raise it, run in the output folder: go get %s@%s\n", gouriModulePath, migrate.DefaultGouriModuleVersion)
+			fmt.Fprintf(w, "    go.mod keeps its Gouri version. To raise it, run in the output folder: go get %s@%s\n", gouriModulePath, migrate.ProjectModuleVersion())
 		}
 		if slices.Contains(r.FilesKept, r.MainGoPath) {
 			fmt.Fprintln(w, "    main.go does not get what new versions generate. For a new one, move it away, run gouri migrate again and bring your own changes back.")

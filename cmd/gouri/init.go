@@ -173,7 +173,7 @@ func renderInitGoMod(moduleName, gouriReplace string) string {
 	fmt.Fprintf(&b, "module %s\n\n", moduleName)
 	b.WriteString("go 1.25.0\n\n")
 	b.WriteString("require (\n")
-	fmt.Fprintf(&b, "\tgithub.com/choism4/gouri %s\n", migrate.DefaultGouriModuleVersion)
+	fmt.Fprintf(&b, "\tgithub.com/choism4/gouri %s\n", migrate.ProjectModuleVersion())
 	indirects := readIndirectRequires(gouriReplace)
 	if len(indirects) == 0 {
 		indirects = gouriRequires

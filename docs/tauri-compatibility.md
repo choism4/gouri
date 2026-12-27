@@ -8,6 +8,14 @@ translated plugins listed below use their original npm packages too.
 package. Its [export list](../js/@gouri-apps/tauri-compat/conformance/)
 applies when you select that package through build aliases.
 
+Run `gouri version` to check the CLI build and any separate runtime selection
+for new projects. A Go module install at a particular revision uses that
+revision in a new `go.mod`. For source builds without a downloaded module
+version, the generator pins a compatible published revision. Pass
+`--gouri-replace /path/to/gouri` to use a local checkout. Migration keeps
+an existing `go.mod`. Use `go version -m /path/to/executable` to check the
+dependency that reached the binary, including any replacement.
+
 The [command reference app](../pkg/migrate/testdata/invoke/README.md)
 runs the same page and configuration with Tauri and the generated backend.
 It records resolved values, rejected promises, binary response types and

@@ -318,6 +318,18 @@ func TestBuildAndDevWithNonGoVendorDirectory(t *testing.T) {
 	}
 }
 
+func TestProjectRuntimeVersion(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GOURI_REPO_PATH", dir)
+	var out, errOut bytes.Buffer
+	if err := dispatch([]string{"version"}, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "project runtime: "+dir+"\n") {
+		t.Fatalf("runtime selection: %s", out.String())
+	}
+}
+
 func TestVersionSubcommand(t *testing.T) {
 	prevRepo := defaultGouriRepo
 	defer func() { defaultGouriRepo = prevRepo }()

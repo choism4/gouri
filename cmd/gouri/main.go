@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strings"
+
+	"github.com/choism4/gouri/pkg/migrate"
 )
 
 type exitCodeError struct {
@@ -17,7 +20,18 @@ func (e exitCodeError) Error() string { return e.err.Error() }
 func (e exitCodeError) Unwrap() error { return e.err }
 func (e exitCodeError) ExitCode() int { return e.code }
 
-const cliVersion = "v0.8.0"
+var cliVersion = cliBuildVersion()
+
+func cliBuildVersion() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Path == gouriModulePath && strings.HasPrefix(info.Main.Version, "v") {
+		return info.Main.Version
+	}
+	// A release archive can be built without a .git directory.
+	if !strings.Contains(migrate.DefaultGouriModuleVersion, "-") {
+		return migrate.DefaultGouriModuleVersion
+	}
+	return "(devel)"
+}
 
 // defaultGouriRepo can be injected at link time via:
 // -ldflags "-X main.defaultGouriRepo=/abs/path/to/gouri"
@@ -91,6 +105,11 @@ func RunVersion(_ []string, stdout, _ io.Writer) error {
 	fmt.Fprintf(stdout, "gouri %s\n", cliVersion)
 	if repo := strings.TrimSpace(defaultGouriRepo); repo != "" {
 		fmt.Fprintf(stdout, "defaultGouriRepo: %s\n", repo)
+	}
+	if repo, _ := resolveGouriRepoReplace(""); repo != "" {
+		fmt.Fprintf(stdout, "project runtime: %s\n", repo)
+	} else if v := migrate.ProjectModuleVersion(); v != cliVersion {
+		fmt.Fprintf(stdout, "project runtime: %s %s\n", gouriModulePath, v)
 	}
 	return nil
 }

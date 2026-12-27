@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/choism4/gouri/internal/projectdeps"
@@ -14,9 +15,41 @@ const (
 	defaultGoVersion = "1.25.0"
 )
 
-// DefaultGouriModuleVersion is the Gouri version new projects require. The main.go
-// they get needs it, so raise it with every release, before the tag.
-const DefaultGouriModuleVersion = "v0.8.0"
+// DefaultGouriModuleVersion is the published runtime for source builds of
+// the generator. Keep this pin compatible with the generated bindings and
+// raise it to the release version before tagging. The v0.8.0 tag predates
+// pkg/ipc/tauricmd.
+const DefaultGouriModuleVersion = "v0.8.1-0.20261227232903-01287864eef3"
+
+// ProjectModuleVersion follows the generator installed by the Go command,
+// including go install at a specific revision. A checkout can be dirty,
+// unpublished or missing VCS metadata. In that case use the tested pin.
+// An explicit local replacement in go.mod still takes precedence.
+func ProjectModuleVersion() string {
+	info, _ := debug.ReadBuildInfo()
+	return projectModuleVersion(info)
+}
+
+func projectModuleVersion(info *debug.BuildInfo) string {
+	if info != nil {
+		if v := publishedGouriVersion(&info.Main); v != "" {
+			return v
+		}
+		for _, mod := range info.Deps {
+			if v := publishedGouriVersion(mod); v != "" {
+				return v
+			}
+		}
+	}
+	return DefaultGouriModuleVersion
+}
+
+func publishedGouriVersion(mod *debug.Module) string {
+	if mod != nil && mod.Path == gouriModulePath && mod.Replace == nil && mod.Sum != "" && strings.HasPrefix(mod.Version, "v") && !strings.HasSuffix(mod.Version, "+dirty") {
+		return mod.Version
+	}
+	return ""
+}
 
 // ResolveGouriRepoReplace returns an absolute path if candidate points to an
 // existing directory on disk, or empty string otherwise.
@@ -86,12 +119,12 @@ func renderMigratedGoMod(moduleName, resolvedReplace string, drivers ...string) 
 	fmt.Fprintf(&b, "go %s\n\n", goVer)
 
 	if len(indirects) == 0 && resolvedReplace == "" {
-		fmt.Fprintf(&b, "require %s %s\n", gouriModulePath, DefaultGouriModuleVersion)
+		fmt.Fprintf(&b, "require %s %s\n", gouriModulePath, ProjectModuleVersion())
 		return b.String()
 	}
 
 	b.WriteString("require (\n")
-	fmt.Fprintf(&b, "\t%s %s\n", gouriModulePath, DefaultGouriModuleVersion)
+	fmt.Fprintf(&b, "\t%s %s\n", gouriModulePath, ProjectModuleVersion())
 	for _, dep := range indirects {
 		fmt.Fprintf(&b, "\t%s // indirect\n", dep)
 	}
