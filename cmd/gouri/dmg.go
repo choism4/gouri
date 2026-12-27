@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -148,6 +149,55 @@ func createTauriDMG(appDir, bundle, output, icon string, cfg core.Config, run re
 	return os.Rename(final, output)
 }
 
+var dmgDevice = regexp.MustCompile(`^(/dev/disk[0-9]+)(s[0-9]+)*$`)
+
+// Tauri detaches the disk reported by hdiutil for an HFS+ image. Finder
+// can stop publishing the mount path before the device is detached. Use
+// the parent disk only when attach reported both it and our mounted slice.
+func dmgDetachTarget(output []byte, mount string) string {
+	info, err := parsePlistXML(output)
+	if err != nil {
+		return mount
+	}
+	entities, _ := info["system-entities"].([]any)
+	var device, parent string
+	for _, entry := range entities {
+		node, _ := entry.(map[string]any)
+		if node["mount-point"] != mount {
+			continue
+		}
+		path, _ := node["dev-entry"].(string)
+		m := dmgDevice.FindStringSubmatch(path)
+		if m == nil || device != "" {
+			return mount
+		}
+		device, parent = path, m[1]
+	}
+	if device == "" {
+		return mount
+	}
+	for _, entry := range entities {
+		node, _ := entry.(map[string]any)
+		if node["dev-entry"] == parent {
+			return parent
+		}
+	}
+	return device
+}
+
+// Tauri retries a busy device twice, after two and four seconds. Other
+// errors keep the original command output and are reported immediately.
+func detachDMG(run releaseCommandRunner, target string, wait func(time.Duration)) error {
+	for attempt := 0; ; attempt++ {
+		err := dmgCommand(run, "hdiutil", "detach", target)
+		var exit interface{ ExitCode() int }
+		if err == nil || attempt >= 2 || !errors.As(err, &exit) || exit.ExitCode() != 16 {
+			return err
+		}
+		wait((2 << attempt) * time.Second)
+	}
+}
+
 // Keep the mount outside the staging tree. A failed detach must never expose
 // the mounted directory to cleanup of the temporary files.
 func finishDMGVolume(work, raw, app, bg string, icon bool, layout tauriutils.DmgConfig, run releaseCommandRunner) (err error) {
@@ -160,20 +210,15 @@ func finishDMGVolume(work, raw, app, bg string, icon bool, layout tauriutils.Dmg
 	if _, e := os.Lstat(mount); !errors.Is(e, os.ErrNotExist) {
 		return fmt.Errorf("disk image mount path unavailable: %s", mount)
 	}
-	if err := dmgCommand(run, "hdiutil", "attach", "-mountpoint", mount, "-readwrite", "-noverify", "-noautoopen", "-nobrowse", raw); err != nil {
-		return err
+	attachment, err := run("hdiutil", "attach", "-plist", "-mountpoint", mount, "-readwrite", "-noverify", "-noautoopen", "-nobrowse", raw)
+	if err != nil {
+		return formatReleaseCmdErr("hdiutil attach", err, attachment)
 	}
+	target := dmgDetachTarget(attachment, mount)
 	defer func() {
-		var detach error
-		for attempt := range 3 {
-			if attempt > 0 {
-				time.Sleep(time.Second)
-			}
-			if detach = dmgCommand(run, "hdiutil", "detach", mount); detach == nil {
-				return
-			}
+		if detach := detachDMG(run, target, time.Sleep); detach != nil {
+			err = errors.Join(err, fmt.Errorf("detach disk image %s: %w", target, detach))
 		}
-		err = errors.Join(err, fmt.Errorf("detach disk image %s: %w", mount, detach))
 	}()
 	if icon {
 		if err := dmgCommand(run, "SetFile", "-c", "icnC", filepath.Join(mount, ".VolumeIcon.icns")); err != nil {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
@@ -118,5 +119,91 @@ func TestTauriDMGFinderAndLicense(t *testing.T) {
 	err = finishDMGVolume(tmp, "image.dmg", app, background, false, tauriutils.DefaultDmgConfig(), run)
 	if err == nil || !strings.Contains(err.Error(), "Finder") || !slices.Equal(calls, []string{"attach", "osascript", "detach"}) {
 		t.Fatalf("Finder error handling: %v %v", calls, err)
+	}
+}
+
+// A partitioned HFS+ attach reports both the disk and its mounted slice.
+const hfsAttachment = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>system-entities</key><array>
+<dict><key>dev-entry</key><string>/dev/disk21</string><key>content-hint</key><string>GUID_partition_scheme</string></dict>
+<dict><key>dev-entry</key><string>/dev/disk21s1</string><key>content-hint</key><string>Apple_HFS</string><key>mount-point</key><string>MOUNT</string></dict>
+</array></dict></plist>`
+
+func TestDMGDetachUsesAttachedDevice(t *testing.T) {
+	t.Setenv("CI", "true")
+	t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+	work, err := os.MkdirTemp(t.TempDir(), "gouri-dmg-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mount := filepath.Join("/Volumes", filepath.Base(work))
+	var detached string
+	run := func(name string, args ...string) ([]byte, error) {
+		if name == "SetFile" {
+			return nil, nil
+		}
+		if name != "hdiutil" {
+			t.Fatalf("unexpected %s", name)
+		}
+		switch args[0] {
+		case "attach":
+			if !slices.Contains(args, "-plist") {
+				t.Errorf("no device information requested: %v", args)
+			}
+			return []byte(strings.ReplaceAll(hfsAttachment, "MOUNT", mount)), nil
+		case "detach":
+			detached = args[1]
+			return nil, nil
+		}
+		t.Fatalf("unexpected %s %v", name, args)
+		return nil, nil
+	}
+	if err := finishDMGVolume(work, "image.dmg", "Demo.app", "", true, tauriutils.DefaultDmgConfig(), run); err != nil {
+		t.Fatal(err)
+	}
+	if detached != "/dev/disk21" {
+		t.Errorf("detached %s, want attached HFS+ device", detached)
+	}
+}
+
+func TestDMGDetachTarget(t *testing.T) {
+	const mount = "/Volumes/gouri-dmg-123"
+	ok := strings.ReplaceAll(hfsAttachment, "MOUNT", mount)
+	for _, tc := range []struct{ out, want string }{
+		{ok, "/dev/disk21"},
+		{"invalid", mount},
+		{hfsAttachment, mount},
+		{strings.Replace(ok, "/dev/disk21s1", "/dev/disk3s2", 1), "/dev/disk3s2"},
+		{strings.Replace(ok, "/dev/disk21s1", "/dev/other", 1), mount},
+		{strings.Replace(ok, "/dev/disk21s1", "/dev/disk21s1/..", 1), mount},
+	} {
+		if got := dmgDetachTarget([]byte(tc.out), mount); got != tc.want {
+			t.Errorf("got %s, want %s", got, tc.want)
+		}
+	}
+}
+
+func TestDMGDetachRetriesOnlyBusy(t *testing.T) {
+	for _, tc := range []struct {
+		code, failures int
+		want           []time.Duration
+	}{
+		{1, 1, nil},
+		{16, 2, []time.Duration{2 * time.Second, 4 * time.Second}},
+		{16, 3, []time.Duration{2 * time.Second, 4 * time.Second}},
+	} {
+		var waits []time.Duration
+		calls := 0
+		run := func(name string, args ...string) ([]byte, error) {
+			calls++
+			if calls <= tc.failures {
+				return []byte("device error"), exitCodeError{code: tc.code, err: errors.New("exit")}
+			}
+			return nil, nil
+		}
+		err := detachDMG(run, "/dev/disk21", func(d time.Duration) { waits = append(waits, d) })
+		if !slices.Equal(tc.want, waits) || calls != 1+len(tc.want) || (err != nil) != (tc.failures >= calls) || err != nil && !strings.Contains(err.Error(), "device error") {
+			t.Errorf("exit %d: %d calls, waits %v, err %v", tc.code, calls, waits, err)
+		}
 	}
 }
