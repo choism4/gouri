@@ -1399,6 +1399,22 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+func TestActiveProfileName(t *testing.T) {
+	s := newScene(true)
+	s.platform.ProfileName = ptr("requested")
+	w := s.mustOpen(t)
+	s.controller().webview.profileName = "actual"
+	got, err := w.ProfileName()
+	equal(t, "name", got, "actual")
+	equal(t, "error", err, nil)
+	s.sys.missing["WebView13"] = true
+	_, err = w.ProfileName()
+	equal(t, "old runtime", isNoInterface(err), true)
+	_ = w.Close()
+	_, err = w.ProfileName()
+	equal(t, "closed", err, ErrWebViewClosed)
+}
+
 func TestThemeAndBackground(t *testing.T) {
 	for theme, want := range map[wry.Theme]int32{
 		wry.ThemeDark: COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK, wry.ThemeLight: COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT, wry.ThemeAuto: COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,

@@ -889,6 +889,7 @@ func (c *fakeController) NotifyParentWindowPositionChanged() error {
 }
 
 type fakeWebView struct {
+	profileName string
 	*fakeObject
 	controller *fakeController
 	settings   map[string]any
@@ -944,6 +945,10 @@ func (w *fakeWebView) SetMemoryUsageTargetLevel(level int32) error {
 type fakeProfile struct {
 	*fakeObject
 	webview *fakeWebView
+}
+
+func (p *fakeProfile) ProfileName() (string, error) {
+	return p.webview.profileName, p.method("ProfileName")
 }
 
 func (p *fakeProfile) SetPreferredColorScheme(scheme int32) error {

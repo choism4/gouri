@@ -1144,6 +1144,28 @@ func (w InnerWebView) Reparent(parent HWND) error {
 	return nil
 }
 
+// ProfileName reads the profile actually opened by WebView2. An older
+// runtime can ignore the name requested in the controller options.
+func (w InnerWebView) ProfileName() (string, error) {
+	if w.IsClosed() {
+		return "", ErrWebViewClosed
+	}
+	base := w.webview.Clone()
+	defer base.Release()
+	view, err := base.Get().AsWebView13()
+	if err != nil {
+		return "", intoError(err)
+	}
+	defer view.Release()
+	profile, err := view.Profile()
+	if err != nil {
+		return "", intoError(err)
+	}
+	defer profile.Release()
+	name, err := profile.ProfileName()
+	return name, intoError(err)
+}
+
 // SetTheme is InnerWebView::set_theme (1953).
 func (w InnerWebView) SetTheme(theme wry.Theme) error {
 	if w.IsClosed() {

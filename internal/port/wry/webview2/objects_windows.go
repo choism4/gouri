@@ -44,6 +44,7 @@ const (
 	slotWebView13Profile          = 105
 	slotWebView19SetMemoryUsage   = 120
 
+	slotProfileName                    = 3
 	slotProfileSetPreferredColorScheme = 9
 
 	slotSettingsSetIsScriptEnabled        = 4
@@ -294,6 +295,8 @@ func (w webView19) SetMemoryUsageTargetLevel(level int32) error {
 }
 
 type profile struct{ comObject }
+
+func (p profile) ProfileName() (string, error) { return p.string(slotProfileName) }
 
 func (p profile) SetPreferredColorScheme(scheme int32) error {
 	return p.call(slotProfileSetPreferredColorScheme, uintptr(scheme))
