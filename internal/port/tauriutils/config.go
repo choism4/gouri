@@ -280,7 +280,26 @@ var windowsBuildKeys = map[string]string{
 	"staticVcRuntime":   "staticVCRuntime",
 }
 
+// UnmarshalWindowsBuildConfigJSON decodes build.windows using the same defaults
+// and aliases as a full Tauri configuration.
+func UnmarshalWindowsBuildConfigJSON(data []byte) (WindowsBuildConfig, error) {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return WindowsBuildConfig{}, err
+	}
+	return decodeWindowsBuildConfig(v)
+}
+
 func decodeWindowsBuildConfig(v any) (WindowsBuildConfig, error) {
+	// Serde also accepts a positional struct. Its only field has a default.
+	if values, ok := v.([]any); ok {
+		switch len(values) {
+		case 0:
+			return DefaultWindowsBuildConfig(), nil
+		case 1:
+			v = map[string]any{"staticVCRuntime": values[0]}
+		}
+	}
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return WindowsBuildConfig{}, err

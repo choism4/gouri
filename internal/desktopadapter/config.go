@@ -514,6 +514,9 @@ func isTruthy(v string) bool {
 // windowURL reports it in development.
 func convertBuild(b core.BuildConfig) tauriutils.BuildConfig {
 	out := tauriutils.DefaultBuildConfig()
+	if value := b.Windows.StaticVCRuntime; value != nil {
+		out.Windows.StaticVCRuntime = *value
+	}
 	if b.AdditionalWatchFolders != nil {
 		out.AdditionalWatchFolders = clone(b.AdditionalWatchFolders)
 	}

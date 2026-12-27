@@ -810,6 +810,7 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // overrides it. Neither sets the display name. CargoTrayIcon records the
 // dependency on the tray library, including programmatically created trays.
 type BuildConfig struct {
+	Windows WindowsBuildConfig `json:"windows,omitzero"`
 	// Features records the source feature selection for migration and Go builds.
 	Features []string `json:"features,omitempty"`
 	// RemoveUnusedCommands limits command registration to commands named by
@@ -834,24 +835,32 @@ type BuildConfig struct {
 	BeforeBundleCommand    *HookCommand `json:"beforeBundleCommand,omitempty"`
 }
 
+// WindowsBuildConfig retains the MSVC runtime preference exposed by Tauri.
+// A Go build without cgo links no MSVC runtime. Installer DLL selection is
+// a separate option under bundle.windows.bundleVCRuntime.
+type WindowsBuildConfig struct {
+	StaticVCRuntime *bool `json:"staticVCRuntime,omitempty"`
+}
+
 // buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
 // because it may be a string or an array of file paths.
 type buildConfigJSON struct {
-	Features               []string        `json:"features,omitempty"`
-	RemoveUnusedCommands   bool            `json:"removeUnusedCommands,omitempty"`
-	TauriCrateVersion      string          `json:"tauriCrateVersion,omitempty"`
-	TauriCLIVersion        string          `json:"tauriCliVersion,omitempty"`
-	CargoPackageName       string          `json:"cargoPackageName,omitempty"`
-	CargoBinaryName        string          `json:"cargoBinaryName,omitempty"`
-	CargoTrayIcon          bool            `json:"cargoTrayIcon,omitempty"`
-	CargoAuthors           []string        `json:"cargoAuthors,omitempty"`
-	CargoDescription       string          `json:"cargoDescription,omitempty"`
-	DevURL                 string          `json:"devUrl,omitempty"`
-	FrontendDist           json.RawMessage `json:"frontendDist,omitempty"`
-	AdditionalWatchFolders []string        `json:"additionalWatchFolders,omitempty"`
-	BeforeDevCommand       *HookCommand    `json:"beforeDevCommand,omitempty"`
-	BeforeBuildCommand     *HookCommand    `json:"beforeBuildCommand,omitempty"`
-	BeforeBundleCommand    *HookCommand    `json:"beforeBundleCommand,omitempty"`
+	Windows                WindowsBuildConfig `json:"windows,omitzero"`
+	Features               []string           `json:"features,omitempty"`
+	RemoveUnusedCommands   bool               `json:"removeUnusedCommands,omitempty"`
+	TauriCrateVersion      string             `json:"tauriCrateVersion,omitempty"`
+	TauriCLIVersion        string             `json:"tauriCliVersion,omitempty"`
+	CargoPackageName       string             `json:"cargoPackageName,omitempty"`
+	CargoBinaryName        string             `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon          bool               `json:"cargoTrayIcon,omitempty"`
+	CargoAuthors           []string           `json:"cargoAuthors,omitempty"`
+	CargoDescription       string             `json:"cargoDescription,omitempty"`
+	DevURL                 string             `json:"devUrl,omitempty"`
+	FrontendDist           json.RawMessage    `json:"frontendDist,omitempty"`
+	AdditionalWatchFolders []string           `json:"additionalWatchFolders,omitempty"`
+	BeforeDevCommand       *HookCommand       `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand     *HookCommand       `json:"beforeBuildCommand,omitempty"`
+	BeforeBundleCommand    *HookCommand       `json:"beforeBundleCommand,omitempty"`
 }
 
 // UnmarshalJSON decodes build.frontendDist from either a directory string or a file list.
@@ -863,6 +872,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("build: %w", err)
 	}
 	*b = BuildConfig{
+		Windows:                raw.Windows,
 		Features:               raw.Features,
 		RemoveUnusedCommands:   raw.RemoveUnusedCommands,
 		TauriCrateVersion:      raw.TauriCrateVersion,
@@ -903,6 +913,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 // MarshalJSON encodes frontendDist as a file list when FrontendDistFiles is set, else as a string.
 func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	out := buildConfigJSON{
+		Windows:                b.Windows,
 		Features:               b.Features,
 		RemoveUnusedCommands:   b.RemoveUnusedCommands,
 		TauriCrateVersion:      b.TauriCrateVersion,

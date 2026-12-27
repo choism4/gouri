@@ -43,6 +43,7 @@ type tauriConfigRaw struct {
 		Version     string `json:"version"`
 	} `json:"package"`
 	Build *struct {
+		Windows                json.RawMessage   `json:"windows"`
 		Features               []string          `json:"features"`
 		RemoveUnusedCommands   json.RawMessage   `json:"removeUnusedCommands"`
 		DevURL                 string            `json:"devUrl"`
@@ -552,6 +553,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	if raw.Build != nil {
 		if err := decodeConfigBool(raw.Build.RemoveUnusedCommands, &buildCfg.RemoveUnusedCommands, "build.removeUnusedCommands"); err != nil {
 			return core.Config{}, nil, warnings, err
+		}
+		if len(raw.Build.Windows) != 0 {
+			w, err := tauriutils.UnmarshalWindowsBuildConfigJSON(raw.Build.Windows)
+			if err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("build.windows: %w", err)
+			}
+			buildCfg.Windows.StaticVCRuntime = &w.StaticVCRuntime
 		}
 		buildCfg.Features = raw.Build.Features
 		buildCfg.DevURL = firstNonEmpty(raw.Build.DevURL, raw.Build.DevPath)

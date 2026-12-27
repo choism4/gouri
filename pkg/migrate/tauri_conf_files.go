@@ -191,7 +191,9 @@ var tauriUpdaterSpec = &tauriKeySpec{Children: withChildren(
 // key with a non-default value is reported as a warning so nothing is dropped silently.
 var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "mainBinaryName", "productName", "version", "identifier"), map[string]*tauriKeySpec{
 	// withGlobalTauri (app in v2, build in v1) is translated to gouri.conf.json app.withGlobalTauri.
-	"build": {Children: keys("devUrl", "frontendDist", "features", "removeUnusedCommands", "additionalWatchFolders", "beforeDevCommand", "beforeBuildCommand", "beforeBundleCommand", "devPath", "distDir", "withGlobalTauri")},
+	"build": {Children: withChildren(keys("devUrl", "frontendDist", "features", "removeUnusedCommands", "additionalWatchFolders", "beforeDevCommand", "beforeBuildCommand", "beforeBundleCommand", "devPath", "distDir", "withGlobalTauri"), map[string]*tauriKeySpec{
+		"windows": {Children: keys("staticVCRuntime")},
+	})},
 	"app": {Children: map[string]*tauriKeySpec{
 		"appDirectoriesOverride": {Children: keys("config", "data", "localData", "cache", "log")},
 		"enableGTKAppId":         leafKey,
@@ -254,7 +256,6 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 var tauriDefaults = map[string]any{
 	"app.windows[].browserAcceleratorKeys": true,
 	"app.windows[].onNewWindow":            map[string]any{"action": "deny"},
-	"build.windows":                        map[string]any{"staticVCRuntime": true},
 	"build.additionalWatchFolders":         []any{},
 	"tauri.bundle.active":                  true,
 	"tauri.bundle.targets":                 "all",
