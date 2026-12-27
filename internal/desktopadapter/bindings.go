@@ -405,9 +405,15 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			entry = openEnvelope(entry)
 		}
 		// The words of tauri. The bridge of Gouri gets ERR_UNKNOWN_COMMAND, as pkg/ipc documents.
-		if !own && isPlugin && next == nil && unknown(entry) {
-			_ = resolver.Reject("plugin " + pluginName + " not found")
-			return
+		if !own && next == nil && unknown(entry) {
+			if isPlugin {
+				_ = resolver.Reject("plugin " + pluginName + " not found")
+				return
+			}
+			if string(entry.Data) == fmt.Sprintf("%s: unknown command %q", ipc.ErrCodeUnknownCommand, r.Command) {
+				_ = resolver.Reject("Command " + r.Command + " not found")
+				return
+			}
 		}
 		reply(entry)
 	}
