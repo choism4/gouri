@@ -380,8 +380,9 @@ func TestEveryFieldIsConverted(t *testing.T) {
 	}
 	// Values that mean something, where any text or number would be ignored.
 	special := map[string]any{
-		"App.TrayIcon.IconData": []byte{1},
-		"Build.DevURL":          "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
+		"App.Windows[].WindowEffects": func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),
+		"App.TrayIcon.IconData":       []byte{1},
+		"Build.DevURL":                "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
 		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
 		"App.Windows[].BackgroundThrottling": "disabled",
 		"Bundle.Windows.Wix.Language":        core.NewWixLanguage(core.WixLanguageEntry{Language: "ko-KR"}),

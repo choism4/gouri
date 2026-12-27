@@ -842,7 +842,8 @@ type TrayIconConfig struct {
 
 // AppConfig holds window declarations and security settings.
 type AppConfig struct {
-	TrayIcon *TrayIconConfig `json:"trayIcon,omitempty"`
+	EnableGTKAppID bool            `json:"enableGTKAppId,omitempty"`
+	TrayIcon       *TrayIconConfig `json:"trayIcon,omitempty"`
 	// NoDefaultWindow preserves Tauri's empty startup list. Native Gouri
 	// projects still get a main window unless they explicitly opt out.
 	NoDefaultWindow bool            `json:"noDefaultWindow,omitempty"`
@@ -975,6 +976,8 @@ type Position struct {
 // SetPosition, SetMinSize, InnerSize, OuterSize, InnerPosition, OuterPosition)
 // and the resize/move event payloads are physical pixels with a top-left origin.
 type WindowOptions struct {
+	// WindowEffects is the Tauri effect list and its platform-specific options.
+	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
 	// Create controls automatic creation only. Nil defaults to true.
 	Create *bool  `json:"create,omitempty"`
 	Label  string `json:"label"`

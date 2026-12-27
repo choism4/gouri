@@ -21,10 +21,11 @@ const (
 )
 
 type tauriConfigRaw struct {
-	ProductName string `json:"productName"`
-	Version     string `json:"version"`
-	Identifier  string `json:"identifier"`
-	Package     *struct {
+	MainBinaryName string `json:"mainBinaryName,omitempty"`
+	ProductName    string `json:"productName"`
+	Version        string `json:"version"`
+	Identifier     string `json:"identifier"`
+	Package        *struct {
 		ProductName string `json:"productName"`
 		Version     string `json:"version"`
 	} `json:"package"`
@@ -67,6 +68,7 @@ type tauriConfigRaw struct {
 		Shell    json.RawMessage  `json:"shell"`
 	} `json:"plugins"`
 	App *struct {
+		EnableGTKAppID  bool                 `json:"enableGTKAppId,omitempty"`
 		TrayIcon        *core.TrayIconConfig `json:"trayIcon"`
 		Windows         []tauriWindowRaw     `json:"windows"`
 		WithGlobalTauri bool                 `json:"withGlobalTauri"`
@@ -123,6 +125,8 @@ type tauriDeepLinkRaw struct {
 }
 
 type tauriWindowRaw struct {
+	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
+
 	Create               *bool          `json:"create"`
 	Label                string         `json:"label"`
 	Title                string         `json:"title"`
@@ -479,6 +483,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			visible = &v
 		}
 		windows = append(windows, core.WindowOptions{
+			WindowEffects:        w.WindowEffects,
 			Create:               w.Create,
 			Label:                strings.TrimSpace(w.Label),
 			Title:                strings.TrimSpace(w.Title),
@@ -734,12 +739,14 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 	}
 	cfg := core.Config{
-		Schema:      defaultSchemaURL,
-		ProductName: productName,
-		Version:     version,
-		Identifier:  identifier,
-		Build:       buildCfg,
+		Schema:         defaultSchemaURL,
+		ProductName:    productName,
+		Version:        version,
+		Identifier:     identifier,
+		Build:          buildCfg,
+		MainBinaryName: raw.MainBinaryName,
 		App: core.AppConfig{
+			EnableGTKAppID:  raw.App != nil && raw.App.EnableGTKAppID,
 			TrayIcon:        tray,
 			NoDefaultWindow: noDefaultWindow,
 			Windows:         windows,
@@ -800,6 +807,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 }
 
 type windowConfigOut struct {
+	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
+
 	Create               *bool          `json:"create,omitempty"`
 	Label                string         `json:"label"`
 	Title                string         `json:"title"`
@@ -834,12 +843,15 @@ type windowConfigOut struct {
 }
 
 type configJSONOut struct {
+	MainBinaryName string `json:"mainBinaryName,omitempty"`
+
 	Schema      string           `json:"$schema,omitempty"`
 	ProductName string           `json:"productName"`
 	Version     string           `json:"version"`
 	Identifier  string           `json:"identifier"`
 	Build       core.BuildConfig `json:"build"`
 	App         struct {
+		EnableGTKAppID  bool                 `json:"enableGTKAppId,omitempty"`
 		TrayIcon        *core.TrayIconConfig `json:"trayIcon,omitempty"`
 		NoDefaultWindow bool                 `json:"noDefaultWindow,omitempty"`
 		Windows         []windowConfigOut    `json:"windows"`
@@ -856,6 +868,8 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	var out configJSONOut
 	out.Schema = cfg.Schema
 	out.ProductName = cfg.ProductName
+	out.MainBinaryName = cfg.MainBinaryName
+	out.App.EnableGTKAppID = cfg.App.EnableGTKAppID
 	out.Version = cfg.Version
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
@@ -877,6 +891,7 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.Windows = make([]windowConfigOut, len(cfg.App.Windows))
 	for i, w := range cfg.App.Windows {
 		win := windowConfigOut{
+			WindowEffects:        w.WindowEffects,
 			Create:               w.Create,
 			Label:                w.Label,
 			Title:                w.Title,

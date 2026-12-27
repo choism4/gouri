@@ -1,9 +1,10 @@
 package migrate
 
 import (
+	"testing"
+
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/pkg/core"
-	"testing"
 )
 
 func TestTauriStartupWindows(t *testing.T) {
@@ -40,5 +41,27 @@ func TestTauriStartupWindows(t *testing.T) {
 	cfg, err := core.ParseConfig([]byte(`{"productName":"Demo","identifier":"com.example.native","app":{"windows":[]}}`))
 	if err != nil || len(cfg.App.Windows) != 1 {
 		t.Fatal("native default window changed", err)
+	}
+}
+
+func TestStartupPlatformSettings(t *testing.T) {
+	const src = `{"identifier":"org.example.app","mainBinaryName":"App-Desktop","app":{"enableGTKAppId":true,"windows":[{"windowEffects":{"effects":["fullScreenUI","mica","tabbed","blur","acrylic"],"state":"active"}}]}}`
+	_, b, warnings, err := TranslateConfigBytesWithJSON([]byte(src), "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := core.ParseConfig(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, os := range []string{"darwin", "windows", "linux"} {
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: os})
+		if err != nil {
+			t.Fatal(err)
+		}
+		effects := app.Config.App.Windows[0].WindowEffects
+		if !app.Config.App.EnableGTKAppID || cfg.MainBinaryName != "App-Desktop" || effects == nil || len(effects.Effects) != 5 || effects.Effects[0] != "fullScreenUI" || effects.Effects[1] != "mica" || effects.State == nil || *effects.State != "active" {
+			t.Errorf("%s: binary %q, GTK %t, effects %+v, warnings %v", os, cfg.MainBinaryName, app.Config.App.EnableGTKAppID, effects, warnings)
+		}
 	}
 }

@@ -179,6 +179,7 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		}
 	}
 	c.App.WithGlobalTauri = cfg.App.WithGlobalTauri
+	c.App.EnableGTKAppID = cfg.App.EnableGTKAppID
 	c.App.MacOSPrivateAPI = cfg.App.MacOSPrivateApi
 	c.Bundle = convertBundle(cfg.Bundle)
 
@@ -304,7 +305,20 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 	case tauriutils.BackgroundThrottlingDisabled, tauriutils.BackgroundThrottlingSuspend, tauriutils.BackgroundThrottlingThrottle:
 		w.BackgroundThrottling = &policy
 	}
-	if s.GOOS == "darwin" {
+	if o.WindowEffects != nil {
+		// Keep the order of fallbacks and use the port's own color and effect validators.
+		data, err := json.Marshal(struct {
+			Effects *json.RawMessage `json:"windowEffects"`
+		}{o.WindowEffects})
+		if err != nil {
+			return Window{}, fmt.Errorf("windowEffects: %w", err)
+		}
+		decoded, err := tauriutils.DecodeWindowConfig(data)
+		if err != nil {
+			return Window{}, fmt.Errorf("windowEffects: %w", err)
+		}
+		w.WindowEffects = decoded.WindowEffects
+	} else if s.GOOS == "darwin" {
 		w.WindowEffects = vibrancy(o.Vibrancy)
 	}
 
