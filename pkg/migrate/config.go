@@ -127,10 +127,6 @@ type tauriUpdaterRaw struct {
 	DangerousAcceptInvalidHostnames    bool `json:"dangerousAcceptInvalidHostnames"`
 }
 
-type tauriDeepLinkRaw struct {
-	Desktop json.RawMessage `json:"desktop"`
-}
-
 // Validate the raw values before encoding/json can coalesce null, false and
 // an absent key. Only check known Tauri settings here. The migration report
 // handles unknown names and the v1 window structure has its own defaults.
@@ -831,29 +827,6 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 				m.InfoPlist = &core.InfoPlistConfig{Path: path}
 			} else if m.InfoPlist.Path != path {
 				m.BaseInfoPlist = path
-			}
-		}
-	}
-
-	// Translate plugins.deep-link desktop schemes into macOS CFBundleURLTypes.
-	var deepLink tauriDeepLinkRaw
-	if data := raw.Plugins["deep-link"]; len(data) > 0 {
-		if err := json.Unmarshal(data, &deepLink); err != nil {
-			warnings = append(warnings, "plugins.deep-link was not translated: "+err.Error())
-		}
-		schemes := extractDeepLinkSchemes(deepLink.Desktop)
-		if len(schemes) > 0 {
-			m := ensureMacOS()
-			if m.InfoPlist == nil {
-				m.InfoPlist = &core.InfoPlistConfig{Values: map[string]any{}}
-			}
-			if m.InfoPlist.Path == "" {
-				if m.InfoPlist.Values == nil {
-					m.InfoPlist.Values = map[string]any{}
-				}
-				mergeCFBundleURLTypes(m.InfoPlist.Values, identifier, schemes)
-			} else {
-				warnings = append(warnings, fmt.Sprintf("plugins.deep-link schemes (%s) detected alongside external infoPlist %q; ensure CFBundleURLTypes includes these schemes", strings.Join(schemes, ", "), m.InfoPlist.Path))
 			}
 		}
 	}
@@ -1560,66 +1533,6 @@ func clonePlistMap(src map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
-}
-
-func extractDeepLinkSchemes(raw json.RawMessage) []string {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return nil
-	}
-
-	var schemes []string
-	addSchemesFromObj := func(obj map[string]any) {
-		rawSchemes, ok := obj["schemes"]
-		if !ok || rawSchemes == nil {
-			return
-		}
-		switch v := rawSchemes.(type) {
-		case string:
-			if s := strings.TrimSpace(v); s != "" {
-				schemes = append(schemes, s)
-			}
-		case []any:
-			for _, item := range v {
-				if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-					schemes = append(schemes, strings.TrimSpace(s))
-				}
-			}
-		}
-	}
-
-	var singleObj map[string]any
-	if err := json.Unmarshal(raw, &singleObj); err == nil {
-		addSchemesFromObj(singleObj)
-		return normalizeStringList(schemes)
-	}
-	var list []map[string]any
-	if err := json.Unmarshal(raw, &list); err == nil {
-		for _, obj := range list {
-			addSchemesFromObj(obj)
-		}
-		return normalizeStringList(schemes)
-	}
-	return nil
-}
-
-func mergeCFBundleURLTypes(values map[string]any, identifier string, schemes []string) {
-	if len(schemes) == 0 {
-		return
-	}
-	urlSchemes := make([]any, len(schemes))
-	for i, s := range schemes {
-		urlSchemes[i] = s
-	}
-	newEntry := map[string]any{
-		"CFBundleURLName":    identifier,
-		"CFBundleURLSchemes": urlSchemes,
-	}
-	if existing, ok := values["CFBundleURLTypes"].([]any); ok && len(existing) > 0 {
-		values["CFBundleURLTypes"] = append(existing, newEntry)
-		return
-	}
-	values["CFBundleURLTypes"] = []any{newEntry}
 }
 
 func firstNonEmpty(values ...string) string {

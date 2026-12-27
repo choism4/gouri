@@ -120,3 +120,22 @@ func TestTauriMacBundle(t *testing.T) {
 		})
 	}
 }
+
+func TestDesktopDeepLinkSettings(t *testing.T) {
+	for _, desktop := range []string{
+		`{"schemes":"one"}`, `{"schemes":[1]}`, `{"role":"Writer"}`,
+		`[{"name":2}]`, `[{"domains":1}]`, `{"misspelled":[] }`, `null`,
+	} {
+		var cfg core.Config
+		cfg.App.TauriWindowDefaults = true
+		cfg.Plugins = &core.PluginsConfig{Other: map[string]json.RawMessage{
+			"deep-link": json.RawMessage(`{"desktop":` + desktop + `}`),
+		}}
+		if _, err := renderInfoPlist(cfg, "viewer", false); err == nil {
+			t.Errorf("accepted invalid desktop entry %s", desktop)
+		}
+		if _, err := deepLinkDesktopSchemes(cfg); err == nil {
+			t.Errorf("accepted invalid desktop entry in installer %s", desktop)
+		}
+	}
+}

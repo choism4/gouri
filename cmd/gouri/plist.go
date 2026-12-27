@@ -64,6 +64,28 @@ func renderInfoPlistWithDir(appDir string, cfg core.Config, executableName strin
 		base["CSResourcesFileMapped"] = true
 		base["LSRequiresCarbon"] = true
 		base["LSMinimumSystemVersion"] = "10.13"
+		protocols, err := deepLinkDesktopProtocols(cfg)
+		if err != nil {
+			return "", err
+		}
+		if protocols != nil {
+			types := make([]any, 0, len(protocols))
+			for _, protocol := range protocols {
+				if len(protocol.Schemes) == 0 {
+					continue
+				}
+				name := cfg.Identifier + " " + protocol.Schemes[0]
+				if protocol.Name != nil {
+					name = *protocol.Name
+				}
+				types = append(types, map[string]any{
+					"CFBundleURLName":    name,
+					"CFBundleURLSchemes": protocol.Schemes,
+					"CFBundleTypeRole":   string(protocol.Role),
+				})
+			}
+			base["CFBundleURLTypes"] = types
+		}
 		if cfg.Bundle.Copyright != "" {
 			base["NSHumanReadableCopyright"] = cfg.Bundle.Copyright
 		}
@@ -301,7 +323,7 @@ func parsePlistDict(dec *xml.Decoder) (map[string]any, error) {
 }
 
 func parsePlistArray(dec *xml.Decoder) ([]any, error) {
-	var out []any
+	out := []any{}
 	for {
 		tok, err := dec.Token()
 		if err != nil {

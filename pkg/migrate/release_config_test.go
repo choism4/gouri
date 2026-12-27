@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"bytes"
+	"encoding/json"
 	"go/format"
 	"go/parser"
 	"go/token"
@@ -97,24 +98,19 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 		t.Fatal("expected HardenedRuntime to default to true when Developer ID signingIdentity is set")
 	}
 
-	// 3. plugins.deep-link -> CFBundleURLTypes in bundle.macOS.infoPlist
-	if parsed.Bundle.MacOS.InfoPlist == nil || len(parsed.Bundle.MacOS.InfoPlist.Values) == 0 {
-		t.Fatalf("expected inline InfoPlist values with CFBundleURLTypes, got %+v", parsed.Bundle.MacOS.InfoPlist)
-	}
+	// 3. Keep the original plugin settings for all bundlers. The macOS
+	// builder reads each group before applying the user's Info.plist.
 	if parsed.Bundle.MacOS.MinimumSystemVersion == nil || *parsed.Bundle.MacOS.MinimumSystemVersion != "13.0" {
-		t.Fatalf("LSMinimumSystemVersion = %#v, want 13.0", parsed.Bundle.MacOS.MinimumSystemVersion)
+		t.Fatalf("minimumSystemVersion = %#v, want 13.0", parsed.Bundle.MacOS.MinimumSystemVersion)
 	}
-	urlTypes, ok := parsed.Bundle.MacOS.InfoPlist.Values["CFBundleURLTypes"].([]any)
-	if !ok || len(urlTypes) != 1 {
-		t.Fatalf("unexpected CFBundleURLTypes: %#v", parsed.Bundle.MacOS.InfoPlist.Values["CFBundleURLTypes"])
+	var links struct {
+		Desktop struct{ Schemes []string }
 	}
-	firstType, ok := urlTypes[0].(map[string]any)
-	if !ok || firstType["CFBundleURLName"] != "com.example.acmedesktop" {
-		t.Fatalf("unexpected CFBundleURLTypes[0]: %#v", urlTypes[0])
+	if err := json.Unmarshal(parsed.PluginConfig("deep-link"), &links); err != nil {
+		t.Fatal(err)
 	}
-	gotSchemes, ok := firstType["CFBundleURLSchemes"].([]any)
-	if !ok || len(gotSchemes) != 2 || gotSchemes[0] != "acmedesktop" || gotSchemes[1] != "acme-dev" {
-		t.Fatalf("unexpected CFBundleURLSchemes: %#v", firstType["CFBundleURLSchemes"])
+	if !reflect.DeepEqual(links.Desktop.Schemes, []string{"acmedesktop", "acme-dev"}) {
+		t.Fatalf("unexpected desktop protocols: %+v", links)
 	}
 
 	// 4. plugins.updater

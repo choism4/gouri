@@ -12,10 +12,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
 // config is Config. What it has for phones is only checked.
@@ -32,11 +32,13 @@ func (c *config) UnmarshalJSON(data []byte) error {
 		}
 	}
 	if v, ok := fields["desktop"]; ok {
-		if c.schemes, err = serdejson.Untagged(v, protocol, func(v any) ([]string, error) {
-			protocols, err := listOf(v, protocol)
-			return slices.Concat(protocols...), err
-		}); err != nil {
+		protocols, err := tauriutils.DecodeDeepLinkProtocols(v)
+		if err != nil {
 			return errors.New("data did not match any variant of untagged enum DesktopProtocol")
+		}
+		c.schemes = nil
+		for _, p := range protocols {
+			c.schemes = append(c.schemes, p.Schemes...)
 		}
 	}
 	return nil
@@ -116,41 +118,4 @@ func associatedDomain(v any) (none struct{}, err error) {
 		}
 	}
 	return none, nil
-}
-
-// protocol returns the schemes of a DeepLinkProtocol. Its errors are never seen.
-func protocol(v any) (schemes []string, err error) {
-	if o, ok := v.(*serdejson.Object); ok {
-		for _, pair := range o.Pairs {
-			if !slices.Contains([]string{"schemes", "domains", "name", "role"}, pair.Key) {
-				return nil, errors.New("unknown field")
-			}
-		}
-	}
-	p, err := serdejson.Struct(v, serdejson.Field{Name: "schemes", Default: true}, serdejson.Field{Name: "domains", Default: true},
-		serdejson.Field{Name: "name", Optional: true}, serdejson.Field{Name: "role", Default: true})
-	if err != nil {
-		return nil, err
-	}
-	if v, ok := p["schemes"]; ok {
-		if schemes, err = listOf(v, serdejson.String); err != nil {
-			return nil, err
-		}
-	}
-	if v, ok := p["domains"]; ok {
-		if _, err := listOf(v, serdejson.String); err != nil {
-			return nil, err
-		}
-	}
-	if v := p["name"]; v != nil {
-		if _, err := serdejson.String(v); err != nil {
-			return nil, err
-		}
-	}
-	if v, ok := p["role"]; ok {
-		if role, _ := v.(string); !slices.Contains([]string{"Editor", "Viewer", "Shell", "QLGenerator", "None"}, role) {
-			return nil, errors.New("unknown variant")
-		}
-	}
-	return schemes, nil
 }

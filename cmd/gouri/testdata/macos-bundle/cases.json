@@ -142,6 +142,144 @@
       "assets": [
         "Resources/special.icns"
       ]
+    },
+    "links": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ]
+      },
+      "plugins": {
+        "deep-link": {
+          "desktop": [
+            {
+              "schemes": [
+                "notes",
+                "notepad"
+              ],
+              "role": "Viewer",
+              "name": "Note link"
+            },
+            {
+              "schemes": [
+                "editor"
+              ]
+            }
+          ]
+        }
+      },
+      "modified": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleTypeRole": "Viewer",
+            "CFBundleURLName": "Note link",
+            "CFBundleURLSchemes": [
+              "notes",
+              "notepad"
+            ]
+          },
+          {
+            "CFBundleTypeRole": "Editor",
+            "CFBundleURLName": "org.example.notes editor",
+            "CFBundleURLSchemes": [
+              "editor"
+            ]
+          }
+        ]
+      }
+    },
+    "one": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ]
+      },
+      "plugins": {
+        "deep-link": {
+          "desktop": {
+            "schemes": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      },
+      "modified": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleTypeRole": "Editor",
+            "CFBundleURLName": "org.example.notes a",
+            "CFBundleURLSchemes": [
+              "a",
+              "b"
+            ]
+          }
+        ]
+      }
+    },
+    "domains": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ]
+      },
+      "plugins": {
+        "deep-link": {
+          "desktop": {
+            "domains": [
+              "host.example.org"
+            ]
+          }
+        }
+      },
+      "modified": {
+        "CFBundleURLTypes": []
+      }
+    },
+    "overridelinks": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ],
+        "macOS": {
+          "infoPlist": "Custom.plist"
+        }
+      },
+      "plugins": {
+        "deep-link": {
+          "desktop": {
+            "schemes": [
+              "a"
+            ]
+          }
+        }
+      },
+      "plists": {
+        "Custom.plist": {
+          "CFBundleURLTypes": [
+            {
+              "CFBundleURLName": "From file",
+              "CFBundleURLSchemes": [
+                "other"
+              ]
+            }
+          ]
+        }
+      },
+      "modified": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLName": "From file",
+            "CFBundleURLSchemes": [
+              "other"
+            ]
+          }
+        ]
+      }
     }
   }
 }

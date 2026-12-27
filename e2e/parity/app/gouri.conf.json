@@ -39,18 +39,6 @@
       "src-tauri/icons/icon.icns",
       "src-tauri/icons/icon.ico"
     ],
-    "macOS": {
-      "infoPlist": {
-        "CFBundleURLTypes": [
-          {
-            "CFBundleURLName": "io.github.choism4.gouri.parity",
-            "CFBundleURLSchemes": [
-              "parity-app"
-            ]
-          }
-        ]
-      }
-    },
     "targets": [
       "app"
     ]
