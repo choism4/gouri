@@ -8,6 +8,7 @@
 package serdejson
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"math"
@@ -412,6 +413,16 @@ func (p *strictJSONParser) parseString() (string, error) {
 			return out.String(), nil
 		}
 		if keep {
+			// A long escaped value needs a buffer. Bound the initial size
+			// by the next quote, so a short key cannot retain the rest of
+			// its document. An escaped quote is a safe underestimate.
+			if start == first && len(p.data)-start >= 4096 {
+				if n := bytes.IndexByte(p.data[start:], '"'); n >= 4096 {
+					out.Grow(n)
+				}
+			} else if out.Len() >= 4096 && out.Cap()-out.Len() < end-start+utf8.UTFMax {
+				out.Grow(end - start + utf8.UTFMax)
+			}
 			out.Write(p.data[start:end])
 		}
 		if b < 0x20 {

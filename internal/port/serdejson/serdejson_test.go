@@ -267,6 +267,28 @@ func TestLongAndEscapedStrings(t *testing.T) {
 	}
 }
 
+func TestEscapedStringRuns(t *testing.T) {
+	values := []string{strings.Repeat("a\n", 1<<15), strings.Repeat("경로/ab\\c\"", 8192), strings.Repeat("x", 65533) + "\n\t\b", "short\"key"}
+	raw, _ := json.Marshal(values)
+	got, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(raw)
+	for i, want := range values {
+		if got.([]any)[i] != want {
+			t.Fatalf("value %d (%d bytes) changed", i, len(want))
+		}
+	}
+	for _, suffix := range []string{`\uDC00"`, `\`, "\n", `\y`} {
+		data := []byte(`"` + strings.Repeat(`line\n`, 8192) + suffix)
+		_, err := Parse(data)
+		if e := Validate(data); err == nil || e == nil || err.Error() != e.Error() {
+			t.Errorf("trailing %q: %v / %v", suffix, err, e)
+		}
+	}
+}
+
 func BenchmarkStringValue(b *testing.B) {
 	for _, tc := range []struct{ name, body string }{
 		{"short", "hello"},
