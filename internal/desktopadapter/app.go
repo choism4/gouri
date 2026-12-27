@@ -306,6 +306,7 @@ func (a *App) buildLocked(id uint64) error {
 	}
 	a.phase, a.owner = building, id
 	converted, configured := a.converted, a.configured
+	tauriDefaults := a.config.App.TauriWindowDefaults
 	if a.built = converted; !configured {
 		a.built, _ = ConvertConfig(core.Config{}, a.opts.Settings) // what a setting that is not given means
 	}
@@ -380,7 +381,7 @@ func (a *App) buildLocked(id uint64) error {
 		}
 	}
 	if set := a.opts.Native.identity; configured && set != nil {
-		set(converted.Config.Identifier, converted.Package.Name)
+		set(converted.Config.Identifier, converted.Package.Name, tauriDefaults)
 	}
 	if context.DefaultIcon == nil {
 		context.DefaultIcon = loadDefaultWindowIcon(a.effectiveGOOS())
