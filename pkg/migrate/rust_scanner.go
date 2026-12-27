@@ -47,6 +47,7 @@ func ScanRustProject(srcTauriDir string, includeTests bool) (RustScanResult, err
 
 	for _, f := range files {
 		fileScan := parseRustSourceRaw(f.relPath, f.src, includeTests)
+		combined.modules = append(combined.modules, fileScan.modules...)
 		combined.structs = append(combined.structs, fileScan.structs...)
 		combined.enums = append(combined.enums, fileScan.enums...)
 		combined.typeAliases = append(combined.typeAliases, fileScan.typeAliases...)
@@ -80,6 +81,7 @@ type rustAttr struct {
 }
 
 type rawRustCommand struct {
+	scope     *rustModule
 	cmd       RustCommand
 	rawParams []rawCommandParam
 }
@@ -89,12 +91,14 @@ type rawCommandParam struct {
 	goName   string
 	jsonName string
 	rustType string
+	resolved string
 }
 
 type rawRustScan struct {
-	structs       []RustStruct
+	modules       []*rustModule
+	structs       []moduleStruct
 	enums         []RustEnum
-	typeAliases   []RustTypeAlias
+	typeAliases   []moduleAlias
 	commands      []rawRustCommand
 	injectedTypes map[string]bool
 	warnings      []string
@@ -124,10 +128,11 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 	type candidate struct {
 		line, pos int
 		attrs     []rustAttr
-		imports   map[string]bool
+		scope     *rustModule
 	}
 	var candidates []candidate
-	scopes := []map[string]bool{{}}
+	scopes := []*rustModule{newRustModule(sourceModule(relFile))}
+	out.modules = append(out.modules, scopes[0])
 	var pendingAttrs []rustAttr
 	line := 1
 	i := 0
@@ -258,7 +263,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 			if word == "use" || word == "static" {
 				endIdx, addedLines := skipRustSemicolonItem(cleaned, wordEnd)
 				if word == "use" {
-					recordCommandImports(scopes[len(scopes)-1], cleaned[wordEnd:endIdx])
+					scopes[len(scopes)-1].recordUse(cleaned[wordEnd:endIdx])
 				}
 				i = endIdx
 				line += addedLines
@@ -314,7 +319,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 						out.injectedTypes[alias.RustName] = true
 						out.injectedTypes[alias.Name] = true
 					} else {
-						out.typeAliases = append(out.typeAliases, alias)
+						out.typeAliases = append(out.typeAliases, moduleAlias{alias, scopes[len(scopes)-1]})
 					}
 				}
 				i = endIdx
@@ -328,6 +333,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 				if hasSerdeDerive(pendingAttrs) {
 					parsed, endIdx, addedLines, ok := parseRustStruct(relFile, structLine, cleaned, wordEnd, pendingAttrs)
 					if ok {
+						parsed.scope = scopes[len(scopes)-1]
 						out.structs = append(out.structs, parsed)
 					}
 					i = endIdx
@@ -356,13 +362,15 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 				// Allow scanning inside `mod foo { ... }` blocks, while skipping `mod foo;`.
 				p, nl := skipSpaceAndCountLines(cleaned, wordEnd)
 				line += nl
-				_, p = readIdent(cleaned, p)
+				name, p := readIdent(cleaned, p)
 				p, nl = skipSpaceAndCountLines(cleaned, p)
 				line += nl
 				if p < n && cleaned[p] == ';' {
 					p++
 				} else if p < n && cleaned[p] == '{' {
-					scopes = append(scopes, map[string]bool{})
+					module := newRustModule(scopes[len(scopes)-1].path + "::" + name)
+					scopes = append(scopes, module)
+					out.modules = append(out.modules, module)
 					p++
 				}
 				i = p
@@ -385,10 +393,10 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 	}
 
 	for _, fn := range candidates {
-		if ok, rename := hasTauriCommandAttr(fn.attrs, fn.imports); ok {
+		if ok, rename := hasTauriCommandAttr(fn.attrs, fn.scope.commands); ok {
 			cmd, params, _, _, parsed := parseRustCommand(relFile, fn.line, cleaned, fn.pos, hasInternalAsync(fn.attrs), rename)
 			if parsed {
-				out.commands = append(out.commands, rawRustCommand{cmd: cmd, rawParams: params})
+				out.commands = append(out.commands, rawRustCommand{cmd: cmd, rawParams: params, scope: fn.scope})
 			}
 		}
 	}
@@ -498,14 +506,14 @@ func hasInternalAsync(attrs []rustAttr) bool {
 	return false
 }
 
-func parseRustStruct(relFile string, structLine int, src string, pos int, attrs []rustAttr) (RustStruct, int, int, bool) {
+func parseRustStruct(relFile string, structLine int, src string, pos int, attrs []rustAttr) (moduleStruct, int, int, bool) {
 	addedLines := 0
 	p, nl := skipSpaceAndCountLines(src, pos)
 	addedLines += nl
 
 	name, p := readIdent(src, p)
 	if name == "" {
-		return RustStruct{}, p, addedLines, false
+		return moduleStruct{}, p, addedLines, false
 	}
 
 	genericParams := make(map[string]bool)
@@ -527,7 +535,7 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 		}
 		if ch == '(' || ch == ';' {
 			// Tuple or unit struct; not a named-field JSON struct.
-			return RustStruct{}, p + 1, addedLines, false
+			return moduleStruct{}, p + 1, addedLines, false
 		}
 		if ch == '{' {
 			endIdx, nl2 := matchBalanced(src, p, '{', '}')
@@ -540,21 +548,25 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 					skipNone = true
 				}
 			}
-			fields := parseStructFields(body, renameAll, genericParams, skipNone)
+			fields := parseStructFields(body, renameAll, skipNone)
 			goName := sanitizeGoIdent(rustIdentToGoPascal(strings.TrimPrefix(name, "r#")), "MigratedStruct")
-			return RustStruct{
-				Name:       goName,
-				SourceFile: relFile,
-				Line:       structLine,
-				Derives:    extractDerives(attrs),
-				RenameAll:  renameAll,
-				Fields:     fields,
+			return moduleStruct{
+				rustName: name,
+				generics: genericParams,
+				RustStruct: RustStruct{
+					Name:       goName,
+					SourceFile: relFile,
+					Line:       structLine,
+					Derives:    extractDerives(attrs),
+					RenameAll:  renameAll,
+					Fields:     fields,
+				},
 			}, endIdx, addedLines + nl2, true
 		}
 		p++
 	}
 
-	return RustStruct{}, p, addedLines, false
+	return moduleStruct{}, p, addedLines, false
 }
 
 func collectGenericTypeParams(genericList string, out map[string]bool) {
@@ -575,7 +587,7 @@ func collectGenericTypeParams(genericList string, out map[string]bool) {
 	}
 }
 
-func parseStructFields(body, structRenameAll string, genericParams map[string]bool, skipNone bool) []RustField {
+func parseStructFields(body, structRenameAll string, skipNone bool) []RustField {
 	chunks := splitStructItems(body)
 	fields := make([]RustField, 0, len(chunks))
 	seenFieldNames := make(map[string]int)
@@ -660,18 +672,12 @@ func parseStructFields(body, structRenameAll string, genericParams map[string]bo
 			jsonName = "-"
 		}
 
-		goType, optional := mapRustTypeWithGenerics(rustType, genericParams)
-		if goType == "" || !IsValidGoType(goType) {
-			goType = "any"
-		}
 		goFieldName := uniqueGoIdent(sanitizeGoIdent(rustIdentToGoPascal(rustName), "Field"), seenFieldNames)
 		fields = append(fields, RustField{
 			RustName:          rustName,
 			GoName:            goFieldName,
 			RustType:          collapseSpaces(rustType),
-			GoType:            goType,
 			JSONName:          jsonName,
-			Optional:          optional,
 			Skipped:           skipped,
 			SkipSerializingIf: skipIf,
 			SkipSerializing:   skipOut,
@@ -1065,19 +1071,16 @@ func parseRustCommand(relFile string, fnLine int, src string, pos int, isAsync b
 	}
 
 	rawParams := parseRawCommandParams(paramsBody, renameAll)
-	goRet, returnsResult := mapCommandReturnType(retType)
 	goMethod := sanitizeGoIdent(rustIdentToGoPascal(fnName), "Command")
 
 	return RustCommand{
-		Name:          fnName,
-		GoMethodName:  goMethod,
-		SourceFile:    relFile,
-		Line:          fnLine,
-		IsAsync:       isAsync,
-		RenameAll:     renameAll,
-		RustReturn:    retType,
-		GoReturn:      goRet,
-		ReturnsResult: returnsResult,
+		Name:         fnName,
+		GoMethodName: goMethod,
+		SourceFile:   relFile,
+		Line:         fnLine,
+		IsAsync:      isAsync,
+		RenameAll:    renameAll,
+		RustReturn:   retType,
 	}, rawParams, p, addedLines, true
 }
 
@@ -1149,23 +1152,10 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 		}
 	}
 
+	resolver := indexModuleTypes(&raw)
+	resolver.resolve(&raw)
 	warnings := append([]string(nil), raw.warnings...)
-
-	// Deduplicate structs: keep richest (most fields), tie-break earliest (SourceFile, Line).
-	sortedStructs := append([]RustStruct(nil), raw.structs...)
-	sort.Slice(sortedStructs, func(i, j int) bool {
-		if sortedStructs[i].Name != sortedStructs[j].Name {
-			return sortedStructs[i].Name < sortedStructs[j].Name
-		}
-		if len(sortedStructs[i].Fields) != len(sortedStructs[j].Fields) {
-			return len(sortedStructs[i].Fields) > len(sortedStructs[j].Fields)
-		}
-		if sortedStructs[i].SourceFile != sortedStructs[j].SourceFile {
-			return sortedStructs[i].SourceFile < sortedStructs[j].SourceFile
-		}
-		return sortedStructs[i].Line < sortedStructs[j].Line
-	})
-
+	sortedStructs := raw.structs
 	declaredTypes := map[string]bool{
 		"MigratedBackend":       true,
 		"MigratedCommandTarget": true,
@@ -1177,7 +1167,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 			continue
 		}
 		declaredTypes[s.Name] = true
-		structs = append(structs, s)
+		structs = append(structs, s.RustStruct)
 	}
 
 	// Deduplicate enums deterministically.
@@ -1202,7 +1192,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 	}
 
 	// Deduplicate and resolve type aliases deterministically.
-	sortedAliases := append([]RustTypeAlias(nil), raw.typeAliases...)
+	sortedAliases := raw.typeAliases
 	sort.Slice(sortedAliases, func(i, j int) bool {
 		if sortedAliases[i].Name != sortedAliases[j].Name {
 			return sortedAliases[i].Name < sortedAliases[j].Name
@@ -1222,7 +1212,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 			warnings = append(warnings, fmt.Sprintf("duplicate type %q (type alias at %s:%d) skipped", a.Name, a.SourceFile, a.Line))
 			continue
 		}
-		goTarget, _ := MapRustType(a.RustTarget)
+		goTarget := a.GoTarget
 		if goTarget == "" || !IsValidGoType(goTarget) {
 			goTarget = "any"
 		}
@@ -1233,7 +1223,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 		a.GoTarget = goTarget
 		declaredTypes[a.Name] = true
 		aliasTargetMap[a.Name] = goTarget
-		typeAliases = append(typeAliases, a)
+		typeAliases = append(typeAliases, a.RustTypeAlias)
 	}
 
 	// Break any cyclic type alias definitions (e.g., type A = B; type B = A;).
@@ -1284,7 +1274,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 				})
 				continue
 			}
-			goType, optional := MapRustType(rp.rustType)
+			goType, optional := MapRustType(rp.resolved)
 			if isCommandChannel(rp.rustType) && !(declaredTypes["Channel"] && rp.rustType == "Channel") {
 				goType, optional = "string", false
 			}
