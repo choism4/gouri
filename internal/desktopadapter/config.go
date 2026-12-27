@@ -50,6 +50,13 @@ func (s Settings) effective() Settings {
 	return s
 }
 
+// gouri dev supplies the development flags through the environment even
+// when the application has no development server.
+func (s Settings) development() bool {
+	s = s.effective()
+	return s.DevMode || strings.TrimSpace(s.EnvDevURL) != "" || !s.SmokeTest && isTruthy(s.EnvDev)
+}
+
 // readsDevURL says whether build.devUrl has an effect.
 func (s Settings) readsDevURL() bool {
 	s = s.effective()
@@ -59,11 +66,12 @@ func (s Settings) readsDevURL() bool {
 // Application is a configuration in the types of the port. Config.App.Windows has the configured
 // windows in their order.
 type Application struct {
-	WindowIconData []byte
-	TrayIconData   []byte
-	Config         tauriutils.Config
-	Package        tauriutils.PackageInfo
-	Assets         fs.FS // Config.Assets as given, nil if there are none
+	WindowIconData  []byte
+	DevDockIconData []byte
+	TrayIconData    []byte
+	Config          tauriutils.Config
+	Package         tauriutils.PackageInfo
+	Assets          fs.FS // Config.Assets as given, nil if there are none
 
 	// DisableIPC has the labels of configured windows without the bridge. Tauri has no such
 	// setting for a window.
@@ -217,11 +225,14 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		return Application{}, err
 	}
 	// The public asset router and page rewriter both read Csp directly.
-	if buildmode.DevMode(s.DevMode) && c.App.Security.DevCsp != nil {
+	if s.development() && c.App.Security.DevCsp != nil {
 		c.App.Security.Csp = c.App.Security.DevCsp
 	}
 	if app.effectiveGOOS() != "windows" {
 		app.WindowIconData = slices.Clone(cfg.App.WindowIconData)
+	}
+	if s.GOOS == "darwin" {
+		app.DevDockIconData = slices.Clone(cfg.App.DevDockIconData)
 	}
 	if t := cfg.App.TrayIcon; t != nil {
 		app.TrayIconData = append([]byte(nil), t.IconData...)

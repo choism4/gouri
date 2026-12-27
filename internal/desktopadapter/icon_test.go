@@ -86,3 +86,68 @@ func TestLoadDefaultWindowIcon(t *testing.T) {
 		t.Fatalf("windows missing resource: got=%v calls=%d, want nil and 2", got, calls)
 	}
 }
+
+func TestTauriDevelopmentDockIcon(t *testing.T) {
+	var pngData bytes.Buffer
+	if err := png.Encode(&pngData, stdimage.NewNRGBA(stdimage.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	icns := []byte("icns\x00\x00\x00\x08")
+	for _, tc := range []struct {
+		name     string
+		settings Settings
+		separate bool
+		want     []byte
+	}{
+		{"macOS dev", Settings{GOOS: "darwin", EnvDev: "1"}, true, icns},
+		{"dev URL", Settings{GOOS: "darwin", EnvDevURL: "http://localhost:8000"}, true, icns},
+		{"default window PNG", Settings{GOOS: "darwin", DevMode: true}, false, pngData.Bytes()},
+		{"macOS release", Settings{GOOS: "darwin"}, true, nil},
+		{"Linux", Settings{GOOS: "linux", DevMode: true}, true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stop := errors.New("observed context")
+			set := false
+			app := &App{opts: Options{
+				Settings: tc.settings, Logger: slog.Default(), Thread: func() (uint64, bool) { return 1, true },
+				Builder: func(rt.RuntimeType) *tauri.Builder { return nil },
+				Native: Native{SetDockIcon: func(data []byte) error {
+					set = true
+					if !bytes.Equal(data, tc.want) {
+						t.Errorf("dock icon %x, want %x", data, tc.want)
+					}
+					return nil
+				}},
+				Connect: []func(*tauri.Builder, *tauri.Context, Application) (*tauri.Builder, error){
+					func(_ *tauri.Builder, c *tauri.Context, _ Application) (*tauri.Builder, error) {
+						if !bytes.Equal(c.AppIcon, tc.want) {
+							t.Errorf("app icon %x, want %x", c.AppIcon, tc.want)
+						}
+						if c.AppIcon != nil {
+							if c.SetAppIcon == nil || !c.Dev {
+								t.Fatal("missing development hook")
+							}
+							if err := c.SetAppIcon(c.AppIcon); err != nil {
+								t.Fatal(err)
+							}
+						}
+						return nil, stop
+					},
+				},
+			}}
+			cfg := core.Config{Identifier: "org.example.dock", App: core.AppConfig{WindowIconData: pngData.Bytes(), TauriWindowDefaults: true}}
+			if tc.separate {
+				cfg.App.DevDockIconData = icns
+			}
+			if err := app.Configure(cfg); err != nil {
+				t.Fatal(err)
+			}
+			if err := app.build(); !errors.Is(err, stop) {
+				t.Fatal(err)
+			}
+			if set != (tc.want != nil) {
+				t.Errorf("setter called: %t", set)
+			}
+		})
+	}
+}

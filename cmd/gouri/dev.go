@@ -161,6 +161,12 @@ func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []str
 		return nil, err
 	}
 	// Platform metadata and --config are files that exist only during the build.
+	if targetOS == "darwin" {
+		cliPatch, err = embedDevDockIcon(p.dir, cfg, cliPatch)
+		if err != nil {
+			return nil, err
+		}
+	}
 	passing := targetOS == "windows" || targetOS == "darwin" && cfg.App.TauriWindowDefaults || cliPatch != nil
 	compile := func() error {
 		tidy := p.tidying

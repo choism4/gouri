@@ -43,6 +43,7 @@ var lateSettings = []struct {
 	{"app.windows", lateTaken, nil},
 	{"app.appDirectoriesOverride", lateRefused, func(a Application) any { return a.Config.App.AppDirectoriesOverride }},
 	{"app.enableGTKAppId", lateRefused, func(a Application) any { return a.Config.App.EnableGTKAppID }},
+	{"app.devDockIconData", lateRefused, func(a Application) any { return a.DevDockIconData }},
 	{"app.windowIconData", lateRefused, func(a Application) any { return a.WindowIconData }},
 	{"app.trayIcon", lateRefused, func(a Application) any { return []any{a.Config.App.TrayIcon, a.TrayIconData} }},
 	{"app.tauriWindowDefaults", lateTaken, nil},

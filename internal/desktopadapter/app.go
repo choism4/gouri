@@ -315,9 +315,10 @@ func (a *App) buildLocked(id uint64) error {
 	if ignored := buildmode.Ignored(a.opts.Settings.DevMode); len(ignored) > 0 {
 		a.opts.Logger.Warn("production_build_ignores_dev_settings", "ignored", ignored)
 	}
+	dev := a.opts.Settings.development()
 	context := &tauri.Context{
-		Dev:         buildmode.DevMode(a.opts.Settings.DevMode),
-		Devtools:    buildmode.DevMode(a.opts.Settings.DevMode) || buildmode.Development(),
+		Dev:         dev,
+		Devtools:    dev || buildmode.Development(),
 		DefaultMenu: tauri.DefaultMenu,
 		// Upstream crates/tauri/src/scope/mod.rs:53-72: when protocol-asset is
 		// disabled, Scopes::allow_file and Scopes::allow_directory are Ok(())
@@ -401,6 +402,10 @@ func (a *App) buildLocked(id uint64) error {
 	}
 	if set := a.opts.Native.identity; configured && set != nil {
 		set(converted.Config.Identifier, converted.Package.Name, tauriDefaults)
+	}
+	if tauriDefaults && context.Dev {
+		context.AppIcon = converted.dockIcon()
+		context.SetAppIcon = a.opts.Native.SetDockIcon
 	}
 	if len(converted.WindowIconData) > 0 {
 		var icon *image.Image

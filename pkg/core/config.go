@@ -1057,9 +1057,11 @@ type AppConfig struct {
 	AppDirectoriesOverride json.RawMessage `json:"appDirectoriesOverride,omitempty"`
 	// WindowIconData embeds the PNG selected by Tauri codegen on Unix.
 	// Windows reads the application icon from its executable resource.
-	WindowIconData []byte          `json:"windowIconData,omitempty"`
-	EnableGTKAppID bool            `json:"enableGTKAppId,omitempty"`
-	TrayIcon       *TrayIconConfig `json:"trayIcon,omitempty"`
+	WindowIconData []byte `json:"windowIconData,omitempty"`
+	// DevDockIconData carries the separate icon chosen by gouri dev on macOS.
+	DevDockIconData []byte          `json:"devDockIconData,omitempty"`
+	EnableGTKAppID  bool            `json:"enableGTKAppId,omitempty"`
+	TrayIcon        *TrayIconConfig `json:"trayIcon,omitempty"`
 	// TauriWindowDefaults preserves empty window lists and explicit blank titles
 	// from migrated v2 projects. Title bar styles only affect macOS there.
 	TauriWindowDefaults bool            `json:"tauriWindowDefaults,omitempty"`

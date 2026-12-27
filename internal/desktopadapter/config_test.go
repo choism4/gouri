@@ -402,6 +402,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"App.Windows[].WindowBehavior.ProxyURL":            pointer("http://localhost:8080"),
 		"App.Windows[].WindowBehavior.ScrollBarStyle":      "fluentOverlay",
 		"Build.TauriTargets":                               map[string]core.TauriTarget{runtime.GOARCH: {Features: core.TauriFeatures{ImagePNG: true}}},
+		"App.DevDockIconData":                              []byte{3},
 		"App.WindowIconData":                               []byte{2},
 		"App.TrayIcon.IconData":                            []byte{1},
 		"Build.DevURL":                                     "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
@@ -420,7 +421,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %q %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.AppPermissions) + string(app.TrayIconData) + string(app.WindowIconData) + fmt.Sprintf("%+v", app.Isolation)
+		return fmt.Sprintf("%s %+v %q %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.AppPermissions) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
 	}
 	before := result(base())
 
