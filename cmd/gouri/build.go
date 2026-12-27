@@ -252,7 +252,9 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 	if err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
-	if err := runGoBuild(absDir, binaryPath, true, stderr); err != nil {
+	if err := withMacOSSDK(absDir, resolveTargetArch(), cfg.App.TauriWindowDefaults, activeMacOSSDK, func() error {
+		return runGoBuild(absDir, binaryPath, true, stderr)
+	}); err != nil {
 		return err
 	}
 	if err := os.Chmod(binaryPath, 0o755); err != nil {

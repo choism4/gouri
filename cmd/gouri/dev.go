@@ -136,8 +136,8 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 	if staged, err = p.stageFrontend(cfg); err != nil {
 		return nil, err
 	}
-	// Windows resources and --config are files that exist only during the build.
-	passing := targetOS == "windows" || cliPatch != nil
+	// Platform metadata and --config are files that exist only during the build.
+	passing := targetOS == "windows" || targetOS == "darwin" && cfg.App.TauriWindowDefaults || cliPatch != nil
 	compile := func() error {
 		if err := runGoBuild(p.dir, binPath, false, stderr); err != nil {
 			return err
@@ -151,6 +151,11 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 	if targetOS == "windows" {
 		build = func() error {
 			return withWindowsResources(p.dir, cfg, targetArch, func(string) error { return compile() })
+		}
+	}
+	if targetOS == "darwin" {
+		build = func() error {
+			return withMacOSSDK(p.dir, targetArch, cfg.App.TauriWindowDefaults, activeMacOSSDK, compile)
 		}
 	}
 	if err := withCLIOverrideFile(p.dir, cliPatch, build); err != nil {
