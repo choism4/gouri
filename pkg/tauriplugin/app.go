@@ -20,6 +20,8 @@ type StoreFile interface {
 	Get(key string, into any) (bool, error)
 	// Set keeps what json.Marshal makes of value.
 	Set(key string, value any) error
+	// Has reports whether the key is present, including when its value is null.
+	Has(key string) bool
 	// Delete reports whether the key was there.
 	Delete(key string) bool
 	// Clear deletes all keys. Reset goes back to the defaults, or clears a store that has none.
@@ -27,22 +29,49 @@ type StoreFile interface {
 	Reset()
 	// Keys returns the keys in their alphabetical order.
 	Keys() []string
+	// Entries and Values return independent snapshots in the same order as Keys.
+	Entries() []StoreEntry
+	Values() []any
+	Length() int
+	IsEmpty() bool
 	// Save writes the file now. Reload reads it again.
 	Save() error
 	Reload() error
+	// ReloadIgnoreDefaults replaces the in-memory contents with those of the file.
+	ReloadIgnoreDefaults() error
 	// Close saves what is not saved yet and lets the store go. OpenStore then reads the file again.
 	Close()
 
 	sealed()
 }
 
+// StoreEntry is one key and JSON value from a StoreFile.
+type StoreEntry struct {
+	Key   string
+	Value any
+}
+
 // StoreOption is an option of OpenStore.
 type StoreOption func(*storeOptions)
 
 type storeOptions struct {
-	defaults map[string]any
-	autoSave *time.Duration
-	manual   bool
+	defaults         map[string]any
+	autoSave         *time.Duration
+	manual           bool
+	createNew        bool
+	overrideDefaults bool
+}
+
+// StoreCreateNew makes OpenStore replace any open store for this path and skip loading the file.
+// The new store starts with its defaults. Saving it will overwrite the file.
+func StoreCreateNew() StoreOption {
+	return func(o *storeOptions) { o.createNew = true }
+}
+
+// StoreOverrideDefaults makes a successful file load replace the defaults instead of
+// merging them. Reset still restores the defaults.
+func StoreOverrideDefaults() StoreOption {
+	return func(o *storeOptions) { o.overrideDefaults = true }
 }
 
 // StoreDefaults are the values of the keys that the file does not have.

@@ -94,15 +94,21 @@ func (b *StoreBuilder) AutoSave(after time.Duration) *StoreBuilder { b.autoSave 
 // DisableAutoSave leaves saving to the application.
 func (b *StoreBuilder) DisableAutoSave() *StoreBuilder { b.autoSave = nil; return b }
 
-func (b *StoreBuilder) existing() (*Store, resources.ResourceId, bool, error) {
-	b.state.mu.RLock()
-	defer b.state.mu.RUnlock()
-	rid, ok := b.state.stores[b.path]
+// CreateNew replaces an open store and starts from the defaults without reading a file.
+func (b *StoreBuilder) CreateNew() *StoreBuilder { b.createNew = true; return b }
+
+// OverrideDefaults loads the file without merging the defaults into it.
+func (b *StoreBuilder) OverrideDefaults() *StoreBuilder { b.overrideDefaults = true; return b }
+
+func (s *state) existing(path string) (*Store, resources.ResourceId, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rid, ok := s.stores[path]
 	if !ok {
 		return nil, 0, false, nil
 	}
 	// The id can be invalid when something else has changed the table.
-	store, err := resources.Get[*Store](b.state.app.ResourcesTable(), rid)
+	store, err := resources.Get[*Store](s.app.ResourcesTable(), rid)
 	return store, rid, true, err
 }
 
@@ -113,7 +119,7 @@ func (b *StoreBuilder) build() (*Store, resources.ResourceId, error) {
 	}
 	// First here, to avoid reading the file, and once more below.
 	if !b.createNew {
-		if store, rid, ok, err := b.existing(); ok {
+		if store, rid, ok, err := b.state.existing(b.path); ok {
 			return store, rid, err
 		}
 	}

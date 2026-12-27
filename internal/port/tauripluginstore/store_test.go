@@ -265,6 +265,37 @@ func TestOwnFormat(t *testing.T) {
 	c.expect("error Failed to serialize store. no", "save", `{"rid":`+named+`}`)
 }
 
+func TestLookupPageStore(t *testing.T) {
+	c, app, _ := newClient(t, NewBuilder())
+	stores := &Stores{c.s}
+	if stores.GetStore("page.json") != nil {
+		t.Fatal("lookup created a store")
+	}
+	id := c.call("load", `{"path":"page.json","options":{"autoSave":false}}`)
+	c.expect("null", "set", `{"rid":`+id+`,"key":"title","value":"unsaved"}`)
+	store := stores.GetStore("page.json")
+	if store == nil {
+		t.Fatal("page store not found")
+	}
+	if value, ok := store.Get("title"); !ok || value != "unsaved" {
+		t.Fatal(value, ok)
+	}
+	store.Set("title", "backend")
+	c.expect(`["backend",true]`, "get", `{"rid":`+id+`,"key":"title"}`)
+	// Application cleanup can clear the resource table while the path is still recorded.
+	rid := c.s.rid(store.path)
+	if rid == nil {
+		t.Fatal("missing resource")
+	}
+	if _, err := resources.Take[*Store](app.table, *rid); err != nil {
+		t.Fatal(err)
+	}
+	if stores.GetStore("page.json") != nil {
+		t.Fatal("returned a stale resource")
+	}
+	store.Close()
+}
+
 // Go code and a page that open the same path have the same store.
 func TestStoreOfGoCode(t *testing.T) {
 	c, app, _ := newClient(t, NewBuilder())

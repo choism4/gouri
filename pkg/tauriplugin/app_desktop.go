@@ -270,8 +270,23 @@ func sqlValues(values []any) ([]any, error) {
 	return out, nil
 }
 
+// GetStore returns the store already opened by a page or by OpenStore.
+// It returns (nil, nil) when there is no open store, even if the file exists.
+// An error means the application or the Store plugin is unavailable.
+func GetStore(app core.App, path string) (StoreFile, error) {
+	stores, _, err := find[*tauripluginstore.Stores](app, "store")
+	if err != nil {
+		return nil, err
+	}
+	s := stores.GetStore(path)
+	if s == nil {
+		return nil, nil
+	}
+	return storeFile{s}, nil
+}
+
 // OpenStore opens a store of the plugin Store. A path that is not absolute is in the data folder of the application. A
-// store that a page or Go code has opened before is returned as it is, without the options.
+// store that a page or Go code has opened before is returned as it is unless StoreCreateNew is set.
 func OpenStore(app core.App, path string, opts ...StoreOption) (StoreFile, error) {
 	stores, _, err := find[*tauripluginstore.Stores](app, "store")
 	if err != nil {
@@ -279,6 +294,12 @@ func OpenStore(app core.App, path string, opts ...StoreOption) (StoreFile, error
 	}
 	o := collect(opts)
 	b := stores.Builder(path)
+	if o.createNew {
+		b.CreateNew()
+	}
+	if o.overrideDefaults {
+		b.OverrideDefaults()
+	}
 	if o.defaults != nil {
 		defaults, err := toJSON(o.defaults)
 		if err != nil {
@@ -306,6 +327,54 @@ func (storeFile) sealed() {}
 func (s storeFile) Close() { s.Store.CloseResource() }
 
 func (s storeFile) Reload() error { return s.Store.Reload(false) }
+
+func (s storeFile) ReloadIgnoreDefaults() error { return s.Store.Reload(true) }
+
+func (s storeFile) IsEmpty() bool { return s.Length() == 0 }
+
+func (s storeFile) Has(key string) bool {
+	_, ok := s.Store.Get(key)
+	return ok
+}
+
+func (s storeFile) Entries() []StoreEntry {
+	entries := s.Store.Entries()
+	out := make([]StoreEntry, len(entries))
+	for i, e := range entries {
+		out[i] = StoreEntry{Key: e[0].(string), Value: cloneStoreValue(e[1])}
+	}
+	return out
+}
+
+func (s storeFile) Values() []any {
+	entries := s.Store.Entries()
+	out := make([]any, len(entries))
+	for i, e := range entries {
+		out[i] = cloneStoreValue(e[1])
+	}
+	return out
+}
+
+// Pages and Go code share the same store. Rust clones each JsonValue before
+// handing it to a caller, including nested arrays and objects.
+func cloneStoreValue(value any) any {
+	switch x := value.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, v := range x {
+			out[k] = cloneStoreValue(v)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, v := range x {
+			out[i] = cloneStoreValue(v)
+		}
+		return out
+	default:
+		return x
+	}
+}
 
 func (s storeFile) Get(key string, into any) (bool, error) {
 	v, ok := s.Store.Get(key)

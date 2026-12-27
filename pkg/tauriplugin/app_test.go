@@ -144,6 +144,70 @@ func TestOpenStore(t *testing.T) {
 	}
 }
 
+func TestGetStoreOnlyReturnsOpenFiles(t *testing.T) {
+	app := build(t, Store())
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(path, []byte(`{"title":"from disk","nested":[{"value":"one"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	absent := func(p string) {
+		t.Helper()
+		if store, err := GetStore(app, p); err != nil || store != nil {
+			t.Fatalf("unexpected lookup of %q: %v %v", p, store, err)
+		}
+	}
+	absent(path)
+	defaults := StoreDefaults(map[string]any{"untitled": nil})
+	start, err := OpenStore(app, path, StoreManualSave(), defaults, StoreOverrideDefaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if start.Length() != 2 || start.Has("untitled") {
+		t.Error(start.Entries())
+	}
+	if err := start.Set("title", "unsaved"); err != nil {
+		t.Fatal(err)
+	}
+	store, err := GetStore(app, path)
+	if err != nil || store == nil {
+		t.Fatal(store, err)
+	}
+	absent(path + ".other")
+	if got := store.Values(); len(got) != 2 || got[1] != "unsaved" {
+		t.Fatal(got)
+	}
+	entries := store.Entries()
+	if entries[0].Key != "nested" || entries[1].Key != "title" {
+		t.Fatal(entries)
+	}
+	entries[0].Value.([]any)[0].(map[string]any)["value"] = "modified"
+	if got := start.Values()[0].([]any)[0].(map[string]any)["value"]; got != "one" {
+		t.Fatal(got)
+	}
+	store.Reset()
+	if !start.Has("untitled") || start.IsEmpty() || start.Length() != 1 {
+		t.Fatal(start.Entries())
+	}
+	if err := store.Reload(); err != nil || store.Length() != 3 {
+		t.Fatal(err, store.Entries())
+	}
+	if err := store.ReloadIgnoreDefaults(); err != nil || store.Length() != 2 {
+		t.Fatal(err, store.Entries())
+	}
+	fresh, err := OpenStore(app, path, StoreManualSave(), StoreCreateNew())
+	if err != nil || !fresh.IsEmpty() {
+		t.Fatal(err, fresh)
+	}
+	if got, err := GetStore(app, path); err != nil || got != fresh {
+		t.Fatal(err, got)
+	}
+	fresh.Close()
+	absent(path)
+	if _, err := GetStore(nil, path); err == nil {
+		t.Error("no application")
+	}
+}
+
 func TestOpenSQL(t *testing.T) {
 	home := t.TempDir() // Loading a database makes the config folder.
 	t.Setenv("HOME", home)

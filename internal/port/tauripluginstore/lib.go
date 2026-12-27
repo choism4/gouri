@@ -245,6 +245,17 @@ type Stores struct{ s *state }
 // Builder is store_builder.
 func (s *Stores) Builder(path string) *StoreBuilder { return newStoreBuilder(s.s, path) }
 
+// GetStore is StoreExt::get_store. Resolving the name or looking up a missing
+// resource yields None. This never reads a file or allocates a resource.
+func (s *Stores) GetStore(path string) *Store {
+	resolved, err := resolveStorePath(s.s.app, path)
+	if err != nil {
+		return nil
+	}
+	store, _, _, _ := s.s.existing(resolved)
+	return store
+}
+
 var errNoStore = errors.New("no store")
 
 // Builder mirrors crate::Builder.

@@ -50,7 +50,7 @@ var translatedPlugins = []translatedPlugin{
 		hint: "Go code that writes to the log uses the default logger of log/slog, for example slog.Info"},
 	{name: "os", source: "tauriplugin.OS()", module: "@tauri-apps/plugin-os"},
 	{name: "store", builder: true, source: "tauriplugin.Store()", module: "@tauri-apps/plugin-store", uses: `\bStoreExt\b`,
-		hint: "app.store(…) of Rust code is tauriplugin.OpenStore in Go"},
+		hint: "app.store(…) of Rust code is tauriplugin.OpenStore in Go, and app.get_store(…) is tauriplugin.GetStore"},
 	{name: "sql", source: "tauriplugin.SQL()", module: "@tauri-apps/plugin-sql", uses: `\badd_migrations\(|\bDbInstances\b`,
 		hint: "the migrations of Rust code go to tauriplugin.SQLMigrations, with the same versions and the same text; Go code uses a database with tauriplugin.OpenSQL"},
 	{name: "cli", source: "tauriplugin.CLI()", module: "@tauri-apps/plugin-cli", uses: `\.cli\(\)`,

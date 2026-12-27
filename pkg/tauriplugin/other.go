@@ -130,6 +130,9 @@ func RestoreWindowState(core.App, string, StateFlags) error { return errSystem }
 // WindowStateFilename is an error on this system.
 func WindowStateFilename(core.App) (string, error) { return "", errSystem }
 
+// GetStore is an error on this system.
+func GetStore(core.App, string) (StoreFile, error) { return nil, errSystem }
+
 // OpenStore is an error on this system.
 func OpenStore(core.App, string, ...StoreOption) (StoreFile, error) { return nil, errSystem }
 
