@@ -36,6 +36,25 @@ fn echo_route(value: Route) -> Route {
 }
 
 #[tauri::command]
+fn echo_pair(value: (String, i8)) -> Result<(String, i8), String> {
+    Ok(value)
+}
+
+type Pixel = ([u8; 3], Option<u8>);
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Layers {
+    pixels: Vec<Pixel>,
+    marker: (bool,),
+    path: ((f32, f32), Vec<u8>, Option<String>),
+}
+
+#[tauri::command]
+fn echo_layers(value: Layers) -> Layers {
+    value
+}
+
+#[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
 }
@@ -515,6 +534,8 @@ fn main() {
             echo_palette,
             echo_rgba,
             echo_route,
+            echo_pair,
+            echo_layers,
             echo_view,
             echo_record,
             list_bytes,

@@ -52,6 +52,36 @@ func (f Field) missing() error {
 	return nil
 }
 
+// DecodeTuple reads the positional fields of a Rust tuple. Even an
+// Option occupies one slot. Decode supplied values before checking for
+// missing or excess elements, as in Serde's tuple visitor.
+func DecodeTuple(data []byte, fields ...Field) error {
+	value, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	seq, ok := value.([]any)
+	if !ok {
+		return port.InvalidType(value, fmt.Sprintf("a tuple of size %d", len(fields)))
+	}
+	for i, f := range fields {
+		if i == len(seq) {
+			return fmt.Errorf("invalid length %d, expected a tuple of size %d", i, len(fields))
+		}
+		dst := reflect.ValueOf(f.Dest)
+		if dst.Kind() != reflect.Pointer || dst.IsNil() {
+			return fmt.Errorf("tuple field %d needs a destination pointer", i)
+		}
+		if err := f.decode(seq[i]); err != nil {
+			return err
+		}
+	}
+	if len(seq) > len(fields) {
+		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(seq))
+	}
+	return nil
+}
+
 // DecodeStruct handles serde's field aliases and defaults, including
 // positional input. A value explicitly set to null still goes through its
 // type's decoder. Assignment to the live struct is left to the caller.

@@ -1362,13 +1362,14 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 				goType = "any"
 			}
 			cmd.Params = append(cmd.Params, RustParam{
-				RustName: rp.rustName,
-				GoName:   uniqueGoIdent(rp.goName, seenParamNames),
-				JSONName: rp.jsonName,
-				RustType: rp.rustType,
-				Channel:  rp.channel,
-				GoType:   goType,
-				Optional: optional,
+				RustName:  rp.rustName,
+				GoName:    uniqueGoIdent(rp.goName, seenParamNames),
+				JSONName:  rp.jsonName,
+				RustType:  rp.rustType,
+				tupleExpr: resolvedTupleExpr(rp.resolved),
+				Channel:   rp.channel,
+				GoType:    goType,
+				Optional:  optional,
 			})
 		}
 		commands = append(commands, cmd)
@@ -1501,12 +1502,21 @@ func MapRustType(rustType string) (goType string, isOptional bool) {
 }
 
 func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (goType string, isOptional bool) {
+	return rustTypeMapper{generics: genericParams}.mapType(rustType)
+}
+
+type rustTypeMapper struct {
+	generics map[string]bool
+	tuple    func([]string) string
+}
+
+func (m rustTypeMapper) mapType(rustType string) (goType string, isOptional bool) {
 	t := stripRustRefAndLifetime(collapseSpaces(rustType))
 	if t == "" || t == "()" {
 		return "", false
 	}
 
-	if genericParams != nil && genericParams[t] {
+	if m.generics[t] {
 		return "any", false
 	}
 
@@ -1527,8 +1537,11 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 			return "", false
 		}
 		parts := splitTopLevel(inner, ',')
-		if len(parts) == 1 {
-			return mapRustTypeWithGenerics(parts[0], genericParams)
+		if len(parts) == 1 && !strings.HasSuffix(inner, ",") {
+			return m.mapType(parts[0])
+		}
+		if m.tuple != nil && len(parts) > 0 {
+			return m.tuple(parts), false
 		}
 		return "[]any", false
 	}
@@ -1544,7 +1557,7 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 		if stripRustRefAndLifetime(elemRust) == "u8" {
 			return "[]byte", false
 		}
-		elem, _ := mapRustTypeWithGenerics(elemRust, genericParams)
+		elem, _ := m.mapType(elemRust)
 		if elem == "" || elem == "byte" {
 			if elem == "byte" {
 				return "[]byte", false
@@ -1558,7 +1571,7 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 	}
 
 	if inner, ok := unwrapGenericType(t, "Option", "std::option::Option"); ok {
-		mapped, _ := mapRustTypeWithGenerics(inner, genericParams)
+		mapped, _ := m.mapType(inner)
 		if mapped == "" || !IsValidGoType("*"+mapped) {
 			return "*any", true
 		}
@@ -1569,7 +1582,7 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 		if stripRustRefAndLifetime(inner) == "u8" {
 			return "[]byte", false
 		}
-		mapped, _ := mapRustTypeWithGenerics(inner, genericParams)
+		mapped, _ := m.mapType(inner)
 		if mapped == "" || !IsValidGoType("[]"+mapped) {
 			return "[]any", false
 		}
@@ -1579,9 +1592,9 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 	if inner, ok := unwrapGenericType(t, "SmallVec", "ThinVec"); ok {
 		trimmed := strings.TrimSpace(inner)
 		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
-			return mapRustTypeWithGenerics(trimmed, genericParams)
+			return m.mapType(trimmed)
 		}
-		mapped, _ := mapRustTypeWithGenerics(trimmed, genericParams)
+		mapped, _ := m.mapType(trimmed)
 		if mapped == "" {
 			return "[]any", false
 		}
@@ -1591,8 +1604,8 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 	if inner, ok := unwrapGenericType(t, "HashMap", "BTreeMap", "IndexMap", "FxHashMap", "AHashMap", "std::collections::HashMap", "std::collections::BTreeMap"); ok {
 		args := splitTopLevel(inner, ',')
 		if len(args) >= 2 {
-			k, _ := mapRustTypeWithGenerics(args[0], genericParams)
-			v, _ := mapRustTypeWithGenerics(args[1], genericParams)
+			k, _ := m.mapType(args[0])
+			v, _ := m.mapType(args[1])
 			if k == "" || k == "any" || strings.HasPrefix(k, "[]") || strings.HasPrefix(k, "map[") || strings.HasPrefix(k, "*") || !IsValidGoType(k) {
 				k = "string"
 			}
@@ -1634,7 +1647,7 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 		for idx := len(args) - 1; idx >= 0; idx-- {
 			cand := strings.TrimSpace(args[idx])
 			if cand != "" && !strings.HasPrefix(cand, "'") {
-				return mapRustTypeWithGenerics(cand, genericParams)
+				return m.mapType(cand)
 			}
 		}
 		return "any", false

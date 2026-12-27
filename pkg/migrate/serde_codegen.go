@@ -10,10 +10,10 @@ import (
 // type even if a method is removed during the port. Generate extra methods
 // only on structs that cannot be represented with ordinary tags.
 type serdePlan struct {
-	types               map[string]RustStruct
-	plan                *normalizedCodegenPlan
-	app, strict, target bool
-	decode, encode      bool
+	types                      map[string]RustStruct
+	plan                       *normalizedCodegenPlan
+	app, strict, target        bool
+	decode, encode, marshalIPC bool
 }
 
 func serdeMethods(s RustStruct) (decode, encode bool) {
@@ -33,6 +33,10 @@ func planSerde(plan *normalizedCodegenPlan, app bool) serdePlan {
 		p.types[s.Name] = s
 	}
 	for _, s := range plan.structs {
+		if s.tuple {
+			p.strict, p.marshalIPC = true, true
+			continue
+		}
 		for _, f := range s.Fields {
 			if !f.Skipped && !(f.SkipDeserializing && f.SkipSerializing) && strings.Contains(f.platform, "runtime.GOOS") {
 				p.target = true
@@ -44,7 +48,8 @@ func planSerde(plan *normalizedCodegenPlan, app bool) serdePlan {
 		} else {
 			p.decode = p.decode || decode
 		}
-		p.encode = p.encode || encode || p.hasCollections(s)
+		p.encode = p.encode || encode
+		p.marshalIPC = p.marshalIPC || p.hasCollections(s)
 	}
 	return p
 }

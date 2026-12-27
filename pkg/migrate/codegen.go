@@ -479,6 +479,10 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		cleanCmds = append(cleanCmds, cp)
 	}
 
+	if appCommands {
+		cleanStructs = bindAppTuples(cleanStructs, cleanAliases, cleanCmds, declared)
+	}
+
 	// Collect all referenced Go type identifiers for the Guaranteed-Compile Safety Net.
 	referenced := make(map[string]bool)
 	for _, s := range cleanStructs {
@@ -785,7 +789,7 @@ func generateBackendGoWithFallback(
 	if needsArgs {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
 	}
-	if serde.encode {
+	if serde.encode || serde.marshalIPC {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/ipc\"\n")
 	}
 	buf.WriteString("\t\"fmt\"\n")
@@ -817,6 +821,10 @@ func generateBackendGoWithFallback(
 	}
 
 	for _, s := range plan.structs {
+		if s.tuple {
+			plan.emitTuple(&buf, s)
+			continue
+		}
 		fmt.Fprintf(&buf, "// %s was migrated from %s:%d.\n", s.Name, s.SourceFile, s.Line)
 		fmt.Fprintf(&buf, "type %s struct {\n", s.Name)
 		for _, f := range s.Fields {

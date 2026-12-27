@@ -109,6 +109,7 @@ type RustVariant struct {
 
 // RustTypeAlias represents a non-injected Rust type alias extracted from Rust source.
 type RustTypeAlias struct {
+	tupleExpr  string // tuple element names after resolving module imports
 	Name       string `json:"name"`
 	RustName   string `json:"rustName"`
 	RustTarget string `json:"rustTarget"`
@@ -143,6 +144,7 @@ type CapabilityMapping struct {
 
 // RustStruct represents a Serde-annotated struct extracted from Rust source.
 type RustStruct struct {
+	tuple             bool        // positional type synthesized for an application command
 	SerdeName         string      `json:"serdeName,omitempty"`
 	Default           bool        `json:"default,omitempty"`
 	DenyUnknownFields bool        `json:"denyUnknownFields,omitempty"`
@@ -156,6 +158,7 @@ type RustStruct struct {
 
 // RustField represents a field inside a RustStruct.
 type RustField struct {
+	tupleExpr         string   // tuple element names after resolving module imports
 	Cfg               []string `json:"cfg,omitempty"`
 	platform          string   // generated from Cfg for app wire types
 	Aliases           []string `json:"aliases,omitempty"`
@@ -177,6 +180,7 @@ type RustField struct {
 
 // RustCommand represents a #[tauri::command] function extracted from Rust source.
 type RustCommand struct {
+	tupleExpr          string      // tuple element names after resolving module imports
 	platform           string      // derived exclusively from platformExpr for generate_handler! entries
 	Name               string      `json:"name"`
 	GoMethodName       string      `json:"goMethodName"`
@@ -196,11 +200,12 @@ type RustCommand struct {
 
 // RustParam represents a parameter of a #[tauri::command] function.
 type RustParam struct {
-	Channel  bool   `json:"channel,omitempty"`
-	RustName string `json:"rustName"`
-	GoName   string `json:"goName"`
-	JSONName string `json:"jsonName"`
-	RustType string `json:"rustType"`
-	GoType   string `json:"goType"`
-	Optional bool   `json:"optional,omitempty"`
+	tupleExpr string // tuple element names after resolving module imports
+	Channel   bool   `json:"channel,omitempty"`
+	RustName  string `json:"rustName"`
+	GoName    string `json:"goName"`
+	JSONName  string `json:"jsonName"`
+	RustType  string `json:"rustType"`
+	GoType    string `json:"goType"`
+	Optional  bool   `json:"optional,omitempty"`
 }

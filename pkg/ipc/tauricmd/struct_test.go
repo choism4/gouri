@@ -54,3 +54,28 @@ func TestFlattenedStructConsumesKeys(t *testing.T) {
 		t.Fatalf("bad target %v", err)
 	}
 }
+
+func TestDecodeTuple(t *testing.T) {
+	for _, tc := range []struct{ data, want string }{
+		{`["blue",null]`, ""},
+		{`["blue",32768]`, "invalid value: integer `32768`, expected i16"},
+		{`["blue"]`, "invalid length 1, expected a tuple of size 2"},
+		{`["blue",1,0]`, "invalid length 3, expected fewer elements in array"},
+		{`[false]`, "invalid type: boolean `false`, expected a string"},
+		{`{}`, "invalid type: map, expected a tuple of size 2"},
+	} {
+		var label string
+		var count *int
+		err := DecodeTuple([]byte(tc.data), Field{Dest: &label}, Field{Dest: &count, Integer: "i16"})
+		if tc.want == "" {
+			if err != nil || label != "blue" || count != nil {
+				t.Errorf("%s: %s %v %v", tc.data, label, count, err)
+			}
+		} else if err == nil || err.Error() != tc.want {
+			t.Errorf("%s: got %v, want %s", tc.data, err, tc.want)
+		}
+	}
+	if DecodeTuple([]byte("[1]"), Field{}) == nil {
+		t.Error("accepted missing destination")
+	}
+}

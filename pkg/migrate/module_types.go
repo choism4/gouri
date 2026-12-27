@@ -382,6 +382,7 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 		for j := range s.Fields {
 			f := &s.Fields[j]
 			expr := idx.expression(s.scope, f.RustType, s.generics)
+			f.tupleExpr = resolvedTupleExpr(expr)
 			f.GoType, f.Optional = mapRustTypeWithGenerics(expr, s.generics)
 			if f.GoType == "" || !IsValidGoType(f.GoType) {
 				f.GoType = "any"
@@ -390,12 +391,15 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 	}
 	for i := range raw.typeAliases {
 		a := &raw.typeAliases[i]
-		a.GoTarget, _ = MapRustType(idx.expression(a.scope, a.RustTarget, nil))
+		expr := idx.expression(a.scope, a.RustTarget, nil)
+		a.tupleExpr = resolvedTupleExpr(expr)
+		a.GoTarget, _ = MapRustType(expr)
 	}
 	for i := range raw.commands {
 		rc := &raw.commands[i]
 		cmd := &rc.cmd
 		ret, result := commandSuccessType(idx.expression(rc.scope, cmd.RustReturn, nil))
+		cmd.tupleExpr = resolvedTupleExpr(ret)
 		cmd.ReturnsResult = result
 		cmd.GoReturn = mapCommandReturnType(ret, result)
 		if kind := idx.ipcTypes.lookup(rc.scope, ret); kind != nil && (*kind == "Response" || *kind == "InvokeResponseBody") {

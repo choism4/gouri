@@ -203,6 +203,13 @@ async function main(){
     {steps:[[0,1],[2,3,4]]},{color:[0,0]},{color:1},{matrix:[[1,2]]},{matrix:[[1],[2,3]]},
     {matrix:[[1,2],[3,false],[4,5]]},{empty:[1]},{empty:null}
   ]) await test("echo_route",{value:{...route,...patch}})
+  for (const value of [null,false,{},[],["one"],["two",null],["two",127],["two",128],["two",-129],[true],["x",1,2],["x","y",1,2]]) await test("echo_pair",{value})
+  const layers = {pixels:[[[1,2,3],null],[[10,20,30],255]],marker:[false],path:[[1.5,2],[254],"tag"]}
+  for (const patch of [
+    {},{pixels:[[]]},{pixels:[[[1,2,3]]]},{pixels:[[[1,2],null]]},{pixels:[[[1,2,3],256]]},
+    {marker:[]},{marker:[true,null]},{marker:true},{path:[["a"],[],null]},{path:[[0,1],[],null]},
+    {path:[[1,2],[-1]]},{path:[[0,1],[2]]},{path:[[1,2],[3],4,5]}
+  ]) await test("echo_layers",{value:{...layers,...patch}})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
