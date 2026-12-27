@@ -9,6 +9,11 @@ All notable changes to Gouri are documented in this file.
 - Preserve camelCase command arguments and IPC channel tokens, and generate a helper to stream updates back to the calling window.
 - On Windows, let an application finish quitting when the last internal paint message is missing.
 - `gouri migrate` finds imported Rust commands and preserves Tauri v2 startup windows, deferred creation, blank titles, window effects and configured tray icons. It also carries over the main binary name, GTK app ID setting, development CSP and versions from project JSON files or explicit Cargo package versions.
+- Resolve imported Rust structs in their defining modules and preserve Serde nulls, conditional omission, directional fields and flattened fields in generated JSON.
+- Preserve Cargo package metadata, the executable name, GTK window identity and desktop application categories.
+- Keep Gouri convenience aliases out of the Tauri command surface for translated plugins.
+- Respect Tauri bundle activation and run `beforeBundleCommand` after compilation. Skip updater packaging with `--no-bundle` and support local unsigned builds with `--no-sign`.
+- Include Linux tray dependencies and package `bundle.linux.deb` file mappings, dependency relationships, changelog and maintainer scripts.
 
 ## [v0.8.0] - 2026-12-27
 
