@@ -462,6 +462,9 @@ func (b *WebviewWindowBuilder) ExtensionsPath(v string) *WebviewWindowBuilder {
 func (b *WebviewWindowBuilder) DataStoreIdentifier(v [16]byte) *WebviewWindowBuilder {
 	return b.change(func(s *windowViewOptions) { s.view = s.view.DataStoreIdentifier(v) })
 }
+func (b *WebviewWindowBuilder) ProfileIdentifier(v [16]byte) *WebviewWindowBuilder {
+	return b.change(func(s *windowViewOptions) { s.view = s.view.ProfileIdentifier(v) })
+}
 func (b *WebviewWindowBuilder) UseHTTPSScheme(enabled bool) *WebviewWindowBuilder {
 	return b.change(func(s *windowViewOptions) { s.view = s.view.UseHTTPSScheme(enabled) })
 }

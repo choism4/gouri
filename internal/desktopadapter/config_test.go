@@ -399,6 +399,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"App.Windows[].WindowEffects":                      func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),
 		"App.Windows[].WindowBehavior.PreventOverflow":     pointer(json.RawMessage(`true`)),
 		"App.Windows[].WindowBehavior.DataStoreIdentifier": pointer(json.RawMessage(`[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]`)),
+		"App.Windows[].WindowBehavior.ProfileIdentifier":   pointer(json.RawMessage(`[255,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]`)),
 		"App.Windows[].WindowBehavior.ProxyURL":            pointer("http://localhost:8080"),
 		"App.Windows[].WindowBehavior.ScrollBarStyle":      "fluentOverlay",
 		"Build.TauriTargets":                               map[string]core.TauriTarget{runtime.GOARCH: {Features: core.TauriFeatures{ImagePNG: true}}},

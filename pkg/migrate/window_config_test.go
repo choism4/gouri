@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -146,6 +147,39 @@ func TestWindowConfigRejectedByTauri(t *testing.T) {
 		input := fmt.Sprintf(`{"identifier":"org.example.viewer","app":{"windows":[%s]}}`, window)
 		if _, _, _, err := TranslateConfigBytesWithJSON([]byte(input), "Viewer"); err == nil {
 			t.Errorf("accepted %s", window)
+		}
+	}
+}
+
+// profileIdentifier was added after the 2.12.7 WindowConfig fixture.
+// Check both spellings through migration, the adapter and webview creation.
+func TestWindowProfileIdentifier(t *testing.T) {
+	const value = `[10,255,0,0,0,0,0,0,0,0,0,0,0,0,0,200]`
+	for _, field := range []string{"profileIdentifier", "profile-identifier"} {
+		input := func(id string) []byte {
+			return []byte(fmt.Sprintf(`{"productName":"Viewer","version":"1.0.0","identifier":"org.example.viewer","app":{"windows":[{"%s":%s}]}}`, field, id))
+		}
+		_, b, warnings, err := TranslateConfigBytesWithJSON(input(value), "Viewer")
+		if err != nil || len(warnings) != 0 {
+			t.Fatalf("%s: %v %v", field, err, warnings)
+		}
+		cfg, err := core.ParseConfig(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: "windows"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := app.Config.App.Windows[0]
+		attrs, err := tauriruntime.WebviewAttributesFromConfig(&w)
+		if err != nil || attrs.ProfileIdentifier == nil || *attrs.ProfileIdentifier != ([16]byte{10, 255, 15: 200}) || attrs.DataStoreIdentifier != nil {
+			t.Fatalf("%s identifier = %v, %v", field, attrs.ProfileIdentifier, err)
+		}
+		for _, bad := range []string{`[1,2]`, `"text"`, `[256,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]`} {
+			if _, _, _, err := TranslateConfigBytesWithJSON(input(bad), "Viewer"); err == nil {
+				t.Errorf("accepted %s: %s", field, bad)
+			}
 		}
 	}
 }

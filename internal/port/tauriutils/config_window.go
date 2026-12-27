@@ -425,6 +425,7 @@ type WindowConfig struct {
 	DisableInputAccessoryView        bool
 	DataDirectory                    *string
 	DataStoreIdentifier              *[16]uint8
+	ProfileIdentifier                *[16]uint8
 	ScrollBarStyle                   ScrollBarStyle
 	LimitNavigationsToAppBoundDomain bool
 	ActivityName                     *string
@@ -548,7 +549,9 @@ var windowKeys = map[string]string{
 	"dataDirectory":                          "dataDirectory",
 	"data-directory":                         "dataDirectory",
 	"dataStoreIdentifier":                    "dataStoreIdentifier",
+	"profileIdentifier":                      "profileIdentifier",
 	"data-store-identifier":                  "dataStoreIdentifier",
+	"profile-identifier":                     "profileIdentifier",
 	"scrollBarStyle":                         "scrollBarStyle",
 	"scroll-bar-style":                       "scrollBarStyle",
 	"limitNavigationsToAppBoundDomains":      "limitNavigationsToAppBoundDomains",
@@ -585,7 +588,7 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 	if err != nil {
 		return WindowConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, windowKeys, "`label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`", true)
+	fm, err := serdeMatchFields(m, windowKeys, "`label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `profile-identifier`, `profileIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`", true)
 	if err != nil {
 		return WindowConfig{}, err
 	}
@@ -891,7 +894,17 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 			return WindowConfig{}, err
 		}
 	}
-	if val, ok := fm["dataStoreIdentifier"]; ok && val != nil {
+	for _, field := range []struct {
+		name string
+		dst  **[16]byte
+	}{
+		{"dataStoreIdentifier", &out.DataStoreIdentifier},
+		{"profileIdentifier", &out.ProfileIdentifier},
+	} {
+		val := fm[field.name]
+		if val == nil {
+			continue
+		}
 		arr, err := serdeExpectArray(val)
 		if err != nil {
 			return WindowConfig{}, err
@@ -907,7 +920,7 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 			}
 			id[i] = b
 		}
-		out.DataStoreIdentifier = &id
+		*field.dst = &id
 	}
 	if val, ok := fm["scrollBarStyle"]; ok {
 		if out.ScrollBarStyle, err = decodeScrollBarStyle(val); err != nil {
@@ -1055,10 +1068,13 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeFieldPrefix(&first, "disableInputAccessoryView")
 	j.writeBool(c.DisableInputAccessoryView)
 	j.writeOptString(&first, "dataDirectory", c.DataDirectory, true)
-	if c.DataStoreIdentifier != nil {
-		j.writeFieldPrefix(&first, "dataStoreIdentifier")
+	writeID := func(name string, id *[16]byte) {
+		if id == nil {
+			return
+		}
+		j.writeFieldPrefix(&first, name)
 		j.writeByte('[')
-		for i, b := range *c.DataStoreIdentifier {
+		for i, b := range *id {
 			if i > 0 {
 				j.writeByte(',')
 			}
@@ -1066,6 +1082,8 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 		}
 		j.writeByte(']')
 	}
+	writeID("dataStoreIdentifier", c.DataStoreIdentifier)
+	writeID("profileIdentifier", c.ProfileIdentifier)
 	j.writeFieldPrefix(&first, "scrollBarStyle")
 	j.writeString(string(c.ScrollBarStyle))
 	j.writeFieldPrefix(&first, "limitNavigationsToAppBoundDomains")

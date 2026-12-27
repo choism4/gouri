@@ -209,6 +209,9 @@ func (b *WebviewBuilder) ExtensionsPath(v string) *WebviewBuilder {
 func (b *WebviewBuilder) DataStoreIdentifier(v [16]byte) *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.attrs.DataStoreIdentifier = &v })
 }
+func (b *WebviewBuilder) ProfileIdentifier(v [16]byte) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs.ProfileIdentifier = &v })
+}
 func (b *WebviewBuilder) DisableJavaScript() *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.attrs.JavaScriptDisabled = true })
 }

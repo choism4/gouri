@@ -38,6 +38,7 @@ type WindowBehavior struct {
 	DataDirectory             *string          `json:"dataDirectory,omitempty"`
 	// Keep the JSON byte array intact until the runtime validates all 16 bytes.
 	DataStoreIdentifier               *json.RawMessage `json:"dataStoreIdentifier,omitempty"`
+	ProfileIdentifier                 *json.RawMessage `json:"profileIdentifier,omitempty"`
 	ScrollBarStyle                    string           `json:"scrollBarStyle,omitempty"`
 	LimitNavigationsToAppBoundDomains bool             `json:"limitNavigationsToAppBoundDomains,omitempty"`
 	ActivityName                      *string          `json:"activityName,omitempty"`

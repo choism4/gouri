@@ -336,6 +336,7 @@ type WebviewAttributes struct {
 	BrowserExtensionsEnabled  bool
 	ExtensionsPath            *string
 	DataStoreIdentifier       *[16]byte
+	ProfileIdentifier         *[16]byte
 	UseHTTPSScheme            bool
 	Devtools                  *bool
 	BackgroundColor           *tauriutils.Color
@@ -407,6 +408,7 @@ func WebviewAttributesFromConfig(config *tauriutils.WindowConfig) (WebviewAttrib
 		builder = builder.WithBackgroundColor(*config.BackgroundColor)
 	}
 	builder.DataStoreIdentifier = clonePtr(config.DataStoreIdentifier)
+	builder.ProfileIdentifier = clonePtr(config.ProfileIdentifier)
 	builder.JavaScriptDisabled = config.JavaScriptDisabled
 	builder.AllowLinkPreview = config.AllowLinkPreview
 	if goos == "ios" && config.DisableInputAccessoryView {

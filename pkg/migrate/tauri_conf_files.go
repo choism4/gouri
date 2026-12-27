@@ -162,7 +162,7 @@ var windowBehaviorKeys = keys(
 	"alwaysOnBottom", "visibleOnAllWorkspaces", "contentProtected", "windowClassname", "noRedirectionBitmap",
 	"tabbingIdentifier", "additionalBrowserArgs", "incognito", "parent", "proxyUrl", "zoomHotkeysEnabled",
 	"browserExtensionsEnabled", "devtools", "javascriptDisabled", "allowLinkPreview", "disableInputAccessoryView",
-	"dataDirectory", "dataStoreIdentifier", "scrollBarStyle", "limitNavigationsToAppBoundDomains",
+	"dataDirectory", "dataStoreIdentifier", "profileIdentifier", "scrollBarStyle", "limitNavigationsToAppBoundDomains",
 	"activityName", "createdByActivityName", "requestedBySceneIdentifier", "generalAutofillEnabled",
 )
 

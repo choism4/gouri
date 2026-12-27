@@ -14,6 +14,7 @@
 package tauriruntimewry
 
 import (
+	"encoding/hex"
 	"log/slog"
 	"os"
 
@@ -363,14 +364,23 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		}
 		builder.WithScrollBarStyle(style)
 		builder.WithBrowserExtensionsEnabled(attributes.BrowserExtensionsEnabled)
+		// The legacy Apple-only data store identifier must not change the
+		// WebView2 profile of an existing Windows installation.
+		if profileID := attributes.ProfileIdentifier; profileID != nil {
+			builder.WithProfileName(hex.EncodeToString(profileID[:]))
+		}
 	}
 	if (system == OSWindows || system == OSLinux) && attributes.ExtensionsPath != nil {
 		builder.WithExtensionsPath(*attributes.ExtensionsPath)
 	}
 
 	if system == OSMacOS || system == OSIOS {
-		if attributes.DataStoreIdentifier != nil {
-			builder.WithDataStoreIdentifier(*attributes.DataStoreIdentifier)
+		profileID := attributes.ProfileIdentifier
+		if profileID == nil {
+			profileID = attributes.DataStoreIdentifier
+		}
+		if profileID != nil {
+			builder.WithDataStoreIdentifier(*profileID)
 		}
 		builder.WithAllowLinkPreview(attributes.AllowLinkPreview)
 		if handler := pending.OnWebContentProcessTerminateHandler; handler != nil {

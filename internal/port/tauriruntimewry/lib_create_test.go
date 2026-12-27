@@ -92,6 +92,7 @@ func TestWebviewAttributes(t *testing.T) {
 			"extensions":     q.BrowserExtensionsEnabled == windows,
 			"extension path": (q.ExtensionPath != nil) == (windows || linux),
 			"data store":     (q.DataStoreIdentifier != nil) == (mac || ios),
+			"legacy profile": q.ProfileName == nil,
 			"terminate":      (q.OnWebContentProcessTerminateHandler != nil) == (mac || ios),
 			"app bound":      q.LimitNavigationsToAppBoundDomains == ios,
 			"accessory view": (q.InputAccessoryViewBuilder != nil) == ios,
@@ -523,4 +524,34 @@ func TestGTKRelatedViewOnBuildFailure(t *testing.T) {
 	if _, err := r.CreateWindow(p, nil); !errors.Is(err, s.webviewErr) || releases != 1 {
 		t.Fatalf("error %v, releases %d", err, releases)
 	}
+}
+
+func TestProfileIdentifier(t *testing.T) {
+	guitest.Headless(t, "a runtime on fakeSystem, which has no windows")
+	onEverySystem(t, func(t *testing.T, s *fakeSystem) {
+		r := newRuntime(t, s)
+		defer r.Close()
+		w := pendingWindow(t, s, "main", true)
+		id := [16]byte{0x0a, 0xff, 15: 0xc8}
+		w.Webview.WebviewAttributes.ProfileIdentifier = &id
+		w.Webview.WebviewAttributes.DataStoreIdentifier = &[16]byte{1}
+		if _, err := r.CreateWindow(w, nil); err != nil {
+			t.Fatal(err)
+		}
+		q := s.webviews[0].platform
+		if s.os == OSWindows {
+			if q.ProfileName == nil || *q.ProfileName != "0aff00000000000000000000000000c8" {
+				t.Fatalf("bad WebView2 profile name %v", q.ProfileName)
+			}
+		} else if q.ProfileName != nil {
+			t.Error("unexpected WebView2 profile")
+		}
+		if s.os == OSMacOS || s.os == OSIOS {
+			if q.DataStoreIdentifier == nil || *q.DataStoreIdentifier != id {
+				t.Error("profileIdentifier should take precedence")
+			}
+		} else if q.DataStoreIdentifier != nil {
+			t.Error("unexpected Apple data store")
+		}
+	})
 }
