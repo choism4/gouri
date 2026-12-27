@@ -10,10 +10,10 @@ import (
 )
 
 type cargoDefaults struct {
-	name, version, binary string
-	authors               []string
-	description           string
-	ambiguous, trayIcon   bool
+	name, version, binary          string
+	authors                        []string
+	description, homepage, license string
+	ambiguous, trayIcon            bool
 }
 
 func readManifest(root *os.Root, dir string) map[string]any {
@@ -70,6 +70,8 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 		}
 	}
 	out.description, _ = field("description").(string)
+	out.homepage, _ = field("homepage").(string)
+	out.license, _ = field("license").(string)
 	version, _ := field("version").(string)
 	out.version, _ = tauriutils.ParseSemver(version)
 	if out.name != "" {

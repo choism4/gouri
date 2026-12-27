@@ -54,11 +54,11 @@ type tauriConfigRaw struct {
 		// Tauri's BundleTarget: "all", one format, or a list; validated by core.
 		Targets          core.BundleTargets      `json:"targets"`
 		Publisher        string                  `json:"publisher"`
-		Homepage         string                  `json:"homepage"`
+		Homepage         *string                 `json:"homepage"`
 		Copyright        string                  `json:"copyright"`
-		ShortDescription string                  `json:"shortDescription"`
+		ShortDescription *string                 `json:"shortDescription"`
 		LongDescription  string                  `json:"longDescription"`
-		License          string                  `json:"license"`
+		License          *string                 `json:"license"`
 		Linux            *core.LinuxBundleConfig `json:"linux"`
 		LicenseFile      string                  `json:"licenseFile"`
 		// The keys tauriConfigSpec lists are read; the spec reports the rest.
@@ -633,23 +633,37 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		bundleExternalBin = tctx.rebaseList(normalizeBundlePaths(raw.Bundle.ExternalBin))
 		updaterArtifacts = raw.Bundle.CreateUpdaterArtifacts
 		bundleMeta = core.BundleConfig{
-			Active:           raw.Bundle.Active,
-			Category:         raw.Bundle.Category,
-			Targets:          raw.Bundle.Targets,
-			Publisher:        raw.Bundle.Publisher,
-			Homepage:         raw.Bundle.Homepage,
-			Copyright:        raw.Bundle.Copyright,
-			ShortDescription: raw.Bundle.ShortDescription,
-			LongDescription:  raw.Bundle.LongDescription,
-			License:          raw.Bundle.License,
-			LicenseFile:      tctx.rebase(raw.Bundle.LicenseFile),
-			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
-			Windows:          tctx.windowsBundleOrNil(raw.Bundle.Windows),
+			Active:          raw.Bundle.Active,
+			Category:        raw.Bundle.Category,
+			Targets:         raw.Bundle.Targets,
+			Publisher:       raw.Bundle.Publisher,
+			Copyright:       raw.Bundle.Copyright,
+			LongDescription: raw.Bundle.LongDescription,
+			LicenseFile:     tctx.rebase(raw.Bundle.LicenseFile),
+			Linux:           tctx.linuxBundleOrNil(raw.Bundle.Linux),
+			Windows:         tctx.windowsBundleOrNil(raw.Bundle.Windows),
 		}
 		// Tauri v2 defaults to inactive even if installer settings exist.
 		// Record that distinction when Gouri would otherwise build a package.
 		if raw.Tauri == nil && bundleMeta.Active == nil && (bundleMeta.Targets != nil || updaterArtifacts != core.UpdaterArtifactsOff) {
 			bundleMeta.Active = new(bool)
+		}
+	}
+
+	// tauri-bundler falls back to the package metadata only when an option
+	// is absent. An explicit empty value clears even an inherited default.
+	bundleMeta.ShortDescription = cargo.description
+	bundleMeta.Homepage = cargo.homepage
+	bundleMeta.License = cargo.license
+	if b := raw.Bundle; b != nil {
+		if b.ShortDescription != nil {
+			bundleMeta.ShortDescription = *b.ShortDescription
+		}
+		if b.Homepage != nil {
+			bundleMeta.Homepage = *b.Homepage
+		}
+		if b.License != nil {
+			bundleMeta.License = *b.License
 		}
 	}
 

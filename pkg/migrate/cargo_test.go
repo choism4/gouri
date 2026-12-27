@@ -162,3 +162,40 @@ func TestCargoAuthorAndDescription(t *testing.T) {
 		}
 	}
 }
+
+func TestCargoBundleFallbacks(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "src-tauri")
+	const fields = "description='Catalog'\nhomepage='https://example.test/app'\nlicense='MIT'\n"
+	writeFile(t, filepath.Join(root, "Cargo.toml"), "[workspace.package]\n"+fields)
+	writeFile(t, filepath.Join(dir, "tauri.macos.conf.json"), `{"bundle":{"shortDescription":"For Mac","homepage":"https://example.test/mac","license":"ISC"}}`)
+	writeFile(t, filepath.Join(dir, "tauri.windows.conf.json"), `{"bundle":{"shortDescription":"","homepage":"","license":""}}`)
+	for _, manifest := range []string{fields, "description.workspace=true\nhomepage.workspace=true\nlicense.workspace=true\n"} {
+		writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='viewer'\nversion='1.0.0'\n"+manifest)
+		for _, base := range []string{`{}`, `{"bundle":{"shortDescription":null,"license":null,"homepage":null}}`} {
+			writeFile(t, filepath.Join(dir, "tauri.conf.json"), base)
+			result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir, ProjectRoot: root})
+			if err != nil {
+				t.Fatal(err)
+			}
+			files := fstest.MapFS{"gouri.conf.json": {Data: result.ConfigJSON}}
+			for name, data := range result.PlatformOverlays {
+				files[name] = &fstest.MapFile{Data: data}
+			}
+			for system, want := range map[string][3]string{
+				"linux":   {"Catalog", "https://example.test/app", "MIT"},
+				"darwin":  {"For Mac", "https://example.test/mac", "ISC"},
+				"windows": {},
+			} {
+				cfg, err := core.ParseConfigFS(files, system)
+				if err != nil {
+					t.Fatal(err)
+				}
+				b := cfg.Bundle
+				if got := [3]string{b.ShortDescription, b.Homepage, b.License}; got != want || cfg.Build.CargoDescription != "Catalog" || b.Active != nil {
+					t.Errorf("%s: got %q, want %q, package description=%q, active=%v", system, got, want, cfg.Build.CargoDescription, b.Active)
+				}
+			}
+		}
+	}
+}
