@@ -1321,7 +1321,9 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 
 	for _, rc := range sortedCmds {
 		cmd := rc.cmd
-		if seenCmdNames[cmd.Name] {
+		// Distinct guarded arms produced by selectRegisteredCommands
+		// are mutually exclusive on the build target.
+		if seenCmdNames[cmd.Name] && cmd.platform == "" {
 			warnings = append(warnings, fmt.Sprintf("duplicate command %q (%s:%d) skipped", cmd.Name, cmd.SourceFile, cmd.Line))
 			continue
 		}

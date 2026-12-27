@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/choism4/gouri/pkg/core"
 )
 
 func TestBackendUsesRegisteredCommands(t *testing.T) {
@@ -147,5 +149,49 @@ func TestTargetSpecificCommandRegistration(t *testing.T) {
 	}
 	if strings.Contains(code, "not_registered") || strings.Count(code, "target.Bind(") != 4 {
 		t.Error("wrong registration set")
+	}
+}
+
+func TestRegisteredCommandPrecedence(t *testing.T) {
+	raw := parseRustSourceRaw("src/lib.rs", `
+		#[tauri::command(rename="read")] fn old(number:u8) {}
+		#[tauri::command(rename="read")] fn current(name:String) {}
+		mod other { #[tauri::command] pub fn show(code:u8) {} }
+		mod mac { #[tauri::command] pub async fn show() {} }
+		fn run() {
+			app.invoke_handler(tauri::generate_handler![
+				current, old, #[cfg(target_os="macos")] mac::show, other::show
+			]);
+		}
+	`, false)
+	selectRegisteredCommands(&raw)
+	scan := finalizeRustScan(raw)
+	if len(scan.Commands) != 3 || scan.Commands[0].RustFunction != "current" || !strings.Contains(strings.Join(scan.Warnings, "\n"), "shadowed") {
+		t.Fatalf("commands %+v warnings %v", scan.Commands, scan.Warnings)
+	}
+	src, _, err := generateBackendGoWithFallback("main", nil, nil, nil, scan.Commands, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := strings.Join(strings.Fields(string(src)), " ")
+	for _, fragment := range []string{
+		`if runtime.GOOS == "darwin" { target.Bind("show",`,
+		`if !(runtime.GOOS == "darwin") { target.Bind("show",`,
+		`target.Bind("read",`,
+	} {
+		if !strings.Contains(code, fragment) {
+			t.Errorf("missing %s", fragment)
+		}
+	}
+	if strings.Count(code, `target.Bind("show",`) != 2 || strings.Count(code, `target.Bind("read",`) != 1 {
+		t.Fatal("lost or duplicated a binding")
+	}
+	main, err := generateMainGo(core.Config{}, nil, pluginCode{}, scan.Commands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := strings.Join(strings.Fields(string(main)), " ")
+	if !strings.Contains(options, `if !(runtime.GOOS == "darwin") { opts = append(opts, gourirt.WithMainThreadCommands("show"), gourirt.WithTauriRequestCommands("show")) }`) {
+		t.Fatal("synchronous and request options did not follow the active registration")
 	}
 }

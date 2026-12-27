@@ -147,6 +147,9 @@ version = "2.12.7"
         if err!=nil{return err}
         defer out.Close()
         return out.Send(args.Input.Caption)`,
+		"RegisteredFirst": `return "text:"+args.Text,nil`,
+		"DefaultRoute":    `return fmt.Sprintf("other:%d",args.Code),nil`,
+		"DesktopRoute":    `return "desktop",nil`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

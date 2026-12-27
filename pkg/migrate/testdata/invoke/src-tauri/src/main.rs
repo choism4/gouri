@@ -436,6 +436,24 @@ fn via_listener(
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command(rename = "choose")]
+fn declared_first(number: u32) -> String {
+    format!("number:{number}")
+}
+#[tauri::command(rename = "choose")]
+fn registered_first(text: String) -> String {
+    format!("text:{text}")
+}
+
+#[tauri::command(rename = "route")]
+fn default_route(code: u8) -> String {
+    format!("other:{code}")
+}
+#[tauri::command(rename = "route")]
+async fn desktop_route() -> String {
+    "desktop".into()
+}
+
 #[tauri::command]
 fn finish(text: String) {
     println!("__WIRE__{}", text);
@@ -499,6 +517,11 @@ fn main() {
             via_request,
             via_channel,
             via_listener,
+            registered_first,
+            declared_first,
+            #[cfg(desktop)]
+            desktop_route,
+            default_route,
             finish
         ])
         .run(tauri::generate_context!())

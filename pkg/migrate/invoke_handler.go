@@ -137,23 +137,49 @@ func selectRegisteredCommands(raw *rawRustScan) {
 		}
 		symbols.paths[key] = c
 	}
-	registered := make(map[*rawRustCommand]string, len(paths))
+	// generate_handler! expands to a match in registration order. Different
+	// functions can have the same public name and different argument types.
+	// Group consecutive alternatives for the same function before excluding
+	// targets already handled by a previous arm.
+	type arm struct {
+		command *rawRustCommand
+		guard   string
+	}
+	byName := make(map[string][]arm)
+	listed := make(map[*rawRustCommand]bool)
 	for _, p := range paths {
 		c := symbols.lookup(h.scope, p.path)
 		if c == nil {
 			warn(fmt.Sprintf("%s:%d: cannot resolve %q to one command definition", h.file, h.line, p.path))
 			return
 		}
-		guard := p.condition
-		if old, ok := registered[c]; ok {
-			// Any active registration includes the command exactly once.
-			if old == "" || guard == "" {
-				guard = ""
-			} else {
-				guard = old + " || " + guard
-			}
+		listed[c] = true
+		arms := byName[c.cmd.Name]
+		if n := len(arms); n > 0 && arms[n-1].command == c {
+			arms[n-1].guard = eitherTarget(arms[n-1].guard, p.condition)
+		} else {
+			byName[c.cmd.Name] = append(arms, arm{c, p.condition})
 		}
-		registered[c] = guard
+	}
+	registered := make(map[*rawRustCommand]string, len(paths))
+	for _, arms := range byName {
+		var covered string
+		for i, arm := range arms {
+			guard := arm.guard
+			if i == 0 {
+				covered = guard
+			} else {
+				if covered == "" {
+					break
+				}
+				guard = bothTargets("!("+covered+")", guard)
+				covered = eitherTarget(covered, arm.guard)
+			}
+			if old, ok := registered[arm.command]; ok {
+				guard = eitherTarget(old, guard)
+			}
+			registered[arm.command] = guard
+		}
 	}
 	var selected []rawRustCommand
 	for i := range raw.commands {
@@ -161,9 +187,32 @@ func selectRegisteredCommands(raw *rawRustScan) {
 		if guard, ok := registered[c]; ok {
 			c.cmd.platform = guard
 			selected = append(selected, *c)
+		} else if listed[c] {
+			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: command %q shadowed by an earlier handler for the same name", c.cmd.SourceFile, c.cmd.Line, c.cmd.Name))
 		} else {
 			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: command %q omitted because it is not registered in generate_handler!", c.cmd.SourceFile, c.cmd.Line, c.cmd.Name))
 		}
 	}
 	raw.commands = selected
+}
+
+// Empty target conditions are unconditional.
+func eitherTarget(a, b string) string {
+	if a == "" || b == "" {
+		return ""
+	}
+	if a == b {
+		return a
+	}
+	return a + " || " + b
+}
+
+func bothTargets(a, b string) string {
+	if a == "" || a == b {
+		return b
+	}
+	if b == "" {
+		return a
+	}
+	return "(" + a + ") && (" + b + ")"
 }

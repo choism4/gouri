@@ -328,5 +328,12 @@
   {"name": "via_listener", "ok": "메시지"},
   {"name": "via_listener", "args": {"listener": {"id": null}, "input": {"caption": "메시지"}}, "err": "invalid args `listener` for command `via_listener`: invalid type: null, expected a string"},
   {"name": "via_listener", "args": {"listener": {"id": "invalid"}, "input": {"caption": "메시지"}}, "err": "invalid args `listener` for command `via_listener`: invalid channel value `invalid`, expected a string in the `__CHANNEL__:ID` format"},
-  {"name": "via_listener", "args": {"listener": {"id": 3}, "input": {"caption": "메시지"}}, "err": "invalid args `listener` for command `via_listener`: invalid type: integer `3`, expected a string"}
+  {"name": "via_listener", "args": {"listener": {"id": 3}, "input": {"caption": "메시지"}}, "err": "invalid args `listener` for command `via_listener`: invalid type: integer `3`, expected a string"},
+  {"name": "choose", "args": {"text": "selected"}, "ok": "text:selected"},
+  {"name": "choose", "args": {"number": 7}, "err": "invalid args `text` for command `\"choose\"`: command \"choose\" missing required key text"},
+  {"name": "choose", "args": {}, "err": "invalid args `text` for command `\"choose\"`: command \"choose\" missing required key text"},
+  {"name": "choose", "args": {"text": false}, "err": "invalid args `text` for command `\"choose\"`: invalid type: boolean `false`, expected a string"},
+  {"name": "route", "args": {}, "ok": "desktop"},
+  {"name": "route", "args": {"code": 7}, "ok": "desktop"},
+  {"name": "route", "args": {"code": null}, "ok": "desktop"}
 ]

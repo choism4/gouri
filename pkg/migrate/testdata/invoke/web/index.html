@@ -193,6 +193,8 @@ async function main(){
     }catch(e){replies.push({name,err:String(e)})}
     for(const id of [null,"invalid",3]) await test(name,payload(id))
   }
+  for(const args of [{text:"selected"},{number:7},{},{text:false}]) await test("choose",args)
+  for(const args of [{},{code:7},{code:null}]) await test("route",args)
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

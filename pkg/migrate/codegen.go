@@ -448,7 +448,9 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		if cmd.Name == "" || cmd.GoMethodName == "" {
 			continue
 		}
-		if seenCmdNames[cmd.Name] {
+		// Distinct guarded arms produced by selectRegisteredCommands
+		// are mutually exclusive on the build target.
+		if seenCmdNames[cmd.Name] && cmd.platform == "" {
 			continue
 		}
 		seenCmdNames[cmd.Name] = true

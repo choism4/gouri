@@ -37,8 +37,25 @@ func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock pluginCod
 	// The Tauri macro invokes a plain fn on the UI thread. Preserve its
 	// ordering, using the name the frontend actually invokes after rename.
 	var synchronous, requests []string
+	var targetOptions strings.Builder
 	for _, cmd := range commands {
-		if len(cmd.Params) > 0 || cmd.takesRequest() {
+		takesArgs := len(cmd.Params) > 0 || cmd.takesRequest()
+		if cmd.platform != "" {
+			// The same wire name may be sync on one target and async
+			// on another. Apply only the active binding's options.
+			var opts []string
+			if !cmd.IsAsync {
+				opts = append(opts, fmt.Sprintf("gourirt.WithMainThreadCommands(%q)", cmd.Name))
+			}
+			if takesArgs {
+				opts = append(opts, fmt.Sprintf("gourirt.WithTauriRequestCommands(%q)", cmd.Name))
+			}
+			if len(opts) > 0 {
+				fmt.Fprintf(&targetOptions, "\nif %s { opts = append(opts, %s) }\n", cmd.platform, strings.Join(opts, ", "))
+			}
+			continue
+		}
+		if takesArgs {
 			requests = append(requests, fmt.Sprintf("%q", cmd.Name))
 		}
 		if !cmd.IsAsync {
@@ -320,7 +337,7 @@ func main() {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
-	}
+	}` + targetOptions.String() + `
 	if ap := cfg.App.Security.AssetProtocol; ap != nil && ap.Enable {
 		assetScope := plugin.NewFSScope(ap.Scope, plugin.NewTauriBaseDirResolver(cfg.Identifier, "", plugin.WithBaseDirProductName(cfg.ProductName)))
 		assetHandler := protocol.NewAssetHandler(assetScope)
