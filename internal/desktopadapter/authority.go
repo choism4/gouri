@@ -179,6 +179,14 @@ func (s *policySlot) OwnDocument(v string) bool {
 	owner := s.owner.Load()
 	return owner != nil && owner.isAppHTMLDocument(v)
 }
+
+// TauriACLErrors selects the promise rejection used by packaged Tauri
+// pages. Native Gouri pages and custom Go policies keep their diagnostics.
+func (s *policySlot) TauriACLErrors() bool {
+	d := s.current.Load()
+	return d.useTauriOrigin && d.Policy != nil && d.Policy.ScopedACL
+}
+
 func (s *policySlot) Refused(w, v, doc, cmd, reason string) {
 	s.current.Load().Refused(w, v, doc, cmd, reason)
 }

@@ -356,6 +356,11 @@ func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 	allowed, denied := p.authorize(view, req)
 	if denied != "" && p.Policy != nil {
 		p.Policy.Refused(view.WindowLabel(), view.Label(), req.Sender.URL, req.Command, denied)
+		// Preserve the host's reason in the log. A release frontend using
+		// Tauri capabilities receives the same text as a native ACL refusal.
+		if policy, ok := p.Policy.(interface{ TauriACLErrors() bool }); ok && !p.Debug && policy.TauriACLErrors() {
+			denied = "Command " + req.Command + " not allowed by ACL"
+		}
 	}
 	return allowed, denied
 }
