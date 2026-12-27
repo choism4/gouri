@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Core</title>
+<body><pre id="result"></pre><script>
+async function main() {
+  const invoke = window.__TAURI_INTERNALS__.invoke
+  const {app} = window.__TAURI__
+  if (window.__TAURI_INTERNALS__.metadata.currentWebview.label !== "main") {
+    const record=()=>{localStorage.setItem("area",JSON.stringify([innerWidth,innerHeight]))}
+    window.addEventListener("resize",record)
+    record()
+    return
+  }
+  const replies = []
+  async function test(name,args,call = () => invoke(name,args)) {
+    let r = {name,args}
+    try {
+      r.ok = await call()
+    } catch(e) { r.err = String(e) }
+    replies.push(r)
+  }
+  await test("app.getTauriVersion",null,app.getTauriVersion)
+  const sleep = ms => new Promise(resolve=>setTimeout(resolve,ms))
+  const views = async name => {
+    await test(name,null,async()=>{
+      await sleep(200)
+      const results = []
+      const win = await invoke("plugin:window|inner_size",{label:"main"})
+      for (const label of ["main","second"]) {
+        const args = {label}
+        const p = await invoke("plugin:webview|webview_position",args)
+        const s = await invoke("plugin:webview|webview_size",args)
+        results.push([p.x,p.y,s.width,s.height])
+      }
+      // GTK and the web process can finish their resize in different frames.
+      for (let n=0; n<100; n++) {
+        const child = JSON.parse(localStorage.getItem("area"))
+        if (innerWidth === results[0][2] && innerHeight === results[0][3] &&
+            child?.[0] === results[1][2] && child?.[1] === results[1][3]) break
+        await sleep(20)
+      }
+      return [[win.width,win.height],...results,[innerWidth,innerHeight],JSON.parse(localStorage.getItem("area"))]
+    })
+  }
+  await sleep(240)
+  await test("plugin:webview|create_webview",{windowLabel:"main",options:{label:"second",url:"index.html",x:30,y:40,width:180,height:150}})
+  await views("created")
+  const label = "second"
+  await test("plugin:webview|set_webview_position",{label,value:{Logical:{x:60,y:100}}})
+  await views("moved")
+  await test("plugin:webview|set_webview_size",{label,value:{Logical:{width:300,height:200}}})
+  await views("sized")
+  await test("plugin:webview|set_webview_auto_resize",{label,value:true})
+  await test("plugin:window|set_size",{label:"main",value:{Logical:{width:800,height:600}}})
+  await views("grow")
+  await test("plugin:webview|set_webview_auto_resize",{label,value:false})
+  await test("plugin:window|set_size",{label:"main",value:{Logical:{width:400,height:300}}})
+  await views("shrink")
+  await test("plugin:window|create",{options:{label:"other",width:720,height:440}})
+  await sleep(320)
+  await test("plugin:webview|reparent",{label,window:"other"})
+  await views("moved to other")
+  await test("plugin:webview|set_webview_position",{label,value:{Logical:{x:20,y:10}}})
+  await views("new position")
+  await test("plugin:webview|reparent",{label,window:"main"})
+  await views("moved back")
+  await test("plugin:webview|webview_close",{label})
+  await sleep(270)
+  await test("plugin:webview|webview_size",{label:"main"})
+  await invoke("finish",{text:JSON.stringify(replies)})
+}
+main().catch(e=>window.__TAURI_INTERNALS__.invoke("finish",{text:JSON.stringify([{name:"failed",err:String(e)}])}))
+</script></body>

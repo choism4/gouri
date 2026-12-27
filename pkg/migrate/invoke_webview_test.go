@@ -118,6 +118,21 @@ func TestMigratedCore13Webview(t *testing.T) {
 	})
 }
 
+// Tauri 2.13 changed the Linux layout of unstable webviews. Compare both
+// versions of the same page, including the viewport reported by each document.
+func TestMigratedChildWebviews(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Tauri GTK layout references")
+	}
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		t.Run(version, func(t *testing.T) {
+			compareMigratedWebview(t, "childviews", version, "path/filepath", map[string]string{
+				"ExeDir": `exe,err:=os.Executable();return filepath.Dir(exe),err`,
+			})
+		})
+	}
+}
+
 func compareMigratedWebview(t *testing.T, fixture, version, extraImport string, bodies map[string]string) {
 	t.Helper()
 	if isWindowsSession0() {
@@ -140,6 +155,14 @@ func compareMigratedWebview(t *testing.T, fixture, version, extraImport string, 
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(root, name), data, 0600); err != nil {
 			t.Fatal(err)
+		}
+	}
+	replies := "replies.json"
+	if fixture == "childviews" {
+		replies = "replies-" + version + ".json"
+		if version == "2.12.7" {
+			cargo := string(read(filepath.Join(root, "src-tauri/Cargo.toml")))
+			write("src-tauri/Cargo.toml", []byte(strings.NewReplacer("=2.13.1", "=2.12.7", "=2.8.1", "=2.7.6").Replace(cargo)))
 		}
 	}
 	write("src-tauri/icon.png", read("../../e2e/parity/app/src-tauri/icons/32x32.png"))
@@ -201,6 +224,12 @@ version = "`+version+`"
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin)
 	cmd.Dir = dir
+	if runtime.GOOS == "linux" {
+		// The two views share localStorage with each other, never with
+		// earlier runs or another copy of this fixture.
+		home := t.TempDir()
+		cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+home+"/config", "XDG_DATA_HOME="+home+"/data", "XDG_CACHE_HOME="+home+"/cache", "GDK_SCALE=1")
+	}
 	cmd.WaitDelay = 2 * time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -214,7 +243,7 @@ version = "`+version+`"
 	if err = json.Unmarshal(body, &got); err != nil {
 		t.Fatal(err)
 	}
-	if err = json.Unmarshal(read(filepath.Join(root, "replies.json")), &want); err != nil {
+	if err = json.Unmarshal(read(filepath.Join(root, replies)), &want); err != nil {
 		t.Fatal(err)
 	}
 	// The captured Rust replies are for Linux. The three target-specific
