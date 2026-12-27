@@ -51,9 +51,8 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 		return out
 	}
 	defer src.Close()
-	manifest := readManifest(src, ".")
-	lockDir, ws := resolveWorkspace(project, dir, manifest)
-	if tauri, ok := cargoTauri(manifest, features); ok {
+	manifest, lockDir, ws := c.cargo.manifest, c.cargo.lockDir, c.cargo.fields
+	if tauri, ok := cargoTauri(manifest, features, c.platform); ok {
 		out.trayIcon = tauri.has("tray-icon")
 		out.tauriFeatures = &core.TauriFeatures{
 			Unstable: tauri.has("unstable"), Devtools: tauri.has("devtools"),
@@ -104,9 +103,9 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 }
 
 // Resolve features of the tauri dependency, including renamed crates.
-func cargoTauri(manifest map[string]any, features []string) (crate, bool) {
+func cargoTauri(manifest map[string]any, features []string, platform string) (crate, bool) {
 	selected := selectCargoFeatures(manifest, features)
-	if c, ok := selected.dependencies(manifest, false)["tauri"]; ok {
+	if c, ok := selected.dependenciesFor(manifest, false, platform)["tauri"]; ok {
 		return c, true
 	}
 	// Feature forwarding can be explicit even without a local dependencies table.
@@ -142,23 +141,33 @@ func projectCrates(srcTauriDir string, requested []string, build bool) map[strin
 	if err != nil {
 		root = abs
 	}
+	member := loadCargoMember(root, abs)
+	return selectCargoFeatures(member.manifest, requested).dependencies(member.manifest, build)
+}
+
+type cargoMember struct {
+	manifest, fields map[string]any
+	lockDir          string
+}
+
+func loadCargoMember(root, abs string) cargoMember {
 	dir, err := filepath.Rel(root, abs)
 	if err != nil || !filepath.IsLocal(dir) {
-		return nil
+		return cargoMember{}
 	}
 	project, err := os.OpenRoot(root)
 	if err != nil {
-		return nil
+		return cargoMember{}
 	}
 	defer project.Close()
 	src, err := project.OpenRoot(dir)
 	if err != nil {
-		return nil
+		return cargoMember{}
 	}
 	defer src.Close()
 	manifest := readManifest(src, ".")
-	resolveWorkspace(project, dir, manifest)
-	return selectCargoFeatures(manifest, requested).dependencies(manifest, build)
+	lockDir, fields := resolveWorkspace(project, dir, manifest)
+	return cargoMember{manifest: manifest, lockDir: lockDir, fields: fields}
 }
 
 func cargoWorkspace(root *os.Root, dir, workspace string) (string, map[string]any) {

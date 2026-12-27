@@ -324,6 +324,7 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 		tctx.projectRoot = filepath.Dir(opts.SrcTauriDir)
 	}
 	tctx.tauriCLI = tctx.cliVersion()
+	tctx.cargo = loadCargoMember(tctx.projectRoot, tctx.srcTauriDir)
 	baseJSON, err := json.Marshal(baseValue)
 	if err != nil {
 		return res, err
@@ -342,32 +343,37 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 	}
 	for _, platform := range tauriPlatforms {
 		overlayPath := findTauriPlatformConfigFile(opts.SrcTauriDir, platform)
-		if overlayPath == "" {
-			continue
-		}
-		overlay, err := readTauriConfigFile(overlayPath)
-		if err != nil {
-			return res, err
-		}
-		// Tauri merges the raw values, then resolves aliases while deserializing.
-		rawMerged, _ := core.MergePatch(base.Value, overlay.Value).(map[string]any)
-		merged, err := normalizeTauriConfigKeys(filepath.Base(overlayPath), rawMerged)
-		if err != nil {
-			return res, err
-		}
-		overlayValue, err := normalizeTauriConfigKeys(filepath.Base(overlayPath), overlay.Value)
-		if err != nil {
-			return res, err
-		}
-		mergedJSON, err := json.Marshal(merged)
-		if err != nil {
-			return res, err
-		}
 		octx := tctx
-		octx.fileName = filepath.Base(overlayPath)
+		octx.platform = platform
+		mergedJSON, overlayValue := baseJSON, baseValue
+		if overlayPath == "" {
+			if tctx.cargo.manifest["target"] == nil {
+				continue
+			}
+		} else {
+			octx.fileName = filepath.Base(overlayPath)
+			overlay, err := readTauriConfigFile(overlayPath)
+			if err != nil {
+				return res, err
+			}
+			// Tauri merges the raw values, then resolves aliases while deserializing.
+			rawMerged, _ := core.MergePatch(base.Value, overlay.Value).(map[string]any)
+			merged, err := normalizeTauriConfigKeys(filepath.Base(overlayPath), rawMerged)
+			if err != nil {
+				return res, err
+			}
+			overlayValue, err = normalizeTauriConfigKeys(filepath.Base(overlayPath), overlay.Value)
+			if err != nil {
+				return res, err
+			}
+			mergedJSON, err = json.Marshal(merged)
+			if err != nil {
+				return res, err
+			}
+		}
 		_, platBytes, platWarnings, err := translateConfig(mergedJSON, overlayValue, octx)
 		if err != nil {
-			return res, fmt.Errorf("%s: %w", filepath.Base(overlayPath), err)
+			return res, fmt.Errorf("%s: %w", octx.fileName, err)
 		}
 		res.Warnings = append(res.Warnings, filterOverlayWarnings(platWarnings, warnings)...)
 		platOut, err := decodeGenericObject(platBytes)
@@ -430,6 +436,8 @@ func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config
 }
 
 type translateContext struct {
+	cargo        cargoMember
+	platform     string
 	tauriCLI     string
 	fallbackName string
 	srcTauriDir  string

@@ -263,3 +263,52 @@ func TestCargoPluginFeatures(t *testing.T) {
 		})
 	}
 }
+
+func TestCargoPlatformFeatures(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "src-tauri")
+	writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"identifier":"org.example.features"}`)
+	writeFile(t, filepath.Join(dir, "tauri.windows.conf.json"), `{"build":{"features":["tools"]}}`)
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name='features'
+version='1.0.0'
+[dependencies]
+tauri='2'
+[features]
+tools=['tauri/devtools']
+[target.'cfg(not(any(target_os = "ios",target_os = "android")))'.dependencies]
+tauri={version="2",features=["tray-icon"]}
+[target.'cfg(any(target_vendor="apple", windows))'.dependencies]
+tauri={version="2",features=["image-png"]}
+[target.'cfg(all(target_family = "unix", not(target_os = "ios"),))'.dependencies]
+tauri={version="2",features=["unstable"]}
+[target.'cfg(target_os="linux")'.dependencies]
+tauri={version="2",features=["image-ico"]}`)
+	result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{core.ConfigFileName: {Data: result.ConfigJSON}}
+	for name, data := range result.PlatformOverlays {
+		files[name] = &fstest.MapFile{Data: data}
+	}
+	for _, tt := range []struct {
+		goos string
+		want core.TauriFeatures
+		tray bool
+	}{
+		{"", core.TauriFeatures{}, false},
+		{"windows", core.TauriFeatures{ImagePNG: true, Devtools: true}, true},
+		{"darwin", core.TauriFeatures{ImagePNG: true, Unstable: true}, true},
+		{"linux", core.TauriFeatures{ImageICO: true, Unstable: true}, true},
+		{"android", core.TauriFeatures{Unstable: true}, false},
+		{"ios", core.TauriFeatures{ImagePNG: true}, false},
+	} {
+		cfg, err := core.ParseConfigFS(files, tt.goos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f := cfg.Build.TauriFeatures; f == nil || *f != tt.want || cfg.Build.CargoTrayIcon != tt.tray {
+			t.Errorf("%q: got %+v tray=%v, want %+v tray=%v", tt.goos, f, cfg.Build.CargoTrayIcon, tt.want, tt.tray)
+		}
+	}
+}
