@@ -201,7 +201,11 @@ type document struct {
 
 func bindingDocument(v commandView, r port.InvokeRequest) document {
 	d := document{v, ipc.NativeWindowLabelFromContext(r.Context), ipc.OriginFromContext(r.Context), r.Command, r.Sender.IsCurrent, r.Context, false}
-	d.ctx = ipc.WithChannelSender(r.Context, d)
+	var sender ipc.ChannelSender = d
+	if native, ok := v.(port.Webview); ok {
+		sender = channelDocument{native, d}
+	}
+	d.ctx = ipc.WithChannelSender(r.Context, sender)
 	return d
 }
 
@@ -212,6 +216,26 @@ func (d document) Eval(js string) error {
 		return ErrWindowClosed
 	}
 	return d.view.Eval(js)
+}
+
+// channelDocument binds queued data and inline callbacks to the same document.
+type channelDocument struct {
+	port.Webview
+	doc document
+}
+
+func (v channelDocument) Eval(js string) error { return v.doc.Eval(js) }
+func (v channelDocument) IsRegistered() bool   { return v.doc.live() }
+
+func (v channelDocument) SendChannelMessage(callback, index uint32, data []byte, raw bool) error {
+	if !v.IsRegistered() {
+		return ErrWindowClosed
+	}
+	id := port.JavaScriptChannelID{Callback: port.CallbackFn(callback)}
+	if raw {
+		return id.SendMessage(v, uint64(index), port.NewInvokeResponseBodyRaw(data))
+	}
+	return id.SendMessage(v, uint64(index), port.NewInvokeResponseBodyJSON(string(data)))
 }
 
 // live says that the page is still there. Its view can be in another window by now.

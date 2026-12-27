@@ -20,6 +20,11 @@ type ChannelSender interface {
 	Eval(js string) error
 }
 
+// Native Tauri webviews can deliver large messages through their channel queue.
+type channelTransport interface {
+	SendChannelMessage(callback, index uint32, data []byte, raw bool) error
+}
+
 type channelSenderKey struct{}
 
 // WithChannelSender associates callbacks with the actual invoking document.
@@ -118,6 +123,17 @@ func FormatChannelMessageJS(id uint64, index uint32, payload any) (string, error
 }
 
 func formatChannelMessage(id uint64, index uint32, payload any) (string, error) {
+	if raw, ok := unwrapRawBinary(payload); ok {
+		return formatChannelBinaryMessage(id, index, raw.Data)
+	}
+	encoded, err := encodeChannelJSON(payload)
+	if err != nil {
+		return "", err
+	}
+	return runCallbackJS(id, fmt.Sprintf("{message:%s,index:%d}", encoded, index)), nil
+}
+
+func encodeChannelJSON(payload any) (string, error) {
 	if payload != nil {
 		payload = NormalizeNilSlices(payload)
 	}
@@ -125,7 +141,7 @@ func formatChannelMessage(id uint64, index uint32, payload any) (string, error) 
 	if err != nil {
 		return "", fmt.Errorf("%s: marshal channel payload: %w", ErrCodeInternal, err)
 	}
-	return runCallbackJS(id, fmt.Sprintf("{message:%s,index:%d}", encoded, index)), nil
+	return encoded, nil
 }
 
 // FormatChannelBinaryMessageJS is FormatChannelMessageJS for raw bytes, which
@@ -134,6 +150,10 @@ func FormatChannelBinaryMessageJS(id uint64, index uint32, data []byte) (string,
 	if id == 0 {
 		return "", fmt.Errorf("%s: channel ID must be positive", ErrCodeInvalidArgs)
 	}
+	return formatChannelBinaryMessage(id, index, data)
+}
+
+func formatChannelBinaryMessage(id uint64, index uint32, data []byte) (string, error) {
 	b64JSON, err := marshalSafeJSJSON(base64.StdEncoding.EncodeToString(data))
 	if err != nil {
 		return "", fmt.Errorf("%s: marshal binary channel payload: %w", ErrCodeInternal, err)
@@ -411,6 +431,20 @@ func (c *Channel[T]) Send(chunk T) error {
 	defer st.mu.Unlock()
 	if st.closed {
 		return fmt.Errorf("%s: channel %d is closed", ErrCodeInvalidTarget, c.id)
+	}
+	if transport, ok := c.sender.(channelTransport); ok && c.tauri {
+		raw, binary := unwrapRawBinary(chunk)
+		data := raw.Data
+		if !binary {
+			jsonText, err := encodeChannelJSON(chunk)
+			if err != nil {
+				return err
+			}
+			data = []byte(jsonText)
+		}
+		index := st.next
+		st.next++
+		return transport.SendChannelMessage(uint32(c.id), index, data, binary)
 	}
 	js, err := formatChannelMessage(c.id, st.next, chunk)
 	if err != nil {

@@ -120,8 +120,10 @@ using `ch, err := b.openChannel(ctx, args.OnEvent)` in the generated main
 package. Handle the error, call `ch.Send(progress)` for each update and
 call `ch.Close()` when the stream finishes. The helper sends updates to the invoking
 webview even when it moves to a different window. Delivery stops if that
-document navigates away or closes. Migration keeps existing main.go files, so an
-older entry point may need the helper from a freshly generated project.
+document navigates away or closes. For a Rust `InvokeResponseBody::Raw`
+chunk, use `ch.Send(ipc.NewRawBinary(data, ""))`. The page receives an
+`ArrayBuffer`. Migration keeps existing main.go files, so an older entry
+point may need the helper from a freshly generated project.
 
 For Tauri v2, `gouri migrate` sets `app.tauriWindowDefaults`. An empty
 window list stays empty, explicit blank titles stay blank, and macOS title

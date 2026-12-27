@@ -401,51 +401,14 @@ func jsonUnmarshalStrictString(data []byte, dst *string) error {
 
 // ChannelOn mirrors JavaScriptChannelId::channel_on (channel.rs:273-334).
 func (id JavaScriptChannelID) ChannelOn(webview Webview) Channel {
-	callbackFn := id.Callback
-	callbackID := uint32(callbackFn)
+	callbackID := uint32(id.Callback)
 	var counter atomic.Uint64
 
 	return newChannelWithID(
 		callbackID,
 		func(body InvokeResponseBody) error {
 			currentIndex := counter.Add(1) - 1
-
-			if interceptor := webview.ChannelInterceptor(); interceptor != nil {
-				if interceptor(webview, callbackFn, int(currentIndex), body.snapshot()) {
-					return nil
-				}
-			}
-
-			switch {
-			case body.Kind == InvokeResponseBodyJSON && len(body.JSON) < MaxJSONDirectExecuteThreshold:
-				return webview.Eval(FormatRawJS(
-					callbackID,
-					fmt.Sprintf("{ message: %s, index: %d }", body.JSON, currentIndex),
-				))
-			case body.Kind == InvokeResponseBodyRaw && len(body.Raw) < MaxRawDirectExecuteThreshold:
-				bytesJSON := marshalBytesAsJSONArray(body.Raw)
-				return webview.Eval(FormatRawJS(
-					callbackID,
-					fmt.Sprintf("{ message: new Uint8Array(%s).buffer, index: %d }", bytesJSON, currentIndex),
-				))
-			default:
-				queue := webview.ChannelQueue()
-				if queue == nil {
-					return ErrMissingChannelQueue
-				}
-				dataID, ok := queue.insertOwned(webview.Label(), body, webview.IsRegistered)
-				if !ok {
-					return nil
-				}
-				return webview.Eval(fmt.Sprintf(
-					"window.__TAURI_INTERNALS__.invoke('%s', null, { headers: { '%s': '%d' } }).then((response) => window.__TAURI_INTERNALS__.runCallback(%d, { message: response, index: %d })).catch(console.error)",
-					FetchChannelDataCommand,
-					ChannelIDHeaderName,
-					dataID,
-					callbackID,
-					currentIndex,
-				))
-			}
+			return id.SendMessage(webview, currentIndex, body)
 		},
 		func() {
 			currentIndex := counter.Load()
@@ -455,6 +418,49 @@ func (id JavaScriptChannelID) ChannelOn(webview Webview) Channel {
 			))
 		},
 	)
+}
+
+// SendMessage shares Tauri's inline and queued paths with migrated commands
+// that already assign the channel index in their own Send method.
+func (id JavaScriptChannelID) SendMessage(webview Webview, currentIndex uint64, body InvokeResponseBody) error {
+	callbackFn := id.Callback
+	callbackID := uint32(callbackFn)
+	if interceptor := webview.ChannelInterceptor(); interceptor != nil {
+		if interceptor(webview, callbackFn, int(currentIndex), body.snapshot()) {
+			return nil
+		}
+	}
+
+	switch {
+	case body.Kind == InvokeResponseBodyJSON && len(body.JSON) < MaxJSONDirectExecuteThreshold:
+		return webview.Eval(FormatRawJS(
+			callbackID,
+			fmt.Sprintf("{ message: %s, index: %d }", body.JSON, currentIndex),
+		))
+	case body.Kind == InvokeResponseBodyRaw && len(body.Raw) < MaxRawDirectExecuteThreshold:
+		bytesJSON := marshalBytesAsJSONArray(body.Raw)
+		return webview.Eval(FormatRawJS(
+			callbackID,
+			fmt.Sprintf("{ message: new Uint8Array(%s).buffer, index: %d }", bytesJSON, currentIndex),
+		))
+	default:
+		queue := webview.ChannelQueue()
+		if queue == nil {
+			return ErrMissingChannelQueue
+		}
+		dataID, ok := queue.insertOwned(webview.Label(), body, webview.IsRegistered)
+		if !ok {
+			return nil
+		}
+		return webview.Eval(fmt.Sprintf(
+			"window.__TAURI_INTERNALS__.invoke('%s', null, { headers: { '%s': '%d' } }).then((response) => window.__TAURI_INTERNALS__.runCallback(%d, { message: response, index: %d })).catch(console.error)",
+			FetchChannelDataCommand,
+			ChannelIDHeaderName,
+			dataID,
+			callbackID,
+			currentIndex,
+		))
+	}
 }
 
 // ChannelFromCallbackFn mirrors Channel::from_callback_fn (channel.rs:409-450).

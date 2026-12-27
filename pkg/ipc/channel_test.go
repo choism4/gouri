@@ -287,3 +287,20 @@ func TestTauriChannelAllowsCallbackZero(t *testing.T) {
 		t.Fatal("native zero-value channel sent a message")
 	}
 }
+
+func TestChannelRawBinaryFallback(t *testing.T) {
+	var sent string
+	ch := ipc.NewTauriChannel[any](8, ipc.ChannelSenderFunc(func(js string) error { sent = js; return nil }))
+	b := ipc.NewRawBinary([]byte{0, 127, 255}, "")
+	script, err := ch.FormatJS(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ch.Send(&b); err != nil {
+		t.Fatal(err)
+	}
+	want, err := ipc.FormatChannelBinaryMessageJS(8, 0, b.Data)
+	if err != nil || sent != want || script != want {
+		t.Fatalf("binary channel %q, %v", sent, err)
+	}
+}
