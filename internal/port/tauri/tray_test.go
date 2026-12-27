@@ -430,3 +430,33 @@ func TestCorePluginsIncludeTrayUnconditionally(t *testing.T) {
 		}
 	}
 }
+
+func TestTrayCommands213(t *testing.T) {
+	guitest.Headless(t, "tray commands use an in-memory platform")
+	for _, target := range []muda.TargetOS{muda.TargetOSMacOS, muda.TargetOSWindows, muda.TargetOSLinux} {
+		s := newMenuApp(t, target)
+		b := NewTrayIconBuilderWithID("status").IconTemplated(seed(1)).NativeIcon(NativeIconFolder).AutosaveName("org.example.status").ShowMenuOnRightClick(false)
+		if b.icon != nil || b.attrs.NativeIcon == nil || *b.attrs.NativeIcon != NativeIconFolder || b.attrs.IconIsTemplate || b.attrs.MenuOnRightClick || *b.attrs.AutosaveName != "org.example.status" {
+			t.Fatal("tray options")
+		}
+		tray := need[*TrayIcon](t)(b.Build(s.app))
+		s.menus.take()
+		err := errors.Join(tray.SetNativeIcon(ref(NativeIconAdd)), tray.SetIconTemplated(ref(seed(1))), tray.SetShowMenuOnRightClick(false), tray.ShowMenu())
+		if err != nil {
+			t.Error(err)
+		}
+		got := s.menus.take()
+		check := func(part string, want bool) {
+			if strings.Contains(got, part) != want {
+				t.Errorf("%v %q should contain %q = %t", target, got, part, want)
+			}
+		}
+		check("set_native_icon list-add-symbolic", true)
+		check("set_show_menu_on_right_click false", target != muda.TargetOSLinux)
+		check("show_menu\n", true)
+		check("set_icon_with_as_template 1x1:[1, 0, 0, 255] true", target == muda.TargetOSMacOS)
+		check("set_icon 1x1:[1, 0, 0, 255]", target != muda.TargetOSMacOS)
+		tray.Close()
+		s.end()
+	}
+}

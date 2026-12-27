@@ -821,8 +821,18 @@ func TestMenuTrayPermissions(t *testing.T) {
 		name     string
 		commands map[string]command
 		n        int
-	}{{menuPlugin, "menu", menuCommands, 22}, {trayPlugin, "tray", trayCommands, 12}} {
+	}{{menuPlugin, "menu", menuCommands, 22}, {trayPlugin, "tray", trayCommands, 16}} {
 		want := permitted(t, x.name)
+		if x.name == "tray" {
+			// Keep all 2.12 commands and compare the complete set against
+			// crates/tauri/permissions/tray in tauri-v2.13.1.
+			for _, old := range want {
+				if _, ok := x.commands[old]; !ok {
+					t.Errorf("missing legacy command %q", old)
+				}
+			}
+			want = permitted(t, "tray-2.13")
+		}
 		if got := slices.Sorted(maps.Keys(x.commands)); !slices.Equal(got, want) || len(want) != x.n {
 			t.Errorf("%s: %v, want %v", x.name, got, want)
 		}

@@ -111,7 +111,7 @@ func TestGeneratedCoreCommandThreads(t *testing.T) {
 		}
 		seen[cmd] = true
 	}
-	for _, name := range []string{"app|version", "app|default_window_icon", "path|resolve", "path|resolve_external_bin", "resources|close", "image|rgba", "tray|new", "menu|append", "menu|set_as_windows_menu_for_nsapp"} {
+	for _, name := range []string{"app|version", "app|default_window_icon", "path|resolve", "path|resolve_external_bin", "resources|close", "image|rgba", "tray|new", "tray|set_icon_templated", "tray|set_native_icon", "tray|set_show_menu_on_right_click", "tray|show_menu", "menu|append", "menu|set_as_windows_menu_for_nsapp"} {
 		if !seen["plugin:"+name] {
 			t.Errorf("%s should run on the main thread", name)
 		}

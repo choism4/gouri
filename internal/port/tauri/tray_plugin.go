@@ -10,6 +10,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 )
@@ -39,15 +40,19 @@ func (s *borrowedStr) UnmarshalJSON(data []byte) error {
 
 // TrayIconOptions are the options of the command new.
 type TrayIconOptions struct {
-	ID                  *string  `json:"id"`
-	Menu                *itemRef `json:"menu"`
-	Icon                *jsImage `json:"icon"`
-	Tooltip             *string  `json:"tooltip"`
-	Title               *string  `json:"title"`
-	TempDirPath         *pathBuf `json:"tempDirPath"`
-	IconAsTemplate      *bool    `json:"iconAsTemplate"`
-	MenuOnLeftClick     *bool    `json:"menuOnLeftClick"`
-	ShowMenuOnLeftClick *bool    `json:"showMenuOnLeftClick"`
+	ID                   *string     `json:"id"`
+	Menu                 *itemRef    `json:"menu"`
+	Icon                 *jsImage    `json:"icon"`
+	NativeIcon           *NativeIcon `json:"nativeIcon"`
+	Tooltip              *string     `json:"tooltip"`
+	Title                *string     `json:"title"`
+	TempDirPath          *pathBuf    `json:"tempDirPath"`
+	AutosaveName         *string     `json:"autosaveName"`
+	IconIsTemplate       *bool       `json:"iconIsTemplate"`
+	IconAsTemplate       *bool       `json:"iconAsTemplate"`
+	MenuOnLeftClick      *bool       `json:"menuOnLeftClick"`
+	ShowMenuOnLeftClick  *bool       `json:"showMenuOnLeftClick"`
+	ShowMenuOnRightClick *bool       `json:"showMenuOnRightClick"`
 }
 
 // newTrayCommand is the command new. It takes handler, also when it fails.
@@ -71,10 +76,22 @@ func newTrayCommand(w *Webview, o TrayIconOptions, handler ipc.Channel) (any, er
 		if err != nil {
 			return nil, err
 		}
-		b.Icon(*icon)
+		if o.IconIsTemplate != nil && *o.IconIsTemplate || o.IconAsTemplate != nil && *o.IconAsTemplate {
+			b.IconTemplated(*icon)
+		} else {
+			b.Icon(*icon)
+		}
+	} else if o.NativeIcon != nil {
+		b.NativeIcon(*o.NativeIcon)
 	}
 	b.attrs.Tooltip, b.attrs.Title, b.attrs.TempDirPath = o.Tooltip, o.Title, (*string)(o.TempDirPath)
-	if o.IconAsTemplate != nil {
+	if o.AutosaveName != nil {
+		b.AutosaveName(*o.AutosaveName)
+	}
+	if o.ShowMenuOnRightClick != nil {
+		b.ShowMenuOnRightClick(*o.ShowMenuOnRightClick)
+	}
+	if ctx := w.manager().context; o.Icon == nil && o.IconAsTemplate != nil && (ctx == nil || !coreAtLeast13(ctx.TauriCrateVersion)) {
 		b.IconAsTemplate(*o.IconAsTemplate)
 	}
 	if o.MenuOnLeftClick != nil {
@@ -115,6 +132,21 @@ func trayValue[T any](key string, set func(*TrayIcon, T) error) command {
 	})
 }
 
+func trayImageCommand(set func(*TrayIcon, *image.Image) error) command {
+	return oneTray(func(c *commandCall) func(*TrayIcon) error {
+		w := c.webview()
+		var icon *jsImage
+		c.arg("icon", &icon)
+		return func(t *TrayIcon) error {
+			img, err := icon.into(w)
+			if err != nil {
+				return err
+			}
+			return set(t, img)
+		}
+	})
+}
+
 var trayCommands = map[string]command{
 	"new": {run: func(c *commandCall) func() (any, error) {
 		w := c.webview()
@@ -151,18 +183,11 @@ var trayCommands = map[string]command{
 			return nil, nil
 		}
 	}},
-	"set_icon": oneTray(func(c *commandCall) func(*TrayIcon) error {
-		w := c.webview()
-		var icon *jsImage
-		c.arg("icon", &icon)
-		return func(t *TrayIcon) error {
-			img, err := icon.into(w)
-			if err != nil {
-				return err
-			}
-			return t.SetIcon(img)
-		}
-	}),
+	"set_icon":                     trayImageCommand((*TrayIcon).SetIcon),
+	"set_icon_templated":           trayImageCommand((*TrayIcon).SetIconTemplated),
+	"set_native_icon":              trayValue("icon", (*TrayIcon).SetNativeIcon),
+	"show_menu":                    oneTray(func(*commandCall) func(*TrayIcon) error { return (*TrayIcon).ShowMenu }),
+	"set_show_menu_on_right_click": trayValue("onRight", (*TrayIcon).SetShowMenuOnRightClick),
 	"set_menu": oneTray(func(c *commandCall) func(*TrayIcon) error {
 		w := c.webview()
 		var menu *itemRef

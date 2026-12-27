@@ -10,11 +10,16 @@ package tauri
 
 import "github.com/choism4/gouri/internal/port/semver"
 
+func coreAtLeast13(crateVersion string) bool {
+	v, err := semver.ParseVersion(crateVersion)
+	return err == nil && v.Major == 2 && v.Minor >= 13
+}
+
 // GlobalTauriScriptForVersion selects the upstream global API belonging to
 // the imported crate. Keep the legacy bundle for projects without a lock,
 // consistent with the fallback for app.tauri_version.
 func GlobalTauriScriptForVersion(crateVersion string) string {
-	if v, err := semver.ParseVersion(crateVersion); err == nil && v.Major == 2 && v.Minor >= 13 {
+	if coreAtLeast13(crateVersion) {
 		return script("bundle.global.2.13")
 	}
 	return GlobalTauriScript()
