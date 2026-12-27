@@ -358,16 +358,16 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 
 	w.Width, w.Height = core.DefaultWindowWidth, core.DefaultWindowHeight
 	size := o.LogicalSize()
-	if size.Width != nil && *size.Width >= 0 {
+	if size.Width != nil && (tauriDefaults || *size.Width >= 0) {
 		w.Width = *size.Width
 	}
-	if size.Height != nil && *size.Height >= 0 {
+	if size.Height != nil && (tauriDefaults || *size.Height >= 0) {
 		w.Height = *size.Height
 	}
-	if size.MinWidth != nil && *size.MinWidth >= 0 {
+	if size.MinWidth != nil && (tauriDefaults || *size.MinWidth >= 0) {
 		w.MinWidth = size.MinWidth
 	}
-	if size.MinHeight != nil && *size.MinHeight >= 0 {
+	if size.MinHeight != nil && (tauriDefaults || *size.MinHeight >= 0) {
 		w.MinHeight = size.MinHeight
 	}
 	// The Tauri builder applies center after the explicit position.
@@ -400,8 +400,8 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 	case tauriutils.ThemeLight, tauriutils.ThemeDark:
 		w.Theme = &theme
 	}
-	if r, g, b, a, ok := core.ParseHexColor(o.BackgroundColor); ok && !(s.GOOS == "linux" && o.Transparent) {
-		// core knows #RGBA, which ParseColor of the port does not. On Linux transparent wins.
+	if r, g, b, a, ok := core.ParseHexColor(o.BackgroundColor); ok && (tauriDefaults || !(s.GOOS == "linux" && o.Transparent)) {
+		// Tauri passes the window color to Tao even when WebKitGTK makes the webview transparent.
 		w.BackgroundColor = &tauriutils.Color{R: r, G: g, B: b, A: a}
 	}
 	switch policy := tauriutils.BackgroundThrottlingPolicy(strings.ToLower(strings.TrimSpace(o.BackgroundThrottling))); policy {

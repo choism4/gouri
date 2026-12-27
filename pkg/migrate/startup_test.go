@@ -143,3 +143,31 @@ func TestTauriDevelopmentCSP(t *testing.T) {
 		}
 	}
 }
+
+func TestTauriWindowPlatformValues(t *testing.T) {
+	const input = `{"productName":"Demo","identifier":"com.example.test","version":"1.0.0","app":{"windows":[{"width":-5.5,"height":-2,"minWidth":-1.5,"minHeight":-3,"transparent":true,"backgroundColor":"#12345678"}]}}`
+	if _, err := core.ParseConfig([]byte(input)); err == nil || !strings.Contains(err.Error(), "non-negative") {
+		t.Fatalf("native size validation: %v", err)
+	}
+	_, b, _, err := TranslateConfigBytesWithJSON([]byte(input), "Demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := core.ParseConfig(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, platform := range []string{"linux", "darwin", "windows"} {
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: platform})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := app.Config.App.Windows[0]
+		if w.Width != -5.5 || w.Height != -2 || w.MinWidth == nil || *w.MinWidth != -1.5 || w.MinHeight == nil || *w.MinHeight != -3 {
+			t.Errorf("%s: changed logical dimensions: %s", platform, b)
+		}
+		if c := w.BackgroundColor; !w.Transparent || c == nil || c.R != 0x12 || c.G != 0x34 || c.B != 0x56 || c.A != 0x78 {
+			t.Errorf("%s: transparent=%v background=%v", platform, w.Transparent, c)
+		}
+	}
+}

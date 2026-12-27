@@ -1444,7 +1444,8 @@ func ParseConfig(data []byte) (Config, error) {
 			{"width", size.Width}, {"height", size.Height},
 			{"minWidth", size.MinWidth}, {"minHeight", size.MinHeight},
 		} {
-			if field.value != nil && *field.value < 0 {
+			// Tauri hands logical sizes to the platform unchanged.
+			if !cfg.App.TauriWindowDefaults && field.value != nil && *field.value < 0 {
 				return Config{}, fmt.Errorf("config: window %q %s must be non-negative, got %g", w.Label, field.name, *field.value)
 			}
 		}
