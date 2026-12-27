@@ -42,6 +42,29 @@ func post(t *testing.T, cmd, kind string, data []byte) http.Request[[]byte] {
 	}
 	return r
 }
+func TestParseInvokeCommandObject(t *testing.T) {
+	p := Protocol{JSONCommands: map[string]bool{"echo": true}}
+	body := []byte(` {"a":1,"a":2} `)
+	req, err := p.parseInvokeRequest(post(t, "echo", jsonType, body))
+	clear(body)
+	if err != nil || req.Arguments == nil || len(req.Arguments.Pairs) != 2 || string(req.Body.Data) != `{"a":1,"a":2}` {
+		t.Fatalf("command body %#v, %v", req.Body, err)
+	}
+	for _, other := range []struct{ command, kind string }{{"echo", rawType}, {"plain", jsonType}} {
+		req, err := p.parseInvokeRequest(post(t, other.command, other.kind, []byte(`{"x":1}`)))
+		if err != nil || req.Arguments != nil {
+			t.Fatalf("unexpected object on %s: %v", other.command, err)
+		}
+	}
+	for _, input := range []string{`{"a":1e999}`, `{"name":"\ud800"}`, `{"a":1} trailing`, `{"a":[1,]}`} {
+		_, a := p.parseInvokeRequest(post(t, "echo", jsonType, []byte(input)))
+		_, b := p.parseInvokeRequest(post(t, "plain", jsonType, []byte(input)))
+		if a == nil || b == nil || a.Error() != b.Error() {
+			t.Errorf("input %s produced %v and %v", input, a, b)
+		}
+	}
+}
+
 func TestParseInvokeRequest(t *testing.T) {
 	for _, tc := range []struct {
 		kind       string

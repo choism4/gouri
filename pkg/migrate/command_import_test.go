@@ -80,8 +80,8 @@ func TestGeneratedRequestCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(got), `gourirt.WithTauriRequestCommands("read", "upload")`) {
-		t.Fatal("expected only the two tauri::ipc::Request bindings under their wire names")
+	if !strings.Contains(string(got), `gourirt.WithTauriRequestCommands("plain", "read", "typed", "upload")`) {
+		t.Fatal("expected all bindings that call tauricmd.NewRequest under their wire names")
 	}
 }
 

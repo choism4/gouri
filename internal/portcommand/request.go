@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"sync/atomic"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 // Rejection keeps a command's JSON error value separate from the text
@@ -14,6 +17,45 @@ type Rejection struct {
 }
 
 func (r Rejection) Error() string { return r.Message }
+
+type argumentsKey struct{}
+
+// Arguments keeps the protocol's private snapshot for one Tauri command.
+// A router may pass different arguments or invoke a different command.
+type Arguments struct {
+	command  string
+	original json.RawMessage
+	object   *serdejson.Object
+}
+
+func WithArguments(ctx context.Context, command string, original json.RawMessage, object *serdejson.Object) context.Context {
+	// A command may keep its context for a long-lived channel. Transfer
+	// the parsed object to the first matching binding instead of retaining
+	// the full IPC body in every descendant of that context.
+	slot := new(atomic.Pointer[Arguments])
+	slot.Store(&Arguments{command, original, object})
+	return context.WithValue(ctx, argumentsKey{}, slot)
+}
+
+func TakeArguments(ctx context.Context, command string) *Arguments {
+	if ctx == nil {
+		return nil
+	}
+	slot, _ := ctx.Value(argumentsKey{}).(*atomic.Pointer[Arguments])
+	if slot != nil {
+		if a := slot.Load(); a != nil && a.command == command && slot.CompareAndSwap(a, nil) {
+			return a
+		}
+	}
+	return nil
+}
+
+func (a *Arguments) Object(payload json.RawMessage) *serdejson.Object {
+	if a == nil || !bytes.Equal(a.original, payload) {
+		return nil
+	}
+	return a.object
+}
 
 type rawKey struct{}
 type rawRequest struct {

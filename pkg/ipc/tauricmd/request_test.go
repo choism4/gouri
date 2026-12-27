@@ -7,8 +7,52 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/portcommand"
 )
+
+func TestPreparedCommandArguments(t *testing.T) {
+	src := json.RawMessage(`{"a":1,"a":2,"nested":[true]}`)
+	parsed, err := serdejson.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obj := parsed.(*serdejson.Object)
+	ctx := portcommand.WithArguments(context.Background(), "read", src, obj)
+	payload := bytes.Clone(src)
+	if NewRequest(ctx, "redirect", payload).arguments != nil || NewRequest(nil, "read", payload).arguments != nil {
+		t.Fatal("different command consumed argument snapshot")
+	}
+	req := NewRequest(ctx, "read", payload)
+	if req.arguments.Object(payload) != obj || NewRequest(ctx, "read", payload).arguments != nil {
+		t.Fatal("incorrect request binding")
+	}
+	decode := func(want int) {
+		t.Helper()
+		var n int
+		args := req.Args("renamed")
+		if err := args.Decode("a", "", &n); err != nil || n != want {
+			t.Fatalf("got %d, want %d, %v", n, want, err)
+		}
+		var v any
+		if err := args.Decode("nested", "", &v); err != nil || v.([]any)[0] != true {
+			t.Fatalf("nested %v, %v", v, err)
+		}
+		v.([]any)[0] = false
+	}
+	decode(2)
+	decode(2)
+	payload[bytes.IndexByte(payload, '2')] = '7'
+	if req.arguments.Object(payload) != nil {
+		t.Fatal("stale arguments after edit")
+	}
+	decode(7)
+	req.Body = json.RawMessage(`{"a":`)
+	args := req.Args("read")
+	if args.err == nil {
+		t.Fatal("bad replacement accepted")
+	}
+}
 
 func TestOriginalBody(t *testing.T) {
 	ctx := context.Background()

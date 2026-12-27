@@ -31,12 +31,17 @@ func NewArgs(name string, payload json.RawMessage) Args {
 		return a
 	}
 	value, err := serdejson.Parse(payload)
+	if obj, ok := value.(*serdejson.Object); ok && err == nil {
+		return objectArgs(name, obj)
+	}
 	a.err = err
-	if obj, ok := value.(*serdejson.Object); ok {
-		a.fields = make(map[string]any, len(obj.Pairs))
-		for _, pair := range obj.Pairs {
-			a.fields[pair.Key] = pair.Val
-		}
+	return a
+}
+
+func objectArgs(name string, obj *serdejson.Object) Args {
+	a := Args{name: name, fields: make(map[string]any, len(obj.Pairs))}
+	for _, pair := range obj.Pairs {
+		a.fields[pair.Key] = pair.Val
 	}
 	return a
 }

@@ -42,7 +42,8 @@ type DesktopIPC interface {
 }
 
 type Context struct {
-	DesktopIPC DesktopIPC
+	DesktopIPC   DesktopIPC
+	JSONCommands map[string]bool
 	// Schemes is that of wry.Extension, from desktop adoption, for the addresses of pages on Windows.
 	Schemes []string
 	// DocumentPolicy is supplied by desktop adoption before building the app.

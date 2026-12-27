@@ -43,6 +43,7 @@ type BindingOptions struct {
 type Bindings struct {
 	options        BindingOptions
 	commands       *ipc.Router
+	requests       map[string]bool
 	responses      *responseQueue
 	inflight       *ipc.DirectInflightTracker
 	handoffs       sync.Map // commandView to *handoff
@@ -87,6 +88,15 @@ func (b *Bindings) Connect(builder *tauri.Builder, c *tauri.Context, app Applica
 	b.responses.goos = b.goos
 	b.commands.SetPolicy(slot.current.Load().Policy)
 	c.DesktopIPC, slot.bindings, b.policy = b, b, slot
+	if b.options.Direct != nil && len(b.options.Requests) > 0 {
+		b.requests = make(map[string]bool, len(b.options.Requests))
+		for _, name := range b.options.Requests {
+			if !strings.HasPrefix(name, "plugin:") {
+				b.requests[name] = true
+			}
+		}
+		c.JSONCommands = b.requests
+	}
 	return builder, nil
 }
 
@@ -401,7 +411,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			args = []byte(*payload.JSON)
 		}
 	} else if r.Body.Raw {
-		if !isPlugin && !own && b.options.Direct != nil && slices.Contains(b.options.Requests, r.Command) {
+		if !isPlugin && !own && b.requests[r.Command] {
 			// A generated request binding reads the raw bytes from context.
 			// There is no JSON argument to parse or expand into decimal digits.
 			args = nil
@@ -411,6 +421,9 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		if !isPlugin && !own {
 			d.ctx = portcommand.WithRawRequest(d.ctx, r.Command, args, r.Body.Data)
 		}
+	}
+	if !wrapped && !own && !isPlugin && r.Arguments != nil {
+		d.ctx = portcommand.WithArguments(d.ctx, r.Command, args, r.Arguments)
 	}
 	reply := func(entry ipc.ResponseEntry) {
 		if !envelope {

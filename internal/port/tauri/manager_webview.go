@@ -433,7 +433,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 	if slices.Contains(m.context.Schemes, u.Scheme()) {
 		origin = u.Scheme() + "://" + u.HostStr()
 	}
-	transport := ipc.Protocol{Policy: m.context.DocumentPolicy, WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Documents: viewDocuments, Lookup: func(label string) ipc.ProtocolView {
+	transport := ipc.Protocol{JSONCommands: m.context.JSONCommands, Policy: m.context.DocumentPolicy, WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Documents: viewDocuments, Lookup: func(label string) ipc.ProtocolView {
 		w := lookup()
 		if label != labelForView || w == nil {
 			return nil

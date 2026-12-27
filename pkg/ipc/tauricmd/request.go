@@ -11,8 +11,9 @@ import (
 // contains JSON. When Raw is true it holds the original bytes, which may
 // be empty. Read headers with ipc.HeaderFromContext or ipc.HeadersFromContext.
 type Request struct {
-	Body []byte
-	Raw  bool
+	Body      []byte
+	Raw       bool
+	arguments *portcommand.Arguments
 }
 
 type requestKey struct{}
@@ -23,11 +24,14 @@ func NewRequest(ctx context.Context, command string, payload json.RawMessage) Re
 	if data, ok := portcommand.RawRequest(ctx, command, payload); ok {
 		return Request{Body: data, Raw: true}
 	}
-	return Request{Body: payload}
+	return Request{Body: payload, arguments: portcommand.TakeArguments(ctx, command)}
 }
 
 // Context makes the request available to a migrated handler.
 func (r Request) Context(ctx context.Context) context.Context {
+	// The backend can hold this context beyond the lifetime of the
+	// generated argument decoder. Keep just the original request.
+	r.arguments = nil
 	return context.WithValue(ctx, requestKey{}, r)
 }
 
@@ -46,6 +50,9 @@ func RequestFromContext(ctx context.Context) (Request, bool) {
 func (r Request) Args(name string) Args {
 	if r.Raw {
 		return Args{name: name, raw: true}
+	}
+	if obj := r.arguments.Object(r.Body); obj != nil {
+		return objectArgs(name, obj)
 	}
 	return NewArgs(name, r.Body)
 }

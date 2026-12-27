@@ -58,9 +58,11 @@ type InvokeRequest struct {
 	Callback, Error uint32
 	URL             *url.URL
 	Body            ProtocolBody
-	Headers         *http.HeaderMap
-	InvokeKey       string
-	Inline          bool // the page cannot fetch, so the answer has to be in the reply itself
+	// Arguments contains the object decoded from Body for a generated command.
+	Arguments *serdejson.Object `json:"-"`
+	Headers   *http.HeaderMap
+	InvokeKey string
+	Inline    bool // the page cannot fetch, so the answer has to be in the reply itself
 }
 type ProtocolReply struct {
 	Body  ProtocolBody
@@ -99,6 +101,8 @@ type DocumentPolicy interface {
 // Protocol is installed for one manager. Lookup must acquire a live view or
 // return nil. The host owns the isolation key and must keep it immutable.
 type Protocol struct {
+	// JSONCommands names bindings that consume serde_json values directly.
+	JSONCommands map[string]bool
 	Policy       DocumentPolicy
 	Lookup       func(label string) ProtocolView
 	Authority    *RuntimeAuthority
@@ -841,7 +845,18 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 		if !hasPayload {
 			body = []byte("{}")
 		}
-		req.Body.Data, err = protocolJSON(body)
+		if p.JSONCommands[req.Command] {
+			// Tauri decodes the JSON once, before visiting individual arguments.
+			// Keep the bytes as well for Request and for routers that edit them.
+			var v any
+			v, err = serdejson.Parse(body)
+			if err == nil {
+				req.Body.Data = slices.Clone(bytes.Trim(body, " \t\r\n"))
+				req.Arguments, _ = v.(*serdejson.Object)
+			}
+		} else {
+			req.Body.Data, err = protocolJSON(body)
+		}
 	default:
 		err = fmt.Errorf("content type %s is not implemented", kind)
 	}

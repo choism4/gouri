@@ -38,7 +38,7 @@ func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock pluginCod
 	// ordering, using the name the frontend actually invokes after rename.
 	var synchronous, requests []string
 	for _, cmd := range commands {
-		if cmd.takesRequest() {
+		if len(cmd.Params) > 0 || cmd.takesRequest() {
 			requests = append(requests, fmt.Sprintf("%q", cmd.Name))
 		}
 		if !cmd.IsAsync {
