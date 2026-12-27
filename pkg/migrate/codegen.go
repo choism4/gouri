@@ -515,9 +515,9 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		warnings = append(warnings, fmt.Sprintf("unresolved Rust type %q mapped to any", ident))
 	}
 
-	// Ensure every map[K]V uses a JSON-compatible Go map key type K (string or integer),
-	// rewriting slice aliases, struct keys, and `= any` enum/unresolved keys to string.
-	sanitizeMapKeyTypes(cleanAliases, cleanStructs, cleanCmds)
+	// The application codec also supports Rust's boolean map keys. Library
+	// bindings use encoding/json, which only accepts strings and integers.
+	sanitizeMapKeyTypes(cleanAliases, cleanStructs, cleanCmds, appCommands)
 
 	return normalizedCodegenPlan{
 		structs:       cleanStructs,
@@ -532,7 +532,7 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 	}
 }
 
-func sanitizeMapKeyTypes(aliases []RustTypeAlias, structs []RustStruct, cmds []RustCommand) {
+func sanitizeMapKeyTypes(aliases []RustTypeAlias, structs []RustStruct, cmds []RustCommand, appCommands bool) {
 	aliasMap := make(map[string]string, len(aliases))
 	for _, a := range aliases {
 		aliasMap[a.Name] = a.GoTarget
@@ -540,6 +540,8 @@ func sanitizeMapKeyTypes(aliases []RustTypeAlias, structs []RustStruct, cmds []R
 
 	isJSONMapKeyIdent := func(name string) bool {
 		switch name {
+		case "bool":
+			return appCommands
 		case "string",
 			"int", "int8", "int16", "int32", "int64",
 			"uint", "uint8", "uint16", "uint32", "uint64",

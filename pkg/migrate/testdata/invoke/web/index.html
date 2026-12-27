@@ -143,6 +143,13 @@ async function main(){
     await rejection("reject_value",{value})
   }
   await rejection("reject_async",{})
+  for (const kind of [0,1,2,3]) await test("ratio",{kind})
+  for (const name of ["readings","counts","flags"]) await test(name,{})
+  for (const present of [true,false]) await test("optional_counts",{present})
+  for (const states of [{},{true:1,false:0},{"1":1},{"TRUE":1},{"false ":2},{"":0},{yes:1},{null:2}]) await test("echo_switches",{states})
+  for (const key of ["0","-0","127","-128","128","-129","-01","01","1.0","+1"," 1","1 ","1e2","","a","null","1x"]) await test("echo_codes",{codes:{[key]:"ok"}})
+  for (const key of ["1","-0","-1","65535","65536","01","3.5","NaN","9999999999999999999999999"]) await test("echo_ports",{ports:{[key]:true}})
+  await test("measurements",{})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

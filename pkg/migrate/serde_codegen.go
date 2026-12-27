@@ -59,7 +59,7 @@ func (p serdePlan) methods(b *bytes.Buffer, s RustStruct) {
 	if encode {
 		p.marshal(b, s)
 	} else if p.hasCollections(s) {
-		fmt.Fprintf(b, "func (src %s) MarshalJSON() ([]byte,error) {\n type plain %s\nreturn json.Marshal(ipc.NormalizeTauriCollections(plain(src)))\n}\n\n", s.Name, s.Name)
+		fmt.Fprintf(b, "func (src %s) MarshalJSON() ([]byte,error) {\n type plain %s\nreturn ipc.MarshalTauriJSON(plain(src))\n}\n\n", s.Name, s.Name)
 	}
 }
 
@@ -214,7 +214,7 @@ func (p serdePlan) marshal(b *bytes.Buffer, s RustStruct) {
 	fmt.Fprintf(b, "func (src %s) MarshalJSON() ([]byte,error) {\n type plain %s\n", s.Name, s.Name)
 	// The IPC normalizer leaves user marshalers alone. Normalize the
 	// method-free type here so Vec<T> still reaches the page as [].
-	b.WriteString("raw,err:=json.Marshal(ipc.NormalizeTauriCollections(plain(src)));if err!=nil{return nil,err}\n")
+	b.WriteString("raw,err:=ipc.MarshalTauriJSON(plain(src));if err!=nil{return nil,err}\n")
 	// Serde emits fields in declaration order. If the same name appears
 	// in an ordinary field and a flattened map, the page sees the last one.
 	b.WriteString("var direct map[string]json.RawMessage\nif err:=json.Unmarshal(raw,&direct);err!=nil{return nil,err}\n")
@@ -228,7 +228,7 @@ func (p serdePlan) marshal(b *bytes.Buffer, s RustStruct) {
 		}
 		if f.Flatten {
 			fmt.Fprintf(b, `{
-                raw,err:=json.Marshal(ipc.NormalizeTauriCollections(src.%s))
+                raw,err:=ipc.MarshalTauriJSON(src.%s)
                 if err!=nil {return nil,err}
                 var entries map[string]json.RawMessage
                 if err=json.Unmarshal(raw,&entries);err!=nil{return nil,err}
@@ -236,7 +236,7 @@ func (p serdePlan) marshal(b *bytes.Buffer, s RustStruct) {
             }
 `, f.GoName)
 		} else if f.platform != "" {
-			fmt.Fprintf(b, "raw,err:=json.Marshal(ipc.NormalizeTauriCollections(src.%s));if err!=nil{return nil,err}\nobject[%q]=raw\n", f.GoName, f.JSONName)
+			fmt.Fprintf(b, "raw,err:=ipc.MarshalTauriJSON(src.%s);if err!=nil{return nil,err}\nobject[%q]=raw\n", f.GoName, f.JSONName)
 		} else {
 			fmt.Fprintf(b, "if v,ok:=direct[%q];ok{object[%q]=v}\n", f.JSONName, f.JSONName)
 		}

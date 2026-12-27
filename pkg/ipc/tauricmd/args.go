@@ -51,6 +51,7 @@ func objectArgs(name string, obj *serdejson.Object) Args {
 // in source order, so a bad call reports the same first error as Rust.
 // integer names the Rust integer stored in the Go type (including collection
 // values), or is empty when the Go type already has the required width.
+// Maps can prefix a key width and a colon, e.g. "i8:u16" for map[int]uint.
 func (a *Args) Decode(key, integer string, dst any) error {
 	invalid := func(err error) error {
 		return &taurierr.Error{Kind: taurierr.ErrKindInvalidArgs, Arg0: a.name, Arg1: key, Cause: err}

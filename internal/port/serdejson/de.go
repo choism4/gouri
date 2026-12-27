@@ -484,6 +484,28 @@ func (p *strictJSONParser) parseString() (string, error) {
 	}
 }
 
+// VisitNumericKey follows serde_json's MapKeyDeserializer for a Value.
+// It deserializes a single number inside the key, retaining the inner
+// column on a range/type error. Whitespace is not consumed on either side.
+func VisitNumericKey(key string, visit func(any) error) error {
+	const expected = "invalid value: expected key to be a number in quotes"
+	if len(key) == 0 || (key[0] != '-' && (key[0] < '0' || key[0] > '9')) {
+		return fmt.Errorf(expected)
+	}
+	p := newParser([]byte(key))
+	v, err := p.parseNumber()
+	if err != nil {
+		return err
+	}
+	if err := visit(v); err != nil {
+		return p.consumed(err.Error())
+	}
+	if p.pos != len(key) {
+		return fmt.Errorf(expected)
+	}
+	return nil
+}
+
 func (p *strictJSONParser) parseNumber() (any, error) {
 	start := p.pos
 	if p.data[p.pos] == '-' {

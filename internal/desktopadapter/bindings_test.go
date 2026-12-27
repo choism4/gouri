@@ -326,7 +326,7 @@ func TestAdapterBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := core.InvokeRequest{ID: "q", Cmd: "read", Args: json.RawMessage(`["ok"]`)}
-	first := f.execute(f.d.ctx, req, false)
+	first := f.execute(f.d, req)
 	if !first.OK || string(first.Data) != `"ok!"` {
 		t.Fatal(string(first.Data))
 	}
@@ -577,7 +577,9 @@ func TestAdapterLegacyBinary(t *testing.T) {
 	for _, n := range []int{48, 49} {
 		f.Bind("read", func(context.Context, json.RawMessage) (any, error) { return ipc.BinaryResponse(make([]byte, n)), nil })
 		for _, env := range []bool{false, true} {
-			e := f.execute(f.d.ctx, core.InvokeRequest{Cmd: "read"}, env)
+			d := f.d
+			d.envelope = env
+			e := f.execute(d, core.InvokeRequest{Cmd: "read"})
 			if !e.OK || e.IsBinary != (!env || n > 48) {
 				t.Fatal(n, env)
 			}

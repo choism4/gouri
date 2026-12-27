@@ -135,7 +135,8 @@ func (b *Bindings) KeyScript(script string, https bool) (string, error) {
 func entryError(msg string) ipc.ResponseEntry {
 	return ipc.ResponseEntry{Data: []byte(msg), ContentType: "text/plain; charset=utf-8"}
 }
-func (b *Bindings) execute(ctx context.Context, r core.InvokeRequest, envelope bool) (out ipc.ResponseEntry) {
+func (b *Bindings) execute(d document, r core.InvokeRequest) (out ipc.ResponseEntry) {
+	ctx := d.ctx
 	defer func() {
 		if rec := recover(); rec != nil {
 			out = entryError(fmt.Sprintf("%s: command %q panicked: %v", ipc.ErrCodeHandlerPanic, r.Cmd, rec))
@@ -165,7 +166,14 @@ func (b *Bindings) execute(ctx context.Context, r core.InvokeRequest, envelope b
 	default:
 		response = b.commands.Handle(ctx, r)
 	}
-	return b.encode(response, envelope)
+	if d.tauriCommand {
+		entry, err := ipc.EncodeTauriResponseEntry(response)
+		if err != nil {
+			return entryError(err.Error())
+		}
+		return entry
+	}
+	return b.encode(response, d.envelope)
 }
 
 func (b *Bindings) encode(response core.InvokeResponse, envelope bool) ipc.ResponseEntry {
@@ -209,11 +217,11 @@ type document struct {
 	window, origin, command string
 	current                 func() bool
 	ctx                     context.Context
-	envelope                bool
+	envelope, tauriCommand  bool
 }
 
 func bindingDocument(v commandView, r port.InvokeRequest) document {
-	d := document{v, ipc.NativeWindowLabelFromContext(r.Context), ipc.OriginFromContext(r.Context), r.Command, r.Sender.IsCurrent, r.Context, false}
+	d := document{v, ipc.NativeWindowLabelFromContext(r.Context), ipc.OriginFromContext(r.Context), r.Command, r.Sender.IsCurrent, r.Context, false, false}
 	var sender ipc.ChannelSender = d
 	if native, ok := v.(port.Webview); ok {
 		sender = channelDocument{native, d}
@@ -262,7 +270,7 @@ func (d document) mayRun() bool { return d.live() && d.view.WindowLabel() == d.w
 // dispatchOwned takes ownership of req.Args. A handler may change them
 // or keep them beyond the return of the native callback.
 func (b *Bindings) dispatchOwned(d document, req core.InvokeRequest, done func(ipc.ResponseEntry), cancelled func()) {
-	b.start(d, b.beside(req.Cmd), func() ipc.ResponseEntry { return b.execute(d.ctx, req, d.envelope) }, done, cancelled)
+	b.start(d, b.beside(req.Cmd), func() ipc.ResponseEntry { return b.execute(d, req) }, done, cancelled)
 }
 
 // needLoop has the commands of the port that wait for something which the event loop brings, or make, move or close a
@@ -391,6 +399,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	}
 	d := bindingDocument(w, r)
 	d.envelope = envelope
+	d.tauriCommand = !envelope && !own && !isPlugin
 	inline := r.Inline
 	kind := headers["X-Gouri-Args"]
 	wrapped := envelope && kind == "json"
@@ -517,7 +526,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		asked, command := d, (*portcommand.Command)(nil)
 		asked.ctx, command = portcommand.With(d.ctx, r.Command, !own, native)
 		b.start(d, b.beside(r.Command), func() ipc.ResponseEntry {
-			entry := b.execute(asked.ctx, req, envelope)
+			entry := b.execute(asked, req)
 			e := openEnvelope(entry)
 			if e.OK {
 				return entry

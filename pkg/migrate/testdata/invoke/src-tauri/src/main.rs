@@ -235,6 +235,63 @@ async fn reject_async() -> Result<String, serde_json::Value> {
     Err(serde_json::json!({"message": "다시 시도", "code": 3}))
 }
 #[tauri::command]
+fn ratio(kind: u8) -> f64 {
+    match kind {
+        0 => f64::NAN,
+        1 => f64::INFINITY,
+        2 => f64::NEG_INFINITY,
+        _ => 0.125,
+    }
+}
+#[tauri::command]
+fn readings() -> Vec<f64> {
+    vec![3.5, f64::NAN, 1.25, f64::NEG_INFINITY]
+}
+#[tauri::command]
+fn counts() -> std::collections::HashMap<String, usize> {
+    Default::default()
+}
+#[tauri::command]
+fn optional_counts(present: bool) -> Option<std::collections::HashMap<String, usize>> {
+    present.then(Default::default)
+}
+#[tauri::command]
+fn flags() -> std::collections::BTreeMap<bool, String> {
+    [(true, "yes".to_string()), (false, "no".to_string())].into()
+}
+#[tauri::command]
+fn echo_switches(
+    states: std::collections::BTreeMap<bool, u32>,
+) -> std::collections::BTreeMap<bool, u32> {
+    states
+}
+#[tauri::command]
+fn echo_codes(
+    codes: std::collections::BTreeMap<i8, String>,
+) -> std::collections::BTreeMap<i8, String> {
+    codes
+}
+#[tauri::command]
+fn echo_ports(
+    ports: std::collections::BTreeMap<u16, bool>,
+) -> std::collections::BTreeMap<u16, bool> {
+    ports
+}
+#[derive(serde::Serialize)]
+struct Measurements {
+    samples: Vec<f32>,
+    totals: std::collections::BTreeMap<bool, f64>,
+    notes: std::collections::BTreeMap<String, String>,
+}
+#[tauri::command]
+fn measurements() -> Measurements {
+    Measurements {
+        samples: vec![1.5, f32::NEG_INFINITY],
+        totals: [(false, f64::NAN), (true, 2.5)].into(),
+        notes: Default::default(),
+    }
+}
+#[tauri::command]
 fn finish(text: String) {
     println!("__WIRE__{}", text);
     std::process::exit(0);
@@ -266,6 +323,15 @@ fn main() {
             optional,
             reject_value,
             reject_async,
+            ratio,
+            readings,
+            counts,
+            optional_counts,
+            flags,
+            echo_switches,
+            echo_codes,
+            echo_ports,
+            measurements,
             finish
         ])
         .run(tauri::generate_context!())

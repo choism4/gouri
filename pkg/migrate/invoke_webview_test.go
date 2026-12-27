@@ -51,7 +51,7 @@ version = "0.1.0"
 dependencies = ["tauri"]
 [[package]]
 name = "tauri"
-version = "2.12.1"
+version = "2.12.7"
 `))
 	repo, err := filepath.Abs("../..")
 	if err != nil {
@@ -66,7 +66,7 @@ version = "2.12.1"
 	// Only fill in the generated stubs. Keep registration, decoding, error
 	// transport and response encoding identical to a new migration.
 	code := string(read(filepath.Join(dir, "backend_migrated.go")))
-	code = strings.Replace(code, "import (", "import (\n\"os\"\n", 1)
+	code = strings.Replace(code, "import (", "import (\n\"os\"\n\"math\"\n", 1)
 	for method, body := range map[string]string{
 		"EchoView":        `return args.Value,nil`,
 		"EchoTheme":       `return args.Value,nil`,
@@ -103,8 +103,17 @@ version = "2.12.1"
     return []byte{1,0,255},nil`,
 		"InspectMixed": `h,_:=ipc.HeaderFromContext(ctx,"x-example")
     return args.Name+":"+h,nil`,
-		"RejectValue": `return tauricmd.Reject(args.Value)`,
-		"RejectAsync": `return "",tauricmd.Reject(map[string]any{"message":"다시 시도","code":3})`,
+		"RejectValue":    `return tauricmd.Reject(args.Value)`,
+		"RejectAsync":    `return "",tauricmd.Reject(map[string]any{"message":"다시 시도","code":3})`,
+		"Ratio":          `switch args.Kind{case 0:return math.NaN(),nil;case 1:return math.Inf(1),nil;case 2:return math.Inf(-1),nil};return .125,nil`,
+		"Readings":       `return []float64{3.5,math.NaN(),1.25,math.Inf(-1)},nil`,
+		"Counts":         `return nil,nil`,
+		"Flags":          `return map[bool]string{true:"yes",false:"no"},nil`,
+		"OptionalCounts": `if !args.Present{return nil,nil};var v map[string]uint;return &v,nil`,
+		"EchoSwitches":   `return args.States,nil`,
+		"EchoCodes":      `return args.Codes,nil`,
+		"EchoPorts":      `return args.Ports,nil`,
+		"Measurements":   `return Measurements{Samples:[]float32{1.5,float32(math.Inf(-1))},Totals:map[bool]float64{false:math.NaN(),true:2.5}},nil`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

@@ -199,7 +199,8 @@ func DecodeValue(v any, dst any) error {
 
 // DecodeValueWithInteger keeps the original Rust integer width when the
 // generated Go type uses int or uint. The hint follows pointers, sequence
-// elements and map values. Struct fields supply their own hints.
+// elements and map values. A colon separates each map's key hint from
+// the remaining value hint. Struct fields supply their own hints.
 func DecodeValueWithInteger(v any, dst any, integer string) error {
 	return decodeTypedArg(v, reflect.ValueOf(dst).Elem(), integer)
 }
@@ -328,26 +329,18 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		if !ok {
 			return mismatch("a map")
 		}
+		keyHint, valueHint, split := strings.Cut(integer, ":")
+		if !split {
+			keyHint, valueHint = "", integer
+		}
 		out.Set(reflect.MakeMapWithSize(typ, len(obj.Pairs)))
 		for _, p := range obj.Pairs {
 			key := reflect.New(typ.Key()).Elem()
-			if key.Kind() == reflect.String {
-				key.SetString(p.Key)
-			} else {
-				switch key.Kind() {
-				case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-				default:
-					return fmt.Errorf("unsupported map key %v", key.Type())
-				}
-				if p.Key == "null" || strings.TrimSpace(p.Key) != p.Key {
-					return fmt.Errorf("invalid map key")
-				}
-				if err := json.Unmarshal([]byte(p.Key), key.Addr().Interface()); err != nil {
-					return err
-				}
+			if err := decodeMapKey(p.Key, key, keyHint); err != nil {
+				return err
 			}
 			item := reflect.New(typ.Elem()).Elem()
-			if err := decodeTypedArg(p.Val, item, integer); err != nil {
+			if err := decodeTypedArg(p.Val, item, valueHint); err != nil {
 				return err
 			}
 			out.SetMapIndex(key, item)
@@ -393,6 +386,28 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		}
 	default:
 		return fmt.Errorf("unsupported argument type %s", typ)
+	}
+	return nil
+}
+
+func decodeMapKey(text string, key reflect.Value, hint string) error {
+	switch key.Kind() {
+	case reflect.String:
+		key.SetString(text)
+	case reflect.Bool:
+		switch text {
+		case "true", "false":
+			key.SetBool(text == "true")
+		default:
+			return fmt.Errorf("invalid type: string %s, expected a boolean", debugString(text))
+		}
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return serdejson.VisitNumericKey(text, func(v any) error {
+			return decodeTypedArg(v, key, hint)
+		})
+	default:
+		return fmt.Errorf("unsupported map key %v", key.Type())
 	}
 	return nil
 }

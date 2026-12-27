@@ -291,6 +291,17 @@ func lookupHeaderCI(headers map[string]string, name string) string {
 // ResponseEntry for single-hop HTTP delivery with zero JS string escaping and
 // zero redundant JSON marshaling for json.RawMessage and RawBinary payloads.
 func EncodeDirectResponseEntry(resp core.InvokeResponse) (ResponseEntry, error) {
+	return encodeDirectResponseEntry(resp, false)
+}
+
+// EncodeTauriResponseEntry preserves Tauri application command results on
+// the direct transport, including serde's JSON representation of maps and
+// floating point values. Explicit raw byte and JSON bodies pass through.
+func EncodeTauriResponseEntry(resp core.InvokeResponse) (ResponseEntry, error) {
+	return encodeDirectResponseEntry(resp, true)
+}
+
+func encodeDirectResponseEntry(resp core.InvokeResponse, tauri bool) (ResponseEntry, error) {
 	if !resp.OK {
 		if rejection, ok := resp.Data.(portcommand.Rejection); ok {
 			return ResponseEntry{ContentType: "application/json", Data: rejection.RawMessage}, nil
@@ -354,8 +365,13 @@ func EncodeDirectResponseEntry(resp core.InvokeResponse) (ResponseEntry, error) 
 		}, nil
 	}
 
-	normalized := NormalizeNilSlices(resp.Data)
-	dataBytes, err := json.Marshal(normalized)
+	var dataBytes []byte
+	var err error
+	if tauri {
+		dataBytes, err = MarshalTauriJSON(resp.Data)
+	} else {
+		dataBytes, err = json.Marshal(NormalizeNilSlices(resp.Data))
+	}
 	if err != nil {
 		return ResponseEntry{}, errWrapMarshal(err)
 	}

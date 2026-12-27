@@ -104,10 +104,19 @@ func (p *normalizedCodegenPlan) useByteVectors() bool {
 	return used
 }
 
-// integerHint describes the integer at the value end of a generated Go
-// type. Go int and uint cover several Rust widths. Keep their Go signatures
-// while enforcing the original range, even in a nested container.
+// Go int and uint cover several Rust widths. Preserve the range for each
+// key as well as the value, even in nested maps. Keep plain value hints for
+// maps with no key widths, so existing generated bindings remain valid.
 func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
+	var keys []string
+	withKeys := func(value string) string {
+		for i := len(keys) - 1; i >= 0; i-- {
+			if keys[i] != "" {
+				return strings.Join(keys[:i+1], ":") + ":" + value
+			}
+		}
+		return value
+	}
 	for i := 0; i <= len(p.typeAliases); i++ {
 		for {
 			rust = stripRustRefAndLifetime(rust)
@@ -121,6 +130,7 @@ func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
 			}
 			if inside, ok := unwrapGenericType(rust, "HashMap", "BTreeMap", "IndexMap", "FxHashMap", "AHashMap"); ok {
 				if parts := splitTopLevel(inside, ','); len(parts) >= 2 {
+					keys = append(keys, p.keyIntegerHint(parts[0]))
 					rust = parts[1]
 					continue
 				}
@@ -130,9 +140,9 @@ func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
 		switch rust {
 		case "i8", "i16", "i32", "u8", "u16", "u32", "isize":
 			if strings.HasSuffix(goType, "tauricmd.Bytes") {
-				return ""
+				return withKeys("")
 			}
-			return rust
+			return withKeys(rust)
 		}
 		if j := strings.LastIndexAny(goType, "]*"); j >= 0 {
 			goType = goType[j+1:]
@@ -148,6 +158,28 @@ func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
 		if !found {
 			break
 		}
+	}
+	return withKeys("")
+}
+
+func (p *normalizedCodegenPlan) keyIntegerHint(rust string) string {
+	for i := 0; i <= len(p.typeAliases); i++ {
+		name := lastRustName(stripRustRefAndLifetime(rust))
+		switch name {
+		case "i8", "i16", "i32", "u8", "u16", "u32", "isize":
+			return name
+		}
+		target := ""
+		for _, a := range p.typeAliases {
+			if a.RustName == name || a.Name == name {
+				target = a.RustTarget
+				break
+			}
+		}
+		if target == "" {
+			break
+		}
+		rust = target
 	}
 	return ""
 }

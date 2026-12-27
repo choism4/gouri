@@ -4,7 +4,7 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 241 observations include integers and byte vectors inside structs, options,
+The 285 observations include integers and byte vectors inside structs, options,
 sequences and maps. They also cover original request headers, empty buffers,
 typed array views with an offset, raw responses and rejection of named
 arguments on a binary input. A regular array at the top level of a request
@@ -19,11 +19,15 @@ that same run. Only after this check does the page record an ID-independent
 result. The Go test supplies the app's edge from Cargo.lock so the reported
 Tauri crate version is the one used by the Rust reference.
 
-The last ten calls keep the exact error value caught by JavaScript for
+Ten calls keep the exact error value caught by JavaScript for
 synchronous and asynchronous commands. They distinguish objects from
 JSON-looking strings and preserve arrays, null, false, numbers and empty
-strings. The same calls were checked on Tauri 2.12.7 with tauri-macros
-2.7.6 and serde_json 1.0.157. Only the app's Tauri version changed.
+strings. Nine further calls cover non-finite floats, empty and optional maps,
+and boolean keys. Another 35 calls check key parsing, range errors and a
+struct containing both non-finite floats and maps. On Tauri 2.12.1 with
+serde_json 1.0.133, two replies differ from the current reference. The
+app reports the older Tauri version and the error for a 25-digit key
+formats the exponent as `1e25` instead of `1e+25`.
 
 The path calls resolve all five user directory overrides. The
 fixture replaces only the home prefix and normalizes path separators so
@@ -39,8 +43,8 @@ catch-all variants, discriminants, one-key maps and errors in nested lists.
 A platform-specific struct includes desktop and mobile fields. Check the
 active fields in objects, positional arguments, results and error messages.
 
-`replies.json` records Tauri 2.12.1 with tauri-macros 2.7.1 and
-serde_json 1.0.133, on Linux arm64 with WebKitGTK. The Go test checks the
+`replies.json` records Tauri 2.12.7 with tauri-macros 2.7.6 and
+serde_json 1.0.157, on Linux arm64 with WebKitGTK. The Go test checks the
 complete array, in order. It does not require a Rust toolchain.
 
 To reproduce the reference on Linux from the repository root, in a
@@ -51,7 +55,7 @@ work=$(mktemp -d)
 cp -R pkg/migrate/testdata/invoke/. "$work"
 cp e2e/parity/app/src-tauri/icons/32x32.png "$work/src-tauri/icon.png"
 cd "$work/src-tauri"
-cargo update -p tauri-macros --precise 2.7.1
+cargo update -p tauri-macros --precise 2.7.6
 cargo build --release
 dbus-run-session -- xvfb-run -a ./target/release/wireexample > "$work/output"
 sed -n 's/^__WIRE__//p' "$work/output" > "$work/actual.json"
