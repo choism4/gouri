@@ -322,6 +322,7 @@ func (r managerRef) Path() *path.PathResolver {
 // and requests from a running app.
 func ConfiguredPathResolver(cfg *tauriutils.Config, product string) *path.PathResolver {
 	resolver := path.NewPathResolver(cfg.Identifier, product)
+	resolver.Env.CurrentBinary = tauriutils.CurrentExe
 	if o := cfg.App.AppDirectoriesOverride; o != nil {
 		if o.IsDirectories {
 			v := o.Directories

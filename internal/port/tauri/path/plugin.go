@@ -143,6 +143,15 @@ func ResolveDirectory(r *PathResolver, dir BaseDirectory, rel *string) (string, 
 	return dunceSimplified(res, r.effectiveGOOS()), nil
 }
 
+// ResolveExternalBin applies the path plugin's dunce::simplified conversion.
+func ResolveExternalBin(r *PathResolver, name string) (string, error) {
+	p, err := r.ResolveExternalBin(name)
+	if err != nil {
+		return "", err
+	}
+	return dunceSimplified(p, r.effectiveGOOS()), nil
+}
+
 // Resolve mirrors `plugin:path|resolve` using os.Getwd.
 func Resolve(paths []string) (string, error) {
 	cwd, err := os.Getwd()

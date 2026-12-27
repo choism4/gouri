@@ -325,7 +325,7 @@ func main() {
 			"plugin:app|version",
 			"plugin:path|basename", "plugin:path|dirname", "plugin:path|extname",
 			"plugin:path|is_absolute", "plugin:path|join", "plugin:path|normalize",
-			"plugin:path|resolve", "plugin:path|resolve_directory",
+			"plugin:path|resolve", "plugin:path|resolve_directory", "plugin:path|resolve_external_bin",
 			"plugin:image|from_bytes", "plugin:image|from_path", "plugin:image|new", "plugin:image|rgba",
 			"plugin:image|size",
 			"plugin:resources|close",

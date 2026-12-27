@@ -641,3 +641,42 @@ func TestRustPathIntegrationPoints1To3(t *testing.T) {
 		t.Errorf("verbatim FileName(\\\\?\\C:\\x\\a/b) = (%q, %v), want (\"a/b\", true)", fn, ok)
 	}
 }
+
+func TestResolveExternalBin(t *testing.T) {
+	for _, tc := range []struct {
+		os, exe, name, want string
+		cargo               bool
+	}{
+		{"linux", "/usr/bin/desk", "worker.exe", "/usr/bin/worker", false},
+		{"linux", "/usr/bin/desk", "worker.EXE", "/usr/bin/worker.EXE", false},
+		{"linux", "/usr/bin/desk", "./bin//작업.1.exe/", "/usr/bin/./bin//작업.1", false},
+		{"linux", "/usr/bin/desk", "../worker", "/usr/bin/../worker", false},
+		{"linux", "/usr/bin/desk", "/opt/w.exe", "/opt/w", false},
+		{"linux", "/usr/bin/desk", ".exe", "/usr/bin/.exe", false},
+		{"linux", "/usr/bin/desk", "", "/usr/bin/", false},
+		{"linux", "/target/debug/deps/test", "task", "/target/debug/task", true},
+		{"linux", "/target/debug/deps/test", "task", "/target/debug/deps/task", false},
+		{"linux", "/opt/app/deps/test", "task", "/opt/app/deps/task", true},
+		{"darwin", "/target/arm/profile/deps/test", "task", "/target/arm/profile/task", true},
+		{"darwin", "/Desk.app/Contents/MacOS/Desk", "helper", "/Desk.app/Contents/MacOS/helper", false},
+		{"android", "/target/debug/deps/test", "task", "/target/debug/deps/task", true},
+		{"windows", `C:\App\app.exe`, "worker", `C:\App\worker.exe`, false},
+		{"windows", `C:\App\app.exe`, "worker.exe", `C:\App\worker.exe`, false},
+		{"windows", `C:\App\app.exe`, "worker.EXE", `C:\App\worker.EXE.exe`, false},
+		{"windows", `C:\App\app.exe`, "worker.", `C:\App\worker..exe`, false},
+		{"windows", `C:\App\app.exe`, `D:\bin\job.1`, `D:\bin\job.1.exe`, false},
+		{"windows", `\\?\C:\App\app.exe`, "worker", `C:\App\worker.exe`, false},
+		{"windows", `C:\target\win\debug\deps\a.exe`, "task", `C:\target\win\debug\task.exe`, true},
+	} {
+		r := &PathResolver{Env: OSEnv{GOOS: tc.os, CurrentBinary: func() (string, error) { return tc.exe, nil }, IsCargoOutDir: func(string) bool { return tc.cargo }}}
+		if got, err := ResolveExternalBin(r, tc.name); err != nil || got != tc.want {
+			t.Errorf("%s %q %q = %q, %v, want %q", tc.os, tc.exe, tc.name, got, err, tc.want)
+		}
+	}
+	for _, err := range []error{os.ErrNotExist, nil} {
+		r := &PathResolver{Env: OSEnv{GOOS: "linux", CurrentBinary: func() (string, error) { return "/", err }}}
+		if _, got := ResolveExternalBin(r, "worker"); got != ErrUnknownPath {
+			t.Errorf("no executable directory: %v", got)
+		}
+	}
+}

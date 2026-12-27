@@ -74,6 +74,12 @@ func mobilePathPlugin(os string) *Plugin {
 				return true
 			}
 			value, err = path.ResolveDirectory(resolver, path.BaseDirectory(directory), rel)
+		case "resolve_external_bin":
+			var name wirePathBuf
+			if !arg("name", &name) {
+				return true
+			}
+			value, err = path.ResolveExternalBin(resolver, string(name))
 		case "join", "resolve":
 			var paths []string
 			if !arg("paths", &paths) {
@@ -260,6 +266,20 @@ func pathPluginForOS(goos string) (*Plugin, error) {
 					return true
 				}
 				out, err := path.ResolveDirectory(resolver, path.BaseDirectory(dir), rel)
+				resolveCommandResult(invoke, out, err)
+				return true
+
+			case "resolve_external_bin":
+				resolver, err := managedPathResolver(appHandleFromInvoke(invoke), true, "resolve_external_bin")
+				if err != nil {
+					_ = invoke.Resolver.Reject(err)
+					return true
+				}
+				name, ok := decodeCommandArg[wirePathBuf](invoke, plugin, "name")
+				if !ok {
+					return true
+				}
+				out, err := path.ResolveExternalBin(resolver, string(name))
 				resolveCommandResult(invoke, out, err)
 				return true
 
