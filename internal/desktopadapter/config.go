@@ -551,6 +551,9 @@ func convertBundle(b core.BundleConfig) tauriutils.BundleConfig {
 	out.LicenseFile = optional(b.LicenseFile)
 	out.ShortDescription = optional(b.ShortDescription)
 	out.LongDescription = optional(b.LongDescription)
+	if b.EmptyLongDescription {
+		out.LongDescription = pointer(b.LongDescription)
+	}
 	return out
 }
 

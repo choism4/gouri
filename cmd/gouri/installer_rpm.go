@@ -17,6 +17,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -124,15 +125,21 @@ var rpmDepOps = map[string]uint32{
 // parseRpmDep reads one dependency: a name, "name op version", or a rich dependency in
 // parentheses (passed to rpm verbatim). tauri-bundler sends the whole string as the name,
 // which rpm can only match for a bare name.
-func parseRpmDep(s string) (rpmDep, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
+func parseRpmDep(s string, imported bool) (rpmDep, error) {
+	if !imported {
+		s = strings.TrimSpace(s)
+	}
+	if strings.TrimSpace(s) == "" {
 		return rpmDep{}, errors.New("empty dependency")
 	}
 	for _, r := range s {
 		if r < 0x20 || r == 0x7f {
 			return rpmDep{}, fmt.Errorf("dependency %q contains a control character", s)
 		}
+	}
+	if imported {
+		// tauri-bundler uses Dependency::any even for "name >= version".
+		return rpmDep{name: s}, nil
 	}
 	if strings.HasPrefix(s, "(") {
 		if !strings.HasSuffix(s, ")") {
@@ -185,7 +192,7 @@ func validateRpmConfig(cfg core.Config) error {
 	}
 	for field, list := range map[string][]string{"depends": rc.Depends, "recommends": rc.Recommends, "provides": rc.Provides, "conflicts": rc.Conflicts, "obsoletes": rc.Obsoletes} {
 		for _, d := range list {
-			if _, err := parseRpmDep(d); err != nil {
+			if _, err := parseRpmDep(d, cfg.Build.CargoPackageName != ""); err != nil {
 				return fmt.Errorf("bundle.linux.rpm.%s: %w", field, err)
 			}
 		}
@@ -248,14 +255,15 @@ func (f rpmFile) open() (io.ReadCloser, int64, error) {
 	return linuxTreeFile{src: f.src, data: f.data}.open()
 }
 
-// rpmPayloadFiles is the package file list: the shared Linux install tree, the directories
-// the package owns (the resource and library directories and everything below them, and
-// directories copied through bundle.linux.rpm.files), and bundle.linux.rpm.files.
+// rpmPayloadFiles starts with the shared Linux install tree. The Rust
+// bundler owns the top resource directory and adds only regular files
+// from custom source trees. Native projects also own intermediate directories.
 func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmConfig) ([]rpmFile, error) {
 	tree, err := linuxInstallTree(appDir, cfg, app, rc.DesktopTemplate)
 	if err != nil {
 		return nil, err
 	}
+	imported := cfg.Build.CargoPackageName != ""
 	byPath := map[string]rpmFile{}
 	owned := map[string]bool{}
 	ownBelow := func(root, p string) {
@@ -268,10 +276,28 @@ func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmCo
 	libRoot := "/usr/lib/" + app.binaryName
 	for _, f := range tree {
 		p := "/" + f.rel
-		byPath[p] = rpmFile{path: p, src: f.src, data: f.data, mode: uint32(f.mode)}
+		mode := uint32(f.mode)
+		if imported && runtime.GOOS != "windows" {
+			// rpm::FileOptions inherits the source permissions. Use the
+			// generated launcher as the mode source for the installed entry.
+			src := f.src
+			if src == "" && f.rel == linuxDesktopFileRel(cfg) {
+				src = filepath.Join(app.dir, app.binaryName+".desktop")
+			}
+			info, err := os.Stat(src)
+			if err != nil {
+				return nil, fmt.Errorf("permissions of %s: %w", p, err)
+			}
+			mode = uint32(info.Mode().Perm())
+		}
+		byPath[p] = rpmFile{path: p, src: f.src, data: f.data, mode: mode}
 		for _, root := range []string{resRoot, libRoot} {
 			if strings.HasPrefix(p, root+"/") {
-				ownBelow(root, p)
+				if imported {
+					owned[root] = true
+				} else {
+					ownBelow(root, p)
+				}
 			}
 		}
 	}
@@ -295,7 +321,12 @@ func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmCo
 				return fmt.Errorf("bundle.linux.rpm.files would install a second file at %s", p)
 			}
 			mode := uint32(0o644)
-			if fi.Mode()&0o111 != 0 {
+			if !fi.Mode().IsRegular() {
+				return fmt.Errorf("%s is not a regular file", s)
+			}
+			if imported && runtime.GOOS != "windows" {
+				mode = uint32(fi.Mode().Perm())
+			} else if fi.Mode()&0o111 != 0 {
 				mode = 0o755
 			}
 			byPath[p] = rpmFile{path: p, src: s, mode: mode}
@@ -307,7 +338,9 @@ func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmCo
 			}
 			continue
 		}
-		owned[dest] = true
+		if !imported {
+			owned[dest] = true
+		}
 		err = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -318,15 +351,14 @@ func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmCo
 			}
 			target := dest + "/" + filepath.ToSlash(rel)
 			if d.IsDir() {
-				owned[target] = true
+				if !imported {
+					owned[target] = true
+				}
 				return nil
 			}
 			fi, err := os.Stat(p)
 			if err != nil {
 				return err
-			}
-			if !fi.Mode().IsRegular() {
-				return fmt.Errorf("%s is not a regular file", p)
 			}
 			return addFile(target, p, fi)
 		})
@@ -675,6 +707,10 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	if err != nil {
 		return "", err
 	}
+	imported := cfg.Build.CargoPackageName != ""
+	// Tauri CLI 2.12.3 switched RPM writers. Without an exact version
+	// use the newer writer, the baseline for the installer templates.
+	legacy := imported && versionBefore("v"+cfg.Build.TauriCLIVersion, "v2.12.3")
 	files, err := rpmPayloadFiles(appDir, cfg, app, rc)
 	if err != nil {
 		return "", err
@@ -714,6 +750,11 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		var body io.ReadCloser
 		if f.dir {
 			mode = f.mode | 0o040000
+			if legacy {
+				// The bundler supplies an empty backing file for this directory.
+				empty := sha256.Sum256(nil)
+				digest = hex.EncodeToString(empty[:])
+			}
 		} else {
 			body, size, err = f.open()
 			if err != nil {
@@ -770,14 +811,19 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 
 	// Dependencies.
 	evr := fmt.Sprintf("%d:%s-%s", rc.Epoch, version, release)
+	isa := rpmISA(arch)
+	if legacy {
+		// The older rpm-rs advertises the upstream version and literal target arch.
+		evr, isa = version, arch
+	}
 	provides := []rpmDep{{name: name, version: evr, flags: rpmSenseEqual}}
-	if isa := rpmISA(arch); isa != "" {
+	if isa != "" {
 		provides = append(provides, rpmDep{name: name + "(" + isa + ")", version: evr, flags: rpmSenseEqual})
 	}
 	parse := func(list []string) []rpmDep {
 		var out []rpmDep
 		for _, s := range list {
-			d, _ := parseRpmDep(s) // validated by validateRpmConfig
+			d, _ := parseRpmDep(s, imported) // validated by validateRpmConfig
 			out = append(out, d)
 		}
 		return out
@@ -791,7 +837,11 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		}
 	}
 	rpmlib := func(feature, ver string) rpmDep {
-		return rpmDep{name: "rpmlib(" + feature + ")", version: ver, flags: rpmSenseRpmlib | rpmSenseLess | rpmSenseEqual}
+		flags := uint32(rpmSenseRpmlib | rpmSenseEqual)
+		if !legacy {
+			flags |= rpmSenseLess
+		}
+		return rpmDep{name: "rpmlib(" + feature + ")", version: ver, flags: flags}
 	}
 	requires = append(requires,
 		rpmlib("CompressedFileNames", "3.0.4-1"),
@@ -801,15 +851,19 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	case core.RpmCompressionZstd:
 		requires = append(requires, rpmlib("PayloadIsZstd", "5.4.18-1"))
 	case core.RpmCompressionXz:
-		requires = append(requires, rpmlib("PayloadIsXz", "5.2-1"))
+		if !legacy {
+			requires = append(requires, rpmlib("PayloadIsXz", "5.2-1"))
+		}
 	case core.RpmCompressionBzip2:
-		requires = append(requires, rpmlib("PayloadIsBzip2", "3.0.5-1"))
+		if !legacy {
+			requires = append(requires, rpmlib("PayloadIsBzip2", "3.0.5-1"))
+		}
 	}
-	if rich {
+	if rich && !legacy {
 		requires = append(requires, rpmlib("RichDependencies", "4.12.0-1"))
 	}
 	for tag, phase := range map[uint32]uint32{rpmTagPreIn: rpmSenseScriptPre, rpmTagPostIn: rpmSenseScriptPost, rpmTagPreUn: rpmSenseScriptPreun, rpmTagPostUn: rpmSenseScriptPostun} {
-		if _, ok := scripts[tag]; ok {
+		if _, ok := scripts[tag]; ok && !legacy {
 			requires = append(requires, rpmDep{name: "/bin/sh", flags: rpmSenseInterp | phase})
 		}
 	}
@@ -832,7 +886,7 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		h.str(rpmTagBuildHost, host)
 	}
 	h.int32s(rpmTagSize, []uint32{uint32(total)})
-	if p := strings.TrimSpace(cfg.Bundle.Publisher); p != "" {
+	if p := strings.TrimSpace(cfg.Bundle.Publisher); p != "" && !imported {
 		h.str(rpmTagVendor, p)
 	}
 	h.str(rpmTagLicense, cfg.Bundle.License)
@@ -849,7 +903,7 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	if compression != core.RpmCompressionNone {
 		h.str(rpmTagPayloadCompressor, compression)
 		h.str(rpmTagPayloadFlags, strconv.Itoa(level))
-	} else {
+	} else if !imported {
 		h.str(rpmTagPayloadFlags, "")
 	}
 	h.int32s(rpmTagFileSizes, sizes)
@@ -877,7 +931,9 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	progTags := map[uint32]uint32{rpmTagPreIn: rpmTagPreInProg, rpmTagPostIn: rpmTagPostInProg, rpmTagPreUn: rpmTagPreUnProg, rpmTagPostUn: rpmTagPostUnProg}
 	for tag, script := range scripts {
 		h.str(tag, script)
-		h.str(progTags[tag], "/bin/sh")
+		if !imported {
+			h.str(progTags[tag], "/bin/sh")
+		}
 	}
 	payloadSum := sha256.Sum256(payload)
 	archiveSum := sha256.Sum256(rawArchive)
