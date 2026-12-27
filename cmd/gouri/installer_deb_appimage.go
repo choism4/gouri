@@ -214,6 +214,46 @@ func debPackageName(productName string) string {
 	return b.String()
 }
 
+// linuxTrayLibrary matches the tray selected by tauri-cli. A Go build
+// can use runtime libraries without the corresponding development files,
+// so also check the loader paths when neither pkg-config module exists.
+func linuxTrayLibrary(cfg core.Config) string {
+	if !cfg.Build.CargoTrayIcon && cfg.App.TrayIcon == nil {
+		return ""
+	}
+	const modern, legacy = "libayatana-appindicator3", "libappindicator3"
+	if v, ok := os.LookupEnv("TAURI_LINUX_AYATANA_APPINDICATOR"); ok {
+		if v == "true" || v == "1" {
+			return modern
+		}
+		return legacy
+	}
+	for _, lib := range []string{modern, legacy} {
+		module := strings.TrimPrefix(lib, "lib") + "-0.1"
+		if exec.Command("pkg-config", "--exists", module).Run() == nil {
+			return lib
+		}
+	}
+	if h, err := newHostLibs("/", resolveTargetArch()); err == nil {
+		for _, lib := range []string{modern, legacy} {
+			if _, err := h.find(lib+".so.1", "", nil); err == nil {
+				return lib
+			}
+		}
+	}
+	// A cross build need not have either library installed locally.
+	return modern
+}
+
+// Imported projects follow tauri-cli's ordering. Preserve the order of
+// existing Gouri projects without changing the caller's configuration.
+func linuxDependencies(cfg core.Config, configured, defaults []string) []string {
+	if cfg.Build.CargoPackageName != "" {
+		return append(append([]string{}, configured...), defaults...)
+	}
+	return append(append([]string{}, defaults...), configured...)
+}
+
 // defaultDebDepends are the runtime libraries Gouri's Linux backend loads (GTK 3 and
 // WebKitGTK 4.1), the same packages tauri-cli adds to every .deb.
 var defaultDebDepends = []string{"libwebkit2gtk-4.1-0", "libgtk-3-0"}
@@ -244,7 +284,11 @@ func renderDebControl(cfg core.Config, arch string, installedKiB int64) (string,
 	if h := strings.TrimSpace(cfg.Bundle.Homepage); h != "" {
 		fmt.Fprintf(&b, "Homepage: %s\n", oneLine(h))
 	}
-	depends := append(append([]string{}, defaultDebDepends...), deb.Depends...)
+	defaults := defaultDebDepends
+	if lib := linuxTrayLibrary(cfg); lib != "" {
+		defaults = append([]string{lib + "-1"}, defaults...)
+	}
+	depends := linuxDependencies(cfg, deb.Depends, defaults)
 	fmt.Fprintf(&b, "Depends: %s\n", strings.Join(dedupe(depends), ", "))
 	if len(deb.Recommends) > 0 {
 		fmt.Fprintf(&b, "Recommends: %s\n", strings.Join(deb.Recommends, ", "))
@@ -562,6 +606,7 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 		}
 	}
 	var opts appImageBundleOptions
+	opts.trayLibrary = linuxTrayLibrary(cfg)
 	if cfg.Bundle.Linux != nil && cfg.Bundle.Linux.AppImage != nil {
 		ai := cfg.Bundle.Linux.AppImage
 		opts.mediaFramework = ai.BundleMediaFramework

@@ -363,6 +363,7 @@ func copyFileFollow(src, dst string, mode fs.FileMode) error {
 // appImageBundleOptions are bundle.linux.appimage's bundling settings.
 type appImageBundleOptions struct {
 	mediaFramework bool
+	trayLibrary    string
 }
 
 // bundleAppImageLibraries deploys GTK 3, WebKitGTK (and with mediaFramework, GStreamer's
@@ -519,7 +520,11 @@ func bundleAppImageLibraries(appDir, goarch, sysroot string, opts appImageBundle
 
 	// Libraries: the runtime's dlopen set, the GTK plugin's extra libraries, and every
 	// dependency of the AppDir's ELF files.
-	for _, soname := range append(append([]string{}, gouriLinuxRuntimeLibs...), abi.webkit, abi.jsc, abi.soup) {
+	libs := append(append([]string{}, gouriLinuxRuntimeLibs...), abi.webkit, abi.jsc, abi.soup)
+	if opts.trayLibrary != "" {
+		libs = append(libs, opts.trayLibrary+".so.1")
+	}
+	for _, soname := range libs {
 		if err := d.deployLib(soname, gtk, nil); err != nil {
 			return "", err
 		}

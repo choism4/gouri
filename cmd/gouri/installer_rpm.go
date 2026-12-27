@@ -156,8 +156,12 @@ func parseRpmDep(s string) (rpmDep, error) {
 
 // defaultRpmRequires are the sonames Gouri's Linux backend loads (WebKitGTK 4.1 and GTK 3),
 // the requirements tauri-cli adds to every .rpm, with the ()(64bit) mark on 64-bit targets.
-func defaultRpmRequires(goarch string) []string {
-	libs := []string{"libwebkit2gtk-4.1.so.0", "libgtk-3.so.0"}
+func defaultRpmRequires(cfg core.Config, goarch string) []string {
+	var libs []string
+	if lib := linuxTrayLibrary(cfg); lib != "" {
+		libs = append(libs, lib+".so.1")
+	}
+	libs = append(libs, "libwebkit2gtk-4.1.so.0", "libgtk-3.so.0")
 	switch goarch {
 	case "amd64", "arm64", "riscv64":
 		for i := range libs {
@@ -779,7 +783,7 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		return out
 	}
 	provides = append(provides, parse(rc.Provides)...)
-	requires := parse(append(defaultRpmRequires(goarch), rc.Depends...))
+	requires := parse(linuxDependencies(cfg, rc.Depends, defaultRpmRequires(cfg, goarch)))
 	rich := false
 	for _, list := range [][]string{rc.Depends, rc.Recommends, rc.Conflicts, rc.Obsoletes, rc.Provides} {
 		for _, s := range list {

@@ -418,3 +418,21 @@ func TestBundleAppImageLibrariesOnHost(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBundleAppImageTray(t *testing.T) {
+	for _, lib := range []string{"libappindicator3", "libayatana-appindicator3"} {
+		host := newFakeGTKHost(t)
+		appDir := newFakeAppDir(t)
+		opts := appImageBundleOptions{trayLibrary: lib}
+		host.lib("usr/lib/x86_64-linux-gnu/"+lib+".so.1", "libindicator-dep.so.1")
+		host.lib("usr/lib/x86_64-linux-gnu/libindicator-dep.so.1")
+		if _, err := bundleAppImageLibraries(appDir, "amd64", host.root, opts, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{lib + ".so.1", "libindicator-dep.so.1"} {
+			if _, err := os.Stat(filepath.Join(appDir, "usr", "lib", name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

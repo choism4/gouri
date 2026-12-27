@@ -713,10 +713,12 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 //
 // For an imported project CargoPackageName is the original CARGO_PKG_NAME,
 // and CargoBinaryName is the selected executable before mainBinaryName
-// overrides it. Neither sets the display name.
+// overrides it. Neither sets the display name. CargoTrayIcon records the
+// dependency on the tray library, including programmatically created trays.
 type BuildConfig struct {
 	CargoPackageName   string       `json:"cargoPackageName,omitempty"`
 	CargoBinaryName    string       `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon      bool         `json:"cargoTrayIcon,omitempty"`
 	DevURL             string       `json:"devUrl,omitempty"`
 	FrontendDist       string       `json:"-"`
 	FrontendDistFiles  []string     `json:"-"`
@@ -729,6 +731,7 @@ type BuildConfig struct {
 type buildConfigJSON struct {
 	CargoPackageName   string          `json:"cargoPackageName,omitempty"`
 	CargoBinaryName    string          `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon      bool            `json:"cargoTrayIcon,omitempty"`
 	DevURL             string          `json:"devUrl,omitempty"`
 	FrontendDist       json.RawMessage `json:"frontendDist,omitempty"`
 	BeforeDevCommand   *HookCommand    `json:"beforeDevCommand,omitempty"`
@@ -746,6 +749,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 	*b = BuildConfig{
 		CargoPackageName:   raw.CargoPackageName,
 		CargoBinaryName:    raw.CargoBinaryName,
+		CargoTrayIcon:      raw.CargoTrayIcon,
 		DevURL:             raw.DevURL,
 		BeforeDevCommand:   raw.BeforeDevCommand,
 		BeforeBuildCommand: raw.BeforeBuildCommand,
@@ -777,6 +781,7 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	out := buildConfigJSON{
 		CargoPackageName:   b.CargoPackageName,
 		CargoBinaryName:    b.CargoBinaryName,
+		CargoTrayIcon:      b.CargoTrayIcon,
 		DevURL:             b.DevURL,
 		BeforeDevCommand:   b.BeforeDevCommand,
 		BeforeBuildCommand: b.BeforeBuildCommand,

@@ -598,3 +598,31 @@ func TestStagePayloadUsesNeutralSourceNames(t *testing.T) {
 		}
 	}
 }
+
+func TestLinuxTrayDependencies(t *testing.T) {
+	for _, tt := range []struct{ env, name string }{
+		{"true", "libayatana-appindicator3"}, {"1", "libayatana-appindicator3"}, {"0", "libappindicator3"}, {"false", "libappindicator3"},
+	} {
+		t.Setenv("TAURI_LINUX_AYATANA_APPINDICATOR", tt.env)
+		cfg := core.Config{ProductName: "Demo", Build: core.BuildConfig{CargoPackageName: "demo", CargoTrayIcon: true}}
+		cfg.Bundle.Linux = &core.LinuxBundleConfig{Deb: &core.DebConfig{Depends: []string{"extra"}}}
+		got, err := renderDebControl(cfg, "arm64", 10)
+		if err != nil || !strings.Contains(got, "Depends: extra, "+tt.name+"-1, libwebkit2gtk-4.1-0, libgtk-3-0\n") {
+			t.Errorf("deb: %s, %v", got, err)
+		}
+		for arch, suffix := range map[string]string{"amd64": "()(64bit)", "arm64": "()(64bit)", "riscv64": "()(64bit)", "arm": ""} {
+			libs := defaultRpmRequires(cfg, arch)
+			if len(libs) != 3 || libs[0] != tt.name+".so.1"+suffix {
+				t.Errorf("%s: %v", arch, libs)
+			}
+		}
+		cfg.Build.CargoTrayIcon = false
+		if linuxTrayLibrary(cfg) != "" {
+			t.Fatal("a tray dependency without a tray")
+		}
+		cfg.App.TrayIcon = &core.TrayIconConfig{}
+		if linuxTrayLibrary(cfg) != tt.name {
+			t.Fatal("missing dependency for configured tray")
+		}
+	}
+}

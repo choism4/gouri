@@ -11,7 +11,7 @@ import (
 
 type cargoDefaults struct {
 	name, version, binary string
-	ambiguous             bool
+	ambiguous, trayIcon   bool
 }
 
 func readManifest(root *os.Root, dir string) map[string]any {
@@ -47,6 +47,7 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	}
 	defer src.Close()
 	manifest := readManifest(src, ".")
+	out.trayIcon = cargoTrayIcon(manifest, features)
 	pkg, _ := manifest["package"].(map[string]any)
 	out.name, _ = pkg["name"].(string)
 	version, _ := pkg["version"].(string)
@@ -63,6 +64,40 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 		out.ambiguous = out.binary == ""
 	}
 	return out
+}
+
+// A tray may be created in setup, without an app.trayIcon entry. Follow
+// local feature aliases without recursing through cycles in a manifest.
+func cargoTrayIcon(manifest map[string]any, features []string) bool {
+	deps, _ := manifest["dependencies"].(map[string]any)
+	tauri, _ := deps["tauri"].(map[string]any)
+	direct, _ := tauri["features"].([]any)
+	for _, v := range direct {
+		if v == "tray-icon" {
+			return true
+		}
+	}
+	aliases, _ := manifest["features"].(map[string]any)
+	seen := map[string]bool{}
+	queue := append([]string{"default"}, features...)
+	for len(queue) > 0 {
+		f := queue[0]
+		queue = queue[1:]
+		if f == "tauri/tray-icon" || f == "tauri?/tray-icon" {
+			return true
+		}
+		if seen[f] {
+			continue
+		}
+		seen[f] = true
+		list, _ := aliases[f].([]any)
+		for _, v := range list {
+			if s, ok := v.(string); ok {
+				queue = append(queue, s)
+			}
+		}
+	}
+	return false
 }
 
 func workspaceVersion(root *os.Root, dir, workspace string) string {

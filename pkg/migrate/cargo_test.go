@@ -108,3 +108,32 @@ required-features = ["edit"]
 		}
 	}
 }
+
+func TestCargoTraySupportDoesNotCreateAnExtraIcon(t *testing.T) {
+	for _, tt := range []struct {
+		manifest, build string
+		enabled         bool
+	}{
+		{"[dependencies]\ntauri={version='2',features=['tray-icon']}", "", true},
+		{"[features]\ndefault=['a']\na=['b']\nb=['a','tauri/tray-icon']", "", true},
+		{"[features]\nextra=['tauri/tray-icon']", "", false},
+		{"[features]\nextra=['tauri/tray-icon']", "extra", true},
+		{"[features]\ndefault=['a']\na=['a','other/tray-icon']", "", false},
+		{"[dependencies]\ntauri='2'", "tauri/tray-icon", true},
+	} {
+		dir := filepath.Join(t.TempDir(), "src-tauri")
+		writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='reader'\nversion='0.1.0'\n"+tt.manifest)
+		writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"build":{"features":["`+tt.build+`"]}}`)
+		got, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := core.ParseConfig(got.ConfigJSON)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Build.CargoTrayIcon != tt.enabled || out.App.TrayIcon != nil {
+			t.Errorf("%s (%s): %s", tt.manifest, tt.build, got.ConfigJSON)
+		}
+	}
+}
