@@ -171,6 +171,11 @@ async function main(){
     await test("stream_maps",{output})
     await test("stream_nested",{watch:{output}})
   }
+  for(const args of [
+    {input:{caption:"first"}},
+    {owner:"other",page:3,frame:null,session:"other",input:{caption:"second"}},
+    {},{input:null},{input:{}},{input:{caption:7}}
+  ]) await test("inspect_window",args)
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

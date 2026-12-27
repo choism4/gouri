@@ -324,6 +324,38 @@ fn stream_maps(
 fn reject_counts(present: bool) -> Result<(), Option<std::collections::HashMap<String, usize>>> {
     Err(optional_counts(present))
 }
+mod handles {
+    pub use tauri::{AppHandle as Application, State as Data, Webview, WebviewWindow, Window};
+}
+use handles::{
+    Application as Shell, Data as Managed, Webview as Page, WebviewWindow as Frame, Window as Host,
+};
+
+struct Session(&'static str);
+
+#[derive(serde::Deserialize)]
+struct Window {
+    caption: String,
+}
+
+#[tauri::command]
+fn inspect_window(
+    _app: Shell,
+    owner: Host,
+    page: Page,
+    frame: Frame,
+    session: Managed<'_, Session>,
+    input: Window,
+) -> Vec<String> {
+    vec![
+        owner.label().into(),
+        page.label().into(),
+        frame.label().into(),
+        session.0.into(),
+        input.caption,
+    ]
+}
+
 #[tauri::command]
 fn finish(text: String) {
     println!("__WIRE__{}", text);
@@ -331,6 +363,7 @@ fn finish(text: String) {
 }
 fn main() {
     tauri::Builder::default()
+        .manage(Session("desktop"))
         .invoke_handler(tauri::generate_handler![
             open_record,
             save_item,
@@ -368,6 +401,7 @@ fn main() {
             stream_maps,
             stream_nested,
             reject_counts,
+            inspect_window,
             finish
         ])
         .run(tauri::generate_context!())

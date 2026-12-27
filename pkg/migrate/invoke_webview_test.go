@@ -126,6 +126,7 @@ version = "2.12.7"
 		if err!=nil{return err}
 		defer out.Close()
 		return out.Send("ready")`,
+		"InspectWindow": `return []string{ipc.NativeWindowLabelFromContext(ctx),ipc.NativeWebviewLabelFromContext(ctx),ipc.NativeWindowLabelFromContext(ctx),"desktop",args.Input.Caption},nil`,
 		"Finish": `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`,

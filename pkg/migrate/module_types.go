@@ -303,6 +303,14 @@ func (idx *moduleTypes) expression(m *rustModule, expr string, params map[string
 func (idx *moduleTypes) ipcSymbols(modules []*rustModule) rustSymbols[string] {
 	types := newRustSymbols[string](modules)
 	for _, m := range modules {
+		// Tauri supplies these handles from the invocation, even when a
+		// use declaration gives the type a different local name.
+		for _, path := range []string{"AppHandle", "State", "Window", "Webview", "WebviewWindow", "window::Window", "webview::Webview", "webview::WebviewWindow"} {
+			name := lastRustName(path)
+			if key := m.absolute("tauri::" + path); idx.paths[key] == nil && idx.links[key] == "" {
+				types.paths[key] = &name
+			}
+		}
 		for _, name := range []string{"Request", "Response", "InvokeResponseBody", "Channel", "JavaScriptChannelId"} {
 			for _, path := range []string{"tauri::ipc::", "ipc::"} {
 				if key := m.absolute(path + name); idx.paths[key] == nil && idx.links[key] == "" {
@@ -344,10 +352,18 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 		for j := range rc.rawParams {
 			p := &rc.rawParams[j]
 			p.resolved = idx.expression(rc.scope, p.rustType, nil)
-			base, _, _ := strings.Cut(stripRustRefAndLifetime(p.resolved), "<")
-			if kind := idx.ipcTypes.lookup(rc.scope, strings.TrimSpace(base)); kind != nil {
-				p.request = *kind == "Request"
-				p.channel = *kind == "Channel"
+			base, _, _ := strings.Cut(stripRustRefAndLifetime(p.rustType), "<")
+			base = strings.TrimSpace(base)
+			p.declared = idx.lookup(rc.scope, base) != nil
+			if kind := idx.ipcTypes.lookup(rc.scope, base); kind != nil && !p.declared {
+				switch *kind {
+				case "Request":
+					p.request = true
+				case "Channel":
+					p.channel = true
+				case "AppHandle", "State", "Window", "Webview", "WebviewWindow":
+					p.handle = true
+				}
 			}
 		}
 	}

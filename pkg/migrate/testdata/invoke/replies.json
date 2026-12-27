@@ -295,5 +295,11 @@
   {"name": "stream_maps", "args": {"output": "invalid"}, "err": "invalid channel value `invalid`, expected a string in the `__CHANNEL__:ID` format"},
   {"name": "stream_nested", "args": {"watch": {"output": "invalid"}}, "err": "invalid args `watch` for command `stream_nested`: invalid channel value `invalid`, expected a string in the `__CHANNEL__:ID` format"},
   {"name": "stream_maps", "args": {"output": "__CHANNEL__:4294967296"}, "err": "invalid channel value `__CHANNEL__:4294967296`, expected a string in the `__CHANNEL__:ID` format"},
-  {"name": "stream_nested", "args": {"watch": {"output": "__CHANNEL__:4294967296"}}, "err": "invalid args `watch` for command `stream_nested`: invalid channel value `__CHANNEL__:4294967296`, expected a string in the `__CHANNEL__:ID` format"}
+  {"name": "stream_nested", "args": {"watch": {"output": "__CHANNEL__:4294967296"}}, "err": "invalid args `watch` for command `stream_nested`: invalid channel value `__CHANNEL__:4294967296`, expected a string in the `__CHANNEL__:ID` format"},
+  {"name": "inspect_window", "args": {"input": {"caption": "first"}}, "ok": ["main", "main", "main", "desktop", "first"]},
+  {"name": "inspect_window", "args": {"owner": "other", "page": 3, "frame": null, "session": "other", "input": {"caption": "second"}}, "ok": ["main", "main", "main", "desktop", "second"]},
+  {"name": "inspect_window", "args": {}, "err": "invalid args `input` for command `inspect_window`: command inspect_window missing required key input"},
+  {"name": "inspect_window", "args": {"input": null}, "err": "invalid args `input` for command `inspect_window`: invalid type: null, expected struct Window"},
+  {"name": "inspect_window", "args": {"input": {}}, "err": "invalid args `input` for command `inspect_window`: missing field `caption`"},
+  {"name": "inspect_window", "args": {"input": {"caption": 7}}, "err": "invalid args `input` for command `inspect_window`: invalid type: integer `7`, expected a string"}
 ]

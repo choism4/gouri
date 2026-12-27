@@ -122,3 +122,40 @@ func TestGeneratedCoreCommandThreads(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandHandleImports(t *testing.T) {
+	_, cmds := ParseRustSource("main.rs", `
+	mod handles {
+	    pub use tauri::{AppHandle as Shell,State,WebviewWindow,Window};
+	    pub use tauri::webview::Webview;
+	}
+	use handles::{Shell as App,State as Managed,Webview as Page, WebviewWindow as Frame,Window as Host};
+	#[derive(serde::Deserialize)]
+	struct Window { caption:String }
+	#[tauri::command]
+	fn show(app:App, state:Managed<'_,Config>, window:Host, page:Page, frame:Frame, input:Window){}
+	`)
+	if len(cmds) != 1 || len(cmds[0].InjectedParams) != 5 || len(cmds[0].Params) != 1 {
+		t.Fatal(cmds)
+	}
+	if p := cmds[0].Params[0]; p.JSONName != "input" || p.GoType != "Window" {
+		t.Fatal(p)
+	}
+}
+
+func TestApplicationTypeNames(t *testing.T) {
+	_, cmds := ParseRustSource("main.rs", `
+	mod application {
+	    #[derive(serde::Deserialize)]
+	    pub struct State { title:String }
+	    #[derive(serde::Deserialize)]
+	    pub struct Window { title:String }
+	}
+	use application::State as Screen;
+	#[tauri::command]
+	fn show(window:tauri::Window,input:application::Window,screen:Screen,other:application::State) {}
+	`)
+	if len(cmds) != 1 || len(cmds[0].InjectedParams) != 1 || len(cmds[0].Params) != 3 || cmds[0].InjectedParams[0].RustName != "window" {
+		t.Fatal(cmds)
+	}
+}

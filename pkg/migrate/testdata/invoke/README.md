@@ -4,7 +4,7 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 297 observations include integers and byte vectors inside structs, options,
+The 303 observations include integers and byte vectors inside structs, options,
 sequences and maps. They also cover original request headers, empty buffers,
 typed array views with an offset, raw responses and rejection of named
 arguments on a binary input. A regular array at the top level of a request
@@ -28,6 +28,9 @@ struct containing both non-finite floats and maps. Three more check
 empty and absent maps in rejected promises and ordered channel messages.
 The channel types are imported through re-exports with local names.
 Nine additional calls check nested callbacks and invalid channel IDs.
+Six calls pass an application-defined `Window` value to a command taking
+renamed framework handles and managed state. Page-supplied fields with
+the same names as the handles leave the caller and state unchanged.
 
 On Tauri 2.12.1 with
 serde_json 1.0.133, two replies differ from the current reference. The

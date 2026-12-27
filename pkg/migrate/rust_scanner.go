@@ -99,6 +99,8 @@ type rawRustCommand struct {
 }
 
 type rawCommandParam struct {
+	declared bool
+	handle   bool
 	request  bool
 	channel  bool
 	rustName string
@@ -1341,7 +1343,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 
 		seenParamNames := make(map[string]int)
 		for _, rp := range rc.rawParams {
-			if rp.request || isInjectedTypeExpr(rp.rustType, injected) {
+			if rp.request || rp.handle || injectedParam(rp.rustType, injected, !rp.declared) {
 				var typ string
 				if rp.request {
 					typ = "tauricmd.Request"
@@ -1356,7 +1358,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 				continue
 			}
 			goType, optional := MapRustType(rp.resolved)
-			if rp.channel || isCommandChannel(rp.rustType) && !(declaredTypes["Channel"] && rp.rustType == "Channel") {
+			if rp.channel || !rp.declared && isCommandChannel(rp.rustType) {
 				goType, optional = "string", false
 			}
 			if goType == "" || !IsValidGoType(goType) {
@@ -1424,6 +1426,10 @@ func isInjectedTauriParam(rustType string) bool {
 }
 
 func isInjectedTypeExpr(rustType string, injectedTypes map[string]bool) bool {
+	return injectedParam(rustType, injectedTypes, true)
+}
+
+func injectedParam(rustType string, injectedTypes map[string]bool, allowBuiltin bool) bool {
 	base := stripRustRefAndLifetime(collapseSpaces(rustType))
 	hadAngle := strings.ContainsRune(base, '<')
 	if idx := strings.IndexByte(base, '<'); idx >= 0 {
@@ -1441,6 +1447,11 @@ func isInjectedTypeExpr(rustType string, injectedTypes map[string]bool) bool {
 		}
 	}
 
+	// A type defined by the application can have the same final name
+	// as a framework handle. Honor an explicit CommandArg impl above.
+	if !allowBuiltin {
+		return false
+	}
 	switch shortBase {
 	case "State", "Window", "AppHandle", "WebviewWindow", "Webview":
 		return true
