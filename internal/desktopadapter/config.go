@@ -70,6 +70,8 @@ type Application struct {
 
 	// UseTauriOrigin mirrors core.AppConfig.UseTauriOrigin.
 	UseTauriOrigin bool
+	// TauriCrateVersion belongs to the imported application, not the CLI.
+	TauriCrateVersion string
 	// PolicyOfTauri names the scripts and styles of the pages in their policy. See
 	// core.SecurityConfig.DangerousDisableAssetCSPModification.
 	PolicyOfTauri bool
@@ -146,14 +148,15 @@ func (e InvalidLabelError) Error() string {
 // createUpdaterArtifacts, macOS, windows and linux. notConverted in the tests is the exact list.
 func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	app := Application{
-		Assets:           cfg.Assets,
-		DisableIPC:       map[string]bool{},
-		UseTauriOrigin:   cfg.App.UseTauriOrigin,
-		PolicyOfTauri:    cfg.App.Security.DangerousDisableAssetCSPModification != nil,
-		GOOS:             s.GOOS,
-		DevURL:           activeDevURL(&cfg, s),
-		WindowHTTPS:      map[string]bool{},
-		DeclaredCommands: clone(cfg.App.Security.DeclaredCommands),
+		Assets:            cfg.Assets,
+		DisableIPC:        map[string]bool{},
+		UseTauriOrigin:    cfg.App.UseTauriOrigin,
+		TauriCrateVersion: cfg.Build.TauriCrateVersion,
+		PolicyOfTauri:     cfg.App.Security.DangerousDisableAssetCSPModification != nil,
+		GOOS:              s.GOOS,
+		DevURL:            activeDevURL(&cfg, s),
+		WindowHTTPS:       map[string]bool{},
+		DeclaredCommands:  clone(cfg.App.Security.DeclaredCommands),
 	}
 	c := tauriutils.DefaultConfig()
 	c.Schema = optional(cfg.Schema)

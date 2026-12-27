@@ -39,7 +39,7 @@ var lateSettings = []struct {
 	{"mainBinaryName", lateRefused, func(a Application) any { return a.Config.MainBinaryName }},
 	{"version", lateRefused, func(a Application) any { return a.Config.Version }},
 	{"identifier", lateRefused, func(a Application) any { return a.Config.Identifier }},
-	{"build", lateUnread, nil}, // see devURL
+	{"build", lateUnread, nil}, // see devURL and tauriCrateVersion
 	{"app.windows", lateTaken, nil},
 	{"app.appDirectoriesOverride", lateRefused, func(a Application) any { return a.Config.App.AppDirectoriesOverride }},
 	{"app.enableGTKAppId", lateRefused, func(a Application) any { return a.Config.App.EnableGTKAppID }},
@@ -69,6 +69,9 @@ func lateRefusals(built, next Application, s Settings) (fields []string) {
 	// The port decides with this address which pages are its own.
 	if s.readsDevURL() && !reflect.DeepEqual(built.Config.Build.DevURL, next.Config.Build.DevURL) {
 		fields = append(fields, "build.devUrl")
+	}
+	if built.TauriCrateVersion != next.TauriCrateVersion {
+		fields = append(fields, "build.tauriCrateVersion")
 	}
 	if next.Assets != nil && built.Assets == nil && !s.AppScheme {
 		fields = append(fields, "assets")

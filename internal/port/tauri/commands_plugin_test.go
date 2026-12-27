@@ -1014,3 +1014,22 @@ func TestDroppedStoreFetch(t *testing.T) {
 		t.Fatal("no answer for dropped main thread task")
 	}
 }
+
+func TestAppTauriVersionIsPerApplication(t *testing.T) {
+	plugin, err := appPlugin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []string{"", "2.12.1", "2.11.2", ""} {
+		h := newTestHarness("linux")
+		h.app.manager().context.TauriCrateVersion = source
+		handled, resp, ok := dispatchPlugin(t, plugin, h.webview, "plugin:app|tauri_version", []byte("{}"))
+		want := source
+		if want == "" {
+			want = tauriCrateVersion
+		}
+		if !handled || !ok || resp.IsErr || resp.Ok.JSON != `"`+want+`"` {
+			t.Errorf("source %q, got %q want %q", source, resp.Ok.JSON, want)
+		}
+	}
+}

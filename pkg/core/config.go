@@ -766,6 +766,9 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // overrides it. Neither sets the display name. CargoTrayIcon records the
 // dependency on the tray library, including programmatically created trays.
 type BuildConfig struct {
+	// TauriCrateVersion is the source app's compatibility version for
+	// getTauriVersion. It is independent of the app version and the bundler.
+	TauriCrateVersion string `json:"tauriCrateVersion,omitempty"`
 	// TauriCLIVersion records the resolved JS CLI behind the original bundles.
 	TauriCLIVersion     string       `json:"tauriCliVersion,omitempty"`
 	CargoPackageName    string       `json:"cargoPackageName,omitempty"`
@@ -784,6 +787,7 @@ type BuildConfig struct {
 // buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
 // because it may be a string or an array of file paths.
 type buildConfigJSON struct {
+	TauriCrateVersion   string          `json:"tauriCrateVersion,omitempty"`
 	TauriCLIVersion     string          `json:"tauriCliVersion,omitempty"`
 	CargoPackageName    string          `json:"cargoPackageName,omitempty"`
 	CargoBinaryName     string          `json:"cargoBinaryName,omitempty"`
@@ -806,6 +810,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("build: %w", err)
 	}
 	*b = BuildConfig{
+		TauriCrateVersion:   raw.TauriCrateVersion,
 		TauriCLIVersion:     raw.TauriCLIVersion,
 		CargoPackageName:    raw.CargoPackageName,
 		CargoBinaryName:     raw.CargoBinaryName,
@@ -842,6 +847,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 // MarshalJSON encodes frontendDist as a file list when FrontendDistFiles is set, else as a string.
 func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	out := buildConfigJSON{
+		TauriCrateVersion:   b.TauriCrateVersion,
 		TauriCLIVersion:     b.TauriCLIVersion,
 		CargoPackageName:    b.CargoPackageName,
 		CargoBinaryName:     b.CargoBinaryName,

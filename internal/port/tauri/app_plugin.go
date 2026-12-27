@@ -166,7 +166,13 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				return true
 
 			case "tauri_version":
-				_ = invoke.Resolver.ResolveAny(tauriCrateVersion)
+				version := tauriCrateVersion
+				if app := appHandleFromInvoke(invoke); app != nil && app.manager() != nil {
+					if ctx := app.manager().context; ctx != nil && ctx.TauriCrateVersion != "" {
+						version = ctx.TauriCrateVersion
+					}
+				}
+				_ = invoke.Resolver.ResolveAny(version)
 				return true
 
 			case "identifier":

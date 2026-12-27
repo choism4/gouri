@@ -69,6 +69,7 @@ type Context struct {
 	FinishActivity         func() error
 	Config                 tauriutils.Config
 	PackageInfo            tauriutils.PackageInfo
+	TauriCrateVersion      string // resolved compatibility target of an imported application
 	ConfigParent           *string
 	Authority              *ipc.RuntimeAuthority
 	Pattern                Pattern

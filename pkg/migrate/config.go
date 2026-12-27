@@ -462,12 +462,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	}
 
 	buildCfg := core.BuildConfig{
-		TauriCLIVersion:  tctx.tauriCLI,
-		CargoPackageName: cargo.name,
-		CargoBinaryName:  cargo.binary,
-		CargoTrayIcon:    cargo.trayIcon,
-		CargoAuthors:     cargo.authors,
-		CargoDescription: cargo.description,
+		TauriCrateVersion: cargo.tauri,
+		TauriCLIVersion:   tctx.tauriCLI,
+		CargoPackageName:  cargo.name,
+		CargoBinaryName:   cargo.binary,
+		CargoTrayIcon:     cargo.trayIcon,
+		CargoAuthors:      cargo.authors,
+		CargoDescription:  cargo.description,
 	}
 	if raw.Build != nil {
 		buildCfg.DevURL = firstNonEmpty(raw.Build.DevURL, raw.Build.DevPath)

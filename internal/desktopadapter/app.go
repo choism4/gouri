@@ -331,6 +331,7 @@ func (a *App) buildLocked(id uint64) error {
 	}
 	if configured {
 		context.Config, context.PackageInfo = converted.Config, converted.Package
+		context.TauriCrateVersion = converted.TauriCrateVersion
 		if converted.Config.App.TrayIcon != nil {
 			context.BuildTray = func(h *tauri.AppHandle, cfg *tauriutils.TrayIconConfig) error {
 				img, err := a.decodeIcon(converted.TrayIconData)
