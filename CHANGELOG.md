@@ -13,6 +13,9 @@ All notable changes to Gouri are documented in this file.
 - Preserve Cargo package metadata, the executable name, GTK window identity and desktop application categories.
 - Keep Gouri convenience aliases out of the Tauri command surface for translated plugins.
 - Respect Tauri bundle activation and run `beforeBundleCommand` after compilation. Skip updater packaging with `--no-bundle` and support local unsigned builds with `--no-sign`.
+- Generate bindings for registered application commands under their Tauri names, including command renames and argument casing. Preserve required argument errors and JSON byte vectors.
+- Resolve an explicit `index.html` to the app root, load the default window icon on Linux and macOS and expose window movements via `runtime.WithOnWindowMoved`.
+- Carry over plugin configuration, including custom options for backend code. Use Cargo metadata for missing package fields and honor the original Tauri CLI version when building RPMs.
 - Include Linux tray dependencies and package `bundle.linux.deb` file mappings, dependency relationships, changelog and maintainer scripts.
 
 ## [v0.8.0] - 2026-12-27

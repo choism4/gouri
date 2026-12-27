@@ -69,6 +69,21 @@ MySQL or PostgreSQL only; its pages use `@gouri-apps/tauri-compat`. The callback
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
 
+In a generated desktop app, `RegisterMigratedCommands` registers the exact
+command names used by `invoke`. Check the list against `generate_handler!`
+and the names used in the frontend. Migration resolves static Rust paths,
+imports, aliases and re-exports, and handles `rename` and `rename_all`.
+It does not run arbitrary macros or evaluate every `cfg` condition. Review
+any unresolved registrations before exposing the backend. The separate
+library-mode `BindStruct` API still supports Go naming aliases.
+
+The generated handlers decode named arguments in declaration order. Missing
+required values, null, a key in the wrong case and an out-of-range integer
+can produce different errors. Test invalid calls as well as successful ones.
+The WebView fixture in `pkg/migrate/testdata/invoke` compares both against
+a pinned Rust reference. A normal `Vec<u8>` result is a JSON array. A raw
+IPC response is a different type.
+
 The generated command arguments keep the callback tokens for Tauri IPC
 channels. For example, port a Rust `on_event: Channel<Progress>` parameter
 using `ch, err := b.openChannel(ctx, args.OnEvent)` in the generated main
@@ -85,7 +100,16 @@ with `visible: false` still starts unless creation is disabled. Port any
 windows created by Rust setup code to Go. Otherwise an application without
 a startup window can run without opening a window.
 
-The generated configuration embeds the configured tray image. Re-run
+A window whose URL is `index.html` opens at the application root, or at
+the configured development URL. For apps that save their position from
+Rust window events, use `runtime.WithOnWindowMoved` to receive the window
+label and signed outer coordinates in physical pixels. Port the persistence
+and restoration logic as well.
+
+On Linux and macOS migration embeds a PNG from `bundle.icon` or the default
+`icons/icon.png` as `app.windowIconData`. The application icon API returns
+an image resource ID or null. Windows uses the executable resource.
+The generated configuration also embeds the configured tray image. Re-run
 migration after changing the source image. Check migration warnings for
 unreadable images and implement tray event handlers and menus in Go.
 Development builds use `app.security.devCsp` when present. Production
@@ -178,13 +202,20 @@ computer can then read the pages.
 ## Configuration compatibility
 
 - `gouri migrate` reads `tauri.conf.json` / `tauri.conf.json5` plus
-  per-platform `tauri.<platform>.conf.json` overlays and generates
+  `Tauri.toml` and per-platform overlays and generates
   `gouri.conf.json`, Go bindings, and a bootable backend.
-- **Unimplemented keys are not silently dropped:** `gouri migrate` prints a
-  warning for every Tauri config key gouri does not implement, so you see
-    exactly what needs manual attention before you ship. A published
-  list of recognized vs warned keys does not exist yet, and warnings
-  cannot currently be promoted to CI errors.
+- Check migration warnings and compare the generated config to the original.
+  Plugin options are retained for backend code, including options for custom
+  plugins. Keeping an option does not install a plugin or implement its behavior.
+  Verify each plugin against its original npm client and permissions.
+- Cargo package and workspace metadata supply missing bundle fields such as
+  the short description, homepage and license. Explicit empty strings stay
+  empty. Check `build.tauriCliVersion` against the CLI used for packaging,
+  especially if the original uses a global CLI. Migration looks for an exact
+  local version, including npm and pnpm lockfiles. For RPMs, Tauri CLI
+  versions before 2.12.3 use different file modes, dependencies and script
+  metadata. Compare the package contents for the selected target. The new
+  Linux asset library in Tauri CLI 2.13 is not yet bundled.
 - Capabilities/permissions: Tauri capability files are scanned during
   migration, synced into the migrated app, and enforced through
   gouri's per-window/per-origin `IPCPolicy` with command scopes
@@ -240,7 +271,7 @@ computer can then read the pages.
 1. Scan config, capabilities, and Rust command signatures.
 2. Generate the Go backend and compat shims, and add the translated plugins of
    `Cargo.toml` to `main.go`.
-3. **Warn on every unimplemented config key** (above).
+3. Report unsupported settings and unresolved command registrations.
 4. Leave you a bootable app you can verify immediately with
    `gouri dev --dir ./gouri-backend --smoke-test` — a real WebView boot +
    IPC check, structured JSON result, non-zero exit on failure.
