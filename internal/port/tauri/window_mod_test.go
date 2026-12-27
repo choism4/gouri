@@ -624,6 +624,7 @@ func newTestWindowEnv(t *testing.T, label string) (*AppHandle, *Window, *fakeRTD
 		Config:      tauriutils.DefaultConfig(),
 	}
 	core := &AppManager{
+		state:     NewStateManager(),
 		context:   ctx,
 		factory:   rtType,
 		listeners: event.NewListeners(),
