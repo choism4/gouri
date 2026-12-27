@@ -23,6 +23,20 @@ func TestGlobalTauriScriptMatchesUpstreamSHA256(t *testing.T) {
 	}
 }
 
+func TestGlobalTauriScriptForVersion(t *testing.T) {
+	const v13 = "81587d9c9e61909b879e37e1b6ee04d32339e86e23267d95d6ef6660def85887"
+	for version, want := range map[string]string{
+		"":       tauri.GlobalTauriScriptSHA256,
+		"2.12.7": tauri.GlobalTauriScriptSHA256,
+		"2.13.0": v13, "2.13.1": v13, "2.13.1+build": v13,
+	} {
+		sum := sha256.Sum256([]byte(tauri.GlobalTauriScriptForVersion(version)))
+		if hex.EncodeToString(sum[:]) != want {
+			t.Errorf("crate %q global script sha256 = %x, want %s", version, sum, want)
+		}
+	}
+}
+
 func TestGlobalTauriScriptAndTauriAPICommands(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

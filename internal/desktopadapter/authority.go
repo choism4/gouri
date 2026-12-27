@@ -65,6 +65,7 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 			IPCOptions:     o,
 			disabled:       maps.Clone(app.DisableIPC),
 			global:         app.Config.App.WithGlobalTauri,
+			crateVersion:   app.TauriCrateVersion,
 			useTauriOrigin: app.UseTauriOrigin,
 			goos:           app.effectiveGOOS(),
 			devURL:         app.DevURL,
@@ -80,6 +81,7 @@ type documentPolicy struct {
 	IPCOptions
 	disabled       map[string]bool
 	global         bool
+	crateVersion   string
 	useTauriOrigin bool
 	goos           string
 	devURL         string
@@ -315,7 +317,7 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 	}
 	var out []rt.InitializationScript
 	bridge, internals, legacyGlobal := ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript()
-	upstreamGlobal := tauri.GlobalTauriScript()
+	upstreamGlobal := tauri.GlobalTauriScriptForVersion(d.crateVersion)
 	addBridge := func(s rt.InitializationScript) {
 		s.ForMainFrameOnly = true
 		s.Script = ipc.WebviewStartScripts(bootstrapPol, window, view, false, []string{s.Script}, nil)[0]
@@ -327,7 +329,7 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		for _, s := range generated {
 			addBridge(s)
 		}
-		// Inject Tauri 2.12.7's unchanged scripts/bundle.global.js where Tauri
+		// Inject the source crate's unchanged scripts/bundle.global.js where Tauri
 		// injects global API scripts (after core/plugins/isolation, before user
 		// scripts). Gouri's own internals and SDK live beside it without
 		// modifying any upstream function.

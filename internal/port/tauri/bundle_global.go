@@ -2,10 +2,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// scripts/bundle.global.js is copied byte-for-byte from tauri 2.12.7
+// The two bundle.global.js files are copied byte-for-byte from crates/tauri/scripts
+// in tauri-v2.12.7 and tauri-v2.13.1 (the latter is identical in 2.13.0)
 // (dual-licensed Apache-2.0 OR MIT). See bundle_global_test.go for its SHA-256.
 
 package tauri
+
+import "github.com/choism4/gouri/internal/port/semver"
+
+// GlobalTauriScriptForVersion selects the upstream global API belonging to
+// the imported crate. Keep the legacy bundle for projects without a lock,
+// consistent with the fallback for app.tauri_version.
+func GlobalTauriScriptForVersion(crateVersion string) string {
+	if v, err := semver.ParseVersion(crateVersion); err == nil && v.Major == 2 && v.Minor >= 13 {
+		return script("bundle.global.2.13")
+	}
+	return GlobalTauriScript()
+}
 
 // GlobalTauriScript returns the unchanged scripts/bundle.global.js from tauri 2.12.7.
 func GlobalTauriScript() string {

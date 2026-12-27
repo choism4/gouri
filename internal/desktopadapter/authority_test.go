@@ -366,6 +366,19 @@ func TestAdapterRecordedAuthority(t *testing.T) {
 	t.Logf("%d grants and %d denials", yes, no)
 }
 
+func TestAdapterGlobalAPIVersion(t *testing.T) {
+	p, v, _ := policyFixture(t, IPCOptions{Policy: allowPolicy("read")})
+	d := p.Policy.(*policySlot).current.Load()
+	d.global = true
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		d.crateVersion = version
+		scripts := d.Scripts(v.window, v.label, nil, nil)
+		if len(scripts) < 2 || !strings.Contains(scripts[1].Script, tauri.GlobalTauriScriptForVersion(version)) || strings.Contains(scripts[1].Script, "resolveExternalBin") != (version == "2.13.1") {
+			t.Errorf("wrong global API for %s", version)
+		}
+	}
+}
+
 func TestAdapterBootstrap(t *testing.T) {
 	p, v, _ := policyFixture(t, IPCOptions{Policy: allowPolicy("read"), InitScripts: []string{"first", ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript(), " ", ipc.BridgeScript() + "\nown()"}})
 	d := p.Policy.(*policySlot).current.Load()
