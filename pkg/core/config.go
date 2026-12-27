@@ -186,6 +186,15 @@ func (b *BundleConfig) UnmarshalJSON(data []byte) error {
 
 // WindowsBundleConfig is bundle.windows.
 type WindowsBundleConfig struct {
+	// These settings apply only during packaging. A custom command takes
+	// precedence over the default Windows SDK signing tool.
+	DigestAlgorithm       *string         `json:"digestAlgorithm,omitempty"`
+	CertificateThumbprint *string         `json:"certificateThumbprint,omitempty"`
+	TimestampURL          *string         `json:"timestampUrl,omitempty"`
+	TSP                   bool            `json:"tsp,omitempty"`
+	SignCommand           json.RawMessage `json:"signCommand,omitempty"`
+	// SignCommandDir retains the source project directory for relative paths.
+	SignCommandDir string `json:"signCommandDir,omitempty"`
 	// BundleVCRuntime adds the Visual C++ runtime DLLs for the target architecture to NSIS and MSI.
 	BundleVCRuntime bool        `json:"bundleVCRuntime,omitempty"`
 	Wix             *WixConfig  `json:"wix,omitempty"`

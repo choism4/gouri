@@ -502,6 +502,16 @@ func runGoBuild(projectDir, outputBin string, release bool, stderr io.Writer) er
 	ensureGoSumIfMissing(projectDir, env)
 
 	args := goBuildArgs(projectDir, outputBin, release)
+	overlay, clean, err := signingConfigOverlay(projectDir)
+	if err != nil {
+		return err
+	}
+	if clean != nil {
+		defer clean()
+	}
+	if overlay != "" {
+		args = append([]string{"build", "-overlay=" + overlay}, args[1:]...)
+	}
 
 	cmd := exec.Command("go", args...)
 	cmd.Dir = projectDir

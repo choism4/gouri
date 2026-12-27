@@ -319,6 +319,12 @@ func buildNSIS(appDir, outDir string, cfg core.Config, app builtApp, goarch stri
 	if err != nil {
 		return "", err
 	}
+	if app.signer != nil {
+		if err := app.signer.sign(filepath.Join(pluginDir, "nsis_tauri_utils.dll")); err != nil {
+			return "", err
+		}
+		data["uninstaller_sign_cmd"] = app.signer.uninstallerCommand()
+	}
 	data["additional_plugins_paths"] = []string{pluginDir}
 	data["additional_plugins_path"] = pluginDir
 	tpl, err := nsisTemplateFS.ReadFile("nsis_template/installer.nsi")
@@ -344,6 +350,10 @@ func buildNSIS(appDir, outDir string, cfg core.Config, app builtApp, goarch stri
 	cmd := exec.Command(makensis, "-INPUTCHARSET", "UTF8", "-OUTPUTCHARSET", "UTF8", "-V2", "installer.nsi")
 	cmd.Dir = work
 	if out, err := cmd.CombinedOutput(); err != nil {
+		if app.signer != nil {
+			// Compiler diagnostics may quote the signing command in full.
+			return "", fmt.Errorf("makensis with uninstaller signing: %w", err)
+		}
 		return "", fmt.Errorf("makensis: %v\n%s", err, out)
 	}
 	outFile := filepath.Join(outDir, fmt.Sprintf("%s_%s_%s-setup.exe", cfg.ProductName, cfg.Version, arch))

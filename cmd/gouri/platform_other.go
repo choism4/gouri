@@ -22,3 +22,5 @@ func terminateChildProcess(p *os.Process) {
 func shellCommand(script string) *exec.Cmd {
 	return exec.Command("sh", "-c", script)
 }
+
+func windowsSDKSignTool() string { return "" }

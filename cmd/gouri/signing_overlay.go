@@ -1,0 +1,99 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Like tauri-utils' WindowsConfig::to_tokens, keep packaging-only signing
+// inputs out of the runtime. An override alone is insufficient: go:embed
+// would still include the original bytes from every platform config file.
+func signingConfigOverlay(dir string) (path string, clean func(), err error) {
+	dir, err = filepath.Abs(dir)
+	if err != nil {
+		return "", nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", nil, err
+	}
+	replacements := map[string]string{}
+	var work string
+	defer func() {
+		if err != nil && work != "" {
+			os.RemoveAll(work)
+		}
+	}()
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() || !strings.HasPrefix(name, "gouri") || !strings.HasSuffix(name, ".conf.json") {
+			continue
+		}
+		src := filepath.Join(dir, name)
+		raw, err := os.ReadFile(src)
+		if err != nil {
+			return "", nil, err
+		}
+		data, changed, err := withoutWindowsSigning(raw)
+		if err != nil {
+			return "", nil, fmt.Errorf("prepare %s for embedding: %w", name, err)
+		}
+		if !changed {
+			continue
+		}
+		if work == "" {
+			work, err = os.MkdirTemp("", "gouri-config-*")
+			if err != nil {
+				return "", nil, err
+			}
+		}
+		dst := filepath.Join(work, name)
+		if err := os.WriteFile(dst, data, 0600); err != nil {
+			return "", nil, err
+		}
+		replacements[src] = dst
+	}
+	if work == "" {
+		return "", nil, nil
+	}
+	spec, err := json.Marshal(map[string]any{"Replace": replacements})
+	if err != nil {
+		return "", nil, err
+	}
+	path = filepath.Join(work, "overlay.json")
+	if err := os.WriteFile(path, spec, 0600); err != nil {
+		return "", nil, err
+	}
+	return path, func() { os.RemoveAll(work) }, nil
+}
+
+func withoutWindowsSigning(data []byte) ([]byte, bool, error) {
+	// Decode only the path being edited. In particular, preserve null deletions
+	// and high precision JSON numbers elsewhere in a CLI or platform patch.
+	type object = map[string]json.RawMessage
+	var root, bundle, win object
+	if json.Unmarshal(data, &root) != nil || json.Unmarshal(root["bundle"], &bundle) != nil || json.Unmarshal(bundle["windows"], &win) != nil {
+		return data, false, nil
+	}
+	before := len(win)
+	for _, key := range []string{"certificateThumbprint", "digestAlgorithm", "timestampUrl", "tsp", "signCommand", "signCommandDir"} {
+		delete(win, key)
+	}
+	if len(win) == before {
+		return data, false, nil
+	}
+	var err error
+	bundle["windows"], err = json.Marshal(win)
+	if err != nil {
+		return nil, false, err
+	}
+	root["bundle"], err = json.Marshal(bundle)
+	if err != nil {
+		return nil, false, err
+	}
+	out, err := json.Marshal(root)
+	return out, true, err
+}

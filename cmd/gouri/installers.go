@@ -47,8 +47,10 @@ func claimKindOf(owner string) string {
 
 // builtApp is the portable output of a Windows or Linux build that installers package.
 type builtApp struct {
-	dir        string // folder holding the files below
-	binaryName string // file name of the main executable
+	signer     *windowsSigner
+	signed     map[string]string // staged copies of sidecars and resources
+	dir        string            // folder holding the files below
+	binaryName string            // file name of the main executable
 	claims     outputClaims
 	marked     string // copy of the main executable that names its installer, see markBinary
 }
@@ -99,6 +101,9 @@ func (b builtApp) filesOfKind(kind string) ([]installEntry, error) {
 		info, err := os.Stat(p)
 		if err != nil {
 			return nil, fmt.Errorf("stat bundled file: %w", err)
+		}
+		if signed := b.signed[p]; signed != "" {
+			p = signed
 		}
 		if kind == claimKindBinary && b.marked != "" {
 			p = b.marked
@@ -352,10 +357,26 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 	}
 	defer os.RemoveAll(marks)
 	portable := app
+	if goos == "windows" && len(opts.installers) > 0 {
+		signer, err := newWindowsSigner(appDir, cfg, opts.noSign)
+		if err != nil {
+			return nil, nil, err
+		}
+		if signer != nil {
+			if err := signer.stage(&portable, marks); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
 	for _, target := range opts.installers {
 		app, err := portable.markBinary(marks, target, stderr)
 		if err != nil {
 			return nil, nil, fmt.Errorf("bundle %s: %w", target, err)
+		}
+		if app.signer != nil {
+			if err := app.signer.signMain(&app, marks, target); err != nil {
+				return nil, nil, err
+			}
 		}
 		var (
 			paths []string
@@ -383,6 +404,11 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 			paths = []string{p}
 		}
 		for i, p := range paths {
+			if app.signer != nil {
+				if err := app.signer.sign(p); err != nil {
+					return nil, nil, err
+				}
+			}
 			built = append(built, p)
 			if cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
 				continue

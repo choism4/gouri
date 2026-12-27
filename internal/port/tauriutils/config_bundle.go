@@ -1591,6 +1591,23 @@ type CustomSignCommandConfig struct {
 	Args     []string
 }
 
+// UnmarshalSignCommandJSON accepts either the Tauri CLI command string or
+// an object with a command and a list of arguments.
+func UnmarshalSignCommandJSON(data []byte) (*CustomSignCommandConfig, error) {
+	if len(data) == 0 {
+		return nil, nil
+	}
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil || v == nil {
+		return nil, err
+	}
+	c, err := decodeCustomSignCommandConfig(v)
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
 func decodeCustomSignCommandConfig(v any) (CustomSignCommandConfig, error) {
 	if s, ok := v.(string); ok {
 		return CustomSignCommandConfig{Command: s}, nil

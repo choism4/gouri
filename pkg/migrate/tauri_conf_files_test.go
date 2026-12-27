@@ -388,11 +388,11 @@ func TestTranslateBundleTargetsAndInstallerMetadata(t *testing.T) {
 		t.Fatalf("gouri.conf.json round trip: %v %+v", err, back.Bundle)
 	}
 	// Other bundle.windows keys are still reported, and add no empty windows object.
-	other, otherBytes, otherWarnings, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"windows":{"timestampUrl":"http://timestamp.example"}}}`), "pkg")
+	other, otherBytes, otherWarnings, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"windows":{"unknownSetting":"other"}}}`), "pkg")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other.Bundle.Windows != nil || strings.Contains(string(otherBytes), `"windows": {}`) || !strings.Contains(strings.Join(otherWarnings, "\n"), "bundle.windows.timestampUrl") {
+	if other.Bundle.Windows != nil || strings.Contains(string(otherBytes), `"windows": {}`) || !strings.Contains(strings.Join(otherWarnings, "\n"), "bundle.windows.unknownSetting") {
 		t.Fatalf("untranslated bundle.windows: %+v %v", other.Bundle.Windows, otherWarnings)
 	}
 	// A target Gouri does not build is an error, not a silent drop.

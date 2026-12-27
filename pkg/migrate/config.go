@@ -21,6 +21,18 @@ const (
 	defaultProductPrefix = "GouriApp"
 )
 
+// Rust booleans with serde(default) accept an absent key but reject an
+// explicit null. Go's json.Unmarshal into bool would silently accept both.
+func decodeBundleBool(raw json.RawMessage, dst *bool, name string) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	if bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, dst) != nil {
+		return fmt.Errorf("bundle.%s: expected a boolean", name)
+	}
+	return nil
+}
+
 type tauriConfigRaw struct {
 	MainBinaryName string `json:"mainBinaryName,omitempty"`
 	ProductName    string `json:"productName"`
@@ -67,7 +79,8 @@ type tauriConfigRaw struct {
 		// The keys tauriConfigSpec lists are read; the spec reports the rest.
 		Windows *struct {
 			core.WindowsBundleConfig
-			Mode json.RawMessage `json:"webviewInstallMode"`
+			Mode              json.RawMessage `json:"webviewInstallMode"`
+			TimestampProtocol json.RawMessage `json:"tsp"`
 		} `json:"windows"`
 	} `json:"bundle"`
 	Plugins map[string]json.RawMessage `json:"plugins"`
@@ -766,6 +779,16 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		var windowsBundle *core.WindowsBundleConfig
 		if w := raw.Bundle.Windows; w != nil {
 			windowsBundle = &w.WindowsBundleConfig
+			if err := decodeBundleBool(w.TimestampProtocol, &windowsBundle.TSP, "windows.tsp"); err != nil {
+				return core.Config{}, nil, warnings, err
+			}
+			command, err := tauriutils.UnmarshalSignCommandJSON(w.SignCommand)
+			if err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("bundle.windows.signCommand: %w", err)
+			}
+			if command == nil {
+				windowsBundle.SignCommand = nil
+			}
 			if len(w.Mode) != 0 {
 				m, err := tauriutils.UnmarshalWebviewInstallModeJSON(w.Mode)
 				if err != nil {
@@ -1792,9 +1815,17 @@ func (c translateContext) windowsBundleOrNil(w *core.WindowsBundleConfig) *core.
 		return nil
 	}
 	out := &core.WindowsBundleConfig{
+		DigestAlgorithm: w.DigestAlgorithm, CertificateThumbprint: w.CertificateThumbprint,
+		TimestampURL: w.TimestampURL, TSP: w.TSP,
 		BundleVCRuntime:        w.BundleVCRuntime,
 		MinimumWebview2Version: w.MinimumWebview2Version,
 		AllowDowngrades:        w.AllowDowngrades,
+	}
+	if len(w.SignCommand) > 0 {
+		out.SignCommand = w.SignCommand
+		if dir := c.rebase("."); dir != "." {
+			out.SignCommandDir = dir
+		}
 	}
 	if m := w.WebviewInstallMode; m != nil {
 		cp := *m
