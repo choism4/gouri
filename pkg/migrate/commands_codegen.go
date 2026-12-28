@@ -281,6 +281,9 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 			}
 			break
 		}
+		if name := nonZeroHint(rust); name != "" {
+			return withKeys(name)
+		}
 		switch rust {
 		case "std::primitive::char", "core::primitive::char":
 			return withKeys("char")
@@ -310,7 +313,11 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 
 func (p *normalizedCodegenPlan) keyScalarHint(rust string) string {
 	for i := 0; i <= len(p.typeAliases); i++ {
-		name := lastRustName(stripRustRefAndLifetime(rust))
+		rust = stripRustRefAndLifetime(rust)
+		if hint := nonZeroHint(rust); hint != "" {
+			return hint
+		}
+		name := lastRustName(rust)
 		switch name {
 		case "char", "i8", "i16", "i32", "u8", "u16", "u32", "isize":
 			return name

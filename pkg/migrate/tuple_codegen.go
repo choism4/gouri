@@ -6,11 +6,10 @@ import (
 	"strings"
 )
 
-// The public Rust scan describes a heterogeneous tuple as []any. Retain
-// the resolved expression so a later app binding can still distinguish
-// the types of a tuple's fields, including imports with the same name.
-func resolvedTupleExpr(expr string) string {
-	if strings.Contains(expr, "(") && strings.Contains(expr, ",") {
+// Keep the source spelling in scan reports. App bindings need the resolved
+// types of tuple items and imported scalars with extra validation.
+func resolvedBindingExpr(expr string) string {
+	if (strings.Contains(expr, "(") && strings.Contains(expr, ",")) || strings.Contains(expr, "NonZero") {
 		return expr
 	}
 	return ""
@@ -52,15 +51,12 @@ func bindAppTuples(structs []RustStruct, aliases []RustTypeAlias, cmds []RustCom
 		structs = append(structs, s)
 		return name
 	}
-	bind := func(resolved, raw string, typ *string) {
-		if !strings.HasSuffix(*typ, "[]any") {
-			return
-		}
-		if resolved == "" {
-			resolved = resolvedTupleExpr(raw)
-		}
+	bind := func(resolved string, raw, typ *string) {
 		if resolved != "" {
-			if mapped, _ := mapper.mapType(resolved); IsValidGoType(mapped) {
+			*raw = resolved
+		}
+		if strings.HasSuffix(*typ, "[]any") && strings.Contains(*raw, "(") && strings.Contains(*raw, ",") {
+			if mapped, _ := mapper.mapType(*raw); IsValidGoType(mapped) {
 				*typ = mapped
 			}
 		}
@@ -68,21 +64,21 @@ func bindAppTuples(structs []RustStruct, aliases []RustTypeAlias, cmds []RustCom
 	for _, s := range structs {
 		for i := range s.Fields {
 			f := &s.Fields[i]
-			bind(f.tupleExpr, f.RustType, &f.GoType)
+			bind(f.bindingExpr, &f.RustType, &f.GoType)
 		}
 	}
 	for i := range aliases {
 		a := &aliases[i]
-		bind(a.tupleExpr, a.RustTarget, &a.GoTarget)
+		bind(a.bindingExpr, &a.RustTarget, &a.GoTarget)
 	}
 	for i := range cmds {
 		c := &cmds[i]
 		for j := range c.Params {
 			p := &c.Params[j]
-			bind(p.tupleExpr, p.RustType, &p.GoType)
+			bind(p.bindingExpr, &p.RustType, &p.GoType)
 		}
 		ret, _ := commandSuccessType(c.RustReturn)
-		bind(c.tupleExpr, ret, &c.GoReturn)
+		bind(c.bindingExpr, &ret, &c.GoReturn)
 	}
 	return structs
 }

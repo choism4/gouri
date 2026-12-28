@@ -365,6 +365,9 @@ func (idx *moduleTypes) qualify(m *rustModule, expr string, params map[string]bo
 		if kind := idx.ipcTypes.lookup(m, p); kind != nil && *kind == "JavaScriptChannelId" {
 			return *kind
 		}
+		if path := m.importedPath(p); strings.HasPrefix(path, "std::num::NonZero") || strings.HasPrefix(path, "core::num::NonZero") {
+			return path
+		}
 		if idx.duplicates[lastRustName(p)] {
 			idx.warnings = append(idx.warnings, fmt.Sprintf("ambiguous struct %q in %s mapped to any", p, m.path))
 			return "serde_json::Value"
@@ -481,14 +484,14 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 	for i := range raw.typeAliases {
 		a := &raw.typeAliases[i]
 		expr := idx.expression(a.scope, a.RustTarget, a.generics)
-		a.tupleExpr = resolvedTupleExpr(expr)
+		a.bindingExpr = resolvedBindingExpr(expr)
 		a.GoTarget, _ = MapRustType(expr)
 	}
 	for i := range raw.commands {
 		rc := &raw.commands[i]
 		cmd := &rc.cmd
 		ret, result := commandSuccessType(idx.expression(rc.scope, cmd.RustReturn, nil))
-		cmd.tupleExpr = resolvedTupleExpr(ret)
+		cmd.bindingExpr = resolvedBindingExpr(ret)
 		cmd.ReturnsResult = result
 		cmd.GoReturn = mapCommandReturnType(ret, result)
 		if kind := idx.ipcTypes.lookup(rc.scope, ret); kind != nil && (*kind == "Response" || *kind == "InvokeResponseBody") {

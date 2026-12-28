@@ -2,6 +2,25 @@ package migrate
 
 import "testing"
 
+func TestNonZeroImports(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+		use std::num::{NonZeroU16 as Count, NonZero as Required};
+		#[tauri::command] fn limits(value: Option<Count>, other: Required<i32>) {}
+	`, false)
+	if len(scan.Commands) != 1 || len(scan.Commands[0].Params) != 2 {
+		t.Fatal(scan.Commands, scan.Warnings)
+	}
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	for i, tc := range []struct{ raw, goType, hint string }{
+		{"Option<Count>", "*uint", "NonZeroU16"}, {"Required<i32>", "int", "NonZeroI32"},
+	} {
+		p := plan.commands[0].Params[i]
+		if got := plan.scalarHint(p.RustType, p.GoType); got != tc.hint || p.GoType != tc.goType || scan.Commands[0].Params[i].RustType != tc.raw {
+			t.Errorf("%#v: hint %q, scan %q", p, got, scan.Commands[0].Params[i].RustType)
+		}
+	}
+}
+
 func TestScalarMapHints(t *testing.T) {
 	p := normalizedCodegenPlan{typeAliases: []RustTypeAlias{
 		{Name: "Letter", RustName: "Letter", RustTarget: "char", GoTarget: "string"},
@@ -10,6 +29,8 @@ func TestScalarMapHints(t *testing.T) {
 	}}
 	for _, tt := range []struct{ rust, goType, want string }{
 		{"[[BTreeMap<i8, [u16; 3]>; 1]; 2]", "[2][1]map[int][3]uint", "i8:u16"},
+		{"BTreeMap<core::num::NonZeroU32, Vec<NonZero<i8>>>", "map[uint][]int", "NonZeroU32:NonZeroI8"},
+		{"Option<NonZeroIsize>", "*int", "NonZeroIsize"},
 		{"Vec<Option<Letter>>", "[]*Letter", "char"},
 		{"HashMap<Letter,Vec<char>>", "map[Letter][]string", "char:char"},
 		{"BTreeMap<char,String>", "map[string]string", "char:"},

@@ -416,18 +416,24 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		out.SetBool(x)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		text, _ := serdejson.Marshal(v)
-		bits, name := integerType(typ, integer)
+		bits, name, nonzero := integerType(typ, integer)
 		n, err := parseSignedInt([]byte(text), bits, name)
 		if err != nil {
 			return err
 		}
+		if nonzero && n == 0 {
+			return fmt.Errorf("invalid value: integer `0`, expected %s", name)
+		}
 		out.SetInt(n)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		text, _ := serdejson.Marshal(v)
-		bits, name := integerType(typ, integer)
+		bits, name, nonzero := integerType(typ, integer)
 		n, err := parseUnsignedInt([]byte(text), bits, name)
 		if err != nil {
 			return err
+		}
+		if nonzero && n == 0 {
+			return fmt.Errorf("invalid value: integer `0`, expected %s", name)
 		}
 		out.SetUint(n)
 	case reflect.Float32, reflect.Float64:
@@ -474,7 +480,16 @@ func decodeMapKey(text string, key reflect.Value, hint string) error {
 	return nil
 }
 
-func integerType(typ reflect.Type, hint string) (int, string) {
+func integerType(typ reflect.Type, hint string) (int, string, bool) {
+	if base, ok := strings.CutPrefix(hint, "NonZero"); ok {
+		bits, name := integerWidth(typ, strings.ToLower(base))
+		return bits, "a nonzero " + name, true
+	}
+	bits, name := integerWidth(typ, hint)
+	return bits, name, false
+}
+
+func integerWidth(typ reflect.Type, hint string) (int, string) {
 	switch typ.Kind() {
 	case reflect.Int:
 		switch hint {

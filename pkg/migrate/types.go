@@ -124,13 +124,13 @@ type RustVariant struct {
 
 // RustTypeAlias represents a non-injected Rust type alias extracted from Rust source.
 type RustTypeAlias struct {
-	tupleExpr  string // tuple element names after resolving module imports
-	Name       string `json:"name"`
-	RustName   string `json:"rustName"`
-	RustTarget string `json:"rustTarget"`
-	GoTarget   string `json:"goTarget"`
-	SourceFile string `json:"sourceFile"`
-	Line       int    `json:"line"`
+	bindingExpr string // binding type after resolving module imports
+	Name        string `json:"name"`
+	RustName    string `json:"rustName"`
+	RustTarget  string `json:"rustTarget"`
+	GoTarget    string `json:"goTarget"`
+	SourceFile  string `json:"sourceFile"`
+	Line        int    `json:"line"`
 }
 
 // RustScanResult captures the full parsed output from scanning a Rust source tree or file.
@@ -179,7 +179,7 @@ type RustField struct {
 	features rustFeatures // only when migrating a Cargo project
 
 	InputName         *string  `json:"inputName,omitempty"` // non-nil for a different deserialize key
-	tupleExpr         string   // tuple element names after resolving module imports
+	bindingExpr       string   // binding type after resolving module imports
 	Cfg               []string `json:"cfg,omitempty"`
 	platform          string   // generated from Cfg for app wire types
 	Aliases           []string `json:"aliases,omitempty"`
@@ -202,7 +202,7 @@ type RustField struct {
 // RustCommand represents a #[tauri::command] function extracted from Rust source.
 type RustCommand struct {
 	preserveOrder      string      // targets where the app enables serde_json/preserve_order
-	tupleExpr          string      // tuple element names after resolving module imports
+	bindingExpr        string      // binding type after resolving module imports
 	platform           string      // derived exclusively from platformExpr for generate_handler! entries
 	Name               string      `json:"name"`
 	GoMethodName       string      `json:"goMethodName"`
@@ -224,7 +224,7 @@ type RustCommand struct {
 type RustParam struct {
 	injectedKind string // resolved Tauri handle, including type aliases
 	beforeArg    int    // number of payload parameters preceding an injected handle
-	tupleExpr    string // tuple element names after resolving module imports
+	bindingExpr  string // binding type after resolving module imports
 	Channel      bool   `json:"channel,omitempty"`
 	RustName     string `json:"rustName"`
 	GoName       string `json:"goName"`

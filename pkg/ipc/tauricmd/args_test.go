@@ -67,6 +67,32 @@ func TestIntegerWidth(t *testing.T) {
 	}
 }
 
+func TestNonZeroIntegers(t *testing.T) {
+	args := NewArgs("save", json.RawMessage(`{"ok":{"255":[-128,null,127]},"key":{"0":[]},"nested":{"1":[1,0]},"wide":{"256":[]},"float":{"1":[1.5]},"zero":0,"negative":-1}`))
+	var out map[uint][]*int
+	const hint = "NonZeroU8:NonZeroI8"
+	if err := args.Decode("ok", hint, &out); err != nil || len(out[255]) != 3 || *out[255][0] != -128 || out[255][1] != nil || *out[255][2] != 127 {
+		t.Fatalf("ok: %#v %v", out, err)
+	}
+	for key, want := range map[string]string{
+		"key":    "invalid value: integer `0`, expected a nonzero u8 at line 1 column 1",
+		"nested": "invalid value: integer `0`, expected a nonzero i8",
+		"wide":   "invalid value: integer `256`, expected a nonzero u8 at line 1 column 3",
+		"float":  "invalid type: floating point `1.5`, expected a nonzero i8",
+	} {
+		if err := args.Decode(key, hint, &out); err == nil || !strings.HasSuffix(err.Error(), want) || len(out[255]) != 3 {
+			t.Errorf("%s: %#v %v", key, out, err)
+		}
+	}
+	var signed int64
+	if err := args.Decode("negative", "NonZeroI64", &signed); err != nil || signed != -1 {
+		t.Fatal(signed, err)
+	}
+	if err := args.Decode("zero", "NonZeroI64", &signed); err == nil || !strings.HasSuffix(err.Error(), "expected a nonzero i64") || signed != -1 {
+		t.Fatal(signed, err)
+	}
+}
+
 func TestNestedIntegers(t *testing.T) {
 	type Record struct {
 		Score *int              `json:"score" tauriInt:"i32"`

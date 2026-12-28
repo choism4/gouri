@@ -213,7 +213,7 @@ func (idx *moduleTypes) instance(src *genericTemplate, args []string) string {
 			return target
 		}
 		alias.RustTarget = target
-		alias.tupleExpr = resolvedTupleExpr(target)
+		alias.bindingExpr = resolvedBindingExpr(target)
 		alias.GoTarget, _ = MapRustType(target)
 		g.aliases = append(g.aliases, moduleAlias{RustTypeAlias: alias, scope: src.scope, goName: name})
 		return name
@@ -264,7 +264,7 @@ func (g *genericInstances) reserve(base string) string {
 }
 
 func resolveFieldType(f *RustField, expr string, params map[string]bool) {
-	f.tupleExpr = resolvedTupleExpr(expr)
+	f.bindingExpr = resolvedBindingExpr(expr)
 	f.GoType, f.Optional = mapRustTypeWithGenerics(expr, params)
 	if f.GoType == "" || !IsValidGoType(f.GoType) {
 		f.GoType = "any"

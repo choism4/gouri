@@ -1430,14 +1430,14 @@ func finishRustScan(raw rawRustScan, forBackend bool) RustScanResult {
 				goType = "any"
 			}
 			cmd.Params = append(cmd.Params, RustParam{
-				RustName:  rp.rustName,
-				GoName:    uniqueGoIdent(rp.goName, seenParamNames),
-				JSONName:  rp.jsonName,
-				RustType:  rp.rustType,
-				tupleExpr: resolvedTupleExpr(rp.resolved),
-				Channel:   rp.channel,
-				GoType:    goType,
-				Optional:  optional,
+				RustName:    rp.rustName,
+				GoName:      uniqueGoIdent(rp.goName, seenParamNames),
+				JSONName:    rp.jsonName,
+				RustType:    rp.rustType,
+				bindingExpr: resolvedBindingExpr(rp.resolved),
+				Channel:     rp.channel,
+				GoType:      goType,
+				Optional:    optional,
 			})
 		}
 		commands = append(commands, cmd)
@@ -1733,6 +1733,9 @@ func (m rustTypeMapper) mapType(rustType string) (goType string, isOptional bool
 		return "map[string]any", false
 	}
 
+	if name := nonZeroHint(t); name != "" {
+		shortName = name
+	}
 	switch shortName {
 	case "String", "str", "PathBuf", "Path", "OsString", "OsStr", "CString", "CStr", "char",
 		"Uuid", "NaiveDateTime", "NaiveDate", "NaiveTime", "SystemTime", "DateTime",
@@ -1837,6 +1840,28 @@ func stripRustRefAndLifetime(t string) string {
 			return s
 		}
 	}
+}
+
+// NonZero<T> and the standard aliases use the same Serde visitor.
+func nonZeroHint(t string) string {
+	t = strings.TrimPrefix(strings.TrimSpace(t), "::")
+	t = strings.TrimPrefix(strings.TrimPrefix(t, "std::num::"), "core::num::")
+	if !strings.HasPrefix(t, "NonZero") {
+		return ""
+	}
+	if arg, ok := unwrapGenericType(t, "NonZero"); ok {
+		arg = strings.TrimPrefix(strings.TrimPrefix(arg, "std::primitive::"), "core::primitive::")
+		if arg == "" {
+			return ""
+		}
+		t = "NonZero" + strings.ToUpper(arg[:1]) + arg[1:]
+	}
+	switch t {
+	case "NonZeroI8", "NonZeroI16", "NonZeroI32", "NonZeroI64", "NonZeroIsize",
+		"NonZeroU8", "NonZeroU16", "NonZeroU32", "NonZeroU64", "NonZeroUsize":
+		return t
+	}
+	return ""
 }
 
 func unwrapGenericType(t string, names ...string) (string, bool) {
