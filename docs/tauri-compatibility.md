@@ -209,6 +209,12 @@ passed to `exit`, but a normal exit through the event loop returns status
 zero. From 2.12 on, the event loop passes the code to the operating system.
 Without a resolved runtime version, Gouri uses the latter behavior.
 
+On macOS, Tauri before 2.12.2 restarts the executable named in the app's
+`Info.plist` and inherits the caller's streams. Starting with 2.12.2 it
+tries LaunchServices first, and starts a detached executable if that
+fails. From 2.12.6 it also passes `-g` to `open` to avoid taking focus.
+Gouri selects this behavior from the source `tauri` crate version.
+
 On Linux we observed that Tauri 2.7.0 with `tauri-plugin-process` 2.0.0,
 2.0.1 or 2.2.0 could stall during restart. Gouri uses the nonblocking
 restart request for all three. Test startup arguments and pending store

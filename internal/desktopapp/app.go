@@ -16,6 +16,7 @@ import (
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/tauri"
 	wryrt "github.com/choism4/gouri/internal/port/tauriruntimewry"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -172,8 +173,10 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		Logger:       a.set.logger,
 		SmokeTimeout: a.set.smoke.SmokeTimeout,
 		Hooks:        a.hooks,
-		Restart:      desktopadapter.Restart,
-		Runtime:      wryrt.Type{System: sys, Devtools: s.DevMode || buildmode.Development()},
+		Restart: func(env tauriutils.Env) error {
+			return desktopadapter.Restart(env, converted.TauriCrateVersion)
+		},
+		Runtime: wryrt.Type{System: sys, Devtools: s.DevMode || buildmode.Development()},
 		Thread: func() (uint64, bool) {
 			id := sys.CurrentThread()
 			return id, id == processThread // wherever New was called

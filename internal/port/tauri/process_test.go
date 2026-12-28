@@ -126,6 +126,43 @@ func buildBinaryPlistDict(pairs [][2]string) []byte {
 	return out
 }
 
+func TestMacOSRestartByTauriVersion(t *testing.T) {
+	const bundle = "/Applications/My Book.app"
+	const macos = bundle + "/Contents/MacOS/"
+	for _, tc := range []struct {
+		version string
+		flags   []string
+	}{
+		{"2.0.0", nil}, {"2.12.1", nil},
+		{"2.12.2", []string{"-n"}}, {"2.12.5", []string{"-n"}},
+		{"2.12.6", []string{"-n", "-g"}}, {"2.13.1", []string{"-n", "-g"}},
+		{"", []string{"-n", "-g"}},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			args := []string{"Old", "", "한 글", "--book"}
+			for _, code := range []int{0, 1} {
+				sys := &fakeProcSys{
+					osName: "darwin", startupExe: macos + "Old", openCode: code,
+					files: map[string][]byte{bundle + "/Contents/Info.plist": []byte(`<plist version="1.0"><dict><key>CFBundleExecutable</key><string>New Name</string></dict></plist>`)},
+				}
+				tauri.Restart(sys, tauri.Env{ArgsOS: args, TauriCrateVersion: tc.version})
+				var run, spawn []tauri.SpawnSpec
+				detached := tc.flags != nil
+				if detached {
+					openArgs := append(append([]string{}, tc.flags...), bundle, "--args")
+					run = []tauri.SpawnSpec{{Path: "/usr/bin/open", Args: append(openArgs, args[1:]...), NullStdin: true}}
+				}
+				if !detached || code != 0 {
+					spawn = []tauri.SpawnSpec{{Path: macos + "New Name", Args: args[1:], NullStdin: detached, NullStdout: detached, NullStderr: detached, NewProcessGroup: detached}}
+				}
+				if !reflect.DeepEqual(sys.runCalls, run) || !reflect.DeepEqual(sys.spawnCalls, spawn) || !reflect.DeepEqual(sys.exited, []int{0}) {
+					t.Errorf("open status %d: run=%+v spawn=%+v exit=%v", code, sys.runCalls, sys.spawnCalls, sys.exited)
+				}
+			}
+		})
+	}
+}
+
 func TestProcessCurrentBinaryAndRestart(t *testing.T) {
 	// 1. Linux AppImage overrides StartupBinary without calling it.
 	ai := "/tmp/App.AppImage"
