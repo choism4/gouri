@@ -50,7 +50,20 @@ type HeaderName struct {
 
 // ParseHeaderName validates and lowercases src using HEADER_CHARS from http 1.5.0.
 func ParseHeaderName(src string) (HeaderName, error) {
-	return ParseHeaderNameBytes([]byte(src))
+	if len(src) == 0 || len(src) > maxHeaderNameLen {
+		return HeaderName{}, ErrInvalidHeaderName
+	}
+	// Reuse already-normalized immutable names after validating every byte.
+	for i := 0; i < len(src); i++ {
+		mapped := headerChars[src[i]]
+		if mapped == 0 {
+			return HeaderName{}, ErrInvalidHeaderName
+		}
+		if mapped != src[i] {
+			return ParseHeaderNameBytes([]byte(src))
+		}
+	}
+	return HeaderName{raw: src}, nil
 }
 
 // ParseHeaderNameBytes validates and lowercases src using HEADER_CHARS from http 1.5.0.

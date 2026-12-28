@@ -6,7 +6,10 @@
 
 package http
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 const (
 	maxHeaderMapSize = 1 << 15                               // http 1.5.0 src/header/map.rs:289
@@ -23,7 +26,10 @@ type HeaderEntry struct {
 }
 
 type headerBucket struct {
-	key    HeaderName
+	key HeaderName
+	// Clones may share the existing values. Never overwrite a value in
+	// place. Clone clips the slice so appends on independent maps cannot
+	// write to the same spare capacity.
 	values []HeaderValue
 }
 
@@ -147,6 +153,7 @@ func (m *HeaderMap) SetFirst(name HeaderName, value HeaderValue) (HeaderValue, b
 		return HeaderValue{}, false
 	}
 	prev := m.buckets[idx].values[0].Clone()
+	m.buckets[idx].values = slices.Clone(m.buckets[idx].values)
 	m.buckets[idx].values[0] = value.Clone()
 	return prev, true
 }
@@ -293,9 +300,7 @@ func (m *HeaderMap) Clone() *HeaderMap {
 		index:   make(map[HeaderName]int, len(m.buckets)),
 	}
 	for i, b := range m.buckets {
-		vc := make([]HeaderValue, len(b.values))
-		copy(vc, b.values)
-		cp.buckets[i] = headerBucket{key: b.key, values: vc}
+		cp.buckets[i] = headerBucket{key: b.key, values: slices.Clip(b.values)}
 		cp.index[b.key] = i
 	}
 	return cp

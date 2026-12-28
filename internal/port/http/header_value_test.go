@@ -41,6 +41,40 @@ func TestClonedHeaderValueOwnership(t *testing.T) {
 	}
 }
 
+func TestClonedHeaderListsStayIndependent(t *testing.T) {
+	key := MustParseHeaderName("x-list")
+	source := NewHeaderMap()
+	for _, value := range []string{"one", "two", "three"} {
+		source.Append(key, MustHeaderValue(value))
+	}
+	left, right := source.Clone(), source.Clone()
+	untouched := right.Clone()
+	source.Append(key, MustHeaderValue("a"))
+	left.Append(key, MustHeaderValue("b"))
+	right.Append(key, MustHeaderValue("c"))
+	left.SetFirst(key, MustHeaderValue("left"))
+	right.SetFirst(key, MustHeaderValue("right"))
+	check := func(m *HeaderMap, want ...string) {
+		t.Helper()
+		all := m.GetAll(key)
+		if len(all) != len(want) {
+			t.Fatalf("got %d values, want %q", len(all), want)
+		}
+		for i, v := range all {
+			if !v.Equal(MustHeaderValue(want[i])) {
+				t.Errorf("got value %d = %q, want %q", i, v.Bytes(), want[i])
+			}
+		}
+	}
+	check(source, "one", "two", "three", "a")
+	check(left, "left", "two", "three", "b")
+	check(right, "right", "two", "three", "c")
+	source.SetFirst(key, MustHeaderValue("changed"))
+	left.Remove(key)
+	right.Insert(key, MustHeaderValue("single"))
+	check(untouched, "one", "two", "three")
+}
+
 func TestHeaderValueStringAndByteInputs(t *testing.T) {
 	for i := 0; i < 256; i++ {
 		data := []byte{'a', byte(i), 'z'}
@@ -99,6 +133,15 @@ func BenchmarkInvokeHeaders(b *testing.B) {
 }
 
 func TestNormalizedHeaderNamesOwnTheInput(t *testing.T) {
+	for i := 0; i < 256; i++ {
+		for _, prefix := range []string{"x-", "X-"} {
+			input := append([]byte(prefix), byte(i))
+			want, err := ParseHeaderNameBytes(input)
+			if got, err2 := ParseHeaderName(string(input)); got != want || err2 != err {
+				t.Fatalf("different parsing of %q: %q %v vs %q %v", input, got, err2, want, err)
+			}
+		}
+	}
 	for _, s := range []string{"tauri-callback", "Tauri-Callback", "TAURI-CALLBACK", "tauri-callbacK"} {
 		buf := []byte(s)
 		a, err := ParseHeaderNameBytes(buf)
