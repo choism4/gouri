@@ -68,7 +68,9 @@ jobs:
     name: Drive both apps (part ${{ matrix.shard }} of 3)
     needs: build
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 45
+    # Shard 1 also runs the four negative-control launches after both apps.
+    # Leave room for them on slow hosts without changing any scenario deadline.
+    timeout-minutes: ${{ inputs.only == '' && matrix.shard == 1 && 55 || 45 }}
     strategy:
       fail-fast: false
       matrix:
