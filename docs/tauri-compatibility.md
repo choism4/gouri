@@ -137,7 +137,10 @@ command names used by `invoke`. Check the list against `generate_handler!`
 and the names used in the frontend. Migration resolves static Rust paths,
 imports, type aliases, re-exports, `rename` and `rename_all`. Commands with
 distinct wire names get separate Go methods even if both names convert
-to the same Go identifier.
+to the same Go identifier. If the Tauri builder runs or builds the app with
+`generate_context!` and no `invoke_handler` is present, the generated app
+exposes no application commands. Source-only discovery still lists functions
+marked with `#[tauri::command]`.
 
 As in Tauri's `generate_handler!`, the first active registration for a
 wire name wins. Migration selects recognized platform guards on handler

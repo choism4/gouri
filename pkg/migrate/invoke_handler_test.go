@@ -83,6 +83,10 @@ func TestHandlerRecognition(t *testing.T) {
 		uncertain  bool
 	}{
 		{"source only", `fn run() {}`, 2, false},
+		{"app without handler", `fn main(){tauri::Builder::default().run(tauri::generate_context!()).unwrap();}`, 0, false},
+		{"no registration through alias", `use tauri::Builder as Desktop;fn run(){Desktop::default().build(tauri::generate_context!()).unwrap().run(|_,_|{});}`, 0, false},
+		{"app with dynamic handler", `fn main(){tauri::Builder::default().invoke_handler(make_handler()).run(tauri::generate_context!()).unwrap();}`, 2, true},
+		{"unrelated builder", `fn main(){other::Builder::default().run(tauri::generate_context!());}`, 2, false},
 		{"literal only", `fn run() { let s = ".invoke_handler(tauri::generate_handler![])"; }`, 2, false},
 		{"handler", `fn run() { app.invoke_handler(tauri::generate_handler![public]); }`, 1, false},
 		{"empty", `fn run() { app.invoke_handler(tauri::generate_handler![]); }`, 0, false},

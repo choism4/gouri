@@ -227,7 +227,9 @@ func (h invokeHandler) resolve(symbols rustSymbols[commandDefinitions]) ([]handl
 }
 
 func selectRegisteredCommands(raw *rawRustScan) {
-	if len(raw.handlers) == 0 {
+	// A complete Tauri builder without invoke_handler exposes no app
+	// commands. Keep discovery for fragments that omit the entry point.
+	if len(raw.handlers) == 0 && !hasAppBuilder(raw.modules) {
 		return
 	}
 	warn := func(reason string) {
