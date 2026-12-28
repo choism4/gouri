@@ -51,6 +51,7 @@ func genericParameters(src string, start int) ([]rustParameter, map[string]bool,
 // would lose that distinction in the field decoder. Materialize the
 // concrete records actually named by Rust and retain their Serde names.
 type genericTemplate struct {
+	enum       *moduleEnum
 	scope      *rustModule
 	goName     string
 	parameters []rustParameter
@@ -60,6 +61,7 @@ type genericTemplate struct {
 }
 
 type genericInstances struct {
+	enums      []moduleEnum
 	aliases    []moduleAlias
 	templates  map[string]*genericTemplate
 	reserved   map[string]bool
@@ -217,18 +219,39 @@ func (idx *moduleTypes) instance(src *genericTemplate, args []string) string {
 		return name
 	}
 
-	rec := src.record.RustStruct
+	if src.enum != nil {
+		e := src.enum.RustEnum
+		e.Name = name
+		layout := *e.Tagged
+		layout.Variants = slices.Clone(layout.Variants)
+		for i := range layout.Variants {
+			v := &layout.Variants[i]
+			if v.Payload != nil {
+				payload := idx.specializeFields(src, *v.Payload, values)
+				v.Payload = &payload
+			}
+		}
+		e.Tagged = &layout
+		g.enums = append(g.enums, moduleEnum{RustEnum: e, scope: src.scope, goName: name})
+		return name
+	}
+	rec := idx.specializeFields(src, src.record.RustStruct, values)
 	rec.Name = name
-	rec.Fields = slices.Clone(src.record.Fields)
+	g.records = append(g.records, moduleStruct{RustStruct: rec, scope: src.scope, rustName: src.record.rustName, goName: name})
+	return name
+}
+
+// Variant payloads and named records use the same field resolution. Each
+// instance owns its fields so different concrete arguments cannot leak.
+func (idx *moduleTypes) specializeFields(src *genericTemplate, rec RustStruct, values map[string]string) RustStruct {
+	rec.Fields = slices.Clone(rec.Fields)
 	for i := range rec.Fields {
 		f := &rec.Fields[i]
 		typ := idx.qualify(src.scope, f.RustType, src.generics)
-		typ = substituteParams(typ, values)
-		f.RustType = typ
-		resolveFieldType(f, idx.instantiate(typ), nil)
+		f.RustType = substituteParams(typ, values)
+		resolveFieldType(f, idx.instantiate(f.RustType), nil)
 	}
-	g.records = append(g.records, moduleStruct{RustStruct: rec, scope: src.scope, rustName: src.record.rustName, goName: name})
-	return name
+	return rec
 }
 
 func (g *genericInstances) reserve(base string) string {

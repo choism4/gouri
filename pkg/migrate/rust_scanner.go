@@ -129,7 +129,7 @@ type rawRustScan struct {
 	modules       []*rustModule
 	structs       []moduleStruct
 	payloads      []moduleStruct
-	enums         []RustEnum
+	enums         []moduleEnum
 	typeAliases   []moduleAlias
 	commands      []rawRustCommand
 	handlers      []invokeHandler
@@ -356,14 +356,15 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 				enumLine := line
 				parsed, endIdx, addedLines, ok := parseRustEnum(relFile, enumLine, cleaned, wordEnd, pendingAttrs)
 				if ok {
-					out.enums = append(out.enums, parsed)
 					scope := scopes[len(scopes)-1]
+					parsed.scope = scope
+					out.enums = append(out.enums, parsed)
 					scope.enumNames = append(scope.enumNames, parsed.RustName)
-					scope.recordVariants(parsed)
+					scope.recordVariants(parsed.RustEnum)
 					if parsed.Tagged != nil {
 						for _, v := range parsed.Tagged.Variants {
 							if v.Payload != nil {
-								out.payloads = append(out.payloads, moduleStruct{scope: scope, rustName: v.Payload.SerdeName, RustStruct: *v.Payload})
+								out.payloads = append(out.payloads, moduleStruct{scope: scope, generics: parsed.generics, rustName: v.Payload.SerdeName, RustStruct: *v.Payload})
 							}
 						}
 					}
@@ -812,14 +813,14 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 	return fields
 }
 
-func parseRustEnum(relFile string, enumLine int, src string, pos int, attrs []rustAttr) (RustEnum, int, int, bool) {
+func parseRustEnum(relFile string, enumLine int, src string, pos int, attrs []rustAttr) (moduleEnum, int, int, bool) {
 	addedLines := 0
 	p, nl := skipSpaceAndCountLines(src, pos)
 	addedLines += nl
 
 	name, p := readIdent(src, p)
 	if name == "" {
-		return RustEnum{}, p, addedLines, false
+		return moduleEnum{}, p, addedLines, false
 	}
 	rawName := strings.TrimPrefix(name, "r#")
 	endIdx, nl2 := skipRustBraceOrSemiItem(src, p)
@@ -832,8 +833,18 @@ func parseRustEnum(relFile string, enumLine int, src string, pos int, attrs []ru
 		SourceFile: relFile,
 		Line:       enumLine,
 	}
-	e.Variants = parseSerdeVariants(&e, src[p:endIdx], attrs)
-	return e, endIdx, addedLines, true
+	params, names, body, _ := genericParameters(src, skipSpacesAndNewlines(src, p))
+	if body > endIdx {
+		return moduleEnum{}, endIdx, addedLines, false
+	}
+	decl := strings.TrimSpace(src[body:endIdx])
+	if strings.HasPrefix(decl, "where ") || strings.HasPrefix(decl, "where\n") {
+		if start := strings.IndexByte(decl, '{'); start >= 0 {
+			decl = decl[start:]
+		}
+	}
+	e.Variants = parseSerdeVariants(&e, decl, attrs)
+	return moduleEnum{RustEnum: e, parameters: params, generics: names}, endIdx, addedLines, true
 }
 
 func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alias moduleAlias, endIdx int, addedLines int, ok bool) {
@@ -1284,7 +1295,10 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 	}
 
 	// Deduplicate enums deterministically.
-	sortedEnums := append([]RustEnum(nil), raw.enums...)
+	sortedEnums := make([]RustEnum, 0, len(raw.enums))
+	for _, e := range raw.enums {
+		sortedEnums = append(sortedEnums, e.RustEnum)
+	}
 	sort.Slice(sortedEnums, func(i, j int) bool {
 		if sortedEnums[i].Name != sortedEnums[j].Name {
 			return sortedEnums[i].Name < sortedEnums[j].Name
@@ -1296,8 +1310,8 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 	})
 	var enums []RustEnum
 	for i, e := range sortedEnums {
-		// Until enum references are qualified like structs, two declarations
-		// with the same Go name cannot safely share a strict decoder.
+		// Unreferenced or ambiguous declarations with the same Go name
+		// cannot safely share a strict decoder.
 		if i+1 < len(sortedEnums) && sortedEnums[i+1].Name == e.Name {
 			e.Variants = nil
 			e.Tagged = nil

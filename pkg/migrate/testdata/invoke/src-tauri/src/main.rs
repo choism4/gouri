@@ -532,6 +532,46 @@ fn echo_fixed_bytes(value: payload::Fixed<u8, 2>) -> payload::Fixed<u8, 2> { val
 #[tauri::command]
 fn echo_fallible(value: payload::Latest<u16>) -> payload::Fallible<payload::Latest<u16>> { Ok(value) }
 
+mod generic {
+    use super::Envelope as Data;
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    #[serde(tag="kind",content="data",rename_all="snake_case")]
+    pub enum Outcome<T, E = String> {
+        Pending,
+        #[serde(alias="success")]
+        Complete(T),
+        Error { reason: E, #[serde(default)] retry: bool },
+        History(Vec<Data<T>>, Option<T>),
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    #[serde(untagged)]
+    pub enum SingleOrMany<T> {
+        Single(T),
+        Many(Vec<T>),
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    pub enum Node<T> {
+        Leaf(T),
+        Branch(Vec<Node<T>>),
+    }
+}
+use generic::{Outcome as ReplyOf, SingleOrMany};
+
+#[tauri::command]
+fn echo_outcome(value: ReplyOf<u8>) -> generic::Outcome<u8> { value }
+
+#[tauri::command]
+fn echo_fault_code(value: ReplyOf<String,u16>) -> ReplyOf<String,u16> { value }
+
+#[tauri::command]
+fn echo_many(value: SingleOrMany<char>) -> SingleOrMany<char> { value }
+
+#[tauri::command]
+fn echo_tree(value: generic::Node<i8>) -> generic::Node<i8> { value }
+
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -1069,6 +1109,10 @@ fn main() {
             echo_rows,
             echo_fixed_bytes,
             echo_fallible,
+            echo_outcome,
+            echo_fault_code,
+            echo_many,
+            echo_tree,
             echo_view,
             echo_record,
             list_bytes,

@@ -165,3 +165,57 @@ func TestGenericTypeAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestGenericEnumArguments(t *testing.T) {
+	scan := ParseRustSourceWithOptions("lib.rs", `
+        mod lib {
+            #[derive(Deserialize)] pub struct Data<T>{ item:T }
+            #[derive(Deserialize)] #[serde(tag="kind",content="value")]
+            pub enum Message<T, E=String> {
+                Empty,
+                One(T),
+                Many(Vec<Data<T>>,Option<T>),
+                Error{reason:E},
+            }
+            #[derive(Deserialize)]
+            pub enum Tree<T>{ Leaf(T), Branch(Vec<Tree<T>>) }
+        }
+        use lib::Message as Response;
+        #[tauri::command] fn fetch(value:Response<u8>)->lib::Message<u8,String>{value}
+        #[tauri::command] fn next(value:Response<String,u16>)->Response<String,u16>{value}
+        #[tauri::command] fn tree(value:lib::Tree<char>)->lib::Tree<char>{value}
+    `, false)
+	if len(scan.Commands) != 3 {
+		t.Fatal(scan.Commands, scan.Warnings)
+	}
+	enums := map[string]RustEnum{}
+	for _, decl := range scan.Enums {
+		enums[decl.Name] = decl
+	}
+	for _, cmd := range scan.Commands {
+		t.Run(cmd.Name, func(t *testing.T) {
+			decl := enums[cmd.GoReturn]
+			if cmd.Params[0].GoType != cmd.GoReturn || decl.Tagged == nil {
+				t.Fatalf("input %s, output %s, tagged %v", cmd.Params[0].GoType, cmd.GoReturn, decl.Tagged)
+			}
+			v := decl.Tagged.Variants
+			if cmd.Name == "tree" {
+				if v[0].Payload.Fields[0].RustType != "char" || v[1].Payload.Fields[0].GoType != "[]"+decl.Name {
+					t.Errorf("%+v %+v", v[0].Payload.Fields, v[1].Payload.Fields)
+				}
+				return
+			}
+			if decl.RustName != "Message" || len(v) != 4 || v[0].Payload != nil {
+				t.Fatal(decl)
+			}
+			got := []string{v[1].Payload.Fields[0].RustType, v[2].Payload.Fields[0].GoType, v[2].Payload.Fields[1].GoType, v[3].Payload.Fields[0].RustType}
+			want := []string{"u8", "[]DataU8", "*uint", "String"}
+			if cmd.Name == "next" {
+				want = []string{"String", "[]DataString", "*string", "u16"}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%v want %v", got, want)
+			}
+		})
+	}
+}

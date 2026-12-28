@@ -34,6 +34,15 @@ type moduleStruct struct {
 	used       bool
 }
 
+type moduleEnum struct {
+	RustEnum
+	scope      *rustModule
+	goName     string
+	generics   map[string]bool
+	parameters []rustParameter
+	used       bool
+}
+
 type moduleAlias struct {
 	parameters []rustParameter
 	generics   map[string]bool
@@ -151,6 +160,7 @@ type moduleTypes struct {
 	duplicates map[string]bool
 	instances  genericInstances
 	aliases    rustSymbols[moduleAlias]
+	enums      rustSymbols[moduleEnum]
 	warnings   []string
 }
 
@@ -209,10 +219,32 @@ func indexModuleTypes(raw *rawRustScan) *moduleTypes {
 	}
 	idx.instances.reserved = reserved
 	idx.instances.templates = map[string]*genericTemplate{}
+	idx.enums = newRustSymbols[moduleEnum](raw.modules)
 	for i := range structs {
 		s := &structs[i]
 		if len(s.parameters) > 0 && s.goName != "" {
 			idx.instances.templates[s.goName] = &genericTemplate{scope: s.scope, goName: s.goName, parameters: s.parameters, generics: s.generics, record: s}
+		}
+	}
+	seen := map[string]bool{}
+	for _, s := range raw.structs {
+		seen[s.Name] = true
+	}
+	for i := range raw.enums {
+		e := &raw.enums[i]
+		key := e.scope.absolute(e.RustName)
+		if idx.enums.paths[key] != nil {
+			continue
+		}
+		idx.enums.paths[key] = e
+		e.goName = e.Name
+		if seen[e.Name] {
+			prefix := rustIdentToGoPascal(lastRustName(e.scope.path))
+			e.goName = idx.instances.reserve(prefix + e.Name)
+		}
+		seen[e.Name] = true
+		if len(e.parameters) > 0 && e.Tagged != nil {
+			idx.instances.templates[e.goName] = &genericTemplate{scope: e.scope, goName: e.goName, parameters: e.parameters, generics: e.generics, enum: e}
 		}
 	}
 	return idx
@@ -304,6 +336,10 @@ func (idx *moduleTypes) qualify(m *rustModule, expr string, params map[string]bo
 		if s != nil {
 			s.used = true
 			return s.goName
+		}
+		if e := idx.enums.lookup(m, p); e != nil {
+			e.used = true
+			return e.goName
 		}
 		if a := idx.aliases.lookup(m, p); a != nil && a.kind == "" && a.goName != "" {
 			return a.goName
@@ -459,6 +495,19 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 			s.Name = s.goName
 		}
 	}
+	usedEnums := map[string]bool{}
+	for _, e := range raw.enums {
+		if e.used {
+			usedEnums[e.Name] = true
+		}
+	}
+	for i := range raw.enums {
+		e := &raw.enums[i]
+		if usedEnums[e.Name] && e.goName != "" {
+			e.Name = e.goName
+		}
+	}
+	raw.enums = append(raw.enums, idx.instances.enums...)
 	raw.structs = append(raw.structs, idx.instances.records...)
 	raw.typeAliases = append(raw.typeAliases, idx.instances.aliases...)
 	sort.SliceStable(raw.structs, func(i, j int) bool { return raw.structs[i].Name < raw.structs[j].Name })

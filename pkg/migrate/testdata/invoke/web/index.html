@@ -380,6 +380,18 @@ async function main(){
     await test("echo_fallible",{value})
   }
   for(const value of [{a:[1,2]},{a:[65535]},{a:[1,2,-1]},{z:[65536]},{a:{b:"x"}},{a:null},{},null,[]]) await test("echo_rows",{value})
+  for(const name of ["echo_outcome","echo_fault_code"]) {
+    for(const value of [
+      {kind:"pending"}, {kind:"complete",data:1}, {kind:"success",data:255}, {kind:"complete",data:256},
+      {kind:"complete",data:"done"},{kind:"complete",data:null}, {kind:"error",data:{reason:"failed"}},
+      {kind:"error",data:{reason:400}},{kind:"error",data:{reason:65536,retry:true}},{kind:"error",data:{}},
+      {kind:"history",data:[[{value:7}],null]}, {kind:"history",data:[[{value:"x"}],"z"]},
+      {kind:"history",data:[[{value:256}],0]}, ["complete",7], ["pending"], {kind:"unknown"}, {data:4}, {}, [], null, 1
+    ]) await test(name,{value})
+  }
+  for(const value of ["한","abc","",0,null,[],["😀","a"],["a",""],["a",3],{}]) await test("echo_many",{value})
+  for(const value of [{Leaf:1},{Leaf:128},{Leaf:-128},{Branch:[{Leaf:0},{Branch:[{Leaf:2}]}]},{Branch:[{Leaf:128}]},
+    {Branch:[]},{Leaf:"x"}, {Unknown:1}, {}, null, "Leaf",true]) await test("echo_tree",{value})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
