@@ -564,7 +564,7 @@ func TestWebviewSecondTargetAndMutations(t *testing.T) {
 		t.Fatalf("secondary position = (err=%s json=%s), want {\"x\":17,\"y\":42}", resp.Err.Error(), resp.Ok.JSON)
 	}
 	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|webview_size", []byte(`{"label":"secondary"}`))
-	if resp.IsErr || resp.Ok.JSON != `{"height":480,"width":640}` && resp.Ok.JSON != `{"width":640,"height":480}` {
+	if resp.IsErr || resp.Ok.JSON != `{"width":640,"height":480}` {
 		t.Fatalf("secondary size = (err=%s json=%s), want width=640 height=480", resp.Err.Error(), resp.Ok.JSON)
 	}
 	var szMap map[string]uint32

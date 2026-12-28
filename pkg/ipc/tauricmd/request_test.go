@@ -9,6 +9,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/portcommand"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 func TestPreparedCommandArguments(t *testing.T) {
@@ -89,5 +90,33 @@ func TestOriginalBody(t *testing.T) {
 	ctx = portcommand.WithRawRequest(ctx, "empty", json.RawMessage(`[]`), nil)
 	if r := NewRequest(ctx, "empty", json.RawMessage(`[]`)); !r.Raw || len(r.Body) != 0 {
 		t.Fatal("lost empty binary request")
+	}
+}
+
+func TestRequestObjectOrder(t *testing.T) {
+	payload := json.RawMessage(`{"z":0,"a":{"c":1,"b":2}}`)
+	ctx := context.Background()
+	req := NewRequest(ctx, "read", payload)
+	for _, tc := range []struct {
+		preserve    bool
+		body, value string
+	}{
+		{false, `{"a":{"b":2,"c":1},"z":0}`, `{"a":null,"z":{"a":{"b":2,"c":1},"z":0}}`},
+		{true, string(payload), `{"z":{"z":0,"a":{"c":1,"b":2}},"a":null}`},
+	} {
+		r, ok := RequestFromContext(req.WithPreserveOrder(tc.preserve).Context(ctx))
+		if !ok || string(r.Body) != tc.body {
+			t.Fatalf("got %s, want %s", r.Body, tc.body)
+		}
+		var obj ipc.TauriObject
+		obj.Field("z", json.RawMessage(r.Body))
+		obj.Field("a", nil)
+		raw, err := r.JSONValue(obj)
+		if err != nil || string(raw) != tc.value {
+			t.Fatalf("got %s, %v, want %s", raw, err, tc.value)
+		}
+	}
+	if !bytes.Equal(req.Body, payload) {
+		t.Fatal("request mutated")
 	}
 }

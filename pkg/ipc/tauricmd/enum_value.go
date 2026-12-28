@@ -294,11 +294,15 @@ func (e Enum) Marshal(name string, payload ...any) ([]byte, error) {
 		}
 		return ipc.MarshalTauriJSON(map[string]any{name: payload[0]})
 	}
+	// Serde emits the tag first, even when the content name sorts first.
+	var object ipc.TauriObject
+	object.Field(e.Tag, name)
 	if len(payload) == 0 {
-		return json.Marshal(map[string]string{e.Tag: name})
+		return object.MarshalJSON()
 	}
 	if e.Content != "" {
-		return ipc.MarshalTauriJSON(map[string]any{e.Tag: name, e.Content: payload[0]})
+		object.Field(e.Content, payload[0])
+		return object.MarshalJSON()
 	}
 	raw, err := ipc.MarshalTauriJSON(payload[0])
 	if err != nil {
@@ -311,6 +315,6 @@ func (e Enum) Marshal(name string, payload ...any) ([]byte, error) {
 	if _, ok := fields[e.Tag]; ok {
 		return nil, fmt.Errorf("duplicate tag `%s`", e.Tag)
 	}
-	fields[e.Tag], _ = json.Marshal(name)
-	return json.Marshal(fields)
+	object.Flatten(json.RawMessage(raw))
+	return object.MarshalJSON()
 }

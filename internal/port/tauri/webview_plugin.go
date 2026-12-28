@@ -542,7 +542,7 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 					if err != nil {
 						return nil, invokeErrPtr(err)
 					}
-					return jsonIpcResp(map[string]uint32{"width": sz.Width, "height": sz.Height})
+					return jsonIpcResp(physicalSizeJSON{Width: sz.Width, Height: sz.Height})
 				})
 				return true
 
