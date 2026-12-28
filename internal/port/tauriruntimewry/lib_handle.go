@@ -307,7 +307,7 @@ func (c *Context) handleWindowMessage(w *windowWrapper, message WindowMessage) {
 	// Setters.
 
 	case WindowMessageCenter:
-		c.system.Center(window.Window)
+		c.system.Center(window.Window, c.monitorLayout)
 	case WindowMessageRequestUserAttention:
 		if m.RequestType == nil {
 			window.RequestUserAttention(nil)

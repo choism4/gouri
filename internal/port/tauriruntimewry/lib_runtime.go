@@ -109,6 +109,7 @@ func (t Type) newRuntime(args tauriruntime.RuntimeInitArgs, anyThread bool) (tau
 			},
 			webviewRuntimeInstalled: err == nil,
 			zeroExitStatus:          args.ZeroExitStatus,
+			monitorLayout:           args.MonitorLayout,
 			devtools:                args.Devtools || t.Devtools || t.DebugAssertions,
 			debugAssertions:         t.DebugAssertions,
 		},

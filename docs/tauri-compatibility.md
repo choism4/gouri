@@ -77,8 +77,16 @@ but starts receiving targeted events only in 2.1. A listener registered
 for `Any` receives both throughout.
 
 The [window commands](../internal/port/tauri/window_plugin.go) include
-`workArea` in monitor information starting with Tauri 2.6. The
-[image command](../internal/port/tauri/image_plugin.go) `image|rgba`
+`workArea` in monitor information starting with Tauri 2.6. Placement uses
+the `tauri-runtime-wry` release recorded in `Cargo.lock`. Before 2.6,
+Linux and macOS centered new windows on the full screen. Linux releases
+2.6.0 through 2.9.2 used the unscaled GDK work area even on HiDPI displays.
+Starting with 2.9.3 they convert it to physical pixels before centering
+or applying `preventOverflow`. On macOS, 2.6 used the visible frame origin,
+2.7 through 2.10 used the monitor's Y coordinate and 2.11 added the top
+inset of the visible frame.
+
+The [image command](../internal/port/tauri/image_plugin.go) `image|rgba`
 returns a JSON array through 2.11 and an `ArrayBuffer` from 2.12. The
 official `Image.rgba()` method wraps both responses in a `Uint8Array`.
 The wire type matters when a page invokes the command directly.

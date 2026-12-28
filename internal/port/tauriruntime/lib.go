@@ -315,8 +315,23 @@ type EventLoopProxy interface {
 	SendEvent(event UserEvent) error
 }
 
+// MonitorLayout keeps window creation, center() and the monitor API on
+// the same coordinate system. The runtime version can change independently
+// of the tauri version. Unknown versions use the current layout.
+type MonitorLayout uint8
+
+const (
+	PhysicalWorkArea MonitorLayout = iota
+	FullMonitor
+	GTKLogicalWorkArea
+	CocoaVisibleOrigin
+	CocoaMonitorY
+)
+
 // RuntimeInitArgs are the arguments a runtime starts with. The zero value is upstream's default.
 type RuntimeInitArgs struct {
+	// MonitorLayout selects the coordinate conventions of the original runtime.
+	MonitorLayout MonitorLayout
 	// ZeroExitStatus keeps the exit request code in the event but ends
 	// the process with status zero, as tauri-runtime-wry did before 2.12.
 	ZeroExitStatus bool

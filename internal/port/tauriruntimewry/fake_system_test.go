@@ -136,7 +136,7 @@ func (s *fakeSystem) DisplayHandle(tao.EventLoopWindowTarget) (any, error) {
 func (s *fakeSystem) RawWindow(w *tao.Window) tauriruntime.RawWindow {
 	return tauriruntime.RawWindow{HWND: uintptr(s.window(w).id)}
 }
-func (s *fakeSystem) WorkArea(m tao.MonitorHandle) PhysicalRect {
+func (s *fakeSystem) WorkArea(m tao.MonitorHandle, _ MonitorLayout) PhysicalRect {
 	p, size := m.Position(), m.Size()
 	return PhysicalRect{Position: dpi.PhysicalPosition{X: p.X, Y: p.Y + 40}, Size: dpi.PhysicalSize{Width: size.Width, Height: size.Height - 40}}
 }
@@ -144,8 +144,8 @@ func (s *fakeSystem) SetEnabled(w *tao.Window, enabled bool) {
 	s.window(w).set("enabled", enabled)
 	s.window(w).disabled = !enabled
 }
-func (s *fakeSystem) IsEnabled(w *tao.Window) bool { return !s.window(w).disabled }
-func (s *fakeSystem) Center(w *tao.Window)         { s.window(w).set("center", true) }
+func (s *fakeSystem) IsEnabled(w *tao.Window) bool          { return !s.window(w).disabled }
+func (s *fakeSystem) Center(w *tao.Window, _ MonitorLayout) { s.window(w).set("center", true) }
 
 func (s *fakeSystem) Webview(w *tao.Window, v *wry.WebView) (any, func()) {
 	return s.webview(v), func() { s.add("release with_webview") }

@@ -72,12 +72,12 @@ type System interface {
 	// RawWindow is what after_window_creation is given.
 	RawWindow(window *tao.Window) tauriruntime.RawWindow
 	// WorkArea is MonitorExt::work_area.
-	WorkArea(monitor tao.MonitorHandle) PhysicalRect
+	WorkArea(monitor tao.MonitorHandle, layout MonitorLayout) PhysicalRect
 
 	// SetEnabled, IsEnabled and Center are those of WindowExt.
 	SetEnabled(window *tao.Window, enabled bool)
 	IsEnabled(window *tao.Window) bool
-	Center(window *tao.Window)
+	Center(window *tao.Window, layout MonitorLayout)
 
 	// Webview is the object that with_webview passes on. release, which may be nil, gives back what
 	// webview borrows from.

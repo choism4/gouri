@@ -200,7 +200,7 @@ func (g *glass) AvailableMonitors() (all []tao.PlatformMonitorHandle) {
 	}
 	return all
 }
-func (g *glass) WorkArea(m tao.MonitorHandle) wryrt.PhysicalRect {
+func (g *glass) WorkArea(m tao.MonitorHandle, _ wryrt.MonitorLayout) wryrt.PhysicalRect {
 	p, s := m.Position(), m.Size()
 	return wryrt.PhysicalRect{Position: dpi.PhysicalPosition{X: p.X, Y: p.Y + 25}, Size: dpi.PhysicalSize{Width: s.Width, Height: s.Height - 25}}
 }
@@ -209,10 +209,10 @@ func (g *glass) CursorPosition() (p dpi.PhysicalPositionF64, err tao.ExternalErr
 	return dpi.PhysicalPositionF64{X: -12.5, Y: 40}, nil
 }
 
-func paneOf(w *tao.Window) *pane                  { return w.Inner().(*pane) }
-func (g *glass) Center(w *tao.Window)             { paneOf(w).did("center") }
-func (g *glass) SetEnabled(w *tao.Window, v bool) { paneOf(w).set("enabled", v) }
-func (g *glass) IsEnabled(w *tao.Window) bool     { return paneOf(w).on("enabled") }
+func paneOf(w *tao.Window) *pane                             { return w.Inner().(*pane) }
+func (g *glass) Center(w *tao.Window, _ wryrt.MonitorLayout) { paneOf(w).did("center") }
+func (g *glass) SetEnabled(w *tao.Window, v bool)            { paneOf(w).set("enabled", v) }
+func (g *glass) IsEnabled(w *tao.Window) bool                { return paneOf(w).on("enabled") }
 func (g *glass) SetSkipTaskbar(w *tao.Window, v bool) error {
 	paneOf(w).did("skipTaskbar %t", v)
 	return nil

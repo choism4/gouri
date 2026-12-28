@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/wry"
 )
 
@@ -520,5 +521,44 @@ func TestRuntimeSmallUpstreamFixture(t *testing.T) {
 	}
 	if rows != 58 {
 		t.Fatalf("fixture row count = %d, want 58", rows)
+	}
+}
+
+func TestWorkAreaGeometry(t *testing.T) {
+	rect := GdkWorkarea{X: -1280, Y: 11, Width: 1280, Height: 889}
+	for _, tt := range []struct {
+		layout MonitorLayout
+		scale  uint32
+	}{
+		{rt.GTKLogicalWorkArea, 1}, {rt.PhysicalWorkArea, 2},
+	} {
+		area := gtkWorkArea(tt.layout, rect, 2)
+		if area.Position.X != -1280*int32(tt.scale) || area.Position.Y != 11*int32(tt.scale) || area.Size.Width != 1280*tt.scale || area.Size.Height != 889*tt.scale {
+			t.Errorf("%d: %+v", tt.layout, area)
+		}
+	}
+	m := fakeMonitor{pos: dpi.PhysicalPosition{X: -2880, Y: 144}, size: dpi.PhysicalSize{Width: 2880, Height: 1800}, sf: 2}
+	screen := &NSScreenInfo{
+		Frame:        NSRectF64{X: -1500, Y: -60, Width: 1440, Height: 900},
+		VisibleFrame: NSRectF64{X: -1480, Y: -30, Width: 1420, Height: 840},
+	}
+	for _, tt := range []struct {
+		layout MonitorLayout
+		x, y   int32
+	}{
+		{rt.CocoaVisibleOrigin, -2960, -60}, {rt.CocoaMonitorY, -2840, 144}, {rt.PhysicalWorkArea, -2840, 204},
+	} {
+		mode := tt.layout
+		area := monitorWorkAreaMacOS(screen, m, mode)
+		if area.Position.X != tt.x || area.Position.Y != tt.y || area.Size.Width != 2840 || area.Size.Height != 1680 {
+			t.Errorf("%d: %+v", tt.layout, area)
+		}
+		pos := m.pos
+		if tt.layout == rt.CocoaVisibleOrigin {
+			pos = dpi.PhysicalPosition{}
+		}
+		if got := monitorWorkAreaMacOS(nil, m, mode); got.Position != pos || got.Size != m.size {
+			t.Errorf("fallback %d: %+v", tt.layout, got)
+		}
 	}
 }

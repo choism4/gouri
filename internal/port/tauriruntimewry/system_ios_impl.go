@@ -56,11 +56,13 @@ type uiKitDisplayHandle struct{}
 func (*systemIOS) DisplayHandle(tao.EventLoopWindowTarget) (any, error) {
 	return uiKitDisplayHandle{}, nil
 }
-func (*systemIOS) WorkArea(m tao.MonitorHandle) PhysicalRect { return MobileWorkArea(m) }
-func (*systemIOS) SetEnabled(*tao.Window, bool)              {}
-func (*systemIOS) IsEnabled(*tao.Window) bool                { return true }
-func (*systemIOS) Center(*tao.Window)                        {}
-func (*systemIOS) SceneIdentifier(w *tao.Window) string      { return iosWindow(w).SceneIdentifier() }
+func (*systemIOS) WorkArea(m tao.MonitorHandle, _ MonitorLayout) PhysicalRect {
+	return MobileWorkArea(m)
+}
+func (*systemIOS) SetEnabled(*tao.Window, bool)         {}
+func (*systemIOS) IsEnabled(*tao.Window) bool           { return true }
+func (*systemIOS) Center(*tao.Window, MonitorLayout)    {}
+func (*systemIOS) SceneIdentifier(w *tao.Window) string { return iosWindow(w).SceneIdentifier() }
 func (*systemIOS) SetBadgeCount(w *tao.Window, n *int64, _ *string) {
 	var count int32
 	if n != nil {

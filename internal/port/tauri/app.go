@@ -23,6 +23,7 @@ import (
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/rustpath"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
@@ -239,6 +240,7 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 		ShouldTerminate: ctx.ShouldTerminate,
 		Devtools:        ctx.Devtools,
 		ZeroExitStatus:  coreBefore(ctx.TauriDependencies["tauri/tauri-runtime-wry"], 12),
+		MonitorLayout:   monitorLayout(runtime.GOOS, ctx.TauriDependencies["tauri/tauri-runtime-wry"]),
 	}
 	if runtime.GOOS == "windows" {
 		args.MsgHook = func(msg uintptr) bool {
@@ -1064,4 +1066,30 @@ func (b *Builder) RegisterAsynchronousURISchemeProtocol(name string, handler Asy
 		o.hooks.async[name] = handler
 		delete(o.hooks.protocols, name)
 	})
+}
+
+func monitorLayout(platform, version string) rt.MonitorLayout {
+	v, err := semver.ParseVersion(version)
+	if err != nil || v.Major != 2 {
+		return rt.PhysicalWorkArea
+	}
+	switch platform {
+	case "linux", "freebsd", "openbsd", "netbsd", "dragonfly":
+		if v.Minor < 6 {
+			return rt.FullMonitor
+		}
+		if v.Compare(semver.Version{Major: 2, Minor: 9, Patch: 3}) < 0 {
+			return rt.GTKLogicalWorkArea
+		}
+	case "darwin":
+		switch {
+		case v.Minor < 6:
+			return rt.FullMonitor
+		case v.Minor == 6:
+			return rt.CocoaVisibleOrigin
+		case v.Minor < 11:
+			return rt.CocoaMonitorY
+		}
+	}
+	return rt.PhysicalWorkArea
 }

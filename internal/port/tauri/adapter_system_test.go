@@ -82,19 +82,21 @@ func (s *memorySystem) WindowHandle(*tao.Window) (any, error)                { r
 func (s *memorySystem) GTKWindow(*tao.Window) any                            { return "gtk" }
 func (s *memorySystem) DefaultVBox(*tao.Window) any                          { return "vbox" }
 func (s *memorySystem) RawWindow(*tao.Window) (w tauriruntime.RawWindow)     { return }
-func (s *memorySystem) Center(*tao.Window)                                   {}
+func (s *memorySystem) Center(*tao.Window, wryrt.MonitorLayout)              {}
 func (s *memorySystem) DisplayHandle(tao.EventLoopWindowTarget) (any, error) { return nil, nil }
 func (s *memorySystem) Exit(int32)                                           { panic("the adapter ended the process") }
 func (s *memorySystem) Icons() tao.IconBackend                               { return nil }
 func (s *memorySystem) IsEnabled(*tao.Window) bool                           { return true }
 func (s *memorySystem) SetEnabled(*tao.Window, bool)                         {}
 func (s *memorySystem) Reparent(*wry.WebView, *tao.Window) error             { panic("not used") }
-func (s *memorySystem) WorkArea(tao.MonitorHandle) (r wryrt.PhysicalRect)    { return }
-func (s *memorySystem) Webview(*tao.Window, *wry.WebView) (any, func())      { panic("not used") }
-func (s *memorySystem) NewWindowWebview(*wry.WebView) (any, error)           { panic("not used") }
-func (s *memorySystem) SetSkipTaskbar(*tao.Window, bool) error               { return nil }
-func (s *memorySystem) ResizeHandler() wryrt.ResizeHandler                   { return nil }
-func (s *memorySystem) SetActivateIgnoringOtherApps(tao.EventLoop, bool)     {}
+func (s *memorySystem) WorkArea(tao.MonitorHandle, wryrt.MonitorLayout) (r wryrt.PhysicalRect) {
+	return
+}
+func (s *memorySystem) Webview(*tao.Window, *wry.WebView) (any, func())  { panic("not used") }
+func (s *memorySystem) NewWindowWebview(*wry.WebView) (any, error)       { panic("not used") }
+func (s *memorySystem) SetSkipTaskbar(*tao.Window, bool) error           { return nil }
+func (s *memorySystem) ResizeHandler() wryrt.ResizeHandler               { return nil }
+func (s *memorySystem) SetActivateIgnoringOtherApps(tao.EventLoop, bool) {}
 func (s *memorySystem) AddFocusListeners(*wry.WebView, func(), func()) (gotErr, lostErr error) {
 	return nil, nil
 }

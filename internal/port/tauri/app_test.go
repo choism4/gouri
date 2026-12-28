@@ -1043,3 +1043,25 @@ func TestExitDetachesAllResourcesBeforeCleanup(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestLockedMonitorLayout(t *testing.T) {
+	for _, tt := range []struct {
+		version    string
+		linux, mac rt.MonitorLayout
+	}{
+		{"", rt.PhysicalWorkArea, rt.PhysicalWorkArea},
+		{"invalid", rt.PhysicalWorkArea, rt.PhysicalWorkArea},
+		{"2.5.1", rt.FullMonitor, rt.FullMonitor},
+		{"2.6.0", rt.GTKLogicalWorkArea, rt.CocoaVisibleOrigin},
+		{"2.7.0", rt.GTKLogicalWorkArea, rt.CocoaMonitorY},
+		{"2.9.2", rt.GTKLogicalWorkArea, rt.CocoaMonitorY},
+		{"2.9.3", rt.PhysicalWorkArea, rt.CocoaMonitorY},
+		{"2.10.1", rt.PhysicalWorkArea, rt.CocoaMonitorY},
+		{"2.11.0", rt.PhysicalWorkArea, rt.PhysicalWorkArea},
+		{"2.14.0", rt.PhysicalWorkArea, rt.PhysicalWorkArea},
+	} {
+		if monitorLayout("linux", tt.version) != tt.linux || monitorLayout("darwin", tt.version) != tt.mac || monitorLayout("windows", tt.version) != rt.PhysicalWorkArea {
+			t.Errorf("monitor selection for tauri-runtime-wry %q", tt.version)
+		}
+	}
+}

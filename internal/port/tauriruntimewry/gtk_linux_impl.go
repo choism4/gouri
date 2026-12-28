@@ -265,15 +265,19 @@ func (s *systemLinux) releaseParent(parent any) {
 	}
 }
 
-func (s *systemLinux) WorkArea(m tao.MonitorHandle) PhysicalRect {
+func (s *systemLinux) WorkArea(m tao.MonitorHandle, layout MonitorLayout) PhysicalRect {
+	if layout == tauriruntime.FullMonitor {
+		return PhysicalRect{Size: m.Size(), Position: m.Position()}
+	}
 	var r GdkWorkarea
 	s.gtk.workarea(m.Inner().(*linux.MonitorHandle).Ptr(), &r)
-	return MonitorWorkAreaLinux(r, m.ScaleFactor())
+	return gtkWorkArea(layout, r, m.ScaleFactor())
 }
 
 type gtkPlacement struct {
-	s *systemLinux
-	w *tao.Window
+	layout MonitorLayout
+	s      *systemLinux
+	w      *tao.Window
 }
 
 func (p gtkPlacement) CurrentMonitor() (PhysicalRect, bool) {
@@ -282,7 +286,7 @@ func (p gtkPlacement) CurrentMonitor() (PhysicalRect, bool) {
 		return PhysicalRect{}, false
 	}
 	defer closeGTKMonitors(m)
-	return p.s.WorkArea(m), true
+	return p.s.WorkArea(m, p.layout), true
 }
 
 func (p gtkPlacement) OuterSize() dpi.PhysicalSize { return p.w.OuterSize() }
@@ -302,14 +306,16 @@ func (p gtkPlacement) SetSensitive(h uintptr, b bool) {
 func (p gtkPlacement) IsSensitive(h uintptr) bool { return h != 0 && p.s.gtk.isSensitive(h) != 0 }
 
 func (s *systemLinux) SetEnabled(w *tao.Window, b bool) {
-	WindowSetEnabledLinux(gtkPlacement{s, w}, taoGTKWindow(w).GTKWindow(), b)
+	WindowSetEnabledLinux(gtkPlacement{s: s, w: w}, taoGTKWindow(w).GTKWindow(), b)
 }
 
 func (s *systemLinux) IsEnabled(w *tao.Window) bool {
-	return WindowIsEnabledLinux(gtkPlacement{s, w}, taoGTKWindow(w).GTKWindow())
+	return WindowIsEnabledLinux(gtkPlacement{s: s, w: w}, taoGTKWindow(w).GTKWindow())
 }
 
-func (s *systemLinux) Center(w *tao.Window) { WindowCenterLinux(gtkPlacement{s, w}) }
+func (s *systemLinux) Center(w *tao.Window, layout MonitorLayout) {
+	WindowCenterLinux(gtkPlacement{s: s, w: w, layout: layout})
+}
 
 func (s *systemLinux) SetBadgeCount(w *tao.Window, count *int64, name *string) {
 	taoGTKWindow(w).SetBadgeCount(count, name)

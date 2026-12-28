@@ -66,12 +66,14 @@ func (*androidSystem) WebContexts() wry.WebContextFactory { return nil }
 func (*androidSystem) DisplayHandle(t tao.EventLoopWindowTarget) (any, error) {
 	return t.Platform().(*a.EventLoopWindowTarget).RawDisplayHandleRWH06()
 }
-func (*androidSystem) RawWindow(*tao.Window) rt.RawWindow        { return rt.RawWindow{} }
-func (*androidSystem) WorkArea(m tao.MonitorHandle) PhysicalRect { return MobileWorkArea(m) }
-func (*androidSystem) SetEnabled(*tao.Window, bool)              {}
-func (*androidSystem) IsEnabled(*tao.Window) bool                { return true }
-func (*androidSystem) Center(*tao.Window)                        {}
-func (*androidSystem) ResizeHandler() ResizeHandler              { return nil }
+func (*androidSystem) RawWindow(*tao.Window) rt.RawWindow { return rt.RawWindow{} }
+func (*androidSystem) WorkArea(m tao.MonitorHandle, _ MonitorLayout) PhysicalRect {
+	return MobileWorkArea(m)
+}
+func (*androidSystem) SetEnabled(*tao.Window, bool)      {}
+func (*androidSystem) IsEnabled(*tao.Window) bool        { return true }
+func (*androidSystem) Center(*tao.Window, MonitorLayout) {}
+func (*androidSystem) ResizeHandler() ResizeHandler      { return nil }
 
 func (*androidSystem) WindowHandle(w *tao.Window) (any, error) {
 	window := w.Inner().(*a.Window)

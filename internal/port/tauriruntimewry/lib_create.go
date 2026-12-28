@@ -130,7 +130,7 @@ func (c *Context) placeWindow(eventLoop tao.EventLoopWindowTarget, builder *Wind
 		return nil
 	}
 	scaleFactor := monitor.ScaleFactor()
-	workArea := c.system.WorkArea(monitor)
+	workArea := c.system.WorkArea(monitor, c.monitorLayout)
 	desiredSize := attributes.InnerSize
 	if desiredSize == nil {
 		desiredSize = dpi.PhysicalSize{Width: 800, Height: 600}

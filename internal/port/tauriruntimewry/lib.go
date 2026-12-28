@@ -167,6 +167,7 @@ type Context struct {
 
 	webviewRuntimeInstalled bool
 	zeroExitStatus          bool
+	monitorLayout           MonitorLayout
 	devtools                bool // cfg(any(debug_assertions, feature = "devtools"))
 	debugAssertions         bool
 }
