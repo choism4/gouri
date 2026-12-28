@@ -17,6 +17,7 @@
     },
     "tauriWindowDefaults": true,
     "useTauriOrigin": true,
+    "windowIconData": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABf0lEQVR42u1XQU7DQAy03V1yKIi2Ekcu/IUrNw5I/AXxF17AlS9w4QF8oapUQCLbxqydFApqlt1GSS/rU6rWmRnbu+Ma0KgQgPj85mVqXfmKZKfMjgEQoecgBb8DBWI36h1wBwFiuKdKPozLkfOiGQakYaTsolzAP8zyzAISMA9HQHouD65AVnCAU+Y1DNF/JSADp08C55XX4D+B0K0a//XT1NOuv9xA/spwbPx3CMlzIe/z42RwHSYQKrWonx0tdC73Uu+JL91xsAqmDViUC/jj5S3MigW4ykS3QwAtrWD+OYGrpweYlxOwuNpJxLS/BVW5gI+Ld39dpB/wuqEcbGE7gSZBlAt4VVF0K6T05JM0d+tdaQT+nIL6foqcBYw/QQQHjkwgE8gEMgET6+ecYMnc+EjMbmeCfu5DXE03xwQ3Us+gJvd7N0g2I1YlYqkbU9rHjuvKtefhxfUzh4zoxL4Nv5BsK5FloueVLByyyez1PwEjl9KuW22+iDKBrvEF/4qYR9EbFSQAAAAASUVORK5CYII=",
     "windows": [
       {
         "height": 640,
@@ -30,7 +31,14 @@
     "withGlobalTauri": true
   },
   "build": {
-    "frontendDist": "./dist"
+    "cargoBinaryName": "parity-app",
+    "cargoPackageName": "parity-app",
+    "cargoTrayIcon": true,
+    "frontendDist": "dist",
+    "tauriCrateVersion": "2.12.7",
+    "tauriFeatures": {
+      "imagePng": true
+    }
   },
   "bundle": {
     "active": true,
