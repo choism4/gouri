@@ -26,6 +26,35 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
+func TestHostWindowSetupRetainsCreate(t *testing.T) {
+	ctx := &Context{HostCreatesWindows: true}
+	ctx.Config.App.Windows = []tauriutils.WindowConfig{tauriutils.DefaultWindowConfig(), tauriutils.DefaultWindowConfig()}
+	ctx.Config.App.Windows[1].Label = "later"
+	ctx.Config.App.Windows[1].Create = false
+	ran := false
+	ctx.SetupAssets = func(a *App) error {
+		ran = true
+		windows := a.Config().App.Windows
+		if !windows[0].Create || windows[1].Create || len(a.Windows()) != 0 {
+			t.Fatal("startup flags or existing windows changed")
+		}
+		return nil
+	}
+	b := fakeBuilder()
+	b.owner.Load().configured = func(*App, *tauriutils.WindowConfig) (*WebviewWindow, error) {
+		t.Fatal("duplicate window creation")
+		return nil, nil
+	}
+	a, err := b.Build(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := a.setup(); err != nil || !ran {
+		t.Fatalf("setup ran=%v, err=%v", ran, err)
+	}
+}
+
 func fakeBuilder() *Builder { return AdapterBuilderForTest(&runtimetest.Fake{}) }
 
 func runKind(e RunEvent) string {

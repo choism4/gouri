@@ -45,6 +45,9 @@ type DesktopIPC interface {
 type Context struct {
 	DesktopIPC   DesktopIPC
 	JSONCommands map[string]bool
+	// HostCreatesWindows leaves startup to the desktop adapter. Keep the
+	// declared Create values available to plugins and application commands.
+	HostCreatesWindows bool
 	// Schemes is that of wry.Extension, from desktop adoption, for the addresses of pages on Windows.
 	Schemes []string
 	// DocumentPolicy is supplied by desktop adoption before building the app.

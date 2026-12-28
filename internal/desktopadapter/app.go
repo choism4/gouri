@@ -384,12 +384,9 @@ func (a *App) buildLocked(id uint64) error {
 				return nil
 			}
 		}
-		// tauri.App would make these windows when the loop is ready, also beside windows that
-		// already exist, and panic if one fails. Run makes them.
-		context.Config.App.Windows = slices.Clone(context.Config.App.Windows)
-		for i := range context.Config.App.Windows {
-			context.Config.App.Windows[i].Create = false
-		}
+		// Run creates the declared windows only when none were supplied.
+		// Existing windows must not change the application's config.
+		context.HostCreatesWindows = true
 	}
 
 	done := false

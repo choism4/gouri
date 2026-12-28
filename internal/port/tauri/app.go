@@ -534,15 +534,16 @@ func (a *App) Close() {
 
 func (a *App) setup() error {
 	a.ranSetup = true
-	for i := range a.Config().App.Windows {
-		cfg := &a.Config().App.Windows[i]
-		if cfg.Create {
+	ctx := a.manager().context
+	for i := range ctx.Config.App.Windows {
+		cfg := &ctx.Config.App.Windows[i]
+		if cfg.Create && !ctx.HostCreatesWindows {
 			if _, e := a.configured(a, cfg); e != nil {
 				return e
 			}
 		}
 	}
-	if f := a.manager().context.SetupAssets; f != nil {
+	if f := ctx.SetupAssets; f != nil {
 		if e := f(a); e != nil {
 			return e
 		}
