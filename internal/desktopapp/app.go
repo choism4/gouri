@@ -290,7 +290,12 @@ func (a *App) SetIPCPolicy(policy *ipc.IPCPolicy) {
 
 // CreateWindow opens a window. The first call belongs to the main goroutine.
 func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
-	w, err := a.platform.CreateWindow(opts)
+	return a.BuildWindow(opts, nil)
+}
+
+// BuildWindow creates a window through the application's usual factory.
+func (a *App) BuildWindow(opts core.WindowOptions, builder desktopadapter.WindowBuilder) (core.Window, error) {
+	w, err := a.platform.BuildWindow(opts, builder)
 	if err != nil {
 		return nil, err
 	}

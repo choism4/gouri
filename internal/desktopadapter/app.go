@@ -520,7 +520,7 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 			if !o.CreatesOnStartup() {
 				continue
 			}
-			if _, err := a.createWindow(o); err != nil {
+			if _, err := a.createWindow(o, nil); err != nil {
 				err = fmt.Errorf("create configured window %q: %w", o.Label, err)
 				a.mu.Lock()
 				a.configuredErr = err

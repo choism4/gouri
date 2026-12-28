@@ -1,0 +1,126 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package desktopadapter
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/choism4/gouri/internal/desktopowner"
+	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
+	"github.com/choism4/gouri/pkg/core"
+)
+
+type builderApp struct {
+	core.App
+	host *App
+}
+
+func (a *builderApp) BuildWindow(o core.WindowOptions, fn WindowBuilder) (core.Window, error) {
+	w, err := a.host.BuildWindow(o, fn)
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+func TestWebviewWindowBuilder(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake only, without a native window system")
+	desktopowner.ReleaseForTest(t)
+	if _, err := NewWebviewWindowBuilder(nil, "none", "index.html").Build(); !errors.Is(err, desktopowner.ErrUnavailable) {
+		t.Fatalf("missing desktop app: %v", err)
+	}
+	app := &builderApp{}
+	fake := &runtimetest.Fake{}
+	views := map[string]*tauri.WebviewWindow{}
+	disabled := false
+	panel := core.WindowOptions{Label: "panel", Title: "Panel", Width: 407, Height: 264, Visible: &disabled, Create: &disabled, URL: "panel.html"}
+	cfg := core.Config{ProductName: "Builder", Identifier: "org.example.builder", Version: "1.0.0"}
+	cfg.App.TauriWindowDefaults = true
+	cfg.App.UseTauriOrigin = true
+	cfg.App.Windows = []core.WindowOptions{panel}
+	prepared := 0
+	factory := Factory{Prepare: func(_ *tauri.AppHandle, b *tauri.WebviewWindowBuilder) (*tauri.WebviewWindowBuilder, error) {
+		prepared++
+		return b, nil
+	}}
+	setup := func() error {
+		newWindow := NewWebviewWindowBuilder(app, "first", "index.html")
+		first, err := newWindow.Build()
+		if err != nil {
+			return err
+		}
+		if first.ID() != "first" {
+			t.Errorf("wrong label %s", first.ID())
+		}
+		if _, err := newWindow.Build(); err == nil {
+			t.Error("duplicate label accepted")
+		}
+		if _, err := WebviewWindowBuilderFromConfig(app, panel).Title("old").Title("changed").Build(); err != nil {
+			return err
+		}
+		_, err = NewWebviewWindowBuilder(app, "other", "panel.html").Title("Other").InnerSize(320, 200).Visible(false).Resizable(false).Build()
+		return err
+	}
+	host, err := New(func() (Options, error) {
+		return Options{
+			Runtime: fake, Builder: func(tauriruntime.RuntimeType) *tauri.Builder { return tauri.AdapterBuilderForTest(fake) },
+			Thread: func() (uint64, bool) { return 1, true },
+			Windows: func(h *tauri.AppHandle, w Window) (*tauri.WebviewWindow, error) {
+				v, err := factory.Build(h, w)
+				if err == nil {
+					views[v.Label()] = v
+				}
+				return v, err
+			},
+			Hooks: NewHooks(Callbacks{}), Setup: setup,
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.host = host
+	if err := host.Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	host.SetRunEventObserver(func(e tauri.RunEvent) {
+		if _, ready := e.Runtime.(tauriruntime.RunEventReady); !ready {
+			return
+		}
+		defer host.Quit()
+		for _, test := range []struct {
+			label, title       string
+			width, height      uint32
+			visible, resizable bool
+		}{
+			{"first", "default", 800, 600, true, true},
+			{"panel", "changed", 407, 264, false, false},
+			{"other", "Other", 320, 200, false, false},
+		} {
+			w := views[test.label]
+			if _, ok := host.WindowByLabel(test.label); !ok || w == nil {
+				t.Errorf("missing window %s", test.label)
+				continue
+			}
+			title, e1 := w.Title()
+			size, e2 := w.InnerSize()
+			visible, e3 := w.IsVisible()
+			resizable, e4 := w.IsResizable()
+			if err := errors.Join(e1, e2, e3, e4); err != nil {
+				t.Error(err)
+			}
+			if title != test.title || size.Width != test.width || size.Height != test.height || visible != test.visible || resizable != test.resizable {
+				t.Errorf("%s got %q %v visible=%v resizable=%v", test.label, title, size, visible, resizable)
+			}
+		}
+	})
+	if err := host.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if prepared != 3 {
+		t.Errorf("factory prepared %d windows", prepared)
+	}
+}

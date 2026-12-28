@@ -262,12 +262,18 @@ func (a *App) connectWindows(b *tauri.Builder) (*tauri.Builder, error) {
 // CreateWindow makes a window on the owner thread and waits for it. The first call builds the
 // application if it comes from the main thread; from elsewhere it waits for Run.
 func (a *App) CreateWindow(o core.WindowOptions) (*NativeWindow, error) {
+	return a.BuildWindow(o, nil)
+}
+
+// BuildWindow uses the same label ownership, IPC policy and lifetime as
+// CreateWindow. A nil builder selects the configured window defaults.
+func (a *App) BuildWindow(o core.WindowOptions, builder WindowBuilder) (*NativeWindow, error) {
 	for {
 		var w *NativeWindow
 		var err error
 		var owner bool
 		if e := a.Call(func() {
-			w, err = a.createWindow(o)
+			w, err = a.createWindow(o, builder)
 		}); e != nil {
 			return nil, e
 		}
@@ -283,7 +289,7 @@ func (a *App) CreateWindow(o core.WindowOptions) (*NativeWindow, error) {
 	}
 }
 
-func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
+func (a *App) createWindow(o core.WindowOptions, builder WindowBuilder) (*NativeWindow, error) {
 	id, _ := a.opts.Thread()
 	a.mu.Lock()
 	var cfg *core.Config
@@ -340,6 +346,7 @@ func (a *App) createWindow(o core.WindowOptions) (*NativeWindow, error) {
 
 	var made *tauri.WebviewWindow
 	defer func() { a.finish(w, made) }() // also if the factory panics
+	config.builder = builder
 	window, err := a.opts.Windows(native.Handle(), config)
 	if err != nil {
 		return nil, err

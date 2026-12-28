@@ -1,0 +1,189 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package desktopadapter
+
+import (
+	"github.com/choism4/gouri/internal/desktopowner"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/pkg/core"
+)
+
+// WebviewWindowBuilder records desktop window settings in order. Sizes and
+// positions are logical pixels. Native resources are created only by Build.
+type WebviewWindowBuilder struct {
+	app        core.App
+	opts       core.WindowOptions
+	fromConfig bool
+	edits      []windowEdit
+}
+
+type windowEdit func(*tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder
+
+// NewWebviewWindowBuilder starts with the native defaults of Tauri's
+// WebviewWindowBuilder::new. Use "index.html" for WebviewUrl::default().
+func NewWebviewWindowBuilder(app core.App, label, url string) *WebviewWindowBuilder {
+	return &WebviewWindowBuilder{app: app, opts: core.WindowOptions{Label: label, URL: url}}
+}
+
+// WebviewWindowBuilderFromConfig starts with the settings of one app.windows
+// entry. A window with create:false can be built explicitly here.
+func WebviewWindowBuilderFromConfig(app core.App, opts core.WindowOptions) *WebviewWindowBuilder {
+	return &WebviewWindowBuilder{app: app, opts: opts, fromConfig: true}
+}
+
+// Build creates the window on the desktop event loop. Like CreateWindow, it
+// can be called in WithSetup or on the main goroutine before Run.
+func (b *WebviewWindowBuilder) Build() (core.Window, error) {
+	app, ok := b.app.(interface {
+		BuildWindow(core.WindowOptions, WindowBuilder) (core.Window, error)
+	})
+	if !ok {
+		return nil, desktopowner.ErrUnavailable
+	}
+	return app.BuildWindow(b.opts, b.start)
+}
+
+func (b *WebviewWindowBuilder) start(app *tauri.AppHandle, cfg *tauriutils.WindowConfig) (*tauri.WebviewWindowBuilder, error) {
+	var native *tauri.WebviewWindowBuilder
+	if b.fromConfig {
+		var err error
+		native, err = tauri.WebviewWindowBuilderFromConfig(app, cfg)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		native = tauri.NewWebviewWindowBuilder(app, cfg.Label, cfg.URL)
+	}
+	for _, edit := range b.edits {
+		native = edit(native)
+	}
+	return native, nil
+}
+
+func (b *WebviewWindowBuilder) edit(fn windowEdit) *WebviewWindowBuilder {
+	b.edits = append(b.edits, fn)
+	return b
+}
+
+func (b *WebviewWindowBuilder) Center() *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Center() })
+}
+
+func (b *WebviewWindowBuilder) PreventOverflow() *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.PreventOverflow() })
+}
+
+func (b *WebviewWindowBuilder) DisableDragDropHandler() *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.DisableDragDropHandler() })
+}
+
+func (b *WebviewWindowBuilder) Position(x, y float64) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Position(x, y) })
+}
+
+func (b *WebviewWindowBuilder) InnerSize(width, height float64) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.InnerSize(width, height) })
+}
+
+func (b *WebviewWindowBuilder) MinInnerSize(width, height float64) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.MinInnerSize(width, height) })
+}
+
+func (b *WebviewWindowBuilder) MaxInnerSize(width, height float64) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.MaxInnerSize(width, height) })
+}
+
+func (b *WebviewWindowBuilder) Title(value string) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Title(value) })
+}
+
+func (b *WebviewWindowBuilder) UserAgent(value string) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.UserAgent(value) })
+}
+
+func (b *WebviewWindowBuilder) Resizable(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Resizable(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Visible(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Visible(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Focused(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Focused(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Focusable(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Focusable(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Closable(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Closable(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Fullscreen(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Fullscreen(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Maximized(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Maximized(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Maximizable(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Maximizable(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Minimizable(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Minimizable(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Decorations(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Decorations(enabled) })
+}
+
+func (b *WebviewWindowBuilder) AlwaysOnTop(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.AlwaysOnTop(enabled) })
+}
+
+func (b *WebviewWindowBuilder) AlwaysOnBottom(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.AlwaysOnBottom(enabled) })
+}
+
+func (b *WebviewWindowBuilder) VisibleOnAllWorkspaces(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.VisibleOnAllWorkspaces(enabled)
+	})
+}
+
+func (b *WebviewWindowBuilder) SkipTaskbar(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.SkipTaskbar(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Shadow(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Shadow(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Transparent(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Transparent(enabled) })
+}
+
+func (b *WebviewWindowBuilder) HiddenTitle(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.HiddenTitle(enabled) })
+}
+
+func (b *WebviewWindowBuilder) AcceptFirstMouse(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.AcceptFirstMouse(enabled) })
+}
+
+func (b *WebviewWindowBuilder) ContentProtected(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ContentProtected(enabled) })
+}
+
+func (b *WebviewWindowBuilder) Incognito(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Incognito(enabled) })
+}
+
+func (b *WebviewWindowBuilder) ZoomHotkeysEnabled(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ZoomHotkeysEnabled(enabled) })
+}

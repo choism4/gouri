@@ -155,6 +155,7 @@ func activeDevURL(cfg *core.Config, s Settings) string {
 
 // Window is one window in the types of the port.
 type Window struct {
+	builder    WindowBuilder
 	Config     tauriutils.WindowConfig
 	DisableIPC bool
 
