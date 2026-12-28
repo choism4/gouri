@@ -317,6 +317,10 @@ func validateIdentifier(id string) error {
 }
 
 func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (resolvedPermission, error) {
+	return r.resolvePermission(entry, true)
+}
+
+func (r permissionResolver) resolvePermission(entry capabilityPermission, expandSets bool) (resolvedPermission, error) {
 	out := resolvedPermission{globalScopes: map[string]*CommandScope{}}
 	id := entry.Identifier
 	if id == "" {
@@ -324,10 +328,6 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 	}
 	if err := validateIdentifier(id); err != nil {
 		return out, err
-	}
-	plugin, _, prefixed := strings.Cut(id, ":")
-	if r.linked != nil && prefixed && plugin != "core" && r.inlined[plugin] == nil && !r.linked[plugin] {
-		return out, fmt.Errorf("unknown permission %q: plugin %q has no manifest for %s", id, plugin, r.target)
 	}
 	extra := &CommandScope{Allow: entry.Allow, Deny: entry.Deny}
 
@@ -357,19 +357,21 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 	}
 
 	visited := map[string]bool{}
-	var walk func(pid string, depth int) error
-	walk = func(pid string, depth int) error {
+	// Only a bundled permission set may refer to members introduced
+	// after the project's locked version. Every explicit source member,
+	// even inside another set, must resolve in the project's manifests.
+	var walk func(pid string, depth int, fromBundle bool) error
+	walk = func(pid string, depth int, fromBundle bool) error {
 		if depth > 32 {
 			return fmt.Errorf("permission set %q nests too deeply", id)
 		}
-		if visited[pid] {
-			return nil
-		}
-		visited[pid] = true
 		prefix, base, qualified := strings.Cut(pid, ":")
 		local := r.inlined[prefix]
+		if qualified && r.linked != nil && prefix != "core" && local == nil && !r.linked[prefix] {
+			return fmt.Errorf("unknown permission %q: plugin %q has no manifest for %s", pid, prefix, r.target)
+		}
 		if local == nil && r.plugins.absent[pid] {
-			if depth == 0 {
+			if !fromBundle {
 				return fmt.Errorf("unknown permission %q", pid)
 			}
 			// A later release added a command to this default set.
@@ -400,12 +402,16 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 			return err
 		}
 		if strings.HasPrefix(pid, "core:") && !availableInCore(def, r.coreMinor) {
-			if depth == 0 {
+			if !fromBundle {
 				return resolveUnknownPermission(pid, &out)
 			}
 			// The member had not been added to this default set yet.
 			return nil
 		}
+		if !expandSets || visited[pid] {
+			return nil
+		}
+		visited[pid] = true
 		// tauri-utils collects allow lists at build time before platform
 		// filtering. A deny or an inactive platform still applies at runtime.
 		if r.collectCommands {
@@ -415,7 +421,7 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 			return nil
 		}
 		for _, member := range def.Set {
-			if err := walk(member, depth+1); err != nil {
+			if err := walk(member, depth+1, qualified && local == nil); err != nil {
 				return err
 			}
 		}
@@ -448,7 +454,7 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 		out.scopes = append(out.scopes, ScopedCommands{Commands: append([]string(nil), def.Allow...), Scope: *scope})
 		return nil
 	}
-	if err := walk(id, 0); err != nil {
+	if err := walk(id, 0, false); err != nil {
 		return out, err
 	}
 

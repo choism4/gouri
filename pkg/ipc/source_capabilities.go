@@ -63,8 +63,10 @@ func (files sourceCapabilities) selectRules(configured []json.RawMessage, r perm
 			if !c.IsActive(acl.Target(r.target)) {
 				continue
 			}
+			// validate_capabilities checks that each entry exists. Only
+			// generate_context expands members of the selected sets.
 			for _, p := range c.Permissions {
-				if _, err := r.resolveTauriPermission(capabilityPermission{Identifier: p.Identifier.Get()}); err != nil {
+				if _, err := r.resolvePermission(capabilityPermission{Identifier: p.Identifier.Get()}, false); err != nil {
 					return nil, fmt.Errorf("capability %q: %w", id, err)
 				}
 			}

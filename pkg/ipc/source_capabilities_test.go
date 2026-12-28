@@ -175,3 +175,81 @@ func TestSourceDenialsBeforeTauri212(t *testing.T) {
 		}
 	}
 }
+
+func TestSourcePermissionSetDependencies(t *testing.T) {
+	for _, tc := range []struct {
+		id              string
+		plugin, version string
+		accepted        bool
+	}{
+		{"guest:allow-ping", "", "", false},
+		{"dialog:default", "", "", false},
+		{"dialog:allow-message", "", "", false},
+		{"dialog:allow-message", "dialog", "2.7.0", true},
+		{"store:allow-get", "", "", false},
+		{"store:allow-get", "store", "2.1.0", true},
+		{"store:allow-get-store", "store", "2.0.0", false},
+		{"store:default", "store", "2.0.0", true},
+		{"fs:allow-size", "fs", "2.0.0", false},
+		{"core:default", "", "", true},
+		{"core:path:default", "", "", true},
+		{"core:path:allow-resolve-external-bin", "", "", false},
+		{"core:app:allow-name", "", "", true},
+		{"core:tray:allow-set-icon-templated", "", "", false},
+		{"extra:allow-read", "", "", true},
+		{"extra:other", "", "", false},
+	} {
+		for _, id := range []string{"group", "reader:group"} {
+			t.Run(id+"/"+tc.id+"/"+tc.plugin, func(t *testing.T) {
+				c := sourceConfig()
+				c.Build.TauriACL = &core.TauriACL{BuildVersion: "2.7.6"}
+				if tc.plugin != "" {
+					c.Build.TauriACL.Plugins = []string{tc.plugin}
+					c.Build.TauriPluginVersions = map[string]string{tc.plugin: tc.version}
+				}
+				c.App.Security.AppPermissions = raws(`{"set":[{"identifier":"group","description":"test","permissions":["` + tc.id + `"]}]}`)
+				c.App.Security.InlinedPlugins = map[string]json.RawMessage{
+					"reader": json.RawMessage(`{"permission_sets":{"group":{"identifier":"group","permissions":["` + tc.id + `"]}}}`),
+					"extra":  json.RawMessage(`{"permissions":{"allow-read":{"identifier":"allow-read","commands":{"allow":["read"]}}}}`),
+				}
+				c.App.Security.Capabilities = raws(`{"identifier":"library","windows":["main"],"permissions":["` + id + `"]}`)
+				p, err := LoadProjectCapabilities(capFS(nil), "capabilities", c)
+				if (err == nil) != tc.accepted {
+					t.Fatalf("expected build success %v, got %v", tc.accepted, err)
+				}
+				if !tc.accepted {
+					if !strings.Contains(err.Error(), tc.id) {
+						t.Errorf("missing member %s in %v", tc.id, err)
+					}
+					return
+				}
+				if tc.id == "core:path:default" && slices.Contains(p.Rules[0].AllowedCommands, "plugin:path|resolve_external_bin") {
+					t.Fatal("2.12 default included a 2.13 command")
+				}
+			})
+		}
+	}
+}
+
+func TestSourceUnusedPermissionSet(t *testing.T) {
+	for _, build := range []string{"2.0.2", "2.6.3", "2.7.6"} {
+		for _, mode := range []string{"selected", "omitted", "replaced"} {
+			t.Run(build+"/"+mode, func(t *testing.T) {
+				c := sourceConfig()
+				c.Build.TauriACL = &core.TauriACL{BuildVersion: build}
+				c.App.Security.AppPermissions = raws(`{"set":[{"identifier":"actions","description":"on request","permissions":["unknown"]}]}`)
+				files := capFS(map[string]string{"a.json": `{"identifier":"reader","permissions":["actions"]}`})
+				switch mode {
+				case "omitted":
+					c.App.Security.Capabilities = raws(`{"identifier":"library","permissions":["core:default"]}`)
+				case "replaced":
+					c.App.Security.Capabilities = raws(`{"identifier":"reader","permissions":["core:default"]}`)
+				}
+				_, err := LoadProjectCapabilities(files, "capabilities", c)
+				if (err != nil) != (mode == "selected") {
+					t.Errorf("unexpected validation result: %v", err)
+				}
+			})
+		}
+	}
+}
