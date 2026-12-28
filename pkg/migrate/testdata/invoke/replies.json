@@ -1437,5 +1437,12 @@
   {"name": "read_icon", "args": {"value": "disabled.png"}, "err": "paths disabled"},
   {"name": "read_icon", "args": {"value": []}, "err": "failed to process image: The image format could not be determined"},
   {"name": "read_icon", "args": {"value": [1, 2, 3]}, "err": "failed to process image: The image format could not be determined"},
-  {"name": "read_icon", "args": {"value": {"height": 1, "width": 1, "rgba": null}}, "err": "invalid args `value` for command `read_icon`: data did not match any variant of untagged enum JsImage"}
+  {"name": "read_icon", "args": {"value": {"height": 1, "width": 1, "rgba": null}}, "err": "invalid args `value` for command `read_icon`: data did not match any variant of untagged enum JsImage"},
+  {"name": "window.current_screen", "args": null, "ok": [true, false, true]},
+  {"name": "window.primary_screen", "args": null, "ok": [true, false, true]},
+  {"name": "window.screen_at", "args": null, "ok": [true, false, true]},
+  {"name": "window.screens", "args": null, "ok": [true, true, true]},
+  {"name": "selection", "args": {"x": -2147483648}, "ok": {"position": {"x": -2147483648, "y": -5}, "size": {"width": 3000000000, "height": 85}}},
+  {"name": "selection", "args": {"x": 0}, "ok": {"position": {"x": 0, "y": -5}, "size": {"width": 3000000000, "height": 85}}},
+  {"name": "selection", "args": {"x": 2147483647}, "ok": {"position": {"x": 2147483647, "y": -5}, "size": {"width": 3000000000, "height": 85}}}
 ]

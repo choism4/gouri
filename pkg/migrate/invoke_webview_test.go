@@ -93,6 +93,13 @@ func TestMigratedInvokeWebview(t *testing.T) {
 		"WindowRequest":      `return args.Value.Signal+"/"+args.Direct,nil`,
 		"EchoWindowConfig":   `return args.Value,nil`,
 		"EchoEffects":        `return args.Value,nil`,
+		"CurrentScreen":      `return tauricmd.CurrentMonitor(ctx)`,
+		"PrimaryScreen":      `return tauricmd.PrimaryMonitor(ctx)`,
+		"ScreenAt":           `return tauricmd.MonitorFromPoint(ctx,args.X,args.Y)`,
+		"Screens":            `return tauricmd.AvailableMonitors(ctx)`,
+		"Selection": `return tauricmd.PhysicalRect[int32,uint32]{
+     Position:tauricmd.PhysicalPosition[int32]{X:int32(args.X),Y:-5},
+     Size:tauricmd.PhysicalSize[uint32]{Width:3000000000,Height:85}},nil`,
 		"ReadIcon": `if args.Value.Kind==tauricmd.JSImagePath{return IconPixels{},fmt.Errorf("paths disabled")}
     img,err:=args.Value.Resolve(ctx)
     if err!=nil{return IconPixels{},err}

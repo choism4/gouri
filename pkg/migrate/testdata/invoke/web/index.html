@@ -475,6 +475,19 @@ async function main(){
   const encoded=Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP478D0m5GJmQUADsgCRyAYy6EAAAAASUVORK5CYII="),c=>c.charCodeAt(0))
   for(const value of [encoded,{width:1,height:1,rgba:[4,5,200,6]},{width:1,height:2,rgba:[1]},
     "disabled.png",[],[1,2,3],{height:1,width:1,rgba:null}]) await test("read_icon",{value})
+  // Compare the command with the native window plugin in this exact
+  // application. Monitor names and geometry depend on the running machine.
+  for(const [name,method,args] of [
+    ["current_screen","current_monitor",{}],["primary_screen","primary_monitor",{}],
+    ["screen_at","monitor_from_point",{x:12.5,y:14.25}],["screens","available_monitors",{}]
+  ]) await observe("window."+name,async()=>{
+    const actual=await invoke(name,args)
+    const expected=await invoke("plugin:window|"+method,args)
+    const list=Array.isArray(actual)?actual:[actual]
+    return [JSON.stringify(actual)===JSON.stringify(expected),Array.isArray(actual),
+      list.every(m=>m===null||Object.keys(m).join(",")==="name,size,position,workArea,scaleFactor")]
+  })
+  for(const x of [-2147483648,0,2147483647])await test("selection",{x})
   result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
   await invoke("finish",{text:JSON.stringify(replies)})
 }

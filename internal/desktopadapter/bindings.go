@@ -257,15 +257,32 @@ func (v channelDocument) CheckWebviewWindow() error {
 // ResolveCommandImage uses the resource table of the invoking document.
 // A label could already belong to a replacement view.
 func (v channelDocument) ResolveCommandImage(input image.JsImage) (*image.Image, error) {
-	if !v.doc.live() {
-		return nil, ErrWindowClosed
-	}
-	message := port.NewInvokeMessage(v.Webview, v.doc.command, port.InvokeBody{}, nil)
-	w, err := tauri.WebviewFromCommand(port.CommandItem{Message: &message})
+	w, err := v.commandWebview()
 	if err != nil {
 		return nil, err
 	}
 	return w.ResolveImage(input)
+}
+
+func (v channelDocument) commandWebview() (*tauri.Webview, error) {
+	if !v.doc.live() {
+		return nil, ErrWindowClosed
+	}
+	message := port.NewInvokeMessage(v.Webview, v.doc.command, port.InvokeBody{}, nil)
+	return tauri.WebviewFromCommand(port.CommandItem{Message: &message})
+}
+
+// CommandWindow resolves the invoking webview's current parent. A
+// reparented child may no longer belong to its original window.
+func (v channelDocument) CommandWindow() (*tauri.Window, error) {
+	w, err := v.commandWebview()
+	if err != nil {
+		return nil, err
+	}
+	if win := w.Window(); win != nil {
+		return win, nil
+	}
+	return nil, ErrWindowClosed
 }
 
 func (v channelDocument) Eval(js string) error { return v.doc.Eval(js) }

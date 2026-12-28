@@ -665,6 +665,34 @@ fn echo_effects(value: Vec<tauri::utils::config::WindowEffectsConfig>) -> Vec<ta
     value
 }
 
+#[tauri::command]
+fn current_screen(window: tauri::Window) -> Result<Option<tauri::Monitor>, String> {
+    window.current_monitor().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn primary_screen(window: tauri::WebviewWindow) -> Result<Option<tauri::window::Monitor>, String> {
+    window.primary_monitor().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn screen_at(window: tauri::Window, x: f64, y: f64) -> Result<Option<tauri::Monitor>, String> {
+    window.monitor_from_point(x, y).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn screens(window: tauri::Window) -> Result<Vec<tauri::Monitor>, String> {
+    window.available_monitors().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn selection(x: i32) -> tauri::PhysicalRect<i32, u32> {
+    tauri::PhysicalRect {
+        position: tauri::PhysicalPosition::new(x, -5),
+        size: tauri::PhysicalSize::new(3_000_000_000, 85),
+    }
+}
+
 #[derive(serde::Serialize)]
 struct IconPixels {
     width: u32,
@@ -1271,6 +1299,11 @@ fn main() {
             echo_effects,
             icon_input,
             read_icon,
+            current_screen,
+            primary_screen,
+            screen_at,
+            screens,
+            selection,
             echo_view,
             echo_record,
             list_bytes,

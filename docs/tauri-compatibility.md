@@ -827,6 +827,15 @@ were outside that run.
    re-exported Tauri types. A local struct named `Size` still uses its
    own fields.
 
+   For a `tauri::Monitor` result, a Go command can call
+   `tauricmd.CurrentMonitor(ctx)`, `PrimaryMonitor(ctx)`,
+   `MonitorFromPoint(ctx, x, y)` or `AvailableMonitors(ctx)` in the
+   same package. Pass the command context so the native query uses
+   the invoking view's window. The first three return a pointer that
+   can be nil. Tauri versions before 2.6 omit `workArea`. Rectangle
+   results use `tauricmd.Rect`, `PhysicalRect[P, S]` or `LogicalRect[P, S]`.
+   `tauricmd.DefaultRect()` creates an empty logical rectangle at the origin.
+
    `tauri::image::JsImage` becomes `tauricmd.JSImage`. Check `Kind` to
    distinguish a path, encoded bytes, a resource ID and raw RGBA pixels.
    Receiving the argument does not open the path or resolve the image.

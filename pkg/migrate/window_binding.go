@@ -12,6 +12,14 @@ import (
 func tauriWindowName(path string) string {
 	path = strings.TrimPrefix(path, "::")
 	switch path {
+	case "tauri::Monitor", "tauri::window::Monitor":
+		return "Monitor"
+	case "tauri::Rect", "tauri_runtime::dpi::Rect":
+		return "Rect"
+	case "tauri::PhysicalRect", "tauri_runtime::dpi::PhysicalRect":
+		return "PhysicalRect"
+	case "tauri::LogicalRect", "tauri_runtime::dpi::LogicalRect":
+		return "LogicalRect"
 	case "tauri::utils::config::WindowConfig", "tauri_utils::config::WindowConfig":
 		return "WindowConfig"
 	case "tauri::utils::config::WindowEffectsConfig", "tauri_utils::config::WindowEffectsConfig":
@@ -73,32 +81,41 @@ func windowBinding(rust string, resolve func(string) string) string {
 		return "uint"
 	case "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return "string"
-	case "WindowConfig", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
+	case "Monitor", "Rect", "WindowConfig", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
 		return "tauricmd." + name
 	}
 	if !generic || !strings.HasSuffix(arg, ">") {
 		return ""
 	}
-	pixel := strings.TrimSpace(strings.TrimSuffix(arg, ">"))
-	if resolve != nil {
-		pixel = resolve(pixel)
+	args := splitTopLevel(strings.TrimSuffix(arg, ">"), ',')
+	count := 1
+	if name == "PhysicalRect" || name == "LogicalRect" {
+		count = 2
 	}
-	pixel = strings.TrimPrefix(strings.TrimPrefix(pixel, "std::primitive::"), "core::primitive::")
-	var goType string
-	switch pixel {
-	case "u8", "u16", "u32":
-		goType = "uint" + pixel[1:]
-	case "i8", "i16", "i32":
-		goType = "int" + pixel[1:]
-	case "f32", "f64":
-		goType = "float" + pixel[1:]
-	default:
+	if len(args) != count {
 		return "any"
 	}
-	if name == "PhysicalUnit" || name == "LogicalUnit" {
-		return goType
+	for i, pixel := range args {
+		pixel = strings.TrimSpace(pixel)
+		if resolve != nil {
+			pixel = resolve(pixel)
+		}
+		pixel = strings.TrimPrefix(strings.TrimPrefix(pixel, "std::primitive::"), "core::primitive::")
+		switch pixel {
+		case "u8", "u16", "u32":
+			args[i] = "uint" + pixel[1:]
+		case "i8", "i16", "i32":
+			args[i] = "int" + pixel[1:]
+		case "f32", "f64":
+			args[i] = "float" + pixel[1:]
+		default:
+			return "any"
+		}
 	}
-	return "tauricmd." + name + "[" + goType + "]"
+	if name == "PhysicalUnit" || name == "LogicalUnit" {
+		return args[0]
+	}
+	return "tauricmd." + name + "[" + strings.Join(args, ", ") + "]"
 }
 
 func windowVisitors(version string) (string, bool) {

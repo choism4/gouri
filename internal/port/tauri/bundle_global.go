@@ -26,7 +26,12 @@ func appHandleFromInvoke(invoke ipc.Invoke) *AppHandle {
 }
 
 func coreCommandBefore(invoke ipc.Invoke, minor uint64) bool {
-	app := appHandleFromInvoke(invoke)
+	return appHandleFromInvoke(invoke).CoreBefore(minor)
+}
+
+// CoreBefore reports whether a locked Tauri 2 project predates a
+// particular minor release. An unlocked project uses current behavior.
+func (app *AppHandle) CoreBefore(minor uint64) bool {
 	if app == nil || app.manager() == nil || app.manager().context == nil {
 		return false
 	}

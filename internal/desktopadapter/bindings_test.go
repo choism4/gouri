@@ -26,6 +26,9 @@ func TestResolveImageAfterNavigation(t *testing.T) {
 	if _, err := v.ResolveCommandImage(image.JsImage{Kind: image.JsImageResource, Resource: 7}); !errors.Is(err, ErrWindowClosed) {
 		t.Fatalf("image on a retired document: %v", err)
 	}
+	if _, err := v.CommandWindow(); !errors.Is(err, ErrWindowClosed) {
+		t.Fatalf("window on a retired document: %v", err)
+	}
 }
 
 type boundView struct {

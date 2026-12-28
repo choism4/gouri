@@ -5,6 +5,51 @@ import (
 	"testing"
 )
 
+func TestMonitorResultBindings(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+ mod common {pub use tauri::{Monitor as Screen, LogicalRect as Region};}
+ use common::{Region, Screen};
+ type Coordinate = i32;
+ #[derive(serde::Serialize)] struct Monitor { title: String }
+ #[tauri::command] fn here(w: tauri::Window)->Result<Option<Screen>,String>{todo!()}
+ #[tauri::command] fn all()->Vec<tauri::window::Monitor>{todo!()}
+ #[tauri::command] fn local()->Monitor{todo!()}
+ #[tauri::command] fn rect()->tauri::Rect{todo!()}
+ #[tauri::command] fn area()->Vec<Region<f64, std::primitive::f32>>{todo!()}
+ #[tauri::command] fn work()->tauri::PhysicalRect<Coordinate,u32>{todo!()}
+ `, false)
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	if !plan.useSequenceTypes() {
+		t.Fatal("generated code would omit the tauricmd import")
+	}
+	want := map[string]string{
+		"here":  "*tauricmd.Monitor",
+		"all":   "[]tauricmd.Monitor",
+		"local": "Monitor",
+		"rect":  "tauricmd.Rect",
+		"area":  "[]tauricmd.LogicalRect[float64, float32]",
+		"work":  "tauricmd.PhysicalRect[int32, uint32]",
+	}
+	if len(plan.commands) != len(want) || len(plan.unresolved) != 0 {
+		t.Errorf("got %d commands, unresolved %v, warnings %v", len(plan.commands), plan.unresolved, plan.warnings)
+	}
+	for _, cmd := range plan.commands {
+		if cmd.GoReturn != want[cmd.Name] {
+			t.Errorf("%s -> %s, want %s", cmd.Name, cmd.GoReturn, want[cmd.Name])
+		}
+	}
+	for _, path := range []string{"dpi::PhysicalRect", "crate::Rect", "tauri::other::Monitor"} {
+		if got := tauriWindowName(path); got != "" {
+			t.Errorf("claimed %s as %s", path, got)
+		}
+	}
+	for _, ty := range []string{"tauri::LogicalRect<i32>", "tauri::PhysicalRect<usize, u32>", "tauri::PhysicalRect<i32,u32,u8>"} {
+		if got := windowBinding(ty, nil); got != "any" {
+			t.Errorf("%s -> %s", ty, got)
+		}
+	}
+}
+
 func TestNativeBindingReexports(t *testing.T) {
 	scan := ParseRustSourceWithOptions("src/lib.rs", `
  mod shared {
