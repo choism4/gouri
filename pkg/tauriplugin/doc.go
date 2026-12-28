@@ -25,6 +25,7 @@ package tauriplugin
 
 import (
 	"crypto/tls"
+	"io"
 
 	"github.com/choism4/gouri/internal/tauripluginref"
 )
@@ -97,7 +98,11 @@ type (
 		shortcuts []string
 		handler   func(shortcut string, pressed bool)
 	}
-	httpOptions      struct{ DangerousSettings, UnsafeHeaders, NoCookies bool }
+	httpOptions struct {
+		DangerousSettings, UnsafeHeaders, NoCookies bool
+		Gzip, Deflate                               bool
+		Brotli, Zstd                                func(io.Reader) (io.ReadCloser, error)
+	}
 	localhostOptions struct {
 		host      string
 		onRequest func(url string, header map[string]string)
@@ -152,6 +157,26 @@ func Shortcuts(names ...string) GlobalShortcutOption {
 // The name is the one of Tauri, for example shift+control+KeyK.
 func OnShortcut(fn func(shortcut string, pressed bool)) GlobalShortcutOption {
 	return func(o *globalShortcutOptions) { o.handler = fn }
+}
+
+// HTTPGzip enables negotiation and decoding of gzip responses.
+func HTTPGzip() HTTPOption {
+	return func(o *httpOptions) { o.Gzip = true }
+}
+
+// HTTPDeflate enables zlib-wrapped deflate responses.
+func HTTPDeflate() HTTPOption {
+	return func(o *httpOptions) { o.Deflate = true }
+}
+
+// HTTPBrotli enables Brotli responses. Pass httpbrotli.Open.
+func HTTPBrotli(open func(io.Reader) (io.ReadCloser, error)) HTTPOption {
+	return func(o *httpOptions) { o.Brotli = open }
+}
+
+// HTTPZstd enables Zstandard responses. Pass httpzstd.Open.
+func HTTPZstd(open func(io.Reader) (io.ReadCloser, error)) HTTPOption {
+	return func(o *httpOptions) { o.Zstd = open }
 }
 
 // HTTPDangerousSettings is the feature dangerous-settings of the Rust crate: a page may take a server whose certificate is

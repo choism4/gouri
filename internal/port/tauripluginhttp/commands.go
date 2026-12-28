@@ -343,7 +343,9 @@ func (p *plugin) headers(raw [][2]string) (nethttp.Header, error) {
 
 // client is what the ClientBuilder of fetch gets.
 func (p *plugin) client(config clientConfig, allowed scope) (*reqwest.Client, error) {
-	c := &reqwest.Client{HTTP2: true, Cookies: p.cookies}
+	c := &reqwest.Client{HTTP2: true, Cookies: p.cookies, Decoders: reqwest.Decoders{
+		Gzip: p.Gzip, Deflate: p.Deflate, Brotli: p.Brotli, Zstd: p.Zstd,
+	}}
 	if config.danger != nil {
 		if !p.DangerousSettings {
 			return nil, errDangerousSettings

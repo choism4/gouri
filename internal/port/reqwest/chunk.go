@@ -35,6 +35,7 @@ type chunkReader struct {
 	head    int
 	pending error
 	stream  *framing
+	decoded bool
 }
 
 func (c *readSize) record(n int) {
@@ -66,7 +67,8 @@ func (c *readSize) record(n int) {
 
 // ReadChunk returns one body chunk or io.EOF. Callers that have finished
 // with the previous chunk may pass it back to reuse its storage. As with
-// Body.Read only one goroutine can be reading the response. Use this\n// throughout the response or read Body directly, without mixing the two.
+// Body.Read only one goroutine can be reading the response. Use this
+// throughout the response or read Body directly, without mixing the two.
 func (r *Response) ReadChunk(reuse []byte) ([]byte, error) {
 	c := &r.chunks
 	if c.pending != nil {
@@ -103,7 +105,7 @@ func (r *Response) ReadChunk(reuse []byte) ([]byte, error) {
 		// Some readers deliver the last bytes and a failure together.
 		// Return the bytes before reporting that failure to the consumer.
 		c.pending = err
-		if r.ProtoMajor == 1 {
+		if r.ProtoMajor == 1 && !c.decoded {
 			read := n
 			if first && n < initialRead {
 				if c.head != 0 {

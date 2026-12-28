@@ -538,3 +538,37 @@ tauri-plugin-single-instance={version="2",features=["deep-link","semver"]}
 		})
 	}
 }
+
+func TestHTTPCompressionFeatures(t *testing.T) {
+	for bits := 0; bits < 16; bits++ {
+		var features []string
+		for i, name := range []string{"gzip", "deflate", "brotli", "zstd"} {
+			if bits&(1<<i) != 0 {
+				features = append(features, `"`+name+`"`)
+			}
+		}
+		t.Run(strings.Join(features, "+"), func(t *testing.T) {
+			report, main := pluginApp(t, `{"identifier":"org.example.app","productName":"App"}`,
+				"[dependencies]\ntauri-plugin-http={version=\"2.10\",features=["+strings.Join(features, ",")+"]}\n", "")
+			raw, err := os.ReadFile(filepath.Join(report.OutputDir, "go.mod"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for name, want := range map[string]bool{
+				"tauriplugin.HTTP()":     bits == 0,
+				"tauriplugin.HTTPGzip()": bits&1 != 0, "tauriplugin.HTTPDeflate()": bits&2 != 0,
+				"tauriplugin.HTTPBrotli(httpbrotli.Open)": bits&4 != 0, "tauriplugin.HTTPZstd(httpzstd.Open)": bits&8 != 0,
+				"pkg/tauriplugin/httpbrotli": bits&4 != 0, "pkg/tauriplugin/httpzstd": bits&8 != 0,
+			} {
+				if strings.Contains(main, name) != want {
+					t.Errorf("main.go contains %q, want %t", name, want)
+				}
+			}
+			for module, want := range map[string]bool{"github.com/andybalholm/brotli ": bits&4 != 0, "github.com/klauspost/compress ": bits&8 != 0} {
+				if strings.Contains(string(raw), module) != want {
+					t.Errorf("go.mod contains %q, want %t", module, want)
+				}
+			}
+		})
+	}
+}

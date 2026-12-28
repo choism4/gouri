@@ -129,6 +129,16 @@ The [legacy PNG encoder](../internal/port/arboard/legacy_png.go) follows
 different compression. Automatic log locations can include WebKit's
 script number and line, which depend on how scripts were injected.
 
+Cargo features `gzip`, `deflate`, `brotli` and `zstd` enable response
+decoding in the HTTP plugin. Migration imports the optional
+[httpbrotli](../pkg/tauriplugin/httpbrotli) and
+[httpzstd](../pkg/tauriplugin/httpzstd) decoders only for enabled codecs.
+The request keeps an explicit `Accept-Encoding`, including `identity` for
+a range request. Decoding removes `Content-Encoding` and `Content-Length`.
+With reqwest 0.12.28 and tower-http 0.6.11, the plugin reads up to 4 KiB
+of decoded output at a time. A large partial compressed block can delay
+a read in Go. Check applications that rely on the timing of each chunk.
+
 The HTTP plugin reads the percent-encoded `client-config` header starting
 in 2.9. Invalid options report a line number and byte column in the
 decoded JSON. Earlier versions receive a buffered `clientConfig` argument.
@@ -586,7 +596,7 @@ Keep the original host, request callback and window URL.
 | `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
 | `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
 | `plugin-sql` | Partial | `tauriplugin.SQL()` uses SQLite. `SQLDrivers` selects SQLite, MySQL and PostgreSQL in any combination. Uses SQLx 0.8.6 migration history and the original npm package. System SQLite versions can differ. Use `SQLLibrary` for the application’s own library and `OpenSQL` to access a pool from Go. Desktop coverage is described below. |
-| `plugin-http` | Implemented | `tauriplugin.HTTP()` for the original npm package: streams, redirects, proxies, `data:` addresses, and cookies in the same file as Tauri, so an application that was made with Tauri keeps them. The features `dangerous-settings`, `unsafe-headers` and `cookies` are options; `gzip`, `brotli`, `deflate` and `zstd` do not exist. `pkg/plugin/http` has its own client |
+| `plugin-http` | Implemented | `tauriplugin.HTTP()` for the original npm package: streams, redirects, proxies, `data:` addresses, and cookies in the same file as Tauri, so an application that was made with Tauri keeps them. Options include `dangerous-settings`, `unsafe-headers`, `cookies`, `gzip`, `brotli`, `deflate` and `zstd`. `pkg/plugin/http` has its own client |
 | `plugin-websocket` | Implemented | `connect`, `send`, `disconnect` and listeners over an RFC 6455 client in Go; `tauriplugin.WebSocket()` for the original npm package, or `pkg/plugin/websocket` with `WithWindowEval`, where a capability can limit the URLs |
 | `plugin-upload` | Implemented | Upload and download with progress. As in Tauri, `tauriplugin.Upload()` has no scope: a page with the permission can send and write every file that the application can |
 | `plugin-persisted-scope` | Implemented | `tauriplugin.PersistedScope()`, with `tauriplugin.PersistedAssetScope()` for the feature `protocol-asset`; the state was compared with the plugin in 22,000 random runs. It has no page side |

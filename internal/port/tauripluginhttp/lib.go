@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/reqwest"
@@ -28,6 +29,8 @@ var globalAPI string
 // Features are those of the crate that an application can choose.
 type Features struct {
 	DangerousSettings, UnsafeHeaders, NoCookies bool
+	Gzip, Deflate                               bool
+	Brotli, Zstd                                func(io.Reader) (io.ReadCloser, error)
 }
 
 // The version of the original plugin determines the request argument, the

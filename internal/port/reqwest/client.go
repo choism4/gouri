@@ -48,6 +48,8 @@ type Client struct {
 	TLS *tls.Config
 	// HTTP2 is the feature http2.
 	HTTP2 bool
+	// Decoders controls automatic content negotiation and decompression.
+	Decoders Decoders
 	// Transport changes the transport before it is used. Its Proxy has no effect.
 	Transport func(*nethttp.Transport)
 }
@@ -107,6 +109,9 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		setDefault(header, "Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(name+":"+password)))
 	}
 	setDefault(header, "Accept", "*/*")
+	if accept := c.Decoders.acceptEncoding(); accept != "" {
+		setDefault(header, "Accept-Encoding", accept)
+	}
 	setDefault(header, "User-Agent", "") // or net/http writes its own
 	original := address.String()
 	if s := address.Scheme(); s != "http" && s != "https" {
@@ -146,6 +151,11 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		return nil, failed
 	}
 	chunks := observed.chunks
+	if c.Decoders.apply(response, chunks.stream) {
+		// Transport framing describes compressed bytes. WrapBody in
+		// tower-http reads decoded data into a 4096-byte buffer.
+		chunks = chunkReader{readSize: readSize{next: decodedChunk}, decoded: true}
+	}
 	response.Body = &body{response.Body, end}
 	return &Response{Response: response, URL: last.String(), chunks: chunks}, nil
 }

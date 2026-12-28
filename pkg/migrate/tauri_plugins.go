@@ -68,7 +68,9 @@ var translatedPlugins = []translatedPlugin{
 	{name: "http", source: "tauriplugin.HTTP()", module: "@tauri-apps/plugin-http", uses: `\btauri_plugin_http::reqwest\b`,
 		hint: "requests that Rust code makes with reqwest are for net/http in Go",
 		features: [][2]string{{"dangerous-settings", "tauriplugin.HTTPDangerousSettings()"}, {"unsafe-headers", "tauriplugin.HTTPUnsafeHeaders()"},
-			{"-cookies", "tauriplugin.HTTPNoCookies()"}}},
+			{"-cookies", "tauriplugin.HTTPNoCookies()"},
+			{"gzip", "tauriplugin.HTTPGzip()"}, {"deflate", "tauriplugin.HTTPDeflate()"},
+			{"brotli", "tauriplugin.HTTPBrotli(httpbrotli.Open)"}, {"zstd", "tauriplugin.HTTPZstd(httpzstd.Open)"}}},
 	{name: "localhost", source: "tauriplugin.Localhost(port)"},
 }
 
@@ -253,7 +255,15 @@ func (p translatedPlugin) registration(c crate, setup pluginSetup, locked string
 			source += f[1] + ")"
 		}
 	}
-	return source, nil
+	var imports []string
+	if p.name == "http" {
+		for _, name := range []string{"brotli", "zstd"} {
+			if c.has(name) {
+				imports = append(imports, "http"+name)
+			}
+		}
+	}
+	return source, imports
 }
 
 // Keep one registration per distinct call in main.go. Iterate in plugin
