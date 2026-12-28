@@ -79,3 +79,47 @@ func TestDecodeTuple(t *testing.T) {
 		t.Error("accepted missing destination")
 	}
 }
+
+func TestPositionalStructs(t *testing.T) {
+	if err := DecodeUnitStruct([]byte("null"), "Marker"); err != nil {
+		t.Fatal(err)
+	}
+	if err := DecodeUnitStruct([]byte("[]"), "Marker"); err == nil || err.Error() != "invalid type: sequence, expected unit struct Marker" {
+		t.Errorf("unit struct: %v", err)
+	}
+	if err := DecodeTupleStruct([]byte("[]"), "Empty"); err != nil {
+		t.Fatal(err)
+	}
+	if err := DecodeTupleStruct([]byte("null"), "Empty"); err == nil || err.Error() != "invalid type: null, expected tuple struct Empty" {
+		t.Errorf("empty tuple: %v", err)
+	}
+	var id uint
+	if err := DecodeNewtype([]byte("65535"), Field{Dest: &id, Integer: "u16"}); err != nil || id != 65535 {
+		t.Errorf("id = %d, err = %v", id, err)
+	}
+	if err := DecodeNewtype([]byte("65536"), Field{Dest: &id, Integer: "u16"}); err == nil || err.Error() != "invalid value: integer `65536`, expected u16" {
+		t.Errorf("overflow: %v", err)
+	}
+	if DecodeNewtype([]byte("1"), Field{}) == nil || DecodeUnitStruct(nil, "Unit") == nil || DecodeNewtype(nil, Field{Dest: &id}) == nil {
+		t.Error("invalid newtype or unit input accepted")
+	}
+	for _, tc := range []struct{ data, failure string }{
+		{`[1,null]`, ""}, {`[1,2,true]`, ""},
+		{`[1]`, "invalid length 1, expected tuple struct MapPoint with 3 elements"},
+		{`[128]`, "invalid value: integer `128`, expected i8"},
+		{`[1,null,null]`, "invalid type: null, expected a boolean"},
+		{`[1,null,true,1]`, "invalid length 4, expected fewer elements in array"},
+	} {
+		var n int
+		var value *uint16
+		var enabled bool
+		err := DecodeTupleStruct([]byte(tc.data), "MapPoint", Field{Dest: &n, Integer: "i8"}, Field{Dest: &value}, Field{Dest: &enabled, Default: true, DefaultJSON: "true"})
+		if tc.failure == "" {
+			if err != nil || n != 1 || !enabled {
+				t.Errorf("%s: %d %v %v", tc.data, n, enabled, err)
+			}
+		} else if err == nil || err.Error() != tc.failure {
+			t.Errorf("%s: %v, want %s", tc.data, err, tc.failure)
+		}
+	}
+}

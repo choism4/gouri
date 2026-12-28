@@ -56,23 +56,70 @@ func (f Field) missing() error {
 // Option occupies one slot. Decode supplied values before checking for
 // missing or excess elements, as in Serde's tuple visitor.
 func DecodeTuple(data []byte, fields ...Field) error {
+	return decodeSequence(data, "", fields)
+}
+
+// DecodeTupleStruct accepts an array, with Serde defaults for missing
+// trailing fields. A tuple struct with no fields is still an array.
+func DecodeTupleStruct(data []byte, name string, fields ...Field) error {
+	return decodeSequence(data, "tuple struct "+name, fields)
+}
+
+// DecodeNewtype decodes the inner value of a one-field tuple struct or
+// a transparent struct directly, with no intervening object or array.
+func DecodeNewtype(data []byte, field Field) error {
+	value, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	if dst := reflect.ValueOf(field.Dest); dst.Kind() != reflect.Pointer || dst.IsNil() {
+		return fmt.Errorf("newtype field needs a destination pointer")
+	}
+	return field.decode(value)
+}
+
+// DecodeUnitStruct accepts only JSON null, as for Rust's `struct Marker;`.
+func DecodeUnitStruct(data []byte, name string) error {
+	value, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	if value != nil {
+		return port.InvalidType(value, "unit struct "+name)
+	}
+	return nil
+}
+
+func decodeSequence(data []byte, name string, fields []Field) error {
 	value, err := serdejson.Parse(data)
 	if err != nil {
 		return err
 	}
 	seq, ok := value.([]any)
 	if !ok {
-		return port.InvalidType(value, fmt.Sprintf("a tuple of size %d", len(fields)))
-	}
-	for i, f := range fields {
-		if i == len(seq) {
-			return fmt.Errorf("invalid length %d, expected a tuple of size %d", i, len(fields))
+		if name == "" {
+			name = fmt.Sprintf("a tuple of size %d", len(fields))
 		}
+		return port.InvalidType(value, name)
+	}
+	return decodeElements(seq, name, fields)
+}
+
+func decodeElements(seq []any, name string, fields []Field) error {
+	for i, f := range fields {
 		dst := reflect.ValueOf(f.Dest)
 		if dst.Kind() != reflect.Pointer || dst.IsNil() {
 			return fmt.Errorf("tuple field %d needs a destination pointer", i)
 		}
-		if err := f.decode(seq[i]); err != nil {
+		if i < len(seq) {
+			if err := f.decode(seq[i]); err != nil {
+				return err
+			}
+		} else if name == "" {
+			return fmt.Errorf("invalid length %d, expected a tuple of size %d", i, len(fields))
+		} else if !f.Default {
+			return missingElement(i, name, len(fields))
+		} else if err := f.missing(); err != nil {
 			return err
 		}
 	}
@@ -80,6 +127,14 @@ func DecodeTuple(data []byte, fields ...Field) error {
 		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(seq))
 	}
 	return nil
+}
+
+func missingElement(index int, name string, count int) error {
+	noun := "elements"
+	if count == 1 {
+		noun = "element"
+	}
+	return fmt.Errorf("invalid length %d, expected %s with %d %s", index, name, count, noun)
 }
 
 // DecodeStruct handles serde's field aliases and defaults, including
@@ -114,25 +169,7 @@ func DecodeStruct(data []byte, name string, denyUnknown bool, fields ...Field) e
 		regular = append(regular, f)
 	}
 	if seq, ok := value.([]any); ok && len(flat) == 0 {
-		for i, f := range regular {
-			if i < len(seq) {
-				if err := f.decode(seq[i]); err != nil {
-					return err
-				}
-			} else if !f.Default {
-				noun := "elements"
-				if len(regular) == 1 {
-					noun = "element"
-				}
-				return fmt.Errorf("invalid length %d, expected struct %s with %d %s", i, name, len(regular), noun)
-			} else if err := f.missing(); err != nil {
-				return err
-			}
-		}
-		if len(seq) > len(regular) {
-			return fmt.Errorf("invalid length %d, expected fewer elements in array", len(seq))
-		}
-		return nil
+		return decodeElements(seq, "struct "+name, regular)
 	}
 	obj, ok := value.(*serdejson.Object)
 	if !ok {
