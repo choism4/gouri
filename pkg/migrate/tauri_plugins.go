@@ -281,6 +281,9 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 					continue
 				}
 				setup := builders[p.name]
+				if p.name == "updater" && cfg.Plugins.Updater.Windows != nil {
+					setup = setup.withInstallerArgs()
+				}
 				version := member.versions["tauri-plugin-"+p.name]
 				// Earlier biometric releases publish the guest script even on
 				// desktop, but their Rust plugin is compiled only on mobile.

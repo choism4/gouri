@@ -444,6 +444,14 @@ and `RestoreUpdate` is `restore_update`. What Rust code gives to
 `updater_builder()`, such as other endpoints, headers or a proxy, are options of
 `CheckUpdate`, or of `Updater` for every check.
 
+For a single builder registered at startup, `gouri migrate` transfers
+literal `target`, `pubkey`, `header`, `installer_arg` and `installer_args`
+settings and recognizes `clear_installer_args`. Clearing arguments leaves
+the configured arguments intact. The extra arguments apply on targets
+where `plugins.updater.windows` is present. If a builder computes its
+options, registers conditionally at runtime or uses a custom version
+comparator, the migration report asks you to port the builder as a whole.
+
 On Linux the migrated updater chooses an installer from the original
 plugin version. Version 2.0 handles AppImages. Versions 2.1 through 2.9
 check whether dpkg owns the installed executable. From 2.10 onward,

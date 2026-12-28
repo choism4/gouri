@@ -16,9 +16,11 @@ type pluginSetup struct {
 	before, call    string
 	unresolved      bool
 	shortcutHandler bool
+	installerArgs   []string
 }
 
 var (
+	builderResult   = regexp.MustCompile(`^\s*(?:\?|\.\s*unwrap\s*\(\s*\)|\.\s*expect\s*\()`)
 	consumeBuilder  = regexp.MustCompile(`^\s*\.\s*build\s*\(\s*\)`)
 	rustConstructor = regexp.MustCompile(`\b([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(?:new|default)\s*\(\s*\)`)
 	rustLetBefore   = regexp.MustCompile(`\blet\s+(?:mut\s+)?([a-zA-Z_]\w*)\s*=\s*$`)
@@ -91,8 +93,31 @@ type pluginBuilder struct {
 	symbols         rustSymbols[defaultItem]
 	opts            []builderOption
 	shortcutHandler bool
+	installerArgs   []string
 }
 type builderOption struct{ condition, value string }
+
+// Shortcut registration and updater headers return Result<Self>.
+// Consume only propagation and infallible-on-success extraction. Helpers
+// like or_else can choose a different builder and require a manual port.
+func consumeBuilderResult(body string, pos int) (int, bool) {
+	m := builderResult.FindStringIndex(body[pos:])
+	if m == nil {
+		return 0, false
+	}
+	end := pos + m[1]
+	if body[end-1] == '(' {
+		stop, _ := matchBalanced(body, end-1, '(', ')')
+		if stop <= end || body[stop-1] != ')' {
+			return 0, false
+		}
+		if _, ok := extractRustStringLiteral(strings.TrimSpace(body[end : stop-1])); !ok {
+			return 0, false
+		}
+		end = stop
+	}
+	return end, true
+}
 
 func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 	result := pluginSetups{}
@@ -123,12 +148,13 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 				}
 				b := pluginBuilder{scope: local, plugin: plugin, symbols: items, project: project, file: fn.file}
 				conditionalSQL := plugin.name == "sql" && (fn.conditional || !directSQLPlugin(masked[:match[0]]))
-				conditionalBuilder := (plugin.name == "global-shortcut" || plugin.name == "single-instance") && fn.conditional
+				conditionalBuilder := (plugin.name == "global-shortcut" || plugin.name == "single-instance" || plugin.name == "updater") && fn.conditional
 				if _, seen := result[plugin.name]; seen || conditionalSQL || conditionalBuilder || !b.chain(body, masked, match[0], match[1]) {
 					result[plugin.name] = pluginSetup{unresolved: true}
 				} else {
 					setup := b.source()
 					setup.shortcutHandler = b.shortcutHandler
+					setup.installerArgs = b.installerArgs
 					result[plugin.name] = setup
 				}
 			}
@@ -164,7 +190,7 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		if pos >= len(body) {
 			return false
 		}
-		if body[pos] == ';' && binding != nil && b.plugin.name != "global-shortcut" {
+		if body[pos] == ';' && binding != nil && b.plugin.name != "global-shortcut" && b.plugin.name != "updater" {
 			tail := strings.TrimSpace(body[pos+1:])
 			name := binding[1]
 			cond, rest, ok := b.scope.commandTarget.features.builderCondition(tail)
@@ -200,14 +226,17 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		}
 		arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[open+1:stop-1]), ","))
 		if method == "build" {
-			if b.plugin.name == "global-shortcut" && (len(b.opts) > 0 || b.shortcutHandler) && !startupRegistration(masked, start, stop) {
+			startup := b.plugin.name == "global-shortcut" || b.plugin.name == "updater"
+			configured := len(b.opts) > 0 || b.shortcutHandler || len(b.installerArgs) > 0
+			if startup && configured && !startupRegistration(masked, start, stop) {
 				return false
 			}
 			return arg == "" && condition == ""
 		}
-		if b.plugin.name == "global-shortcut" && (method == "with_shortcut" || method == "with_shortcuts") {
+		if b.plugin.name == "global-shortcut" && (method == "with_shortcut" || method == "with_shortcuts") ||
+			b.plugin.name == "updater" && method == "header" {
 			var ok bool
-			stop, ok = shortcutBuilderResult(body, stop)
+			stop, ok = consumeBuilderResult(body, stop)
 			if !ok {
 				return false
 			}
@@ -215,7 +244,7 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		switch method {
 		case "with_shortcut", "with_shortcuts", "skip_initial_state", "args", "arg", "target", "targets", "clear_targets", "level_for", "add_migrations":
 		default:
-			if seen[method] {
+			if seen[method] && b.plugin.name != "updater" {
 				return false
 			}
 		}
@@ -365,6 +394,8 @@ func (b *pluginBuilder) option(method, arg string) (string, bool) {
 		}
 	case "global-shortcut":
 		return b.shortcutOption(method, arg)
+	case "updater":
+		return b.updaterOption(method, arg)
 	case "sql":
 		if method == "add_migrations" {
 			value = b.sqlMigrations(arg)
