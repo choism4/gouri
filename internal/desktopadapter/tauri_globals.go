@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/tauriguest"
 )
 
 // Top-level var declarations in the original scripts create writable,
@@ -35,12 +36,18 @@ func pluginGlobalName(source string) string {
 
 // Cargo supplies the core bundle first and plugin bundles in DEP_* order.
 // Backend registration order is independent of this JavaScript order.
-func tauriGlobalScripts(version string, plugins []string, goos string) *tauriGlobals {
+func tauriGlobalScripts(app Application, plugins []string) *tauriGlobals {
 	type script struct{ name, body string }
 	group := make([]script, 0, len(plugins)+1)
-	group = append(group, script{"__TAURI_IIFE__", tauri.GlobalTauriScriptForVersion(version)})
+	group = append(group, script{"__TAURI_IIFE__", tauri.GlobalTauriScriptForVersion(app.TauriCrateVersion)})
 	for _, body := range plugins {
-		group = append(group, script{pluginGlobalName(body), body})
+		name := pluginGlobalName(body)
+		if name != "" && len(app.TauriPluginVersions) != 0 {
+			id := strings.TrimSuffix(strings.TrimPrefix(name, "__TAURI_PLUGIN_"), "__")
+			plugin := strings.ToLower(strings.ReplaceAll(id, "_", "-"))
+			body = tauriguest.Script(plugin, app.TauriPluginVersions[plugin], body)
+		}
+		group = append(group, script{name, body})
 	}
 	slices.SortStableFunc(group[1:], func(a, b script) int { return cmp.Compare(a.name, b.name) })
 
@@ -53,7 +60,7 @@ func tauriGlobalScripts(version string, plugins []string, goos string) *tauriGlo
 				"  Object.defineProperty(window, '" + name + "', { writable: true, enumerable: true });\n}\n"
 			// WebKit lists global variables before properties added to
 			// window. WebView2 declares each variable at its script start.
-			if goos == "windows" {
+			if app.effectiveGOOS() == "windows" {
 				body = declare + body
 			} else {
 				early.WriteString(declare)

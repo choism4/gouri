@@ -85,6 +85,67 @@ dependencies=["tauri"]
 	}
 }
 
+func TestProjectPluginVersions(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"identifier":"org.example.viewer","app":{"withGlobalTauri":true}}`)
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name="viewer"
+version="1.0.0"
+[dependencies]
+files={package="tauri-plugin-fs",version="2"}
+tauri-plugin-dialog="2"
+tauri-plugin-log={version="2",optional=true}
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-os="2"
+`)
+	writeFile(t, filepath.Join(dir, "Cargo.lock"), `version=4
+[[package]]
+name="viewer"
+version="1.0.0"
+dependencies=["tauri-plugin-fs 2.4.5", "tauri-plugin-dialog", "tauri-plugin-log","tauri-plugin-os"]
+[[package]]
+name="tauri-plugin-fs"
+version="2.4.5"
+[[package]]
+name="tauri-plugin-fs"
+version="2.7.1"
+[[package]]
+name="tauri-plugin-dialog"
+version="2.6.0"
+[[package]]
+name="tauri-plugin-dialog"
+version="2.8.4"
+[[package]]
+name="tauri-plugin-log"
+version="2.8.0"
+[[package]]
+name="tauri-plugin-os"
+version="2.3.2"
+`)
+	result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir, ProjectRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved core.Config
+	if err := json.Unmarshal(result.ConfigJSON, &saved); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []core.Config{saved, result.Config} {
+		v := c.Build.TauriPluginVersions
+		if len(v) != 1 || v["fs"] != "2.4.5" {
+			t.Fatalf("base versions %v", v)
+		}
+	}
+	var win core.Config
+	if err := json.Unmarshal(result.PlatformOverlays[core.PlatformConfigFileName("windows")], &win); err != nil {
+		t.Fatal(err)
+	}
+	if win.Build.TauriPluginVersions["os"] != "2.3.2" {
+		t.Errorf("windows versions %v", win.Build.TauriPluginVersions)
+	}
+}
+
 func TestWorkspacePluginDependencyVersion(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "editor", "src-tauri")

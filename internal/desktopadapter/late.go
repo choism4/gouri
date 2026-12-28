@@ -2,6 +2,7 @@ package desktopadapter
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -80,6 +81,9 @@ func lateRefusals(built, next Application, s Settings) (fields []string) {
 	}
 	if built.TauriCrateVersion != next.TauriCrateVersion {
 		fields = append(fields, "build.tauriCrateVersion")
+	}
+	if !maps.Equal(built.TauriPluginVersions, next.TauriPluginVersions) {
+		fields = append(fields, "build.tauriPluginVersions")
 	}
 	if next.Assets != nil && built.Assets == nil && !s.AppScheme {
 		fields = append(fields, "assets")

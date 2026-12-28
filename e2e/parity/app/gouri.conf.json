@@ -38,6 +38,32 @@
     "tauriCrateVersion": "2.12.7",
     "tauriFeatures": {
       "imagePng": true
+    },
+    "tauriPluginVersions": {
+      "autostart": "2.7.0",
+      "cli": "2.5.0",
+      "clipboard-manager": "2.5.0",
+      "deep-link": "2.6.3",
+      "dialog": "2.8.4",
+      "fs": "2.7.1",
+      "global-shortcut": "2.4.1",
+      "http": "2.9.0",
+      "localhost": "2.4.0",
+      "log": "2.10.2",
+      "notification": "2.8.1",
+      "opener": "2.7.3",
+      "os": "2.4.0",
+      "persisted-scope": "2.4.3",
+      "positioner": "2.4.0",
+      "process": "2.4.0",
+      "shell": "2.6.0",
+      "single-instance": "2.5.5",
+      "sql": "2.6.0",
+      "store": "2.5.1",
+      "updater": "2.14.1",
+      "upload": "2.5.0",
+      "websocket": "2.5.0",
+      "window-state": "2.5.0"
     }
   },
   "bundle": {

@@ -43,7 +43,7 @@ events, permission errors and window state after a restart.
 | `webview` | Partial | `OnNavigation`, `OnPageLoad`, `OnDownload`, per-window user agent on all 3 OSes; audit zoom/find/print etc. |
 | `app` | Partial | The [app plugin](../internal/port/tauri/app_plugin.go) handles metadata, the default icon, theme, show and hide, exit, dock visibility, bundle type, multiple-window support, data stores and profile identifiers. Results depend on the platform, bundle and capabilities. |
 | `menu` / `tray` | Partial | Native menus, submenus and predefined items. Tray support includes native and template images, right-click behavior and showing the menu. Native behavior still needs comparison on each OS. |
-| `path` | Partial | The built-in plugin includes sidecar resolution via `resolveExternalBin`. Other helpers still need per-OS review. |
+| `path` | Partial | The built-in plugin includes sidecar resolution via `resolveExternalBin`. Empty segments in `join` follow the source version before and after 2.6. An empty string passed to `normalize` returns `""` before 2.12 and `"."` from 2.12 onward. |
 | `image` | Partial | The native Tauri bridge supports image resources, RGBA, size and Cargo-selected file and byte decoders. The optional JS compatibility package has its own export list. |
 | `dpi` | Partial | Logical/physical size & position types; audit scale-factor behavior per OS |
 
@@ -78,7 +78,16 @@ gourirt.WithTauriPlugins(
 )
 ```
 
-Pages then use the original npm packages, such as `@tauri-apps/plugin-dialog`.
+For apps that enable `app.withGlobalTauri`, migration also reads the
+direct plugin versions in `Cargo.lock`. The [plugin scripts](../internal/tauriguest/README.md)
+cover 346 releases of 21 official plugins. For example, the global
+`clipboardManager.writeSecret` function appears with 2.5.0 and is absent
+with 2.3.2. An ambiguous or missing version uses the built-in API. On WebKit,
+private `__TAURI_PLUGIN_*` bindings on `window` can enumerate in a different
+order with multiple plugins. The plugin properties of `window.__TAURI__`
+are registered in Cargo order.
+
+Pages can also use the original npm packages, such as `@tauri-apps/plugin-dialog`.
 Permissions and scopes come from the capabilities, and settings from `plugins`
 in `gouri.conf.json`, both with Tauri's names. The plugins of
 `pkg/plugin` in the table below stay as they are: they answer calls that come

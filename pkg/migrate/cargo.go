@@ -12,6 +12,7 @@ import (
 
 type cargoDefaults struct {
 	runnerDevFeatures                       []string
+	plugins                                 map[string]string
 	name, version, binary, tauri, workspace string
 	authors                                 []string
 	description, homepage, license          string
@@ -101,6 +102,27 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	version, _ := field("version").(string)
 	out.version, _ = tauriutils.ParseSemver(version)
 	out.tauri = c.cargo.versions["tauri"]
+	// Package names in the lock are canonical even for an aliased or
+	// inherited dependency. Keep only linked plugins on the selected OS.
+	archs := cargoArchs(c.platform)
+	if len(archs) == 0 || manifest["target"] == nil {
+		archs = []string{""}
+	}
+	for _, arch := range archs {
+		deps := selected.dependenciesFor(manifest, false, cargoTarget{platform: c.platform, arch: arch})
+		for _, plugin := range translatedPlugins {
+			name := "tauri-plugin-" + plugin.name
+			if _, ok := deps[name]; !ok {
+				continue
+			}
+			if version := c.cargo.versions[name]; version != "" {
+				if out.plugins == nil {
+					out.plugins = make(map[string]string)
+				}
+				out.plugins[plugin.name] = version
+			}
+		}
+	}
 	if out.name != "" {
 		preferred, _ := pkg["default-run"].(string)
 		bins, _ := manifest["bin"].([]any)

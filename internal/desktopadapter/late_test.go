@@ -55,6 +55,7 @@ func TestLateChanges(t *testing.T) {
 		refused, ignored []string
 	}{
 		"nothing":          {},
+		"plugin version":   {change: func(c *core.Config) { c.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"} }, refused: []string{"build.tauriPluginVersions"}},
 		"crate version":    {change: func(c *core.Config) { c.Build.TauriCrateVersion = "2.12.1" }, refused: []string{"build.tauriCrateVersion"}},
 		"change directory": {change: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`"$DATA/other"`) }, refused: []string{"app.appDirectoriesOverride"}},
 		"directory alias":  {old: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`{"local-data":"$HOME/local"}`) }, change: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`{"localData":"$HOME/local"}`) }},

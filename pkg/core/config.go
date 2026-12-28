@@ -875,6 +875,9 @@ type BuildConfig struct {
 	// TauriCrateVersion is the source app's compatibility version for
 	// getTauriVersion. It is independent of the app version and the bundler.
 	TauriCrateVersion string `json:"tauriCrateVersion,omitempty"`
+	// TauriPluginVersions records unambiguous direct Cargo dependencies
+	// keyed by the plugin name without the tauri-plugin- prefix.
+	TauriPluginVersions map[string]string `json:"tauriPluginVersions,omitempty"`
 	// TauriCLIVersion records the resolved JS CLI behind the original bundles.
 	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
 	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
@@ -910,6 +913,7 @@ type buildConfigJSON struct {
 	Features               []string               `json:"features,omitempty"`
 	RemoveUnusedCommands   bool                   `json:"removeUnusedCommands,omitempty"`
 	TauriCrateVersion      string                 `json:"tauriCrateVersion,omitempty"`
+	TauriPluginVersions    map[string]string      `json:"tauriPluginVersions,omitempty"`
 	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
 	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
 	CargoBinaryName        string                 `json:"cargoBinaryName,omitempty"`
@@ -942,6 +946,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		Features:               raw.Features,
 		RemoveUnusedCommands:   raw.RemoveUnusedCommands,
 		TauriCrateVersion:      raw.TauriCrateVersion,
+		TauriPluginVersions:    raw.TauriPluginVersions,
 		TauriCLIVersion:        raw.TauriCLIVersion,
 		CargoPackageName:       raw.CargoPackageName,
 		CargoBinaryName:        raw.CargoBinaryName,
@@ -988,6 +993,7 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 		Features:               b.Features,
 		RemoveUnusedCommands:   b.RemoveUnusedCommands,
 		TauriCrateVersion:      b.TauriCrateVersion,
+		TauriPluginVersions:    b.TauriPluginVersions,
 		TauriCLIVersion:        b.TauriCLIVersion,
 		CargoPackageName:       b.CargoPackageName,
 		CargoBinaryName:        b.CargoBinaryName,

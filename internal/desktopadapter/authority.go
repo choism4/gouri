@@ -62,7 +62,7 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 		o.LocalOrigins = validated
 		var sourceGlobals *tauriGlobals
 		if app.Config.App.WithGlobalTauri && (app.features.source || app.TauriCrateVersion != "") {
-			sourceGlobals = tauriGlobalScripts(app.TauriCrateVersion, o.GlobalAPIs, app.effectiveGOOS())
+			sourceGlobals = tauriGlobalScripts(app, o.GlobalAPIs)
 		}
 		slot := new(policySlot)
 		slot.current.Store(&documentPolicy{

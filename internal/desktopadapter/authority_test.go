@@ -420,6 +420,20 @@ func TestTauriGlobalBindings(t *testing.T) {
 	}
 }
 
+func TestPluginGlobalAPIVersion(t *testing.T) {
+	const source = `if("__TAURI__"in window){var __TAURI_PLUGIN_CLIPBOARD_MANAGER__={writeSecret:1}}`
+	app := Application{GOOS: "linux", TauriPluginVersions: map[string]string{"clipboard-manager": "2.3.2", "fs": "2.4.5"}}
+	old := tauriGlobalScripts(app, []string{source})
+	if len(old.scripts) != 2 || strings.Contains(old.scripts[1], "writeSecret") || !strings.Contains(old.scripts[1], "writeText") || strings.Contains(old.declarations, "__TAURI_PLUGIN_FS__") {
+		t.Fatal("wrong plugin API or unrelated guest installed")
+	}
+	app.TauriPluginVersions = nil
+	now := tauriGlobalScripts(app, []string{source})
+	if !strings.Contains(now.scripts[1], source) {
+		t.Fatal("unlocked app lost its built-in plugin API")
+	}
+}
+
 func TestAdapterGlobalAPIVersion(t *testing.T) {
 	p, v, _ := policyFixture(t, IPCOptions{Policy: allowPolicy("read")})
 	d := p.Policy.(*policySlot).current.Load()

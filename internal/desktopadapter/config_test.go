@@ -431,7 +431,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %q %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.AppPermissions) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
+		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.AppPermissions) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
 	}
 	before := result(base())
 
@@ -631,9 +631,14 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 		Bundle:  core.BundleConfig{Icon: []string{"a"}, ExternalBin: []string{"a"}, Resources: core.BundleResources{{Source: "a"}}},
 		Plugins: &core.PluginsConfig{Other: map[string]json.RawMessage{"own": json.RawMessage(`"a"`)}},
 	}
+	cfg.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"}
 	app, err := ConvertConfig(cfg, Settings{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	cfg.Build.TauriPluginVersions["fs"] = "2.7.1"
+	if app.TauriPluginVersions["fs"] != "2.4.5" {
+		t.Error("plugin version changed with source")
 	}
 	before := tauriutils.MarshalConfigJSON(app.Config)
 	scope := cfg.App.Security.AssetProtocol.Scope
