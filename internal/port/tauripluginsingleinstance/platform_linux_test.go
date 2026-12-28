@@ -14,7 +14,7 @@ import (
 
 func TestSecondInstance(t *testing.T) {
 	dbustest.Session(t)
-	name, path := dbusNameAndPath("com.example.my-app", nil)
+	name, path := dbusNameAndPath("com.example.my-app", nil, "", false)
 	if name != "com.example.my-app.SingleInstance" || path != "/com/example/my_app/SingleInstance" {
 		t.Fatal(name, path)
 	}
@@ -74,13 +74,32 @@ func TestSecondInstance(t *testing.T) {
 
 func TestWithoutBus(t *testing.T) {
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "none"))
-	name, path := dbusNameAndPath("com.example.app", nil)
+	name, path := dbusNameAndPath("com.example.app", nil, "", false)
 	if lock, second, err := acquire(name, path, nil, "", nil); lock != nil || second || err != nil {
 		t.Error("an application without a bus must start:", lock, second, err)
 	}
 	custom := "com.1.x"
-	name, path = dbusNameAndPath("com.example.app", &custom)
+	name, path = dbusNameAndPath("com.example.app", &custom, "", false)
 	if _, _, err := acquire(name, path, nil, "", nil); err == nil {
 		t.Error("a name that the bus does not take must be an error")
+	}
+}
+
+func TestDBusNamesByPluginVersion(t *testing.T) {
+	custom := "org.example.shared-reader"
+	const id = "org.example.test-reader"
+	for _, tc := range []struct {
+		plugin, suffix, name, path string
+		custom                     *string
+	}{
+		{"2.0.0", "", "org.org_example_test_reader.SingleInstance", "/org/org_example_test_reader/SingleInstance", nil},
+		{"2.3.7", "_1_x_x", "org.org_example_test_reader_1_x_x.SingleInstance", "/org/org_example_test_reader_1_x_x/SingleInstance", nil},
+		{"2.4.0", "", "org.example.shared-reader.SingleInstance", "/org/example/shared_reader/SingleInstance", &custom},
+		{"2.5.5", "_1_x_x", "org.example.test-reader.SingleInstance_1_x_x", "/org/example/test_reader/SingleInstance_1_x_x", nil},
+	} {
+		name, path := dbusNameAndPath(id, tc.custom, tc.suffix, before(tc.plugin, 4, 0))
+		if name != tc.name || path != tc.path {
+			t.Errorf("%s: %q and %q", tc.plugin, name, path)
+		}
 	}
 }

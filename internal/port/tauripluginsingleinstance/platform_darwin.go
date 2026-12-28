@@ -78,11 +78,11 @@ func isNotFoundOrRefused(err error) bool {
 		errors.Is(err, syscall.ECONNREFUSED)
 }
 
-func platformInit(cb Callback, _ *string) *tauri.Plugin {
+func platformInit(cb Callback, options instanceOptions) *tauri.Plugin {
 	return &tauri.Plugin{
 		Name: "single-instance",
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
-			sock := socketPath(app.Config().Identifier)
+			sock := socketPath(app.Config().Identifier + options.suffix(app))
 			err := notifySingleton(sock)
 			if err == nil {
 				os.Exit(0)

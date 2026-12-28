@@ -237,11 +237,11 @@ func forwardArguments(hwnd uintptr, cwd string, args []string) (bool, error) {
 	return sent != 0, err
 }
 
-func platformInit(cb Callback, _ *string) *tauri.Plugin {
+func platformInit(cb Callback, options instanceOptions) *tauri.Plugin {
 	return &tauri.Plugin{
 		Name: "single-instance",
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
-			id := app.Config().Identifier
+			id := app.Config().Identifier + options.suffix(app)
 			className := encodeWide(id + "-sic")
 			windowName := encodeWide(id + "-siw")
 			mutexName := encodeWide(id + "-sim")

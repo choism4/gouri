@@ -199,6 +199,7 @@ func SingleInstance(started func(args []string, cwd string), opts ...SingleInsta
 		b.DBusID(o.dbusID)
 	}
 	b.DeepLink = o.deepLinks
+	b.Semver = o.semver
 	return plugin(b.Build())
 }
 

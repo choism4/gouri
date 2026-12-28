@@ -29,7 +29,7 @@ var translatedPlugins = []translatedPlugin{
 	{name: "single-instance", builder: true, source: `tauriplugin.SingleInstance(func(args []string, cwd string) {
 			// What the callback of tauri_plugin_single_instance does has to be written here, for example to show the window.
 			logger.Info("second_instance", "args", args, "cwd", cwd)
-		})`, features: [][2]string{{"deep-link", "tauriplugin.ForwardDeepLinks()"}}},
+		})`, features: [][2]string{{"deep-link", "tauriplugin.ForwardDeepLinks()"}, {"semver", "tauriplugin.SingleInstanceSemver()"}}},
 	{name: "window-state", builder: true, source: "tauriplugin.WindowState()", module: "@tauri-apps/plugin-window-state"},
 	{name: "autostart", builder: true, source: "tauriplugin.Autostart()", module: "@tauri-apps/plugin-autostart", uses: `\bautolaunch\(\)|\btauri_plugin_autostart::init\([^)]*(Some|AppleScript)`,
 		hint: "the arguments of init go to tauriplugin.AutostartArgs, MacosLauncher::AppleScript is tauriplugin.AutostartAppleScript, and Go code uses tauriplugin.SetAutostart for app.autolaunch()"},
@@ -132,6 +132,9 @@ func (p translatedPlugin) migrationWarnings(rust string, builder pluginSetup) (w
 	switch {
 	case p.name == "single-instance":
 		warnings = append(warnings, "the callback of "+crate+" has to be written in main.go, at tauriplugin.SingleInstance")
+		if builder.unresolved {
+			warnings = append(warnings, "check the single-instance builder in main.go. Port a computed Linux bus name to tauriplugin.DBusID.")
+		}
 	case p.name == "store" && regexp.MustCompile(`\.(register|default)_(de)?serialize_fn\s*\(`).MatchString(maskRustLiterals(rust)):
 		warnings = append(warnings, "the Rust code makes tauri_plugin_store with a Builder. Port its file format callbacks to tauriplugin.StoreWithCodecs in main.go before opening existing data. Keep the original serializeFnName and deserializeFnName registrations.")
 	case p.name == "autostart" && builder.unresolved:

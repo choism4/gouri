@@ -29,12 +29,17 @@ func (*instanceLock) ResourceName() string { return "single-instance-lock" }
 
 func (l *instanceLock) Close() { _ = l.connection.Close() }
 
-func dbusNameAndPath(identifier string, customID *string) (name, objPath string) {
+func dbusNameAndPath(identifier string, customID *string, suffix string, legacy bool) (name, objPath string) {
+	if legacy {
+		// Until 2.4 the crate used a fixed prefix and one path component.
+		id := strings.NewReplacer(".", "_", "-", "_").Replace(identifier) + suffix
+		return "org." + id + ".SingleInstance", "/org/" + id + "/SingleInstance"
+	}
 	base := identifier
 	if customID != nil {
 		base = *customID
 	}
-	name = base + ".SingleInstance"
+	name = base + ".SingleInstance" + suffix
 	objPath = strings.NewReplacer(".", "/", "-", "_").Replace(name)
 	if !strings.HasPrefix(objPath, "/") {
 		objPath = "/" + objPath
@@ -42,11 +47,12 @@ func dbusNameAndPath(identifier string, customID *string) (name, objPath string)
 	return name, objPath
 }
 
-func platformInit(cb Callback, dbusID *string) *tauri.Plugin {
+func platformInit(cb Callback, options instanceOptions) *tauri.Plugin {
 	return &tauri.Plugin{
 		Name: "single-instance",
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
-			name, path := dbusNameAndPath(app.Config().Identifier, dbusID)
+			legacy := before(app.PluginVersion("single-instance"), 4, 0)
+			name, path := dbusNameAndPath(app.Config().Identifier, options.dbusID, options.suffix(app), legacy)
 			cwd, _ := os.Getwd()
 			lock, second, err := acquire(name, path, os.Args, cwd, func(args []string, cwd string) { cb(app, args, cwd) })
 			switch {

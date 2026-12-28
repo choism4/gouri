@@ -107,6 +107,7 @@ type (
 	singleInstanceOptions struct {
 		dbusID    string
 		deepLinks bool
+		semver    bool
 	}
 	sqlOptions struct {
 		drivers    []SQLDriver
@@ -179,6 +180,12 @@ func OpenLinksOnClick(open bool) OpenerOption {
 // DBusID replaces the identifier of the application in the name that SingleInstance takes on the session bus of Linux.
 func DBusID(id string) SingleInstanceOption {
 	return func(o *singleInstanceOptions) { o.dbusID = id }
+}
+
+// SingleInstanceSemver enables the semver feature of tauri-plugin-single-instance.
+// The instance name then includes the compatible range of the app version.
+func SingleInstanceSemver() SingleInstanceOption {
+	return func(o *singleInstanceOptions) { o.semver = true }
 }
 
 // ForwardDeepLinks is the feature deep-link of the Rust crate: a URL that the second process was started with goes to the

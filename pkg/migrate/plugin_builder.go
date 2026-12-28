@@ -100,7 +100,7 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 	var indirect bool
 	known := map[string]translatedPlugin{}
 	for _, p := range translatedPlugins {
-		if p.builder && p.name != "single-instance" {
+		if p.builder {
 			known["tauri_plugin_"+strings.ReplaceAll(p.name, "-", "_")+"::Builder"] = p
 		}
 	}
@@ -123,8 +123,8 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 				}
 				b := pluginBuilder{scope: local, plugin: plugin, symbols: items, project: project, file: fn.file}
 				conditionalSQL := plugin.name == "sql" && (fn.conditional || !directSQLPlugin(masked[:match[0]]))
-				conditionalKeys := plugin.name == "global-shortcut" && fn.conditional
-				if _, seen := result[plugin.name]; seen || conditionalSQL || conditionalKeys || !b.chain(body, masked, match[0], match[1]) {
+				conditionalBuilder := (plugin.name == "global-shortcut" || plugin.name == "single-instance") && fn.conditional
+				if _, seen := result[plugin.name]; seen || conditionalSQL || conditionalBuilder || !b.chain(body, masked, match[0], match[1]) {
 					result[plugin.name] = pluginSetup{unresolved: true}
 				} else {
 					setup := b.source()
@@ -262,6 +262,18 @@ func (b *pluginBuilder) source() pluginSetup {
 	if len(b.opts) == 0 {
 		return pluginSetup{call: b.plugin.source}
 	}
+	if b.plugin.name == "single-instance" {
+		// The first argument is the callback. Keep the D-Bus option
+		// separate from the options contributed by Cargo features.
+		option := b.opts[0]
+		value := option.value
+		var before string
+		if option.condition != "" {
+			before = fmt.Sprintf("\nvar instanceID tauriplugin.SingleInstanceOption\nif %s { instanceID = %s }\n", option.condition, value)
+			value = "instanceID"
+		}
+		return pluginSetup{before: before, call: strings.TrimSuffix(b.plugin.source, ")") + ", " + value + ")"}
+	}
 	call := strings.TrimSuffix(b.plugin.source, "()")
 	variable := map[string]string{"window-state": "layoutOpts", "autostart": "loginOpts", "opener": "linkOpts", "log": "logOpts"}[b.plugin.name]
 	var direct []string
@@ -341,6 +353,16 @@ func (b *pluginBuilder) label(expr string) string {
 func (b *pluginBuilder) option(method, arg string) (string, bool) {
 	var value string
 	switch b.plugin.name {
+	case "single-instance":
+		switch method {
+		case "callback":
+			// The report already asks for the application's callback.
+			return "", arg != ""
+		case "dbus_id":
+			if text := b.label(arg); text != "" {
+				value = "tauriplugin.DBusID(" + text + ")"
+			}
+		}
 	case "global-shortcut":
 		return b.shortcutOption(method, arg)
 	case "sql":

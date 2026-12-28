@@ -436,3 +436,53 @@ func TestStoreBuilderCodecWarning(t *testing.T) {
 		t.Fatalf("custom store: warnings %v\n%s", report.Warnings, source)
 	}
 }
+
+func TestSingleInstanceBuilderOptions(t *testing.T) {
+	const conf = `{"productName":"Reader","identifier":"org.example.reader"}`
+	const cargo = `[package]
+name="reader"
+version="1.0.0"
+[dependencies]
+tauri-plugin-single-instance={version="2",features=["deep-link","semver"]}
+`
+	const callback = `.callback(|_app,args,cwd| { println!("{:?} {}", args,cwd); }).build()`
+	tests := []struct {
+		name, rust, want string
+		unresolved       bool
+	}{
+		{"direct", `const ID:&str="org.example.shared"; fn run(){
+			tauri::Builder::default().plugin(tauri_plugin_single_instance::Builder::new().dbus_id(ID)` + callback + `);
+		}`, `tauriplugin.DBusID("org.example.shared")`, false},
+		{"linux", `use tauri_plugin_single_instance::Builder as Single;
+		fn run(){
+			let single=Single::new();
+			#[cfg(target_os="linux")]
+			let single=single.dbus_id("org.example.shared");
+			tauri::Builder::default().plugin(single.build());
+		}`, `instanceID = tauriplugin.DBusID("org.example.shared")`, false},
+		{"dynamic", `fn run(){tauri::Builder::default().plugin(tauri_plugin_single_instance::Builder::new().dbus_id(based_on_env())` + callback + `);}`, "", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			report, main := pluginApp(t, conf, cargo, tc.rust)
+			warnings := strings.Join(report.Warnings, "\n")
+			if !strings.Contains(warnings, "callback of tauri_plugin_single_instance") || strings.Contains(warnings, "tauriplugin.DBusID") != tc.unresolved {
+				t.Fatalf("warnings %s", warnings)
+			}
+			for _, part := range []string{tc.want, "tauriplugin.ForwardDeepLinks()", "tauriplugin.SingleInstanceSemver()"} {
+				if part != "" && strings.Count(main, part) != 1 {
+					t.Errorf("expected one %s", part)
+				}
+			}
+			if tc.unresolved && strings.Contains(main, "tauriplugin.DBusID(") {
+				t.Fatal("invented a D-Bus identifier")
+			}
+			if tc.name == "linux" {
+				if !strings.Contains(main, `runtime.GOOS == "linux"`) {
+					t.Error("missing platform guard")
+				}
+				vetGenerated(t, report.OutputDir)
+			}
+		})
+	}
+}
