@@ -26,6 +26,27 @@ func sourcePluginPolicy(t *testing.T, plugin, version string, permissions ...str
 	return policy
 }
 
+func TestProjectStorePermissions(t *testing.T) {
+	for _, v := range []string{"2.0.0", "2.0.1", "2.1.0", "2.5.1", ""} {
+		p := sourcePluginPolicy(t, "store", v, "store:default")
+		legacy := v == "2.0.0" || v == "2.0.1"
+		for cmd, want := range map[string]bool{
+			"create_store": legacy, "get_store": !legacy, "reload": !legacy, "load": true,
+			"set": true, "get": true, "has": true, "clear": true, "delete": true,
+			"keys": true, "values": true, "entries": true, "length": true, "reset": true, "save": true,
+		} {
+			name := "plugin:store|" + cmd
+			if got := p.Authorize("main", "gouri://localhost", "gouri://localhost/", name) == nil; got != want || p.RetainsCommand(name) != want {
+				t.Errorf("store %q %s: allowed %t retained %t, want %t", v, cmd, got, p.RetainsCommand(name), want)
+			}
+		}
+	}
+	p := sourcePluginPolicy(t, "store", "2.0.1", "store:default", "store:deny-create-store")
+	if p.Authorize("main", "gouri://localhost", "gouri://localhost/", "plugin:store|create_store") == nil {
+		t.Error("allowed a denied create_store")
+	}
+}
+
 func TestProjectDialogPermissions(t *testing.T) {
 	commands := []string{"ask", "confirm", "message"}
 	for _, allowed := range commands {

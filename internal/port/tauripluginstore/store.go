@@ -53,11 +53,14 @@ func resolveStorePath(app host, p string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	system := rustpath.Unix
+	return pathSystem().Simplified(p), nil
+}
+
+func pathSystem() rustpath.System {
 	if runtime.GOOS == "windows" {
-		system = rustpath.Windows
+		return rustpath.Windows
 	}
-	return system.Simplified(p), nil
+	return rustpath.Unix
 }
 
 // StoreBuilder makes a Store or finds the one that is there for the path.
@@ -106,10 +109,10 @@ func (b *StoreBuilder) CreateNew() *StoreBuilder { b.createNew = true; return b 
 // OverrideDefaults loads the file without merging the defaults into it.
 func (b *StoreBuilder) OverrideDefaults() *StoreBuilder { b.overrideDefaults = true; return b }
 
-func (s *state) existing(path string) (*Store, resources.ResourceId, bool, error) {
+func (s *state) existing(key string) (*Store, resources.ResourceId, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rid, ok := s.stores[path]
+	rid, ok := s.stores[key]
 	if !ok {
 		return nil, 0, false, nil
 	}
@@ -123,13 +126,15 @@ func (b *StoreBuilder) build() (*Store, resources.ResourceId, error) {
 	if b.path, err = resolveStorePath(b.state.app, b.path); err != nil {
 		return nil, 0, err
 	}
+	// PathBuf compares by component. Keep the original spelling for IO and events.
+	key := pathSystem().ComponentKey(b.path)
 	// First here, to avoid reading the file, and once more below.
 	if !b.createNew {
-		if store, rid, ok, err := b.state.existing(b.path); ok {
+		if store, rid, ok, err := b.state.existing(key); ok {
 			return store, rid, err
 		}
 	}
-	store := &Store{state: b.state, path: b.path, defaults: b.defaults, cache: maps.Clone(b.defaults),
+	store := &Store{state: b.state, path: b.path, key: key, defaults: b.defaults, storeData: &storeData{cache: maps.Clone(b.defaults)},
 		serialize: b.serialize, deserialize: b.deserialize, autoSave: b.autoSave}
 	if store.cache == nil {
 		store.cache = map[string]any{}
@@ -140,17 +145,17 @@ func (b *StoreBuilder) build() (*Store, resources.ResourceId, error) {
 	var old *Store
 	b.state.mu.Lock()
 	table := b.state.app.ResourcesTable()
-	if rid, ok := b.state.stores[b.path]; ok {
+	if rid, ok := b.state.stores[key]; ok {
 		if !b.createNew {
 			defer b.state.mu.Unlock()
 			other, err := resources.Get[*Store](table, rid)
 			return other, rid, err
 		}
-		delete(b.state.stores, b.path)
+		delete(b.state.stores, key)
 		old, _ = resources.Take[*Store](table, rid)
 	}
 	rid := table.Add(store)
-	b.state.stores[b.path] = rid
+	b.state.stores[key] = rid
 	b.state.mu.Unlock()
 	if old != nil {
 		old.applyPendingAutoSave()
@@ -160,6 +165,7 @@ func (b *StoreBuilder) build() (*Store, resources.ResourceId, error) {
 
 // A Store is a map of names to JSON values, with a file. It has the fields of StoreInner too.
 type Store struct {
+	key         string
 	state       *state
 	path        string
 	serialize   SerializeFn
@@ -169,9 +175,14 @@ type Store struct {
 	timerMu sync.Mutex
 	timer   *time.Timer // not nil while a change waits to be saved
 
-	mu       sync.Mutex
-	cache    map[string]any
+	*storeData
+	view     *webviewStore  // only for create_store in 2.0
 	defaults map[string]any // nil for none
+}
+
+type storeData struct {
+	mu    sync.Mutex
+	cache map[string]any
 }
 
 // ResourceName implements resources.Resource.
@@ -179,9 +190,13 @@ func (s *Store) ResourceName() string { return "Store" }
 
 // Close implements resources.Resource. In Rust the drop of the store then saves what was not saved yet.
 func (s *Store) Close() {
+	if s.view != nil {
+		s.releaseView()
+		return
+	}
 	s.mu.Lock()
 	s.state.mu.Lock()
-	delete(s.state.stores, s.path)
+	delete(s.state.stores, s.key)
 	s.state.mu.Unlock()
 	s.mu.Unlock()
 	s.applyPendingAutoSave()
@@ -189,7 +204,7 @@ func (s *Store) Close() {
 
 // CloseResource takes the store out of the table of resources, which closes it.
 func (s *Store) CloseResource() {
-	if rid := s.state.rid(s.path); rid != nil {
+	if rid := s.state.ridForKey(s.key); rid != nil {
 		_ = s.state.app.ResourcesTable().Close(*rid)
 	}
 }
@@ -222,7 +237,11 @@ func (s *Store) load(ignoreDefaults bool) error {
 }
 
 func (s *Store) emitChange(key string, value any, exists bool) {
-	_ = s.state.app.Emit("store://change", changePayload{s.path, s.state.rid(s.path), key, value, exists})
+	if s.view != nil {
+		_ = s.state.app.Emit("store://change", webviewChange{s.view.name, key, value})
+		return
+	}
+	_ = s.state.app.Emit("store://change", changePayload{s.path, s.state.ridForKey(s.key), key, value, exists})
 }
 
 // Set puts a value of JSON under the key.
@@ -347,6 +366,9 @@ func (s *Store) cancelAutoSave() bool {
 	}
 	s.timer.Stop()
 	s.timer = nil
+	if s.view != nil {
+		s.releaseView()
+	}
 	return true
 }
 
@@ -362,6 +384,10 @@ func (s *Store) triggerAutoSave() {
 	defer s.timerMu.Unlock()
 	if s.timer != nil {
 		s.timer.Stop() // When it has just run, this one saves once more.
+	} else if s.view != nil {
+		// In 2.0 the pending save owns an Arc to the shared data. Resetting
+		// the timer transfers that reference to the replacement callback.
+		s.retainView()
 	}
 	var timer *time.Timer
 	timer = time.AfterFunc(*s.autoSave, func() {
@@ -372,6 +398,9 @@ func (s *Store) triggerAutoSave() {
 		}
 		s.timerMu.Unlock()
 		if mine {
+			if s.view != nil {
+				defer s.releaseView()
+			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			_ = s.saveLocked()

@@ -6,11 +6,18 @@ import "github.com/choism4/gouri/internal/port/semver"
 // Leave the generated table immutable for other applications and releases.
 type projectPluginPermissions struct {
 	dialogQuestions bool
+	storeHandles    bool
 }
 
 func projectPlugins(versions map[string]string) projectPluginPermissions {
-	dialog, err := semver.ParseVersion(versions["dialog"])
-	return projectPluginPermissions{dialogQuestions: err == nil && dialog.Major == 2 && dialog.Minor < 7}
+	before := func(name string, minor, patch uint64) bool {
+		v, err := semver.ParseVersion(versions[name])
+		return err == nil && v.Major == 2 && (v.Minor < minor || (v.Minor == minor && v.Patch < patch))
+	}
+	return projectPluginPermissions{
+		dialogQuestions: before("dialog", 7, 0),
+		storeHandles:    before("store", 1, 0),
+	}
 }
 
 func (p projectPluginPermissions) permission(id string) (tauriPermissionDef, bool) {
@@ -28,6 +35,20 @@ func (p projectPluginPermissions) permission(id string) (tauriPermissionDef, boo
 			return tauriPermissionDef{Deny: []string{"plugin:dialog|ask"}}, true
 		case "dialog:deny-confirm":
 			return tauriPermissionDef{Deny: []string{"plugin:dialog|confirm"}}, true
+		}
+	}
+	if p.storeHandles {
+		switch id {
+		case "store:default":
+			return tauriPermissionDef{Set: []string{
+				"store:allow-create-store", "store:allow-clear", "store:allow-delete", "store:allow-entries",
+				"store:allow-get", "store:allow-has", "store:allow-keys", "store:allow-length", "store:allow-load",
+				"store:allow-reset", "store:allow-save", "store:allow-set", "store:allow-values",
+			}}, true
+		case "store:allow-create-store":
+			return tauriPermissionDef{Allow: []string{"plugin:store|create_store"}}, true
+		case "store:deny-create-store":
+			return tauriPermissionDef{Deny: []string{"plugin:store|create_store"}}, true
 		}
 	}
 	def, ok := tauriPermissionTable[id]

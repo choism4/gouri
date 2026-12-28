@@ -7,6 +7,20 @@ import (
 	"testing"
 )
 
+func TestComponentKey(t *testing.T) {
+	paths := []string{"", ".", "..", "/", "//", "./a", "a", "a/", "/a", "/./a", "a/./b", "a/b", "a//b/", "a/../b", "b", "ab", "a\x00b", "ä", "あ",
+		`C:\a`, `c:/a`, `C:a`, `C:\A`, `C:\.\a`, `\\server\share\a`, `//server/share/a`, `\\?\C:\a`, `\\?\C:\.\a`, `\\?\UNC\server\share\a`}
+	for _, system := range []System{Windows, Unix} {
+		for _, a := range paths {
+			for _, b := range paths {
+				if (system.ComponentKey(a) == system.ComponentKey(b)) != system.Equal(a, b) {
+					t.Fatalf("key differs from equality: %v %q %q", system, a, b)
+				}
+			}
+		}
+	}
+}
+
 func TestReports(t *testing.T) {
 	for _, p := range []string{`..\secret`, `a\..\b`} {
 		for _, s := range []System{Windows, Unix} {
