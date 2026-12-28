@@ -620,6 +620,59 @@ fn echo_left_row(value: left::Row) -> left::Row { value }
 #[tauri::command]
 fn echo_right_row(value: right::Row) -> right::Row { value }
 
+mod shared {
+    pub use tauri::{LogicalPosition as Point, Size as Extent, Theme as Mode};
+    pub use tauri::window::Color as Tint;
+    pub use std::collections::BTreeSet as Hosts;
+    pub use std::net::IpAddr as Address;
+}
+
+use shared::{Extent, Hosts, Mode};
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct ViewSpec {
+    size: Extent,
+    origin: shared::Point<f64>,
+    limits: tauri::WindowSizeConstraints,
+    tint: shared::Tint,
+    mode: Mode,
+    effect: tauri::window::Effect,
+    target: tauri::EventTarget,
+    page: tauri::WebviewUrl,
+    base: tauri::path::BaseDirectory,
+    file: tauri::path::SafePathBuf,
+    endpoint: tauri::Url,
+    hosts: Hosts<shared::Address>,
+    label: std::ffi::CString,
+    number: serde_json::Number,
+    offset: Option<i128>,
+    keys: std::collections::BTreeMap<u128, u8>,
+}
+
+#[tauri::command]
+fn echo_view_spec(value: ViewSpec) -> ViewSpec { value }
+
+#[tauri::command]
+fn echo_wide(value: i128) -> i128 { value }
+
+#[derive(serde::Deserialize)]
+struct WindowRequest {
+    signal: tauri::UserAttentionType,
+    position: tauri::Position,
+    gap: tauri::PixelUnit,
+    sizes: [Extent; 2],
+    state: tauri::window::EffectState,
+    address: shared::Address,
+    socket: std::net::SocketAddrV6,
+    count: std::num::NonZeroU16,
+    token: std::num::NonZeroU128,
+}
+
+#[tauri::command]
+fn window_request(value: WindowRequest, direct: tauri::UserAttentionType) -> String {
+    format!("{:?}/{:?}", value.signal, direct)
+}
+
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -1170,6 +1223,9 @@ fn main() {
             echo_right_code,
             echo_left_row,
             echo_right_row,
+            echo_view_spec,
+            echo_wide,
+            window_request,
             echo_view,
             echo_record,
             list_bytes,

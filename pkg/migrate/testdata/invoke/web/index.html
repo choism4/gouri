@@ -414,6 +414,34 @@ async function main(){
     await test("echo_left_row",{value:{code:value,phase:"done"}})
     await test("echo_right_row",{value:{code:value,phase:{status:"waiting",level:value}}})
   }
+  const spec={
+    size:{Logical:[640,480.5]},origin:[12,-3.25],limits:{minHeight:{Physical:200}},
+    tint:"#abc",mode:"Dark",effect:"appearanceBased",target:{kind:"Window",label:"main"},
+    page:"index.html",base:1,file:"assets/index.html",endpoint:"HTTPS://EXAMPLE.ORG:443/a/../b",
+    hosts:["::1","127.0.0.1","0:0:0:0:0:0:0:1"],label:"ok",number:4.5,offset:-12,
+    keys:{"340282366920938463463374607431768211455":1,"18446744073709551616":2}
+  }
+  for(const patch of [
+    {},{size:{Physical:{width:0,height:800}},origin:{x:0,y:12},mode:"unknown",tint:[4,3,2,1]},
+    {limits:{maxWidth:{Logical:1.75}},page:"https://EXAMPLE.ORG:443",target:{kind:"Any"},offset:null},
+    {size:{Physical:[-1,1]}},{size:{Logical:{height:2}}},{origin:[1,null]},
+    {limits:{minWidth:{Physical:1.5}}},{tint:"#z00"},{mode:true},{effect:"unknown"},
+    {target:{kind:"Window"}},{target:{kind:"App",label:123}},{page:5},{base:0},{file:"../parent"},
+    {endpoint:"relative"},{hosts:["1.2.3.4","x"]},{label:"a\0b"},{label:[65,255]},
+    {number:"12"},{offset:1.25},{keys:{"340282366920938463463374607431768211456":1}}
+  ]) await test("echo_view_spec",{value:{...spec,...patch}})
+  for(const args of [{value:42},{value:null},{}]) await test("echo_wide",args)
+  const request={
+    signal:{type:"Informational"},position:{Logical:[0,1]},gap:{Physical:-2},
+    sizes:[{Logical:[0,0]},{Physical:[640,480]}],state:"active",
+    address:"::1",socket:"[::1]:3000",count:3,token:5
+  }
+  for(const patch of [
+    {},{signal:["Critical"]},{signal:"Critical"},{signal:{}},{signal:{type:"none"}},
+    {position:{Logical:[0]}},{gap:{Logical:"1"}},{sizes:[]},{sizes:[{Logical:[0,1]},{}]},
+    {state:"other"},{address:"1"},{socket:"[::1]"},{count:0},{count:65536},{token:0}
+  ]) await test("window_request",{value:{...request,...patch},direct:{type:"Critical"}})
+  for(const direct of ["Informational",["Informational"],null]) await test("window_request",{value:request,direct})
   result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
   await invoke("finish",{text:JSON.stringify(replies)})
 }
