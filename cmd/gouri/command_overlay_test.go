@@ -171,13 +171,43 @@ func RegisterMigratedCommands(target router) {
 	cfg.Build.TauriTargets = map[string]core.TauriTarget{"arm64": {Features: core.TauriFeatures{ConfigJSON5: true}}}
 	for _, arch := range []string{"arm64", "amd64"} {
 		t.Setenv("GOARCH", arch)
-		out, changed, err := trimAppCommands(dir, src, cfg)
+		policy, err := buildCapabilities(dir, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, changed, err := trimAppCommands(src, policy)
 		want := src
 		if arch == "amd64" {
 			want = bytes.Replace(src, []byte(`target.Bind("info", func(){})`), []byte(`if false { target.Bind("info", func(){}) }`), 1)
 		}
 		if err != nil || !bytes.Equal(out, want) || changed != (arch == "amd64") {
 			t.Fatalf("%s: %s, %v", arch, out, err)
+		}
+	}
+}
+
+func TestBuildChecksSelectedCapabilities(t *testing.T) {
+	dir := t.TempDir()
+	cfg := core.Config{}
+	cfg.App.TauriWindowDefaults = true
+	cfg.Build.TauriFeatures = &core.TauriFeatures{}
+	cfg.Build.TauriCrateVersion = "2.12.7"
+	writeTestFile(t, filepath.Join(dir, "capabilities", "main.json"), `{"identifier":"s","platforms":["windows"],"permissions":["core:app:allow-versiom"]}`)
+	for _, target := range []string{"linux", "windows", "darwin"} {
+		t.Setenv("GOOS", target)
+		for _, trim := range []bool{false, true} {
+			cfg.Build.RemoveUnusedCommands = trim
+			_, clean, err := projectBuildOverlay(dir, cfg)
+			if clean != nil {
+				clean()
+			}
+			if target == "windows" {
+				if err == nil || !strings.Contains(err.Error(), "allow-versiom") {
+					t.Errorf("%s trim=%v: %v", target, trim, err)
+				}
+			} else if err != nil {
+				t.Errorf("%s trim=%v: %v", target, trim, err)
+			}
 		}
 	}
 }

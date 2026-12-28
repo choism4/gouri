@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 )
 
 // projectBuildOverlay prepares the build inputs without modifying source
@@ -21,6 +22,14 @@ func projectBuildOverlay(dir string, cfg core.Config) (path string, clean func()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", nil, err
+	}
+	var policy *ipc.IPCPolicy
+	features, _ := cfg.Build.TauriForArch(resolveTargetArch())
+	if cfg.Build.RemoveUnusedCommands || (cfg.App.TauriWindowDefaults && features != nil) {
+		policy, err = buildCapabilities(dir, cfg)
+		if err != nil {
+			return "", nil, fmt.Errorf("prepare capabilities for build: %w", err)
+		}
 	}
 	replacements := map[string]string{}
 	// Go looks up overlays by absolute filename. Its working directory can
@@ -51,7 +60,7 @@ func projectBuildOverlay(dir string, cfg core.Config) (path string, clean func()
 		var data []byte
 		var changed bool
 		if commands {
-			data, changed, err = trimAppCommands(dir, raw, cfg)
+			data, changed, err = trimAppCommands(raw, policy)
 		} else {
 			data, changed, err = withoutWindowsSigning(raw)
 		}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -122,7 +123,14 @@ func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.Conf
 		if name != "" {
 			where = " (" + name + ")"
 		}
-		policy, pErr := ipc.LoadProjectCapabilities(os.DirFS(outDir), "capabilities", platforms[name])
+		target := runtime.GOOS
+		for _, platform := range tauriPlatforms {
+			if name == core.PlatformConfigFileName(platform) {
+				target = (cargoTarget{platform: platform}).goos()
+				break
+			}
+		}
+		policy, pErr := ipc.LoadProjectCapabilitiesForTarget(os.DirFS(outDir), "capabilities", platforms[name], target, runtime.GOARCH)
 		switch {
 		case pErr != nil:
 			warnings = append(warnings, fmt.Sprintf("capabilities will be rejected at startup%s: %v", where, pErr))

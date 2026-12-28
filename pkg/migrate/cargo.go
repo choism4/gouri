@@ -11,6 +11,7 @@ import (
 )
 
 type cargoDefaults struct {
+	acl                                     *core.TauriACL
 	runnerDevFeatures                       []string
 	plugins                                 map[string]string
 	name, version, binary, tauri, workspace string
@@ -102,6 +103,13 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	version, _ := field("version").(string)
 	out.version, _ = tauriutils.ParseSemver(version)
 	out.tauri = c.cargo.versions["tauri"]
+	// Only a source build with an identified build script version has a
+	// known manifest set. Missing or ambiguous plugin versions do not
+	// imply that a dependency was absent.
+	if version := c.cargo.versions["tauri-build"]; version != "" && out.tauri != "" {
+		deps := selected.dependenciesFor(manifest, false, cargoTarget{platform: c.platform})
+		out.acl = &core.TauriACL{BuildVersion: version, Plugins: permissionPlugins(deps)}
+	}
 	// Package names in the lock are canonical even for an aliased or
 	// inherited dependency. Keep only linked plugins on the selected OS.
 	archs := cargoArchs(c.platform)
@@ -110,6 +118,14 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	}
 	for _, arch := range archs {
 		deps := selected.dependenciesFor(manifest, false, cargoTarget{platform: c.platform, arch: arch})
+		if out.acl != nil && arch != "" {
+			if names := permissionPlugins(deps); !slices.Equal(out.acl.Plugins, names) {
+				if out.acl.TargetPlugins == nil {
+					out.acl.TargetPlugins = make(map[string][]string)
+				}
+				out.acl.TargetPlugins[arch] = names
+			}
+		}
 		for _, plugin := range translatedPlugins {
 			name := "tauri-plugin-" + plugin.name
 			if _, ok := deps[name]; !ok {
@@ -130,6 +146,19 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 		out.ambiguous = out.binary == ""
 	}
 	return out
+}
+
+// Cargo passes links metadata from direct dependencies to the build
+// script even when the plugin is not registered by the application.
+func permissionPlugins(deps map[string]crate) []string {
+	names := []string{}
+	for name := range deps {
+		if plugin, ok := strings.CutPrefix(name, "tauri-plugin-"); ok {
+			names = append(names, plugin)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // Resolve features of the tauri dependency, including renamed crates.

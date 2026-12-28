@@ -13,20 +13,22 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
+// buildCapabilities checks imported files even if command removal is off.
+// Keep a single snapshot for validation and the registration overlay.
+func buildCapabilities(dir string, cfg core.Config) (*ipc.IPCPolicy, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return ipc.LoadProjectCapabilitiesForTarget(root.FS(), "capabilities", cfg, resolveTargetOS(), resolveTargetArch())
+}
+
 // trimAppCommands applies tauri-macros' generate_handler! selection only to
 // generated registration statements. Keep the methods and their imports
 // type-checked: callers elsewhere in the application may still need them.
 // Go discards the unreferenced closures and method bodies at link time.
-func trimAppCommands(dir string, src []byte, cfg core.Config) ([]byte, bool, error) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, false, err
-	}
-	defer root.Close()
-	policy, err := ipc.LoadProjectCapabilitiesForArch(root.FS(), "capabilities", cfg, resolveTargetArch())
-	if err != nil {
-		return nil, false, err
-	}
+func trimAppCommands(src []byte, policy *ipc.IPCPolicy) ([]byte, bool, error) {
 	fs := token.NewFileSet()
 	f, err := parser.ParseFile(fs, "backend_migrated.go", src, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {

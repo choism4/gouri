@@ -579,6 +579,17 @@ were outside that run.
   File extensions are case-sensitive. Migration copies the files needed
   by any target. The build and the running application use the JSON5
   setting of the target OS and CPU, including the build script's features.
+  For a migrated Cargo project, both `gouri build` and `gouri dev`
+  parse every file even with command removal off. A duplicate file ID or
+  a second reference to the same file ID fails the build. Inline entries
+  replace an earlier selection with the same ID. Platform filters use
+  the destination OS. With a resolved `tauri` and `tauri-build` in
+  `Cargo.lock`, migration also records direct plugin dependencies for
+  the target CPU. A transitive dependency alone provides no permission
+  manifest. Before `tauri-build` 2.7, even unselected files are checked
+  for unknown permissions on the destination. From 2.7 only selected
+  capabilities undergo permission resolution. Gouri checks window,
+  webview and remote URL patterns when resolving their commands.
   Without any capability, core and plugin commands are refused as in
   Tauri. A rule matches the current host's `windows` pattern or the
   invoking view's `webviews` pattern, including character classes such as

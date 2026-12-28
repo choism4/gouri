@@ -812,8 +812,13 @@ func (r permissionResolver) buildCapabilityRule(raw tauriCapabilityJSON) (Capabi
 	}
 	// A capability for another platform, or for no platform at all (an empty
 	// list), is inactive: it neither allows nor denies.
-	if (raw.Platforms != nil && len(raw.Platforms) == 0) || !platformListIncludesCurrent(raw.Platforms) {
+	if (raw.Platforms != nil && len(raw.Platforms) == 0) || !r.includesTarget(raw.Platforms) {
 		return CapabilityRule{ID: rule.ID, buildCommands: rule.buildCommands}, appACL, nil
+	}
+	if r.target != "" && (len(rule.AllowedCommands) > 0 || len(rule.DeniedCommands) > 0) {
+		if err := validateCapabilityPatterns(raw, local); err != nil {
+			return CapabilityRule{}, false, fmt.Errorf("capability %q: %w", rule.ID, err)
+		}
 	}
 	// A capability without any origin matches nothing.
 	if !local && len(allowedOrigins) == 0 {

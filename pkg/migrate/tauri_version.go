@@ -39,7 +39,7 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 		entry, _ := item.(map[string]any)
 		n, _ := entry["name"].(string)
 		v, _ := entry["version"].(string)
-		if n == "tauri" || strings.HasPrefix(n, "tauri-plugin-") {
+		if n == "tauri" || n == "tauri-build" || strings.HasPrefix(n, "tauri-plugin-") {
 			versions[n] = append(versions[n], v)
 		}
 		if n == name && v == version && entry["source"] == nil {

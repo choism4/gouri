@@ -566,6 +566,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	buildCfg := core.BuildConfig{
 		TauriCrateVersion:   cargo.tauri,
 		TauriPluginVersions: cargo.plugins,
+		TauriACL:            cargo.acl,
 		TauriCLIVersion:     tctx.tauriCLI,
 		CargoPackageName:    cargo.name,
 		CargoBinaryName:     cargo.binary,

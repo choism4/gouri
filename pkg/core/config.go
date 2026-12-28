@@ -832,6 +832,15 @@ type TauriFeatures struct {
 	ConfigJSON5    bool `json:"configJson5,omitempty"`
 }
 
+// TauriACL describes the permission manifests supplied to tauri-build.
+// A nil ACL means the original build graph is unknown. A known build
+// with no plugins still validates the core and application permissions.
+type TauriACL struct {
+	BuildVersion  string              `json:"buildVersion"`
+	Plugins       []string            `json:"plugins,omitempty"`
+	TargetPlugins map[string][]string `json:"targetPlugins,omitempty"`
+}
+
 // TauriTarget holds a complete selection when a Cargo dependency differs
 // by architecture within one platform.
 type TauriTarget struct {
@@ -878,6 +887,7 @@ type BuildConfig struct {
 	// TauriPluginVersions records unambiguous direct Cargo dependencies
 	// keyed by the plugin name without the tauri-plugin- prefix.
 	TauriPluginVersions map[string]string `json:"tauriPluginVersions,omitempty"`
+	TauriACL            *TauriACL         `json:"tauriAcl,omitempty"`
 	// TauriCLIVersion records the resolved JS CLI behind the original bundles.
 	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
 	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
@@ -914,6 +924,7 @@ type buildConfigJSON struct {
 	RemoveUnusedCommands   bool                   `json:"removeUnusedCommands,omitempty"`
 	TauriCrateVersion      string                 `json:"tauriCrateVersion,omitempty"`
 	TauriPluginVersions    map[string]string      `json:"tauriPluginVersions,omitempty"`
+	TauriACL               *TauriACL              `json:"tauriAcl,omitempty"`
 	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
 	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
 	CargoBinaryName        string                 `json:"cargoBinaryName,omitempty"`
@@ -947,6 +958,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		RemoveUnusedCommands:   raw.RemoveUnusedCommands,
 		TauriCrateVersion:      raw.TauriCrateVersion,
 		TauriPluginVersions:    raw.TauriPluginVersions,
+		TauriACL:               raw.TauriACL,
 		TauriCLIVersion:        raw.TauriCLIVersion,
 		CargoPackageName:       raw.CargoPackageName,
 		CargoBinaryName:        raw.CargoBinaryName,
@@ -994,6 +1006,7 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 		RemoveUnusedCommands:   b.RemoveUnusedCommands,
 		TauriCrateVersion:      b.TauriCrateVersion,
 		TauriPluginVersions:    b.TauriPluginVersions,
+		TauriACL:               b.TauriACL,
 		TauriCLIVersion:        b.TauriCLIVersion,
 		CargoPackageName:       b.CargoPackageName,
 		CargoBinaryName:        b.CargoBinaryName,
