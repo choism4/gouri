@@ -4,6 +4,8 @@ package runtime
 
 import (
 	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -22,3 +24,29 @@ func NewWebviewWindowBuilder(app core.App, label, url string) *WebviewWindowBuil
 func WebviewWindowBuilderFromConfig(app core.App, opts core.WindowOptions) *WebviewWindowBuilder {
 	return desktopadapter.WebviewWindowBuilderFromConfig(app, opts)
 }
+
+// WindowTheme selects the theme of a window created with WebviewWindowBuilder.
+type WindowTheme = tauriutils.Theme
+
+const (
+	ThemeSystem WindowTheme = ""
+	ThemeLight              = tauriutils.ThemeLight
+	ThemeDark               = tauriutils.ThemeDark
+)
+
+// BackgroundThrottlingPolicy controls pending work in hidden webviews.
+type BackgroundThrottlingPolicy = tauriutils.BackgroundThrottlingPolicy
+
+const (
+	BackgroundThrottlingDisabled = tauriutils.BackgroundThrottlingDisabled
+	BackgroundThrottlingSuspend  = tauriutils.BackgroundThrottlingSuspend
+	BackgroundThrottlingThrottle = tauriutils.BackgroundThrottlingThrottle
+)
+
+// ScrollBarStyle selects the native style in WebView2.
+type ScrollBarStyle = tauriruntime.ScrollBarStyle
+
+const (
+	ScrollBarStyleDefault       = tauriruntime.ScrollBarStyleDefault
+	ScrollBarStyleFluentOverlay = tauriruntime.ScrollBarStyleFluentOverlay
+)

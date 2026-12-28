@@ -130,3 +130,69 @@ pub fn run() {
 		})
 	}
 }
+
+func TestMigrateSetupInitialization(t *testing.T) {
+	const conf = `{"identifier":"org.example.windows","app":{"windows":[{"label":"panel","create":false}]}}`
+	const cargo = `[package]
+name = "example"
+version = "0.1.0"
+[dependencies]
+tauri = "2"
+`
+	const start = `use tauri::{window::Color as RGBA, Theme as Mode, webview::ScrollBarStyle as Scroll};
+ use tauri::utils::config::BackgroundThrottlingPolicy as Policy;
+ fn main(){
+ tauri::Builder::default().setup(|app|{
+ tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[0])?
+ .initialization_script_for_all_frames(r#"window.a = ['(a), //'];"#)
+ .initialization_script("window.a.push(\"main\")")
+ .theme(Some(Mode::Dark)).theme(None)
+ .background_color(RGBA(012,0x44u8, 0b0111_1111, 0o377,))
+ .scroll_bar_style(Scroll::FluentOverlay)
+ .background_throttling(Policy::Throttle)
+ .auto_resize().focus().devtools(false).general_autofill_enabled(false)
+ .browser_extensions_enabled(false).disable_javascript().build()?;
+ Ok(())}).run(tauri::generate_context!()).unwrap();
+ }`
+	report, main := pluginApp(t, conf, cargo, start)
+	for _, want := range []string{
+		`.InitializationScriptForAllFrames("window.a = ['(a), //'];")`,
+		`.InitializationScript("window.a.push(\"main\")")`,
+		`.Theme(gourirt.ThemeDark).Theme(gourirt.ThemeSystem)`,
+		`.BackgroundColor(12, 68, 127, 255)`,
+		`.ScrollBarStyle(gourirt.ScrollBarStyleFluentOverlay)`,
+		`.BackgroundThrottling(gourirt.BackgroundThrottlingThrottle)`,
+		`.AutoResize().Focus().Devtools(false).GeneralAutofillEnabled(false)`,
+		`.BrowserExtensionsEnabled(false).DisableJavaScript().Build()`,
+	} {
+		_, tail, ok := strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %s in setup, warnings: %v", want, report.Warnings)
+		}
+		main = tail
+	}
+	for _, tc := range []struct{ name, from, to string }{
+		{"variable", `"window.a.push(\"main\")"`, `script()`},
+		{"computed theme", "Some(Mode::Dark)", "selected()"},
+		{"other theme", "Mode::Dark", "app::Theme::Dark"},
+		{"color overflow", "0o377", "256"},
+		{"other color", "RGBA(", "mine::Color("},
+		{"computed channel", "0x44u8", "read_channel()"},
+		{"style", "Scroll::FluentOverlay", "custom::FluentOverlay"},
+		{"policy", "Policy::Throttle", "foo::Throttle"},
+		{"expression", "devtools(false)", "devtools(debug)"},
+		{"argument", "focus()", "focus(enable)"},
+		{"javascript", "disable_javascript()", "disable_javascript(debug)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := strings.Replace(start, tc.from, tc.to, 1)
+			if source == start {
+				t.Fatal("missing test substitution")
+			}
+			report, main := pluginApp(t, conf, cargo, source)
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+				t.Fatalf("partial or missing setup warning: %v", report.Warnings)
+			}
+		})
+	}
+}

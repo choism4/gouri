@@ -5,6 +5,7 @@ package desktopadapter
 import (
 	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -186,4 +187,69 @@ func (b *WebviewWindowBuilder) Incognito(enabled bool) *WebviewWindowBuilder {
 
 func (b *WebviewWindowBuilder) ZoomHotkeysEnabled(enabled bool) *WebviewWindowBuilder {
 	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ZoomHotkeysEnabled(enabled) })
+}
+
+// Focus is shorthand for Focused(true).
+func (b *WebviewWindowBuilder) Focus() *WebviewWindowBuilder {
+	return b.Focused(true)
+}
+
+// Theme selects the window theme. The empty value restores the system setting.
+func (b *WebviewWindowBuilder) Theme(theme tauriutils.Theme) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		if theme == "" {
+			return w.Theme(nil)
+		}
+		return w.Theme(&theme)
+	})
+}
+
+func (b *WebviewWindowBuilder) AutoResize() *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.AutoResize() })
+}
+
+// InitializationScript installs script at the start of each main document, in builder order.
+func (b *WebviewWindowBuilder) InitializationScript(script string) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.InitializationScript(script) })
+}
+
+// InitializationScriptForAllFrames installs script in all frames, including frames from other origins.
+func (b *WebviewWindowBuilder) InitializationScriptForAllFrames(script string) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.InitializationScriptForAllFrames(script)
+	})
+}
+
+func (b *WebviewWindowBuilder) BrowserExtensionsEnabled(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.BrowserExtensionsEnabled(enabled)
+	})
+}
+
+func (b *WebviewWindowBuilder) GeneralAutofillEnabled(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.GeneralAutofillEnabled(enabled)
+	})
+}
+
+func (b *WebviewWindowBuilder) Devtools(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.Devtools(enabled) })
+}
+
+func (b *WebviewWindowBuilder) DisableJavaScript() *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.DisableJavaScript() })
+}
+
+func (b *WebviewWindowBuilder) BackgroundColor(red, green, blue, alpha uint8) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.BackgroundColor(tauri.Color{R: red, G: green, B: blue, A: alpha})
+	})
+}
+
+func (b *WebviewWindowBuilder) BackgroundThrottling(policy tauriutils.BackgroundThrottlingPolicy) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.BackgroundThrottling(policy) })
+}
+
+func (b *WebviewWindowBuilder) ScrollBarStyle(style tauriruntime.ScrollBarStyle) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ScrollBarStyle(style) })
 }

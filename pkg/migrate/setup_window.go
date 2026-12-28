@@ -231,11 +231,77 @@ func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow,
 func (b *pluginBuilder) windowEdit(method, arg string) string {
 	arg = strings.TrimSpace(strings.TrimSuffix(arg, ","))
 	switch method {
-	case "center", "prevent_overflow", "disable_drag_drop_handler":
+	case "center", "prevent_overflow", "disable_drag_drop_handler", "auto_resize", "focus":
 		if arg != "" {
 			return ""
 		}
-	case "title", "user_agent":
+	case "disable_javascript":
+		if arg != "" {
+			return ""
+		}
+		return ".DisableJavaScript()"
+	case "theme":
+		switch b.scope.pluginPath(arg) {
+		case "None", "Option::None", "std::option::Option::None":
+			arg = "gourirt.ThemeSystem"
+		default:
+			name, value, ok := b.call(arg)
+			if !ok || (name != "Some" && name != "Option::Some" && name != "std::option::Option::Some") {
+				return ""
+			}
+			switch b.scope.pluginPath(value) {
+			case "tauri::Theme::Light", "tauri::utils::Theme::Light", "tauri_utils::Theme::Light":
+				arg = "gourirt.ThemeLight"
+			case "tauri::Theme::Dark", "tauri::utils::Theme::Dark", "tauri_utils::Theme::Dark":
+				arg = "gourirt.ThemeDark"
+			default:
+				return ""
+			}
+		}
+	case "background_color":
+		name, components, ok := b.call(arg)
+		if !ok {
+			return ""
+		}
+		switch name {
+		case "tauri::window::Color", "tauri::webview::Color", "tauri::utils::config::Color", "tauri_utils::config::Color":
+		default:
+			return ""
+		}
+		channels := splitTopLevel(components, ',')
+		if len(channels) != 4 {
+			return ""
+		}
+		for i, c := range channels {
+			v, ok := setupByte(strings.TrimSpace(c))
+			if !ok {
+				return ""
+			}
+			channels[i] = v
+		}
+		arg = strings.Join(channels, ", ")
+	case "background_throttling":
+		path := b.scope.pluginPath(arg)
+		ns, variant, ok := strings.Cut(path, "::BackgroundThrottlingPolicy::")
+		if !ok || (ns != "tauri::utils::config" && ns != "tauri_utils::config") {
+			return ""
+		}
+		switch variant {
+		case "Disabled", "Suspend", "Throttle":
+			arg = "gourirt.BackgroundThrottling" + variant
+		default:
+			return ""
+		}
+	case "scroll_bar_style":
+		switch b.scope.pluginPath(arg) {
+		case "tauri::webview::ScrollBarStyle::Default":
+			arg = "gourirt.ScrollBarStyleDefault"
+		case "tauri::webview::ScrollBarStyle::FluentOverlay":
+			arg = "gourirt.ScrollBarStyleFluentOverlay"
+		default:
+			return ""
+		}
+	case "title", "user_agent", "initialization_script", "initialization_script_for_all_frames":
 		arg = b.label(arg)
 		if arg == "" {
 			return ""
@@ -261,7 +327,8 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 	case "resizable", "visible", "focused", "focusable", "closable", "fullscreen",
 		"maximized", "maximizable", "minimizable", "decorations", "always_on_top", "always_on_bottom",
 		"visible_on_all_workspaces", "skip_taskbar", "shadow", "transparent", "hidden_title",
-		"accept_first_mouse", "content_protected", "incognito", "zoom_hotkeys_enabled":
+		"accept_first_mouse", "content_protected", "incognito", "zoom_hotkeys_enabled",
+		"browser_extensions_enabled", "general_autofill_enabled", "devtools":
 		if arg != "true" && arg != "false" {
 			return ""
 		}
@@ -269,6 +336,21 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		return ""
 	}
 	return "." + rustIdentToGoPascal(method) + "(" + arg + ")"
+}
+
+// setupByte reads Rust u8 literals. Unlike Go, a leading zero alone
+// does not switch a decimal integer to octal.
+func setupByte(s string) (string, bool) {
+	if len(s) == 0 || s[0] < '0' || s[0] > '9' {
+		return "", false
+	}
+	s = strings.ReplaceAll(strings.TrimSuffix(s, "u8"), "_", "")
+	base := 10
+	if strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0b") || strings.HasPrefix(s, "0o") {
+		base = 0
+	}
+	n, err := strconv.ParseUint(s, base, 8)
+	return strconv.FormatUint(n, 10), err == nil
 }
 
 func (s windowSetup) option() string {
