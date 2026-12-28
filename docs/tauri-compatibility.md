@@ -827,6 +827,17 @@ were outside that run.
    re-exported Tauri types. A local struct named `Size` still uses its
    own fields.
 
+   For a `tauri::Config` result such as `app.config().clone()`, return
+   `tauricmd.CurrentConfig(ctx)` from the Go desktop command. It produces
+   an independent JSON snapshot with the source project's relative paths
+   and the defaults of the resolved `tauri-utils` version. Tauri's
+   `generate_context!` leaves out the build hooks and resets many installer
+   options. The snapshot also preserves the asset scope but reports the
+   generated value of `assetProtocol.enable`. The file server still uses
+   the application's configured flag and permissions. The helper never
+   adds a command to the frontend. Only return settings your callers should
+   see, including any values in `plugins`.
+
    For a `tauri::Monitor` result, a Go command can call
    `tauricmd.CurrentMonitor(ctx)`, `PrimaryMonitor(ctx)`,
    `MonitorFromPoint(ctx, x, y)` or `AvailableMonitors(ctx)` in the

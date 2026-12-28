@@ -1524,7 +1524,9 @@ func (c NsisConfig) writeJSON(j *jsonBuf) {
 	j.writeString(string(c.Compression))
 	j.writeOptString(&first, "startMenuFolder", c.StartMenuFolder, false)
 	j.writeOptString(&first, "installerHooks", c.InstallerHooks, false)
-	j.writeOptString(&first, "minimumWebview2Version", c.MinimumWebview2Version, false)
+	if j.contextSince(9) {
+		j.writeOptString(&first, "minimumWebview2Version", c.MinimumWebview2Version, false)
+	}
 	j.writeByte('}')
 }
 
@@ -1807,7 +1809,9 @@ func (c WindowsConfig) writeJSON(j *jsonBuf) {
 	c.WebviewInstallMode.writeJSON(j)
 	j.writeFieldPrefix(&first, "allowDowngrades")
 	j.writeBool(c.AllowDowngrades)
-	j.writeOptString(&first, "minimumWebview2Version", c.MinimumWebview2Version, false)
+	if j.contextSince(9) {
+		j.writeOptString(&first, "minimumWebview2Version", c.MinimumWebview2Version, false)
+	}
 	j.writeFieldPrefix(&first, "wix")
 	if c.Wix == nil {
 		j.writeRaw("null")
@@ -1826,8 +1830,10 @@ func (c WindowsConfig) writeJSON(j *jsonBuf) {
 	} else {
 		c.SignCommand.writeJSON(j)
 	}
-	j.writeFieldPrefix(&first, "bundleVCRuntime")
-	j.writeBool(c.BundleVCRuntime)
+	if j.contextSince(10) {
+		j.writeFieldPrefix(&first, "bundleVCRuntime")
+		j.writeBool(c.BundleVCRuntime)
+	}
 	j.writeByte('}')
 }
 
@@ -2615,8 +2621,10 @@ func (c AndroidConfig) writeJSON(j *jsonBuf) {
 	j.writeFieldPrefix(&first, "minSdkVersion")
 	j.writeUint64(uint64(c.MinSDKVersion))
 	j.writeOptU32(&first, "versionCode", c.VersionCode, true)
-	j.writeFieldPrefix(&first, "autoIncrementVersionCode")
-	j.writeBool(c.AutoIncrementVersionCode)
+	if j.contextSince(8) {
+		j.writeFieldPrefix(&first, "autoIncrementVersionCode")
+		j.writeBool(c.AutoIncrementVersionCode)
+	}
 	j.writeOptString(&first, "debugApplicationIdSuffix", c.DebugApplicationIDSuffix, true)
 	j.writeByte('}')
 }

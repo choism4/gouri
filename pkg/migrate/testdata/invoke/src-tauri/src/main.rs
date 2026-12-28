@@ -666,6 +666,12 @@ fn echo_effects(value: Vec<tauri::utils::config::WindowEffectsConfig>) -> Vec<ta
 }
 
 #[tauri::command]
+fn read_config(app: tauri::AppHandle) -> tauri::Config {
+    use tauri::Manager;
+    app.config().clone()
+}
+
+#[tauri::command]
 fn current_screen(window: tauri::Window) -> Result<Option<tauri::Monitor>, String> {
     window.current_monitor().map_err(|e| e.to_string())
 }
@@ -1299,6 +1305,7 @@ fn main() {
             echo_effects,
             icon_input,
             read_icon,
+            read_config,
             current_screen,
             primary_screen,
             screen_at,

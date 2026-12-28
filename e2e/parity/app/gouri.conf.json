@@ -64,6 +64,16 @@
         "window-state"
       ]
     },
+    "tauriConfigSource": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost; img-src 'self' asset: http://asset.localhost data:; media-src 'self' asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost; style-src 'self' 'unsafe-inline'",
+      "frontendDist": "../dist",
+      "icon": [
+        "icons/32x32.png",
+        "icons/128x128.png",
+        "icons/icon.icns",
+        "icons/icon.ico"
+      ]
+    },
     "tauriCrateVersion": "2.12.7",
     "tauriDependencies": {
       "tauri-plugin-autostart/auto-launch": "0.6.1",

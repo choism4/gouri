@@ -396,6 +396,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 	}
 	// Values that mean something, where any text or number would be ignored.
 	special := map[string]any{
+		"Build.TauriConfigSource":                          json.RawMessage(`{"icon":["source.png"]}`),
 		"Build.Runner":                                     json.RawMessage(`{"cmd":"custom","args":["abc"]}`),
 		"App.Security.Pattern":                             json.RawMessage(`{"use":"isolation","options":{"dir":"guard"}}`),
 		"App.Security.Isolation":                           &core.IsolationPage{HTML: []byte("guard")},
@@ -432,7 +433,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.TauriACL, app.AppPermissions, app.InlinedPlugins, app.TauriDependencies) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
+		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.TauriACL, app.AppPermissions, app.InlinedPlugins, app.TauriDependencies, app.TauriConfigSource) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
 	}
 	before := result(base())
 
@@ -636,6 +637,7 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 	cfg.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{}`)}
 	cfg.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"}
 	cfg.Build.TauriDependencies = map[string]string{"tauri-plugin-autostart/auto-launch": "0.6.0"}
+	cfg.Build.TauriConfigSource = json.RawMessage(`{"icon":["original.png"]}`)
 	app, err := ConvertConfig(cfg, Settings{})
 	if err != nil {
 		t.Fatal(err)
@@ -649,6 +651,10 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 	delete(cfg.Build.TauriACL.TargetPlugins, "arm64")
 	if app.TauriACL == nil || app.TauriACL.Plugins[0] != "fs" || len(app.TauriACL.TargetPlugins["arm64"]) != 2 || app.TauriACL.TargetPlugins["arm64"][0] != "fs" {
 		t.Fatal("converted permission manifests share storage with the input")
+	}
+	cfg.Build.TauriConfigSource[0] = 'x'
+	if string(app.TauriConfigSource) != `{"icon":["original.png"]}` {
+		t.Error("source config shares input bytes")
 	}
 	delete(cfg.Build.TauriDependencies, "tauri-plugin-autostart/auto-launch")
 	if app.TauriDependencies["tauri-plugin-autostart/auto-launch"] != "0.6.0" {

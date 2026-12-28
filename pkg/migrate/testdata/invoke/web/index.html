@@ -495,6 +495,7 @@ async function main(){
     await test("inspect_request",{count},{headers})
     await test("inspect_mixed",{name:"list"+count},{headers})
   }
+  await test("read_config",{})
   result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
   await invoke("finish",{text:JSON.stringify(replies)})
 }

@@ -893,7 +893,10 @@ type BuildConfig struct {
 	// TauriDependencies records behavior-affecting Cargo.lock edges
 	// as "parent-crate/dependency". They do not register plugins or permissions.
 	TauriDependencies map[string]string `json:"tauriDependencies,omitempty"`
-	TauriACL          *TauriACL         `json:"tauriAcl,omitempty"`
+	// TauriConfigSource records original paths and optional fields for
+	// Manager::config results. It has no effect on runtime policy.
+	TauriConfigSource json.RawMessage `json:"tauriConfigSource,omitempty"`
+	TauriACL          *TauriACL       `json:"tauriAcl,omitempty"`
 	// TauriCLIVersion records the resolved JS CLI behind the original bundles.
 	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
 	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
@@ -931,6 +934,7 @@ type buildConfigJSON struct {
 	TauriCrateVersion      string                 `json:"tauriCrateVersion,omitempty"`
 	TauriPluginVersions    map[string]string      `json:"tauriPluginVersions,omitempty"`
 	TauriDependencies      map[string]string      `json:"tauriDependencies,omitempty"`
+	TauriConfigSource      json.RawMessage        `json:"tauriConfigSource,omitempty"`
 	TauriACL               *TauriACL              `json:"tauriAcl,omitempty"`
 	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
 	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
@@ -966,6 +970,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		TauriCrateVersion:      raw.TauriCrateVersion,
 		TauriPluginVersions:    raw.TauriPluginVersions,
 		TauriDependencies:      raw.TauriDependencies,
+		TauriConfigSource:      raw.TauriConfigSource,
 		TauriACL:               raw.TauriACL,
 		TauriCLIVersion:        raw.TauriCLIVersion,
 		CargoPackageName:       raw.CargoPackageName,
@@ -1015,6 +1020,7 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 		TauriCrateVersion:      b.TauriCrateVersion,
 		TauriPluginVersions:    b.TauriPluginVersions,
 		TauriDependencies:      b.TauriDependencies,
+		TauriConfigSource:      b.TauriConfigSource,
 		TauriACL:               b.TauriACL,
 		TauriCLIVersion:        b.TauriCLIVersion,
 		CargoPackageName:       b.CargoPackageName,

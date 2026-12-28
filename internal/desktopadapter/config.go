@@ -83,6 +83,7 @@ type Application struct {
 	TauriCrateVersion   string
 	TauriPluginVersions map[string]string
 	TauriDependencies   map[string]string
+	TauriConfigSource   []byte
 	TauriACL            *core.TauriACL
 	features            struct {
 		core.TauriFeatures
@@ -187,6 +188,7 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		TauriCrateVersion:   cfg.Build.TauriCrateVersion,
 		TauriPluginVersions: maps.Clone(cfg.Build.TauriPluginVersions),
 		TauriDependencies:   maps.Clone(cfg.Build.TauriDependencies),
+		TauriConfigSource:   slices.Clone(cfg.Build.TauriConfigSource),
 		PolicyOfTauri:       cfg.App.Security.DangerousDisableAssetCSPModification != nil,
 		GOOS:                s.GOOS,
 		DevURL:              activeDevURL(&cfg, s),

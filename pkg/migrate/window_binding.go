@@ -12,6 +12,8 @@ import (
 func tauriWindowName(path string) string {
 	path = strings.TrimPrefix(path, "::")
 	switch path {
+	case "tauri::Config", "tauri::utils::config::Config", "tauri_utils::config::Config":
+		return "Config"
 	case "tauri::Monitor", "tauri::window::Monitor":
 		return "Monitor"
 	case "tauri::Rect", "tauri_runtime::dpi::Rect":
@@ -81,7 +83,7 @@ func windowBinding(rust string, resolve func(string) string) string {
 		return "uint"
 	case "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return "string"
-	case "Monitor", "Rect", "WindowConfig", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
+	case "Config", "Monitor", "Rect", "WindowConfig", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
 		return "tauricmd." + name
 	}
 	if !generic || !strings.HasSuffix(arg, ">") {

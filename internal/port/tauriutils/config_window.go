@@ -87,6 +87,10 @@ func WindowSchemaForVersion(version string) (WindowSchema, bool) {
 	if err != nil || v.Major != 2 {
 		return currentWindowSchema, false
 	}
+	return windowSchema(v), true
+}
+
+func windowSchema(v semver.Version) WindowSchema {
 	s := WindowSchema{Minor: v.Minor}
 	switch {
 	case v.Minor == 0:
@@ -94,7 +98,7 @@ func WindowSchemaForVersion(version string) (WindowSchema, bool) {
 	case v.Minor < 10 || v.Minor == 10 && v.Patch < 3:
 		s.Color = RadixColor
 	}
-	return s, true
+	return s
 }
 
 // HasField checks a canonical name from the current WindowConfig.

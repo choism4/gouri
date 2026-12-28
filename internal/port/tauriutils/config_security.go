@@ -1424,17 +1424,19 @@ func (t TrayIconConfig) writeJSON(j *jsonBuf) {
 	j.writeFieldPrefix(&first, "iconAsTemplate")
 	j.writeBool(t.IconAsTemplate)
 	// Keep older config output unchanged when the new options have their defaults.
-	if t.IconIsTemplate {
+	if t.IconIsTemplate || j.context != nil && j.contextSince(11) {
 		j.writeFieldPrefix(&first, "iconIsTemplate")
-		j.writeBool(true)
+		j.writeBool(t.IconIsTemplate)
 	}
 	j.writeFieldPrefix(&first, "menuOnLeftClick")
 	j.writeBool(t.MenuOnLeftClick)
-	j.writeFieldPrefix(&first, "showMenuOnLeftClick")
-	j.writeBool(t.ShowMenuOnLeftClick)
-	if !t.ShowMenuOnRightClick {
+	if j.contextSincePatch(1, 1) {
+		j.writeFieldPrefix(&first, "showMenuOnLeftClick")
+		j.writeBool(t.ShowMenuOnLeftClick)
+	}
+	if !t.ShowMenuOnRightClick || j.context != nil && j.contextSince(11) {
 		j.writeFieldPrefix(&first, "showMenuOnRightClick")
-		j.writeBool(false)
+		j.writeBool(t.ShowMenuOnRightClick)
 	}
 	j.writeOptString(&first, "autosaveName", t.AutosaveName, true)
 	j.writeOptString(&first, "title", t.Title, true)
@@ -1584,7 +1586,11 @@ func (c AppConfig) writeJSON(j *jsonBuf) {
 		if i > 0 {
 			j.writeByte(',')
 		}
-		w.writeJSON(j)
+		if j.context != nil {
+			w.writeForSchema(j, &j.context.WindowSchema)
+		} else {
+			w.writeJSON(j)
+		}
 	}
 	j.writeByte(']')
 	j.writeFieldPrefix(&first, "security")

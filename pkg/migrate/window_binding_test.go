@@ -5,6 +5,33 @@ import (
 	"testing"
 )
 
+func TestConfigResultBindings(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+ mod api { pub use tauri::Config as Settings; }
+ use api::Settings;
+ #[derive(serde::Serialize)] struct Config { key: String }
+ #[tauri::command] fn program(app: tauri::AppHandle)->Result<Settings, String>{todo!()}
+ #[tauri::command] fn optional()->Option<tauri::utils::config::Config>{todo!()}
+ #[tauri::command] fn all()->Vec<tauri_utils::config::Config>{todo!()}
+ #[tauri::command] fn local()->Config{todo!()}
+ `, false)
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	want := map[string]string{
+		"program":  "tauricmd.Config",
+		"optional": "*tauricmd.Config",
+		"all":      "[]tauricmd.Config",
+		"local":    "Config",
+	}
+	if !plan.useSequenceTypes() || len(plan.commands) != len(want) || len(plan.unresolved) != 0 {
+		t.Fatalf("got %d commands, unresolved %v, warnings %v", len(plan.commands), plan.unresolved, plan.warnings)
+	}
+	for _, cmd := range plan.commands {
+		if cmd.GoReturn != want[cmd.Name] {
+			t.Errorf("%s -> %s, want %s", cmd.Name, cmd.GoReturn, want[cmd.Name])
+		}
+	}
+}
+
 func TestMonitorResultBindings(t *testing.T) {
 	scan := ParseRustSourceWithOptions("src/lib.rs", `
  mod common {pub use tauri::{Monitor as Screen, LogicalRect as Region};}

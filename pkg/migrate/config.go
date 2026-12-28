@@ -1093,6 +1093,32 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	bundleMeta.ExternalBin = bundleExternalBin
 	bundleMeta.CreateUpdaterArtifacts = updaterArtifacts
 	bundleMeta.MacOS = macOSCfg
+	if raw.Tauri == nil {
+		source := tauriutils.ContextSource{
+			NoProductName: raw.ProductName == "",
+			NoVersion:     raw.Version == "",
+			NoWindows:     raw.App == nil || len(raw.App.Windows) == 0,
+		}
+		if raw.Build != nil {
+			source.FrontendDist = raw.Build.FrontendDist
+		}
+		if raw.Bundle != nil {
+			source.Icon = raw.Bundle.Icon
+			source.LicenseFile = raw.Bundle.LicenseFile
+			if raw.Bundle.ExternalBin != nil {
+				source.ExternalBin = &raw.Bundle.ExternalBin
+			}
+		}
+		if raw.App != nil && raw.App.Security != nil {
+			source.Csp = raw.App.Security.CSP
+			source.DevCsp = raw.App.Security.DevCSP
+		}
+		sourceData, err := json.Marshal(source)
+		if err != nil {
+			return core.Config{}, nil, warnings, err
+		}
+		buildCfg.TauriConfigSource = sourceData
+	}
 	cfg := core.Config{
 		Schema:         defaultSchemaURL,
 		ProductName:    productName,

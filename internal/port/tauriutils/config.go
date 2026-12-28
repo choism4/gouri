@@ -482,12 +482,18 @@ func (c BuildConfig) writeJSON(j *jsonBuf) {
 		c.BeforeBundleCommand.writeJSON(j)
 	}
 	j.writeOptStringSlice(&first, "features", c.Features, true)
-	j.writeFieldPrefix(&first, "removeUnusedCommands")
-	j.writeBool(c.RemoveUnusedCommands)
-	j.writeFieldPrefix(&first, "additionalWatchFolders")
-	j.writeStringSlice(c.AdditionalWatchFolders)
-	j.writeFieldPrefix(&first, "windows")
-	c.Windows.writeJSON(j)
+	if j.contextSince(3) {
+		j.writeFieldPrefix(&first, "removeUnusedCommands")
+		j.writeBool(c.RemoveUnusedCommands)
+	}
+	if j.contextSince(7) {
+		j.writeFieldPrefix(&first, "additionalWatchFolders")
+		j.writeStringSlice(c.AdditionalWatchFolders)
+	}
+	if j.contextSince(10) {
+		j.writeFieldPrefix(&first, "windows")
+		c.Windows.writeJSON(j)
+	}
 	j.writeByte('}')
 }
 
