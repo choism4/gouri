@@ -609,3 +609,31 @@ func TestOptionalPluginCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestGuestOnlyPlugin(t *testing.T) {
+	const name = "plugin:fs|exists"
+	for _, tc := range []struct {
+		own, custom, override bool
+		want                  string
+	}{
+		{false, false, false, `"\"plugin fs not found\""`},
+		{true, false, false, `"\"legacy\""`},
+		{false, true, false, `"\"app\""`},
+		{false, false, true, `"\"registered\""`},
+	} {
+		router := ipc.NewRouter()
+		if tc.custom {
+			router.Bind(name, says("app"))
+		} else {
+			portcommand.Plugin{To: router}.Bind(name, says("legacy"))
+		}
+		page := nativePage{policy: ipc.AllowAll(), own: tc.own, body: "{}", options: d.BindingOptions{Direct: router.Handle}, first: func(b *d.Bindings) { b.GuestOnly("fs") }}
+		if tc.override {
+			page.name, page.installed = "fs", true
+			page.port = func(i port.Invoke) bool { _ = i.Resolver.ResolveAny("registered"); return true }
+		}
+		if got := page.call(t, name); got != tc.want {
+			t.Errorf("%+v: got %s", tc, got)
+		}
+	}
+}

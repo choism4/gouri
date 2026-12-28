@@ -51,7 +51,7 @@ type Bindings struct {
 	useTauriOrigin bool
 	goos           string
 	policy         *policySlot
-	itself         sync.Map // names of plugins, see DecidesItself
+	itself         sync.Map // true for a registered plugin, false for its guest API alone
 }
 
 func NewBindings(o BindingOptions) *Bindings {
@@ -287,6 +287,10 @@ var needLoop = []string{
 // The Tauri bridge also follows that plugin's command names instead of falling back to Gouri aliases.
 func (b *Bindings) DecidesItself(plugin string) { b.itself.Store(plugin, true) }
 
+// GuestOnly keeps a compiled plugin's JS API separate from registration.
+// An explicit registration always takes precedence.
+func (b *Bindings) GuestOnly(plugin string) { b.itself.LoadOrStore(plugin, false) }
+
 func (b *Bindings) beside(command string) bool {
 	if name, ok := strings.CutPrefix(command, "plugin:"); ok {
 		name, _, _ = strings.Cut(name, "|")
@@ -361,15 +365,15 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		return false
 	}
 	pluginName, isPlugin := "", false
-	var alias, unbound bool
+	var alias, unbound, guestOnly bool
 	if raw, ok := strings.CutPrefix(r.Command, "plugin:"); ok {
 		isPlugin = true
 		pluginName, _, _ = strings.Cut(raw, "|")
-		if ipc.IsGatedCommand(r.Command) {
-			_, alias = b.itself.Load(pluginName)
-		}
+		registered, tracked := b.itself.Load(pluginName)
+		alias = tracked && ipc.IsGatedCommand(r.Command)
+		guestOnly = registered == false && next == nil
 		unbound = b.options.Direct == nil && b.options.Router == nil && !b.commands.Has(r.Command)
-		if unbound && !alias {
+		if unbound && !alias && !guestOnly {
 			return false
 		}
 	}
@@ -389,6 +393,17 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	if alias && !own {
 		_ = resolver.Reject("Command " + r.Command + " not allowed by ACL")
 		return true
+	}
+	if guestOnly && !own {
+		// Preserve application bindings and policy checks. At the point
+		// a standard Gouri plugin would run, report the missing backend.
+		next = func(_ []byte, r port.InvokeResolver) bool {
+			_ = r.Reject("plugin " + pluginName + " not found")
+			return true
+		}
+		if unbound {
+			return next(nil, resolver)
+		}
 	}
 	if unbound {
 		return false

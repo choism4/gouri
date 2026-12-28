@@ -184,3 +184,16 @@ func TestExplicitDevtools(t *testing.T) {
 		}
 	}
 }
+
+func TestGuestOnlyDoesNotRegister(t *testing.T) {
+	fs := tauriplugin.FS()
+	guest := tauriplugin.GuestOnly(tauriplugin.GuestOnly(fs))
+	a := made(WithTauriPlugins(guest, tauriplugin.OS()))
+	if a.set.err != nil || !slices.Equal(a.set.guestOnly, []string{"fs"}) || len(a.set.plugins) != 1 || a.set.plugins[0].Name != "os" {
+		t.Fatalf("registered guests %v, plugins %v: %v", a.set.guestOnly, a.set.plugins, a.set.err)
+	}
+	both := made(WithTauriPlugins(fs, tauriplugin.OS()))
+	if len(both.set.plugins) != 2 || len(a.set.globalAPIs) != 2 || !slices.Equal(a.set.globalAPIs, both.set.globalAPIs) {
+		t.Fatal("missing a compiled JavaScript API or modified the original registration")
+	}
+}

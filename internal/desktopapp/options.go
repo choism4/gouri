@@ -157,10 +157,22 @@ func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
 func WithTauriPlugins(plugins ...tauripluginref.Plugin) Option {
 	return func(a *App) {
 		for _, p := range plugins {
-			if port, ok := p.Port.(*tauri.Plugin); ok && port != nil {
-				a.set.plugins = append(a.set.plugins, port)
-			} else {
+			guest, only := p.Port.(tauripluginref.Guest)
+			if only {
+				p.Port = guest.Port
+			}
+			port, ok := p.Port.(*tauri.Plugin)
+			if !ok || port == nil {
 				a.set.fail(fmt.Errorf("runtime: %q is not a plugin of pkg/tauriplugin", p.Name))
+				continue
+			}
+			if port.GlobalAPI != "" {
+				a.set.globalAPIs = append(a.set.globalAPIs, port.GlobalAPI)
+			}
+			if only {
+				a.set.guestOnly = append(a.set.guestOnly, port.Name)
+			} else {
+				a.set.plugins = append(a.set.plugins, port)
 			}
 		}
 	}

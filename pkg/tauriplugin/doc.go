@@ -32,6 +32,16 @@ import (
 // Plugin is a plugin for runtime.WithTauriPlugins.
 type Plugin = tauripluginref.Plugin
 
+// GuestOnly includes the JS API supplied by a Cargo dependency when the
+// Rust app does not register the plugin on this target. Its setup, event
+// hooks and commands are not installed. This does not change p itself.
+func GuestOnly(p Plugin) Plugin {
+	if _, ok := p.Port.(tauripluginref.Guest); !ok && p.Port != nil {
+		p.Port = tauripluginref.Guest{Port: p.Port}
+	}
+	return p
+}
+
 // FSOptions describes the Rust plugin build. Watch enables watch and
 // watchImmediate. Debounce08 selects the batching used by tauri-plugin-fs
 // 2.8 (notify-debouncer-full 0.8). It has no effect on watchImmediate.
