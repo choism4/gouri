@@ -88,7 +88,10 @@ func newX11(window wry.HasWindowHandle, attributes *wry.WebViewAttributes, plAtt
 	if !visible {
 		_ = w.SetVisible(false)
 	}
-	w.x11 = &x11Data{isChild: isChild, x11Display: x11Display, x11Window: x11Window, gtkWindow: gtkWindow}
+	w.x11 = &x11Data{
+		isChild: isChild, destroyWindow: isChild || !attributes.Extension.Wry058,
+		x11Display: x11Display, x11Window: x11Window, gtkWindow: gtkWindow,
+	}
 	return w, nil
 }
 
@@ -395,11 +398,12 @@ func attachHandlers(webview ID, webContext *WebContextImpl, attributes *wry.WebV
 
 	// window creation handler
 	if handler := attributes.NewWindowReqHandler; handler != nil {
+		wry058 := attributes.Extension.Wry058
 		related := map[uint32]*InnerWebView{}
 		sys.OnCreate(webview, func(action ID) ID {
 			defer recoverCallback("create")
 			tellNavigation(attributes, wry.Navigation{NewWindow: true, Type: navigationType(sys.ActionType(action))})
-			return openWindow(webview, action, handler, related)
+			return openWindow(webview, action, handler, related, wry058)
 		})
 	}
 
@@ -465,7 +469,7 @@ func ask[T any](name string, refusal T, handler func() T) (answer T) {
 //
 // The application runs inside of some of these calls and can destroy the new window there. Upstream then keeps
 // the web view of a window that is gone. Here it is closed, and WebKit gets none.
-func openWindow(webview, action ID, handler func(string, wry.NewWindowFeatures) wry.NewWindowResponse, related map[uint32]*InnerWebView) ID {
+func openWindow(webview, action ID, handler func(string, wry.NewWindowFeatures) wry.NewWindowResponse, related map[uint32]*InnerWebView, wry058 bool) ID {
 	url, ok := sys.ActionURI(action)
 	if !ok {
 		return 0
@@ -481,7 +485,6 @@ func openWindow(webview, action ID, handler func(string, wry.NewWindowFeatures) 
 			slog.Error("wry: no new window, because the web view is not in a GtkApplicationWindow")
 			return 0
 		}
-		id := sys.ApplicationWindowID(toplevel)
 		app := sys.WindowApplication(toplevel)
 		if app == 0 {
 			slog.Error("wry: no new window, because the window belongs to no application")
@@ -490,6 +493,13 @@ func openWindow(webview, action ID, handler func(string, wry.NewWindowFeatures) 
 
 		window := sys.NewApplicationWindow(app, url)
 		defer sys.Unref(window)
+		// wry 0.57 keys all popups by their opener. In 0.58.2 each popup
+		// owns its web view, even when the opener already has one.
+		key := toplevel
+		if wry058 {
+			key = window
+		}
+		id := sys.ApplicationWindowID(key)
 		box := sys.NewVerticalBox()
 		defer sys.Unref(box)
 		sys.ContainerAdd(window, box)

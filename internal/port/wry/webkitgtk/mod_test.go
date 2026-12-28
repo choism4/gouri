@@ -604,6 +604,37 @@ func TestPermissions(t *testing.T) {
 	}
 }
 
+func TestNewWindowWry058(t *testing.T) {
+	for _, firstClosed := range []int{0, 1} {
+		t.Run(fmt.Sprint("close-", firstClosed), func(t *testing.T) {
+			f := newFake(t)
+			window := f.own("GtkApplicationWindow")
+			f.objects[window].named["app"] = f.own("app")
+			a, platform := wry.DefaultWebViewAttributes(), wry.DefaultPlatformSpecificWebViewAttributes()
+			a.Extension.Wry058 = true
+			a.NewWindowReqHandler = func(string, wry.NewWindowFeatures) wry.NewWindowResponse {
+				return wry.NewWindowResponseAllow{}
+			}
+			w, err := NewGTK(window, &a, &platform)
+			ok(t, err)
+			popups := []ID{f.open(w.webview, "first"), f.open(w.webview, "second")}
+			for _, v := range popups {
+				eq(t, "both popups live", f.objects[v].disposed, false)
+			}
+			closed, open := popups[firstClosed], popups[1-firstClosed]
+			f.dispose(f.WidgetToplevel(closed))
+			eq(t, "closed", f.objects[closed].disposed, true)
+			eq(t, "other popup live", f.objects[open].disposed, false)
+			ok(t, w.Close())
+			eq(t, "survives opener", f.objects[open].disposed, false)
+			f.dispose(f.WidgetToplevel(open))
+			eq(t, "last closed", f.objects[open].disposed, true)
+			f.Unref(open)
+			f.Unref(closed)
+		})
+	}
+}
+
 func TestNewWindow(t *testing.T) {
 	f := newFake(t)
 	app := f.own("app")
@@ -793,6 +824,18 @@ func TestX11(t *testing.T) {
 	ok(t, full.(*InnerWebView).SetVisible(false))
 	ok(t, full.(*InnerWebView).Close())
 	eq(t, "windows", []int{f.count("x11 create"), f.count("x11 unmap"), f.count("x11 destroy 9")}, []int{0, 0, 1})
+}
+
+func TestX11OwnershipWry058(t *testing.T) {
+	f := newFake(t)
+	a, platform := wry.DefaultWebViewAttributes(), wry.DefaultPlatformSpecificWebViewAttributes()
+	a.Extension.Wry058 = true
+	parent, err := New(handle{handle: XlibWindowHandle{9}}, &a, &platform)
+	ok(t, err)
+	child := f.child11(func(a *wry.WebViewAttributes) { a.Extension.Wry058 = true })
+	ok(t, child.Close())
+	ok(t, parent.Close())
+	eq(t, "child only", []int{f.count("x11 destroy 500"), f.count("x11 destroy 9"), f.count("window close")}, []int{1, 0, 2})
 }
 
 func TestX11Errors(t *testing.T) {

@@ -11,6 +11,28 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
+func TestPreparedWebviewWindowOwnership(t *testing.T) {
+	guitest.Headless(t, "prepares the webview using the in-memory runtime")
+	for version, want := range map[string]bool{"2.12.7": false, "2.13.0": true, "2.13.1": true} {
+		t.Run(version, func(t *testing.T) {
+			app, err := fakeBuilder().Build(&Context{TauriCrateVersion: version})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer app.Close()
+			p, err := NewWebviewBuilder("view", tauriutils.DefaultWebviewUrl()).intoPendingWebview(app, "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer p.cancel()
+			defer p.Close()
+			if p.Extension.Wry058 != want {
+				t.Fatalf("wry 0.58 window ownership = %v, want %v", p.Extension.Wry058, want)
+			}
+		})
+	}
+}
+
 func TestConfiguredNewWindow(t *testing.T) {
 	guitest.Headless(t, "uses an in-memory runtime, including for child windows")
 	if mobileOS {

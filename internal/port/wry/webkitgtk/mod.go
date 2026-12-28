@@ -24,17 +24,20 @@ type XlibWindowHandle struct{ Window uintptr }
 
 // x11Data is X11Data.
 type x11Data struct {
-	isChild    bool
-	x11Display uintptr // of GDK
-	x11Window  uintptr // made here for a child, else the window of the application
-	gtkWindow  ID      // owned
+	destroyWindow bool
+	isChild       bool
+	x11Display    uintptr // of GDK
+	x11Window     uintptr // made here for a child, else the window of the application
+	gtkWindow     ID      // owned
 }
 
 // close is Drop for X11Data.
 //
-// Upstream quirk: this destroys the window of the application, if the web view is not a child.
+// Starting with wry 0.58.2, only a child created here belongs to the web view.
 func (x *x11Data) close() {
-	sys.X11DestroyWindow(x.x11Display, x.x11Window)
+	if x.destroyWindow {
+		sys.X11DestroyWindow(x.x11Display, x.x11Window)
+	}
 	sys.WindowClose(x.gtkWindow)
 	sys.Unref(take(&x.gtkWindow))
 }

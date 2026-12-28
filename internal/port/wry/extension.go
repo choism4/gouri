@@ -7,6 +7,8 @@ package wry
 // thing never calls the function for it, and a nil function is one that nobody wants. All of them are
 // called on the thread of the web view.
 type Extension struct {
+	// Wry058 selects the window ownership rules used by Tauri 2.13 (wry 0.58.2).
+	Wry058 bool
 	// Navigating has the details of the navigation that NavigationHandler or NewWindowReqHandler is
 	// asked about next.
 	Navigating func(Navigation)

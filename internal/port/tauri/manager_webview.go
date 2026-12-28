@@ -282,6 +282,7 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 	if f := m.hooks.prepare; f != nil {
 		f(p, m.viewLookup(p.Label, id))
 	}
+	p.Extension.Wry058 = coreAtLeast13(m.context.TauriCrateVersion)
 	if a.DataDirectory == nil && (runtime.GOOS == "linux" || runtime.GOOS == "windows") {
 		dir, e := owner.AppHandle().Path().AppLocalDataDir()
 		if e == nil {
