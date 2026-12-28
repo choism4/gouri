@@ -4,12 +4,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-
-	"github.com/choism4/gouri/internal/port/serdejson"
-	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 )
 
-// Variant describes a unit variant of a serde enum. Name is its serialized
+// Variant describes a variant of a Serde enum. Name is its serialized
 // name. Aliases are accepted on input only.
 type Variant struct {
 	Name    string
@@ -20,23 +17,17 @@ type Variant struct {
 // UnitVariant decodes serde_json's externally tagged unit variants. The
 // string and the equivalent one-key map both serialize as the same string.
 func UnitVariant(data []byte, variants ...Variant) (string, error) {
-	value, err := serdejson.Parse(data)
+	v, err := (Enum{}).Decode(data, variants...)
 	if err != nil {
 		return "", err
 	}
-	var key string
-	var payload any
-	switch v := value.(type) {
-	case string:
-		key = v
-	case *serdejson.Object:
-		if len(v.Pairs) != 1 {
-			return "", fmt.Errorf("invalid value: map, expected map with a single key")
-		}
-		key, payload = v.Pairs[0].Key, v.Pairs[0].Val
-	default:
-		return "", port.InvalidType(value, "string or map")
+	if err := v.Unit(""); err != nil {
+		return "", err
 	}
+	return v.Name, nil
+}
+
+func selectVariant(key string, variants []Variant) (string, error) {
 	var other *Variant
 	for i, v := range variants {
 		if v.Name == key || slices.Contains(v.Aliases, key) {
@@ -70,9 +61,6 @@ func UnitVariant(data []byte, variants ...Variant) (string, error) {
 			desc = "expected one of " + strings.Join(expected, ", ")
 		}
 		return "", fmt.Errorf("unknown variant `%s`, %s", key, desc)
-	}
-	if payload != nil {
-		return "", port.InvalidType(payload, "unit")
 	}
 	return other.Name, nil
 }

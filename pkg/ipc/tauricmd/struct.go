@@ -145,6 +145,10 @@ func DecodeStruct(data []byte, name string, denyUnknown bool, fields ...Field) e
 	if err != nil {
 		return err
 	}
+	return decodeStruct(value, "struct "+name, denyUnknown, fields, false)
+}
+
+func decodeStruct(value any, expectedType string, denyUnknown bool, fields []Field, variant bool) error {
 	names := make(map[string]int, len(fields))
 	var expected []string
 	var flat []Field
@@ -169,11 +173,17 @@ func DecodeStruct(data []byte, name string, denyUnknown bool, fields ...Field) e
 		regular = append(regular, f)
 	}
 	if seq, ok := value.([]any); ok && len(flat) == 0 {
-		return decodeElements(seq, "struct "+name, regular)
+		if variant && len(seq) > len(regular) {
+			if err := decodeElements(seq[:len(regular)], expectedType, regular); err != nil {
+				return err
+			}
+			return excessSequence(len(seq), len(regular))
+		}
+		return decodeElements(seq, expectedType, regular)
 	}
 	obj, ok := value.(*serdejson.Object)
 	if !ok {
-		return port.InvalidType(value, "struct "+name)
+		return port.InvalidType(value, expectedType)
 	}
 	seen := make([]bool, len(regular))
 	var rest serdejson.Object
