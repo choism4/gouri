@@ -85,6 +85,9 @@ func lateRefusals(built, next Application, s Settings) (fields []string) {
 	if !maps.Equal(built.TauriPluginVersions, next.TauriPluginVersions) {
 		fields = append(fields, "build.tauriPluginVersions")
 	}
+	if !reflect.DeepEqual(built.TauriACL, next.TauriACL) {
+		fields = append(fields, "build.tauriAcl")
+	}
 	if next.Assets != nil && built.Assets == nil && !s.AppScheme {
 		fields = append(fields, "assets")
 	}

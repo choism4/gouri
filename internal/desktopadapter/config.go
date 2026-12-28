@@ -82,6 +82,7 @@ type Application struct {
 	// TauriCrateVersion belongs to the imported application, not the CLI.
 	TauriCrateVersion   string
 	TauriPluginVersions map[string]string
+	TauriACL            *core.TauriACL
 	features            struct {
 		core.TauriFeatures
 		disableTray bool
@@ -188,6 +189,12 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		FrontendURL:         activeFrontendURL(&cfg, s),
 		WindowHTTPS:         map[string]bool{},
 		DeclaredCommands:    clone(cfg.App.Security.DeclaredCommands),
+	}
+	if acl := cfg.Build.TauriACL; acl != nil {
+		app.TauriACL = &core.TauriACL{BuildVersion: acl.BuildVersion, Plugins: slices.Clone(acl.Plugins), TargetPlugins: maps.Clone(acl.TargetPlugins)}
+		for arch, names := range acl.TargetPlugins {
+			app.TauriACL.TargetPlugins[arch] = slices.Clone(names)
+		}
 	}
 	if features, tray := cfg.Build.TauriForArch(runtime.GOARCH); features != nil {
 		app.features.TauriFeatures = *features

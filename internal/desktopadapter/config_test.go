@@ -376,7 +376,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		no := false
 		return core.Config{
 			ProductName: "p", Identifier: "i",
-			Build: core.BuildConfig{TauriFeatures: &core.TauriFeatures{}, FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}, BeforeBundleCommand: &core.HookCommand{Script: "s"}},
+			Build: core.BuildConfig{TauriACL: &core.TauriACL{}, TauriFeatures: &core.TauriFeatures{}, FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}, BeforeBundleCommand: &core.HookCommand{Script: "s"}},
 			App: core.AppConfig{
 				TrayIcon: &core.TrayIconConfig{},
 				Windows:  []core.WindowOptions{{Label: "w", TrafficLightPosition: &core.Position{X: 1, Y: 1}}},
@@ -411,6 +411,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		"App.Windows[].WindowBehavior.ProfileIdentifier":   pointer(json.RawMessage(`[255,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]`)),
 		"App.Windows[].WindowBehavior.ProxyURL":            pointer("http://localhost:8080"),
 		"App.Windows[].WindowBehavior.ScrollBarStyle":      "fluentOverlay",
+		"Build.TauriACL.TargetPlugins":                     map[string][]string{runtime.GOARCH: {"fs"}},
 		"Build.TauriTargets":                               map[string]core.TauriTarget{runtime.GOARCH: {Features: core.TauriFeatures{ImagePNG: true}}},
 		"App.DevDockIconData":                              []byte{3},
 		"App.WindowIconData":                               []byte{2},
@@ -431,7 +432,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.AppPermissions) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
+		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.TauriACL, app.AppPermissions) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
 	}
 	before := result(base())
 
@@ -631,10 +632,17 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 		Bundle:  core.BundleConfig{Icon: []string{"a"}, ExternalBin: []string{"a"}, Resources: core.BundleResources{{Source: "a"}}},
 		Plugins: &core.PluginsConfig{Other: map[string]json.RawMessage{"own": json.RawMessage(`"a"`)}},
 	}
+	cfg.Build.TauriACL = &core.TauriACL{Plugins: []string{"fs"}, TargetPlugins: map[string][]string{"arm64": {"fs", "dialog"}}}
 	cfg.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"}
 	app, err := ConvertConfig(cfg, Settings{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	cfg.Build.TauriACL.Plugins[0] = "os"
+	cfg.Build.TauriACL.TargetPlugins["arm64"][0] = "os"
+	delete(cfg.Build.TauriACL.TargetPlugins, "arm64")
+	if app.TauriACL == nil || app.TauriACL.Plugins[0] != "fs" || len(app.TauriACL.TargetPlugins["arm64"]) != 2 || app.TauriACL.TargetPlugins["arm64"][0] != "fs" {
+		t.Fatal("converted permission manifests share storage with the input")
 	}
 	cfg.Build.TauriPluginVersions["fs"] = "2.7.1"
 	if app.TauriPluginVersions["fs"] != "2.4.5" {
