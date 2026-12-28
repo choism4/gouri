@@ -793,6 +793,24 @@ were outside that run.
    handled by `serde_json`. An integer outside the range of `i64` and
    `u64` needs `arbitrary_precision` in the source for those value
    arguments. Numeric map keys keep their decimal digits in both modes.
+
+   A `serde_json::Number` parameter uses `json.Number`. A `PathBuf`,
+   `Url`, `Uuid`, IP address or socket address uses a Go string. The
+   generated decoder applies the Rust visitor to values and object keys
+   before calling the command. For example, `http://EXAMPLE.org:80`
+   arrives as `http://example.org/`. URLs, UUIDs and addresses constructed
+   by the Go command should already be in their canonical form. UUID
+   diagnostics use the application's direct `uuid` 1.x dependency from
+   `Cargo.lock` when available. The fallback follows the current visitor.
+
+   `tauricmd.CString` stores bytes without a terminating NUL. Its wire
+   representation is an array of bytes. `tauricmd.OSString` keeps a
+   Unix byte sequence or Windows UTF-16 code units, including unpaired
+   surrogates. A nonempty map keyed by either type cannot be returned
+   as a JSON object. `BTreeSet` bindings for these types and network
+   addresses sort by native values and remove duplicates. In particular,
+   `tauricmd.IPSet` and `tauricmd.SocketSet` contain `net/netip` addresses
+   and endpoints.
 5. **Binary values have several wire types.** For original Tauri calls,
    `Vec<u8>` results are JSON arrays. A raw `tauri::ipc::Response` arrives
    as an `ArrayBuffer`. Verify empty input and views with nonzero offsets.

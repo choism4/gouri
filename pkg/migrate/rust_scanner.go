@@ -1727,7 +1727,7 @@ func (m rustTypeMapper) mapType(rustType string) (goType string, isOptional bool
 	}
 
 	switch t {
-	case "serde_json::Value", "Value":
+	case "serde_json::Value", "Value", "serde_json::Number":
 		return "any", false
 	case "serde_json::Map":
 		return "map[string]any", false
@@ -1739,7 +1739,7 @@ func (m rustTypeMapper) mapType(rustType string) (goType string, isOptional bool
 	switch shortName {
 	case "String", "str", "PathBuf", "Path", "OsString", "OsStr", "CString", "CStr", "char",
 		"Uuid", "NaiveDateTime", "NaiveDate", "NaiveTime", "SystemTime", "DateTime",
-		"Url", "Decimal", "IpAddr", "Ipv4Addr", "Ipv6Addr", "SocketAddr":
+		"Url", "Decimal", "IpAddr", "Ipv4Addr", "Ipv6Addr", "SocketAddr", "SocketAddrV4", "SocketAddrV6":
 		return "string", false
 	case "bool", "AtomicBool":
 		return "bool", false

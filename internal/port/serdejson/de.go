@@ -195,7 +195,7 @@ func (p *strictJSONParser) parseObject(selection *Selection) (*Object, error) {
 
 	var obj *Object
 	if !p.validateOnly {
-		obj = &Object{}
+		obj = &Object{arbitraryPrecision: p.features.ArbitraryPrecision}
 	}
 	var seen map[string]bool
 	var names map[string]string

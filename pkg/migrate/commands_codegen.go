@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/semver"
 )
 
 // commandMethods reserves every original Go spelling before choosing a
@@ -145,7 +147,8 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 // Refine the scanner's public mapping without rebuilding names chosen for
 // imported, renamed or generic types.
 func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
-	if (!strings.Contains(rust, ";") || !strings.Contains(goType, "[]")) &&
+	if !strings.Contains(goType, "map[") && (!strings.Contains(rust, ";") || !strings.Contains(goType, "[]")) &&
+		!strings.Contains(rust, "serde_json::Number") && !strings.Contains(rust, "OsStr") && !strings.Contains(rust, "CStr") &&
 		!strings.Contains(rust, "128") && !strings.Contains(rust, "Duration") && !strings.Contains(rust, "SystemTime") && !strings.Contains(rust, "BTreeSet") {
 		return goType
 	}
@@ -154,7 +157,12 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 	if nz := nonZeroHint(name); nz != "" {
 		name = nz
 	}
+	if t := byteStringType(name); t != "" && goType == "string" {
+		return t
+	}
 	switch name {
+	case "serde_json::Number":
+		return "json.Number"
 	case "i128", "std::primitive::i128", "core::primitive::i128", "NonZeroI128":
 		if goType == "int64" {
 			return "tauricmd.Int128"
@@ -195,6 +203,15 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 	}
 	if elem, ok := unwrapGenericType(rust, "BTreeSet"); ok && strings.HasPrefix(goType, "[]") {
 		item := p.appWireType(elem, goType[2:])
+		if t := byteStringType(p.collectionScalar(elem)); t != "" {
+			return "tauricmd.ByteStringSet[" + t + "]"
+		}
+		switch p.keyScalarHint(elem) {
+		case "IpAddr", "Ipv4Addr", "Ipv6Addr":
+			return "tauricmd.IPSet"
+		case "SocketAddr", "SocketAddrV4", "SocketAddrV6":
+			return "tauricmd.SocketSet"
+		}
 		if p.setScalar(item) {
 			return "tauricmd.BTreeSet[" + item + "]"
 		}
@@ -210,7 +227,18 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 	if inner, ok := unwrapGenericType(rust, "HashMap", "BTreeMap", "IndexMap", "FxHashMap", "AHashMap"); ok && strings.HasPrefix(goType, "map[") {
 		if parts := splitTopLevel(inner, ','); len(parts) >= 2 {
 			if key, value, ok := strings.Cut(goType, "]"); ok {
-				return "map[" + p.appWireType(parts[0], strings.TrimPrefix(key, "map[")) + "]" + p.appWireType(parts[1], value)
+				value = p.appWireType(parts[1], value)
+				original := p.collectionScalar(parts[0])
+				if t := byteStringType(original); t != "" {
+					if prefix, ok := strings.CutSuffix(value, "[]byte"); ok {
+						value = prefix + "tauricmd.Bytes"
+					}
+					return "tauricmd.ByteStringMap[" + t + "," + value + "]"
+				}
+				if original == "serde_json::Number" {
+					return "map[json.Number]" + value
+				}
+				return "map[" + p.appWireType(parts[0], strings.TrimPrefix(key, "map[")) + "]" + value
 			}
 		}
 	}
@@ -314,10 +342,105 @@ func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 	return used
 }
 
+func byteStringType(rust string) string {
+	switch strings.TrimPrefix(rust, "::") {
+	case "CString", "CStr", "std::ffi::CString", "std::ffi::CStr", "alloc::ffi::CString", "core::ffi::CStr":
+		return "tauricmd.CString"
+	case "OsString", "OsStr", "std::ffi::OsString", "std::ffi::OsStr":
+		return "tauricmd.OSString"
+	}
+	return ""
+}
+
+// Follow a bounded chain of user aliases even if the key was already
+// rewritten to string by the encoding/json compatibility pass.
+func (p *normalizedCodegenPlan) collectionScalar(rust string) string {
+	for i := 0; i <= len(p.typeAliases); i++ {
+		rust = stripRustRefAndLifetime(rust)
+		if strings.ContainsAny(rust, "<([") || bindingPath(rust) {
+			break
+		}
+		name := lastRustName(rust)
+		target := ""
+		for _, a := range p.typeAliases {
+			if a.Name == name || a.RustName == name {
+				target = a.RustTarget
+				break
+			}
+		}
+		if target == "" {
+			break
+		}
+		rust = target
+	}
+	return rust
+}
+
+// The Go representation stays a string. Preserve the source visitor for
+// validation, canonical spelling and type errors in values and map keys.
+func stringScalarHint(rust string) string {
+	name := strings.TrimPrefix(rust, "::")
+	switch name {
+	case "Path", "PathBuf", "std::path::Path", "std::path::PathBuf":
+		return "PathBuf"
+	case "Url", "url::Url", "tauri::Url":
+		return "Url"
+	case "Uuid", "uuid::Uuid":
+		return "Uuid"
+	}
+	name = strings.TrimPrefix(strings.TrimPrefix(name, "std::net::"), "core::net::")
+	switch name {
+	case "IpAddr", "Ipv4Addr", "Ipv6Addr", "SocketAddr", "SocketAddrV4", "SocketAddrV6":
+		return name
+	}
+	return ""
+}
+
+// UUID's readable visitor and its parser diagnostics changed at separate
+// release boundaries. Bind them once for the whole application.
+func uuidVisitor(version string) string {
+	v, err := semver.ParseVersion(version)
+	if err != nil || v.Major != 1 {
+		return "Uuid"
+	}
+	switch {
+	case v.Minor < 20:
+		return "UuidBefore120"
+	case v.Minor < 23:
+		return "Uuid120"
+	case v.Minor == 23 && v.Patch < 2:
+		return "Uuid1230"
+	case v.Minor < 27:
+		return "Uuid1232"
+	}
+	return "Uuid"
+}
+
+func (p *normalizedCodegenPlan) stringHint(rust string) string {
+	hint := stringScalarHint(rust)
+	if hint == "Uuid" && len(p.commands) > 0 && p.commands[0].uuidHint != "" {
+		return p.commands[0].uuidHint
+	}
+	return hint
+}
+
 // Go int, uint and string each cover several Rust types. Preserve integer
 // widths and single-character strings for both keys and values. Omit key
 // hints when the Go key type alone is sufficient.
 func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
+	// The Go value type can be wrapped in a named map. Unwrap it
+	// before looking up aliases and byte-vector visitors.
+	for {
+		_, params, ok := strings.Cut(goType, "tauricmd.ByteStringMap[")
+		if !ok {
+			break
+		}
+		_, value, ok := strings.Cut(params, ",")
+		if !ok {
+			break
+		}
+		goType = strings.TrimSpace(strings.TrimSuffix(value, "]"))
+	}
 	var keys []string
 	withKeys := func(value string) string {
 		for i := len(keys) - 1; i >= 0; i-- {
@@ -334,6 +457,9 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 				rust = splitTopLevel(rust[1:len(rust)-1], ';')[0]
 				continue
 			}
+			if elem, ok := unwrapGenericType(rust, "BTreeSet"); ok && (strings.HasSuffix(goType, "tauricmd.IPSet") || strings.HasSuffix(goType, "tauricmd.SocketSet")) {
+				return withKeys(p.keyScalarHint(elem))
+			}
 			if elem, ok := unwrapGenericType(rust, "Option", "Vec", "VecDeque", "BTreeSet", "HashSet", "IndexSet", "Box", "Arc", "Rc", "Mutex", "RwLock", "Pin", "Cell", "RefCell", "SmallVec", "ThinVec"); ok {
 				rust = elem
 				continue
@@ -347,17 +473,19 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 			}
 			break
 		}
+		if hint := p.stringHint(rust); hint != "" {
+			return withKeys(hint)
+		}
 		if name := nonZeroHint(rust); name != "" {
 			return withKeys(name)
 		}
-		switch rust {
-		case "std::primitive::char", "core::primitive::char":
-			return withKeys("char")
+		primitive := strings.TrimPrefix(strings.TrimPrefix(rust, "std::primitive::"), "core::primitive::")
+		switch primitive {
 		case "char", "i8", "i16", "i32", "u8", "u16", "u32", "isize":
 			if strings.HasSuffix(goType, "tauricmd.Bytes") {
 				return withKeys("")
 			}
-			return withKeys(rust)
+			return withKeys(primitive)
 		}
 		if _, elem, ok := strings.Cut(goType, "tauricmd.BTreeSet["); ok {
 			goType = strings.TrimSuffix(elem, "]")
@@ -381,27 +509,17 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 }
 
 func (p *normalizedCodegenPlan) keyScalarHint(rust string) string {
-	for i := 0; i <= len(p.typeAliases); i++ {
-		rust = stripRustRefAndLifetime(rust)
-		if hint := nonZeroHint(rust); hint != "" {
-			return hint
-		}
-		name := lastRustName(rust)
-		switch name {
-		case "char", "i8", "i16", "i32", "u8", "u16", "u32", "isize":
-			return name
-		}
-		target := ""
-		for _, a := range p.typeAliases {
-			if a.RustName == name || a.Name == name {
-				target = a.RustTarget
-				break
-			}
-		}
-		if target == "" {
-			break
-		}
-		rust = target
+	rust = p.collectionScalar(rust)
+	if hint := p.stringHint(rust); hint != "" {
+		return hint
+	}
+	if hint := nonZeroHint(rust); hint != "" {
+		return hint
+	}
+	name := lastRustName(rust)
+	switch name {
+	case "char", "i8", "i16", "i32", "u8", "u16", "u32", "isize":
+		return name
 	}
 	return ""
 }

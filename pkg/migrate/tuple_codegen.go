@@ -6,12 +6,34 @@ import (
 	"strings"
 )
 
-// Keep the source spelling in scan reports. App bindings need the resolved
-// types of tuple items and imported scalars with extra validation.
+// Carry imported names through both stages of the migration. The first
+// maps the Go type and the second chooses the Rust visitor. For example,
+// use std::collections::BTreeMap as Lookup must retain both key and value.
+func bindingPath(path string) bool {
+	if stringScalarHint(path) != "" || byteStringType(path) != "" {
+		return true
+	}
+	switch path {
+	case "serde_json::Number", "std::time::Duration", "core::time::Duration", "std::time::SystemTime",
+		"std::collections::BTreeSet", "alloc::collections::BTreeSet", "std::collections::BTreeMap", "alloc::collections::BTreeMap",
+		"std::collections::HashMap", "std::collections::HashSet", "std::collections::VecDeque", "alloc::collections::VecDeque",
+		"std::vec::Vec", "alloc::vec::Vec", "std::option::Option", "core::option::Option", "std::boxed::Box", "alloc::boxed::Box",
+		"std::sync::Arc", "alloc::sync::Arc", "std::rc::Rc", "alloc::rc::Rc", "std::borrow::Cow", "alloc::borrow::Cow",
+		"std::string::String", "alloc::string::String", "indexmap::IndexMap", "indexmap::IndexSet":
+		return true
+	}
+	return strings.HasPrefix(path, "std::num::NonZero") || strings.HasPrefix(path, "core::num::NonZero") ||
+		strings.HasPrefix(path, "std::primitive::") || strings.HasPrefix(path, "core::primitive::")
+}
+
 func resolvedBindingExpr(expr string) string {
-	if (strings.Contains(expr, "(") && strings.Contains(expr, ",")) ||
-		strings.Contains(expr, "NonZero") || strings.Contains(expr, "Duration") || strings.Contains(expr, "SystemTime") || strings.Contains(expr, "BTreeSet") {
+	if strings.Contains(expr, "(") && strings.Contains(expr, ",") {
 		return expr
+	}
+	for _, name := range rustTypePath.FindAllString(expr, -1) {
+		if bindingPath(name) || nonZeroHint(name) != "" {
+			return expr
+		}
 	}
 	return ""
 }

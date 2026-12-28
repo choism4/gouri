@@ -637,6 +637,8 @@ the pinned source only.
 | Windows and Linux: refusing a download in the download handler still emits `DownloadEventFinished` with success false and no path (WebKitGTK calls `download.cancel()`; WebView2 calls `SetCancel(true)` after attaching `StateChanged`). macOS and iOS send no finished event (WKWebView calls the completion handler with `nil`). As in Tauri 2.12.7, the adapter forwards what the engine reports without swallowing it | source | `TestAdapterDownloadsCancelled` |
 | Windows: entering with dragged files does not free their list, dropping them does | source | `TestDrops` |
 | A direct `i128` or `u128` command argument fails before key lookup. An optional or nested value goes through the JSON value visitor instead | tauri `ipc/command.rs`, serde `de/mod.rs` | `TestCommandItemInteger128`, `TestInteger128CommandBoundary` |
+| The readable `CString` visitor accepts a string but serializes bytes. `OsString` uses a platform-specific newtype variant | serde `de/impls.rs` and `ser/impls.rs` | `TestCStringAndOSString`, `TestByteStringCollections` |
+| A typed URL, UUID or IP address receives a normalized value even when used as a JSON object key | url and uuid Serde visitors, serde `de/impls.rs` | `TestScalarVisitors`, `TestScalarDiagnostics`, `TestUUIDVisitorFromLockedMember` |
 | Tauri matches a command denial by origin alone, even when the window and webview labels differ | source | `TestDeniedOnOrigin` |
 | Tauri caches a global scope by object type across plugins until a new global scope arrives | source | `TestAddCapabilityAssignsFreshScopeIDs` |
 | The isolation message path turns decrypted bytes into a JSON array. The custom protocol keeps them as bytes | source | `TestMessageHandler`, `TestParseInvokeRequestIsolation` |

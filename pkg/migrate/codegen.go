@@ -191,8 +191,10 @@ func Run(opts Options) (Report, error) {
 	order, roundtrip, arbitrary := serdeFeatureConditions(projectRoot, srcTauriDir, member, configs)
 	serdeVersion := member.versions["tauri/serde_json"]
 	ryu := serdejson.UsesRyu(serdeVersion)
+	uuidHint := uuidVisitor(member.versions["uuid"])
 	for i := range scanRes.Commands {
 		cmd := &scanRes.Commands[i]
+		cmd.uuidHint = uuidHint
 		if len(cmd.Params) > 0 || cmd.takesRequest() {
 			cmd.preserveOrder = order
 			cmd.floatRoundtrip = roundtrip

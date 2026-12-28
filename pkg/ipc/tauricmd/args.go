@@ -5,6 +5,7 @@ package tauricmd
 import (
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"reflect"
 	"strconv"
 
@@ -27,6 +28,11 @@ func ParseUint128(text string) (Uint128, error) { return serdejson.ParseUint128(
 
 // BTreeSet carries ordered, unique scalar values in migrated app commands.
 type BTreeSet[T port.SetScalar] = port.BTreeSet[T]
+
+// IPSet and SocketSet sort addresses in Rust Ord order, including when
+// the Go command builds a result from a new, unsorted slice.
+type IPSet = BTreeSet[netip.Addr]
+type SocketSet = BTreeSet[netip.AddrPort]
 
 // Args holds the original JSON message for one call. The diagnostic name
 // comes from the command macro and can include a quoted rename literal.
@@ -70,8 +76,8 @@ func objectArgs(name string, obj *serdejson.Object) Args {
 // Decode reads one named argument, preserving the distinction between a
 // required value and a missing or null Option. The generated code calls it
 // in source order, so a bad call reports the same first error as Rust.
-// integer names the Rust integer stored in the Go type (including collection
-// values), or is empty when the Go type already has the required width.
+// integer names the Rust scalar visitor (including collection values),
+// or is empty when the Go type already has the required semantics.
 // Maps can prefix a key width and a colon, e.g. "i8:u16" for map[int]uint.
 func (a *Args) Decode(key, integer string, dst any) error {
 	invalid := func(err error) error {

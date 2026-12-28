@@ -54,7 +54,7 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 		entry, _ := item.(map[string]any)
 		n, _ := entry["name"].(string)
 		v, _ := entry["version"].(string)
-		if tauriDependency(n) || trackedLibraries[n] != "" {
+		if tauriDependency(n) || trackedLibraries[n] != "" || n == "uuid" {
 			versions[n] = append(versions[n], v)
 		}
 		if n == name && v == version && entry["source"] == nil {
@@ -66,7 +66,9 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 	}
 	out := map[string]string{}
 	for n, v := range lockedEdges(deps, versions) {
-		if tauriDependency(n) && strings.HasPrefix(v, "2.") {
+		// An app's Uuid visitor follows its direct dependency, which
+		// may differ from the version used internally by Tauri.
+		if n == "uuid" && strings.HasPrefix(v, "1.") || tauriDependency(n) && strings.HasPrefix(v, "2.") {
 			out[n] = v
 		}
 	}

@@ -204,6 +204,7 @@ type RustCommand struct {
 	preserveOrder      string      // targets where the app enables serde_json/preserve_order
 	arbitraryPrecision string      // targets compiled with serde_json/arbitrary_precision
 	serdeVersion       string      // locked serde_json version for numeric visitors
+	uuidHint           string      // readable visitor of the direct uuid dependency
 	floatRoundtrip     string      // targets where the app enables serde_json/float_roundtrip
 	ryu                bool        // serde_json before 1.0.147
 	bindingExpr        string      // binding type after resolving module imports

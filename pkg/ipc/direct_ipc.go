@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/tauri/taurierr"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -373,6 +375,10 @@ func encodeDirectResponseEntry(resp core.InvokeResponse, tauri bool) (ResponseEn
 		dataBytes, err = json.Marshal(NormalizeNilSlices(resp.Data))
 	}
 	if err != nil {
+		var rust *taurierr.Error
+		if tauri && errors.As(err, &rust) && rust.Kind == taurierr.ErrKindJson {
+			return ResponseEntry{}, rust
+		}
 		return ResponseEntry{}, errWrapMarshal(err)
 	}
 	return ResponseEntry{

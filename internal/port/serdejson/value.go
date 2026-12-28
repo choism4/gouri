@@ -221,7 +221,7 @@ func normalize(v any, preserve bool, visit func(Number) (any, bool)) (any, bool)
 			next = orderPairs(next, preserve)
 		}
 		if next != nil {
-			return &Object{Pairs: next}, true
+			return &Object{Pairs: next, arbitraryPrecision: x.arbitraryPrecision}, true
 		}
 	}
 	return v, false

@@ -31,6 +31,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/netip"
 	"reflect"
 	"slices"
 	"strconv"
@@ -312,23 +313,56 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		}
 		return nil
 	}
-	if value, ok := out.Addr().Interface().(*JSONValue); ok {
+	dst := out.Addr().Interface()
+	switch value := dst.(type) {
+	case *json.Number:
+		switch n := v.(type) {
+		case int64:
+			*value = json.Number(strconv.FormatInt(n, 10))
+		case uint64:
+			*value = json.Number(strconv.FormatUint(n, 10))
+		case float64:
+			*value = json.Number(serdejson.Float64(n))
+		case serdejson.Number:
+			*value = json.Number(serdejson.RevisitValue(n).(serdejson.Number).String())
+		case *serdejson.Object:
+			// With arbitrary_precision the Number visitor tries to read its
+			// private field name before examining a map's contents.
+			if n.ArbitraryPrecision() && len(n.Pairs) != 0 {
+				return errors.New("expected field with custom name")
+			}
+			return InvalidType(v, "a JSON number")
+		default:
+			return InvalidType(v, "a JSON number")
+		}
+		return nil
+	case *JSONValue:
 		value.Value = serdejson.RevisitValue(v)
 		return nil
-	}
-	if out.Kind() == reflect.Struct {
-		switch out.Addr().Interface().(type) {
-		case *serdejson.Int128, *serdejson.Uint128:
-			return decodeInteger128(v, out, integer)
+
+	case *serdejson.Int128, *serdejson.Uint128:
+		return decodeInteger128(v, out, integer)
+	case *netip.Addr, *netip.AddrPort:
+		text, ok := v.(string)
+		if !ok {
+			return InvalidType(v, stringExpectation(integer))
 		}
+		var err error
+		switch dst := value.(type) {
+		case *netip.Addr:
+			*dst, err = ipArgument(text, integer)
+		case *netip.AddrPort:
+			*dst, err = socketArgument(text, integer)
+		}
+		return err
 	}
-	if decoder, ok := out.Addr().Interface().(interface{ UnmarshalTauriValue(JSONValue) error }); ok {
+	if decoder, ok := dst.(interface{ UnmarshalTauriValue(JSONValue) error }); ok {
 		return decoder.UnmarshalTauriValue(JSONValue{Value: v})
 	}
 	if _, ok := out.Addr().Interface().(*json.RawMessage); ok {
 		v = serdejson.RevisitValue(v)
 	}
-	if u, ok := out.Addr().Interface().(json.Unmarshaler); ok {
+	if u, ok := dst.(json.Unmarshaler); ok {
 		text, err := serdejson.Marshal(v)
 		if err != nil {
 			return err
@@ -425,7 +459,13 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 			keyHint, valueHint = "", integer
 		}
 		out.Set(reflect.MakeMapWithSize(typ, len(obj.Pairs)))
+		validator, _ := out.Interface().(interface{ ValidateTauriKey(string) error })
 		for _, p := range obj.Pairs {
+			if validator != nil {
+				if err := validator.ValidateTauriKey(p.Key); err != nil {
+					return err
+				}
+			}
 			key := reflect.New(typ.Key()).Elem()
 			if err := decodeMapKey(p.Key, key, keyHint); err != nil {
 				return err
@@ -437,18 +477,11 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 			out.SetMapIndex(key, item)
 		}
 	case reflect.String:
-		x, ok := v.(string)
-		if integer == "char" {
-			if !ok {
-				return mismatch("a character")
-			}
-			if _, err := rustChar(x); err != nil {
-				return err
-			}
-		} else if !ok {
-			return mismatch("a string")
+		text, err := stringArgument(v, integer)
+		if err != nil {
+			return err
 		}
-		out.SetString(x)
+		out.SetString(text)
 	case reflect.Bool:
 		x, ok := v.(bool)
 		if !ok {
@@ -585,7 +618,7 @@ func decodeNumber(token string, out reflect.Value, integer string) (bool, error)
 // SetScalar lists the Go scalars used by generated BTreeSet bindings.
 // Named Rust aliases are Go aliases of these types.
 type SetScalar interface {
-	bool | byte | int | uint | int64 | uint64 | string | serdejson.Int128 | serdejson.Uint128
+	bool | byte | int | uint | int64 | uint64 | string | serdejson.Int128 | serdejson.Uint128 | netip.Addr | netip.AddrPort
 }
 
 type BTreeSet[T SetScalar] []T
@@ -623,6 +656,12 @@ func (s *BTreeSet[T]) sortUnique() {
 		n = compactOrdered(values)
 	case []string:
 		n = compactOrdered(values)
+	case []netip.Addr:
+		slices.SortFunc(values, netip.Addr.Compare)
+		n = len(slices.Compact(values))
+	case []netip.AddrPort:
+		slices.SortFunc(values, compareSocket)
+		n = len(slices.Compact(values))
 	case []serdejson.Int128:
 		slices.SortFunc(values, serdejson.Int128.Cmp)
 		n = len(slices.Compact(values))
@@ -641,11 +680,18 @@ func (s BTreeSet[T]) MarshalJSON() ([]byte, error) {
 	}
 	values := slices.Clone(s)
 	values.sortUnique()
+	switch any([]T(values)).(type) {
+	case []netip.Addr, []netip.AddrPort:
+		return json.Marshal([]T(values))
+	}
 	text, err := serdejson.Marshal([]T(values))
 	return []byte(text), err
 }
 
 func decodeMapKey(text string, key reflect.Value, hint string) error {
+	if key.Type() == reflect.TypeFor[json.Number]() {
+		return InvalidType(text, "a JSON number")
+	}
 	if key.Type() == reflect.TypeFor[serdejson.Int128]() || key.Type() == reflect.TypeFor[serdejson.Uint128]() {
 		return serdejson.VisitInteger128Key(text, key.Type() == reflect.TypeFor[serdejson.Int128](), func(token string) error {
 			return setInteger128(key, token, hint)
@@ -653,12 +699,11 @@ func decodeMapKey(text string, key reflect.Value, hint string) error {
 	}
 	switch key.Kind() {
 	case reflect.String:
-		if hint == "char" {
-			if _, err := rustChar(text); err != nil {
-				return err
-			}
+		value, err := stringArgument(text, hint)
+		if err != nil {
+			return err
 		}
-		key.SetString(text)
+		key.SetString(value)
 	case reflect.Bool:
 		switch text {
 		case "true", "false":
