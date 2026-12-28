@@ -219,6 +219,8 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 						kind = rawType
 					}
 					res := http.NewResponse(reply.Body.Data)
+					// Status, content type and the two CORS headers added by send.
+					res.Headers.ReserveKeys(4)
 					setHeader(res.Headers, responseHeader, status)
 					setHeader(res.Headers, "Content-Type", kind)
 					send(res)

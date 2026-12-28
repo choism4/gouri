@@ -267,6 +267,11 @@ func readRequest(request, view ID, uri string) (wry.Request[[]byte], error) {
 			return
 		}
 		if value, err := http.ParseHeaderValue(text); err == nil {
+			// The native iterator has no size hint. Reserve the common
+			// fetch header set once, only for nonempty requests.
+			if headers.KeysLen() == 0 {
+				headers.ReserveKeys(8)
+			}
 			_, _, _ = headers.TryInsert(name, value)
 		}
 	})

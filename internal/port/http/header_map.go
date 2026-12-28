@@ -66,6 +66,14 @@ func NewHeaderMap() *HeaderMap {
 	return &HeaderMap{}
 }
 
+// ReserveKeys is a storage hint for callers that know their usual header
+// count. It does not insert entries or alter the key limit.
+func (m *HeaderMap) ReserveKeys(count int) {
+	if count > cap(m.buckets) {
+		m.buckets = slices.Grow(m.buckets, min(count, maxHeaderMapKeys)-len(m.buckets))
+	}
+}
+
 // Small maps are common on the custom protocol. Keep the same ordered
 // buckets for every map and build an index only for longer lists.
 const smallHeaderMap = 16

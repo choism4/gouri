@@ -48,6 +48,28 @@ type HeaderName struct {
 	raw string
 }
 
+// Native HTTP stacks commonly hand us the same title-cased names on every
+// request. Share the immutable result for those exact spellings. Other names
+// and casing still follow the regular byte-by-byte validator.
+var wireNames = func() map[string]HeaderName {
+	names := [...]string{
+		"Accept", "Accept-Encoding", "Accept-Language", "Access-Control-Allow-Headers",
+		"Access-Control-Allow-Origin", "Access-Control-Expose-Headers", "Cache-Control",
+		"Connection", "Content-Encoding", "Content-Length", "Content-Type", "Cookie",
+		"Host", "Origin", "Pragma", "Range", "Referer", "Sec-Fetch-Dest", "Sec-Fetch-Mode",
+		"Sec-Fetch-Site", "User-Agent",
+	}
+	table := make(map[string]HeaderName, len(names))
+	for _, raw := range names {
+		n, err := ParseHeaderNameBytes([]byte(raw))
+		if err != nil {
+			panic(err)
+		}
+		table[raw] = n
+	}
+	return table
+}()
+
 // ParseHeaderName validates and lowercases src using HEADER_CHARS from http 1.5.0.
 func ParseHeaderName(src string) (HeaderName, error) {
 	if len(src) == 0 || len(src) > maxHeaderNameLen {
@@ -60,6 +82,9 @@ func ParseHeaderName(src string) (HeaderName, error) {
 			return HeaderName{}, ErrInvalidHeaderName
 		}
 		if mapped != src[i] {
+			if n, ok := wireNames[src]; ok {
+				return n, nil
+			}
 			return ParseHeaderNameBytes([]byte(src))
 		}
 	}

@@ -99,3 +99,48 @@ func BenchmarkSchemeHeaders(b *testing.B) {
 		})
 	}
 }
+
+func TestHeaderCapacityHint(t *testing.T) {
+	var h HeaderMap
+	h.ReserveKeys(4)
+	if cap(h.buckets) < 4 || !h.IsEmpty() {
+		t.Fatal("reserve changed the contents")
+	}
+	k := MustParseHeaderName("Content-Type")
+	v := MustHeaderValue("one")
+	v.SetSensitive(true)
+	h.Insert(k, v)
+	h.Append(k, MustHeaderValue("two"))
+	h.ReserveKeys(smallHeaderMap + 1)
+	h.ReserveKeys(0)
+	if cap(h.buckets) < smallHeaderMap+1 || h.Len() != 2 {
+		t.Fatal("lost capacity or repeated value")
+	}
+	for i := 0; i < smallHeaderMap; i++ {
+		h.Insert(MustParseHeaderName("key-"+strconv.Itoa(i)), v)
+	}
+	h.ReserveKeys(smallHeaderMap * 3)
+	values := h.GetAllStr("content-Type")
+	if len(values) != 2 || !values[0].IsSensitive() || values[0].RawString() != "one" || values[1].RawString() != "two" {
+		t.Fatalf("unexpected values: %v", values)
+	}
+	if _, ok := h.RemoveStr("CONTENT-Type"); !ok || !h.ContainsKeyStr("kEy-"+strconv.Itoa(smallHeaderMap-1)) {
+		t.Fatal("lost index after growth and removal")
+	}
+}
+
+func TestCommonWireNames(t *testing.T) {
+	for raw, want := range wireNames {
+		ref, err := ParseHeaderNameBytes([]byte(raw))
+		if err != nil || ref != want {
+			t.Fatalf("invalid cached name %q", raw)
+		}
+		for _, s := range []string{raw, want.String(), raw + "-More", raw + "\x00", raw + " ", raw + "\xff"} {
+			n, err := ParseHeaderName(s)
+			fromBytes, expectedErr := ParseHeaderNameBytes([]byte(s))
+			if n != fromBytes || err != expectedErr {
+				t.Fatalf("name and byte parsers disagree on %q", s)
+			}
+		}
+	}
+}

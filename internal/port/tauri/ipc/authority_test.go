@@ -102,7 +102,7 @@ func TestAuthorityRecording(t *testing.T) {
 	t.Logf("%d grants, %d refusals", allowed, denied)
 }
 
-func testAuthority(t *testing.T, m map[string]acl.Manifest, r *acl.Resolved) *RuntimeAuthority {
+func testAuthority(t testing.TB, m map[string]acl.Manifest, r *acl.Resolved) *RuntimeAuthority {
 	t.Helper()
 	a, e := NewRuntimeAuthority(m, r, acl.TargetLinux)
 	if e != nil {

@@ -261,7 +261,7 @@ func (v *protocolTestView) FormatRaw(id uint32, b string) (string, error) {
 	return fmt.Sprintf("%d:%s", id, b), nil
 }
 func (v *protocolTestView) Eval(js string) error { v.js = js; return nil }
-func protocolFixture(t *testing.T) (Protocol, *protocolTestView) {
+func protocolFixture(t testing.TB) (Protocol, *protocolTestView) {
 	v := &protocolTestView{reply: ProtocolReply{Body: ProtocolBody{Data: []byte("true")}}}
 	p := Protocol{Authority: testAuthority(t, nil, &acl.Resolved{}), Lookup: func(label string) ProtocolView {
 		if label == "missing" {
@@ -825,5 +825,27 @@ func TestPrecisionInvokeValidation(t *testing.T) {
 				t.Errorf("%s accepted %s", name, bad)
 			}
 		}
+	}
+}
+
+func BenchmarkSchemeReply(b *testing.B) {
+	p, _ := protocolFixture(b)
+	send := p.GetOwned()
+	template := post(b, "plain", jsonType, []byte("{}"))
+	var received int
+	reply := func(r http.Response[[]byte]) {
+		if r.Headers.KeysLen() != 4 || string(r.Body) != "true" {
+			b.Fatal("unexpected scheme reply")
+		}
+		received++
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		r := template
+		r.Headers = template.Headers.Clone()
+		send("main", r, reply)
+	}
+	if received != b.N {
+		b.Fatal(received)
 	}
 }
