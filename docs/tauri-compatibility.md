@@ -69,6 +69,13 @@ In 2.5.0 short binary messages arrived as number arrays. From 2.5.1 they
 arrive as `ArrayBuffer`s. An old guest that expects `id` can still stall on
 a newer Tauri core. Preserve the application's matching frontend lockfile.
 
+The [window commands](../internal/port/tauri/window_plugin.go) include
+`workArea` in monitor information starting with Tauri 2.6. The
+[image command](../internal/port/tauri/image_plugin.go) `image|rgba`
+returns a JSON array through 2.11 and an `ArrayBuffer` from 2.12. The
+official `Image.rgba()` method wraps both responses in a `Uint8Array`.
+The wire type matters when a page invokes the command directly.
+
 ## Official plugins (`@tauri-apps/plugin-*`)
 
 Twenty-four official plugins also exist as translations of Tauri's own Rust code,
@@ -91,10 +98,19 @@ packages. For example, the following choices affect existing applications.
 
 | Plugin | Behavior selected by the recorded version |
 | --- | --- |
+| [Clipboard manager](../internal/port/tauripluginclipboardmanager/lib.go) | In 2.0.0 and 2.0.1, `readImage()` exposes PNG bytes through `rgba()`. From 2.0.2 it exposes the actual pixels. |
+| [Log](../internal/port/tauripluginlog/lib.go) | A supplied location is the target through 2.0.2. It gains the prefix `webview:` in 2.0.3 and `webview::` in 2.9.2. |
+| [Opener](../internal/port/tauripluginopener/commands.go) | The reveal command accepts `path` before 2.5 and `paths` from 2.5. |
+| [Updater](../internal/port/tauripluginupdater/commands.go) | Before 2.7 an empty check returns metadata with `available: false`. From 2.7 it returns `null`. Versions 2.8 through 2.11 read `allowDowngrades` from the check request. From 2.12 the setting belongs to the plugin configuration. |
 | [HTTP](../internal/port/tauripluginhttp/lib.go) | Through 2.3 the guest receives a complete response. Versions 2.4.0 through 2.5.4 use channels with different end markers. From 2.5.5 the guest pulls chunks. In 2.10 cancellation can interrupt a pending body read. |
 | [Upload](../internal/port/tauripluginupload/lib.go) | Progress adds `transferSpeed` in 2.1 and `progressTotal` in 2.2. Upload `total` counts bytes read so far through 2.3.0. Newer versions report the file length. |
 | [SQL](../internal/port/tauripluginsql/lib.go) | Versions before 2.6 ignore load options, including `autoCreate`. |
 | [Window state](../internal/port/tauripluginwindowstate/lib.go) | Saving and restoring require `flags` before 2.4. From 2.5.1 the monitor check uses the pre-maximize position and macOS stores the restorable content size. |
+
+The [legacy PNG encoder](../internal/port/arboard/legacy_png.go) follows
+`image` 0.25.10 and `png` 0.18.1. Other encoder versions may choose
+different compression. Automatic log locations can include WebKit's
+script number and line, which depend on how scripts were injected.
 
 Direct HTTP/1 streams keep the server's chunk boundaries when the transport
 can observe them. Socket timing can split a chunk further. TLS, proxies and
