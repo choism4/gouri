@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/port/plugincommand/plugintest"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
 
 // call gives the JSON of the answer, or the text of the error after "error ".
@@ -186,6 +187,49 @@ func TestDownload(t *testing.T) {
 	}
 	if got, _ := call(t, "download", map[string]any{"url": s.URL, "filePath": filepath.Join(target, "x", "y")}); !strings.Contains(got, "(os error ") {
 		t.Errorf("a file that cannot be made: %s", got)
+	}
+}
+
+func TestProgressVersions(t *testing.T) {
+	for _, tc := range []struct {
+		version           string
+		getOnly, postOnly bool
+		first, second     string
+	}{
+		{"2.0.0", true, true, `{"progress":4,"total":4}`, `{"progress":2,"total":6}`},
+		{"2.1.0", true, true, `{"progress":4,"total":4,"transferSpeed":0}`, `{"progress":2,"total":6,"transferSpeed":0}`},
+		{"2.2.0", true, true, `{"progress":4,"progressTotal":4,"total":4,"transferSpeed":0}`, `{"progress":2,"progressTotal":6,"total":6,"transferSpeed":0}`},
+		{"2.2.1", false, true, `{"progress":4,"progressTotal":4,"total":4,"transferSpeed":0}`, `{"progress":2,"progressTotal":6,"total":6,"transferSpeed":0}`},
+		{"2.3.0", false, true, `{"progress":4,"progressTotal":4,"total":4,"transferSpeed":0}`, `{"progress":2,"progressTotal":6,"total":6,"transferSpeed":0}`},
+		{"2.3.1", false, true, `{"progress":4,"progressTotal":4,"total":6,"transferSpeed":0}`, `{"progress":2,"progressTotal":6,"total":6,"transferSpeed":0}`},
+		{"2.4.0", false, false, `{"progress":4,"progressTotal":4,"total":6,"transferSpeed":0}`, `{"progress":2,"progressTotal":6,"total":6,"transferSpeed":0}`},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			api := apiForVersion(tc.version)
+			if api.getOnly != tc.getOnly || api.postOnly != tc.postOnly {
+				t.Fatal(api)
+			}
+			var got []string
+			ch := ipc.NewChannel(func(v ipc.InvokeResponseBody) error {
+				got = append(got, v.JSON)
+				return nil
+			})
+			defer ch.Close()
+			p := progress{channel: ch, api: api, upload: true, total: 6, stats: startTransfer()}
+			p.stats.now = func() time.Time { return p.stats.startTime }
+			p.chunk(4)
+			p.chunk(2)
+			if want := []string{tc.first, tc.second}; !slices.Equal(got, want) {
+				t.Fatalf("upload: %q, want %q", got, want)
+			}
+			p.upload = false
+			p.stats = startTransfer()
+			p.stats.now = func() time.Time { return p.stats.startTime }
+			p.chunk(4)
+			if want := strings.Replace(tc.first, `"total":4`, `"total":6`, 1); len(got) != 3 || got[2] != want {
+				t.Fatalf("download: %q, want %q", got, want)
+			}
+		})
 	}
 }
 

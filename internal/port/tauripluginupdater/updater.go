@@ -530,19 +530,18 @@ func (u *Update) Download(ctx context.Context, onChunk func(length int, contentL
 		contentLength = &n
 	}
 	var data []byte
-	chunk := make([]byte, 64<<10)
+	var chunk []byte
 	for {
-		n, err := response.Body.Read(chunk)
-		if n > 0 {
-			onChunk(n, contentLength)
-			data = append(data, chunk[:n]...)
+		chunk, err = response.ReadChunk(chunk)
+		if err == nil {
+			onChunk(len(chunk), contentLength)
+			data = append(data, chunk...)
+			continue
 		}
 		if err == io.EOF {
 			break
 		}
-		if err != nil {
-			return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
-		}
+		return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
 	}
 	onDownloadFinish()
 	return data, u.Verify(data)

@@ -75,7 +75,8 @@ type Request struct {
 // Response is the answer of the last server. URL is its address.
 type Response struct {
 	*nethttp.Response
-	URL string
+	URL    string
+	chunks chunkReader
 }
 
 // maxRedirects is Policy::default.
@@ -120,7 +121,10 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 	if c.Timeout != nil {
 		ctx, cancel = context.WithTimeout(ctx, *c.Timeout)
 	}
-	transport := &nethttp.Transport{DisableCompression: true, TLSClientConfig: c.TLS, ForceAttemptHTTP2: c.HTTP2}
+	transport := &nethttp.Transport{
+		DisableCompression: true, TLSClientConfig: c.TLS, ForceAttemptHTTP2: c.HTTP2,
+		ReadBufferSize: initialRead,
+	}
 	if !c.HTTP2 {
 		transport.TLSNextProto = map[string]func(string, *tls.Conn) nethttp.RoundTripper{}
 	}
@@ -141,7 +145,7 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		return nil, failed
 	}
 	response.Body = &body{response.Body, end}
-	return &Response{response, last.String()}, nil
+	return &Response{Response: response, URL: last.String()}, nil
 }
 
 // body ends the client with the answer.

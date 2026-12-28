@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/reqwest"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
@@ -840,5 +841,21 @@ func TestInApplication(t *testing.T) {
 	p.OnEvent(app.Handle(), tauri.RunEvent{Runtime: rt.RunEventExit{}})
 	if data, err := os.ReadFile(file); err != nil || string(data) != "[]" {
 		t.Errorf("%q, %v", data, err)
+	}
+}
+
+func TestHTTP1BodyChunks(t *testing.T) {
+	// All the bytes are ready when the headers have been parsed.
+	// Reading one fixed 64 KiB block used to swallow three fetchReadBody calls.
+	r := &response{Response: &reqwest.Response{Response: &nethttp.Response{
+		ProtoMajor: 1, ProtoMinor: 1, Proto: "HTTP/1.1", Status: "200 OK",
+		Body: io.NopCloser(strings.NewReader(strings.Repeat("a", 50000))),
+	}}}
+	defer r.Body.Close()
+	for i, want := range []int{8192, 16384, 25424, 0} {
+		b, err := r.chunk()
+		if err != nil || len(b) != want || (b == nil) != (want == 0) {
+			t.Fatalf("chunk %d: %d bytes, %v, want %d bytes", i, len(b), err, want)
+		}
 	}
 }

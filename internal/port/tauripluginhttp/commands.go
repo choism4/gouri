@@ -109,25 +109,20 @@ func (r *response) Close() {
 func (r *response) chunk() ([]byte, error) {
 	r.reading.Lock()
 	defer r.reading.Unlock()
-	const room = 64 << 10
-	data := make([]byte, room+1)
-	for {
-		if r.stopped.Load() {
-			return nil, errRequestCanceled
-		}
-		n, err := r.Body.Read(data[:room])
-		if r.stopped.Load() {
-			return nil, errRequestCanceled
-		}
-		switch {
-		case n > 0:
-			return data[:n], nil
-		case err == io.EOF:
-			return nil, nil
-		case err != nil:
-			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: r.URL, Cause: err}
-		}
+	if r.stopped.Load() {
+		return nil, errRequestCanceled
 	}
+	data, err := r.ReadChunk(nil)
+	if r.stopped.Load() {
+		return nil, errRequestCanceled
+	}
+	if err == io.EOF {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, &reqwest.Error{Kind: reqwest.Decode, URL: r.URL, Cause: err}
+	}
+	return data, nil
 }
 
 // clientConfig is ClientConfig.
