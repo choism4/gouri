@@ -369,25 +369,93 @@ func (t commandTarget) when(expr string) commandTarget {
 	return t
 }
 
-var cfgIf = regexp.MustCompile(`\bif\s+(!\s*)?cfg\s*!\s*\(`)
+var cfgIf = regexp.MustCompile(`\bif\b`)
+
+// Translate a static Rust boolean expression back into cfg predicates so
+// feature selection, target matching and code generation share one evaluator.
+// Group && terms before || and reject partial dynamic expressions.
+func cfgCondition(src string, pos int) (string, int) {
+	var anyOf, allOf []string
+	for {
+		pos = skipSpacesAndNewlines(src, pos)
+		negate := false
+		for pos < len(src) && src[pos] == '!' {
+			negate = !negate
+			pos = skipSpacesAndNewlines(src, pos+1)
+		}
+		expr, next := cfgOperand(src, pos)
+		if expr == "" {
+			return "", pos
+		}
+		pos = next
+		if negate {
+			expr = "not(" + expr + ")"
+		}
+		allOf = append(allOf, expr)
+		pos = skipSpacesAndNewlines(src, pos)
+		if strings.HasPrefix(src[pos:], "&&") {
+			pos += 2
+			continue
+		}
+		anyOf = append(anyOf, cfgGroup("all", allOf))
+		if !strings.HasPrefix(src[pos:], "||") {
+			return cfgGroup("any", anyOf), pos
+		}
+		allOf = allOf[:0]
+		pos += 2
+	}
+}
+
+func cfgOperand(src string, pos int) (string, int) {
+	if pos < len(src) && src[pos] == '(' {
+		expr, end := cfgCondition(src, pos+1)
+		if end < len(src) && src[end] == ')' {
+			return expr, end + 1
+		}
+		return "", pos
+	}
+	word, end := readIdent(src, pos)
+	switch word {
+	case "true", "false":
+		return word, end
+	case "cfg":
+		bang := skipSpacesAndNewlines(src, end)
+		if bang >= len(src) || src[bang] != '!' {
+			break
+		}
+		open := skipSpacesAndNewlines(src, bang+1)
+		if open >= len(src) {
+			break
+		}
+		i := strings.IndexByte("([{", src[open])
+		if i < 0 {
+			break
+		}
+		closeCh := ")]}"[i]
+		stop, _ := matchBalanced(src, open, src[open], closeCh)
+		if src[stop-1] == closeCh {
+			return strings.TrimSpace(src[open+1 : stop-1]), stop
+		}
+	}
+	return "", pos
+}
+
+func cfgGroup(op string, terms []string) string {
+	if len(terms) == 1 {
+		return terms[0]
+	}
+	return op + "(" + strings.Join(terms, ",") + ")"
+}
 
 // cfg! in an if expression selects between registrations even though
 // both branches compile. Only apply predicates for whole conditions and
 // blocks that enclose the call. Keep earlier false tests for else if.
 func (target commandTarget) inCfgBranches(body, prefix string) commandTarget {
 	var alternatives map[int]string
-	for _, match := range cfgIf.FindAllStringSubmatchIndex(prefix, -1) {
-		end, _ := matchBalanced(body, match[1]-1, '(', ')')
-		if end > len(prefix) || body[end-1] != ')' {
+	for _, match := range cfgIf.FindAllStringIndex(prefix, -1) {
+		expr, open := cfgCondition(body[:len(prefix)], match[1])
+		if expr == "" || open >= len(prefix) || prefix[open] != '{' {
 			continue
-		}
-		open := skipSpacesAndNewlines(prefix, end)
-		if open >= len(prefix) || prefix[open] != '{' {
-			continue
-		}
-		expr := strings.TrimSpace(body[match[1] : end-1])
-		if match[2] >= 0 {
-			expr = "not(" + expr + ")"
 		}
 		condition := func(current string) string {
 			if previous := alternatives[match[0]]; previous != "" {

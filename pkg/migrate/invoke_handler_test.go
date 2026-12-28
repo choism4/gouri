@@ -163,6 +163,54 @@ func TestCfgBranchRegistrations(t *testing.T) {
 	}
 }
 
+func TestCompoundCfgBranchRegistrations(t *testing.T) {
+	const src = `run() {
+	  if cfg! [windows] || cfg! {unix} && cfg!(feature="layout") {
+	    app.plugin(main_view());
+	  } else if !(cfg!(windows) || cfg!(target_os="linux")) {
+	    app.plugin(alternate());
+	  } else {
+	    app.plugin(fallback());
+	  }
+	  if (cfg!(windows) || cfg!(unix)) && !cfg!{feature="layout"} { app.plugin(extra()); }
+	  if cfg!(unix) && user_option() { app.plugin(dynamic()); }
+	  if !cfg!(windows) || (cfg!(unix) && user_option()) {} else { app.plugin(unknown()); }
+	  if false || !!cfg!(debug_assertions) { app.plugin(dev()); }
+	  if true && false { app.plugin(unused()); }
+	  app.plugin(shared());
+	}`
+	masked := maskRustLiterals(src)
+	features := rustFeatures{flags: map[string]map[string]bool{"darwin": {"layout": true}}}
+	for _, tc := range []struct {
+		os   string
+		dev  bool
+		want string
+	}{
+		{"windows", false, "main_view extra dynamic unknown shared"},
+		{"darwin", true, "main_view dynamic unknown dev shared"},
+		{"linux", false, "fallback extra dynamic unknown shared"},
+		{"android", true, "alternate extra dynamic unknown dev shared"},
+	} {
+		var got []string
+		for _, name := range strings.Fields("main_view alternate fallback extra dynamic unknown dev unused shared") {
+			pos := strings.Index(masked, ".plugin("+name+"(")
+			if pos < 0 {
+				t.Fatal(name)
+			}
+			target := commandTarget{features: features}.atRegistration(src, masked[:pos])
+			if target.unknown {
+				t.Errorf("unresolved %s on %s", name, tc.os)
+			}
+			if target.active(cargoTarget{platform: tc.os, arch: "arm64"}, tc.dev) {
+				got = append(got, name)
+			}
+		}
+		if strings.Join(got, " ") != tc.want {
+			t.Errorf("%s got %v, want %s", tc.os, got, tc.want)
+		}
+	}
+}
+
 func TestHandlerInCfgBranches(t *testing.T) {
 	raw := parseRustSourceRaw("src/main.rs", `
  #[tauri::command] fn first(){}
