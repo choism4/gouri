@@ -623,6 +623,21 @@ func TestNativeNavigation(t *testing.T) {
 	s.finish(w)
 }
 
+// Watch the actual asynchronous result. Wry starts the first navigation
+// before requesting extension installation, so the content script need
+// not run in that first document.
+type observedExtensions struct {
+	Handlers
+	completed []HRESULT
+}
+
+func (h *observedExtensions) LoadExtensions(webview WebView2, path string) error {
+	return loadExtensions(webview, path, func(code HRESULT) HRESULT {
+		h.completed = append(h.completed, code)
+		return S_OK
+	})
+}
+
 func TestNativeExtension(t *testing.T) {
 	guitest.Require(t)
 	dir := t.TempDir()
@@ -635,19 +650,45 @@ func TestNativeExtension(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := newPage(t, `<script>window.ipc.postMessage('x')</script>`)
+	s := newPage(t, `<script>
+    if (!location.search) {
+        window.ipc.postMessage('first');
+    } else {
+        const root = document.documentElement;
+        const report = () => window.ipc.postMessage(root.dataset.extension);
+        const observer = new MutationObserver(() => { observer.disconnect(); report() });
+        if (root.dataset.extension) report();
+        else observer.observe(root, {attributes: true, attributeFilter: ['data-extension']});
+    }
+    </script>`)
 	s.attributes.Context = wry.NewWebContext(ptr(s.dataDirectory()))
 	s.platform.BrowserExtensionsEnabled, s.platform.ExtensionPath = true, &dir
-	w := s.mustOpen(true)
-	for n := 0; ; n++ {
-		s.message(n)
-		if s.eval(w, "document.documentElement.dataset.extension") == `"here"` {
-			break
-		}
-		s.pump(200 * time.Millisecond)
-		_ = w.Reload()
+	extension := &observedExtensions{Handlers: NewHandlers(s.sys)}
+	s.host.Handlers = extension
+	var loads []string
+	s.attributes.OnPageLoadHandler = func(e wry.PageLoadEvent, url string) {
+		loads = append(loads, fmt.Sprint(e, " ", url))
 	}
-	s.finish(w)
+	w := s.mustOpen(true)
+	defer s.finish(w)
+	defer func() {
+		if t.Failed() {
+			url, err := w.URL()
+			t.Logf("extension results %v, loads %v, requests %d, messages %d, current URL %q (%v)", extension.completed, loads, len(s.requests), len(s.messages), url, err)
+		}
+	}()
+	equal(t, "first document", s.message(0), "first")
+	s.until("extension installation", func() bool { return len(extension.completed) > 0 })
+	if len(extension.completed) != 1 || extension.completed[0] != S_OK {
+		t.Fatalf("installing extension: results %v", extension.completed)
+	}
+	const next = "http://app.localhost/?installed"
+	if err := w.LoadURL(next); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "extension content script", s.message(1), "here")
+	equal(t, "document", s.messages[1].URI.String(), next)
+	equal(t, "extension marker", s.eval(w, "document.documentElement.dataset.extension"), `"here"`)
 }
 
 // dataDirectory is one of its own. The browser can have it open after the test.
