@@ -29,7 +29,7 @@ type moduleStruct struct {
 	scope      *rustModule
 	rustName   string
 	generics   map[string]bool
-	parameters []string
+	parameters []rustParameter
 	goName     string
 	used       bool
 }

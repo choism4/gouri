@@ -75,3 +75,51 @@ func TestGenericRecursion(t *testing.T) {
 	}
 	t.Fatalf("definition missing for %s", c.GoReturn)
 }
+
+func TestGenericDefaultsAndConstLengths(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+        mod types {
+            #[derive(Serialize,Deserialize)] pub struct Item { name: String }
+            use self::Item as Local;
+            #[derive(Serialize,Deserialize)] pub struct Bucket<T = Local> { item: T }
+            #[derive(Serialize,Deserialize)] pub struct Pair<A: Clone, B = Option<A>> { left: A, right: B }
+            #[derive(Serialize,Deserialize)] pub struct Buffer<T = u8, const N: usize = 3>
+              where [T; N]: serde::Serialize + serde::de::DeserializeOwned,
+                    T: Clone + Into<u32>
+            { bytes: [T; N] }
+        }
+        use types::*;
+        #[tauri::command] fn bucket(value: Bucket)->Bucket<Item>{value}
+        #[tauri::command] fn pair(value: Pair<u16>)->Pair<u16,Option<u16>>{value}
+        #[tauri::command] fn small(value: Buffer)->Buffer<u8,3>{value}
+        #[tauri::command] fn large(value: Buffer<u16,4>)->Buffer<u16,4>{value}
+    `, false)
+	if len(scan.Commands) != 4 {
+		t.Fatal(scan.Commands, scan.Warnings)
+	}
+	records := map[string]RustStruct{}
+	for _, v := range scan.Structs {
+		records[v.Name] = v
+	}
+	for _, c := range scan.Commands {
+		if c.Params[0].GoType != c.GoReturn {
+			t.Errorf("%s: argument %s, result %s", c.Name, c.Params[0].GoType, c.GoReturn)
+		}
+		s := records[c.GoReturn]
+		switch c.Name {
+		case "bucket":
+			if len(s.Fields) != 1 || s.Fields[0].GoType != "Item" {
+				t.Errorf("bucket: %+v", s.Fields)
+			}
+		case "pair":
+			if len(s.Fields) != 2 || s.Fields[1].RustType != "Option<u16>" || s.Fields[1].GoType != "*uint" {
+				t.Errorf("pair: %+v", s.Fields)
+			}
+		default:
+			want := map[string]string{"small": "[3]byte", "large": "[4]uint"}[c.Name]
+			if len(s.Fields) != 1 || appArrayType(s.Fields[0].RustType, s.Fields[0].GoType) != want {
+				t.Errorf("%s: %+v, want %s", c.Name, s.Fields, want)
+			}
+		}
+	}
+}

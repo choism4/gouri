@@ -602,10 +602,14 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 		return moduleStruct{}, p, addedLines, false
 	}
 
-	genericParams := make(map[string]bool)
-	var parameters []string
+	p, nl = skipSpaceAndCountLines(src, p)
+	addedLines += nl
+	parameters, genericParams, p, nl := genericParameters(src, p)
+	addedLines += nl
 
-	// Find the field list or the semicolon of a unit struct.
+	// Array lengths and function bounds in a where clause are not
+	// semicolons of unit structs or fields of tuple structs.
+	bodyStart := skipSpacesAndNewlines(src, p)
 	for p < len(src) {
 		ch := src[p]
 		if ch == '\n' {
@@ -613,11 +617,16 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 			p++
 			continue
 		}
-		if ch == '<' {
-			endIdx, nl2 := matchBalanced(src, p, '<', '>')
-			parameters = collectGenericTypeParams(src[p+1:endIdx-1], genericParams)
-			p = endIdx
-			addedLines += nl2
+		if ch == '[' || ch == '<' || (ch == '(' && p != bodyStart) {
+			close := byte(']')
+			if ch == '<' {
+				close = '>'
+			} else if ch == '(' {
+				close = ')'
+			}
+			end, nl := matchBalanced(src, p, ch, close)
+			addedLines += nl
+			p = end
 			continue
 		}
 		if ch == '{' || ch == '(' || ch == ';' {
@@ -667,36 +676,6 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 	}
 
 	return moduleStruct{}, p, addedLines, false
-}
-
-func collectGenericTypeParams(genericList string, out map[string]bool) []string {
-	var order []string
-	hasConst := false
-	for _, part := range splitTopLevel(genericList, ',') {
-		item := strings.TrimSpace(part)
-		if strings.HasPrefix(item, "const ") {
-			hasConst = true
-			continue
-		}
-		if item == "" || strings.HasPrefix(item, "'") {
-			continue
-		}
-		if colon := strings.IndexByte(item, ':'); colon >= 0 {
-			item = strings.TrimSpace(item[:colon])
-		}
-		if eq := strings.IndexByte(item, '='); eq >= 0 {
-			item = strings.TrimSpace(item[:eq])
-		}
-		if ident, _ := readIdent(item, 0); ident != "" {
-			key := strings.TrimPrefix(ident, "r#")
-			out[key] = true
-			order = append(order, key)
-		}
-	}
-	if hasConst {
-		return nil
-	}
-	return order
 }
 
 func parseStructFields(body string, structRenameAll serdeRename, skipNone, positional bool) []RustField {

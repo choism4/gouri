@@ -3,18 +3,60 @@ package migrate
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
+
+type rustParameter struct {
+	name     string
+	fallback string
+	constant bool
+}
+
+// Only the angle list immediately after a declaration introduces type
+// parameters. Bounds may themselves contain generic types and equalities.
+func genericParameters(src string, start int) ([]rustParameter, map[string]bool, int, int) {
+	if start >= len(src) || src[start] != '<' {
+		return nil, nil, start, 0
+	}
+	end, lines := matchBalanced(src, start, '<', '>')
+	if end <= start+1 || src[end-1] != '>' {
+		return nil, nil, end, lines
+	}
+	names := map[string]bool{}
+	var params []rustParameter
+	for _, part := range splitTopLevel(src[start+1:end-1], ',') {
+		part = strings.TrimSpace(part)
+		name, pos := readIdent(part, 0)
+		constant := name == "const"
+		if constant {
+			name, _ = readIdent(part, skipSpacesAndNewlines(part, pos))
+		}
+		// Lifetimes do not appear in the Go type.
+		if name == "" {
+			continue
+		}
+		name = strings.TrimPrefix(name, "r#")
+		param := rustParameter{name: name, constant: constant}
+		if terms := splitTopLevel(part, '='); len(terms) == 2 {
+			param.fallback = strings.TrimSpace(terms[1])
+		}
+		names[name] = true
+		params = append(params, param)
+	}
+	return params, names, end, lines
+}
 
 // Go's uint can stand for both u8 and u16. A single generic Go struct
 // would lose that distinction in the field decoder. Materialize the
 // concrete records actually named by Rust and retain their Serde names.
 type structInstances struct {
-	templates map[string]*moduleStruct
-	reserved  map[string]bool
-	names     map[string]string
-	active    map[string]bool
-	records   []moduleStruct
+	templates  map[string]*moduleStruct
+	reserved   map[string]bool
+	names      map[string]string
+	active     map[string]bool
+	completing map[string]bool
+	records    []moduleStruct
 }
 
 func (idx *moduleTypes) expression(m *rustModule, expr string, params map[string]bool) string {
@@ -30,7 +72,7 @@ func (idx *moduleTypes) expression(m *rustModule, expr string, params map[string
 // result handling also applies around the generated type.
 func (idx *moduleTypes) instantiate(expr string) string {
 	g := &idx.instances
-	if len(g.templates) == 0 || !strings.Contains(expr, "<") {
+	if len(g.templates) == 0 {
 		return expr
 	}
 	var b strings.Builder
@@ -47,25 +89,25 @@ func (idx *moduleTypes) instantiate(expr string) string {
 			continue
 		}
 		open := skipSpacesAndNewlines(expr, pos)
-		if open >= len(expr) || expr[open] != '<' {
-			continue
-		}
-		end, _ := matchBalanced(expr, open, '<', '>')
-		if end <= open+1 || expr[end-1] != '>' {
-			continue
-		}
+		end := pos
 		var args []string
-		for _, raw := range splitTopLevel(expr[open+1:end-1], ',') {
-			arg := strings.TrimSpace(raw)
-			if arg != "" && !strings.HasPrefix(arg, "'") {
-				args = append(args, arg)
+		if open < len(expr) && expr[open] == '<' {
+			end, _ = matchBalanced(expr, open, '<', '>')
+			if end <= open+1 || expr[end-1] != '>' {
+				continue
 			}
+			for _, raw := range splitTopLevel(expr[open+1:end-1], ',') {
+				arg := strings.TrimSpace(raw)
+				if arg != "" && !strings.HasPrefix(arg, "'") {
+					args = append(args, idx.instantiate(arg))
+				}
+			}
+		}
+		if len(args) < len(src.parameters) {
+			args = idx.defaultArguments(src, args)
 		}
 		if len(args) != len(src.parameters) {
 			continue
-		}
-		for i, a := range args {
-			args[i] = idx.instantiate(a)
 		}
 		b.WriteString(expr[start:begin])
 		b.WriteString(idx.instance(src, args))
@@ -76,6 +118,41 @@ func (idx *moduleTypes) instantiate(expr string) string {
 	}
 	b.WriteString(expr[start:])
 	return b.String()
+}
+
+func substituteParams(typ string, values map[string]string) string {
+	return rustTypePath.ReplaceAllStringFunc(typ, func(path string) string {
+		if arg, ok := values[strings.TrimPrefix(path, "r#")]; ok {
+			return arg
+		}
+		return path
+	})
+}
+
+// Default arguments are resolved in the declaration's module. A later
+// default can refer to any of the earlier concrete arguments.
+func (idx *moduleTypes) defaultArguments(src *moduleStruct, args []string) []string {
+	g := &idx.instances
+	if src.parameters[len(args)].fallback == "" || g.completing[src.goName] {
+		return nil
+	}
+	if g.completing == nil {
+		g.completing = map[string]bool{}
+	}
+	g.completing[src.goName] = true
+	defer delete(g.completing, src.goName)
+	values := map[string]string{}
+	for i, p := range src.parameters {
+		if i == len(args) {
+			if p.fallback == "" {
+				return nil
+			}
+			typ := idx.qualify(src.scope, p.fallback, src.generics)
+			args = append(args, idx.instantiate(substituteParams(typ, values)))
+		}
+		values[p.name] = args[i]
+	}
+	return args
 }
 
 func (idx *moduleTypes) instance(src *moduleStruct, args []string) string {
@@ -99,7 +176,14 @@ func (idx *moduleTypes) instance(src *moduleStruct, args []string) string {
 	values := make(map[string]string, len(args))
 	base := src.goName
 	for i, arg := range args {
-		values[src.parameters[i]] = arg
+		param := src.parameters[i]
+		values[param.name] = arg
+		if param.constant {
+			if n, err := strconv.ParseUint(strings.TrimSuffix(arg, "usize"), 10, 32); err == nil {
+				base += strconv.FormatUint(n, 10)
+				continue
+			}
+		}
 		for _, id := range rustTypePath.FindAllString(arg, -1) {
 			base += rustIdentToGoPascal(strings.TrimPrefix(lastRustName(id), "r#"))
 		}
@@ -117,12 +201,7 @@ func (idx *moduleTypes) instance(src *moduleStruct, args []string) string {
 	for i := range rec.Fields {
 		f := &rec.Fields[i]
 		typ := idx.qualify(src.scope, f.RustType, src.generics)
-		typ = rustTypePath.ReplaceAllStringFunc(typ, func(path string) string {
-			if arg, ok := values[path]; ok {
-				return arg
-			}
-			return path
-		})
+		typ = substituteParams(typ, values)
 		f.RustType = typ
 		resolveFieldType(f, idx.instantiate(typ), nil)
 	}
