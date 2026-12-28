@@ -25,6 +25,12 @@ runner type. Windows still runs alongside it. For example:
 gh workflow run parity.yml --ref "$(git branch --show-current)" -f macos_arm64=true -f only='^(drag-command|drag-region|tray)$' -f runs=8
 ```
 
+To check whether the first launch on a fresh desktop affects the result,
+pass `-f gouri_first=true` to a manual run or set `PARITY_GOURI_FIRST=true`
+for `scripts/parity.sh record`. Each scenario still alternates the two
+runtimes. Tauri runs first by default. Use a scenario without a preliminary
+environment check, such as `dialog`, to isolate the first application launch.
+
 ## Reading a result
 
 The job summary has one row per scenario:

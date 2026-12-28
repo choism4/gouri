@@ -677,6 +677,22 @@ func TestOnlyAHostedRunnerOrAnExplicitYesIsDriven(t *testing.T) {
 
 // TestTheRecorderAsksBeforeItTouchesAnything runs the real command line: the
 // refusal must come before the output directory is even created.
+func TestRecordOrder(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		o := options{gouriFirst: first}
+		expected := [2]string{"tauri", "gouri"}
+		if first {
+			expected = [2]string{"gouri", "tauri"}
+		}
+		for n := 1; n <= 8; n++ {
+			if got := o.recordOrder(n); got != expected {
+				t.Fatalf("first=%t, recording %d got %v, want %v", first, n, got, expected)
+			}
+			expected[0], expected[1] = expected[1], expected[0]
+		}
+	}
+}
+
 func TestTheRecorderAsksBeforeItTouchesAnything(t *testing.T) {
 	t.Setenv("GOURI_GUI_TESTS", "1")
 	t.Setenv("GITHUB_ACTIONS", "")

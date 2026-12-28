@@ -8,6 +8,7 @@ on:
       goos: { type: string, required: true, description: GOOS of that image }
       only: { type: string, required: false, default: '' }
       runs: { type: string, required: false, default: '3' }
+      gouri_first: { type: boolean, required: false, default: false }
       gouri_goflags: { type: string, required: false, default: '' }
 
 permissions:
@@ -17,6 +18,7 @@ env:
   GOURI_GUI_TESTS: "1"
   CGO_ENABLED: "0"
   PARITY_COMMIT: ${{ github.sha }}
+  PARITY_GOURI_FIRST: ${{ inputs.gouri_first }}
 
 jobs:
   build:

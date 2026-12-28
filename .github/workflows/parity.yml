@@ -48,6 +48,10 @@ on:
         description: 'Compare the two apps on Apple silicon instead of Intel'
         type: boolean
         default: false
+      gouri_first:
+        description: 'Record Gouri first in each scenario and alternate on subsequent runs'
+        type: boolean
+        default: false
       gouri_goflags:
         description: 'GOFLAGS for the Gouri app build (e.g. -race=false)'
         type: string
@@ -70,6 +74,7 @@ jobs:
       goos: darwin
       only: ${{ inputs.only || '' }}
       runs: ${{ inputs.runs || '3' }}
+      gouri_first: ${{ inputs.gouri_first || false }}
       gouri_goflags: ${{ inputs.gouri_goflags || '' }}
   windows:
     name: Windows
@@ -79,6 +84,7 @@ jobs:
       goos: windows
       only: ${{ inputs.only || '' }}
       runs: ${{ inputs.runs || '3' }}
+      gouri_first: ${{ inputs.gouri_first || false }}
       gouri_goflags: ${{ inputs.gouri_goflags || '' }}
   summary:
     name: Combined summary
