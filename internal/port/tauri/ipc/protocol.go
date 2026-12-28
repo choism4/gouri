@@ -143,15 +143,16 @@ type DocumentPolicy interface {
 // return nil. The host owns the isolation key and must keep it immutable.
 type Protocol struct {
 	// JSONCommands names bindings that consume serde_json values directly.
-	JSONCommands map[string]bool
-	JSONFeatures serdejson.Features
-	Policy       DocumentPolicy
-	Lookup       func(label string) ProtocolView
-	Authority    *RuntimeAuthority
-	InvokeKey    string
-	Debug, Apple bool
-	WebKitGTK    bool
-	Isolation    *[32]byte
+	JSONCommands      map[string]bool
+	JSONFeatures      serdejson.Features
+	Policy            DocumentPolicy
+	Lookup            func(label string) ProtocolView
+	Authority         *RuntimeAuthority
+	InvokeKey         string
+	Debug, Apple      bool
+	WebKitGTK         bool
+	ownsSchemeRequest bool
+	Isolation         *[32]byte
 	// Documents has the documents of a view. Without it every request over a custom scheme is refused.
 	Documents func(ProtocolView) *Documents
 }
@@ -159,7 +160,16 @@ type Protocol struct {
 // MessageHandler returns the postMessage transport for an installed manager.
 func (p Protocol) MessageHandler() func(string, http.Request[string]) { return p.handleIPCMessage }
 
+// GetOwned is the native scheme handler. Each desktop WebView gives Wry
+// a fresh Go body and header map and transfers them to this handler.
+// The caller must not use either after the call, even for delayed replies.
+func (p Protocol) GetOwned() func(string, http.Request[[]byte], func(http.Response[[]byte])) {
+	p.ownsSchemeRequest = true
+	return p.Get()
+}
+
 // Get returns the custom protocol handler for POST and preflight requests.
+// It keeps a snapshot for callers that reuse the source request.
 func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]byte])) {
 	return func(label string, r http.Request[[]byte], respond func(http.Response[[]byte])) {
 		send := func(res http.Response[[]byte]) {
@@ -192,7 +202,10 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 			// for other origins it would use the message route from then on.
 			gone := func() { fail(http.StatusForbidden, "the document that sent the request is gone") }
 			p.SchemeSender(view, r, func(sender CommittedSender) {
-				req.Headers.RemoveStr(DocumentHeader)
+				if !p.ownsSchemeRequest {
+					// SchemeSender already removed it from the original map.
+					req.Headers.RemoveStr(DocumentHeader)
+				}
 				if !IsSchemeSender(sender, view.Label()) {
 					fail(DocumentRefused, "the document that sent the request is not known")
 					return
@@ -868,7 +881,10 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 			kind = rawType
 		}
 	}
-	req.Headers = r.Headers.Clone()
+	req.Headers = r.Headers
+	if !p.ownsSchemeRequest {
+		req.Headers = r.Headers.Clone()
+	}
 	req.InvokeKey, err = readHeader(r.Headers, invokeKeyHeader, "Tauri invoke key")
 	if err != nil {
 		return req, err
@@ -891,7 +907,10 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 	}
 	switch kind {
 	case rawType:
-		req.Body = ProtocolBody{Raw: true, Data: slices.Clone(body)}
+		if !p.ownsSchemeRequest {
+			body = slices.Clone(body)
+		}
+		req.Body = ProtocolBody{Raw: true, Data: slices.Clip(body)}
 	case jsonType:
 		if !hasPayload {
 			body = []byte("{}")
@@ -902,7 +921,7 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 			var v any
 			v, err = p.JSONFeatures.Parse(body)
 			if err == nil {
-				req.Body.Data = slices.Clone(bytes.Trim(body, " \t\r\n"))
+				req.Body.Data = p.jsonBody(body)
 				req.Arguments, _ = v.(*serdejson.Object)
 				req.ArgumentFeatures = p.JSONFeatures
 			}
@@ -1034,10 +1053,20 @@ func (p Protocol) validateJSON(b []byte) error {
 }
 
 // Keep the original spelling and duplicate fields for the command visitor.
-// The request may outlive its WebView callback, so retain one owned copy.
 func (p Protocol) protocolJSON(b []byte) ([]byte, error) {
 	if err := p.validateJSON(b); err != nil {
 		return nil, err
 	}
-	return slices.Clone(bytes.Trim(b, " \t\r\n")), nil
+	return p.jsonBody(b), nil
+}
+
+// A potentially deferred command needs its own bytes. Clip the native
+// buffer so an append cannot expose anything after the JSON. Copy a
+// heavily padded document to avoid retaining a large unused backing array.
+func (p Protocol) jsonBody(b []byte) []byte {
+	body := bytes.Trim(b, " \t\r\n")
+	if !p.ownsSchemeRequest || (cap(b) > 4096 && len(body) < cap(b)/2) {
+		return slices.Clone(body)
+	}
+	return slices.Clip(body)
 }

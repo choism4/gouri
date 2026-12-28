@@ -31,7 +31,7 @@ func (p *Protocol) at(sender CommittedSender) *Documents {
 	return d
 }
 
-func post(t *testing.T, cmd, kind string, data []byte) http.Request[[]byte] {
+func post(t testing.TB, cmd, kind string, data []byte) http.Request[[]byte] {
 	t.Helper()
 	b := http.NewRequestBuilder().Header(DocumentHeader, testDocument).Method("POST").URI("ipc://localhost/"+cmd).Header("Origin", "tauri://localhost").Header("Tauri-Invoke-Key", "1234ahdsjkl123").Header("Tauri-Callback", "12378123").Header("Tauri-Error", "6243")
 	if kind != "" {
@@ -43,6 +43,86 @@ func post(t *testing.T, cmd, kind string, data []byte) http.Request[[]byte] {
 	}
 	return r
 }
+func TestSchemeRequestOwnership(t *testing.T) {
+	for _, tc := range []struct{ kind, cmd, source, want string }{
+		{rawType, "raw", "\x00\xffA", "\x00\xffA"},
+		{jsonType, "plain", "  {\"a\":1,\"a\":2}\r\n", `{"a":1,"a":2}`},
+		{jsonType, "typed", "  {\"a\":1,\"a\":2}\r\n", `{"a":1,"a":2}`},
+	} {
+		p, v := protocolFixture(t)
+		p.JSONCommands = map[string]bool{"typed": true}
+		// Reusing the Protocol for Get must not transfer ownership implicitly.
+		native := p.GetOwned()
+		for _, owned := range []bool{true, false} {
+			serve := p.Get()
+			if owned {
+				serve = native
+			}
+			r := post(t, tc.cmd, tc.kind, []byte(tc.source))
+			source := bytes.Index(r.Body, []byte(tc.want))
+			serve("main", r, func(http.Response[[]byte]) {})
+			last := v.last
+			if _, present := last.Headers.GetStr(DocumentHeader); present {
+				t.Fatal("document header exposed")
+			}
+			if last.Command != tc.cmd || last.Body.Raw != (tc.kind == rawType) || (last.Arguments != nil) != (tc.cmd == "typed") {
+				t.Fatalf("%s: wrong argument kind", tc.cmd)
+			}
+			if string(last.Body.Data) != tc.want {
+				t.Fatalf("body %q", last.Body.Data)
+			}
+			if same := &last.Body.Data[0] == &r.Body[source]; same != owned || (last.Headers == r.Headers) != owned {
+				t.Errorf("%s: ownership = %t (headers %t), want %t", tc.cmd, same, last.Headers == r.Headers, owned)
+			}
+			if owned {
+				if cap(last.Body.Data) != len(last.Body.Data) {
+					t.Fatal("exposed trailing capacity")
+				}
+			} else {
+				clear(r.Body)
+				r.Headers.RemoveStr("Origin")
+				if _, ok := last.Headers.GetStr("Origin"); !ok || string(last.Body.Data) != tc.want {
+					t.Fatal("lost snapshot")
+				}
+			}
+		}
+	}
+	p, v := protocolFixture(t)
+	padded := append(bytes.Repeat([]byte(" "), 65536), '[', ']')
+	p.GetOwned()("main", post(t, "plain", jsonType, padded), func(http.Response[[]byte]) {})
+	if string(v.last.Body.Data) != "[]" || &v.last.Body.Data[0] == &padded[65536] {
+		t.Fatal("retained padding")
+	}
+}
+
+func BenchmarkSchemeCommandBody(b *testing.B) {
+	for _, name := range []string{"raw", "plain", "typed"} {
+		for _, owned := range []bool{false, true} {
+			mode := "snapshot"
+			if owned {
+				mode = "owned"
+			}
+			b.Run(name+"/"+mode, func(b *testing.B) {
+				p := Protocol{JSONCommands: map[string]bool{"typed": true}, ownsSchemeRequest: owned}
+				kind := jsonType
+				if name == "raw" {
+					kind = rawType
+				}
+				body := []byte(`{"s":"` + strings.Repeat("x", 1<<20) + `"}`)
+				r := post(b, name, kind, body)
+				b.ReportAllocs()
+				b.SetBytes(int64(len(body)))
+				for b.Loop() {
+					req, err := p.parseInvokeRequest(r)
+					if err != nil || len(req.Body.Data) != len(body) {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestParseInvokeCommandObject(t *testing.T) {
 	p := Protocol{JSONCommands: map[string]bool{"echo": true}}
 	body := []byte(` {"a":1,"a":2} `)

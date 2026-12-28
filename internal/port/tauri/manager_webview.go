@@ -527,7 +527,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		})
 	}
 	if _, ok := custom["ipc"]; !ok {
-		p.RegisterUriSchemeProtocol("ipc", shared.Get())
+		p.RegisterUriSchemeProtocol("ipc", shared.GetOwned())
 	}
 	receive := transport.MessageHandler()
 	p.IpcHandler = func(d rt.DetachedWebview, r http.Request[string]) {
