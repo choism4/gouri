@@ -393,6 +393,40 @@ func TestSQLFeatureMatrix(t *testing.T) {
 	}
 }
 
+func TestMigrateUpdaterZip(t *testing.T) {
+	const conf = `{"identifier":"org.example.updates","plugins":{"updater":{"pubkey":"a2V5"}}}`
+	const opt = "tauriplugin.Updater(tauriplugin.UpdateWithoutZip())"
+	for _, tc := range []struct {
+		dependency string
+		noZip      bool
+	}{
+		{`"2"`, false},
+		{`{ version="2",default-features=false,features=["rustls-tls"] }`, true},
+		{`{ version="2",default-features=false,features=["zip"] }`, false},
+		{`{ version="2",default-features=false,features=["default"] }`, false},
+	} {
+		_, main := pluginApp(t, conf, `[dependencies]
+tauri="2"
+tauri-plugin-updater=`+tc.dependency, "")
+		if strings.Contains(main, opt) != tc.noZip || strings.Contains(main, "tauriplugin.Updater()") == tc.noZip {
+			t.Errorf("updater %s: unexpected zip option", tc.dependency)
+		}
+	}
+	report, main := pluginApp(t, conf, `[package]
+name="updates"
+version="0.1.0"
+edition="2021"
+[dependencies]
+tauri="2"
+up={package="tauri-plugin-updater",version="2",default-features=false}
+[target.'cfg(windows)'.dependencies]
+up={package="tauri-plugin-updater",version="2",default-features=false,features=["zip"]}`, "")
+	if strings.Count(main, opt) != 1 || strings.Count(main, "tauriplugin.Updater()") != 1 || !strings.Contains(main, `runtime.GOOS == "windows"`) {
+		t.Errorf("wrong target-specific updater calls: %s", main)
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
 func TestMigrateTargetPlugins(t *testing.T) {
 	report, main := pluginApp(t, `{"identifier":"org.example.notes"}`, `[dependencies]
 tauri="2"

@@ -62,6 +62,17 @@ func TestExtract(t *testing.T) {
 	if _, _, _, err := u.extract([]byte(zipped("../setup.exe", exe))); err == nil {
 		t.Error("a zip with a file outside of it")
 	}
+	u.context.noZip = true
+	for _, data := range []string{zipped("setup.exe", exe), zipped("setup.msi", msi)} {
+		if _, _, _, err := u.extract([]byte(data)); err != ErrInvalidUpdaterFormat {
+			t.Errorf("zip feature disabled: %v", err)
+		}
+	}
+	if _, _, remove, err := u.extract([]byte(exe)); err != nil {
+		t.Error(err)
+	} else {
+		remove()
+	}
 }
 
 func TestShellExecuteError(t *testing.T) {

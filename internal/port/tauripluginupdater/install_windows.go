@@ -100,7 +100,7 @@ func shellExecuteError(code int) error {
 // extract is Update::extract. msi says that path is for msiexec. remove takes the installer away again if it did
 // not start; the files of a .zip stay, as they do upstream.
 func (u *Update) extract(data []byte) (path string, msi bool, remove func(), err error) {
-	if isZip(data) {
+	if !u.context.noZip && isZip(data) {
 		path, msi, err = u.extractZip(data)
 		return path, msi, func() {}, err
 	}

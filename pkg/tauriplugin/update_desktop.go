@@ -57,6 +57,9 @@ func (o updaterOptions) configure(b *tauripluginupdater.UpdaterBuilder) error {
 		})
 	}
 	b.InstallerArgs(o.installerArgs...)
+	if o.noZip {
+		b.NoZip()
+	}
 	if o.noRestart {
 		b.RestartAfterInstall(false)
 	}

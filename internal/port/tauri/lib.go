@@ -274,6 +274,12 @@ func (r managerRef) CommandConfig() (tauriutils.Config, tauriutils.ConfigSchema,
 	return cfg, schema, err
 }
 
+// HasTauriConfig reports whether the application carries its original Tauri
+// configuration. It also identifies projects migrated without a Cargo.lock.
+func (r managerRef) HasTauriConfig() bool {
+	return len(r.manager().context.TauriConfigSource) != 0
+}
+
 // PluginVersion returns the source crate's version, or "" for an unlocked plugin.
 func (r managerRef) PluginVersion(name string) string {
 	return r.manager().context.TauriPluginVersions[name]

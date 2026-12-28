@@ -153,8 +153,10 @@ func (r *RemoteRelease) platform(target string) (ReleaseManifestPlatform, error)
 // updaterContext is UpdaterContext, without what a Go program cannot reach. The last fields are read by the
 // installers for macOS and Windows.
 type updaterContext struct {
-	api    updaterAPI
-	config Config
+	api       updaterAPI
+	fromTauri bool
+	noZip     bool
+	config    Config
 
 	runOnMainThread     func(func()) error
 	appName             string
@@ -229,6 +231,10 @@ func (b *UpdaterBuilder) Proxy(proxy string) error {
 	}
 	return err
 }
+
+// NoZip disables optional archive extraction on Windows and Linux, as
+// when the original plugin was built without its zip feature.
+func (b *UpdaterBuilder) NoZip() { b.context.noZip = true }
 
 // NoProxy is UpdaterBuilder::no_proxy.
 func (b *UpdaterBuilder) NoProxy() { b.noProxy = true }

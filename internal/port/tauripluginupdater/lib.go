@@ -83,6 +83,7 @@ func NewUpdaterBuilder(app *tauri.AppHandle) (*UpdaterBuilder, error) {
 		headers:        http.Header{},
 		context: updaterContext{
 			api:                 state.api,
+			fromTauri:           app.HasTauriConfig(),
 			config:              config,
 			runOnMainThread:     app.RunOnMainThread,
 			appName:             app.PackageInfo().Name,

@@ -444,6 +444,18 @@ and `RestoreUpdate` is `restore_update`. What Rust code gives to
 `updater_builder()`, such as other endpoints, headers or a proxy, are options of
 `CheckUpdate`, or of `Updater` for every check.
 
+On Linux the migrated updater chooses an installer from the original
+plugin version. Version 2.0 handles AppImages. Versions 2.1 through 2.9
+check whether dpkg owns the installed executable. From 2.10 onward,
+including an unlocked project, a Debian or RPM bundle marker selects the
+corresponding installer. Other builds expect an AppImage. The downloaded
+file must still match the expected format.
+
+If Cargo disables the updater’s default features and leaves `zip` off,
+migration adds `tauriplugin.UpdateWithoutZip()`. Windows accepts raw EXE
+or MSI installers and Linux accepts uncompressed AppImages. The macOS
+bundle format is unchanged.
+
 ```go
 store, err := tauriplugin.OpenStore(app, "settings.json")
 err = store.Set("theme", "dark") // a page that has loaded settings.json gets an event
