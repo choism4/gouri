@@ -931,6 +931,65 @@ func TestSharedController(t *testing.T) {
 	}
 }
 
+// A wry 0.58 popup can be the last user of its opener's controller. The
+// controller must then be usable by a later webview with its own handler.
+func TestLastPopupClosesWry058(t *testing.T) {
+	for _, withHandler := range []bool{false, true} {
+		t.Run(fmt.Sprintf("handler=%v", withHandler), func(t *testing.T) {
+			f := newFake(t)
+			var got []string
+			opener, _ := f.webview(func(o *options) {
+				o.Extension.Wry058 = true
+				if withHandler {
+					o.IPCHandler = func(r wry.Request[string]) { got = append(got, "old "+r.Body) }
+				}
+			})
+			controller := f.Retain(opener.manager)
+			defer f.drop(controller)
+			cfg := f.Retain(f.o(opener.webview).config)
+			defer f.drop(cfg)
+			open := func(id string) *InnerWebView {
+				f.o(cfg).kind = "configuration"
+				f.o(cfg).keys = map[string]any{}
+				view, _ := f.webview(func(o *options) {
+					o.Extension.Wry058 = true
+					o.ID = &id
+					o.WebViewConfiguration = NewOwned(f.Retain(cfg))
+					o.IPCHandler = func(r wry.Request[string]) { got = append(got, id+" "+r.Body) }
+				})
+				return view
+			}
+			first, last := open("first"), open("last")
+			opener.Close()
+			first.Close()
+			if active := f.o(controller).messages["ipc"] != 0; active != withHandler {
+				t.Fatalf("handler while a popup is open = %v", active)
+			}
+			if withHandler {
+				f.post(last.webview, "live", "tauri://localhost/", true)
+			}
+			last.Close()
+			if f.o(controller).messages["ipc"] != 0 {
+				t.Error("opener's handler survived the last popup")
+				removeIPCHandler(controller)
+			}
+			if removed := position(f.log, "RemoveScriptMessageHandler") >= 0; removed != withHandler {
+				t.Fatalf("removed handler = %v, installed = %v", removed, withHandler)
+			}
+			next := open("next")
+			f.post(next.webview, "new", "tauri://localhost/", true)
+			next.Close()
+			want := []string{"next new"}
+			if withHandler {
+				want = append([]string{"old live"}, want...)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // TestSecondMessageHandler is a third web view on a controller whose opener was closed first. Upstream
 // catches the exception of WebKit, and the old handler goes on.
 func TestSecondMessageHandler(t *testing.T) {

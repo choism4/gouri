@@ -39,30 +39,38 @@ var webviewStates = map[string]*webviewState{}
 // is already above zero, the new webview skips its init scripts and ipc handler: the opener's
 // already serve the controller, and removing the handler on drop would remove the opener's.
 //
-// Upstream quirk: if the opener is closed first, its ipc handler stays on the controller for good, as
-// the popup, which is then the last one, has none to remove.
-var controllerRefCount = map[ID]int{}
+// wry 0.58.2 also remembers an installed IPC handler until the last user goes
+// away. With 0.57 only the original installer removes the handler on close.
+var controllerRefCount = map[ID]*controllerUsers{}
 
-// retainController increments the reference count of controller, returning whether another live
-// webview already uses it.
-func retainController(controller ID) bool {
-	controllerRefCount[controller]++
-	return controllerRefCount[controller] > 1
+type controllerUsers struct {
+	count     int
+	sharedIPC bool
 }
 
-// releaseController decrements the reference count of controller, returning if this is the last
-// webview using it.
-func releaseController(controller ID) bool {
-	count, ok := controllerRefCount[controller]
-	if !ok {
+// retainController increments the reference count and reports whether the controller is shared.
+func retainController(controller ID) bool {
+	users := controllerRefCount[controller]
+	if users == nil {
+		users = &controllerUsers{}
+		controllerRefCount[controller] = users
+	}
+	users.count++
+	return users.count > 1
+}
+
+// releaseController returns whether the last user should unregister the IPC handler.
+func releaseController(controller ID, installer bool) bool {
+	users := controllerRefCount[controller]
+	if users == nil {
 		return false
 	}
-	if count > 1 {
-		controllerRefCount[controller]--
+	users.count--
+	if users.count > 0 {
 		return false
 	}
 	delete(controllerRefCount, controller)
-	return true
+	return installer || users.sharedIPC
 }
 
 // Errors that upstream does not have. It panics on the first two, and its types rule out the
@@ -358,6 +366,9 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 	if !sharesController && attributes.IPCHandler != nil {
 		if w.ipcHandlerDelegate = newWryWebViewDelegate(w.manager, webview, attributes.IPCHandler); w.ipcHandlerDelegate == 0 {
 			return nil, fmt.Errorf("%w: WryWebViewDelegate", ErrNativeObject)
+		}
+		if attributes.Extension.Wry058 {
+			controllerRefCount[w.manager].sharedIPC = true
 		}
 	}
 

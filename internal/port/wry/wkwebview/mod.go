@@ -348,10 +348,12 @@ func (w *InnerWebView) close() {
 	}
 	// This prevents a segfault on the did_receive hook,
 	// see https://github.com/tauri-apps/wry/pull/700
-	if w.countsController && releaseController(w.manager) && w.ipcHandlerDelegate != 0 {
+	if w.countsController && releaseController(w.manager, w.ipcHandlerDelegate != 0) {
 		// this will decrease the retain count of the ipc handler and trigger the drop
 		removeIPCHandler(w.manager)
-		sys.Release(take(&w.ipcHandlerDelegate))
+		if w.ipcHandlerDelegate != 0 {
+			sys.Release(take(&w.ipcHandlerDelegate))
+		}
 	}
 	if w.webview != 0 {
 		// Remove webview from window's NSView before dropping.
