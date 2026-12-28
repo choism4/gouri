@@ -96,3 +96,39 @@ func TestEnumOptionalPayload(t *testing.T) {
 		}
 	}
 }
+
+func TestUntaggedAlternativesReadTheOriginalPayload(t *testing.T) {
+	e := Enum{Name: "Source", Tag: "kind", DenyUnknownFields: true}
+	input := []byte(`{"kind":"other","path":"a"}`)
+	if _, err := e.Decode(input, Variant{Name: "file"}); err == nil {
+		t.Fatal("unknown tag selected a variant")
+	}
+	v, err := e.Untagged(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var path, kind string
+	if v.Unit("Missing") == nil || v.Newtype(Field{Dest: &path}) == nil || v.Struct("Path", Field{Name: "path", Dest: &path}) == nil {
+		t.Fatal("wrong shape or unconsumed field accepted")
+	}
+	if err := v.Struct("Legacy", Field{Name: "path", Dest: &path}, Field{Name: "kind", Dest: &kind}); err != nil || kind != "other" || path != "a" {
+		t.Fatalf("original input: %q %q %v", kind, path, err)
+	}
+	if _, err := e.Untagged([]byte(`{`)); err == nil {
+		t.Fatal("invalid JSON accepted")
+	}
+	seq, err := e.Untagged([]byte("[]"))
+	if err != nil || seq.Tuple("Empty") != nil || seq.Struct("Empty") == nil {
+		t.Fatalf("empty sequence: %v", err)
+	}
+	x, err := e.Untagged([]byte("null"))
+	if err != nil || x.Unit("Missing") != nil {
+		t.Fatalf("unit: %v", err)
+	}
+	var small uint8
+	var large uint16
+	n, err := e.Untagged([]byte("256"))
+	if err != nil || n.Newtype(Field{Dest: &small}) == nil || n.Newtype(Field{Dest: &large}) != nil || large != 256 {
+		t.Fatalf("integer: %d %d %v", small, large, err)
+	}
+}

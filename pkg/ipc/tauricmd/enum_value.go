@@ -26,6 +26,7 @@ type EnumValue struct {
 	enum     Enum
 	value    any
 	supplied bool
+	untagged bool
 	trailing error
 }
 
@@ -46,6 +47,18 @@ func (e Enum) Decode(data []byte, variants ...Variant) (EnumValue, error) {
 		err = v.adjacent(raw, variants)
 	}
 	return v, err
+}
+
+// Untagged parses a payload once for all untagged alternatives. Each
+// trial must supply fresh destinations. A fallback on a tagged enum sees
+// the original input, including any tag and content keys.
+func (e Enum) Untagged(data []byte) (EnumValue, error) {
+	raw, err := serdejson.Parse(data)
+	if err != nil {
+		return EnumValue{}, err
+	}
+	e.Tag, e.Content = "", ""
+	return EnumValue{enum: e, value: raw, supplied: true, untagged: true}, nil
 }
 
 func (v *EnumValue) external(raw any, variants []Variant) error {
@@ -237,7 +250,7 @@ func (v EnumValue) Tuple(rustName string, fields ...Field) error {
 		}
 		return port.InvalidType(v.value, expected)
 	}
-	if len(seq) == 0 && v.enum.Tag == "" {
+	if len(seq) == 0 && v.enum.Tag == "" && !v.untagged {
 		return port.InvalidType(nil, expected)
 	}
 	return v.finish(decodeElements(seq, expected, fields))
