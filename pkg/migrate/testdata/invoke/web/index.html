@@ -355,7 +355,6 @@ async function main(){
     [], [{}], [{value:{first:0,second:"A"}}], [{value:{first:65536,second:"b"}}], [{value:[7,5]}],
     [{value:null}], [{value:[]},null], [{value:{first:1}}]
   ]) await test("echo_nested_row",{value})
-  result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
   for (const value of [
     {type:"upload",data:{file:"ok"}},{data:{file:"x"},type:"upload"},{type:"count",data:3},["count",4]
   ]) await test("echo_strict_reply",{value})
@@ -401,6 +400,7 @@ async function main(){
     await test("echo_left_row",{value:{code:value,phase:"done"}})
     await test("echo_right_row",{value:{code:value,phase:{status:"waiting",level:value}}})
   }
+  result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
