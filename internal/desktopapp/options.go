@@ -26,7 +26,12 @@ type RouterFunc func(ctx context.Context, raw []byte) (evalJS string, err error)
 // WithSetup runs fn once on the owner thread after the configured windows
 // and assets are ready and before the Ready event.
 func WithSetup(fn func(core.App) error) Option {
-	return func(a *App) { a.set.setup = fn }
+	return func(a *App) {
+		a.set.setup = nil
+		if fn != nil {
+			a.set.setup = func() error { return fn(a) }
+		}
+	}
 }
 
 // WithLogger sets the logger. The default writes JSON to stderr.

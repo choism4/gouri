@@ -43,6 +43,9 @@ func (e ExitError) Error() string { return fmt.Sprintf("runtime: exit code %d", 
 
 // Options is what an application is made of.
 type Options struct {
+	// Setup is the application callback after the configured windows and assets
+	// are ready. It runs once, before the Ready event.
+	Setup        func() error
 	WindowEvents *WindowEvents // optional public plugin bindings
 	Settings     Settings
 	Logger       *slog.Logger // nil for slog.Default
@@ -538,6 +541,12 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 			_ = handle.RequestExit(0)
 		}
 		return nil
+	}
+	if setup := a.opts.Setup; setup != nil {
+		b, err = b.Setup(func(*tauri.App) error { return setup() })
+		if err != nil {
+			return nil, err
+		}
 	}
 	return b.Build(context)
 }
