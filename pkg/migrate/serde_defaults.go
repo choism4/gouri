@@ -152,8 +152,7 @@ func resolveSerdeDefaults(raw *rawRustScan) {
 			}
 		}
 	}
-	for i := range raw.structs {
-		s := &raw.structs[i]
+	for _, s := range raw.records() {
 		derived := s.Default && s.defaultFunc == "" && slices.Contains(s.Derives, "Default")
 		if s.Default && !derived {
 			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: %s uses a custom struct default; port its initial values manually", s.SourceFile, s.Line, s.rustName))

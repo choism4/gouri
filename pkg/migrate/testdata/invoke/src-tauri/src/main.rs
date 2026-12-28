@@ -106,6 +106,79 @@ fn echo_empty_tuple(value: EmptyTuple) -> EmptyTuple {
 fn echo_snapshot(value: Snapshot) -> Snapshot {
     value
 }
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum CanvasEdit {
+    Reset,
+    #[serde(alias = "zoom", rename = "setScale")]
+    Scale(u8),
+    Pan(i16, Option<i16>),
+    #[serde(rename_all = "camelCase")]
+    AddLayer {
+        layer_name: String,
+        #[serde(alias = "on", default)]
+        is_hidden: bool,
+        #[serde(default)]
+        anchor: Option<MapPoint>,
+    },
+    Update(DisplayName),
+    Empty(),
+    Named {},
+}
+#[tauri::command]
+fn echo_canvas_edit(value: CanvasEdit) -> CanvasEdit {
+    value
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ResizeInfo {
+    width: u16,
+    #[serde(default)]
+    smooth: bool,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Action {
+    Ready,
+    MoveTo { x: i8, y: Option<i8> },
+    Resize(ResizeInfo),
+    #[serde(other)]
+    Other,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+enum Reply {
+    Done,
+    SetSize(u16),
+    Label(Option<String>),
+    Move(i8, bool),
+    Point { x: i8, y: Option<i8> },
+}
+#[tauri::command]
+fn echo_action(value: Action) -> Action {
+    value
+}
+#[tauri::command]
+fn echo_reply(value: Reply) -> Reply {
+    value
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag="type", rename = "Report", deny_unknown_fields, rename_all="snake_case")]
+enum DisplayAction {
+    #[serde(alias="r")]
+    Ready,
+    Load { path: String },
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag="type",content="data",rename_all="snake_case",deny_unknown_fields)]
+enum StrictReply {
+    Ready,
+    Upload { file: String },
+    Count(u8),
+}
+#[tauri::command]
+fn echo_display_action(value: DisplayAction) -> DisplayAction { value }
+#[tauri::command]
+fn echo_strict_reply(value: StrictReply) -> StrictReply { value }
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -594,6 +667,11 @@ fn main() {
             echo_marker,
             echo_empty_tuple,
             echo_snapshot,
+            echo_canvas_edit,
+            echo_action,
+            echo_reply,
+            echo_display_action,
+            echo_strict_reply,
             echo_view,
             echo_record,
             list_bytes,

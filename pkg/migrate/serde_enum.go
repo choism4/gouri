@@ -8,9 +8,12 @@ import (
 	"strings"
 )
 
-// parseUnitVariants deliberately leaves data-carrying, internally tagged
-// and custom representations on the generic path. Their JSON is not a string.
-func parseUnitVariants(decl string, attrs []rustAttr) []RustVariant {
+// parseSerdeVariants keeps the string representation for ordinary unit
+// enums. Other supported layouts get distinct Go payload types.
+func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVariant {
+	var layout RustTaggedEnum
+	var fieldRule string
+	var hasPayload bool
 	body := strings.TrimSpace(decl)
 	if !strings.HasPrefix(body, "{") || !strings.HasSuffix(body, "}") {
 		return nil
@@ -32,12 +35,24 @@ func parseUnitVariants(decl string, attrs []rustAttr) []RustVariant {
 		for _, p := range params {
 			k, v, _ := strings.Cut(p, "=")
 			switch strings.TrimSpace(k) {
-			case "rename_all":
-				rule, ok = extractRustStringLiteral(v)
-				if !ok {
+			case "rename_all", "rename_all_fields", "tag", "content":
+				value, literal := extractRustStringLiteral(v)
+				if !literal {
 					return nil
 				}
-			case "rename", "bound", "deny_unknown_fields", "crate", "":
+				switch strings.TrimSpace(k) {
+				case "rename_all":
+					rule = value
+				case "rename_all_fields":
+					fieldRule = value
+				case "tag":
+					layout.Tag = value
+				case "content":
+					layout.Content = value
+				}
+			case "deny_unknown_fields":
+				layout.DenyUnknownFields = true
+			case "rename", "bound", "crate", "":
 			default:
 				return nil
 			}
@@ -50,6 +65,7 @@ func parseUnitVariants(decl string, attrs []rustAttr) []RustVariant {
 			continue
 		}
 		var v RustVariant
+		fieldsRule := fieldRule
 		renamed := false
 		for strings.HasPrefix(item, "#[") {
 			end, _ := matchBalanced(item, 1, '[', ']')
@@ -78,6 +94,11 @@ func parseUnitVariants(decl string, attrs []rustAttr) []RustVariant {
 						return nil
 					}
 					v.JSONName, renamed = name, true
+				case "rename_all":
+					if !literal {
+						return nil
+					}
+					fieldsRule = name
 				case "alias":
 					if !literal {
 						return nil
@@ -94,14 +115,36 @@ func parseUnitVariants(decl string, attrs []rustAttr) []RustVariant {
 		name, pos := readIdent(item, 0)
 		rest := strings.TrimSpace(item[pos:])
 		// Explicit discriminants do not affect normal serde derives.
-		if name == "" || (rest != "" && !strings.HasPrefix(rest, "=")) {
+		if name == "" {
 			return nil
 		}
 		v.RustName = strings.TrimPrefix(name, "r#")
+		if rest != "" && !strings.HasPrefix(rest, "=") {
+			var shape string
+			switch {
+			case rest[0] == '(' && strings.HasSuffix(rest, ")"):
+				shape = "tuple"
+			case rest[0] == '{' && strings.HasSuffix(rest, "}"):
+			default:
+				return nil
+			}
+			fields := parseStructFields(rest[1:len(rest)-1], fieldsRule, false, shape == "tuple")
+			if shape == "tuple" && len(fields) == 1 {
+				shape = "newtype"
+				fields[0].GoName = "Value"
+			}
+			v.Payload = &RustStruct{Shape: shape, Fields: fields, SourceFile: e.SourceFile, Line: e.Line, SerdeName: e.RustName + "::" + v.RustName, DenyUnknownFields: layout.DenyUnknownFields}
+			hasPayload = true
+		}
 		if !renamed {
 			v.JSONName = serdeVariantName(v.RustName, rule)
 		}
 		variants = append(variants, v)
+	}
+	if len(variants) > 0 && (layout.Tag != "" || hasPayload) {
+		layout.Variants = variants
+		e.Tagged = &layout
+		return nil
 	}
 	return variants
 }
@@ -147,8 +190,19 @@ func serdeVariantName(name, rule string) string {
 }
 
 func (m *rustModule) recordVariants(e RustEnum) {
-	for _, v := range e.Variants {
-		js, _ := json.Marshal(v.JSONName)
+	variants := e.Variants
+	if e.Tagged != nil {
+		variants = e.Tagged.Variants
+	}
+	for _, v := range variants {
+		if v.Payload != nil {
+			continue
+		}
+		var value any = v.JSONName
+		if e.Tagged != nil && e.Tagged.Tag != "" {
+			value = map[string]string{e.Tagged.Tag: v.JSONName}
+		}
+		js, _ := json.Marshal(value)
 		m.defaults = append(m.defaults, defaultItem{scope: m, name: e.RustName + "::" + v.RustName, constant: true, literal: string(js)})
 		if v.Default {
 			if m.defaultVariants == nil {
@@ -159,10 +213,8 @@ func (m *rustModule) recordVariants(e RustEnum) {
 	}
 }
 
-func emitUnitEnum(b *bytes.Buffer, e RustEnum) {
-	fmt.Fprintf(b, "type %s string\n\nfunc (dst *%s) UnmarshalJSON(data []byte) error {\n", e.Name, e.Name)
-	b.WriteString("name,err:=tauricmd.UnitVariant(data,\n")
-	for _, v := range e.Variants {
+func emitVariantNames(b *bytes.Buffer, variants []RustVariant) {
+	for _, v := range variants {
 		fmt.Fprintf(b, "tauricmd.Variant{Name:%q,", v.JSONName)
 		if len(v.Aliases) > 0 {
 			fmt.Fprintf(b, "Aliases:%#v,", v.Aliases)
@@ -172,6 +224,12 @@ func emitUnitEnum(b *bytes.Buffer, e RustEnum) {
 		}
 		b.WriteString("},\n")
 	}
+}
+
+func emitUnitEnum(b *bytes.Buffer, e RustEnum) {
+	fmt.Fprintf(b, "type %s string\n\nfunc (dst *%s) UnmarshalJSON(data []byte) error {\n", e.Name, e.Name)
+	b.WriteString("name,err:=tauricmd.UnitVariant(data,\n")
+	emitVariantNames(b, e.Variants)
 	fmt.Fprintf(b, ")\nif err==nil {*dst=%s(name)}\nreturn err\n}\n\n", e.Name)
 }
 
@@ -180,7 +238,18 @@ func emitUnitEnum(b *bytes.Buffer, e RustEnum) {
 // No test value is installed as an application default.
 func enumSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string) {
 	names := map[string]string{}
+	cases := map[string]string{}
 	for _, e := range plan.enums {
+		if e.Tagged != nil {
+			for _, v := range e.Tagged.Variants {
+				if v.goName != "" && (cases[e.Name] == "" || v.Payload == nil) {
+					cases[e.Name] = v.goName
+					if v.Payload == nil {
+						break
+					}
+				}
+			}
+		}
 		if len(e.Variants) > 0 {
 			names[e.Name] = e.Variants[0].JSONName
 		}
@@ -196,7 +265,7 @@ func enumSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string
 	active := map[string]bool{}
 	var emit func(*bytes.Buffer, string, string)
 	emit = func(b *bytes.Buffer, dst, typ string) {
-		if len(names) == 0 || active[typ] {
+		if len(names)+len(cases) == 0 || active[typ] {
 			return
 		}
 		if name, ok := names[typ]; ok {
@@ -204,6 +273,12 @@ func enumSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string
 			return
 		}
 		active[typ] = true
+		if c, ok := cases[typ]; ok {
+			ident := fmt.Sprintf("sample%d", len(active))
+			fmt.Fprintf(b, "{\nvar %s %s\n", ident, c)
+			emit(b, ident, c)
+			fmt.Fprintf(b, "%s.Variant=%s\n}\n", dst, ident)
+		}
 		if target, ok := aliases[typ]; ok {
 			emit(b, dst, target)
 		}

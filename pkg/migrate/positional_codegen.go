@@ -35,7 +35,7 @@ func (p serdePlan) positionalStruct(b *bytes.Buffer, s RustStruct) {
 		}
 	default:
 		p.conditionalNewtype(b, s, false)
-		p.readPositionalFields(b, s.Fields, "next")
+		p.readFields(b, s.Fields, "next")
 		fmt.Fprintf(b, "if err:=tauricmd.DecodeTupleStruct(data,%q,fields...);err!=nil{return err}\n", name)
 	}
 	b.WriteString("*dst=next\nreturn nil\n}\n\n")
@@ -105,7 +105,7 @@ func wrappedField(s RustStruct, encode bool) (RustField, bool) {
 	return RustField{}, false
 }
 
-func (p serdePlan) readPositionalFields(b *bytes.Buffer, fs []RustField, dest string) {
+func (p serdePlan) readFields(b *bytes.Buffer, fs []RustField, dest string) {
 	fmt.Fprintf(b, "fields:=make([]tauricmd.Field,0,%d)\n", len(fs))
 	for _, f := range fs {
 		if f.Skipped || f.SkipDeserializing {

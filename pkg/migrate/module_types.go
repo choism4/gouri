@@ -377,8 +377,7 @@ func (idx *moduleTypes) resolveIPCAliases(raw *rawRustScan) {
 func (idx *moduleTypes) resolve(raw *rawRustScan) {
 	idx.ipcTypes = idx.ipcSymbols(raw.modules)
 	idx.resolveIPCAliases(raw)
-	for i := range raw.structs {
-		s := &raw.structs[i]
+	for _, s := range raw.records() {
 		for j := range s.Fields {
 			f := &s.Fields[j]
 			expr := idx.expression(s.scope, f.RustType, s.generics)

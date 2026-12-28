@@ -203,13 +203,13 @@ func Run(opts Options) (Report, error) {
 		return Report{}, fmt.Errorf("generate backend_migrated.go: %w", err)
 	}
 
-	testBytes, testWarnings, err := generateBackendTestGoWithFallback(
+	testBytes, testWarnings, err := generateBackendTests(
 		pkgName,
 		scanRes.Structs,
 		scanRes.Enums,
 		scanRes.TypeAliases,
 		scanRes.Commands,
-		true,
+		true, shouldEmitMain,
 	)
 	warnings = append(warnings, testWarnings...)
 	if err != nil {
@@ -480,6 +480,7 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 	}
 
 	if appCommands {
+		cleanStructs = bindTaggedEnums(cleanStructs, cleanEnums, declared)
 		cleanStructs = bindAppTuples(cleanStructs, cleanAliases, cleanCmds, declared)
 	}
 
@@ -749,7 +750,7 @@ func generateBackendGoWithFallback(
 
 	needsArgs := appCommands && plan.useSequenceTypes()
 	serde := planSerde(&plan, appCommands)
-	needsArgs = needsArgs || plan.channelID || serde.strict || (appCommands && slices.ContainsFunc(plan.enums, func(e RustEnum) bool { return len(e.Variants) > 0 }))
+	needsArgs = needsArgs || plan.channelID || serde.strict || (appCommands && slices.ContainsFunc(plan.enums, func(e RustEnum) bool { return len(e.Variants) > 0 || e.Tagged != nil }))
 	var aliasedCommands []RustCommand
 	needsJSONDecode := false
 	needsRuntime := serde.target
@@ -800,7 +801,9 @@ func generateBackendGoWithFallback(
 
 	for _, e := range plan.enums {
 		fmt.Fprintf(&buf, "// %s was migrated from Rust enum in %s:%d.\n", e.Name, e.SourceFile, e.Line)
-		if appCommands && len(e.Variants) > 0 {
+		if appCommands && e.Tagged != nil {
+			serde.taggedEnum(&buf, e)
+		} else if appCommands && len(e.Variants) > 0 {
 			emitUnitEnum(&buf, e)
 		} else {
 			fmt.Fprintf(&buf, "type %s = any\n\n", e.Name)
@@ -1114,7 +1117,11 @@ func generateBackendTestGoWithFallback(
 	commands []RustCommand,
 	allowUnformattedFallback bool,
 ) ([]byte, []string, error) {
-	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands, false)
+	return generateBackendTests(pkgName, structs, enums, typeAliases, commands, allowUnformattedFallback, false)
+}
+
+func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum, typeAliases []RustTypeAlias, commands []RustCommand, allowUnformattedFallback, appCommands bool) ([]byte, []string, error) {
+	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands, appCommands)
 	var buf bytes.Buffer
 	var warnings []string
 	samples := enumSamples(&plan)

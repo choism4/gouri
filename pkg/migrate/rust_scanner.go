@@ -53,6 +53,7 @@ func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustSca
 		fileScan := parseRustSourceRaw(f.relPath, f.src, includeTests)
 		combined.modules = append(combined.modules, fileScan.modules...)
 		combined.structs = append(combined.structs, fileScan.structs...)
+		combined.payloads = append(combined.payloads, fileScan.payloads...)
 		combined.enums = append(combined.enums, fileScan.enums...)
 		combined.typeAliases = append(combined.typeAliases, fileScan.typeAliases...)
 		combined.commands = append(combined.commands, fileScan.commands...)
@@ -114,12 +115,19 @@ type rawCommandParam struct {
 type rawRustScan struct {
 	modules       []*rustModule
 	structs       []moduleStruct
+	payloads      []moduleStruct
 	enums         []RustEnum
 	typeAliases   []moduleAlias
 	commands      []rawRustCommand
 	handlers      []invokeHandler
 	injectedTypes map[string]bool
 	warnings      []string
+}
+
+// Payload fields use module imports and default functions just like
+// struct fields. Variants do not introduce new Rust struct names.
+func (r *rawRustScan) records() []moduleStruct {
+	return append(r.structs[:len(r.structs):len(r.structs)], r.payloads...)
 }
 
 // ParseRustSource extracts Serde structs and #[tauri::command] functions from Rust source text.
@@ -326,6 +334,13 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 					scope := scopes[len(scopes)-1]
 					scope.enumNames = append(scope.enumNames, parsed.RustName)
 					scope.recordVariants(parsed)
+					if parsed.Tagged != nil {
+						for _, v := range parsed.Tagged.Variants {
+							if v.Payload != nil {
+								out.payloads = append(out.payloads, moduleStruct{scope: scope, rustName: v.Payload.SerdeName, RustStruct: *v.Payload})
+							}
+						}
+					}
 				}
 				i = endIdx
 				line += addedLines
@@ -799,13 +814,14 @@ func parseRustEnum(relFile string, enumLine int, src string, pos int, attrs []ru
 	addedLines += nl2
 
 	goName := sanitizeGoIdent(rustIdentToGoPascal(rawName), "MigratedEnum")
-	return RustEnum{
-		Variants:   parseUnitVariants(src[p:endIdx], attrs),
+	e := RustEnum{
 		Name:       goName,
 		RustName:   rawName,
 		SourceFile: relFile,
 		Line:       enumLine,
-	}, endIdx, addedLines, true
+	}
+	e.Variants = parseSerdeVariants(&e, src[p:endIdx], attrs)
+	return e, endIdx, addedLines, true
 }
 
 func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alias RustTypeAlias, endIdx int, addedLines int, ok bool) {
@@ -1276,6 +1292,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 		// with the same Go name cannot safely share a strict decoder.
 		if i+1 < len(sortedEnums) && sortedEnums[i+1].Name == e.Name {
 			e.Variants = nil
+			e.Tagged = nil
 		}
 		if declaredTypes[e.Name] {
 			warnings = append(warnings, fmt.Sprintf("duplicate type %q (enum at %s:%d) skipped", e.Name, e.SourceFile, e.Line))

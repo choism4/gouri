@@ -220,6 +220,31 @@ async function main(){
   const snapshot = {title:"Home",ids:[1,2],points:[[1,null],[2,34,true]],marker:null,tuple:[]}
   for (const patch of [{},{ids:[1,-1]},{points:[[1]]},{title:{value:"x"}},{marker:{}},{tuple:null}])
     await test("echo_snapshot",{value:{...snapshot,...patch}})
+  for (const value of [
+    null, true, 0, [], {}, {reset:null,pan:null}, "reset", {reset:null}, {reset:1}, "missing", {missing:1},
+    "zoom", {zoom:1}, {setScale:null}, {setScale:"1"}, {scale:2}, {setScale:256},
+    "pan", {pan:null}, {pan:{}}, {pan:[]}, {pan:[1]}, {pan:[0,null]}, {pan:[0,-1]}, {pan:[1,"1"]}, {pan:[1,-1,3]},
+    "addLayer", {addLayer:null}, {addLayer:1}, {addLayer:[]}, {addLayer:["Title",true]},
+    {addLayer:{}}, {addLayer:{layer_name:"ignored"}}, {addLayer:{layerName:"Title",other:1}},
+    {addLayer:{layerName:"Title",on:true,anchor:[-1,null]}}, {addLayer:{layerName:"Title",on:true,isHidden:false}},
+    {update:"next"}, {update:23}, "empty", {empty:null}, {empty:[]}, {empty:[1]}, "named", {named:null}, {named:[]}, {named:{}}
+  ]) await test("echo_canvas_edit",{value})
+  for (const value of [
+    null,1,"ready",[],["ready"],["move_to",1,null],["resize",{width:23}],{}, {kind:0},{kind:null},{kind:true},{kind:"other"},{kind:"bogus",x:3},
+    {kind:"ready"},{kind:"ready",x:1},{kind:"move_to"},{kind:"move_to",x:-1},{kind:"move_to",x:666},{kind:"move_to",x:null},
+    {kind:"resize"},{kind:"resize",width:300},{kind:"resize",width:-1},{kind:"resize",width:"3"},{kind:"resize",value:{width:300}}
+  ]) await test("echo_action",{value})
+  for (const value of [
+    null,1,"done",[],["done"],["done",null],["move",[1,true]],["point",{x:1},true],{}, {value:1},{kind:0,value:1},{kind:null},{kind:"unknown"},
+    {kind:"done"},{kind:"done",value:null},{kind:"done",value:1},{kind:"done",x:1},
+    {kind:"label"},{kind:"label",value:"a"},{kind:"label",value:null},{kind:"setSize"},{kind:"setSize",value:null},{kind:"setSize",value:2},
+    {kind:"move"},{kind:"move",value:[]},{kind:"move",value:[45]},{kind:"move",value:[2,false]}, {kind:"move",value:[0,0]},
+    {kind:"move",value:{x:1}},{kind:"point",value:[0]},{kind:"point",value:null},{kind:"point",value:{}},{kind:"point",value:{x:2}}
+  ]) await test("echo_reply",{value})
+  for (const value of [null,[],["ready",1],["load"],["load","x"],["load","x",0],["r",null],{type:"ready",bad:3},{type:"load",p:1},{type:"load",path:"a",x:2},{type:true},{type:"bad"},{type:{ready:null}}]) await test("echo_display_action",{value})
+  for (const value of [null,{type:"ready",a:1},{type:"ready",z:2},{type:"ready",data:"a"},{type:"count",data:-1,zz:0},{type:"count",data:3,z:0},{type:"upload",data:{key:true}},{type:"upload",data:["a"]},{type:{ready:null}},{type:{ready:0}},{data:{},type:"missing"},["unknown"],["count",-1,3],["upload",["filename"]],["ready",1]]) await test("echo_strict_reply",{value})
+  for (const value of [["ready",0],["move_to"],["move_to",1],["move_to",1,2,3],["resize",3],["unknown",1],{kind:{}},{kind:[]},{kind:241}]) await test("echo_action",{value})
+  for (const value of [["done",1],["setSize"],["point",[]],{kind:"move",value:"a"}, {kind:"point",value:3}, {kind:"point"}, {kind:{label:null}}, {kind:[]}, {kind:"move",value: [1,true,2]}]) await test("echo_reply",{value})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
