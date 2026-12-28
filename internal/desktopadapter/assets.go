@@ -215,7 +215,6 @@ func (a assetFiles) Open(name string) (protocol.AssetFile, error) {
 	}
 	return assetFile{f}, nil
 }
-func (assetFiles) Parse(data []byte, name string) string { return tauriutils.ParseMimeType(data, name) }
 
 func configureFiles(ctx *tauri.Context, app Application, parser scope.PathParser) error {
 	cfg := app.Config.App.Security.AssetProtocol
@@ -229,10 +228,13 @@ func configureFiles(ctx *tauri.Context, app Application, parser scope.PathParser
 	if err != nil {
 		return err
 	}
-	files := assetFiles{scope: s}
-	opts := protocol.AssetOptions{Scope: fileScope{s}, Mime: files, FS: files}
+	opts := protocol.AssetOptions{
+		Scope:  fileScope{s},
+		FS:     assetFiles{scope: s},
+		Mime:   tauriutils.MimeParserForVersion(app.TauriDependencies["tauri/tauri-utils"]),
+		Ranges: httprange.ForVersion(app.TauriDependencies["tauri/http-range"]),
+	}
 	opts = opts.WithTauriVersion(app.TauriCrateVersion)
-	opts.Ranges = httprange.ForVersion(app.TauriDependencies["tauri/http-range"])
 	ctx.AssetProtocol = &opts
 	previous := ctx.AllowDrop
 	ctx.AllowDrop = func(name string, directory, recursive bool) {

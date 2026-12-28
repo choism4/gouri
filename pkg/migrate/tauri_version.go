@@ -15,6 +15,7 @@ var trackedLibraries = map[string]string{
 	"auto-launch":       "tauri-plugin-autostart",
 	"zbus":              "tauri-plugin-single-instance",
 	"tauri-runtime-wry": "tauri",
+	"tauri-utils":       "tauri",
 	"http-range":        "tauri",
 }
 

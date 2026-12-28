@@ -624,6 +624,12 @@ were outside that run.
   are escaped as Desktop Entry text to avoid generating extra keys or
   invalid launcher files. A multiline description can therefore differ
   from the raw template substitution in Tauri.
+- For bundled content and `asset://` files, migration follows the
+  `tauri-utils` version that Tauri resolves in `Cargo.lock`. Through
+  2.10.2 extensions are case-sensitive. Version 2.10.3 recognizes case
+  variants. From 2.10.4 a known text extension takes precedence over
+  content detection, so a JavaScript file containing `%PDF` still loads
+  as JavaScript. Older versions bypass detection only for `.svg`.
 - With `app.security.assetProtocol.enable` the desktop runtime serves
   `asset://` using the configured scope and subsequent file selections,
   drops and restored asset grants. New migrations leave that handler in

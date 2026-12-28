@@ -216,7 +216,13 @@ dependencies=["tauri","tauri-runtime-wry 1.5.0","auto-launch 0.5.0", "tauri-plug
 [[package]]
 name="tauri"
 version="2.11.6"
-dependencies=["tauri-runtime-wry 2.11.4","http-range 0.1.5"]
+dependencies=["tauri-runtime-wry 2.11.4","http-range 0.1.5","tauri-utils 2.10.2"]
+[[package]]
+name="tauri-utils"
+version="2.10.4"
+[[package]]
+name="tauri-utils"
+version="2.10.2"
 [[package]]
 name="http-range"
 version="0.1.7"
@@ -265,6 +271,9 @@ version="0.6.0"
 			for _, build := range []core.BuildConfig{saved.Build, result.Config.Build} {
 				if got := build.TauriDependencies["tauri/tauri-runtime-wry"]; got != "2.11.4" {
 					t.Errorf("tauri-runtime-wry = %q, want 2.11.4", got)
+				}
+				if got := build.TauriDependencies["tauri/tauri-utils"]; got != "2.10.2" {
+					t.Errorf("tauri-utils = %q, want 2.10.2", got)
 				}
 				if got := build.TauriDependencies["tauri/http-range"]; got != "0.1.5" {
 					t.Errorf("http-range = %q, want 0.1.5", got)

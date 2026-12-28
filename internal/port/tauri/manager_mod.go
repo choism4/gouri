@@ -44,6 +44,7 @@ type AppManager struct {
 	preparing   map[string]*viewIdentity
 	profileDirs map[string]struct{} // Windows data directories, including closed webviews
 	channels    *ipc.ChannelDataIpcQueue
+	assetMime   tauriutils.MimeParser
 	channelWire ipc.ChannelFormat
 	legacyEmit  bool // Tauri 2.0 did not match AnyLabel listeners for targeted emits.
 	interceptor ipc.ChannelInterceptorFn
@@ -66,6 +67,7 @@ func newAppManager(ctx *Context, o *applicationOptions) (*AppManager, error) {
 		context: ctx, factory: o.factory, state: o.state,
 		windows: map[string]*Window{}, webviews: map[string]*Webview{},
 		listeners: event.NewListeners(), channels: ipc.NewChannelDataIpcQueue(),
+		assetMime:   tauriutils.MimeParserForVersion(ctx.TauriDependencies["tauri/tauri-utils"]),
 		channelWire: channelFormatForVersion(ctx.TauriCrateVersion),
 		legacyEmit:  coreBefore(ctx.TauriCrateVersion, 1),
 		key:         o.hooks.invokeKey, hooks: o.hooks, protocols: o.hooks.protocols,
@@ -270,7 +272,7 @@ func (m *AppManager) GetAsset(path string, https bool) (protocol.TauriAsset, err
 					out.Bytes, out.CSPHeader = m.setCSP(out.Bytes, *csp, assets.CspHashes(key), https)
 				}
 			}
-			out.MimeType = tauriutils.ParseMimeType(out.Bytes, path)
+			out.MimeType = m.assetMime.Parse(out.Bytes, path)
 			return out, nil
 		}
 	}

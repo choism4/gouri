@@ -48,7 +48,11 @@ func connectedFor(t *testing.T, cfg core.Config, opts publicassets.Options, sett
 	if e != nil {
 		t.Fatal(e)
 	}
-	ctx := &tauri.Context{Config: app.Config, PackageInfo: app.Package}
+	ctx := &tauri.Context{
+		Config: app.Config, PackageInfo: app.Package,
+		TauriCrateVersion: app.TauriCrateVersion,
+		TauriDependencies: app.TauriDependencies,
+	}
 	b, e := publicassets.Connect(opts)(tauri.AdapterBuilderForTest(&runtimetest.Fake{}), ctx, app)
 	if e != nil {
 		t.Fatal(e)
@@ -540,6 +544,43 @@ func TestConfiguredAssetWinsOverLocalRoot(t *testing.T) {
 	got := request(t, handlers["gouri"], "GET", "gouri://localhost/asset/app.js", map[string]string{"Origin": "gouri://localhost"})
 	if got.Status.Uint16() != 200 || string(got.Body) != "bundled" {
 		t.Fatalf("got %d %q", got.Status.Uint16(), got.Body)
+	}
+}
+
+func TestTauriAssetMimeFollowsResolvedLibrary(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		version, name, data, want string
+	}{
+		{"2.9.3", "book.js", "/* %PDF */", "text/javascript"},
+		{"2.10.0", "book.js", "/* %PDF */", "application/pdf"},
+		{"2.10.2", "app.JS", "const n = 1", "text/html"},
+		{"2.10.3", "app.JS", "const n = 1", "text/javascript"},
+		{"2.10.3", "book.js", "/* %PDF */", "application/pdf"},
+		{"2.10.4", "book.js", "/* %PDF */", "text/javascript"},
+		{"", "book.js", "/* %PDF */", "text/javascript"},
+	} {
+		file := filepath.Join(dir, tc.name)
+		data := []byte(tc.data)
+		if err := os.WriteFile(file, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		cfg := core.Config{Assets: fstest.MapFS{tc.name: {Data: data}}}
+		cfg.Build.TauriDependencies = map[string]string{"tauri/tauri-utils": tc.version}
+		cfg.App.UseTauriOrigin = true
+		cfg.App.Security.AssetProtocol = &core.AssetProtocolConfig{Enable: true}
+		h, c, _ := connected(t, cfg, publicassets.Options{})
+		c.AllowDrop(file, false, false)
+		for scheme, path := range map[string]string{"asset": url.PathEscape(file), "tauri": tc.name} {
+			got := request(t, h[scheme], "GET", scheme+"://localhost/"+path, nil)
+			ct, _ := got.Headers.GetStr("content-type")
+			if got.Status.Uint16() != 200 || string(got.Body) != tc.data || string(ct.Bytes()) != tc.want {
+				t.Errorf("tauri-utils %q %s %s: got %d %q %q, want 200 %q %q", tc.version, scheme, tc.name, got.Status.Uint16(), got.Body, ct.Bytes(), tc.data, tc.want)
+			}
+		}
 	}
 }
 

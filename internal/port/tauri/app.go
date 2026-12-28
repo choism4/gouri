@@ -881,7 +881,7 @@ func (r AssetResolver) GetForScheme(path string, https bool) *protocol.TauriAsse
 		if e != nil {
 			return nil
 		}
-		return &protocol.TauriAsset{Bytes: data, MimeType: tauriutils.ParseMimeType(data, path)}
+		return &protocol.TauriAsset{Bytes: data, MimeType: r.m.assetMime.Parse(data, path)}
 	}
 	v, e := r.m.GetAsset(path, https)
 	if e != nil {
