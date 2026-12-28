@@ -28,10 +28,18 @@ type HeaderEntry struct {
 
 type headerBucket struct {
 	key HeaderName
-	// Clones may share the existing values. Never overwrite a value in
-	// place. Clone clips the slice so appends on independent maps cannot
-	// write to the same spare capacity.
-	values []HeaderValue
+	// Like http::HeaderMap, store the first value in the bucket. Only
+	// repeated headers need extra storage. Clone clips the shared tail:
+	// neither map can append into another's spare capacity.
+	first HeaderValue
+	more  *[]HeaderValue
+}
+
+func (b *headerBucket) extra() []HeaderValue {
+	if b.more == nil {
+		return nil
+	}
+	return *b.more
 }
 
 // HeaderMap models http::HeaderMap from Rust's http 1.5.0 crate.
@@ -55,13 +63,38 @@ type HeaderMap struct {
 
 // NewHeaderMap creates an empty HeaderMap.
 func NewHeaderMap() *HeaderMap {
-	return &HeaderMap{index: make(map[HeaderName]int)}
+	return &HeaderMap{}
 }
 
-func (m *HeaderMap) ensure() {
-	if m.index == nil {
-		m.index = make(map[HeaderName]int)
+// Small maps are common on the custom protocol. Keep the same ordered
+// buckets for every map and build an index only for longer lists.
+const smallHeaderMap = 16
+
+func (m *HeaderMap) find(name HeaderName) (int, bool) {
+	if m.index != nil {
+		i, ok := m.index[name]
+		return i, ok
 	}
+	for i := range m.buckets {
+		if m.buckets[i].key == name {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+func (m *HeaderMap) add(name HeaderName, value HeaderValue) {
+	n := len(m.buckets)
+	if n == smallHeaderMap && m.index == nil {
+		m.index = make(map[HeaderName]int, n+1)
+		for i := range m.buckets {
+			m.index[m.buckets[i].key] = i
+		}
+	}
+	if m.index != nil {
+		m.index[name] = n
+	}
+	m.buckets = append(m.buckets, headerBucket{key: name, first: value})
 }
 
 // TryInsert replaces all values for name with value, returning the first
@@ -74,21 +107,17 @@ func (m *HeaderMap) TryInsert(name HeaderName, value HeaderValue) (HeaderValue, 
 	if !name.IsValid() {
 		panic("HeaderMap.TryInsert with zero HeaderName")
 	}
-	m.ensure()
+
 	if len(m.buckets) >= maxHeaderMapKeys {
 		return HeaderValue{}, false, ErrMaxSizeReached
 	}
-	idx, exists := m.index[name]
+	idx, exists := m.find(name)
 	if !exists {
-		m.index[name] = len(m.buckets)
-		m.buckets = append(m.buckets, headerBucket{
-			key:    name,
-			values: []HeaderValue{value.Clone()},
-		})
+		m.add(name, value.Clone())
 		return HeaderValue{}, false, nil
 	}
-	prev := m.buckets[idx].values[0].Clone()
-	m.buckets[idx].values = []HeaderValue{value.Clone()}
+	prev := m.buckets[idx].first.Clone()
+	m.buckets[idx] = headerBucket{key: name, first: value.Clone()}
 	return prev, true, nil
 }
 
@@ -113,20 +142,21 @@ func (m *HeaderMap) TryAppend(name HeaderName, value HeaderValue) (bool, error) 
 	if !name.IsValid() {
 		panic("HeaderMap.TryAppend with zero HeaderName")
 	}
-	m.ensure()
+
 	if len(m.buckets) >= maxHeaderMapKeys {
 		return false, ErrMaxSizeReached
 	}
-	idx, exists := m.index[name]
+	idx, exists := m.find(name)
 	if !exists {
-		m.index[name] = len(m.buckets)
-		m.buckets = append(m.buckets, headerBucket{
-			key:    name,
-			values: []HeaderValue{value.Clone()},
-		})
+		m.add(name, value.Clone())
 		return false, nil
 	}
-	m.buckets[idx].values = append(m.buckets[idx].values, value.Clone())
+	b := &m.buckets[idx]
+	if b.more == nil {
+		b.more = &[]HeaderValue{value.Clone()}
+	} else {
+		*b.more = append(*b.more, value.Clone())
+	}
 	return true, nil
 }
 
@@ -146,16 +176,15 @@ func (m *HeaderMap) Append(name HeaderName, value HeaderValue) bool {
 // (http 1.5.0 src/header/map.rs:844-855). Returns the previous first value and
 // true if name was present, or (HeaderValue{}, false) otherwise.
 func (m *HeaderMap) SetFirst(name HeaderName, value HeaderValue) (HeaderValue, bool) {
-	if m == nil || m.index == nil || !name.IsValid() {
+	if m == nil || !name.IsValid() {
 		return HeaderValue{}, false
 	}
-	idx, exists := m.index[name]
-	if !exists || len(m.buckets[idx].values) == 0 {
+	idx, exists := m.find(name)
+	if !exists {
 		return HeaderValue{}, false
 	}
-	prev := m.buckets[idx].values[0].Clone()
-	m.buckets[idx].values = slices.Clone(m.buckets[idx].values)
-	m.buckets[idx].values[0] = value.Clone()
+	prev := m.buckets[idx].first.Clone()
+	m.buckets[idx].first = value.Clone()
 	return prev, true
 }
 
@@ -170,14 +199,14 @@ func (m *HeaderMap) SetFirstStr(name string, value HeaderValue) (HeaderValue, bo
 
 // Get returns a copy of the first value for name, matching HeaderMap::get.
 func (m *HeaderMap) Get(name HeaderName) (HeaderValue, bool) {
-	if m == nil || m.index == nil || !name.IsValid() {
+	if m == nil || !name.IsValid() {
 		return HeaderValue{}, false
 	}
-	idx, exists := m.index[name]
-	if !exists || len(m.buckets[idx].values) == 0 {
+	idx, exists := m.find(name)
+	if !exists {
 		return HeaderValue{}, false
 	}
-	return m.buckets[idx].values[0].Clone(), true
+	return m.buckets[idx].first.Clone(), true
 }
 
 // GetStr parses name case-insensitively and returns the first value, or
@@ -192,18 +221,17 @@ func (m *HeaderMap) GetStr(name string) (HeaderValue, bool) {
 
 // GetAll returns copies of all values for name in insertion order.
 func (m *HeaderMap) GetAll(name HeaderName) []HeaderValue {
-	if m == nil || m.index == nil || !name.IsValid() {
+	if m == nil || !name.IsValid() {
 		return nil
 	}
-	idx, exists := m.index[name]
-	if !exists || len(m.buckets[idx].values) == 0 {
+	idx, exists := m.find(name)
+	if !exists {
 		return nil
 	}
-	vals := m.buckets[idx].values
-	out := make([]HeaderValue, len(vals))
-	for i, v := range vals {
-		out[i] = v.Clone()
-	}
+	b := &m.buckets[idx]
+	out := make([]HeaderValue, 1+len(b.extra()))
+	out[0] = b.first
+	copy(out[1:], b.extra())
 	return out
 }
 
@@ -218,11 +246,11 @@ func (m *HeaderMap) GetAllStr(name string) []HeaderValue {
 
 // ContainsKey reports whether name is present with at least one value.
 func (m *HeaderMap) ContainsKey(name HeaderName) bool {
-	if m == nil || m.index == nil || !name.IsValid() {
+	if m == nil || !name.IsValid() {
 		return false
 	}
-	idx, exists := m.index[name]
-	return exists && len(m.buckets[idx].values) > 0
+	_, exists := m.find(name)
+	return exists
 }
 
 // ContainsKeyStr parses name case-insensitively and checks presence.
@@ -238,21 +266,23 @@ func (m *HeaderMap) ContainsKeyStr(name string) bool {
 // (matching HeaderMap::remove / remove_found at src/header/map.rs:1585-1615)
 // and returns the first value if present.
 func (m *HeaderMap) Remove(name HeaderName) (HeaderValue, bool) {
-	if m == nil || m.index == nil || !name.IsValid() {
+	if m == nil || !name.IsValid() {
 		return HeaderValue{}, false
 	}
-	idx, exists := m.index[name]
+	idx, exists := m.find(name)
 	if !exists {
 		return HeaderValue{}, false
 	}
-	prev := m.buckets[idx].values[0].Clone()
+	prev := m.buckets[idx].first.Clone()
 	delete(m.index, name)
 
 	last := len(m.buckets) - 1
 	if idx != last {
 		moved := m.buckets[last]
 		m.buckets[idx] = moved
-		m.index[moved.key] = idx
+		if m.index != nil {
+			m.index[moved.key] = idx
+		}
 	}
 	m.buckets[last] = headerBucket{}
 	m.buckets = m.buckets[:last]
@@ -275,7 +305,7 @@ func (m *HeaderMap) Len() int {
 	}
 	n := 0
 	for i := range m.buckets {
-		n += len(m.buckets[i].values)
+		n += 1 + len(m.buckets[i].extra())
 	}
 	return n
 }
@@ -298,11 +328,19 @@ func (m *HeaderMap) Clone() *HeaderMap {
 	}
 	cp := &HeaderMap{
 		buckets: make([]headerBucket, len(m.buckets)),
-		index:   make(map[HeaderName]int, len(m.buckets)),
+	}
+	if len(m.buckets) > smallHeaderMap {
+		cp.index = make(map[HeaderName]int, len(m.buckets))
 	}
 	for i, b := range m.buckets {
-		cp.buckets[i] = headerBucket{key: b.key, values: slices.Clip(b.values)}
-		cp.index[b.key] = i
+		cp.buckets[i] = b
+		if b.more != nil {
+			vals := slices.Clip(*b.more)
+			cp.buckets[i].more = &vals
+		}
+		if cp.index != nil {
+			cp.index[b.key] = i
+		}
 	}
 	return cp
 }
@@ -328,8 +366,12 @@ func (m *HeaderMap) All() iter.Seq2[HeaderName, HeaderValue] {
 		if m == nil {
 			return
 		}
-		for _, b := range m.buckets {
-			for _, v := range b.values {
+		for i := range m.buckets {
+			b := &m.buckets[i]
+			if !yield(b.key, b.first) {
+				return
+			}
+			for _, v := range b.extra() {
 				if !yield(b.key, v) {
 					return
 				}

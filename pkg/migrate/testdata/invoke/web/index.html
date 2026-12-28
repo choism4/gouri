@@ -488,6 +488,13 @@ async function main(){
       list.every(m=>m===null||Object.keys(m).join(",")==="name,size,position,workArea,scaleFactor")]
   })
   for(const x of [-2147483648,0,2147483647])await test("selection",{x})
+  // Exercise the request header map on both sides of its small-list path.
+  for (const count of [0,4,8,16,32,128]) {
+    const headers=Array.from({length:count},(_,i)=>["X-Item-"+i,"v"+i])
+    headers.push(["x-Example","first"],["X-EXAMPLE","second"])
+    await test("inspect_request",{count},{headers})
+    await test("inspect_mixed",{name:"list"+count},{headers})
+  }
   result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
   await invoke("finish",{text:JSON.stringify(replies)})
 }

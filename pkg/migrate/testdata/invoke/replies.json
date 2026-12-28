@@ -1444,5 +1444,17 @@
   {"name": "window.screens", "args": null, "ok": [true, true, true]},
   {"name": "selection", "args": {"x": -2147483648}, "ok": {"position": {"x": -2147483648, "y": -5}, "size": {"width": 3000000000, "height": 85}}},
   {"name": "selection", "args": {"x": 0}, "ok": {"position": {"x": 0, "y": -5}, "size": {"width": 3000000000, "height": 85}}},
-  {"name": "selection", "args": {"x": 2147483647}, "ok": {"position": {"x": 2147483647, "y": -5}, "size": {"width": 3000000000, "height": 85}}}
+  {"name": "selection", "args": {"x": 2147483647}, "ok": {"position": {"x": 2147483647, "y": -5}, "size": {"width": 3000000000, "height": 85}}},
+  {"name": "inspect_request", "args": {"count": 0}, "ok": {"header": "first, second", "kind": "json", "value": {"count": 0}}},
+  {"name": "inspect_mixed", "args": {"name": "list0"}, "ok": "list0:first, second"},
+  {"name": "inspect_request", "args": {"count": 4}, "ok": {"header": "first, second", "kind": "json", "value": {"count": 4}}},
+  {"name": "inspect_mixed", "args": {"name": "list4"}, "ok": "list4:first, second"},
+  {"name": "inspect_request", "args": {"count": 8}, "ok": {"header": "first, second", "kind": "json", "value": {"count": 8}}},
+  {"name": "inspect_mixed", "args": {"name": "list8"}, "ok": "list8:first, second"},
+  {"name": "inspect_request", "args": {"count": 16}, "ok": {"header": "first, second", "kind": "json", "value": {"count": 16}}},
+  {"name": "inspect_mixed", "args": {"name": "list16"}, "ok": "list16:first, second"},
+  {"name": "inspect_request", "args": {"count": 32}, "ok": {"header": "first, second", "kind": "json", "value": {"count": 32}}},
+  {"name": "inspect_mixed", "args": {"name": "list32"}, "ok": "list32:first, second"},
+  {"name": "inspect_request", "args": {"count": 128}, "ok": {"header": "first, second", "kind": "json", "value": {"count": 128}}},
+  {"name": "inspect_mixed", "args": {"name": "list128"}, "ok": "list128:first, second"}
 ]
