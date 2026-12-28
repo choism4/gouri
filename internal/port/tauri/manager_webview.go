@@ -29,7 +29,7 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-//go:embed scripts/*.js
+//go:embed scripts/*.js scripts/global/*.js.gz
 var scripts embed.FS
 
 func script(name string, pairs ...string) string {

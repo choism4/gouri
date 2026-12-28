@@ -37,6 +37,39 @@ func TestGlobalTauriScriptForVersion(t *testing.T) {
 	}
 }
 
+// Compare every supported stable tag, including adjacent patch versions
+// that share a script. Hash the bytes a webview receives, not the archive.
+func TestGlobalTauriReleaseScripts(t *testing.T) {
+	for _, tc := range []struct{ digest, versions string }{
+		{"f4d926d57ea3ed179fc3a3131615a87c631e7a790d67df033b8b1f21a8f6c1af", "2.0.0 2.0.1 2.0.2 2.0.3 2.0.4"},
+		{"47d984ec94a2018b59aa62685e723afec2969c432a994edd653df2451d46e2b5", "2.0.5 2.0.6"},
+		{"bbe603971900dd69a1e64c0e6c9368761b314661ed8957c14a0a04abd7a4cef7", "2.1.0"},
+		{"4292f0d0ef604bef7e28b02f6a0df81e7e4604f2254be9b6a092f5c41ab5f14b", "2.1.1"},
+		{"e88507b28b1d27df7af57294263d8a671c4a4f1467187d07d186b8d4ac0cc6d3", "2.2.0 2.2.1 2.2.2 2.2.3 2.2.4 2.2.5"},
+		{"4aec180d6b2749e756d993ed43fc79bde13715c5a67320f4af4ace8c5db25b10", "2.3.0 2.3.1"},
+		{"7acc73d5086254df23169cb1b8210a5b4440a3e21f77e60a4c8473038331e3b9", "2.4.0 2.4.1"},
+		{"019995071e5d655c78308110dcdf38e4dea6f07c5b338237595ff77f8e035bfe", "2.5.0 2.5.1"},
+		{"df7d971f789496d969baa4a8ec02aaab9ae032ab0ee0cb74f52346724a403872", "2.6.0 2.6.1 2.6.2"},
+		{"2d7133f5a67a8297cfb8a1395b7ea48b5f308247fc83234a74274fe1531162a1", "2.7.0"},
+		{"d3de39ef38b453da85c3e59c35d34117584eb377f20eccffbb0aa5b15e04b8fb", "2.8.0 2.8.1 2.8.2 2.8.3 2.8.4 2.8.5"},
+		{"e8c420df9a9b25c21ea78a161c3bc963ab3bfa6de40172dd4702f584f928991d", "2.9.0 2.9.1 2.9.2 2.9.3"},
+		{"6e3fb204ab3cd7628fab6fef0bd49cbcf67881a74a89e9acb2cc496f5fe82d4b", "2.9.4 2.9.5 2.10.0 2.10.1 2.10.2 2.10.3"},
+		{"fe12a35f0590762311f4ddc1af023efb6ddc9116095e49828ccc929da69b5518", "2.11.0 2.11.1 2.11.2 2.11.3 2.11.4 2.11.5 2.11.6"},
+		{"a5354c0a20fdc756bd5357695aac0620964a42241cd397530437fb8991c5bd74", "2.12.0 2.12.1"},
+		{"558d6878d9da2381ffaf0f24a9ee41a1a667fa58a5e559ca27df410831501306", "2.12.2"},
+		{"a3b7a940291799a812e00653bc3ddbe087063627bffa9d8d97a4e33debe9e358", "2.12.3 2.12.4 2.12.5"},
+		{"9d930033a51fa4880268bbc2504f73e2575e23854537a0f8bbe07d423c35e3e6", "2.12.6 2.12.7"},
+		{"81587d9c9e61909b879e37e1b6ee04d32339e86e23267d95d6ef6660def85887", "2.13.0 2.13.1"},
+	} {
+		for _, version := range strings.Fields(tc.versions) {
+			sum := sha256.Sum256([]byte(tauri.GlobalTauriScriptForVersion(version)))
+			if hex.EncodeToString(sum[:]) != tc.digest {
+				t.Errorf("tauri-v%s: bundle %x, want %s", version, sum, tc.digest)
+			}
+		}
+	}
+}
+
 func TestGlobalTauriScriptAndTauriAPICommands(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

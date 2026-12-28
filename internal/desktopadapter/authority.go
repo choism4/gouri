@@ -339,7 +339,6 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 	}
 	var out []rt.InitializationScript
 	bridge, internals, legacyGlobal := ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript()
-	upstreamGlobal := tauri.GlobalTauriScriptForVersion(d.crateVersion)
 	addBridge := func(s rt.InitializationScript) {
 		s.ForMainFrameOnly = true
 		s.Script = ipc.WebviewStartScripts(bootstrapPol, window, view, false, []string{s.Script}, nil)[0]
@@ -363,7 +362,7 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 			}
 		} else if d.global {
 			// Native Gouri apps can also use the legacy pkg/plugin exports.
-			addBridge(rt.InitializationScript{Script: upstreamGlobal})
+			addBridge(rt.InitializationScript{Script: tauri.GlobalTauriScriptForVersion(d.crateVersion)})
 			for _, s := range d.GlobalAPIs {
 				addBridge(rt.InitializationScript{Script: s})
 			}
@@ -383,8 +382,12 @@ for (const name of Object.getOwnPropertyNames(own)) {
 		}
 		// Framework scripts are installed above. An application may have put its own code behind one, and a second bridge
 		// would take the place of the first.
-		for _, framework := range []string{bridge, internals, legacyGlobal, upstreamGlobal} {
+		for _, framework := range []string{bridge, internals, legacyGlobal} {
 			s.Script = strings.ReplaceAll(s.Script, framework, "")
+		}
+		// Avoid loading a historical bundle in projects that use only npm imports.
+		if strings.Contains(s.Script, "__TAURI_IIFE__") {
+			s.Script = strings.ReplaceAll(s.Script, tauri.GlobalTauriScriptForVersion(d.crateVersion), "")
 		}
 		if strings.TrimSpace(s.Script) != "" {
 			out = append(out, s)

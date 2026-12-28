@@ -47,10 +47,14 @@ events, permission errors and window state after a restart.
 | `image` | Partial | The native Tauri bridge supports image resources, RGBA, size and Cargo-selected file and byte decoders. The optional JS compatibility package has its own export list. |
 | `dpi` | Partial | Logical/physical size & position types; audit scale-factor behavior per OS |
 
-For migrations with a `tauri` 2.13.x entry in `Cargo.lock`, the global
-API uses the upstream 2.13 bundle. Without a recorded version it retains
-the 2.12.7 bundle. The menu parser follows the same selection, including
-the eleven new predefined items and the errors for unsupported names.
+With `app.withGlobalTauri`, the `tauri` version in `Cargo.lock` selects
+the original global script. The [bundle tests](../internal/port/tauri/bundle_global_test.go)
+check all 58 stable releases from 2.0.0 through 2.13.1 against the upstream
+JavaScript bytes. Without a recorded version the default is 2.12.7.
+For example, a 2.10.3 page sees no `app.supportsMultipleWindows` method.
+The selected script controls the JavaScript API. Native behavior still
+requires separate tests. The 2.13 menu parser includes the eleven new
+predefined items and the errors for unsupported names.
 The [2.13.1 comparison](../pkg/migrate/testdata/core13/README.md) records
 Linux WebKitGTK responses for the new core commands and menu items.
 It does not establish how UI elements look or behave on other desktops.

@@ -2,13 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// The two bundle.global.js files are copied byte-for-byte from crates/tauri/scripts
-// in tauri-v2.12.7 and tauri-v2.13.1 (the latter is identical in 2.13.0)
-// (dual-licensed Apache-2.0 OR MIT). See bundle_global_test.go for its SHA-256.
+// The bundles are unmodified crates/tauri/scripts/bundle.global.js files
+// from Tauri's release tags (Apache-2.0 OR MIT). See bundle_global_test.go
+// for the tags and SHA-256 of the uncompressed scripts.
 
 package tauri
 
-import "github.com/choism4/gouri/internal/port/semver"
+import (
+	"compress/gzip"
+	"io"
+	"sync"
+
+	"github.com/choism4/gouri/internal/port/semver"
+)
 
 func coreAtLeast13Patch1(crateVersion string) bool {
 	v, err := semver.ParseVersion(crateVersion)
@@ -20,20 +26,74 @@ func coreAtLeast13(crateVersion string) bool {
 	return err == nil && v.Major == 2 && v.Minor >= 13
 }
 
+// Store each distinct older script once. Only inflate the one used by the
+// app, and share it across the app's windows.
+func archivedGlobal(release string) func() string {
+	return sync.OnceValue(func() string {
+		file, err := scripts.Open("scripts/global/" + release + ".js.gz")
+		if err != nil {
+			panic(err)
+		}
+		defer file.Close()
+		reader, err := gzip.NewReader(file)
+		if err != nil {
+			panic(err)
+		}
+		defer reader.Close()
+		data, err := io.ReadAll(reader)
+		if err != nil {
+			panic(err)
+		}
+		return string(data)
+	})
+}
+
+// Descending release boundaries. The core bundle sometimes changes in
+// patch releases even when the exported names stay the same.
+var globalScriptsByVersion = []struct {
+	minor, patch uint64
+	load         func() string
+}{
+	{13, 0, sync.OnceValue(func() string { return script("bundle.global.2.13") })},
+	{12, 6, GlobalTauriScript},
+	{12, 3, archivedGlobal("2.12.3")},
+	{12, 2, archivedGlobal("2.12.2")},
+	{12, 0, archivedGlobal("2.12.0")},
+	{11, 0, archivedGlobal("2.11.0")},
+	{9, 4, archivedGlobal("2.9.4")},
+	{9, 0, archivedGlobal("2.9.0")},
+	{8, 0, archivedGlobal("2.8.0")},
+	{7, 0, archivedGlobal("2.7.0")},
+	{6, 0, archivedGlobal("2.6.0")},
+	{5, 0, archivedGlobal("2.5.0")},
+	{4, 0, archivedGlobal("2.4.0")},
+	{3, 0, archivedGlobal("2.3.0")},
+	{2, 0, archivedGlobal("2.2.0")},
+	{1, 1, archivedGlobal("2.1.1")},
+	{1, 0, archivedGlobal("2.1.0")},
+	{0, 5, archivedGlobal("2.0.5")},
+	{0, 0, archivedGlobal("2.0.0")},
+}
+
 // GlobalTauriScriptForVersion selects the upstream global API belonging to
 // the imported crate. Keep the legacy bundle for projects without a lock,
 // consistent with the fallback for app.tauri_version.
 func GlobalTauriScriptForVersion(crateVersion string) string {
-	if coreAtLeast13(crateVersion) {
-		return script("bundle.global.2.13")
+	v, err := semver.ParseVersion(crateVersion)
+	if err == nil && v.Major == 2 {
+		for _, entry := range globalScriptsByVersion {
+			if v.Minor > entry.minor || v.Minor == entry.minor && v.Patch >= entry.patch {
+				return entry.load()
+			}
+		}
 	}
 	return GlobalTauriScript()
 }
 
 // GlobalTauriScript returns the unchanged scripts/bundle.global.js from tauri 2.12.7.
-func GlobalTauriScript() string {
-	return script("bundle.global")
-}
+func GlobalTauriScript() string { return currentGlobalScript() }
+
+var currentGlobalScript = sync.OnceValue(func() string { return script("bundle.global") })
 
 // GlobalTauriScriptSHA256 is the pinned SHA-256 of tauri 2.12.7 scripts/bundle.global.js.
 const GlobalTauriScriptSHA256 = "9d930033a51fa4880268bbc2504f73e2575e23854537a0f8bbe07d423c35e3e6"
