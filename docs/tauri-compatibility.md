@@ -393,6 +393,10 @@ stands behind the message as `key=value`. On Linux `global-shortcut` needs an X
 server, as Tauri's does; without one it registers nothing and reports no error.
 `http`, `upload` and `websocket` trust the certificates of the system, where Tauri's
 bring a list of their own; `tauriplugin.WebSocketTLS` sets others.
+A locked `websocket` before 2.2.1 accepts the original six configuration
+fields. Later versions add `readBufferSize` and use a different decoder for
+frame and message limits. Gouri retains finite defaults when an older caller
+leaves those limits out. Set explicit limits when they matter to the app.
 `persisted-scope` keeps the files and folders that a person has opened in the
 same file as Tauri's. Add it after `fs`, as in Rust. `localhost` has to be added
 by hand, with the port of the Rust code; as in Tauri, every program on the

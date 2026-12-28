@@ -20,6 +20,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -50,10 +51,10 @@ func (b Builder) Build() *tauri.Plugin {
 }
 
 // limit is Max. Serde takes null for the missing Option, so its None never comes from a page.
-type limit uint64
+type limit uint
 
 func (l *limit) UnmarshalJSON(data []byte) error {
-	n, err := strconv.ParseUint(string(data), 10, 64)
+	n, err := strconv.ParseUint(string(data), 10, strconv.IntSize)
 	if err != nil {
 		return errors.New("data did not match any variant of untagged enum Max")
 	}
@@ -61,34 +62,74 @@ func (l *limit) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// connectionConfig is ConnectionConfig.
+// connectionConfig is ConnectionConfig. The older command has six fields,
+// including two optional usize limits. Version 2.2.1 added readBufferSize
+// and changed the two limits to the untagged Max enum.
 type connectionConfig struct {
-	readBufferSize, writeBufferSize, maxWriteBufferSize *uint64
-	maxMessageSize, maxFrameSize                        *limit
+	readBufferSize, writeBufferSize, maxWriteBufferSize *uint
+	maxMessageSize, maxFrameSize                        *uint
 	acceptUnmaskedFrames                                bool // only a server looks at it
-	headers                                             *[][2]string
+	headers                                             *[]plugincommand.StringPair
+}
+
+type originalConfig connectionConfig
+
+func useOriginalConfig(version string) bool {
+	v, err := semver.ParseVersion(version)
+	return err == nil && v.Major == 2 && (v.Minor < 2 || v.Minor == 2 && v.Patch == 0)
+}
+
+func (c *originalConfig) UnmarshalJSON(data []byte) error {
+	return (*connectionConfig)(c).decode(data, true)
 }
 
 func (c *connectionConfig) UnmarshalJSON(data []byte) error {
-	return plugincommand.DecodeStruct(data, "ConnectionConfig",
-		plugincommand.Option("readBufferSize", &c.readBufferSize), plugincommand.Option("writeBufferSize", &c.writeBufferSize),
-		plugincommand.Option("maxWriteBufferSize", &c.maxWriteBufferSize), plugincommand.Option("maxMessageSize", &c.maxMessageSize),
-		plugincommand.Option("maxFrameSize", &c.maxFrameSize), plugincommand.Default("acceptUnmaskedFrames", &c.acceptUnmaskedFrames),
-		plugincommand.Option("headers", &c.headers))
+	return c.decode(data, false)
 }
 
-// into is From<ConnectionConfig>.
+func (c *connectionConfig) decode(data []byte, original bool) error {
+	var fields []plugincommand.Field
+	if !original {
+		fields = append(fields, plugincommand.Option("readBufferSize", &c.readBufferSize))
+	}
+	fields = append(fields, plugincommand.Option("writeBufferSize", &c.writeBufferSize),
+		plugincommand.Option("maxWriteBufferSize", &c.maxWriteBufferSize))
+	var message, frame *limit
+	if original {
+		fields = append(fields, plugincommand.Option("maxMessageSize", &c.maxMessageSize),
+			plugincommand.Option("maxFrameSize", &c.maxFrameSize))
+	} else {
+		fields = append(fields, plugincommand.Option("maxMessageSize", &message),
+			plugincommand.Option("maxFrameSize", &frame))
+	}
+	fields = append(fields, plugincommand.Default("acceptUnmaskedFrames", &c.acceptUnmaskedFrames),
+		plugincommand.Option("headers", &c.headers))
+	if err := plugincommand.DecodeStruct(data, "ConnectionConfig", fields...); err != nil {
+		return err
+	}
+	if !original {
+		c.maxMessageSize, c.maxFrameSize = (*uint)(message), (*uint)(frame)
+	}
+	return nil
+}
+
+// into is From<ConnectionConfig>. Keep the transport's finite defaults
+// when a legacy configuration omits a frame or message limit.
 func (c *connectionConfig) into() tungstenite.Config {
 	config := tungstenite.DefaultConfig()
 	if c == nil {
 		return config
 	}
-	for place, value := range map[*uint64]*uint64{&config.ReadBufferSize: c.readBufferSize, &config.WriteBufferSize: c.writeBufferSize, &config.MaxWriteBufferSize: c.maxWriteBufferSize,
-		&config.MaxMessageSize: (*uint64)(c.maxMessageSize), &config.MaxFrameSize: (*uint64)(c.maxFrameSize)} {
-		if value != nil {
-			*place = *value
+	set := func(dst *uint64, src *uint) {
+		if src != nil {
+			*dst = uint64(*src)
 		}
 	}
+	set(&config.ReadBufferSize, c.readBufferSize)
+	set(&config.WriteBufferSize, c.writeBufferSize)
+	set(&config.MaxWriteBufferSize, c.maxWriteBufferSize)
+	set(&config.MaxMessageSize, c.maxMessageSize)
+	set(&config.MaxFrameSize, c.maxFrameSize)
 	return config
 }
 
@@ -198,8 +239,16 @@ func (m *connections) connect(c *plugincommand.Call) (any, error) {
 	var address string
 	var onMessage ipc.Channel
 	var config *connectionConfig
-	if err := c.Args("url", &address, "onMessage", &onMessage, "config", &config); err != nil {
+	var old *originalConfig
+	var target any = &config
+	if c.App != nil && useOriginalConfig(c.App.PluginVersion("websocket")) {
+		target = &old
+	}
+	if err := c.Args("url", &address, "onMessage", &onMessage, "config", target); err != nil {
 		return nil, err
+	}
+	if old != nil {
+		config = (*connectionConfig)(old)
 	}
 	reading := false
 	defer func() {
