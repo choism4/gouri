@@ -823,6 +823,7 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // The tray feature also controls packaging and is stored in CargoTrayIcon.
 type TauriFeatures struct {
 	JSONPreserveOrder      bool `json:"jsonPreserveOrder,omitempty"`
+	JSONConfigOrder        bool `json:"jsonConfigOrder,omitempty"`
 	JSONFloatRoundtrip     bool `json:"jsonFloatRoundtrip,omitempty"`
 	JSONArbitraryPrecision bool `json:"jsonArbitraryPrecision,omitempty"`
 	Unstable               bool `json:"unstable,omitempty"`

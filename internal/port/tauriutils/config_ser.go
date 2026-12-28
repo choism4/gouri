@@ -19,8 +19,9 @@ import (
 )
 
 type jsonBuf struct {
-	b       bytes.Buffer
-	context *ConfigSchema
+	b           bytes.Buffer
+	context     *ConfigSchema
+	pluginOrder *PluginKeyOrder
 }
 
 func (j *jsonBuf) writeByte(c byte)  { j.b.WriteByte(c) }
@@ -88,7 +89,47 @@ func (j *jsonBuf) writeStringMapSorted(m map[string]string) {
 	j.writeByte('}')
 }
 
-func (j *jsonBuf) writeAnySorted(v any) {
+func (j *jsonBuf) writeAnySorted(v any) { j.writeAny(v, nil) }
+
+// PluginKeyOrder records only non-default key order, never plugin values.
+// A numeric child identifies an array element when the parent is an array.
+type PluginKeyOrder struct {
+	Keys     []string                   `json:"keys,omitempty"`
+	Children map[string]*PluginKeyOrder `json:"children,omitempty"`
+}
+
+func (o *PluginKeyOrder) child(key string) *PluginKeyOrder {
+	if o == nil {
+		return nil
+	}
+	return o.Children[key]
+}
+
+// The generated configuration may have been edited. Emit existing keys
+// once, omit deleted keys and sort any additions after the original keys.
+func (o *PluginKeyOrder) keys(m map[string]any) []string {
+	keys := make([]string, 0, len(m))
+	var seen map[string]bool
+	if o != nil && len(o.Keys) > 0 {
+		seen = make(map[string]bool, len(o.Keys))
+		for _, key := range o.Keys {
+			if _, exists := m[key]; exists && !seen[key] {
+				keys = append(keys, key)
+				seen[key] = true
+			}
+		}
+	}
+	n := len(keys)
+	for key := range m {
+		if !seen[key] {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys[n:])
+	return keys
+}
+
+func (j *jsonBuf) writeAny(v any, order *PluginKeyOrder) {
 	switch x := v.(type) {
 	case nil:
 		j.writeRaw("null")
@@ -108,15 +149,15 @@ func (j *jsonBuf) writeAnySorted(v any) {
 			if i > 0 {
 				j.writeByte(',')
 			}
-			j.writeAnySorted(item)
+			var child *PluginKeyOrder
+			if order != nil {
+				child = order.child(strconv.Itoa(i))
+			}
+			j.writeAny(item, child)
 		}
 		j.writeByte(']')
 	case map[string]any:
-		keys := make([]string, 0, len(x))
-		for k := range x {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
+		keys := order.keys(x)
 		j.writeByte('{')
 		for i, k := range keys {
 			if i > 0 {
@@ -124,7 +165,7 @@ func (j *jsonBuf) writeAnySorted(v any) {
 			}
 			j.writeString(k)
 			j.writeByte(':')
-			j.writeAnySorted(x[k])
+			j.writeAny(x[k], order.child(k))
 		}
 		j.writeByte('}')
 	default:

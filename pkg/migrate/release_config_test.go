@@ -279,7 +279,7 @@ func TestGeneratedContextUpdater(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := tauriutils.MarshalConfigJSON(app.Config)
-		compiled, err := tauriutils.MarshalContextConfig(app.Config, "2.10.4", app.TauriConfigSource)
+		compiled, err := tauriutils.MarshalContextConfig(app.Config, "2.10.4", app.TauriConfigSource, false)
 		if err != nil {
 			t.Fatal(err)
 		}

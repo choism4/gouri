@@ -22,8 +22,9 @@ var tauriPlatforms = []string{"macos", "windows", "linux", "ios", "android"}
 
 // tauriConfigFile is a Tauri configuration file decoded into a generic JSON value.
 type tauriConfigFile struct {
-	Path  string
-	Value map[string]any
+	Path   string
+	Value  map[string]any
+	source []byte
 }
 
 // findTauriConfigFile locates the base Tauri config in dir following Tauri's lookup order
@@ -75,7 +76,12 @@ func readTauriConfigFile(p string) (tauriConfigFile, error) {
 	if err != nil {
 		return tauriConfigFile{}, fmt.Errorf("parse %s: %w", filepath.Base(p), err)
 	}
-	return tauriConfigFile{Path: p, Value: v}, nil
+	// Ordinary maps lose insertion order. Keep the original input only
+	// until translation finishes. TOML tables have sorted keys.
+	if strings.HasSuffix(p, ".toml") {
+		data = jsonBytes
+	}
+	return tauriConfigFile{Path: p, Value: v, source: bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))}, nil
 }
 
 func tauriConfigBytesToJSON(name string, data []byte) ([]byte, error) {

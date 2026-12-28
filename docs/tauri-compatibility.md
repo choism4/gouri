@@ -856,6 +856,13 @@ were outside that run.
    as `json.RawMessage`. Their nested objects follow the command's
    `serde_json` key order and number representation.
 
+   In `app.config()`, a plugin's nested JSON keys keep their source order
+   when `preserve_order` is enabled both for the build that expands
+   `generate_context!` and for the application. Platform overlays can
+   add, replace or remove keys. Updater settings in this snapshot retain
+   custom fields, empty lists and explicit false values. The native
+   installer continues to use its validated options.
+
    For a `tauri::Monitor` result, a Go command can call
    `tauricmd.CurrentMonitor(ctx)`, `PrimaryMonitor(ctx)`,
    `MonitorFromPoint(ctx, x, y)` or `AvailableMonitors(ctx)` in the

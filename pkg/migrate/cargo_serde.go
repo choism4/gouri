@@ -60,7 +60,7 @@ func (g *serdeSources) dependency(parent *sourceCrate, name string, fields map[s
 // Cargo's resolver v2 combines target features for the same package,
 // including features forwarded down separate paths. Only reconsider a
 // package when a new feature arrives or default features become enabled.
-func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target cargoTarget) (f serdejson.Features) {
+func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target cargoTarget, build bool) (f serdejson.Features) {
 	active := map[*sourceCrate]crate{app: {features: requested}}
 	queue := []*sourceCrate{app}
 	for len(queue) > 0 {
@@ -68,7 +68,9 @@ func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target ca
 		queue = queue[1:]
 		c := active[node]
 		s := cargoFeaturesWithDefaults(node.manifest, c.features, !c.noDefaults)
-		s.eachDependency(node.manifest, false, target, func(name string, dep crate, fields map[string]any) {
+		// A build script starts at [build-dependencies]. The crates it
+		// imports in turn use their normal [dependencies] in the host graph.
+		s.eachDependency(node.manifest, build && node == app, target, func(name string, dep crate, fields map[string]any) {
 			if name == "serde_json" {
 				f.PreserveOrder = f.PreserveOrder || dep.has("preserve_order")
 				f.FloatRoundtrip = f.FloatRoundtrip || dep.has("float_roundtrip")
@@ -99,11 +101,13 @@ func mayHaveTargetFeatures(manifest map[string]any) bool {
 	if manifest["target"] != nil {
 		return true
 	}
-	deps, _ := manifest["dependencies"].(map[string]any)
-	for _, spec := range deps {
-		fields, _ := spec.(map[string]any)
-		if path, _ := fields["path"].(string); path != "" {
-			return true
+	for _, section := range []string{"dependencies", "build-dependencies"} {
+		deps, _ := manifest[section].(map[string]any)
+		for _, spec := range deps {
+			fields, _ := spec.(map[string]any)
+			if path, _ := fields["path"].(string); path != "" {
+				return true
+			}
 		}
 	}
 	return false
@@ -133,7 +137,7 @@ func serdeFeatureConditions(root, src string, member cargoMember, configs map[st
 		for _, arch := range cargoArchs(platform) {
 			target := cargoTarget{platform: platform, arch: arch}
 			total++
-			f := graph.forTarget(app, cfg.Build.Features, target)
+			f := graph.forTarget(app, cfg.Build.Features, target, false)
 			if f.PreserveOrder {
 				ordered = append(ordered, target)
 			}

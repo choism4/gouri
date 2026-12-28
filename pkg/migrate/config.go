@@ -338,6 +338,7 @@ func translateProjectConfig(opts ProjectConfigOptions, member cargoMember) (Proj
 		frontendDir:  opts.FrontendDir,
 		projectRoot:  opts.ProjectRoot,
 		fileName:     filepath.Base(confPath),
+		baseConfig:   &base,
 	}
 	manifest, declaredWarnings, err := scanAppManifest(opts.SrcTauriDir)
 	if err != nil {
@@ -380,6 +381,7 @@ func translateProjectConfig(opts ProjectConfigOptions, member cargoMember) (Proj
 			if err != nil {
 				return res, err
 			}
+			octx.overlayConfig = &overlay
 			// Tauri merges the raw values, then resolves aliases while deserializing.
 			rawMerged, _ := core.MergePatch(base.Value, overlay.Value).(map[string]any)
 			merged, err := normalizeTauriConfigKeys(filepath.Base(overlayPath), rawMerged)
@@ -460,15 +462,16 @@ func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config
 }
 
 type translateContext struct {
-	cargo        cargoMember
-	platform     string
-	tauriCLI     string
-	fallbackName string
-	srcTauriDir  string
-	outDir       string
-	frontendDir  string
-	projectRoot  string
-	fileName     string
+	baseConfig, overlayConfig *tauriConfigFile
+	cargo                     cargoMember
+	platform                  string
+	tauriCLI                  string
+	fallbackName              string
+	srcTauriDir               string
+	outDir                    string
+	frontendDir               string
+	projectRoot               string
+	fileName                  string
 	// The app manifest is shared by the base and all platform overrides.
 	manifest core.SecurityConfig
 }
@@ -1129,6 +1132,11 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			source.Csp = raw.App.Security.CSP
 			source.DevCsp = raw.App.Security.DevCSP
 		}
+		order, err := tctx.pluginKeyOrder(cargo)
+		if err != nil {
+			return core.Config{}, nil, warnings, err
+		}
+		source.PluginOrder = order
 		sourceData, err := json.Marshal(source)
 		if err != nil {
 			return core.Config{}, nil, warnings, err

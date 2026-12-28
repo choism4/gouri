@@ -338,6 +338,7 @@ func (a *App) buildLocked(id uint64) error {
 		context.TauriPluginVersions = converted.TauriPluginVersions
 		context.TauriDependencies = converted.TauriDependencies
 		context.TauriConfigSource = converted.TauriConfigSource
+		context.JSONConfigOrder = converted.features.JSONConfigOrder
 		serdeVersion := converted.TauriDependencies["tauri/serde_json"]
 		context.JSONFeatures = serdejson.Features{
 			PreserveOrder:  converted.features.JSONPreserveOrder,

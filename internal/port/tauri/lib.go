@@ -78,6 +78,7 @@ type Context struct {
 	TauriPluginVersions    map[string]string // direct imports in the source Cargo.lock
 	TauriDependencies      map[string]string
 	TauriConfigSource      []byte
+	JSONConfigOrder        bool
 	JSONFeatures           serdejson.Features
 	ConfigParent           *string
 	Authority              *ipc.RuntimeAuthority
@@ -260,7 +261,7 @@ func (r managerRef) CommandConfig() (tauriutils.Config, tauriutils.ConfigSchema,
 		version = "2.11.0"
 	}
 	schema := tauriutils.ConfigSchemaForVersion(version)
-	data, err := tauriutils.MarshalContextConfig(c.Config, version, c.TauriConfigSource)
+	data, err := tauriutils.MarshalContextConfig(c.Config, version, c.TauriConfigSource, c.JSONConfigOrder)
 	if err != nil {
 		return tauriutils.Config{}, schema, err
 	}

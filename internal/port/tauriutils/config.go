@@ -516,7 +516,7 @@ func (p PluginConfig) writeJSON(j *jsonBuf) {
 		j.writeRaw("{}")
 		return
 	}
-	j.writeAnySorted(map[string]any(p))
+	j.writeAny(map[string]any(p), j.pluginOrder)
 }
 
 func decodeVersionString(v any) (*string, error) {

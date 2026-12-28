@@ -28,7 +28,7 @@ func TestGeneratedContextSettings(t *testing.T) {
 		"externalBin":[],"licenseFile":"../LICENSE","csp":{"default-src":["'self'"]}}`)
 	check := func() []byte {
 		t.Helper()
-		got, err := MarshalContextConfig(c, "2.10.4", source)
+		got, err := MarshalContextConfig(c, "2.10.4", source, false)
 		if err != nil || !json.Valid(got) {
 			t.Fatalf("%s, %v", got, err)
 		}
@@ -60,7 +60,7 @@ func TestGeneratedContextSettings(t *testing.T) {
 		t.Fatal("snapshot shares storage or changed the running configuration")
 	}
 	for _, src := range []string{`{`, `{"frontendDist":true}`, `{"csp":true}`, `{"devCsp":true}`} {
-		if _, err := MarshalContextConfig(c, "", []byte(src)); err == nil {
+		if _, err := MarshalContextConfig(c, "", []byte(src), false); err == nil {
 			t.Errorf("accepted %s", src)
 		}
 	}
@@ -81,7 +81,7 @@ func TestGeneratedContextReleases(t *testing.T) {
 		{"2.8.0", "14.0", 8, true}, {"2.9.3", "14.0", 9, true}, {"2.10.4", "15.0", 10, true},
 		{"2.11.1", "15.0", 11, true}, {"", "15.0", 10, true},
 	} {
-		got, err := MarshalContextConfig(c, tt.version, nil)
+		got, err := MarshalContextConfig(c, tt.version, nil, false)
 		if err != nil || !json.Valid(got) {
 			t.Fatalf("%q: %s, %v", tt.version, got, err)
 		}
@@ -101,5 +101,19 @@ func TestGeneratedContextReleases(t *testing.T) {
 				t.Errorf("%q: want %s present=%v", tt.version, name, want)
 			}
 		}
+	}
+}
+
+func TestGeneratedContextPluginOrder(t *testing.T) {
+	c := DefaultConfig()
+	c.Plugins = PluginConfig{"books": map[string]any{"z": 1, "title": "current", "abc": "added"}}
+	before := MarshalConfigJSON(c)
+	src := []byte(`{"pluginOrder":{"children":{"books":{"keys":["title","gone","title","z"]}}}}`)
+	got, err := MarshalContextConfig(c, "2.10.4", src, true)
+	if err != nil || !bytes.Contains(got, []byte(`"books":{"title":"current","z":1,"abc":"added"}`)) {
+		t.Fatalf("%s (%v)", got, err)
+	}
+	if MarshalConfigJSON(c) != before {
+		t.Fatal("changed live plugin data")
 	}
 }

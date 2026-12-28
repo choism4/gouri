@@ -62,8 +62,11 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 		dest := cargoTarget{platform: c.platform, arch: arch}
 		value, ok := selected.tauri(manifest, dest)
 		if ok {
-			f := graph.forTarget(app, features, dest)
+			f := graph.forTarget(app, features, dest, false)
 			value.Features.JSONPreserveOrder = f.PreserveOrder
+			// generate_context! builds JSON values in the host and the
+			// application builds them again when expanding the emitted code.
+			value.Features.JSONConfigOrder = f.PreserveOrder && graph.forTarget(app, features, dest, true).PreserveOrder
 			value.Features.JSONFloatRoundtrip = f.FloatRoundtrip
 			value.Features.JSONArbitraryPrecision = f.ArbitraryPrecision
 		}

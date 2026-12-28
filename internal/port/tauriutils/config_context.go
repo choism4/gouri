@@ -28,6 +28,7 @@ type ContextSource struct {
 	Csp           json.RawMessage `json:"csp,omitempty"`
 	DevCsp        json.RawMessage `json:"devCsp,omitempty"`
 	Updater       json.RawMessage `json:"updater,omitempty"`
+	PluginOrder   *PluginKeyOrder `json:"pluginOrder,omitempty"`
 }
 
 func (s ContextSource) restore(c *Config) error {
@@ -134,9 +135,9 @@ func (s ConfigSchema) DefaultConfig() Config {
 // MarshalContextConfig returns the application-visible configuration.
 // Build hooks and installer details stay available to the build tools.
 // Work on a value copy: the asset server still needs the actual flag.
-func MarshalContextConfig(c Config, version string, source []byte) ([]byte, error) {
+func MarshalContextConfig(c Config, version string, source []byte, preserveOrder bool) ([]byte, error) {
+	var original ContextSource
 	if len(source) != 0 {
-		var original ContextSource
 		if err := json.Unmarshal(source, &original); err != nil {
 			return nil, err
 		}
@@ -165,7 +166,12 @@ func MarshalContextConfig(c Config, version string, source []byte) ([]byte, erro
 	bundle.Windows.WebviewInstallMode = c.Bundle.Windows.WebviewInstallMode
 	s.applyBundleDefaults(&bundle, nil)
 	c.Bundle = bundle
-	return s.MarshalConfig(c)
+	j := jsonBuf{context: &s}
+	if preserveOrder {
+		j.pluginOrder = original.PluginOrder
+	}
+	c.writeJSON(&j)
+	return j.b.Bytes(), nil
 }
 
 func configMember(v any, names ...string) any {
