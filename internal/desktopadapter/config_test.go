@@ -432,7 +432,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.TauriACL, app.AppPermissions, app.InlinedPlugins) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
+		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.TauriACL, app.AppPermissions, app.InlinedPlugins, app.TauriPluginCrates) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
 	}
 	before := result(base())
 

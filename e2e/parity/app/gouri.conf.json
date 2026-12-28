@@ -68,6 +68,9 @@
     "tauriFeatures": {
       "imagePng": true
     },
+    "tauriPluginCrates": {
+      "autostart/auto-launch": "0.6.1"
+    },
     "tauriPluginVersions": {
       "autostart": "2.7.0",
       "cli": "2.5.0",
