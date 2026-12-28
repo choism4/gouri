@@ -105,6 +105,7 @@ type AssetOptions struct {
 	Mime         AssetMimeParser
 	FS           AssetFS
 	Boundary     BoundarySource
+	Ranges       httprange.Parser
 
 	headWithBody, unexposedRange, legacyOpenErrors bool
 }
@@ -239,7 +240,7 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 			}
 		}
 
-		parsed, err := httprange.Parse(rangeHeader, fileLen)
+		parsed, err := opts.Ranges.Parse(rangeHeader, fileLen)
 		if err != nil {
 			return notSatisfiable(), nil
 		}

@@ -160,6 +160,7 @@ func TestParseMatchesUpstreamFixture(t *testing.T) {
 	}
 
 	sc := bufio.NewScanner(gz)
+	legacy := httprange.ForVersion("0.1.5")
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	n := 0
 	for sc.Scan() {
@@ -168,7 +169,7 @@ func TestParseMatchesUpstreamFixture(t *testing.T) {
 			t.Fatalf("row %d decode: %v", n, err)
 		}
 		got, err := httprange.Parse(r.H, r.S)
-		// http-range 0.1.7 made the "bytes=" unit prefix case-insensitive;
+		// http-range 0.1.6 made the "bytes=" unit prefix case-insensitive;
 		// re-check mixed-case fixture rows from 0.1.5 against their lowercase form.
 		if len(r.H) >= 6 && r.H[:6] != "bytes=" &&
 			(r.H[0]|0x20) == 'b' && (r.H[1]|0x20) == 'y' && (r.H[2]|0x20) == 't' &&
@@ -177,8 +178,8 @@ func TestParseMatchesUpstreamFixture(t *testing.T) {
 			if !errors.Is(err, wantErr) || !reflect.DeepEqual(got, wantGot) {
 				t.Fatalf("row %d mixed-case Parse(%q, %d): got (%v, %v), want (%v, %v)", n, r.H, r.S, got, err, wantGot, wantErr)
 			}
-			n++
-			continue
+			// Check the original spelling against the fixture too.
+			got, err = legacy.Parse(r.H, r.S)
 		}
 		if r.OK {
 			if err != nil {

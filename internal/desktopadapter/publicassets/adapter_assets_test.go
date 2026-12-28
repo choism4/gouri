@@ -543,6 +543,38 @@ func TestConfiguredAssetWinsOverLocalRoot(t *testing.T) {
 	}
 }
 
+func TestTauriAssetRangeUnitFollowsResolvedLibrary(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "text.txt")
+	if err := os.WriteFile(file, []byte("hello"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		version string
+		unit    string
+		status  uint16
+	}{
+		{"0.1.5", "bytes", 206},
+		{"0.1.5", "Bytes", 416},
+		{"0.1.6", "Bytes", 206},
+		{"", "Bytes", 206},
+	} {
+		cfg := core.Config{}
+		cfg.Build.TauriDependencies = map[string]string{"tauri/http-range": tc.version}
+		cfg.App.UseTauriOrigin = true
+		cfg.App.Security.AssetProtocol = &core.AssetProtocolConfig{Enable: true}
+		h, c, _ := connected(t, cfg, publicassets.Options{})
+		c.AllowDrop(file, false, false)
+		got := request(t, h["asset"], "GET", "asset://localhost/"+url.PathEscape(file), map[string]string{"Range": tc.unit + "=1-3"})
+		if got.Status.Uint16() != tc.status || (tc.status == 206 && string(got.Body) != "ell") {
+			t.Errorf("http-range %q %s: got %d %q, want %d", tc.version, tc.unit, got.Status.Uint16(), got.Body, tc.status)
+		}
+	}
+}
+
 func TestTauriAssetHandlerSeesLaterSelections(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

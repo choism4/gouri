@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/choism4/gouri/internal/port/httprange"
 	"github.com/choism4/gouri/internal/port/tauri"
 	tauripath "github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
@@ -231,6 +232,7 @@ func configureFiles(ctx *tauri.Context, app Application, parser scope.PathParser
 	files := assetFiles{scope: s}
 	opts := protocol.AssetOptions{Scope: fileScope{s}, Mime: files, FS: files}
 	opts = opts.WithTauriVersion(app.TauriCrateVersion)
+	opts.Ranges = httprange.ForVersion(app.TauriDependencies["tauri/http-range"])
 	ctx.AssetProtocol = &opts
 	previous := ctx.AllowDrop
 	ctx.AllowDrop = func(name string, directory, recursive bool) {

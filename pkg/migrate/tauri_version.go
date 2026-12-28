@@ -15,6 +15,7 @@ var trackedLibraries = map[string]string{
 	"auto-launch":       "tauri-plugin-autostart",
 	"zbus":              "tauri-plugin-single-instance",
 	"tauri-runtime-wry": "tauri",
+	"http-range":        "tauri",
 }
 
 func tauriDependency(name string) bool {

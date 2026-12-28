@@ -636,6 +636,9 @@ were outside that run.
   can read `Content-Range` on partial responses. In 2.10 and later a
   missing file returns 404 and an OS permission denial returns 403. Older
   versions return 500 with the OS error. A scope denial remains 403.
+  The resolved `http-range` crate also controls the Range unit. Versions
+  before 0.1.6 require lowercase `bytes=`. Later versions accept mixed
+  case when a webview passes the header through.
 - Linux `asset://` media on x86-64 and ARM64. For imported Tauri CLI 2.13
   projects, the Debian and RPM packages include the per-app GStreamer
   plugin. AppImages include it with `bundleMediaFramework` enabled.
