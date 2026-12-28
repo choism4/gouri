@@ -594,7 +594,7 @@ func handleWindowPluginInvoke(inv ipc.Invoke) bool {
 		value, err := runWindowCommand(inv, cmd)
 		var body ipc.InvokeResponseBody
 		if err == nil {
-			body, err = ipc.MarshalIpcResponse(value)
+			body, err = ipc.MarshalIpcResponse(windowCommandValue(inv, value))
 		}
 		if err != nil {
 			failed := ipc.InvokeErrorFromError(err)
@@ -603,6 +603,26 @@ func handleWindowPluginInvoke(inv ipc.Invoke) bool {
 		return body, nil
 	})
 	return true
+}
+
+// Tauri added workArea to Monitor in 2.6. Preserve both the optional
+// monitor and the list form without changing the native monitor data.
+func windowCommandValue(inv ipc.Invoke, value any) any {
+	switch v := value.(type) {
+	case *Monitor:
+		if v != nil && coreCommandBefore(inv, 6) {
+			return v.wire(false)
+		}
+	case []Monitor:
+		if coreCommandBefore(inv, 6) {
+			list := make([]monitorJSON, len(v))
+			for i, m := range v {
+				list[i] = m.wire(false)
+			}
+			return list
+		}
+	}
+	return value
 }
 
 func runWindowCommand(inv ipc.Invoke, cmd string) (any, error) {

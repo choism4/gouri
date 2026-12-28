@@ -746,6 +746,37 @@ func TestDefaultWindowIconIsAWebviewImage(t *testing.T) {
 	}
 }
 
+func TestMonitorByTauriVersion(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
+	h := newTestHarness(runtime.GOOS)
+	inv := ipc.Invoke{Message: ipc.NewInvokeMessage(h.webview, "current_monitor", ipc.InvokeBody{}, nil)}
+	m := Monitor{ScaleFactor: 1.5}
+	m.Position.X = -32
+	m.Size.Width = 800
+	m.WorkArea.Size.Width = 760
+	const prefix = `{"name":null,"size":{"width":800,"height":0},"position":{"x":-32,"y":0},`
+	const area = `"workArea":{"position":{"x":0,"y":0},"size":{"width":760,"height":0}},`
+	const suffix = `"scaleFactor":1.5}`
+	const old, current = prefix + suffix, prefix + area + suffix
+	for _, tc := range []struct{ version, want string }{
+		{"2.0.0", old}, {"2.5.1", old}, {"2.6.0", current}, {"2.13.1", current}, {"", current},
+	} {
+		h.app.manager().context.TauriCrateVersion = tc.version
+		for _, sample := range []struct {
+			value any
+			want  string
+		}{
+			{&m, tc.want}, {[]Monitor{m, m}, "[" + tc.want + "," + tc.want + "]"},
+			{[]Monitor{}, "[]"}, {(*Monitor)(nil), "null"},
+		} {
+			got, err := ipc.MarshalIpcResponse(windowCommandValue(inv, sample.value))
+			if err != nil || got.JSON != sample.want {
+				t.Errorf("monitor for %q: got %s (%v), want %s", tc.version, got.JSON, err, sample.want)
+			}
+		}
+	}
+}
+
 func TestImageRGBAByTauriVersion(t *testing.T) {
 	guitest.Headless(t, "fake runtime in memory")
 	h := newTestHarness(runtime.GOOS)
