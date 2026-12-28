@@ -190,3 +190,78 @@ func TestNoSuchHost(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestTransferEncoding(t *testing.T) {
+	port := free(t)
+	big := strings.Repeat("a", 32768)
+	start(t, Builder{Port: port}, map[string][]byte{
+		"/big.txt":   []byte(big),
+		"/small.txt": []byte("ok"),
+		"/empty.txt": {},
+	})
+	for _, tc := range []struct {
+		method, path, proto, te, encoding, body string
+	}{
+		{"HEAD", "big", "1.1", "", "chunked", ""},
+		{"HEAD", "big", "1.0", "", "Content-Length: 32768", ""},
+		{"GET", "big", "1.0", "chunked", "Content-Length: 32768", big},
+		{"HEAD", "big", "1.1", "identity", "Content-Length: 32768", ""},
+		{"GET", "big", "1.1", "chunked; q=0.2, Identity;q=1", "Content-Length: 32768", big},
+		{"GET", "big", "1.1", "chunked;q=0", "chunked", big},
+		{"GET", "small", "1.1", "identity, chunked", "Content-Length: 2", "ok"},
+		{"GET", "small", "1.1", "gzip, CHUNKED;q=0.8, identity;q=0.4", "chunked", "ok"},
+		{"GET", "small", "1.1", "chunked;q=0", "Content-Length: 2", "ok"},
+		{"GET", "empty", "1.1", "chunked", "chunked", ""},
+		{"HEAD", "small", "1.1", "chunked", "chunked", ""},
+		{"HEAD", "small", "1.1", "trailers", "Content-Length: 2", ""},
+	} {
+		r := fmt.Sprintf("%s /%s.txt HTTP/%s\nHost: x\n", tc.method, tc.path, tc.proto)
+		if tc.te != "" {
+			r += "TE: " + tc.te + "\n"
+		}
+		headers, body := ask(t, port, r+"\n")
+		want := "200 OK\n"
+		if tc.encoding == "chunked" {
+			want += "chunked\nCache-Control: no-cache\n"
+		} else {
+			want += "Cache-Control: no-cache\n" + tc.encoding + "\n"
+		}
+		want += "Content-Type: text/plain\nServer: tiny-http (Rust)"
+		if headers != want || string(body) != tc.body {
+			t.Errorf("%q: got %q and %d bytes, want %q and %d bytes", r, headers, len(body), want, len(tc.body))
+		}
+	}
+}
+
+// A HEAD response may describe chunked transfer. Its body must still be
+// empty, including the zero-size chunk, on a persistent connection.
+func TestHeadThenGet(t *testing.T) {
+	port := free(t)
+	start(t, Builder{Port: port}, map[string][]byte{"/big.txt": make([]byte, chunked), "/small.txt": []byte("ok")})
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("localhost:%d", port), 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(conn)
+	for _, item := range []struct{ method, path, body string }{
+		{"HEAD", "big.txt", ""},
+		{"GET", "small.txt", "ok"},
+	} {
+		if _, err := fmt.Fprintf(conn, "%s /%s HTTP/1.1\r\nHost: x\r\n\r\n", item.method, item.path); err != nil {
+			t.Fatal(err)
+		}
+		r, err := http.ReadResponse(reader, &http.Request{Method: item.method})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(r.Body)
+		r.Body.Close()
+		if err != nil || r.StatusCode != http.StatusOK || string(body) != item.body {
+			t.Errorf("%s: %v, body %q, error %v", item.method, r.Status, string(body), err)
+		}
+	}
+}

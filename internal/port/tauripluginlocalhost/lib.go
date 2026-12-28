@@ -79,6 +79,37 @@ func (b Builder) listen() (net.Listener, error) {
 // chunked is the size from which tiny_http sends an answer in chunks.
 const chunked = 32768
 
+// useChunks follows tiny_http's choose_transfer_encoding for an asset
+// response. The first supported coding of highest positive quality wins.
+func useChunks(r *http.Request, size int) bool {
+	if r.ProtoMajor != 1 || r.ProtoMinor < 1 {
+		return false
+	}
+	chunks := size >= chunked
+	var best float64
+	for entry := range strings.SplitSeq(r.Header.Get("TE"), ",") {
+		name, params, _ := strings.Cut(entry, ";")
+		name = strings.TrimSpace(name)
+		chunk := strings.EqualFold(name, "chunked")
+		if !chunk && !strings.EqualFold(name, "identity") {
+			continue
+		}
+		q := 1.0
+		for p := range strings.SplitSeq(params, ";") {
+			if v, ok := strings.CutPrefix(strings.TrimSpace(p), "q="); ok {
+				if n, err := strconv.ParseFloat(strings.TrimSpace(v), 32); err == nil {
+					q = n
+					break
+				}
+			}
+		}
+		if q > best {
+			best, chunks = q, chunk
+		}
+	}
+	return chunks
+}
+
 func (b Builder) handler(get func(path string) *protocol.TauriAsset, version string) http.HandlerFunc {
 	// Since 2.3.2, the default is installed before the on_request hook.
 	v, err := semver.ParseVersion(version)
@@ -123,8 +154,16 @@ func (b Builder) handler(get func(path string) *protocol.TauriAsset, version str
 				h.Add(name, value)
 			}
 		}
-		if len(found.Bytes) < chunked {
+		switch {
+		case !useChunks(r, len(found.Bytes)):
 			h.Set("Content-Length", strconv.Itoa(len(found.Bytes)))
+		case r.Method == http.MethodHead:
+			// HEAD describes the corresponding GET without sending a body.
+			// net/http drops its canonical Transfer-Encoding field for HEAD.
+			// Keep the descriptive field separate from the wire framing.
+			h["transfer-encoding"] = []string{"chunked"}
+		default:
+			h.Set("Transfer-Encoding", "chunked")
 		}
 		w.WriteHeader(http.StatusOK)
 		if r.Method != http.MethodHead {
