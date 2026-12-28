@@ -499,7 +499,7 @@ computer can then read the pages.
 | `plugin-websocket` | Implemented | `connect`, `send`, `disconnect` and listeners over an RFC 6455 client in Go; `tauriplugin.WebSocket()` for the original npm package, or `pkg/plugin/websocket` with `WithWindowEval`, where a capability can limit the URLs |
 | `plugin-upload` | Implemented | Upload and download with progress. As in Tauri, `tauriplugin.Upload()` has no scope: a page with the permission can send and write every file that the application can |
 | `plugin-persisted-scope` | Implemented | `tauriplugin.PersistedScope()`, with `tauriplugin.PersistedAssetScope()` for the feature `protocol-asset`; the state was compared with the plugin in 22,000 random runs. It has no page side |
-| `plugin-localhost` | Implemented | `tauriplugin.Localhost(port)`, with the headers that Tauri's sends. It has no page side |
+| `plugin-localhost` | Implemented | `tauriplugin.Localhost(port)` serves the embedded assets. Starting with plugin 2.3.2, responses default to `Cache-Control: no-cache`. The application's `LocalhostOnRequest` hook can override it. There is no guest API. |
 | `plugin-log` | Partial | Built-in log plugin; audit targets/levels parity |
 | `plugin-os` | Partial | Built-in; audit field coverage |
 | `plugin-process` | Partial | Versioned exit status, argument forwarding and restart. Check the Linux restart caveat above |

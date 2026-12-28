@@ -31,6 +31,11 @@ func free(t *testing.T) uint16 {
 
 func start(t *testing.T, b Builder, files map[string][]byte) *tauri.Plugin {
 	t.Helper()
+	return startVersion(t, b, files, "")
+}
+
+func startVersion(t *testing.T, b Builder, files map[string][]byte, version string) *tauri.Plugin {
+	t.Helper()
 	runtime.LockOSThread()
 	t.Cleanup(runtime.UnlockOSThread)
 	config, err := tauriutils.UnmarshalConfigJSON(`{"identifier": "com.example.app", "app": {"security": {"csp": "default-src 'self'"}}}`)
@@ -42,7 +47,7 @@ func start(t *testing.T, b Builder, files map[string][]byte) *tauri.Plugin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := builder.Build(&tauri.Context{Config: config, PackageInfo: tauriutils.PackageInfo{Name: "app"}, Assets: tauriutils.NewEmbeddedAssets(files, nil, nil)})
+	app, err := builder.Build(&tauri.Context{Config: config, TauriPluginVersions: map[string]string{"localhost": version}, PackageInfo: tauriutils.PackageInfo{Name: "app"}, Assets: tauriutils.NewEmbeddedAssets(files, nil, nil)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +120,35 @@ func TestAnswers(t *testing.T) {
 	}
 	if want := []string{"/", "/nobody?a=b", "http://x/a%20b.js#c", "/", "/", "/?own", "/small.txt", "/big.txt"}; !slices.Equal(urls, want) {
 		t.Errorf("urls %q\nwant %q", urls, want)
+	}
+}
+
+// 2.3.2 starts adding Cache-Control before calling the application's hook.
+func TestCacheControlBySourceVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		noCache bool
+	}{{"2.0.0", false}, {"2.3.1", false}, {"2.3.2-beta.1", false}, {"2.3.2", true}, {"2.4.0", true}, {"", true}} {
+		t.Run(tc.version, func(t *testing.T) {
+			port := free(t)
+			b := Builder{Port: port, OnRequest: func(url string, header map[string]string) {
+				if (header["Cache-Control"] == "no-cache") != tc.noCache {
+					t.Errorf("unexpected cache policy in hook: %v", header)
+				}
+				if url == "/?own" {
+					header["Cache-Control"] = "private"
+				}
+			}}
+			startVersion(t, b, map[string][]byte{"/index.html": []byte("ok")}, tc.version)
+			got, _ := ask(t, port, "GET / HTTP/1.1\nHost: x\n\n")
+			if strings.Contains(got, "Cache-Control: no-cache") != tc.noCache {
+				t.Error(got)
+			}
+			own, _ := ask(t, port, "GET /?own HTTP/1.1\nHost: x\n\n")
+			if !strings.Contains(own, "Cache-Control: private") || strings.Contains(own, "no-cache") {
+				t.Error(own)
+			}
+		})
 	}
 }
 

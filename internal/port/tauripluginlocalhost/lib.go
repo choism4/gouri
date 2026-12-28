@@ -18,6 +18,7 @@ import (
 	"sync"
 
 	porthttp "github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
@@ -48,7 +49,7 @@ func (b Builder) Build() *tauri.Plugin {
 				return nil
 			}
 			server = &http.Server{ //nolint:gosec // programs of this computer may be slow
-				Handler:                      b.handler(app.AssetResolver().Get),
+				Handler:                      b.handler(app.AssetResolver().Get, app.PluginVersion("localhost")),
 				DisableGeneralOptionsHandler: true,
 				ErrorLog:                     slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug),
 			}
@@ -78,7 +79,10 @@ func (b Builder) listen() (net.Listener, error) {
 // chunked is the size from which tiny_http sends an answer in chunks.
 const chunked = 32768
 
-func (b Builder) handler(get func(path string) *protocol.TauriAsset) http.HandlerFunc {
+func (b Builder) handler(get func(path string) *protocol.TauriAsset, version string) http.HandlerFunc {
+	// Since 2.3.2, the default is installed before the on_request hook.
+	v, err := semver.ParseVersion(version)
+	noCache := err != nil || v.Compare(semver.Version{Major: 2, Minor: 3, Patch: 2}) >= 0
 	var one sync.Mutex
 	return func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -94,7 +98,10 @@ func (b Builder) handler(get func(path string) *protocol.TauriAsset) http.Handle
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		header := map[string]string{"Content-Type": found.MimeType, "Cache-Control": "no-cache"}
+		header := map[string]string{"Content-Type": found.MimeType}
+		if noCache {
+			header["Cache-Control"] = "no-cache"
+		}
 		if found.CSPHeader != nil {
 			header["Content-Security-Policy"] = *found.CSPHeader
 		}
