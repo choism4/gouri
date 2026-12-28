@@ -213,6 +213,7 @@ func TranslatedPluginModules(names []string) []string {
 }
 
 type pluginCode struct {
+	windows windowSetup
 	calls   string
 	drivers []string
 }

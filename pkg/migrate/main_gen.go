@@ -349,7 +349,7 @@ func main() {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
-	}` + targetOptions + pluginBlock.calls + menuComment + `
+	}` + targetOptions + pluginBlock.calls + pluginBlock.windows.option() + menuComment + `
 	// Tauri adds its default menu only on macOS (the app menu every Mac app
 	// has); Linux and Windows windows get a menu bar only when the app sets one.
 	if runtime.GOOS == "darwin" {

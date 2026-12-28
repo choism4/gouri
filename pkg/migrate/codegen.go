@@ -279,6 +279,9 @@ func Run(opts Options) (Report, error) {
 	var pluginBlock pluginCode
 	if shouldEmitMain {
 		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders)
+		if cfg.App.TauriWindowDefaults {
+			pluginBlock.windows = scanRes.setupWindows
+		}
 	}
 
 	initMod := opts.InitMod == nil || *opts.InitMod
@@ -308,6 +311,9 @@ func Run(opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
+		if pluginBlock.windows.manual || len(mainWritten) == 0 && len(pluginBlock.windows.indices) > 0 {
+			warnings = append(warnings, "port the window creation in Rust setup to gourirt.WithSetup in main.go, preserving the original conditions and order")
+		}
 		if len(mainWritten) == 0 {
 			filesKept = append(filesKept, mainGoPath)
 			if ap := cfg.App.Security.AssetProtocol; ap != nil && ap.Enable && hasStaticAssetHandler(mainGoPath) {

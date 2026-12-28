@@ -396,9 +396,15 @@ For Tauri v2, `gouri migrate` sets `app.tauriWindowDefaults`. An empty
 window list stays empty, explicit blank titles stay blank, and macOS title
 bar styles leave Linux decorations alone. A window with `create: false`
 remains in the configuration for the backend to create later. A window
-with `visible: false` still starts unless creation is disabled. Port any
-windows created by Rust setup code to Go. Otherwise an application without
-a startup window can run without opening a window.
+with `visible: false` still starts unless creation is disabled.
+
+For a direct `Builder::setup` closure that opens configured windows with
+`WebviewWindowBuilder::from_config(app, &app.config().app.windows[1])?.build()?`,
+migration preserves the indices and creation order in a new `main.go`.
+The generated code reads the active platform's configuration at startup.
+Port conditional creation, callbacks and other setup work together in Go.
+Review any existing `main.go` that migration kept. Without a startup window
+or a setup hook the process can run without opening a window.
 
 On desktop, `runtime.WithSetup` runs on the event loop after startup
 windows and assets are ready, before plugins see the ready event. Use
