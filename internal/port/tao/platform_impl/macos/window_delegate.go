@@ -24,12 +24,13 @@ var defaultStandardFrame = NSRect{Origin: NSPoint{X: 50, Y: 50}, Size: NSSize{Wi
 
 // State is the state of a window. Main thread only.
 type State struct {
-	nsWindow     ID           // retained, never changes
-	window       *WindowState // of nsWindow
-	nsView       ID           // retained, never changes
-	inputContext ID           // retained, never changes
-	resizable    bool
-	fullscreen   *tao.Fullscreen // owned, like the one in targetFullscreen
+	pendingDestroy *closedWindow
+	nsWindow       ID           // retained, never changes
+	window         *WindowState // of nsWindow
+	nsView         ID           // retained, never changes
+	inputContext   ID           // retained, never changes
+	resizable      bool
+	fullscreen     *tao.Fullscreen // owned, like the one in targetFullscreen
 	// This is true between windowWillEnterFullScreen and windowDidEnterFullScreen
 	// or windowWillExitFullScreen and windowDidExitFullScreen.
 	// We must not toggle fullscreen when this is true.
@@ -98,9 +99,20 @@ type WindowDelegate struct {
 func (d *WindowDelegate) drop() {
 	d.endPresentation()
 	if d.nsWindow != 0 && d.closed() {
-		// Upstream this is the last reference, and the end of the window lets go of its views. Here a Destroyed that
-		// waits has one more, for the address alone.
-		sys.WindowSetContentView(d.nsWindow, 0)
+		// Tao's own view can leave with the delegate. A host such as Wry
+		// replaces it with its own view. Detaching that view while its
+		// handlers are still live can send an extra resize on macOS 26.
+		// Let the queued Destroyed release it after the runtime callback.
+		deferContent := false
+		if pending := d.pendingDestroy; pending != nil && pending.ref.get() != 0 {
+			content := d.contentView()
+			deferContent = content != 0 && content != d.nsView
+			pending.detachContent = deferContent
+			sys.Release(content)
+		}
+		if !deferContent {
+			sys.WindowSetContentView(d.nsWindow, 0)
+		}
 	}
 	for _, id := range []*ID{&d.nsWindow, &d.nsView, &d.inputContext} {
 		sys.Release(*id)
@@ -1220,7 +1232,8 @@ func delegateWindowWillClose(self ID) {
 		// Since El Capitan, prevent delegate callbacks after the window closes.
 		sys.AutoreleasePool(func() { sys.WindowSetDelegate(d.nsWindow, 0) })
 		destroyed := d.windowEvent(tao.WindowEventDestroyed{})
-		destroyed.window = &ownedRef{sys.Retain(d.nsWindow)}
+		destroyed.window = &closedWindow{ref: ownedRef{sys.Retain(d.nsWindow)}}
+		d.pendingDestroy = destroyed.window
 		appState.QueueEvent(destroyed)
 	})
 }

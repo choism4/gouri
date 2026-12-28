@@ -1230,3 +1230,30 @@ func TestSmallThings(t *testing.T) {
 	equal(t, "input method without a window", viewFirstRectForCharacterRange(view.self), NSRect{})
 	f.Release(view.self)
 }
+
+// A hosted WebView replaces Tao's view with its own parent. On macOS 26
+// detaching that parent can change the WebView's content insets. Its IPC
+// handler must have gone away before that happens, as in Wry's Drop.
+func TestHostedContentSurvivesUntilDestroyed(t *testing.T) {
+	f := newFake(t)
+	var queued []EventWrapper
+	w := f.window()
+	appState = keep{&queued}
+	id := f.Retain(ID(w.id)) // AppKit can keep the last closed window alive.
+	defer f.Release(id)
+	root := f.objects[id]
+	f.Release(root.content)
+	content := f.object("hosted content")
+	root.content = content
+	w.Close()
+	if root.content != content || f.objects[content].refs != 1 {
+		t.Error("the hosted view was detached before the runtime got Destroyed")
+	}
+	for _, event := range queued {
+		event.Close()
+		event.Close()
+	}
+	if root.content != 0 || f.objects[content].refs != 0 {
+		t.Error("the closed window still holds the hosted view")
+	}
+}

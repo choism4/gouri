@@ -21,11 +21,28 @@ type StaticEvent struct {
 	Event tao.Event
 	// window is the closed window of a Destroyed. Its address is the id in the event, so no other window
 	// can get the id before the application has the event.
-	window *ownedRef
+	window *closedWindow
+}
+
+type closedWindow struct {
+	ref           ownedRef
+	detachContent bool
 }
 
 // Close releases the window. It is for the main thread.
-func (e StaticEvent) Close() { sys.Release(e.window.take()) }
+func (e StaticEvent) Close() {
+	if e.window == nil {
+		return
+	}
+	if id := e.window.ref.take(); id != 0 {
+		defer sys.Release(id)
+		// The runtime has now had the chance to drop the embedded views
+		// and their handlers. AppKit can still retain the closed window.
+		if e.window.detachContent {
+			sys.WindowSetContentView(id, 0)
+		}
+	}
+}
 
 // DpiChangedProxy is EventProxy::DpiChangedProxy. It is not an event yet, as the
 // application may answer it with another size.
