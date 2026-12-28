@@ -711,6 +711,11 @@ were outside that run.
   includes calls from the primary view. The [child view comparison](../pkg/migrate/testdata/childviews/README.md)
   checks this before and after reparenting and verifies argument errors
   in the order that Rust extracts the parameters.
+  Through Tauri 2.5, `create_webview` uses a separate `label` and requires
+  `x`, `y`, `width` and `height` in `options`. It ignores unrelated fields.
+  From 2.6 it reads `options.label` and uses `WindowConfig`, which checks
+  unknown fields. The `tauri-utils` dependency in `Cargo.lock` selects the
+  available window fields, effect names and color formats for these calls.
   Invalid platform or permission names can still go unreported at build time.
 - Custom protocols registered by the application are not part of its own
   content automatically; name them with `runtime.WithLocalOrigins`.

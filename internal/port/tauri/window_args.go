@@ -303,28 +303,127 @@ var (
 		return structure("", false, shapeField{[]string{"rgba"}, bytesShape, required},
 			shapeField{[]string{"width"}, scalar[uint32], required}, shapeField{[]string{"height"}, scalar[uint32], required})(v)
 	})
-	effectsShape = structure("WindowEffectsConfig", true,
-		shapeField{[]string{"effects"}, sequence(variants(
-			"appearanceBased", "light", "dark", "mediumLight", "ultraDark", "titlebar", "selection", "menu", "popover",
-			"sidebar", "headerView", "sheet", "windowBackground", "hudWindow", "fullScreenUI", "tooltip",
-			"contentBackground", "underWindowBackground", "underPageBackground", "liquidGlassRegular",
-			"liquidGlassClear", "mica", "micaDark", "micaLight", "tabbed", "tabbedDark", "tabbedLight", "blur", "acrylic",
-		)), required},
-		shapeField{[]string{"state"}, optional(variants("followsWindowActiveState", "active", "inactive")), isOption},
-		shapeField{[]string{"radius"}, optional(scalar[float64]), isOption},
-		shapeField{[]string{"color"}, optional(colorShape), isOption},
-		shapeField{[]string{"interactive"}, scalar[bool], hasDefault})
-	windowConfigShape   = structure("WindowConfig", true, windowConfigFields(false)...)
-	windowConfigShape13 = structure("WindowConfig", true, windowConfigFields(true)...)
+	tupleEffectsShape   = windowEffectsShape(false, tauriutils.TupleColor)
+	classicEffectsShape = windowEffectsShape(false, tauriutils.RadixColor)
+	radixEffectsShape   = windowEffectsShape(true, tauriutils.RadixColor)
+	effectsShape        = windowEffectsShape(true, tauriutils.CurrentColor)
+	windowConfigShape   = windowSchema{minor: 10}.configShape()
+	windowConfigShape13 = windowSchema{minor: 11}.configShape()
 )
 
-// colorShape asks the decoder of tauriutils, whose texts are those of upstream.
-func colorShape(v any) (any, error) {
-	_, err := decodeColor(v)
+func windowEffectsShape(liquidGlass bool, format tauriutils.ColorFormat) shape {
+	names := []string{"appearanceBased", "light", "dark", "mediumLight", "ultraDark", "titlebar", "selection", "menu", "popover",
+		"sidebar", "headerView", "sheet", "windowBackground", "hudWindow", "fullScreenUI", "tooltip",
+		"contentBackground", "underWindowBackground", "underPageBackground"}
+	if liquidGlass {
+		names = append(names, "liquidGlassRegular", "liquidGlassClear")
+	}
+	names = append(names, "mica", "micaDark", "micaLight", "tabbed", "tabbedDark", "tabbedLight", "blur", "acrylic")
+	fields := []shapeField{
+		{[]string{"effects"}, sequence(variants(names...)), required},
+		{[]string{"state"}, optional(variants("followsWindowActiveState", "active", "inactive")), isOption},
+		{[]string{"radius"}, optional(scalar[float64]), isOption},
+		{[]string{"color"}, optional(colorShape(format)), isOption},
+	}
+	if liquidGlass {
+		fields = append(fields, shapeField{[]string{"interactive"}, scalar[bool], hasDefault})
+	}
+	return structure("WindowEffectsConfig", true, fields...)
+}
+
+// WindowConfig and WindowEffectsConfig come from tauri-utils. Their
+// serde formats can change independently of the tauri crate.
+type windowSchema struct {
+	minor uint64
+	color tauriutils.ColorFormat
+}
+
+func (s windowSchema) effects() shape {
+	switch {
+	case s.minor == 0:
+		return tupleEffectsShape
+	case s.minor < 10:
+		return classicEffectsShape
+	case s.color == tauriutils.RadixColor:
+		return radixEffectsShape
+	default:
+		return effectsShape
+	}
+}
+
+func colorShape(format tauriutils.ColorFormat) shape {
+	return func(v any) (any, error) {
+		c, err := format.Decode(v)
+		if err != nil {
+			return nil, err
+		}
+		// Normalize here so the shared config reader does not parse
+		// valid legacy strings again under the current rules.
+		return []any{uint64(c.R), uint64(c.G), uint64(c.B), uint64(c.A)}, nil
+	}
+}
+
+func onNewWindowShape(v any) (any, error) {
+	_, err := configWith("onNewWindow", v)
 	return v, err
 }
 
-func windowConfigFields(modern bool) []shapeField {
+// Through 2.5, create_webview took the label separately and deserialized
+// WebviewConfig. That type ignored unknown fields, required all four bounds,
+// and accepted null for dragDropEnabled. Only copy fields the old builder
+// actually used into the shared window configuration.
+func childWebviewConfig(version, label string, effects shape) func(any) (tauriutils.WindowConfig, error) {
+	flag := scalar[bool]
+	number := scalar[float64]
+	fields := []shapeField{
+		{[]string{"url"}, untagged("WebviewUrlDeserializer", scalar[string]), hasDefault},
+		{[]string{"userAgent"}, optional(scalar[string]), isOption},
+		{[]string{"dragDropEnabled"}, optional(flag), isOption},
+		{[]string{"x"}, number, required},
+		{[]string{"y"}, number, required},
+		{[]string{"width"}, number, required},
+		{[]string{"height"}, number, required},
+		{[]string{"transparent"}, flag, hasDefault},
+	}
+	if !coreBefore(version, 1) {
+		fields = append(fields, shapeField{[]string{"focus"}, flag, hasDefault})
+	}
+	fields = append(fields,
+		shapeField{[]string{"acceptFirstMouse"}, flag, hasDefault},
+		shapeField{[]string{"windowEffects"}, optional(effects), isOption},
+		shapeField{[]string{"incognito"}, flag, hasDefault},
+		shapeField{[]string{"zoomHotkeysEnabled"}, flag, hasDefault},
+	)
+	if !coreBefore(version, 3) {
+		fields = append(fields, shapeField{[]string{"backgroundThrottling"}, optional(variants("disabled", "suspend", "throttle")), hasDefault})
+	}
+	if !coreBefore(version, 4) {
+		fields = append(fields, shapeField{[]string{"javascriptDisabled"}, flag, hasDefault})
+	}
+	if !coreBefore(version, 5) {
+		fields = append(fields, shapeField{[]string{"allowLinkPreview"}, flag, hasDefault},
+			shapeField{[]string{"disableInputAccessoryView"}, flag, hasDefault})
+	}
+	validate := structure("WebviewConfig", false, fields...)
+	return func(v any) (tauriutils.WindowConfig, error) {
+		value, err := validate(v)
+		if err != nil {
+			return tauriutils.WindowConfig{}, err
+		}
+		pairs := value.(*serdejson.Object).Pairs
+		for i, p := range pairs {
+			if p.Key == "dragDropEnabled" && p.Val == nil {
+				pairs[i].Val = true
+			}
+		}
+		cfg, err := configWith("", value)
+		cfg.Label = label
+		return cfg, err
+	}
+}
+
+func (s windowSchema) configShape() shape {
+	minor, format := s.minor, s.color
 	webviewURL := untagged("WebviewUrlDeserializer", scalar[string])
 	margin := structure("PreventOverflowMargin", true,
 		shapeField{[]string{"width"}, scalar[uint32], required}, shapeField{[]string{"height"}, scalar[uint32], required})
@@ -384,7 +483,7 @@ func windowConfigFields(modern bool) []shapeField {
 		{[]string{"tabbingIdentifier", "tabbing-identifier"}, text, hasDefault},
 		{[]string{"additionalBrowserArgs", "additional-browser-args"}, text, hasDefault},
 		{[]string{"shadow"}, flag, hasDefault},
-		{[]string{"windowEffects", "window-effects"}, optional(effectsShape), hasDefault},
+		{[]string{"windowEffects", "window-effects"}, optional(s.effects()), hasDefault},
 		{[]string{"incognito"}, flag, hasDefault},
 		{[]string{"parent"}, text, isOption},
 		{[]string{"proxyUrl", "proxy-url"}, optional(proxyURL), isOption},
@@ -393,7 +492,7 @@ func windowConfigFields(modern bool) []shapeField {
 		{[]string{"browserAcceleratorKeys", "browser-accelerator-keys"}, flag, hasDefault},
 		{[]string{"useHttpsScheme", "use-https-scheme"}, flag, hasDefault},
 		{[]string{"devtools"}, optional(flag), isOption},
-		{[]string{"backgroundColor", "background-color"}, optional(colorShape), isOption},
+		{[]string{"backgroundColor", "background-color"}, optional(colorShape(format)), isOption},
 		{[]string{"backgroundThrottling", "background-throttling"}, optional(variants("disabled", "suspend", "throttle")), hasDefault},
 		{[]string{"javascriptDisabled", "javascript-disabled"}, flag, hasDefault},
 		{[]string{"allowLinkPreview", "allow-link-preview"}, flag, hasDefault},
@@ -407,18 +506,47 @@ func windowConfigFields(modern bool) []shapeField {
 		{[]string{"createdByActivityName", "created-by-activity-name"}, text, hasDefault},
 		{[]string{"requestedBySceneIdentifier", "requested-by-scene-identifier"}, text, hasDefault},
 		{[]string{"generalAutofillEnabled", "general-autofill-enabled"}, flag, hasDefault},
-		{[]string{"onNewWindow", "on-new-window"}, func(v any) (any, error) { return v, nil }, hasDefault},
+		{[]string{"onNewWindow", "on-new-window"}, onNewWindowShape, hasDefault},
 	}
-	if modern {
-		return fields
-	}
-	return slices.DeleteFunc(fields, func(field shapeField) bool {
-		switch field.names[0] {
-		case "browserAcceleratorKeys", "profileIdentifier", "onNewWindow":
-			return true
+	if minor == 0 {
+		// These kebab-case aliases first appeared in tauri-utils 2.1.
+		for i, f := range fields {
+			switch f.names[0] {
+			case "proxyUrl", "zoomHotkeysEnabled", "browserExtensionsEnabled":
+				fields[i].names = f.names[:1]
+			}
 		}
-		return false
+	}
+	fields = slices.DeleteFunc(fields, func(field shapeField) bool {
+		return minor < windowFieldSince(field.names[0])
 	})
+	return structure("WindowConfig", true, fields...)
+}
+
+// Keep the declaration order for sequence values and serde's unknown-field
+// diagnostics. Versions here belong to tauri-utils, not tauri.
+func windowFieldSince(name string) uint64 {
+	switch name {
+	case "windowClassname", "useHttpsScheme", "devtools", "backgroundColor":
+		return 1
+	case "backgroundThrottling":
+		return 2
+	case "trafficLightPosition", "javascriptDisabled":
+		return 3
+	case "preventOverflow", "allowLinkPreview", "disableInputAccessoryView":
+		return 4
+	case "focusable":
+		return 7
+	case "dataDirectory", "dataStoreIdentifier", "scrollBarStyle":
+		return 8
+	case "activityName", "createdByActivityName", "requestedBySceneIdentifier", "generalAutofillEnabled":
+		return 9
+	case "noRedirectionBitmap", "limitNavigationsToAppBoundDomains":
+		return 10
+	case "browserAcceleratorKeys", "profileIdentifier", "onNewWindow":
+		return 11
+	}
+	return 0
 }
 
 // configWith decodes a window configuration in which v is the value of key, or v itself.

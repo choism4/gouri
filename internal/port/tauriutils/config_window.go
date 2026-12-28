@@ -70,13 +70,31 @@ type Color struct {
 	A uint8
 }
 
+// ColorFormat selects the Color deserializer of a tauri-utils release.
+type ColorFormat uint8
+
+const (
+	CurrentColor ColorFormat = iota
+	TupleColor               // 2.0 accepted only a tuple struct with four u8 values.
+	RadixColor               // 2.1 through 2.10.2 parsed each byte before reporting invalid digits.
+)
+
 // ParseColor mirrors Color::from_str in src/config.rs:1766-1791.
 func ParseColor(color string) (Color, error) {
-	s := strings.TrimSpace(color)
-	s = strings.TrimPrefix(s, "#")
-	for i := 0; i < len(s); i++ {
-		if !isASCIIHexDigit(s[i]) {
-			return Color{}, fmt.Errorf("Invalid hex color, must only contain hexadecimal digits, for example: #fff, #ffffff, or #ffffffff")
+	return CurrentColor.parse(color)
+}
+
+func (format ColorFormat) parse(color string) (Color, error) {
+	s, hash := strings.CutPrefix(strings.TrimSpace(color), "#")
+	if format == RadixColor {
+		if !hash {
+			s = color
+		}
+	} else {
+		for i := 0; i < len(s); i++ {
+			if !isASCIIHexDigit(s[i]) {
+				return Color{}, fmt.Errorf("Invalid hex color, must only contain hexadecimal digits, for example: #fff, #ffffff, or #ffffffff")
+			}
 		}
 	}
 	switch len(s) {
@@ -87,6 +105,20 @@ func ParseColor(color string) (Color, error) {
 	case 8:
 	default:
 		return Color{}, fmt.Errorf("Invalid hex color length, must be either 3, 6 or 8, for example: #fff, #ffffff, or #ffffffff")
+	}
+	if format == RadixColor {
+		// Rust u8::from_str_radix permits an initial '+' in a pair.
+		var hex [8]byte
+		for i := range hex {
+			hex[i] = s[i]
+			if i%2 == 0 && hex[i] == '+' {
+				hex[i] = '0'
+			}
+			if !isASCIIHexDigit(hex[i]) {
+				return Color{}, fmt.Errorf("invalid digit found in string")
+			}
+		}
+		s = string(hex[:])
 	}
 	r, err := strconv.ParseUint(s[0:2], 16, 8)
 	if err != nil {
@@ -114,10 +146,34 @@ var colorObjectKeys = map[string]string{
 	"alpha": "alpha",
 }
 
-func decodeColor(v any) (Color, error) {
+func decodeColor(v any) (Color, error) { return CurrentColor.Decode(v) }
+
+// Decode accepts values from the serde_json parser.
+func (format ColorFormat) Decode(v any) (Color, error) {
+	if format == TupleColor {
+		items, ok := v.([]any)
+		if !ok {
+			return Color{}, fmt.Errorf("invalid type: %s, expected tuple struct Color", serdeTypeName(v))
+		}
+		var rgba [4]uint8
+		for i := range rgba {
+			if i >= len(items) {
+				return Color{}, fmt.Errorf("invalid length %d, expected tuple struct Color with 4 elements", i)
+			}
+			n, err := serdeExpectU8(items[i])
+			if err != nil {
+				return Color{}, err
+			}
+			rgba[i] = n
+		}
+		if len(items) > len(rgba) {
+			return Color{}, fmt.Errorf("invalid length %d, expected fewer elements in array", len(items))
+		}
+		return Color{R: rgba[0], G: rgba[1], B: rgba[2], A: rgba[3]}, nil
+	}
 	switch x := v.(type) {
 	case string:
-		return ParseColor(x)
+		return format.parse(x)
 	case []any:
 		if len(x) == 3 {
 			r, err1 := serdeExpectU8(x[0])

@@ -22,14 +22,14 @@ import (
 
 type lifecycleViewDispatch struct {
 	rt.WebviewDispatch
-	mu           sync.Mutex
-	onClose      func()
-	onEvent      func(rt.WebviewEvent)
-	closed       int
-	evalScripts  []string
-	closeErr     error
-	runMainErr   error
-	runMainFn    func(func()) error
+	mu          sync.Mutex
+	onClose     func()
+	onEvent     func(rt.WebviewEvent)
+	closed      int
+	evalScripts []string
+	closeErr    error
+	runMainErr  error
+	runMainFn   func(func()) error
 }
 
 func (d *lifecycleViewDispatch) Close() error {
@@ -485,4 +485,29 @@ func TestWebviewChildFeature(t *testing.T) {
 	if h.GetWebview("pane") != nil || h.GetWebview("main") != main {
 		t.Fatal("wrong webview closed")
 	}
+
+	// Before 2.6 the label was a separate argument and the builder used
+	// a WebviewConfig with required bounds, even for a missing parent.
+	h.core.context.TauriCrateVersion = "2.5.0"
+	h.core.context.TauriDependencies = map[string]string{"tauri/tauri-utils": "2.4.0"}
+	command("create_webview", args, "invalid args `label` for command `create_webview`: command create_webview missing required key label")
+	command("create_webview", `{"label":"old","windowLabel":"absent","options":{"x":1,"y":2,"width":3}}`,
+		"invalid args `options` for command `create_webview`: missing field `height`")
+	// The runtime consumes the pending attributes during creation.
+	var a rt.WebviewAttributes
+	disp.createFn = func(p *rt.PendingWebview) (rt.DetachedWebview, error) {
+		a = p.WebviewAttributes
+		return rt.DetachedWebview{Label: p.Label, Dispatcher: &lifecycleViewDispatch{}}, nil
+	}
+	command("create_webview", `{"label":"old","windowLabel":"main","options":{"label":"other","x":5,"y":6,"width":90,"height":80,"autoResize":true,"dragDropEnabled":null,"focus":false,"javascriptDisabled":true,"allowLinkPreview":false}}`, "")
+	if h.GetWebview("old") == nil || h.GetWebview("other") != nil || len(disp.created) != 2 {
+		t.Fatal("legacy child did not use the separate label")
+	}
+	if a.AutoResize || !a.DragDropHandlerEnabled || a.Focus || !a.JavaScriptDisabled || a.AllowLinkPreview {
+		t.Fatalf("legacy child attributes: %+v", a)
+	}
+	if disp.lastBounds == nil || disp.lastBounds.Position != (dpi.LogicalPosition{X: 5, Y: 6}) || disp.lastBounds.Size != (dpi.LogicalSize{Width: 90, Height: 80}) {
+		t.Fatalf("legacy child bounds: %+v", disp.lastBounds)
+	}
+	command("webview_close", `{"label":"old"}`, "")
 }

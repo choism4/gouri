@@ -343,3 +343,27 @@ func TestVersionFromPackageJSON(t *testing.T) {
 		t.Fatalf("unexpected version: %v", cfg.Version)
 	}
 }
+
+func TestColorFormats(t *testing.T) {
+	for _, tc := range []struct {
+		format ColorFormat
+		v      any
+		want   Color
+		fail   string
+	}{
+		{TupleColor, []any{uint64(0), uint64(64), uint64(255), uint64(8)}, Color{0, 64, 255, 8}, ""},
+		{TupleColor, []any{uint64(0), uint64(0), uint64(256), uint64(0)}, Color{}, "invalid value: integer `256`, expected u8"},
+		{TupleColor, "#000", Color{}, `invalid type: string "#000", expected tuple struct Color`},
+		{RadixColor, " #0cf ", Color{0, 204, 255, 255}, ""},
+		{RadixColor, " 0cf ", Color{}, "Invalid hex color length"},
+		{RadixColor, "αβγ", Color{}, "invalid digit found in string"},
+		{RadixColor, "+1+f+0", Color{1, 15, 0, 255}, ""},
+		{CurrentColor, " 0cf ", Color{0, 204, 255, 255}, ""},
+		{CurrentColor, "+1+f+0", Color{}, "Invalid hex color, must only contain"},
+	} {
+		got, err := tc.format.Decode(tc.v)
+		if got != tc.want || (err == nil) != (tc.fail == "") || err != nil && !strings.HasPrefix(err.Error(), tc.fail) {
+			t.Errorf("format %d %v: got %+v, %v, want %+v, %q", tc.format, tc.v, got, err, tc.want, tc.fail)
+		}
+	}
+}

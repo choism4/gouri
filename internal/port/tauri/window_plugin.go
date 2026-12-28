@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -270,19 +271,13 @@ func decodeTitleBarStyle(v any) (tauriutils.TitleBarStyle, error) {
 	return tauriutils.ParseTitleBarStyle(s), err
 }
 
-func decodeColor(v any) (Color, error) {
-	cfg, err := configWith("backgroundColor", v)
-	if err != nil {
-		return Color{}, err
-	}
-	if cfg.BackgroundColor == nil {
-		return Color{}, ipc.InvalidType(v, "a color")
-	}
-	return *cfg.BackgroundColor, nil
+func setBackgroundColorCommand(inv ipc.Invoke) (func(*Window) (any, error), error) {
+	format := windowSchemaFor(windowContext(inv)).color
+	return optionSetter(format.Decode, (*Window).SetBackgroundColor)(inv)
 }
 
-func decodeEffects(v any) (tauriutils.WindowEffectsConfig, error) {
-	v, err := effectsShape(v)
+func decodeEffectsWith(v any, validate shape) (tauriutils.WindowEffectsConfig, error) {
+	v, err := validate(v)
 	if err != nil {
 		return tauriutils.WindowEffectsConfig{}, err
 	}
@@ -291,10 +286,6 @@ func decodeEffects(v any) (tauriutils.WindowEffectsConfig, error) {
 		return tauriutils.WindowEffectsConfig{}, err
 	}
 	return *cfg.WindowEffects, nil
-}
-
-func decodeWindowConfig(v any) (tauriutils.WindowConfig, error) {
-	return decodeWindowConfigWith(v, windowConfigShape, false)
 }
 
 func decodeWindowConfigWith(v any, shape shape, useURLPattern bool) (tauriutils.WindowConfig, error) {
@@ -309,19 +300,55 @@ func decodeWindowConfigWith(v any, shape shape, useURLPattern bool) (tauriutils.
 	return config, err
 }
 
-// Both create commands deserialize WindowConfig. Select the same field
-// order, aliases and allowed names for the imported Tauri version.
-func decodeWindowOptions(inv ipc.Invoke) (*tauriutils.WindowConfig, error) {
-	decode := decodeWindowConfig
-	if app := appHandleFromInvoke(inv); app != nil && app.core != nil && app.core.context != nil {
-		ctx := app.core.context
-		if coreAtLeast13(ctx.TauriCrateVersion) {
-			decode = func(v any) (tauriutils.WindowConfig, error) {
-				return decodeWindowConfigWith(v, windowConfigShape13, ctx.URLPattern)
+func windowContext(inv ipc.Invoke) *Context {
+	if app := appHandleFromInvoke(inv); app != nil && app.core != nil {
+		return app.core.context
+	}
+	return nil
+}
+
+func windowSchemaFor(ctx *Context) windowSchema {
+	if ctx != nil {
+		if v, err := semver.ParseVersion(ctx.TauriDependencies["tauri/tauri-utils"]); err == nil && v.Major == 2 {
+			s := windowSchema{minor: v.Minor}
+			switch {
+			case v.Minor == 0:
+				s.color = tauriutils.TupleColor
+			case v.Minor < 10 || v.Minor == 10 && v.Patch < 3:
+				s.color = tauriutils.RadixColor
 			}
+			return s
+		}
+		if coreAtLeast13(ctx.TauriCrateVersion) {
+			return windowSchema{minor: 11}
 		}
 	}
-	return decodeArgument(inv, "options", false, decode)
+	return windowSchema{minor: 10}
+}
+
+// Window creation, webview windows and current child views share the
+// version of WindowConfig selected by Cargo.
+func decodeWindowOptions(inv ipc.Invoke) (*tauriutils.WindowConfig, error) {
+	ctx := windowContext(inv)
+	schema := windowSchemaFor(ctx)
+	validate := windowConfigShape
+	switch {
+	case schema.minor >= 11:
+		validate = windowConfigShape13
+	case schema.minor < 10 || schema.color != tauriutils.CurrentColor:
+		validate = schema.configShape()
+	}
+	return decodeArgument(inv, "options", false, func(v any) (tauriutils.WindowConfig, error) {
+		return decodeWindowConfigWith(v, validate, ctx != nil && ctx.URLPattern)
+	})
+}
+
+func setEffectsCommand(inv ipc.Invoke) (func(*Window) (any, error), error) {
+	validate := windowSchemaFor(windowContext(inv)).effects()
+	decode := func(v any) (tauriutils.WindowEffectsConfig, error) {
+		return decodeEffectsWith(v, validate)
+	}
+	return optionSetter(decode, (*Window).SetEffects)(inv)
 }
 
 func decodeProgress(v any) (ProgressBarState, error) {
@@ -514,7 +541,7 @@ var windowCommands = map[string]windowCommand{
 	"set_focus":             action((*Window).SetFocus),
 	"set_focusable":         setter(decodeScalar[bool], (*Window).SetFocusable),
 	"set_enabled":           setter(decodeScalar[bool], (*Window).SetEnabled),
-	"set_background_color":  optionSetter(decodeColor, (*Window).SetBackgroundColor),
+	"set_background_color":  setBackgroundColorCommand,
 	"set_theme":             optionSetter(decodeTheme, (*Window).SetTheme),
 
 	"is_fullscreen":    getter((*Window).IsFullscreen),
@@ -541,7 +568,7 @@ var windowCommands = map[string]windowCommand{
 	"unminimize":                    action((*Window).Unminimize),
 	"set_decorations":               setter(decodeScalar[bool], (*Window).SetDecorations),
 	"set_shadow":                    setter(decodeScalar[bool], (*Window).SetShadow),
-	"set_effects":                   optionSetter(decodeEffects, (*Window).SetEffects),
+	"set_effects":                   setEffectsCommand,
 	"set_always_on_top":             setter(decodeScalar[bool], (*Window).SetAlwaysOnTop),
 	"set_always_on_bottom":          setter(decodeScalar[bool], (*Window).SetAlwaysOnBottom),
 	"set_fullscreen":                setter(decodeScalar[bool], (*Window).SetFullscreen),

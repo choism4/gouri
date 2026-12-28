@@ -222,59 +222,6 @@ func decodePairStruct(v any, typeName, f0, f1 string) (any, any, error) {
 	return fields[f0], fields[f1], nil
 }
 
-type wireColor tauriutils.Color
-
-func (c *wireColor) UnmarshalJSON(data []byte) error {
-	v, err := serdejson.Parse(data)
-	if err != nil {
-		return err
-	}
-	switch x := v.(type) {
-	case string:
-		parsed, err := tauriutils.ParseColor(x)
-		if err != nil {
-			return err
-		}
-		*c = wireColor(parsed)
-		return nil
-	case []any:
-		if len(x) == 3 || len(x) == 4 {
-			r, e1 := decodeWireU8(x[0])
-			g, e2 := decodeWireU8(x[1])
-			b, e3 := decodeWireU8(x[2])
-			a := uint8(255)
-			var e4 error
-			if len(x) == 4 {
-				a, e4 = decodeWireU8(x[3])
-			}
-			if e1 == nil && e2 == nil && e3 == nil && e4 == nil {
-				*c = wireColor{R: r, G: g, B: b, A: a}
-				return nil
-			}
-		}
-	case *serdejson.Object:
-		m := serdejson.Generic(x).(map[string]any)
-		rv, okR := m["red"]
-		gv, okG := m["green"]
-		bv, okB := m["blue"]
-		if okR && okG && okB {
-			r, e1 := decodeWireU8(rv)
-			g, e2 := decodeWireU8(gv)
-			b, e3 := decodeWireU8(bv)
-			a := uint8(255)
-			var e4 error
-			if av, okA := m["alpha"]; okA {
-				a, e4 = decodeWireU8(av)
-			}
-			if e1 == nil && e2 == nil && e3 == nil && e4 == nil {
-				*c = wireColor{R: r, G: g, B: b, A: a}
-				return nil
-			}
-		}
-	}
-	return fmt.Errorf("data did not match any variant of untagged enum InnerColor")
-}
-
 func decodeWireU8(v any) (uint8, error) {
 	switch n := v.(type) {
 	case uint64:
@@ -372,19 +319,34 @@ func createChildWebview(invoke ipc.Invoke, plugin string) (ipc.IpcResponse, *ipc
 	if app == nil || app.core.context == nil || !app.core.context.Unstable {
 		return nil, invokeErrPtr(&taurierr.Error{Kind: ErrKindUnstableFeatureNotSupported})
 	}
-	label, ie := decodeArgAsync[string](invoke, plugin, "windowLabel")
+	version := app.core.context.TauriCrateVersion
+	legacy := coreBefore(version, 6)
+	var label string
+	if legacy {
+		name, ie := decodeArgAsync[string](invoke, plugin, "label")
+		if ie != nil {
+			return nil, ie
+		}
+		label = name
+	}
+	parent, ie := decodeArgAsync[string](invoke, plugin, "windowLabel")
 	if ie != nil {
 		return nil, ie
 	}
-	options, err := decodeWindowOptions(invoke)
+	var c *tauriutils.WindowConfig
+	var err error
+	if legacy {
+		c, err = decodeArgument(invoke, "options", false, childWebviewConfig(version, label, windowSchemaFor(app.core.context).effects()))
+	} else {
+		c, err = decodeWindowOptions(invoke)
+	}
 	if err != nil {
 		return nil, invokeErrPtr(err)
 	}
-	window := app.GetWindow(label)
+	window := app.GetWindow(parent)
 	if window == nil {
 		return nil, invokeErrPtr(&taurierr.Error{Kind: ErrKindWindowNotFound})
 	}
-	c := options
 	if c.X == nil {
 		return nil, invokeErrPtr(fmt.Errorf("missing parameter `options.x`"))
 	}
@@ -756,9 +718,10 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 					if ie != nil {
 						return nil, ie
 					}
-					value, ie := decodeArgAsync[*wireColor](invoke, plugin, "value")
-					if ie != nil {
-						return nil, ie
+					format := windowSchemaFor(windowContext(invoke)).color
+					color, err := decodeArgument(invoke, "value", true, format.Decode)
+					if err != nil {
+						return nil, invokeErrPtr(err)
 					}
 					target, err := getTargetWebviewErr(invoke, label)
 					if err != nil {
@@ -767,11 +730,6 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 					disp, err := webviewDispatcherOrErr(target, "set_background_color")
 					if err != nil {
 						return nil, invokeErrPtr(err)
-					}
-					var color *tauriutils.Color
-					if value != nil {
-						c := tauriutils.Color(*value)
-						color = &c
 					}
 					if err := disp.SetBackgroundColor(color); err != nil {
 						return nil, invokeErrPtr(err)
