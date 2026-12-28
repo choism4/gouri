@@ -21,8 +21,14 @@ type Call struct {
 	Invoke  ipc.Invoke
 }
 
-// argError goes to the page as it is.
-type argError struct{ *ipc.InvokeError }
+// A rejection goes to the page without flattening it to an error string.
+type rejection struct{ *ipc.InvokeError }
+
+// Reject preserves a plugin's structured error payload.
+func Reject(value any) error {
+	e := ipc.InvokeErrorFromValue(value)
+	return rejection{&e}
+}
 
 // Args reads arguments: a name, a pointer to its place, a name and so on. An *ipc.Channel is a place too. Return the
 // error from the command.
@@ -36,13 +42,13 @@ func (c *Call) Args(namesAndPlaces ...any) error {
 			err = ipc.CommandArgFromJSON(item, namesAndPlaces[i+1])
 		}
 		if err != nil {
-			return argError{err}
+			return rejection{err}
 		}
 	}
 	return nil
 }
 
-// A Command returns nil, a value for JSON, or an ipc.Response. The text of an error goes to the page.
+// A Command returns nil, a value for JSON, or an ipc.Response. Errors return their message unless built with Reject.
 type Command func(*Call) (any, error)
 
 // Handler runs the commands beside the event loop. Those in atOnce are functions without async in Rust: they are done when
@@ -82,7 +88,7 @@ func (run Command) Respond(c *Call) (ipc.InvokeResponseBody, *ipc.InvokeError) {
 			return body, nil
 		}
 	}
-	var arg argError
+	var arg rejection
 	if errors.As(err, &arg) {
 		return ipc.InvokeResponseBody{}, arg.InvokeError
 	}

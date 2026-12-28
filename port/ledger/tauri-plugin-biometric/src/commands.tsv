@@ -1,0 +1,4 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+10	macos,windows,linux	fn	status	a482d9a0ee12	translated	unit:macos,windows,linux		internal/port/tauripluginbiometric/lib.go#newPlugin	Pass the desktop status through the asynchronous command handler.
+19	macos,windows,linux	fn	authenticate	0b263a282335	translated	unit:macos,windows,linux		internal/port/tauripluginbiometric/commands.go#authenticate	Decode the desktop options and run the native operation beside the event loop.
+39	macos,windows,linux	handler	authenticate::spawn_blocking	083c894a3975	translated	unit:macos,windows,linux		internal/port/tauripluginbiometric/commands.go#authenticate	Decode the desktop options and run the native operation beside the event loop.

@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+35	macos,windows,linux,ios,android	trait-fn	trait BiometricExt::biometric	53041347ede4	not-applicable	read:macos,windows,linux			Rust Manager extension. Go passes the desktop implementation to the command handler.
+38	macos,windows,linux,ios,android	impl	<T as crate::BiometricExt<R>>	e7e572f0cc7f	not-applicable	read:macos,windows,linux			Rust Manager extension. Go passes the desktop implementation to the command handler.
+39	macos,windows,linux,ios,android	method	<T as crate::BiometricExt<R>>::biometric	579c1f9db513	not-applicable	read:macos,windows,linux			Rust Manager extension. Go passes the desktop implementation to the command handler.
+45	macos,windows,linux,ios,android	fn	init	9ebdd98f01a6	translated	unit:macos,windows,linux		internal/port/tauripluginbiometric/lib.go#Init	Build the two desktop commands with the released JavaScript. Mobile registration is separate.

@@ -5,6 +5,24 @@ import (
 	"testing"
 )
 
+func TestBiometricGuestRegistration(t *testing.T) {
+	const src = `fn main() {tauri::Builder::default().plugin(tauri_plugin_biometric::init()).run(tauri::generate_context!());}`
+	for _, tc := range []struct {
+		requirement string
+		guest       bool
+	}{
+		{"=2.4.2", true}, {"~2.3", true}, {"=2.5.0", false}, {"2", false},
+	} {
+		_, main := pluginApp(t, `{"identifier":"org.example.viewer"}`, "[dependencies]\ntauri-plugin-biometric="+`"`+tc.requirement+`"`, src)
+		if strings.Count(main, "tauriplugin.Biometric()") != 1 || strings.Contains(main, "tauriplugin.GuestOnly(tauriplugin.Biometric())") != tc.guest {
+			t.Errorf("%s: %s", tc.requirement, main)
+		}
+	}
+	if (crate{requirement: "2"}).desktopBiometric("2.4.2") || !(crate{requirement: "~2.4"}).desktopBiometric("2.5.0") {
+		t.Error("lock must win")
+	}
+}
+
 // The same installed guest JS can either reach a registered plugin or
 // receive "plugin … not found". Cargo features and #[cfg] on the call
 // decide which case applies, before any plugin initialization takes place.

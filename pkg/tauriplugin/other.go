@@ -14,6 +14,9 @@ var errSystem = errors.New("tauriplugin: this system does not have the plugin")
 // Autostart does nothing on this system.
 func Autostart(...AutostartOption) Plugin { return Plugin{Name: "autostart"} }
 
+// Biometric does nothing on this system.
+func Biometric() Plugin { return Plugin{Name: "biometric"} }
+
 // CLI does nothing on this system.
 func CLI() Plugin { return Plugin{Name: "cli"} }
 

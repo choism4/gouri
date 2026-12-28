@@ -15,6 +15,7 @@ import (
 func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 	want := map[string]string{
 		"autostart":         "fe83bd7cf32bc76a196361605dd1b7a78a505105f0091dcd0d5c572bedef3784",
+		"biometric":         "befcb41c759ebf77dbd155fc7d613514e37489ee7646cdf8779aed48310335a3",
 		"cli":               "46fc089eafb5d603db8b65421ee048632c0890aa7ee451499ea6ef110e06e2b4",
 		"clipboard-manager": "3d710c3270db8d578f84005d9e84a9c64135877dcfece5bc25c34fcd0196a58c",
 		"deep-link":         "6015c6b9bd3eb6fa873ce0037a001034e8540258092084f94b9145f149f6b426",
@@ -41,7 +42,7 @@ func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 		"persisted-scope":   "",
 		"single-instance":   "",
 	}
-	all := []Plugin{Autostart(), CLI(), ClipboardManager(), DeepLink(), Dialog(), FS(), Geolocation(), GlobalShortcut(), Haptics(), HTTP(), Localhost(0), Log(), Notification(), Opener(), OS(), PersistedScope(), Positioner(), Process(), Shell(), SingleInstance(nil), SQL(), Store(), Updater(), Upload(), WebSocket(), WindowState()}
+	all := []Plugin{Autostart(), Biometric(), CLI(), ClipboardManager(), DeepLink(), Dialog(), FS(), Geolocation(), GlobalShortcut(), Haptics(), HTTP(), Localhost(0), Log(), Notification(), Opener(), OS(), PersistedScope(), Positioner(), Process(), Shell(), SingleInstance(nil), SQL(), Store(), Updater(), Upload(), WebSocket(), WindowState()}
 	if len(all) != len(want) {
 		t.Errorf("%d plugins, %d checksums", len(all), len(want))
 	}

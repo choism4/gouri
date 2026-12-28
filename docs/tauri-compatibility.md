@@ -93,8 +93,8 @@ The wire type matters when a page invokes the command directly.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Twenty-six official plugins also exist as translations of Tauri's own Rust code,
-in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, cli, clipboard-manager, deep-link, dialog, fs,
+Twenty-seven official plugins also exist as translations of Tauri's own Rust code,
+in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, biometric, cli, clipboard-manager, deep-link, dialog, fs,
 geolocation, global-shortcut, haptics, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell,
 single-instance, sql, store, updater, upload, websocket and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
@@ -140,7 +140,7 @@ the original command spelling. Some older notification scripts call
 do not grant these names. Native Gouri policies retain the usual aliases.
 
 With `app.withGlobalTauri` the [plugin scripts](../internal/tauriguest/README.md)
-cover 377 releases of 23 official plugins. For example, the global
+cover 390 releases of 24 official plugins. For example, the global
 `clipboardManager.writeSecret` function appears with 2.5.0 and is absent
 with 2.3.2. An ambiguous or missing version uses the built-in API. On WebKit,
 private `__TAURI_PLUGIN_*` bindings on `window` can enumerate in a different
@@ -530,8 +530,17 @@ every program on the computer can then read the pages.
 | `plugin-notification` (mobile channels etc.) | Not yet | Mobile-only surfaces wait for mobile targets |
 | `plugin-geolocation` | Desktop | As in Tauri, returns zero coordinates, reports `prompt` for both permissions and ends a watch without delivering positions. It never reads a device. |
 | `plugin-haptics` | Desktop | As in Tauri, validates the duration and feedback variants and resolves without producing vibration. |
-| Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
+| `plugin-biometric` | Desktop | With plugin 2.5.0, `checkStatus` and `authenticate` use LocalAuthentication on macOS and report unavailable on Linux and Windows. Earlier releases publish only their JS on desktop. `biometricCipher` has no desktop command. |
+| Other official plugins (e.g. `plugin-barcode-scanner`, `plugin-nfc`, `plugin-stronghold`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
 | Community plugins (Rust crates) | Not yet | Rust plugin code does not run in gouri; the JS API may be shimmed only if a Go equivalent is written. This is the biggest ecosystem gap vs Tauri today. |
+
+For macOS authentication, a fresh context is created for each request.
+Device credentials are allowed only when requested. A preflight failure
+and a canceled prompt reject with an object containing `message` and,
+when available, `code`. Supply a nonempty reason. Gouri rejects an empty
+reason before calling the native prompt because the platform raises an
+exception for it. The tests check option handling and simulate replies.
+Check an actual prompt, cancellation and success on a Mac with Touch ID.
 
 ### File watching
 

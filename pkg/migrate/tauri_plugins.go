@@ -42,6 +42,7 @@ var translatedPlugins = []translatedPlugin{
 	{name: "persisted-scope", source: "tauriplugin.PersistedScope()", features: [][2]string{{"protocol-asset", "tauriplugin.PersistedAssetScope()"}}},
 	{name: "opener", builder: true, source: "tauriplugin.Opener()", module: "@tauri-apps/plugin-opener"},
 	{name: "shell", source: "tauriplugin.Shell()", module: "@tauri-apps/plugin-shell"},
+	{name: "biometric", source: "tauriplugin.Biometric()", module: "@tauri-apps/plugin-biometric"},
 	{name: "geolocation", source: "tauriplugin.Geolocation()", module: "@tauri-apps/plugin-geolocation"},
 	{name: "haptics", source: "tauriplugin.Haptics()", module: "@tauri-apps/plugin-haptics"},
 	{name: "global-shortcut", builder: true, source: "tauriplugin.GlobalShortcut()", module: "@tauri-apps/plugin-global-shortcut", uses: `\bglobal_shortcut\(\)`,
@@ -84,6 +85,23 @@ func (c crate) has(feature string) bool {
 		return c.noDefaults && !slices.Contains(c.features, name) && !slices.Contains(c.features, "default")
 	}
 	return slices.Contains(c.features, feature)
+}
+
+// Before 2.5 the desktop target can only supply the JavaScript API. A
+// broad Cargo requirement such as "2" also admits current releases.
+func (c crate) desktopBiometric(locked string) bool {
+	if locked == "" {
+		requirement := strings.TrimSpace(c.requirement)
+		if !strings.HasPrefix(requirement, "=") && !strings.HasPrefix(requirement, "~") {
+			return true
+		}
+		locked = strings.TrimSpace(requirement[1:])
+		if strings.Count(locked, ".") == 1 {
+			locked += ".0"
+		}
+	}
+	v, err := semver.ParseVersion(locked)
+	return err != nil || v.Compare(semver.Version{Major: 2, Minor: 5}) >= 0
 }
 
 // sqlSource selects exactly the drivers compiled into the Rust application.
@@ -262,11 +280,16 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 					continue
 				}
 				setup := builders[p.name]
+				version := member.versions["tauri-plugin-"+p.name]
+				// Earlier biometric releases publish the guest script even on
+				// desktop, but their Rust plugin is compiled only on mobile.
+				if p.name == "biometric" && !dep.desktopBiometric(version) {
+					setup = pluginSetup{guestOnly: true}
+				}
 				for _, mode := range setup.modes(target) {
 					var call, before string
 					if mode.active {
 						var drivers []string
-						version := member.versions["tauri-plugin-"+p.name]
 						if platform == "linux" && p.name == "single-instance" {
 							zbus := member.versions["tauri-plugin-single-instance/zbus"]
 							if instancecompat.ReplacesLinuxInstance(version, zbus) {

@@ -7,6 +7,7 @@ import (
 	"github.com/choism4/gouri/internal/port/sqlx"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginautostart"
+	"github.com/choism4/gouri/internal/port/tauripluginbiometric"
 	"github.com/choism4/gouri/internal/port/tauriplugincli"
 	"github.com/choism4/gouri/internal/port/tauripluginclipboardmanager"
 	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
@@ -39,6 +40,10 @@ func plugin(p *tauri.Plugin) Plugin { return Plugin{Name: p.Name, Port: p} }
 func Autostart(opts ...AutostartOption) Plugin {
 	return plugin(tauripluginautostart.Builder(collect(opts)).Build())
 }
+
+// Biometric implements the desktop status and authentication commands of
+// tauri-plugin-biometric 2.5.0. Only macOS supports authentication.
+func Biometric() Plugin { return plugin(tauripluginbiometric.Init()) }
 
 // CLI is tauri-plugin-cli: a page, and Go code with CommandLine, get the arguments that the application was started with.
 // They are described in plugins.cli of gouri.conf.json, which it needs.

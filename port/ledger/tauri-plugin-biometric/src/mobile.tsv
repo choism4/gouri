@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+19	ios,android	fn	init	a1b660a1e5a9	missing	read			Mobile authentication and cipher commands are not translated.
+43	ios,android	method	Biometric::status	fcfda3167030	missing	read			Mobile authentication and cipher commands are not translated.
+51	ios,android	method	Biometric::authenticate	f279c7e1495b	missing	read			Mobile authentication and cipher commands are not translated.
+60	ios,android	method	Biometric::biometric_cipher	4740c29cb421	missing	read			Mobile authentication and cipher commands are not translated.
