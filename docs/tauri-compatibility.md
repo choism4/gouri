@@ -319,6 +319,21 @@ computer can then read the pages.
 | Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`, `plugin-haptics`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
 | Community plugins (Rust crates) | Not yet | Rust plugin code does not run in gouri; the JS API may be shimmed only if a Go equivalent is written. This is the biggest ecosystem gap vs Tauri today. |
 
+### File watching
+
+`gouri migrate` enables `watch` and `watchImmediate` only on targets where
+the Rust dependency `tauri-plugin-fs` has the `watch` Cargo feature. Granting
+a capability alone does not compile the command into an app. With the feature
+enabled, `Cargo.lock` selects the notification behavior. In particular, fs
+2.8.0 coalesces short-lived files differently from 2.7.1. Without a lock,
+a simple version requirement starting at 2.8 or later selects the newer
+behavior. A broad requirement such as `2` keeps the older behavior.
+
+For a manual port, `tauriplugin.FS()` includes the 2.7 watcher. Use
+`tauriplugin.FSWithOptions(tauriplugin.FSOptions{})` to omit watching, or
+`tauriplugin.FSWithOptions(tauriplugin.FSOptions{Watch: true, Debounce08: true})`
+for the 2.8 watcher.
+
 ### SQL drivers
 
 Use `tauriplugin.SQL(tauriplugin.SQLDrivers(tauriplugin.SQLite(), sqlmysql.Driver(), sqlpostgres.Driver()))`

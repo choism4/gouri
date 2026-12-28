@@ -79,6 +79,15 @@ func (s cargoSelection) dependenciesFor(manifest map[string]any, build bool, des
 				name = real
 			}
 			c, known := crates[name]
+			requirement, _ := dep.(string)
+			if fields != nil {
+				requirement, _ = fields["version"].(string)
+			}
+			if !known {
+				c.requirement = requirement
+			} else if requirement != c.requirement {
+				c.requirement = ""
+			}
 			defaults, given := fields["default-features"].(bool)
 			c.noDefaults = given && !defaults && (c.noDefaults || !known)
 			features, _ := fields["features"].([]any)

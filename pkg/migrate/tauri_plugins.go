@@ -68,8 +68,9 @@ var translatedPlugins = []translatedPlugin{
 
 // crate is a dependency of Cargo.toml.
 type crate struct {
-	features   []string
-	noDefaults bool // has default-features = false
+	requirement string // Cargo.toml version, for exact or minimum versions when a lock is absent
+	features    []string
+	noDefaults  bool // has default-features = false
 }
 
 // has reports whether a feature is on. With a - before the name, it reports whether a feature that is one of the defaults is
@@ -194,10 +195,13 @@ type pluginVariant struct {
 	targets []cargoTarget
 }
 
-func (p translatedPlugin) registration(c crate, setup pluginSetup) (string, []string) {
+func (p translatedPlugin) registration(c crate, setup pluginSetup, locked string) (string, []string) {
 	source := p.source
 	if setup.call != "" {
 		source = setup.call
+	}
+	if p.name == "fs" {
+		return c.fsSource(locked), nil
 	}
 	if p.name == "sql" {
 		return c.sqlSource(source)
@@ -239,7 +243,7 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 					warnings = append(warnings, note)
 					continue
 				}
-				call, drivers := p.registration(dep, builders[p.name])
+				call, drivers := p.registration(dep, builders[p.name], member.versions["tauri-plugin-"+p.name])
 				code.drivers = append(code.drivers, drivers...)
 				list := variants[p.name]
 				i := slices.IndexFunc(list, func(v pluginVariant) bool { return v.source == call })

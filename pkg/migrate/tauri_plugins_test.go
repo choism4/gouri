@@ -84,7 +84,7 @@ tauri-plugin-single-instance = "2"
 		t.Errorf("%q", report.Plugins)
 	}
 	last := -1
-	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", `tauriplugin.WindowState(tauriplugin.WithoutWindows("x"))`, "tauriplugin.Autostart()", "tauriplugin.Dialog()", "tauriplugin.FS()", "tauriplugin.PersistedScope(tauriplugin.PersistedAssetScope())", "tauriplugin.Shell()", "tauriplugin.GlobalShortcut()", "tauriplugin.Log()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
+	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", `tauriplugin.WindowState(tauriplugin.WithoutWindows("x"))`, "tauriplugin.Autostart()", "tauriplugin.Dialog()", "tauriplugin.FSWithOptions(tauriplugin.FSOptions{})", "tauriplugin.PersistedScope(tauriplugin.PersistedAssetScope())", "tauriplugin.Shell()", "tauriplugin.GlobalShortcut()", "tauriplugin.Log()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
 		at := strings.Index(main, call)
 		if at <= last {
 			t.Errorf("%s is missing or in the wrong place", call)

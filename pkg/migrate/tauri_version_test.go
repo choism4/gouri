@@ -3,6 +3,7 @@ package migrate
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -88,7 +89,7 @@ func TestWorkspacePluginDependencyVersion(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "editor", "src-tauri")
 	writeFile(t, filepath.Join(root, "Cargo.toml"), "[workspace]\nmembers=['editor/src-tauri']\n[workspace.package]\nversion='1.2.3'\n")
-	writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='editor'\nversion.workspace=true\n[dependencies]\nfiles={package='tauri-plugin-fs',version='2'}\n")
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='editor'\nversion.workspace=true\n[dependencies]\nfiles={package='tauri-plugin-fs',version='2',features=['watch']}\n")
 	const lock = `version = 4
 [[package]]
 name="editor"
@@ -110,8 +111,13 @@ name="tauri"
 version="2.13.1"
 `
 	writeFile(t, filepath.Join(root, "Cargo.lock"), lock)
-	versions := loadCargoMember(root, dir).versions
+	member := loadCargoMember(root, dir)
+	versions := member.versions
 	if versions["tauri-plugin-fs"] != "2.8.0" || versions["tauri"] != "2.13.1" {
 		t.Fatal(versions)
+	}
+	_, _, code := tauriPluginBlock(member, nil, "", nil)
+	if !strings.Contains(code.calls, "Debounce08:true") {
+		t.Fatalf("workspace lock did not select fs 2.8: %s", code.calls)
 	}
 }
