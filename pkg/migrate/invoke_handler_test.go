@@ -258,3 +258,41 @@ func TestTauriBuildFlagsOnlyApplyToRustItems(t *testing.T) {
 		}
 	}
 }
+
+func TestTargetSpecificBuilderStatements(t *testing.T) {
+	raw := parseRustSourceRaw("src/lib.rs", `
+		#[tauri::command] fn archive() {}
+		#[tauri::command] fn edit() {}
+		#[tauri::command] fn helper() {}
+		fn main() {
+			let app = tauri::Builder::default();
+			#[cfg(test)] let _unused = app.invoke_handler(test_handler());
+			#[cfg(windows)]
+			let app = app.invoke_handler(tauri::generate_handler![archive]);
+			#[cfg(not(windows))]
+			let app = {
+				let _text = r#"};{"#;
+				app.invoke_handler(tauri::generate_handler![edit])
+			};
+			app.run();
+		}
+	`, false)
+	selectRegisteredCommands(&raw)
+	scan := finalizeRustScan(raw)
+	if len(scan.Commands) != 2 || len(scan.Warnings) != 1 || !strings.Contains(scan.Warnings[0], `command "helper" omitted`) {
+		t.Fatalf("commands: %v warnings: %v", scan.Commands, scan.Warnings)
+	}
+	src, _, err := generateBackendGoWithFallback("main", nil, nil, nil, scan.Commands, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := strings.Join(strings.Fields(string(src)), " ")
+	for _, part := range []string{
+		`if runtime.GOOS == "windows" { target.Bind("archive",`,
+		`if !(runtime.GOOS == "windows") { target.Bind("edit",`,
+	} {
+		if !strings.Contains(code, part) {
+			t.Errorf("missing %s", part)
+		}
+	}
+}

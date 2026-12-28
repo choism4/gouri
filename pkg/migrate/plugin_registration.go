@@ -59,46 +59,9 @@ func (m *rustModule) pluginRegistrations(out map[string][]commandTarget, fn plug
 			continue
 		}
 		plugin := strings.ReplaceAll(strings.TrimPrefix(name, "tauri_plugin_"), "_", "-")
-		t := fn.registrationTarget(masked[:match[0]])
+		t := fn.target.atRegistration(fn.body, masked[:match[0]])
 		out[plugin] = append(out[plugin], t)
 	}
-}
-
-// Only attributes of the registration's statement and enclosing blocks
-// apply. In particular, a previous cfg-gated let binding or a sibling
-// block must not disable the following plugin.
-func (fn pluginFunction) registrationTarget(prefix string) commandTarget {
-	target := fn.target
-	var starts []int
-	for i, c := range prefix {
-		switch c {
-		case '{':
-			starts = append(starts, i+1)
-		case '}', ';':
-			if c == '}' && len(starts) > 0 {
-				starts = starts[:len(starts)-1]
-			}
-			if len(starts) > 0 {
-				starts[len(starts)-1] = i + 1
-			}
-		}
-	}
-	for _, start := range starts {
-		pos := skipSpacesAndNewlines(prefix, start)
-		for pos < len(prefix) && prefix[pos] == '#' {
-			open := skipSpacesAndNewlines(prefix, pos+1)
-			if open >= len(prefix) || prefix[open] != '[' {
-				break
-			}
-			end, _ := matchBalanced(fn.body, open, '[', ']')
-			if end <= open+1 || end > len(prefix) || fn.body[end-1] != ']' {
-				break
-			}
-			target = target.restrict([]rustAttr{{content: fn.body[open+1 : end-1]}})
-			pos = skipSpacesAndNewlines(prefix, end)
-		}
-	}
-	return target
 }
 
 func (setup pluginSetup) active(target cargoTarget) bool {

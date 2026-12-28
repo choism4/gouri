@@ -20,39 +20,30 @@ type invokeHandler struct {
 // cannot be read as a static list must not turn into an empty handler.
 func findInvokeHandlers(body string, scope *rustModule, file string, line int, attrs []rustAttr) []invokeHandler {
 	var out []invokeHandler
-	target := scope.commandTarget.restrict(attrs)
-	for i := 0; i < len(body); {
-		c := body[i]
-		switch {
-		case c == '"' || c == 'r' && isRawStringStart(body, i) || c == 'b' && i+1 < len(body) && (body[i+1] == '"' || body[i+1] == 'r' && isRawStringStart(body, i+1)):
-			i, _ = skipRustString(body, i)
-			continue
-		case c == '\'':
-			if end, ok := skipCharLiteral(body, i); ok {
-				i = end
-				continue
-			}
-		case c == '.':
-			name, end := readIdent(body, skipSpacesAndNewlines(body, i+1))
-			j := skipSpacesAndNewlines(body, end)
-			if name != "invoke_handler" || j >= len(body) || body[j] != '(' {
-				break
-			}
-			stop, _ := matchBalanced(body, j, '(', ')')
-			if stop > j+1 && strings.TrimSpace(body[j+1:stop-1]) == "" {
-				// Some generators supply a getter with this name.
-				i = stop
-				continue
-			}
-			call := invokeHandler{target: target, scope: scope, file: file, line: line + strings.Count(body[:i], "\n")}
-			if !target.unknown && stop > j+1 && stop <= len(body) && body[stop-1] == ')' {
-				call.argument = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[j+1:stop-1]), ","))
-			}
-			out = append(out, call)
-			i = stop
+	base := scope.commandTarget.restrict(attrs)
+	masked := maskRustLiterals(body)
+	for i := 0; i < len(body); i++ {
+		if masked[i] != '.' {
 			continue
 		}
-		i++
+		name, end := readIdent(body, skipSpacesAndNewlines(body, i+1))
+		j := skipSpacesAndNewlines(body, end)
+		if name != "invoke_handler" || j >= len(body) || body[j] != '(' {
+			continue
+		}
+		stop, _ := matchBalanced(body, j, '(', ')')
+		if stop > j+1 && strings.TrimSpace(body[j+1:stop-1]) == "" {
+			// Some generators supply a getter with this name.
+			i = stop - 1
+			continue
+		}
+		target := base.atRegistration(body, masked[:i])
+		call := invokeHandler{target: target, scope: scope, file: file, line: line + strings.Count(body[:i], "\n")}
+		if !target.unknown && stop > j+1 && stop <= len(body) && body[stop-1] == ')' {
+			call.argument = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[j+1:stop-1]), ","))
+		}
+		out = append(out, call)
+		i = stop - 1
 	}
 	return out
 }
@@ -283,6 +274,43 @@ func (t commandTarget) restrict(attrs []rustAttr) commandTarget {
 		t.predicates = append(slices.Clip(t.predicates), expr)
 	}
 	return t
+}
+
+// Only attributes of the registration's statement and enclosing blocks
+// apply. In particular, a previous cfg-gated let binding or a sibling
+// block must not disable the following call. Literals are blanked in
+// prefix so their braces and semicolons do not affect nesting.
+func (target commandTarget) atRegistration(body, prefix string) commandTarget {
+	var starts []int
+	for i, c := range prefix {
+		switch c {
+		case '{':
+			starts = append(starts, i+1)
+		case '}', ';':
+			if c == '}' && len(starts) > 0 {
+				starts = starts[:len(starts)-1]
+			}
+			if len(starts) > 0 {
+				starts[len(starts)-1] = i + 1
+			}
+		}
+	}
+	for _, start := range starts {
+		pos := skipSpacesAndNewlines(prefix, start)
+		for pos < len(prefix) && prefix[pos] == '#' {
+			open := skipSpacesAndNewlines(prefix, pos+1)
+			if open >= len(prefix) || prefix[open] != '[' {
+				break
+			}
+			end, _ := matchBalanced(body, open, '[', ']')
+			if end <= open+1 || end > len(prefix) || body[end-1] != ']' {
+				break
+			}
+			target = target.restrict([]rustAttr{{content: body[open+1 : end-1]}})
+			pos = skipSpacesAndNewlines(prefix, end)
+		}
+	}
+	return target
 }
 
 func (t commandTarget) active(target cargoTarget) bool {
