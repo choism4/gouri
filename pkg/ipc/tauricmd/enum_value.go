@@ -37,6 +37,13 @@ func (e Enum) Decode(data []byte, variants ...Variant) (EnumValue, error) {
 	if err != nil {
 		return EnumValue{}, err
 	}
+	return e.DecodeValue(Value{Value: raw}, variants...)
+}
+
+// DecodeValue selects a variant in a parsed command argument.
+func (e Enum) DecodeValue(input Value, variants ...Variant) (EnumValue, error) {
+	raw := input.Value
+	var err error
 	v := EnumValue{enum: e}
 	switch {
 	case e.Tag == "":
@@ -57,8 +64,14 @@ func (e Enum) Untagged(data []byte) (EnumValue, error) {
 	if err != nil {
 		return EnumValue{}, err
 	}
+	return e.UntaggedValue(Value{Value: raw})
+}
+
+// UntaggedValue makes the same parsed input available to each variant.
+func (e Enum) UntaggedValue(input Value) (EnumValue, error) {
 	e.Tag, e.Content = "", ""
-	return EnumValue{enum: e, value: raw, supplied: true, untagged: true}, nil
+	buffered, err := serdejson.BufferContent(input.Value)
+	return EnumValue{enum: e, value: buffered, supplied: true, untagged: true}, err
 }
 
 func (v *EnumValue) external(raw any, variants []Variant) error {
@@ -88,6 +101,11 @@ func (v *EnumValue) internal(raw any, variants []Variant) error {
 		var rest serdejson.Object
 		for _, p := range item.Pairs {
 			if p.Key != e.Tag {
+				value, err := serdejson.BufferContent(p.Val)
+				if err != nil {
+					return err
+				}
+				p.Val = value
 				rest.Pairs = append(rest.Pairs, p)
 				continue
 			}
@@ -99,7 +117,11 @@ func (v *EnumValue) internal(raw any, variants []Variant) error {
 		v.value = &rest
 	case []any:
 		if len(item) > 0 {
-			tag, found, v.value = item[0], true, item[1:]
+			value, err := serdejson.BufferContent(item[1:])
+			if err != nil {
+				return err
+			}
+			tag, found, v.value = item[0], true, value
 		}
 	default:
 		return port.InvalidType(raw, "internally tagged enum "+e.Name)
@@ -151,6 +173,11 @@ func (v *EnumValue) adjacent(raw any, variants []Variant) error {
 					err = fmt.Errorf("duplicate field `%s`", e.Content)
 				} else {
 					v.value, v.supplied = p.Val, true
+					// With the tag first Serde knows which concrete type to
+					// request. Content preceding its tag is buffered instead.
+					if !found {
+						v.value, err = serdejson.BufferContent(p.Val)
+					}
 				}
 			default:
 				if e.DenyUnknownFields {

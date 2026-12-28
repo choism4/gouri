@@ -422,3 +422,65 @@ func TestRyuExponent(t *testing.T) {
 		t.Fatalf("%q, %v", got, err)
 	}
 }
+
+func TestPrecisionTokensBySourceVersion(t *testing.T) {
+	for _, tc := range []struct{ version, exponent, stored string }{
+		{"1.0.148", "1e23", "1e-6"},
+		{"1.0.149", "1e+23", "1e-6"},
+		{"1.0.154", "1e+23", "1e-6"},
+		{"1.0.155", "1e+23", "0.000001"},
+		{"", "1e+23", "0.000001"},
+	} {
+		f := Features{}.WithPrecision(true, tc.version)
+		in := []byte(`[1E23,1.0000,18446744073709551617,-0,0.000001,1e-9999]`)
+		value, err := f.ParseValue(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := func(s string) string { return "[" + tc.exponent + ",1.0000,18446744073709551617,0," + s + ",1e-9999]" }
+		checkText(t, value, want("0.000001"))
+		checkText(t, RevisitValue(value), want(tc.stored))
+		checkText(t, value, want("0.000001")) // Revisit cannot change a shared Request.
+		got, err := f.Marshal([]any{json.Number("1E23"), json.RawMessage(`{"x":1.0000,"y":1e-9999}`)})
+		if err != nil || got != "["+tc.exponent+`,{"x":1.0000,"y":1e-9999}]` {
+			t.Fatalf("%s: %s %v", tc.version, got, err)
+		}
+	}
+	f := Features{}.WithPrecision(true, "1.0.157")
+	for _, bad := range []string{"", "1e", "01", "1.e1", "1.1.1", "true", "124]", "1 2"} {
+		if _, e := f.Marshal(json.Number(bad)); e == nil {
+			t.Errorf("accepted number %q", bad)
+		}
+	}
+	if _, e := ParseCommand([]byte("1e999")); e == nil {
+		t.Error("default parser accepted overflow")
+	}
+}
+
+func TestBufferPrecisionContent(t *testing.T) {
+	f := Features{}.WithPrecision(true, "1.0.157")
+	for _, tc := range []struct{ input, want string }{
+		{"0", "0"}, {"-1", "-1"}, {"18446744073709551615", "18446744073709551615"},
+		{"18446744073709551616", "u128"}, {"-9223372036854775809", "i128"},
+		{"-170141183460469231731687303715884105728", "i128"},
+		{"340282366920938463463374607431768211455", "u128"},
+		{"340282366920938463463374607431768211456", `{"$serde_json::private::Number":"340282366920938463463374607431768211456"}`},
+		{"1e-6", "1e-6"}, {"0.000001", `{"$serde_json::private::Number":"0.000001"}`},
+	} {
+		v, err := f.Parse([]byte(tc.input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := BufferContent(v)
+		if strings.HasSuffix(tc.want, "128") {
+			if err == nil || !strings.Contains(err.Error(), "as "+tc.want+", expected any value") {
+				t.Errorf("%s: %v", tc.input, err)
+			}
+		} else if err != nil {
+			t.Error(err)
+		} else {
+			checkText(t, got, tc.want)
+		}
+		checkText(t, v, tc.input)
+	}
+}

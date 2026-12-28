@@ -151,12 +151,20 @@ func (p serdePlan) field(b *bytes.Buffer, f RustField, dest string) {
 	}
 }
 
+// Generated visitors read the parsed command value directly. UnmarshalJSON
+// still accepts ordinary byte input when these types are used outside IPC.
+func emitValueVisitor(b *bytes.Buffer, name string) {
+	fmt.Fprintf(b, "func(dst *%s) UnmarshalJSON(data []byte)error{return tauricmd.Unmarshal(data,dst)}\n\n", name)
+	fmt.Fprintf(b, "func(dst *%s) UnmarshalTauriValue(data tauricmd.Value)error{\n", name)
+}
+
 func (p serdePlan) fieldDecoder(b *bytes.Buffer, s RustStruct) {
 	name := s.SerdeName
 	if name == "" {
 		name = s.Name
 	}
-	fmt.Fprintf(b, "func (dst *%s) UnmarshalJSON(data []byte) error {\n var next %s\n", s.Name, s.Name)
+	emitValueVisitor(b, s.Name)
+	fmt.Fprintf(b, "var next %s\n", s.Name)
 	conditional := false
 	for _, f := range s.Fields {
 		if !f.Skipped && !f.SkipDeserializing && f.platform != "" {
@@ -167,7 +175,7 @@ func (p serdePlan) fieldDecoder(b *bytes.Buffer, s RustStruct) {
 	if conditional {
 		fmt.Fprintf(b, "fields:=make([]tauricmd.Field,0,%d)\n", len(s.Fields))
 	} else {
-		fmt.Fprintf(b, "if err:=tauricmd.DecodeStruct(data,%q,%t,\n", name, s.DenyUnknownFields)
+		fmt.Fprintf(b, "if err:=tauricmd.DecodeStructValue(data,%q,%t,\n", name, s.DenyUnknownFields)
 	}
 	for _, f := range s.Fields {
 		if f.Skipped || f.SkipDeserializing {
@@ -190,7 +198,7 @@ func (p serdePlan) fieldDecoder(b *bytes.Buffer, s RustStruct) {
 		}
 	}
 	if conditional {
-		fmt.Fprintf(b, "if err:=tauricmd.DecodeStruct(data,%q,%t,fields...", name, s.DenyUnknownFields)
+		fmt.Fprintf(b, "if err:=tauricmd.DecodeStructValue(data,%q,%t,fields...", name, s.DenyUnknownFields)
 	}
 	b.WriteString(");err!=nil{return err}\n*dst=next\nreturn nil\n}\n\n")
 }

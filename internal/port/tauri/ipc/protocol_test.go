@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
 )
@@ -324,15 +325,15 @@ func TestMessageHandler(t *testing.T) {
 
 func TestProtocolJSONAndLossyCommand(t *testing.T) {
 	for _, tc := range [][2]string{{"not-json", "expected ident at line 1 column 2"}, {"{", "EOF while parsing an object at line 1 column 1"}, {`[1,]`, "trailing comma at line 1 column 4"}, {`"\uD800"`, "unexpected end of hex escape at line 1 column 8"}, {"1e400", "number out of range at line 1 column 5"}} {
-		_, err := protocolJSON([]byte(tc[0]))
+		_, err := (Protocol{}).protocolJSON([]byte(tc[0]))
 		if err == nil || err.Error() != tc[1] {
 			t.Error(tc, err)
 		}
 	}
-	if _, err := protocolJSON([]byte(`"\uD800\uDC00"`)); err != nil {
+	if _, err := (Protocol{}).protocolJSON([]byte(`"\uD800\uDC00"`)); err != nil {
 		t.Error(err)
 	}
-	if _, err := protocolJSON([]byte(strings.Repeat("[", 128) + strings.Repeat("]", 128))); err == nil {
+	if _, err := (Protocol{}).protocolJSON([]byte(strings.Repeat("[", 128) + strings.Repeat("]", 128))); err == nil {
 		t.Fatal("recursion limit")
 	}
 	if got := lossyCommand([]byte{0xe2, 0x82, 'a', 0xff, 0xfe}); got != "�a��" {
@@ -718,6 +719,31 @@ func TestInvokeBodyOwnership(t *testing.T) {
 		clear(r.Body)
 		if string(req.Body.Data) != tc.want {
 			t.Errorf("%s: %q", tc.kind, req.Body.Data)
+		}
+	}
+}
+
+func TestPrecisionInvokeValidation(t *testing.T) {
+	p := Protocol{JSONCommands: map[string]bool{"echo": true}, JSONFeatures: serdejson.Features{}.WithPrecision(true, "1.0.157")}
+	for _, name := range []string{"echo", "plugin:store|set"} {
+		body := []byte(`{"x":1e999}`)
+		req, err := p.parseInvokeRequest(post(t, name, jsonType, body))
+		if err != nil || string(req.Body.Data) != string(body) {
+			t.Fatalf("%s: %s %v", name, req.Body.Data, err)
+		}
+		if name == "echo" {
+			if req.Arguments == nil || !req.ArgumentFeatures.SameParser(p.JSONFeatures) {
+				t.Fatal("missing precision arguments")
+			}
+			x, ok := req.Arguments.Pairs[0].Val.(serdejson.Number)
+			if !ok || x.String() != "1e+999" {
+				t.Fatalf("number %v", x)
+			}
+		}
+		for _, bad := range []string{`{"x":1e}`, `{"x": 12,}`, `{"x":"\uD800"}`} {
+			if _, e := p.parseInvokeRequest(post(t, name, jsonType, []byte(bad))); e == nil {
+				t.Errorf("%s accepted %s", name, bad)
+			}
 		}
 	}
 }

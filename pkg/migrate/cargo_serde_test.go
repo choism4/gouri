@@ -45,12 +45,12 @@ wire={package="serde_json",version="1"}
 [features]
 default=["ordered","decimal"]
 ordered=["wire/preserve_order"]
-decimal=["wire/float_roundtrip"]`)
+decimal=["wire/float_roundtrip","wire/arbitrary_precision"]`)
 	member := loadCargoMember(root, app)
 	configs := map[string]core.Config{core.PlatformConfigFileName("windows"): {Build: core.BuildConfig{Features: []string{"precise"}}}}
-	order, roundtrip := serdeFeatureConditions(root, app, member, configs)
-	if order != `runtime.GOOS == "linux"` || roundtrip != `runtime.GOOS == "windows"` {
-		t.Fatalf("workspace features %q / %q", order, roundtrip)
+	order, roundtrip, arbitrary := serdeFeatureConditions(root, app, member, configs)
+	if order != `runtime.GOOS == "linux"` || roundtrip != `runtime.GOOS == "windows"` || arbitrary != roundtrip {
+		t.Fatalf("workspace features %q / %q / %q", order, roundtrip, arbitrary)
 	}
 }
 
@@ -84,8 +84,8 @@ model={path="../model"}`)
 		if enabled {
 			cfg.Build.Features = []string{"enable"}
 		}
-		order, exact := serdeFeatureConditions(root, app, member, map[string]core.Config{"": cfg})
-		if order != "" || (exact == "true") != enabled {
+		order, exact, arbitrary := serdeFeatureConditions(root, app, member, map[string]core.Config{"": cfg})
+		if order != "" || arbitrary != "" || (exact == "true") != enabled {
 			t.Fatalf("enabled %t: got %q / %q", enabled, order, exact)
 		}
 	}
@@ -115,7 +115,7 @@ testkit={path="testkit"}`)
 name="` + name + `"
 version="1.0.0"
 [dependencies]
-serde_json={version="1",features=["float_roundtrip","preserve_order"]}`
+serde_json={version="1",features=["float_roundtrip","preserve_order","arbitrary_precision"]}`
 		if name == "macros" {
 			manifest += `
 [lib]
@@ -123,7 +123,7 @@ proc-macro=true`
 		}
 		writeFile(t, filepath.Join(dir, "Cargo.toml"), manifest)
 	}
-	if order, exact := serdeFeatureConditions(root, app, loadCargoMember(root, app), nil); order != "" || exact != "" {
+	if order, exact, arbitrary := serdeFeatureConditions(root, app, loadCargoMember(root, app), nil); order != "" || exact != "" || arbitrary != "" {
 		t.Fatalf("unrelated feature applied: %q / %q", order, exact)
 	}
 	if _, err := os.Stat(filepath.Join(app, "Cargo.lock")); !os.IsNotExist(err) {
@@ -152,7 +152,7 @@ version="1.0.0"
 [target.'cfg(target_os="linux")'.dependencies]
 serde_json={version="1",features=["preserve_order"]}
 [target.'cfg(target_arch="aarch64")'.dependencies]
-serde_json={version="1",features=["float_roundtrip"]}`)
+serde_json={version="1",features=["float_roundtrip","arbitrary_precision"]}`)
 	result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir, ProjectRoot: root})
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ serde_json={version="1",features=["float_roundtrip"]}`)
 		}
 		for _, arch := range []string{"amd64", "arm64"} {
 			got, _ := cfg.Build.TauriForArch(arch)
-			if got == nil || got.JSONPreserveOrder != (goos == "linux") || got.JSONFloatRoundtrip != (arch == "arm64") {
+			if got == nil || got.JSONPreserveOrder != (goos == "linux") || got.JSONFloatRoundtrip != (arch == "arm64") || got.JSONArbitraryPrecision != (arch == "arm64") {
 				t.Errorf("%s/%s: %+v", goos, arch, got)
 			}
 		}

@@ -100,6 +100,7 @@ const recursionLimit = 128
 
 type strictJSONParser struct {
 	defaultFloats  bool
+	features       Features
 	validateOnly   bool
 	ignoreOverflow bool
 	ignoring       bool
@@ -581,6 +582,9 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 		return nil, nil
 	}
 	s := string(p.data[start:p.pos])
+	if p.features.ArbitraryPrecision {
+		return p.features.number(s), nil
+	}
 	if !isFloat {
 		if s == "-0" {
 			return math.Copysign(0, -1), nil

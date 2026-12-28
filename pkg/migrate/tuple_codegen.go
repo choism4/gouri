@@ -89,7 +89,9 @@ func (p *normalizedCodegenPlan) emitTuple(b *bytes.Buffer, s RustStruct) {
 	for _, f := range s.Fields {
 		fmt.Fprintf(b, "%s %s\n", f.GoName, f.GoType)
 	}
-	fmt.Fprintf(b, "}\n\nfunc (dst *%s) UnmarshalJSON(data []byte) error {\nvar next %s\nif err:=tauricmd.DecodeTuple(data,\n", s.Name, s.Name)
+	b.WriteString("}\n\n")
+	emitValueVisitor(b, s.Name)
+	fmt.Fprintf(b, "var next %s\nif err:=tauricmd.DecodeTupleValue(data,\n", s.Name)
 	for _, f := range s.Fields {
 		fmt.Fprintf(b, "tauricmd.Field{Dest:&next.%s,Integer:%q},\n", f.GoName, p.scalarHint(f.RustType, f.GoType))
 	}

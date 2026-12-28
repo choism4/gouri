@@ -27,12 +27,10 @@ func RequireWebviewWindow(ctx context.Context) error {
 // contains JSON. When Raw is true it holds the original bytes, which may
 // be empty. Read headers with ipc.HeaderFromContext or ipc.HeadersFromContext.
 type Request struct {
-	Body           []byte
-	Raw            bool
-	arguments      *portcommand.Arguments
-	preserveOrder  bool
-	floatRoundtrip bool
-	ryu            bool
+	Body      []byte
+	Raw       bool
+	arguments *portcommand.Arguments
+	features  serdejson.Features
 }
 
 type requestKey struct{}
@@ -49,36 +47,31 @@ func NewRequest(ctx context.Context, command string, payload json.RawMessage) Re
 // WithPreserveOrder selects the Cargo feature for both the injected
 // Request and its named arguments.
 func (r Request) WithPreserveOrder(enabled bool) Request {
-	r.preserveOrder = enabled
+	r.features.PreserveOrder = enabled
 	return r
 }
 
 // WithFloatRoundtrip selects the application's serde_json feature.
-// A predecoded object reflects serde_json's default converter. Only the
-// opt-in converter needs the original decimal tokens again.
 func (r Request) WithFloatRoundtrip(enabled bool) Request {
-	r.floatRoundtrip = enabled
+	r.features.FloatRoundtrip = enabled
 	return r
 }
 
 // WithRyu selects serde_json's exponent spelling before 1.0.147.
 func (r Request) WithRyu() Request {
-	r.ryu = true
+	r.features.Ryu = true
 	return r
 }
 
-func parseInput(raw []byte, roundtrip bool) (any, error) {
-	if roundtrip {
-		return serdejson.Parse(raw)
-	}
-	return serdejson.ParseCommand(raw)
+// WithArbitraryPrecision selects serde_json's arbitrary_precision feature.
+// Before 1.0.149 unsigned exponents did not acquire an explicit plus sign.
+func (r Request) WithArbitraryPrecision(enabled bool, version string) Request {
+	r.features = r.features.WithPrecision(enabled, version)
+	return r
 }
 
 func (r Request) prepared(raw []byte) *serdejson.Object {
-	if r.floatRoundtrip {
-		return nil
-	}
-	return r.arguments.Object(raw)
+	return r.arguments.Object(raw, r.features)
 }
 
 // JSONValue builds the equivalent of a serde_json::Value, including the
@@ -86,7 +79,7 @@ func (r Request) prepared(raw []byte) *serdejson.Object {
 func (r Request) JSONValue(value any) (json.RawMessage, error) {
 	// Keep float tokens (such as 1.0 and 1e19) distinct from integers.
 	// encoding/json emits both as integers before a Value round trip.
-	text, err := serdejson.MarshalWithRyu(ipc.NormalizeTauriCollections(value), r.ryu)
+	text, err := r.features.Marshal(ipc.NormalizeTauriCollections(value))
 	if err != nil {
 		return nil, err
 	}
@@ -100,16 +93,20 @@ func (r Request) valueBytes(raw []byte, input bool) (json.RawMessage, error) {
 	} else {
 		var err error
 		// Outgoing f64 values already have their final precision.
-		parsed, err = parseInput(raw, !input || r.floatRoundtrip)
+		features := r.features
+		if !input {
+			features.FloatRoundtrip = true
+		}
+		parsed, err = features.Parse(raw)
 		if err != nil {
 			return nil, err
 		}
 	}
-	value, changed := serdejson.NormalizeValue(parsed, r.preserveOrder)
+	value, changed := serdejson.NormalizeValue(parsed, r.features.PreserveOrder)
 	if !changed && !input {
 		return raw, nil
 	}
-	text, err := serdejson.MarshalWithRyu(value, r.ryu)
+	text, err := serdejson.MarshalWithRyu(value, r.features.Ryu)
 	return json.RawMessage(text), err
 }
 
@@ -146,8 +143,8 @@ func (r Request) Args(name string) Args {
 	if obj := r.prepared(r.Body); obj != nil {
 		a = objectArgs(name, obj)
 	} else {
-		a = newArgs(name, r.Body, r.floatRoundtrip)
+		a = newArgs(name, r.Body, r.features)
 	}
-	a.ryu = r.ryu
-	return a.WithPreserveOrder(r.preserveOrder)
+	a.ryu = r.features.Ryu
+	return a.WithPreserveOrder(r.features.PreserveOrder)
 }

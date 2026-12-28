@@ -234,8 +234,9 @@ func emitVariantNames(b *bytes.Buffer, variants []RustVariant) {
 }
 
 func emitUnitEnum(b *bytes.Buffer, e RustEnum) {
-	fmt.Fprintf(b, "type %s string\n\nfunc (dst *%s) UnmarshalJSON(data []byte) error {\n", e.Name, e.Name)
-	b.WriteString("name,err:=tauricmd.UnitVariant(data,\n")
+	fmt.Fprintf(b, "type %s string\n\n", e.Name)
+	emitValueVisitor(b, e.Name)
+	b.WriteString("name,err:=tauricmd.UnitVariantValue(data,\n")
 	emitVariantNames(b, e.Variants)
 	b.WriteString(")\nif err!=nil{return err}\n")
 	if slices.ContainsFunc(e.Variants, func(v RustVariant) bool { return v.InputName != nil }) {

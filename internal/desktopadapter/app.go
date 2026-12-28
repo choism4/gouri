@@ -337,11 +337,12 @@ func (a *App) buildLocked(id uint64) error {
 		context.TauriCrateVersion = converted.TauriCrateVersion
 		context.TauriPluginVersions = converted.TauriPluginVersions
 		context.TauriDependencies = converted.TauriDependencies
+		serdeVersion := converted.TauriDependencies["tauri/serde_json"]
 		context.JSONFeatures = serdejson.Features{
 			PreserveOrder:  converted.features.JSONPreserveOrder,
 			FloatRoundtrip: converted.features.JSONFloatRoundtrip,
-			Ryu:            serdejson.UsesRyu(converted.TauriDependencies["tauri/serde_json"]),
-		}
+			Ryu:            serdejson.UsesRyu(serdeVersion),
+		}.WithPrecision(converted.features.JSONArbitraryPrecision, serdeVersion)
 		context.Unstable = converted.features.Unstable
 		context.WebviewDataURL = converted.features.WebviewDataURL
 		context.URLPattern = converted.features.URLPattern

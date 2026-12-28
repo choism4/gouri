@@ -31,15 +31,15 @@ type Args struct {
 // NewArgs reads the message once, using exact keys as in serde_json::Value.
 // These application arguments have no competing case-insensitive Go binding.
 func NewArgs(name string, payload json.RawMessage) Args {
-	return newArgs(name, payload, false)
+	return newArgs(name, payload, serdejson.Features{})
 }
 
-func newArgs(name string, payload json.RawMessage, roundtrip bool) Args {
+func newArgs(name string, payload json.RawMessage, features serdejson.Features) Args {
 	a := Args{name: name}
 	if len(payload) == 0 {
 		return a
 	}
-	value, err := parseInput(payload, roundtrip)
+	value, err := features.Parse(payload)
 	if obj, ok := value.(*serdejson.Object); ok && err == nil {
 		return objectArgs(name, obj)
 	}

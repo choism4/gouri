@@ -58,11 +58,12 @@ func (p serdePlan) taggedEnum(b *bytes.Buffer, e RustEnum) {
 		split = len(l.Variants)
 	}
 	if split > 0 {
-		method := "UnmarshalJSON"
 		if split < len(l.Variants) {
-			method = "decodeTagged"
+			fmt.Fprintf(b, "func(dst *%s) decodeTagged(data tauricmd.Value)error{\n", e.Name)
+		} else {
+			emitValueVisitor(b, e.Name)
 		}
-		fmt.Fprintf(b, "func(dst *%s) %s(data []byte)error{\nvariant,err:= (%s{}).wire().Decode(data,\n", e.Name, method, e.Name)
+		fmt.Fprintf(b, "variant,err:= (%s{}).wire().DecodeValue(data,\n", e.Name)
 		emitVariantNames(b, l.Variants[:split])
 		b.WriteString(")\nif err!=nil{return err}\nswitch variant.Name{\n")
 		for _, v := range l.Variants[:split] {
@@ -73,13 +74,13 @@ func (p serdePlan) taggedEnum(b *bytes.Buffer, e RustEnum) {
 		b.WriteString("}\nreturn err\n}\n\n")
 	}
 	if split < len(l.Variants) {
-		fmt.Fprintf(b, "func(dst *%s) UnmarshalJSON(data []byte)error{\n", e.Name)
+		emitValueVisitor(b, e.Name)
 		if split > 0 {
 			b.WriteString("if err:=dst.decodeTagged(data);err==nil{return nil}\n")
 		}
 		// Serde tries each untagged case on the original value. Never let
 		// fields written by a failed attempt reach another alternative.
-		fmt.Fprintf(b, "variant,err:=(%s{}).wire().Untagged(data)\nif err!=nil{return err}\n", e.Name)
+		fmt.Fprintf(b, "variant,err:=(%s{}).wire().UntaggedValue(data)\nif err!=nil{return err}\n", e.Name)
 		for _, v := range l.Variants[split:] {
 			b.WriteString("{\n")
 			p.decodeVariant(b, v)

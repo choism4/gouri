@@ -199,6 +199,9 @@ func DecodeValueWithInteger(v any, dst any, integer string) error {
 
 // InvalidType is the error of serde_json for a Value of the wrong type.
 func InvalidType(v any, expected string) error {
+	if _, ok := v.(serdejson.Number); ok {
+		return fmt.Errorf("invalid type: number, expected %s", expected)
+	}
 	if f, ok := v.(float64); ok && !math.IsInf(f, 0) && !math.IsNaN(f) {
 		return &floatMismatch{value: f, expected: expected}
 	}
@@ -292,8 +295,14 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		return nil
 	}
 	if value, ok := out.Addr().Interface().(*JSONValue); ok {
-		value.Value = v
+		value.Value = serdejson.RevisitValue(v)
 		return nil
+	}
+	if decoder, ok := out.Addr().Interface().(interface{ UnmarshalTauriValue(JSONValue) error }); ok {
+		return decoder.UnmarshalTauriValue(JSONValue{Value: v})
+	}
+	if _, ok := out.Addr().Interface().(*json.RawMessage); ok {
+		v = serdejson.RevisitValue(v)
 	}
 	if u, ok := out.Addr().Interface().(json.Unmarshaler); ok {
 		text, err := serdejson.Marshal(v)
@@ -301,6 +310,11 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 			return err
 		}
 		return u.UnmarshalJSON([]byte(text))
+	}
+	if n, ok := v.(serdejson.Number); ok {
+		if handled, err := decodeNumber(n.String(), out, integer); handled {
+			return err
+		}
 	}
 	mismatch := func(expected string) error {
 		return InvalidType(v, expected)
@@ -460,6 +474,46 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		return fmt.Errorf("unsupported argument type %s", typ)
 	}
 	return nil
+}
+
+// With arbitrary_precision, serde_json::Number deserializes directly to
+// the requested Rust type. A parse error carries no copy of the number.
+func decodeNumber(token string, out reflect.Value, integer string) (bool, error) {
+	if kind := out.Kind(); kind == reflect.Float32 || kind == reflect.Float64 {
+		// Rust accepts an infinite result when the requested float width
+		// overflows. The input token itself has already been validated.
+		n, err := strconv.ParseFloat(token, out.Type().Bits())
+		if err != nil && !errors.Is(err, strconv.ErrRange) {
+			return true, errors.New("invalid number")
+		}
+		out.SetFloat(n)
+		return true, nil
+	}
+	var bits int
+	var name string
+	var nonzero bool
+	switch out.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		bits, name, nonzero = integerType(out.Type(), integer)
+		n, err := strconv.ParseInt(token, 10, bits)
+		if err != nil {
+			return true, errors.New("invalid number")
+		}
+		out.SetInt(n)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		bits, name, nonzero = integerType(out.Type(), integer)
+		n, err := strconv.ParseUint(token, 10, bits)
+		if err != nil {
+			return true, errors.New("invalid number")
+		}
+		out.SetUint(n)
+	default:
+		return false, nil
+	}
+	if nonzero && out.IsZero() {
+		return true, fmt.Errorf("invalid value: integer `0`, expected %s", name)
+	}
+	return true, nil
 }
 
 // SetScalar lists the Go scalars used by generated BTreeSet bindings.

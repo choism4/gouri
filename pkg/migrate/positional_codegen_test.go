@@ -47,7 +47,7 @@ func TestPositionalWireTypes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`DecodeUnitStruct(data, "Marker")`, `DecodeTupleStruct(data, "Empty"`, `DecodeTupleStruct(data, "Cursor"`, `ipc.MarshalTauriJSON(src.Value)`, `tauricmd.DecodeTuple(data,`} {
+	for _, want := range []string{`DecodeUnitStructValue(data, "Marker")`, `DecodeTupleStructValue(data, "Empty"`, `DecodeTupleStructValue(data, "Cursor"`, `ipc.MarshalTauriJSON(src.Value)`, `tauricmd.DecodeTupleValue(data,`} {
 		if !strings.Contains(string(src), want) {
 			t.Errorf("missing %q in\n%s", want, src)
 		}
@@ -60,7 +60,7 @@ func TestTupleStructTargetShape(t *testing.T) {
 		struct Placement(pub String, #[cfg(windows)] i16);
 	`, false)
 	src, _, err := generateBackendGoWithFallback("main", res.Structs, res.Enums, res.TypeAliases, nil, false, true)
-	for _, part := range []string{`runtime.GOOS == "windows"`, `DecodeNewtype(data,`, `DecodeTupleStruct(data, "Placement"`, `ipc.MarshalTauriJSON(src.Item0)`} {
+	for _, part := range []string{`runtime.GOOS == "windows"`, `DecodeNewtypeValue(data,`, `DecodeTupleStructValue(data, "Placement"`, `ipc.MarshalTauriJSON(src.Item0)`} {
 		if err != nil || !strings.Contains(string(src), part) {
 			t.Fatalf("missing %s: %v\n%s", part, err, src)
 		}

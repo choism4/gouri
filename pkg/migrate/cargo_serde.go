@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -59,7 +60,7 @@ func (g *serdeSources) dependency(parent *sourceCrate, name string, fields map[s
 // Cargo's resolver v2 combines target features for the same package,
 // including features forwarded down separate paths. Only reconsider a
 // package when a new feature arrives or default features become enabled.
-func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target cargoTarget) (ordered, roundtrip bool) {
+func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target cargoTarget) (f serdejson.Features) {
 	active := map[*sourceCrate]crate{app: {features: requested}}
 	queue := []*sourceCrate{app}
 	for len(queue) > 0 {
@@ -69,8 +70,9 @@ func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target ca
 		s := cargoFeaturesWithDefaults(node.manifest, c.features, !c.noDefaults)
 		s.eachDependency(node.manifest, false, target, func(name string, dep crate, fields map[string]any) {
 			if name == "serde_json" {
-				ordered = ordered || dep.has("preserve_order")
-				roundtrip = roundtrip || dep.has("float_roundtrip")
+				f.PreserveOrder = f.PreserveOrder || dep.has("preserve_order")
+				f.FloatRoundtrip = f.FloatRoundtrip || dep.has("float_roundtrip")
+				f.ArbitraryPrecision = f.ArbitraryPrecision || dep.has("arbitrary_precision")
 				return
 			}
 			child := g.dependency(node, name, fields)
@@ -107,13 +109,13 @@ func mayHaveTargetFeatures(manifest map[string]any) bool {
 	return false
 }
 
-func serdeFeatureConditions(root, src string, member cargoMember, configs map[string]core.Config) (string, string) {
+func serdeFeatureConditions(root, src string, member cargoMember, configs map[string]core.Config) (order, roundtrip, arbitrary string) {
 	if member.manifest == nil {
-		return "", ""
+		return "", "", ""
 	}
 	dir, err := filepath.Rel(root, src)
 	if err != nil || !filepath.IsLocal(dir) {
-		return "", ""
+		return "", "", ""
 	}
 	project, _ := os.OpenRoot(root)
 	if project != nil {
@@ -121,7 +123,7 @@ func serdeFeatureConditions(root, src string, member cargoMember, configs map[st
 	}
 	app := &sourceCrate{dir, member.lockDir, member.manifest}
 	graph := serdeSources{project, map[string]*sourceCrate{dir: app}}
-	var ordered, roundtrip []cargoTarget
+	var ordered, exact, precision []cargoTarget
 	total := 0
 	for _, platform := range tauriPlatforms {
 		cfg, ok := configs[core.PlatformConfigFileName(platform)]
@@ -131,12 +133,15 @@ func serdeFeatureConditions(root, src string, member cargoMember, configs map[st
 		for _, arch := range cargoArchs(platform) {
 			target := cargoTarget{platform: platform, arch: arch}
 			total++
-			order, exact := graph.forTarget(app, cfg.Build.Features, target)
-			if order {
+			f := graph.forTarget(app, cfg.Build.Features, target)
+			if f.PreserveOrder {
 				ordered = append(ordered, target)
 			}
-			if exact {
-				roundtrip = append(roundtrip, target)
+			if f.FloatRoundtrip {
+				exact = append(exact, target)
+			}
+			if f.ArbitraryPrecision {
+				precision = append(precision, target)
 			}
 		}
 	}
@@ -146,5 +151,5 @@ func serdeFeatureConditions(root, src string, member cargoMember, configs map[st
 		}
 		return conditionForTargets(targets)
 	}
-	return condition(ordered), condition(roundtrip)
+	return condition(ordered), condition(exact), condition(precision)
 }

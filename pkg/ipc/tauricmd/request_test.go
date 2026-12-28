@@ -51,13 +51,13 @@ func TestPreparedCommandArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 	obj := parsed.(*serdejson.Object)
-	ctx := portcommand.WithArguments(context.Background(), "read", src, obj)
+	ctx := portcommand.WithArguments(context.Background(), "read", src, obj, serdejson.Features{})
 	payload := bytes.Clone(src)
 	if NewRequest(ctx, "redirect", payload).arguments != nil || NewRequest(nil, "read", payload).arguments != nil {
 		t.Fatal("different command consumed argument snapshot")
 	}
 	req := NewRequest(ctx, "read", payload)
-	if req.arguments.Object(payload) != obj || NewRequest(ctx, "read", payload).arguments != nil {
+	if req.arguments.Object(payload, serdejson.Features{}) != obj || NewRequest(ctx, "read", payload).arguments != nil {
 		t.Fatal("incorrect request binding")
 	}
 	decode := func(want int) {
@@ -76,7 +76,7 @@ func TestPreparedCommandArguments(t *testing.T) {
 	decode(2)
 	decode(2)
 	payload[bytes.IndexByte(payload, '2')] = '7'
-	if req.arguments.Object(payload) != nil {
+	if req.arguments.Object(payload, serdejson.Features{}) != nil {
 		t.Fatal("stale arguments after edit")
 	}
 	decode(7)
@@ -164,7 +164,7 @@ func TestRequestNumbers(t *testing.T) {
 			for _, ryu := range []bool{false, true} {
 				ctx := context.Background()
 				if prepared {
-					ctx = portcommand.WithArguments(ctx, "read", payload, obj.(*serdejson.Object))
+					ctx = portcommand.WithArguments(ctx, "read", payload, obj.(*serdejson.Object), serdejson.Features{})
 				}
 				req := NewRequest(ctx, "read", payload).WithFloatRoundtrip(roundtrip)
 				want, number, exp := 1.0, "1.0", "1e+19"
@@ -198,6 +198,93 @@ func TestRequestNumbers(t *testing.T) {
 					t.Errorf("response %s %v", b, err)
 				}
 			}
+		}
+	}
+}
+
+type precisionPair struct {
+	Key   string
+	Value int8
+}
+
+func (p *precisionPair) UnmarshalJSON(data []byte) error { return Unmarshal(data, p) }
+func (p *precisionPair) UnmarshalTauriValue(data Value) error {
+	return DecodeTupleValue(data, Field{Dest: &p.Key}, Field{Dest: &p.Value})
+}
+
+func TestPrecisionRequestVisitor(t *testing.T) {
+	source := json.RawMessage(`{"input":2.3,"pair":["a",256],"whole":18446744073709551615,"value":0.000001,"large":1e999,"zero":-0}`)
+	f := serdejson.Features{}.WithPrecision(true, "1.0.154")
+	tree, err := f.Parse(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obj := tree.(*serdejson.Object)
+	ctx := portcommand.WithArguments(context.Background(), "read", source, obj, f)
+	req := NewRequest(ctx, "read", source).WithArbitraryPrecision(true, "1.0.154")
+	if req.prepared(source) != obj || req.WithArbitraryPrecision(true, "1.0.155").prepared(source) != nil || req.WithArbitraryPrecision(false, "").prepared(source) != nil {
+		t.Fatal("argument reuse ignored the selected parser")
+	}
+	a := req.Args("read")
+	for _, tc := range []struct {
+		field, hint string
+		out         any
+		want        string
+	}{
+		{"input", "", new(int32), "invalid number"},
+		{"input", "", new(string), "invalid type: number, expected a string"},
+		{"input", "", new(bool), "invalid type: number, expected a boolean"},
+		{"pair", "", new(precisionPair), "invalid number"},
+		{"zero", "NonZeroU32", new(uint32), "invalid value: integer `0`, expected a nonzero u32"},
+	} {
+		if err := a.Decode(tc.field, tc.hint, tc.out); err == nil || !strings.HasSuffix(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %s", tc.field, err, tc.want)
+		}
+	}
+	var whole uint64
+	if err := a.Decode("whole", "", &whole); err != nil || whole != ^uint64(0) {
+		t.Fatalf("%d %v", whole, err)
+	}
+	var raw json.RawMessage
+	if err := a.Decode("value", "", &raw); err != nil || string(raw) != "1e-6" {
+		t.Fatalf("stored value %s %v", raw, err)
+	}
+	if err := a.Decode("large", "", &raw); err != nil || string(raw) != "1e+999" {
+		t.Fatalf("large %s %v", raw, err)
+	}
+	bound, _ := RequestFromContext(req.Context(ctx))
+	if !bytes.Contains(bound.Body, []byte(`"value":0.000001`)) {
+		t.Fatalf("request %s", bound.Body)
+	}
+	got, err := req.JSONValue(json.RawMessage(`{"k":1e999,"b":2.300}`))
+	if err != nil || string(got) != `{"b":2.300,"k":1e+999}` {
+		t.Fatalf("JSONValue %s %v", got, err)
+	}
+	var pair precisionPair
+	if err := json.Unmarshal([]byte(`["b",3]`), &pair); err != nil || pair.Key != "b" || pair.Value != 3 {
+		t.Fatalf("outside IPC: %#v %v", pair, err)
+	}
+}
+
+func TestPrecisionEnumContentBeforeTag(t *testing.T) {
+	e := Enum{Name: "Edit", Tag: "kind", Content: "data"}
+	f := serdejson.Features{PreserveOrder: true}.WithPrecision(true, "1.0.157")
+	for _, tc := range []struct{ input, want string }{
+		{`{"kind":"n","data":2.3}`, "invalid number"},
+		{`{"data":2.3,"kind":"n"}`, "invalid type: floating point `2.3`, expected i16"},
+		{`{"data":18446744073709551616,"kind":"n"}`, "invalid type: integer `18446744073709551616` as u128, expected any value"},
+		{`{"data":0.000001,"kind":"n"}`, "invalid type: map, expected i16"},
+	} {
+		v, err := f.ParseValue([]byte(tc.input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		variant, err := e.DecodeValue(Value{Value: v}, Variant{Name: "n"})
+		if err == nil {
+			err = variant.Newtype(Field{Dest: new(int16)})
+		}
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("%s: got %v, want %s", tc.input, err, tc.want)
 		}
 	}
 }

@@ -52,7 +52,7 @@ func TestBindAppTuples(t *testing.T) {
 		}
 	}
 	source, _, err := generateBackendGoWithFallback("main", res.Structs, res.Enums, res.TypeAliases, res.Commands, false, true)
-	if err != nil || strings.Count(string(source), "tauricmd.DecodeTuple(") != 4 {
+	if err != nil || strings.Count(string(source), "tauricmd.DecodeTupleValue(") != 4 {
 		t.Fatalf("generated tuple decoders: %v\n%s", err, source)
 	}
 	if res.TypeAliases[0].GoTarget != "[]any" {
@@ -63,7 +63,7 @@ func TestBindAppTuples(t *testing.T) {
 func TestTupleWithoutCommands(t *testing.T) {
 	res := ParseRustSourceWithOptions("lib.rs", "type Pair = (u16, String);", false)
 	src, _, err := generateBackendGoWithFallback("main", nil, nil, res.TypeAliases, nil, false, true)
-	if err != nil || strings.Contains(string(src), `"encoding/json"`) || !strings.Contains(string(src), "tauricmd.DecodeTuple(") {
+	if err != nil || strings.Contains(string(src), `"encoding/json"`) || !strings.Contains(string(src), "tauricmd.DecodeTupleValue(") {
 		t.Fatalf("tuple without handlers: %v\n%s", err, src)
 	}
 }

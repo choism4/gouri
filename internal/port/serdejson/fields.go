@@ -8,6 +8,7 @@
 package serdejson
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -25,6 +26,8 @@ type Pair struct {
 // Generic converts a Parse tree to maps and arrays using the last value of each key.
 func Generic(v any) any {
 	switch x := v.(type) {
+	case Number:
+		return json.Number(x.String())
 	case *Object:
 		m := make(map[string]any, len(x.Pairs))
 		for _, p := range x.Pairs {

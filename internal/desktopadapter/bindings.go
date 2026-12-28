@@ -466,7 +466,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		}
 	}
 	if !wrapped && !own && !isPlugin && r.Arguments != nil {
-		d.ctx = portcommand.WithArguments(d.ctx, r.Command, args, r.Arguments)
+		d.ctx = portcommand.WithArguments(d.ctx, r.Command, args, r.Arguments, r.ArgumentFeatures)
 	}
 	reply := func(entry ipc.ResponseEntry) {
 		if !envelope {

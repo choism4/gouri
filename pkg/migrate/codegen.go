@@ -188,13 +188,16 @@ func Run(opts Options) (Report, error) {
 		return Report{}, err
 	}
 
-	order, roundtrip := serdeFeatureConditions(projectRoot, srcTauriDir, member, configs)
-	ryu := serdejson.UsesRyu(member.versions["tauri/serde_json"])
+	order, roundtrip, arbitrary := serdeFeatureConditions(projectRoot, srcTauriDir, member, configs)
+	serdeVersion := member.versions["tauri/serde_json"]
+	ryu := serdejson.UsesRyu(serdeVersion)
 	for i := range scanRes.Commands {
 		cmd := &scanRes.Commands[i]
 		if len(cmd.Params) > 0 || cmd.takesRequest() {
 			cmd.preserveOrder = order
 			cmd.floatRoundtrip = roundtrip
+			cmd.arbitraryPrecision = arbitrary
+			cmd.serdeVersion = serdeVersion
 			cmd.ryu = ryu
 		}
 	}
@@ -774,7 +777,7 @@ func generateBackendGoWithFallback(
 	for _, cmd := range plan.commands {
 		if appCommands {
 			needsProfile = needsProfile || strings.Contains(cmd.platform, developmentGuard)
-			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS") || strings.Contains(cmd.floatRoundtrip, "runtime.GOOS")
+			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS") || strings.Contains(cmd.floatRoundtrip, "runtime.GOOS") || strings.Contains(cmd.arbitraryPrecision, "runtime.GOOS")
 			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.ReturnsIPCResponse
 			continue
 		}

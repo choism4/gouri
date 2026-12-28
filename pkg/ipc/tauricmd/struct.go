@@ -56,6 +56,20 @@ func (f Field) missing() error {
 	return nil
 }
 
+// Value carries a parsed command argument through generated Serde visitors.
+// Its members can include numbers outside the range of a Go float64.
+type Value = port.JSONValue
+
+// Unmarshal parses JSON supplied to a generated type outside a command.
+// In a command the visitor instead receives the original parsed Value.
+func Unmarshal(data []byte, dst interface{ UnmarshalTauriValue(Value) error }) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	return dst.UnmarshalTauriValue(Value{Value: v})
+}
+
 // DecodeTuple reads the positional fields of a Rust tuple. Even an
 // Option occupies one slot. Decode supplied values before checking for
 // missing or excess elements, as in Serde's tuple visitor.
@@ -76,6 +90,12 @@ func DecodeNewtype(data []byte, field Field) error {
 	if err != nil {
 		return err
 	}
+	return DecodeNewtypeValue(Value{Value: value}, field)
+}
+
+// DecodeNewtypeValue is DecodeNewtype for a parsed command argument.
+func DecodeNewtypeValue(input Value, field Field) error {
+	value := input.Value
 	if dst := reflect.ValueOf(field.Dest); dst.Kind() != reflect.Pointer || dst.IsNil() {
 		return fmt.Errorf("newtype field needs a destination pointer")
 	}
@@ -88,6 +108,12 @@ func DecodeUnitStruct(data []byte, name string) error {
 	if err != nil {
 		return err
 	}
+	return DecodeUnitStructValue(Value{Value: value}, name)
+}
+
+// DecodeUnitStructValue is DecodeUnitStruct for a parsed command argument.
+func DecodeUnitStructValue(input Value, name string) error {
+	value := input.Value
 	if value != nil {
 		return port.InvalidType(value, "unit struct "+name)
 	}
@@ -99,6 +125,20 @@ func decodeSequence(data []byte, name string, fields []Field) error {
 	if err != nil {
 		return err
 	}
+	return decodeSequenceValue(value, name, fields)
+}
+
+// DecodeTupleValue is DecodeTuple for a parsed command argument.
+func DecodeTupleValue(input Value, fields ...Field) error {
+	return decodeSequenceValue(input.Value, "", fields)
+}
+
+// DecodeTupleStructValue is DecodeTupleStruct for a parsed command argument.
+func DecodeTupleStructValue(input Value, name string, fields ...Field) error {
+	return decodeSequenceValue(input.Value, "tuple struct "+name, fields)
+}
+
+func decodeSequenceValue(value any, name string, fields []Field) error {
 	seq, ok := value.([]any)
 	if !ok {
 		if name == "" {
@@ -149,6 +189,12 @@ func DecodeStruct(data []byte, name string, denyUnknown bool, fields ...Field) e
 	if err != nil {
 		return err
 	}
+	return DecodeStructValue(Value{Value: value}, name, denyUnknown, fields...)
+}
+
+// DecodeStructValue is DecodeStruct for a parsed command argument.
+func DecodeStructValue(input Value, name string, denyUnknown bool, fields ...Field) error {
+	value := input.Value
 	return decodeStruct(value, "struct "+name, denyUnknown, fields, false)
 }
 

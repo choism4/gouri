@@ -17,7 +17,14 @@ type Variant struct {
 // UnitVariant decodes serde_json's externally tagged unit variants. The
 // string and the equivalent one-key map both serialize as the same string.
 func UnitVariant(data []byte, variants ...Variant) (string, error) {
-	v, err := (Enum{}).Decode(data, variants...)
+	return unitName((Enum{}).Decode(data, variants...))
+}
+
+// UnitVariantValue is UnitVariant for a parsed command argument.
+func UnitVariantValue(input Value, variants ...Variant) (string, error) {
+	return unitName((Enum{}).DecodeValue(input, variants...))
+}
+func unitName(v EnumValue, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}

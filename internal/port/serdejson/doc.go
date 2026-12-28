@@ -1,8 +1,8 @@
 // Copyright Gouri contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// Package serdejson implements the serde_json 1.0.154 conventions used by the
-// port (float_roundtrip, without arbitrary_precision).
+// Package serdejson implements serde_json conventions for Tauri. Parse uses
+// float_roundtrip. Features selects the application's Value representation.
 //
 //   - Parse validates a whole document, retaining repeated Object.Pairs.
 //     Generic converts that tree to Value semantics (last key wins).

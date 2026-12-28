@@ -89,6 +89,9 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			if cmd.floatRoundtrip != "" {
 				fmt.Fprintf(buf, ".WithFloatRoundtrip(%s)", cmd.floatRoundtrip)
 			}
+			if cmd.arbitraryPrecision != "" {
+				fmt.Fprintf(buf, ".WithArbitraryPrecision(%s,%q)", cmd.arbitraryPrecision, cmd.serdeVersion)
+			}
 			if cmd.ryu {
 				buf.WriteString(".WithRyu()")
 			}
@@ -262,13 +265,13 @@ func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 	used := false
 	ordered := false
 	for _, cmd := range p.commands {
-		ordered = ordered || cmd.preserveOrder != ""
+		ordered = ordered || cmd.preserveOrder != "" || cmd.arbitraryPrecision != ""
 	}
 	convert := func(rust string, typ *string) {
 		*typ = p.appWireType(rust, *typ)
 		used = used || strings.Contains(*typ, "tauricmd.")
-		// A map[string]any loses insertion order. Keep the JSON bytes of
-		// a Value in a preserve_order project, also inside collections.
+		// Keep the JSON bytes of a Value when object order or exact
+		// number tokens matter, including inside collections.
 		if ordered && strings.HasSuffix(*typ, "any") && isJSONValueType(rust) {
 			*typ = strings.TrimSuffix(*typ, "any") + "json.RawMessage"
 		}

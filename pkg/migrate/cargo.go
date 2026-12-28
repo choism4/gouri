@@ -62,7 +62,10 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 		dest := cargoTarget{platform: c.platform, arch: arch}
 		value, ok := selected.tauri(manifest, dest)
 		if ok {
-			value.Features.JSONPreserveOrder, value.Features.JSONFloatRoundtrip = graph.forTarget(app, features, dest)
+			f := graph.forTarget(app, features, dest)
+			value.Features.JSONPreserveOrder = f.PreserveOrder
+			value.Features.JSONFloatRoundtrip = f.FloatRoundtrip
+			value.Features.JSONArbitraryPrecision = f.ArbitraryPrecision
 		}
 		return value, ok
 	}

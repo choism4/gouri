@@ -59,10 +59,11 @@ type InvokeRequest struct {
 	URL             *url.URL
 	Body            ProtocolBody
 	// Arguments contains the object decoded from Body for a generated command.
-	Arguments *serdejson.Object `json:"-"`
-	Headers   *http.HeaderMap
-	InvokeKey string
-	Inline    bool // the page cannot fetch, so the answer has to be in the reply itself
+	Arguments        *serdejson.Object  `json:"-"`
+	ArgumentFeatures serdejson.Features `json:"-"`
+	Headers          *http.HeaderMap
+	InvokeKey        string
+	Inline           bool // the page cannot fetch, so the answer has to be in the reply itself
 }
 type ProtocolReply struct {
 	Body  ProtocolBody
@@ -103,6 +104,7 @@ type DocumentPolicy interface {
 type Protocol struct {
 	// JSONCommands names bindings that consume serde_json values directly.
 	JSONCommands map[string]bool
+	JSONFeatures serdejson.Features
 	Policy       DocumentPolicy
 	Lookup       func(label string) ProtocolView
 	Authority    *RuntimeAuthority
@@ -583,7 +585,7 @@ func (p Protocol) parseMessage(data []byte) (req InvokeRequest, blocked bool, er
 		}
 		err = fmt.Errorf("JSON error: %w", err)
 	}()
-	if _, err := protocolJSON(data); err != nil {
+	if err := p.validateJSON(data); err != nil {
 		return req, false, err
 	}
 	f, e := protocolFields(data, "cmd", "callback", "error", "payload", "options", "__TAURI_INVOKE_KEY__", "__TAURI_DOCUMENT__")
@@ -642,7 +644,7 @@ func (p Protocol) parseMessage(data []byte) (req InvokeRequest, blocked bool, er
 			payload = plain
 		}
 	}
-	req.Body.Data, err = protocolJSON(payload)
+	req.Body.Data, err = p.protocolJSON(payload)
 	return
 }
 func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
@@ -813,7 +815,7 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 		}
 	}
 	if p.Isolation != nil && hasPayload {
-		if _, err = protocolJSON(body); err != nil {
+		if err = p.validateJSON(body); err != nil {
 			return req, err
 		}
 		var m string
@@ -858,13 +860,14 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 			// Tauri decodes the JSON once, before visiting individual arguments.
 			// Keep the bytes as well for Request and for routers that edit them.
 			var v any
-			v, err = serdejson.ParseCommand(body)
+			v, err = p.JSONFeatures.Parse(body)
 			if err == nil {
 				req.Body.Data = slices.Clone(bytes.Trim(body, " \t\r\n"))
 				req.Arguments, _ = v.(*serdejson.Object)
+				req.ArgumentFeatures = p.JSONFeatures
 			}
 		} else {
-			req.Body.Data, err = protocolJSON(body)
+			req.Body.Data, err = p.protocolJSON(body)
 		}
 	default:
 		err = fmt.Errorf("content type %s is not implemented", kind)
@@ -983,10 +986,17 @@ func jsonAt(data []byte, pos int, detail string) error {
 	return fmt.Errorf("%s at line %d column %d", detail, line, col)
 }
 
+func (p Protocol) validateJSON(b []byte) error {
+	if p.JSONFeatures.ArbitraryPrecision {
+		return serdejson.ValidateIgnoreOverflow(b)
+	}
+	return serdejson.Validate(b)
+}
+
 // Keep the original spelling and duplicate fields for the command visitor.
 // The request may outlive its WebView callback, so retain one owned copy.
-func protocolJSON(b []byte) ([]byte, error) {
-	if err := serdejson.Validate(b); err != nil {
+func (p Protocol) protocolJSON(b []byte) ([]byte, error) {
+	if err := p.validateJSON(b); err != nil {
 		return nil, err
 	}
 	return slices.Clone(bytes.Trim(b, " \t\r\n")), nil

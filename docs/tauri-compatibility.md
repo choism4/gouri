@@ -758,7 +758,7 @@ were outside that run.
 4. **Number conversion depends on the source build.** Command arguments
    and JSON request bodies follow `serde_json`'s default decimal conversion.
    For example, `0.9999999999999999` becomes `1.0`. Migration detects
-   `float_roundtrip` and `preserve_order` on application dependencies and
+   `float_roundtrip`, `preserve_order` and `arbitrary_precision` in the app and
    through local Cargo paths inside the selected project. It accounts for
    target-specific dependencies, workspace aliases, default features and
    optional packages. `float_roundtrip` retains the original value here.
@@ -771,8 +771,18 @@ were outside that run.
    from `Cargo.lock` for numeric argument errors and JSON store files
    (`1e19` through 1.0.146,
    `1e+19` since 1.0.147). Check the actual build for features added by
-   registry or Git dependencies, or when there is no lockfile. Arbitrary-precision
-   JSON numbers are outside the generated command decoder's support.
+   registry or Git dependencies, or when there is no lockfile.
+
+   With `arbitrary_precision`, generated `serde_json::Value` parameters
+   use `json.RawMessage`. The command visitor reads a numeric token at
+   the target type's width. For example, passing `2.3` to an `i32` now
+   reports `invalid number`. For adjacently tagged enums, Serde buffers
+   the content if it precedes the tag. This can change the reported type
+   even for the same numeric token. The locked crate also selects exponent
+   normalization (1.0.149) and whether a Value argument can turn `0.000001`
+   into `1e-6` (through 1.0.154). This cannot recover digits a JavaScript
+   `Number` lost before invoking the command. A custom Go JSON decoder
+   controls the precision of any values it parses itself.
 5. **Binary values have several wire types.** For original Tauri calls,
    `Vec<u8>` results are JSON arrays. A raw `tauri::ipc::Response` arrives
    as an `ArrayBuffer`. Verify empty input and views with nonzero offsets.

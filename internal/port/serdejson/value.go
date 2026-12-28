@@ -1,7 +1,9 @@
 package serdejson
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/semver"
@@ -9,9 +11,12 @@ import (
 
 // Features describe the source crate used by the current application.
 type Features struct {
-	PreserveOrder  bool
-	FloatRoundtrip bool
-	Ryu            bool
+	PreserveOrder      bool
+	FloatRoundtrip     bool
+	ArbitraryPrecision bool
+	legacyExponent     bool
+	legacyDisplay      bool
+	Ryu                bool
 }
 
 // UsesRyu reports whether this version predates the switch from ryu to zmij in 1.0.147.
@@ -20,14 +25,77 @@ func UsesRyu(version string) bool {
 	return err == nil && v.Major == 1 && v.Compare(semver.Version{Major: 1, Patch: 147}) < 0
 }
 
-// ParseValue decodes the original JSON once using the selected parser.
-// Already decoded values must not go through the default float conversion twice.
-func (f Features) ParseValue(data []byte) (any, error) {
-	parse := ParseCommand
-	if f.FloatRoundtrip {
-		parse = Parse
+// WithPrecision selects the arbitrary_precision parser and Value visitor
+// from the locked serde_json release. Unknown versions use current behavior.
+func (f Features) WithPrecision(enabled bool, version string) Features {
+	f.ArbitraryPrecision = enabled
+	f.legacyExponent, f.legacyDisplay = false, false
+	if !enabled {
+		return f
 	}
-	tree, err := parse(data)
+	if v, err := semver.ParseVersion(version); err == nil && v.Major == 1 && v.Minor == 0 {
+		f.legacyExponent = v.Patch < 149
+		f.legacyDisplay = v.Patch < 155
+	}
+	return f
+}
+
+// SameParser reports whether a parsed command can be reused. Object order
+// and the formatter for ordinary floats are selected after parsing.
+func (f Features) SameParser(other Features) bool {
+	if f.ArbitraryPrecision != other.ArbitraryPrecision {
+		return false
+	}
+	if !f.ArbitraryPrecision {
+		return f.FloatRoundtrip == other.FloatRoundtrip
+	}
+	return f.legacyExponent == other.legacyExponent && f.legacyDisplay == other.legacyDisplay && f.Ryu == other.Ryu
+}
+
+// Number holds a validated decimal token from an arbitrary_precision Value.
+// Its zero value represents 0. Parsing the number at the destination width
+// avoids rounding through a float64 or rejecting a large integer up front.
+type Number struct {
+	token              string
+	legacyDisplay, ryu bool
+}
+
+func (n Number) String() string {
+	if n.token == "" {
+		return "0"
+	}
+	return n.token
+}
+
+func (n Number) MarshalJSON() ([]byte, error) { return []byte(n.String()), nil }
+
+func (f Features) number(token string) Number {
+	if token == "-0" {
+		return Number{}
+	}
+	if i := strings.IndexAny(token, "eE"); i >= 0 {
+		exp := token[i+1:]
+		if !f.legacyExponent && exp[0] != '+' && exp[0] != '-' {
+			token = token[:i] + "e+" + exp
+		} else if token[i] == 'E' {
+			token = token[:i] + "e" + exp
+		}
+	}
+	return Number{token, f.legacyDisplay, f.Ryu}
+}
+
+// Parse reads the input once without sorting object keys. Command
+// arguments and the full Request apply ordering when consuming the tree.
+func (f Features) Parse(data []byte) (any, error) {
+	p := newParser(data)
+	p.defaultFloats = !f.FloatRoundtrip
+	p.features = f
+	return p.parse(nil)
+}
+
+// ParseValue also applies the original Value's ordering and duplicate rules.
+func (f Features) ParseValue(data []byte) (any, error) {
+	tree, err := f.Parse(data)
 	if err != nil {
 		return nil, err
 	}
@@ -40,11 +108,89 @@ func (f Features) ParseValue(data []byte) (any, error) {
 // The parsed message can be shared with a Request or another command
 // visitor. Copy just the branches whose order or contents must change.
 func NormalizeValue(v any, preserve bool) (any, bool) {
+	return normalize(v, preserve, nil)
+}
+
+// RevisitValue handles a Value command parameter. Before 1.0.155
+// Number::deserialize_any would visit an f64 also when its Rust Display
+// matched the token. For example, a 0.000001 argument was stored as 1e-6.
+// Reading a Request or parsing a store file does not take this second step.
+func RevisitValue(v any) any {
+	out, _ := normalize(v, true, func(n Number) (any, bool) {
+		if n.legacyDisplay && strings.Contains(n.token, ".") && !strings.Contains(n.token, "e") {
+			if _, s, ok := n.floatValue(); ok && s != n.token {
+				n.token = s
+				return n, true
+			}
+		}
+		return n, false
+	})
+	return out
+}
+
+func (n Number) floatValue() (float64, string, bool) {
+	f, err := strconv.ParseFloat(n.String(), 64)
+	if err != nil {
+		return 0, "", false
+	}
+	text := Float64(f)
+	if n.ryu {
+		text = strings.Replace(text, "e+", "e", 1)
+	}
+	return f, text, text == n.token || n.legacyDisplay && strconv.FormatFloat(f, 'f', -1, 64) == n.token
+}
+
+// BufferContent mirrors Serde's Content visitor. When a variant is not
+// known yet, the deserializer must use deserialize_any instead of the
+// field's numeric type. Content supports integers through 64 bits.
+func BufferContent(v any) (any, error) {
+	var err error
+	out, _ := normalize(v, true, func(n Number) (any, bool) {
+		if err != nil {
+			return n, false
+		}
+		var value any
+		value, err = n.content()
+		return value, true
+	})
+	return out, err
+}
+
+func (n Number) content() (any, error) {
+	s := n.String()
+	if !strings.ContainsAny(s, ".e") {
+		digits, negative := strings.CutPrefix(s, "-")
+		limit, kind := "340282366920938463463374607431768211455", "u128"
+		if negative {
+			if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+				return i, nil
+			}
+			limit, kind = "170141183460469231731687303715884105728", "i128"
+		} else if u, err := strconv.ParseUint(s, 10, 64); err == nil {
+			return u, nil
+		}
+		if len(digits) < len(limit) || len(digits) == len(limit) && digits <= limit {
+			return nil, fmt.Errorf("invalid type: integer `%s` as %s, expected any value", s, kind)
+		}
+	}
+	if f, _, ok := n.floatValue(); ok {
+		return f, nil
+	}
+	// A decimal that cannot round-trip as a primitive is passed to
+	// deserialize_any through serde_json's private single-key map.
+	return &Object{Pairs: []Pair{{Key: "$serde_json::private::Number", Val: s}}}, nil
+}
+
+func normalize(v any, preserve bool, visit func(Number) (any, bool)) (any, bool) {
 	switch x := v.(type) {
+	case Number:
+		if visit != nil {
+			return visit(x)
+		}
 	case []any:
 		var next []any
 		for i, child := range x {
-			if val, changed := NormalizeValue(child, preserve); changed {
+			if val, changed := normalize(child, preserve, visit); changed {
 				if next == nil {
 					next = slices.Clone(x)
 				}
@@ -61,14 +207,14 @@ func NormalizeValue(v any, preserve bool) (any, bool) {
 			if i > 0 && x.Pairs[i-1].Key >= p.Key {
 				ordered = false
 			}
-			if val, changed := NormalizeValue(p.Val, preserve); changed {
+			if val, changed := normalize(p.Val, preserve, visit); changed {
 				if next == nil {
 					next = slices.Clone(x.Pairs)
 				}
 				next[i].Val = val
 			}
 		}
-		if !ordered {
+		if visit == nil && !ordered {
 			if next == nil {
 				next = slices.Clone(x.Pairs)
 			}

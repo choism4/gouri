@@ -26,14 +26,15 @@ type Arguments struct {
 	command  string
 	original json.RawMessage
 	object   *serdejson.Object
+	features serdejson.Features
 }
 
-func WithArguments(ctx context.Context, command string, original json.RawMessage, object *serdejson.Object) context.Context {
+func WithArguments(ctx context.Context, command string, original json.RawMessage, object *serdejson.Object, features serdejson.Features) context.Context {
 	// A command may keep its context for a long-lived channel. Transfer
 	// the parsed object to the first matching binding instead of retaining
 	// the full IPC body in every descendant of that context.
 	slot := new(atomic.Pointer[Arguments])
-	slot.Store(&Arguments{command, original, object})
+	slot.Store(&Arguments{command, original, object, features})
 	return context.WithValue(ctx, argumentsKey{}, slot)
 }
 
@@ -50,8 +51,10 @@ func TakeArguments(ctx context.Context, command string) *Arguments {
 	return nil
 }
 
-func (a *Arguments) Object(payload json.RawMessage) *serdejson.Object {
-	if a == nil || !bytes.Equal(a.original, payload) {
+// Object can reuse an unchanged payload only when the two parsers agree.
+// Key ordering and rendering are applied after parsing.
+func (a *Arguments) Object(payload json.RawMessage, f serdejson.Features) *serdejson.Object {
+	if a == nil || !a.features.SameParser(f) || !bytes.Equal(a.original, payload) {
 		return nil
 	}
 	return a.object

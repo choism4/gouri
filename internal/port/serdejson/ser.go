@@ -147,7 +147,14 @@ func Marshal(v any) (string, error) {
 // MarshalWithRyu selects the pre-1.0.147 exponent spelling when the
 // source serde_json uses ryu instead of zmij.
 func MarshalWithRyu(v any, ryu bool) (string, error) {
-	e := encoder{active: make(map[visit]bool), ryu: ryu}
+	return Features{Ryu: ryu}.Marshal(v)
+}
+
+// Marshal keeps arbitrary-precision tokens in raw messages and json.Number
+// values. Already typed Go floats use their final precision.
+func (f Features) Marshal(v any) (string, error) {
+	f.FloatRoundtrip = true
+	e := encoder{active: make(map[visit]bool), features: f}
 	if err := e.write(reflect.ValueOf(v)); err != nil {
 		return "", err
 	}
@@ -156,8 +163,8 @@ func MarshalWithRyu(v any, ryu bool) (string, error) {
 
 type encoder struct {
 	strings.Builder
-	active map[visit]bool
-	ryu    bool
+	active   map[visit]bool
+	features Features
 }
 type visit struct {
 	typ     reflect.Type
@@ -190,16 +197,19 @@ func (e *encoder) write(v reflect.Value) error {
 		return e.object(x)
 	case Object:
 		return e.object(&x)
+	case Number:
+		e.WriteString(x.String())
+		return nil
 	case json.Number:
 		if strings.TrimSpace(string(x)) != string(x) {
 			return fmt.Errorf("invalid JSON number")
 		}
-		n, err := Parse([]byte(x))
+		n, err := e.features.Parse([]byte(x))
 		if err != nil {
 			return err
 		}
 		switch n.(type) {
-		case int64, uint64, float64:
+		case int64, uint64, float64, Number:
 			return e.write(reflect.ValueOf(n))
 		}
 		return fmt.Errorf("invalid JSON number")
@@ -208,7 +218,7 @@ func (e *encoder) write(v reflect.Value) error {
 		if err != nil {
 			return err
 		}
-		tree, err := Parse(b)
+		tree, err := e.features.Parse(b)
 		if err != nil {
 			return err
 		}
@@ -225,7 +235,7 @@ func (e *encoder) write(v reflect.Value) error {
 		e.WriteString(strconv.FormatUint(v.Uint(), 10))
 	case reflect.Float32, reflect.Float64:
 		text := floatText(v.Float(), v.Type().Bits())
-		if e.ryu {
+		if e.features.Ryu {
 			text = strings.Replace(text, "e+", "e", 1)
 		}
 		e.WriteString(text)

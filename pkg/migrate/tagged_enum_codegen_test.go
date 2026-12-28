@@ -79,7 +79,7 @@ func TestTaggedVariantsAndUnsupportedLayouts(t *testing.T) {
 		}
 	}
 	src, _, err := generateBackendGoWithFallback("main", s.Structs, s.Enums, nil, nil, false, true)
-	if err != nil || !strings.Contains(string(src), "tauricmd.Enum{") || !strings.Contains(string(src), ".Untagged(data)") {
+	if err != nil || !strings.Contains(string(src), "tauricmd.Enum{") || !strings.Contains(string(src), ".UntaggedValue(data)") || !strings.Contains(string(src), "UnmarshalTauriValue(data tauricmd.Value)") {
 		t.Errorf("%v\n%s", err, src)
 	}
 }
