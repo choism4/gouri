@@ -23,6 +23,12 @@ import (
 // RouterFunc takes a raw IPC message of a page and returns the JavaScript that answers it.
 type RouterFunc func(ctx context.Context, raw []byte) (evalJS string, err error)
 
+// WithSetup runs fn once on the owner thread after the configured windows
+// and assets are ready and before the Ready event.
+func WithSetup(fn func(core.App) error) Option {
+	return func(a *App) { a.set.setup = fn }
+}
+
 // WithLogger sets the logger. The default writes JSON to stderr.
 func WithLogger(l *slog.Logger) Option {
 	return func(a *App) {

@@ -94,6 +94,12 @@ var ErrWindowClosed = desktopapp.ErrWindowClosed
 // NewApp makes the application. The first CreateWindow or Run starts the native part, on the main goroutine.
 func NewApp(opts ...Option) (*App, error) { return desktopapp.New(publicassets.Serve, opts...) }
 
+// WithSetup runs fn after configured windows and assets are ready,
+// before the Ready event. A returned error stops startup.
+func WithSetup(fn func(core.App) error) Option {
+	return desktopapp.WithSetup(fn)
+}
+
 // WithLogger sets the logger. The default writes JSON to stderr.
 func WithLogger(l *slog.Logger) Option {
 	return desktopapp.WithLogger(l)

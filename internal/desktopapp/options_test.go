@@ -40,6 +40,7 @@ func TestOptions(t *testing.T) {
 		option Option
 		set    func(*App) bool
 	}{
+		"WithSetup":                        {WithSetup(func(core.App) error { return nil }), func(a *App) bool { return a.set.setup != nil }},
 		"WithLogger":                       {WithLogger(logger), func(a *App) bool { return a.Logger() == logger }},
 		"WithInitScript":                   {WithInitScript("a"), func(a *App) bool { return slices.Equal(a.set.initScripts, []string{"a"}) }},
 		"WithRouter":                       {WithRouter(router), func(a *App) bool { return a.set.router != nil }},

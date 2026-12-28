@@ -400,6 +400,23 @@ with `visible: false` still starts unless creation is disabled. Port any
 windows created by Rust setup code to Go. Otherwise an application without
 a startup window can run without opening a window.
 
+On desktop, `runtime.WithSetup` runs on the event loop after startup
+windows and assets are ready, before plugins see the ready event. Use
+`runtime.WindowByLabel(app, "main")` to get an open window. Pass a
+deferred configuration to `app.CreateWindow` inside this hook to keep
+the automatic windows as well. For example, with a second window whose
+`create` is `false`, add the option before calling `runtime.NewApp`.
+
+```go
+opts = append(opts, gourirt.WithSetup(func(app core.App) error {
+    _, err := app.CreateWindow(cfg.App.Windows[1])
+    return err
+}))
+```
+
+The last setup option wins. Returning an error stops startup and wraps
+the error in the result of `app.Run()`.
+
 A window whose URL is `index.html` opens at the application root, or at
 the configured development URL. For apps that save their position from
 Rust window events, use `runtime.WithOnWindowMoved` to receive the window

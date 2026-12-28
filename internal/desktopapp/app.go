@@ -51,6 +51,7 @@ var _ core.App = (*App)(nil)
 
 // settings are the options that nothing changes after New.
 type settings struct {
+	setup       func(core.App) error
 	err         error // of an option
 	logger      *slog.Logger
 	initScripts []string
@@ -149,6 +150,13 @@ func (a *App) Run() error {
 	return err
 }
 
+func (a *App) connectSetup(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+	if setup := a.set.setup; setup != nil {
+		return b.Setup(func(*tauri.App) error { return setup(a) })
+	}
+	return b, nil
+}
+
 func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	sys := wryrt.NativeSystem()
 	a.bindings.SetHandlers(a.set.router, a.set.direct, a.set.requests...)
@@ -208,6 +216,7 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 				scripts = append(append([]string(nil), served.InitScripts...), scripts...)
 				return served.Connect(b, c, app)
 			},
+			a.connectSetup,
 		},
 		IPC: func(b *tauri.Builder, c *tauri.Context, _ func(string) (desktopadapter.IPCAccess, error)) (*tauri.Builder, error) {
 			a.mu.Lock()

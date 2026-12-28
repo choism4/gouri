@@ -68,6 +68,7 @@ type ProtocolHandlerFunc func(ctx context.Context, method, rawURL string, header
 
 // AppOptions holds platform-neutral configuration passed to NewApp.
 type AppOptions struct {
+	Setup            func(core.App) error
 	Logger           *slog.Logger
 	InitScripts      []string
 	Router           func(ctx context.Context, raw []byte) (evalJS string, err error)
@@ -112,6 +113,14 @@ type AppOptions struct {
 
 // AppOption configures a platform-native core.App created via NewApp.
 type AppOption func(*AppOptions)
+
+// WithSetup runs fn on the desktop event loop after the configured startup
+// windows and assets are ready, before plugins receive the Ready event.
+// Use it for the work of a Tauri Builder.setup callback. A returned error
+// stops startup and is wrapped by Run. The last WithSetup option wins.
+func WithSetup(fn func(core.App) error) AppOption {
+	return func(o *AppOptions) { o.Setup = fn }
+}
 
 // WithLogger sets the structured logger used by the runtime.
 func WithLogger(l *slog.Logger) AppOption {
