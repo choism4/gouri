@@ -250,6 +250,14 @@ func TestBuiltinDevServerReloadsNestedChanges(t *testing.T) {
 	if err := os.WriteFile(file, []byte("first"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Enumerate the new directories before watching. On Windows their
+	// first lookup after creation can report Modify(Any) for both of
+	// them, even in the Rust watcher and without reading app.js.
+	for _, dir := range []string{filepath.Dir(nested), nested} {
+		if _, err := os.ReadDir(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var zero uint16
 	srv, err := StartBuiltinDevServer(dist, nil, &zero)
 	if err != nil {
@@ -258,8 +266,14 @@ func TestBuiltinDevServerReloadsNestedChanges(t *testing.T) {
 	defer srv.Close()
 	conn, br := connectReload(t, srv)
 	// A normal page serving its own assets must never trigger a reload loop.
-	if _, err := os.ReadFile(file); err != nil {
+	resp, err := http.Get(srv.URL() + "/scripts/src/app.js")
+	if err != nil {
 		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil || resp.StatusCode != http.StatusOK || string(body) != "first" {
+		t.Fatalf("serve nested asset: status %d, body %q, error %v", resp.StatusCode, body, err)
 	}
 	if err := conn.SetReadDeadline(time.Now().Add(1600 * time.Millisecond)); err != nil {
 		t.Fatal(err)
