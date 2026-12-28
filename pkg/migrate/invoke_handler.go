@@ -20,6 +20,7 @@ type invokeHandler struct {
 // cannot be read as a static list must not turn into an empty handler.
 func findInvokeHandlers(body string, scope *rustModule, file string, line int, attrs []rustAttr) []invokeHandler {
 	var out []invokeHandler
+	var spans []handlerSpan
 	base := scope.commandTarget.restrict(attrs)
 	masked := maskRustLiterals(body)
 	for i := 0; i < len(body); i++ {
@@ -42,10 +43,101 @@ func findInvokeHandlers(body string, scope *rustModule, file string, line int, a
 		if !target.unknown && stop > j+1 && stop <= len(body) && body[stop-1] == ')' {
 			call.argument = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[j+1:stop-1]), ","))
 		}
-		out = append(out, call)
+		// Two successive calls on the same expression set the same slot.
+		if n := len(spans); n > 0 && strings.TrimSpace(masked[spans[n-1].end:i]) == "" {
+			out[n-1] = call
+			spans[n-1].end = stop
+		} else {
+			out = append(out, call)
+			spans = append(spans, handlerSpan{i, stop})
+		}
 		i = stop - 1
 	}
+	if len(out) > 1 {
+		applyHandlerReplacements(masked, out, spans)
+	}
 	return out
+}
+
+type handlerSpan struct{ start, end int }
+
+// Tauri's Builder::invoke_handler replaces the previous closure. Follow
+// adjacent let b = b.invoke_handler(...) statements and remove an earlier
+// handler only on targets on which its replacement is compiled. Registrations
+// on unrelated builders still go through the normal ambiguity check.
+func applyHandlerReplacements(masked string, handlers []invokeHandler, spans []handlerSpan) {
+	type binding struct {
+		start, end     int
+		name, receiver string
+	}
+	sites := make([]binding, len(spans))
+	for i, span := range spans {
+		prefix := masked[:span.start]
+		starts := registrationStarts(prefix)
+		if len(starts) == 0 || len(starts) > 2 {
+			continue
+		}
+		start := starts[0]
+		pos := skipSpacesAndNewlines(prefix, start)
+		for strings.HasPrefix(prefix[pos:], "#[") {
+			end, _ := matchBalanced(prefix, pos+1, '[', ']')
+			pos = skipSpacesAndNewlines(prefix, end)
+		}
+		lhs, rhs, ok := strings.Cut(prefix[pos:], "=")
+		if !ok {
+			continue
+		}
+		var name string
+		switch words := strings.Fields(lhs); {
+		case len(words) == 1: // reassignment of a mutable builder
+			name = words[0]
+		case len(words) == 2 && words[0] == "let":
+			name = words[1]
+		case len(words) == 3 && words[0] == "let" && words[1] == "mut":
+			name = words[2]
+		}
+		if !isCleanRustIdent(name) || name == "_" {
+			continue
+		}
+		rhs = strings.TrimSpace(rhs)
+		stop := skipSpacesAndNewlines(masked, span.end)
+		if len(starts) == 2 {
+			// A block's final expression is its value. A local shadow
+			// of the receiver would make the data flow ambiguous.
+			if !strings.HasPrefix(rhs, "{") || !strings.HasPrefix(masked[stop:], "}") {
+				continue
+			}
+			local := pos + strings.IndexByte(prefix[pos:], '{') + 1
+			if local > starts[1] || containsWord(prefix[local:starts[1]], name) {
+				continue
+			}
+			rhs = strings.TrimSpace(prefix[starts[1]:])
+			stop = skipSpacesAndNewlines(masked, stop+1)
+		}
+		if !strings.HasPrefix(masked[stop:], ";") {
+			continue
+		}
+		sites[i] = binding{start, stop + 1, name, rhs}
+	}
+	for i, site := range sites {
+		if site.name == "" {
+			continue
+		}
+		for j := i + 1; j < len(sites); j++ {
+			next := sites[j]
+			if next.start != sites[j-1].end || next.name != site.name || next.receiver != site.name {
+				break
+			}
+			a, b := handlers[i].target, handlers[j].target
+			if a.unknown || b.unknown {
+				break
+			}
+			if a.overlaps(b) {
+				expr := "cfg(not(all(" + strings.Join(b.predicates, ",") + ")))"
+				handlers[i].target = a.restrict([]rustAttr{{content: expr}})
+			}
+		}
+	}
 }
 
 type registeredPath struct {
@@ -273,7 +365,7 @@ func (t commandTarget) restrict(attrs []rustAttr) commandTarget {
 // apply. In particular, a previous cfg-gated let binding or a sibling
 // block must not disable the following call. Literals are blanked in
 // prefix so their braces and semicolons do not affect nesting.
-func (target commandTarget) atRegistration(body, prefix string) commandTarget {
+func registrationStarts(prefix string) []int {
 	var starts []int
 	for i, c := range prefix {
 		switch c {
@@ -288,7 +380,11 @@ func (target commandTarget) atRegistration(body, prefix string) commandTarget {
 			}
 		}
 	}
-	for _, start := range starts {
+	return starts
+}
+
+func (target commandTarget) atRegistration(body, prefix string) commandTarget {
+	for _, start := range registrationStarts(prefix) {
 		pos := skipSpacesAndNewlines(prefix, start)
 		for pos < len(prefix) && prefix[pos] == '#' {
 			open := skipSpacesAndNewlines(prefix, pos+1)

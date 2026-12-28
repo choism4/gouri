@@ -101,6 +101,10 @@ func TestHandlerRecognition(t *testing.T) {
 		{"generated", `fn run(){app.invoke_handler(my_handler![]);}`, 2, true},
 		{"variable", `fn run(){app.invoke_handler(commands);}`, 2, true},
 		{"unknown", `fn run(){app.invoke_handler(tauri::generate_handler![public, missing]);}`, 2, true},
+		{"mutable builder", `fn run(){let mut a=builder.invoke_handler(tauri::generate_handler![other]); a=a.invoke_handler(tauri::generate_handler![public]);}`, 1, false},
+		{"local shadow", `fn run(){let a=builder.invoke_handler(tauri::generate_handler![public]); let a={let a=other; a.invoke_handler(tauri::generate_handler![other])};}`, 2, true},
+		{"independent builders", `fn run(){let a=builder.invoke_handler(tauri::generate_handler![public]); let a=other.invoke_handler(tauri::generate_handler![other]);}`, 2, true},
+		{"shadowed builder", `fn run(){let a=builder.invoke_handler(tauri::generate_handler![public]); let a=other; let a=a.invoke_handler(tauri::generate_handler![other]);}`, 2, true},
 		{"ambiguous", `fn run(){app.invoke_handler(tauri::generate_handler![public]);app.invoke_handler(tauri::generate_handler![other]);}`, 2, true},
 		{"test", `#[cfg(test)] fn run(){app.invoke_handler(tauri::generate_handler![public]);}`, 2, false},
 	} {
@@ -297,5 +301,46 @@ func TestTargetSpecificBuilderStatements(t *testing.T) {
 		if !strings.Contains(code, part) {
 			t.Errorf("missing %s", part)
 		}
+	}
+}
+
+func TestBuilderReplacesInvokeHandler(t *testing.T) {
+	raw := parseRustSourceRaw("src/lib.rs", `
+		#[tauri::command] fn first() {}
+		#[tauri::command] fn fallback() {}
+		#[tauri::command] fn desktop() {}
+		#[tauri::command] fn windows() {}
+		fn run() {
+			let app = tauri::Builder::default()
+				.invoke_handler(tauri::generate_handler![first])
+				.invoke_handler(tauri::generate_handler![fallback]);
+			#[cfg(desktop)]
+			let app = app.invoke_handler(tauri::generate_handler![desktop]);
+			#[cfg(windows)]
+			let app = {
+				let _note = "ignore } and ;";
+				app.invoke_handler(tauri::generate_handler![windows])
+			};
+			app.run();
+		}
+	`, false)
+	for _, tcase := range []struct{ platform, want string }{{"macos", "desktop"}, {"windows", "windows"}, {"android", "fallback"}} {
+		var active []string
+		for _, h := range raw.handlers {
+			if h.target.active(cargoTarget{platform: tcase.platform, arch: "arm64"}) {
+				paths, ok := h.commandPaths()
+				if !ok || len(paths) != 1 {
+					t.Fatalf("%+v", h)
+				}
+				active = append(active, paths[0].path)
+			}
+		}
+		if len(active) != 1 || active[0] != tcase.want {
+			t.Errorf("%s: %v", tcase.platform, active)
+		}
+	}
+	selectRegisteredCommands(&raw)
+	if len(raw.commands) != 3 || strings.Contains(strings.Join(raw.warnings, " "), "invoke_handler:") {
+		t.Fatalf("commands: %+v warnings: %v", raw.commands, raw.warnings)
 	}
 }
