@@ -67,6 +67,47 @@ files=[]
 	}
 }
 
+func TestCompiledPluginWithoutRegistration(t *testing.T) {
+	const cargo = `[package]
+name="viewer"
+version="1.0.0"
+[dependencies]
+tauri-plugin-os="2"
+tauri-plugin-store="2"
+`
+	for _, tc := range []struct {
+		name, source        string
+		guestOS, guestStore bool
+	}{
+		{"unused", `fn main(){tauri::Builder::default().run(tauri::generate_context!()).unwrap();}`, true, true},
+		{"mixed", `use tauri::Builder as App;
+fn run() {
+ let message = r#".plugin(tauri_plugin_store::Builder::default().build())"#;
+ App::default().plugin(tauri_plugin_os::init()).run(tauri::generate_context!()).unwrap();
+}`, false, true},
+		{"build", `fn start(){tauri::Builder::default()
+ .plugin(tauri_plugin_store::Builder::new().build())
+ .build(tauri::generate_context!()).unwrap().run(|_,_|{});}`, true, false},
+		{"indirect", `fn main(){tauri::Builder::default().plugin(make_plugin()).run(tauri::generate_context!()).unwrap();}`, false, false},
+		{"indirect variable", `fn main(){let ext=make_plugin();tauri::Builder::default().plugin(ext).run(tauri::generate_context!()).unwrap();}`, false, false},
+		{"partial sources", `fn start(){let app=tauri::Builder::default();app.plugin(tauri_plugin_os::init());}`, false, false},
+		{"string", `fn run(){let _="tauri::Builder::default().run(tauri::generate_context!())";}`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, main := pluginApp(t, `{"identifier":"org.example.viewer"}`, cargo, tc.source)
+			for _, p := range []struct {
+				name  string
+				guest bool
+			}{{"OS", tc.guestOS}, {"Store", tc.guestStore}} {
+				call := "tauriplugin." + p.name + "()"
+				if strings.Count(main, call) != 1 || strings.Contains(main, "tauriplugin.GuestOnly("+call+")") != p.guest {
+					t.Errorf("expected %s guest=%v, got %s", p.name, p.guest, main)
+				}
+			}
+		})
+	}
+}
+
 func TestCompiledPluginMultipleRegistrationSites(t *testing.T) {
 	const cargo = `[package]
 name="viewer"

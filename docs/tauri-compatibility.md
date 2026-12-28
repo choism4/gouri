@@ -87,9 +87,11 @@ the generated backend follows the target and feature conditions on the
 statement, enclosing blocks and function. On a target without a registration
 it uses `tauriplugin.GuestOnly`. With `withGlobalTauri` the page can still
 find the compiled API, but invoking an authorized command returns the same
-missing-plugin error as Tauri. Check indirect or computed registrations by
-hand. If no direct registration is recognized, migration still assumes that
-the enabled dependency is installed.
+missing-plugin error as Tauri. The same applies to a dependency omitted
+from all registrations when a Tauri builder runs or builds an app with
+`generate_context!` and every plugin call can be resolved. For source
+fragments and indirect registrations, migration retains the dependency
+fallback for plugins without a resolved call. Check those by hand.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. The

@@ -414,7 +414,7 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 				}
 				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
 				scope.recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, false)
-				if body := cleaned[wordEnd:endIdx]; (strings.Contains(body, "build") && strings.Contains(body, "::")) || strings.Contains(body, "plugin") {
+				if body := cleaned[wordEnd:endIdx]; (strings.Contains(body, "build") && strings.Contains(body, "::")) || strings.Contains(body, "plugin") || strings.Contains(body, "generate_context") {
 					scope.pluginFunctions = append(scope.pluginFunctions, pluginFunction{body: body, file: relFile, target: scope.commandTarget.restrict(pendingAttrs), conditional: scope.conditional || conditionalPlugin(pendingAttrs)})
 				}
 				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "invoke_handler") {

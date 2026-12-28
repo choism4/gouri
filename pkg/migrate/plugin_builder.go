@@ -8,9 +8,10 @@ import (
 	"strings"
 )
 
-// A plugin with no constructor in the scanned functions keeps its default
-// registration. An unresolved constructor also needs a migration warning.
+// Registration and builder options are separate. A linked dependency
+// can contribute its guest API even when no constructor is registered.
 type pluginSetup struct {
+	guestOnly       bool
 	registrations   []commandTarget
 	before, call    string
 	unresolved      bool
@@ -100,6 +101,7 @@ type builderOption struct{ condition, value string }
 func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 	result := pluginSetups{}
 	registrations := map[string][]commandTarget{}
+	var indirect bool
 	known := map[string]translatedPlugin{}
 	for _, p := range translatedPlugins {
 		if p.builder && p.name != "single-instance" {
@@ -111,7 +113,9 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 		for _, fn := range scope.pluginFunctions {
 			body := fn.body
 			masked := maskRustLiterals(body)
-			scope.pluginRegistrations(registrations, fn, masked)
+			if !scope.pluginRegistrations(registrations, fn, masked) {
+				indirect = true
+			}
 			binding := pluginBuilder{scope: scope, plugin: known["tauri_plugin_autostart::Builder"], symbols: items}
 			binding.autostartInit(fn, masked, result)
 			for _, match := range rustConstructor.FindAllStringSubmatchIndex(masked, -1) {
@@ -129,6 +133,16 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 					setup.shortcutHandler = b.shortcutHandler
 					result[plugin.name] = setup
 				}
+			}
+		}
+	}
+	// Only infer absence from an actual application with a known list of
+	// registrations. Keep the dependency fallback for partial sources and
+	// factories that may return any plugin.
+	if !indirect && hasAppBuilder(modules) {
+		for _, p := range translatedPlugins {
+			if len(registrations[p.name]) == 0 {
+				result[p.name] = pluginSetup{guestOnly: true}
 			}
 		}
 	}

@@ -125,6 +125,9 @@ func (p translatedPlugin) skipReason(cfg core.Config) string {
 
 // Inspect the Rust source once per plugin, independent of the target count.
 func (p translatedPlugin) migrationWarnings(rust string, builder pluginSetup) (warnings []string) {
+	if builder.guestOnly {
+		return nil
+	}
 	crate := "tauri_plugin_" + strings.ReplaceAll(p.name, "-", "_")
 	switch {
 	case p.name == "single-instance":
