@@ -370,7 +370,16 @@ func (a *App) replacePolicy(policy *ipc.IPCPolicy) error {
 		return errNoIPCGate
 	}
 	policy = policy.Clone()
-	next, err := BuildRuntimeAuthority(policy, a.effectiveGOOS())
+	var source *Application
+	if a.opts.Settings.development() {
+		a.mu.Lock()
+		if a.built.features.source {
+			built := a.built
+			source = &built
+		}
+		a.mu.Unlock()
+	}
+	next, err := buildRuntimeAuthority(policy, a.effectiveGOOS(), source)
 	if err != nil {
 		return err
 	}

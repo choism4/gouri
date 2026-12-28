@@ -576,6 +576,13 @@ were outside that run.
   `AppManifest::permissions_path_pattern` globs in `build.rs` within the
   selected project. It supports string literals, named strings and
   `concat!`. It does not run arbitrary Rust code to compute paths.
+  Static `Attributes::plugin` and `Attributes::plugins` declarations
+  keep each `InlinedPlugin`'s `commands`, `default_permission`,
+  `permissions/<plugin>` files or `permissions_path_pattern` in a
+  separate namespace. A plugin permission cannot grant an application
+  command of the same name. Port the plugin handlers to Go and bind
+  them under the original `plugin:<name>|<command>` names. Computed
+  declarations require manual translation.
   File extensions are case-sensitive. Migration copies the files needed
   by any target. The build and the running application use the JSON5
   setting of the target OS and CPU, including the build script's features.
@@ -590,6 +597,11 @@ were outside that run.
   for unknown permissions on the destination. From 2.7 only selected
   capabilities undergo permission resolution. Gouri checks window,
   webview and remote URL patterns when resolving their commands.
+  Source projects using Tauri before 2.12 apply a command deny entry
+  across all origins. From 2.12 the origin must match. In development,
+  command refusals use the project's permission identifiers, window and
+  webview labels, and locked crate versions. Production pages get the
+  short denial, while the host retains its own diagnostic in the log.
   Without any capability, core and plugin commands are refused as in
   Tauri. A rule matches the current host's `windows` pattern or the
   invoking view's `webviews` pattern, including character classes such as

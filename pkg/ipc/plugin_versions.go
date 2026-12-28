@@ -1,6 +1,37 @@
 package ipc
 
-import "github.com/choism4/gouri/internal/port/semver"
+import (
+	"strings"
+
+	"github.com/choism4/gouri/internal/port/semver"
+)
+
+// TauriProjectPermissions returns the definitions for a source build's
+// development diagnostics. Callers can safely modify this snapshot.
+func TauriProjectPermissions(crateVersion string, versions map[string]string) map[string]TauriPermissionDef {
+	minor := sourceCoreMinor(crateVersion)
+	plugins := projectPlugins(versions)
+	out := make(map[string]TauriPermissionDef, len(tauriPermissionTable))
+	add := func(id string) {
+		if plugins.absent[id] {
+			return
+		}
+		def, ok := plugins.permission(id)
+		if !ok || strings.HasPrefix(id, "core:") && !availableInCore(def, minor) {
+			return
+		}
+		out[id] = copyPermissionDef(def)
+	}
+	for id := range tauriPermissionTable {
+		add(id)
+	}
+	// The 2.0 store handle command has since been removed.
+	if plugins.storeHandles {
+		add("store:allow-create-store")
+		add("store:deny-create-store")
+	}
+	return out
+}
 
 // A project resolves permissions against the plugin versions it compiled.
 // Leave the generated table immutable for other applications and releases.

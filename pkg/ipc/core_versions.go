@@ -50,10 +50,14 @@ func projectCoreMinor(cfg core.Config) int {
 	if !cfg.App.TauriWindowDefaults && cfg.Build.TauriCrateVersion == "" {
 		return bundledCore
 	}
+	return sourceCoreMinor(cfg.Build.TauriCrateVersion)
+}
+
+func sourceCoreMinor(crateVersion string) int {
 	// Migration already validated the lock entry as semver. Only its
 	// numeric components affect the table. Keep the IPC package usable
 	// on mobile without pulling in the desktop config reader.
-	version, _, _ := strings.Cut(cfg.Build.TauriCrateVersion, "+")
+	version, _, _ := strings.Cut(crateVersion, "+")
 	version, _, _ = strings.Cut(version, "-")
 	if tail, ok := strings.CutPrefix(version, "2."); ok {
 		minor, patch, full := strings.Cut(tail, ".")

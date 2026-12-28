@@ -1,6 +1,7 @@
 package desktopadapter
 
 import (
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -54,7 +55,10 @@ func TestLateChanges(t *testing.T) {
 		entered          bool
 		refused, ignored []string
 	}{
-		"nothing":              {},
+		"nothing": {},
+		"inlined plugins": {change: func(c *core.Config) {
+			c.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{}`)}
+		}, refused: []string{"app.security"}},
 		"permission manifests": {change: func(c *core.Config) { c.Build.TauriACL = &core.TauriACL{BuildVersion: "2.7.6"} }, refused: []string{"build.tauriAcl"}},
 		"plugin version":       {change: func(c *core.Config) { c.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"} }, refused: []string{"build.tauriPluginVersions"}},
 		"crate version":        {change: func(c *core.Config) { c.Build.TauriCrateVersion = "2.12.1" }, refused: []string{"build.tauriCrateVersion"}},

@@ -42,7 +42,13 @@ type CapabilityRule struct {
 	DenyAllWindows bool `json:"denyAllWindows,omitempty"`
 	// notes are remarks about the permissions for the log at the start.
 	notes         []string
-	buildCommands []string // collected before filtering for the target platform
+	buildCommands []string              // collected before filtering for the target platform
+	references    []permissionReference // immutable source identifiers for developer diagnostics
+}
+
+type permissionReference struct {
+	command, permission string
+	deny                bool
 }
 
 // IPCPolicy enforces per-window and per-origin IPC isolation across WebView bridge
@@ -77,12 +83,33 @@ type IPCPolicy struct {
 
 	// security is the configuration LoadCapabilities built the policy from.
 	security  *core.SecurityConfig
+	sources   map[string][]permissionReference
 	selection *commandSelection
 	// Older dialog plugins expose three independent message permissions.
-	dialogQuestions bool
+	dialogQuestions   bool
+	denyAcrossOrigins bool
 	// Command names in a source plugin manifest are literal. Native Gouri
 	// policies also support camelCase aliases. Immutable after loading.
 	sourcePlugins map[string]bool
+}
+
+// DeniesAcrossOrigins reports the pre-2.12 Tauri command rule. Earlier
+// releases tested for a deny entry even if no execution context matched.
+func (p *IPCPolicy) DeniesAcrossOrigins() bool { return p != nil && p.denyAcrossOrigins }
+
+// PermissionReferences returns the original leaf permission names for
+// developer errors. Command checks use the deduplicated rules instead.
+func (p *IPCPolicy) PermissionReferences(capability, command string, deny bool) []string {
+	if p == nil {
+		return nil
+	}
+	var names []string
+	for _, ref := range p.sources[capability] {
+		if ref.command == command && ref.deny == deny {
+			names = append(names, ref.permission)
+		}
+	}
+	return names
 }
 
 // AllowAll returns a policy without permission checks for the application's own
@@ -239,8 +266,10 @@ func (p *IPCPolicy) Clone() *IPCPolicy {
 		ScopedACL:             p.ScopedACL,
 		AllowAllCommands:      p.AllowAllCommands,
 		dialogQuestions:       p.dialogQuestions,
+		denyAcrossOrigins:     p.denyAcrossOrigins,
 		sourcePlugins:         p.sourcePlugins,
 		security:              p.security,
+		sources:               p.sources,
 		selection:             p.selection, // immutable once the policy is loaded
 	}
 	if len(p.Rules) > 0 {
@@ -445,8 +474,10 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 		// Locality belongs to the caller. Only the explicit remote origin
 		// patterns vary per rule. Global denials still apply across windows.
 		originOK := r.matchesOrigin(c, local)
-		// Keep any explicit host denial effective under both spellings.
-		if originOK && (commandListMatches(r.DeniedCommands, cmd, false) || (hasGate && commandListMatches(r.DeniedCommands, gate, false))) {
+		// Before 2.12, Tauri denied the command on every origin once
+		// a source capability denied it anywhere. Host rules stay local.
+		denyHere := originOK || p.denyAcrossOrigins && r.DenyAllWindows
+		if denyHere && (commandListMatches(r.DeniedCommands, cmd, false) || (hasGate && commandListMatches(r.DeniedCommands, gate, false))) {
 			denied = true
 		}
 		globalScope := r.GlobalScopes[plugin]
@@ -792,6 +823,7 @@ func (r permissionResolver) buildCapabilityRule(raw tauriCapabilityJSON) (Capabi
 			return CapabilityRule{}, false, fmt.Errorf("capability %q: %w", rule.ID, err)
 		}
 		appACL = appACL || res.appACL
+		rule.references = append(rule.references, res.references...)
 		rule.notes = append(rule.notes, res.notes...)
 		rule.buildCommands = append(rule.buildCommands, res.buildCommands...)
 		rule.AllowedCommands = append(rule.AllowedCommands, res.allow...)

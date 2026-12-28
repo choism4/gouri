@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/choism4/gouri/internal/buildmode"
 )
 
 // tauriPermissionDef is one entry of the generated upstream permission table
@@ -244,6 +246,7 @@ func (r permissionResolver) includesTarget(platforms []string) bool {
 // resolvedPermission is the flattened result of expanding a permission
 // identifier (including nested sets) against the upstream table.
 type resolvedPermission struct {
+	references    []permissionReference
 	buildCommands []string
 	allow         []string
 	deny          []string
@@ -323,7 +326,7 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 		return out, err
 	}
 	plugin, _, prefixed := strings.Cut(id, ":")
-	if r.linked != nil && prefixed && plugin != "core" && !r.linked[plugin] {
+	if r.linked != nil && prefixed && plugin != "core" && r.inlined[plugin] == nil && !r.linked[plugin] {
 		return out, fmt.Errorf("unknown permission %q: plugin %q has no manifest for %s", id, plugin, r.target)
 	}
 	extra := &CommandScope{Allow: entry.Allow, Deny: entry.Deny}
@@ -363,7 +366,9 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 			return nil
 		}
 		visited[pid] = true
-		if r.plugins.absent[pid] {
+		prefix, base, qualified := strings.Cut(pid, ":")
+		local := r.inlined[prefix]
+		if local == nil && r.plugins.absent[pid] {
 			if depth == 0 {
 				return fmt.Errorf("unknown permission %q", pid)
 			}
@@ -371,7 +376,12 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 			return nil
 		}
 		def, ok := r.plugins.permission(pid)
-		if !strings.Contains(pid, ":") {
+		if qualified && local != nil {
+			def, ok = local[base]
+			if !ok {
+				return fmt.Errorf("unknown permission %q", pid)
+			}
+		} else if !qualified {
 			out.appACL = true
 			def, ok = r.app[pid]
 			if !ok {
@@ -379,7 +389,7 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 			}
 		}
 		if !ok {
-			if _, official := tauriPermissionTable[plugin+":default"]; r.linked != nil && official {
+			if _, official := tauriPermissionTable[prefix+":default"]; r.linked != nil && official {
 				return fmt.Errorf("unknown permission %q", pid)
 			}
 			previous := len(out.allow)
@@ -407,6 +417,15 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 		for _, member := range def.Set {
 			if err := walk(member, depth+1); err != nil {
 				return err
+			}
+		}
+		if r.target != "" && !buildmode.Production() {
+			name := pid[strings.LastIndexByte(pid, ':')+1:]
+			for _, cmd := range def.Allow {
+				out.references = append(out.references, permissionReference{cmd, name, false})
+			}
+			for _, cmd := range def.Deny {
+				out.references = append(out.references, permissionReference{cmd, name, true})
 			}
 		}
 		out.allow = append(out.allow, def.Allow...)
@@ -521,6 +540,10 @@ func TauriPermission(id string) (TauriPermissionDef, bool) {
 	if !ok {
 		return TauriPermissionDef{}, false
 	}
+	return copyPermissionDef(def), true
+}
+
+func copyPermissionDef(def tauriPermissionDef) TauriPermissionDef {
 	return TauriPermissionDef{
 		Allow:      slices.Clone(def.Allow),
 		Deny:       slices.Clone(def.Deny),
@@ -528,5 +551,5 @@ func TauriPermission(id string) (TauriPermissionDef, bool) {
 		ScopeDeny:  slices.Clone(def.ScopeDeny),
 		Platforms:  slices.Clone(def.Platforms),
 		Set:        slices.Clone(def.Set),
-	}, true
+	}
 }

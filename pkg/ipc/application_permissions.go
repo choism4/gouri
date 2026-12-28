@@ -3,6 +3,7 @@ package ipc
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/choism4/gouri/internal/appacl"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
@@ -15,6 +16,7 @@ type permissionResolver struct {
 	collectCommands  bool
 	validateAllFiles bool
 	linked           map[string]bool
+	inlined          map[string]map[string]tauriPermissionDef
 	target           string // exact platform name for a Tauri source project
 	coreMinor        int
 	plugins          projectPluginPermissions
@@ -23,6 +25,20 @@ type permissionResolver struct {
 
 func newPermissionResolver(security core.SecurityConfig, coreMinor int) (permissionResolver, error) {
 	r := permissionResolver{coreMinor: coreMinor}
+	if len(security.InlinedPlugins) > 0 {
+		r.inlined = make(map[string]map[string]tauriPermissionDef, len(security.InlinedPlugins))
+		for name, raw := range security.InlinedPlugins {
+			var manifest acl.Manifest
+			if err := json.Unmarshal(raw, &manifest); err != nil {
+				return r, fmt.Errorf("plugin %q: %w", name, err)
+			}
+			defs, err := manifestDefinitions(name, &manifest)
+			if err != nil {
+				return r, fmt.Errorf("plugin %q: %w", name, err)
+			}
+			r.inlined[name] = defs
+		}
+	}
 	if len(security.AppPermissions) == 0 && len(security.DeclaredCommands) == 0 {
 		return r, nil
 	}
@@ -30,9 +46,34 @@ func newPermissionResolver(security core.SecurityConfig, coreMinor int) (permiss
 	if err != nil || manifest == nil {
 		return r, err
 	}
-	r.app = map[string]tauriPermissionDef{"default": {}}
+	r.app, err = manifestDefinitions("", manifest)
+	return r, err
+}
+
+// Permission sets use local names within their own manifest. Command
+// names acquire a plugin prefix only for plugin manifests.
+func manifestDefinitions(name string, manifest *acl.Manifest) (map[string]tauriPermissionDef, error) {
+	prefix := func(ids []string, commands bool) []string {
+		if name == "" || len(ids) == 0 {
+			return ids
+		}
+		out := make([]string, len(ids))
+		for i, id := range ids {
+			switch {
+			case commands:
+				out[i] = "plugin:" + name + "|" + id
+			case strings.Contains(id, ":"):
+				out[i] = id
+			default:
+				out[i] = name + ":" + id
+			}
+		}
+		return out
+	}
+	defs := map[string]tauriPermissionDef{"default": {}}
+	var err error
 	for id, perm := range manifest.Permissions {
-		def := tauriPermissionDef{Allow: perm.Commands.Allow, Deny: perm.Commands.Deny}
+		def := tauriPermissionDef{Allow: prefix(perm.Commands.Allow, true), Deny: prefix(perm.Commands.Deny, true)}
 		if perm.Platforms != nil {
 			def.Platforms = make([]string, 0, len(*perm.Platforms))
 			for _, p := range *perm.Platforms {
@@ -40,20 +81,20 @@ func newPermissionResolver(security core.SecurityConfig, coreMinor int) (permiss
 			}
 		}
 		if def.ScopeAllow, err = appScopeValues(perm.Scope.Allow); err != nil {
-			return r, fmt.Errorf("permission %q allow: %w", id, err)
+			return nil, fmt.Errorf("permission %q allow: %w", id, err)
 		}
 		if def.ScopeDeny, err = appScopeValues(perm.Scope.Deny); err != nil {
-			return r, fmt.Errorf("permission %q deny: %w", id, err)
+			return nil, fmt.Errorf("permission %q deny: %w", id, err)
 		}
-		r.app[id] = def
+		defs[id] = def
 	}
 	for id, set := range manifest.PermissionSets {
-		r.app[id] = tauriPermissionDef{Set: set.Permissions}
+		defs[id] = tauriPermissionDef{Set: prefix(set.Permissions, false)}
 	}
 	if set := manifest.DefaultPermission; set != nil {
-		r.app["default"] = tauriPermissionDef{Set: set.Permissions}
+		defs["default"] = tauriPermissionDef{Set: prefix(set.Permissions, false)}
 	}
-	return r, nil
+	return defs, nil
 }
 
 func appScopeValues(values *[]acl.Value) ([]string, error) {

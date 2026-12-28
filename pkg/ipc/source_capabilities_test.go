@@ -146,3 +146,32 @@ func TestSourceCapabilityContextValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceDenialsBeforeTauri212(t *testing.T) {
+	files := capFS(map[string]string{"acl.json": `[
+ {"identifier":"local","windows":["main"],"permissions":["core:app:allow-name","core:app:allow-version"]},
+ {"identifier":"docs","local":false,"remote":{"urls":["https://docs.example.invalid"]},"windows":["other"],"permissions":["core:app:deny-name"]}
+ ]`})
+	for _, tc := range []struct {
+		version string
+		name    bool
+	}{
+		{"2.0.6", false}, {"2.11.6", false}, {"2.12.0", true}, {"2.12.7", true}, {"2.13.1", true}, {"", true},
+	} {
+		cfg := sourceConfig()
+		cfg.Build.TauriCrateVersion = tc.version
+		p, err := LoadProjectCapabilities(files, "capabilities", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.LocalOrigins = []string{"tauri://localhost"}
+		for _, policy := range []*IPCPolicy{p, p.Clone()} {
+			for cmd, want := range map[string]bool{"plugin:app|name": tc.name, "plugin:app|version": true} {
+				err := policy.AuthorizeNative("main", "tauri://localhost", "tauri://localhost/", cmd)
+				if (err == nil) != want {
+					t.Errorf("%s %s allowed=%t want %t, error %v", tc.version, cmd, err == nil, want, err)
+				}
+			}
+		}
+	}
+}

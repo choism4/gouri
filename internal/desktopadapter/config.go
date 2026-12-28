@@ -103,6 +103,8 @@ type Application struct {
 	DeclaredCommands []string
 	// AppPermissions keeps the manifest snapshot used to build the IPC policy.
 	AppPermissions []string
+	// InlinedPlugins keeps plugin permissions independent of the app ACL.
+	InlinedPlugins map[string]string
 	// Isolation is a private, compiled page. It must never be exposed by the app asset protocol.
 	Isolation *core.IsolationPage
 }
@@ -200,6 +202,12 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		app.features.TauriFeatures = *features
 		app.features.source = true
 		app.features.disableTray = !tray && cfg.App.TrayIcon == nil
+	}
+	if len(cfg.App.Security.InlinedPlugins) != 0 {
+		app.InlinedPlugins = make(map[string]string, len(cfg.App.Security.InlinedPlugins))
+		for name, raw := range cfg.App.Security.InlinedPlugins {
+			app.InlinedPlugins[name] = string(raw)
+		}
 	}
 	for _, raw := range cfg.App.Security.AppPermissions {
 		app.AppPermissions = append(app.AppPermissions, string(raw))

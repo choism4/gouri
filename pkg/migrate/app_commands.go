@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -16,15 +15,15 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
-var (
-	rustStringListRe = regexp.MustCompile(`(?s)^\s*&?\s*\[((?:\s*"[^"\\]*"\s*,?)*\s*)\]\s*\)`)
-	rustStringRe     = regexp.MustCompile(`"([^"\\]*)"`)
-)
-
 // scanAppManifest preserves hand-written permission files in source order.
 // Reading through an os.Root keeps the generated application self-contained.
 func scanAppManifest(srcTauriDir string) (core.SecurityConfig, []string, error) {
 	var security core.SecurityConfig
+	inlined, err := scanInlinedPlugins(srcTauriDir)
+	if err != nil {
+		return security, nil, err
+	}
+	security.InlinedPlugins = inlined
 	pattern, custom, err := buildACLPattern(srcTauriDir, "permissions_path_pattern")
 	if err != nil {
 		return security, nil, err
@@ -46,6 +45,11 @@ func scanAppManifest(srcTauriDir string) (core.SecurityConfig, []string, error) 
 		}
 		defer root.Close()
 		for _, name := range names {
+			// tauri-build reserves each inlined plugin's own directory
+			// when reading the default application permissions glob.
+			if first, _, sub := strings.Cut(name, "/"); sub && inlined[first] != nil {
+				continue
+			}
 			source := "permissions/" + name
 			data, err := root.ReadFile(filepath.FromSlash(source))
 			if err != nil {
@@ -54,30 +58,40 @@ func scanAppManifest(srcTauriDir string) (core.SecurityConfig, []string, error) 
 			files = append(files, aclInput{source, name, data})
 		}
 	}
+	security.AppPermissions, err = readPermissionFiles(files)
+	if err != nil {
+		return security, nil, err
+	}
+	declared, warnings, err := scanDeclaredCommands(srcTauriDir, generated)
+	security.DeclaredCommands = declared
+	return security, warnings, err
+}
+
+func readPermissionFiles(files []aclInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
 	for _, input := range files {
 		data := input.data
 		if strings.HasSuffix(input.name, ".toml") {
+			var err error
 			data, err = tauriConfigBytesToJSON(input.name, data)
 			if err != nil {
-				return security, nil, fmt.Errorf("%s: %w", input.source, err)
+				return nil, fmt.Errorf("%s: %w", input.source, err)
 			}
 		}
 		file, err := appacl.ParseFile(data)
 		if err != nil {
-			return security, nil, fmt.Errorf("%s: %w", input.source, err)
+			return nil, fmt.Errorf("%s: %w", input.source, err)
 		}
 		if file.Default == nil && len(file.Permission) == 0 && len(file.Set) == 0 {
 			continue
 		}
 		encoded, err := json.Marshal(file)
 		if err != nil {
-			return security, nil, fmt.Errorf("%s: %w", input.source, err)
+			return nil, fmt.Errorf("%s: %w", input.source, err)
 		}
-		security.AppPermissions = append(security.AppPermissions, encoded)
+		out = append(out, encoded)
 	}
-	declared, warnings, err := scanDeclaredCommands(srcTauriDir, generated)
-	security.DeclaredCommands = declared
-	return security, warnings, err
+	return out, nil
 }
 
 // scanDeclaredCommands returns the command names used for tauri-build's
@@ -89,20 +103,20 @@ func scanDeclaredCommands(srcTauriDir string, generated []string) (commands, war
 		return nil, nil, fmt.Errorf("read build.rs: %w", err)
 	}
 	code := stripRustCommentsPreserveLines(string(src))
-	declares, literal := false, false
-	if calls, _ := buildMethodCalls(maskRustLiterals(code), "commands"); len(calls) > 0 {
-		loc := calls[len(calls)-1]
-		declares = true
-		if m := rustStringListRe.FindStringSubmatch(code[loc[1]:]); m != nil {
-			literal = true
-			for _, s := range rustStringRe.FindAllStringSubmatch(m[1], -1) {
-				commands = append(commands, s[1])
+	b := aclBuildScript{srcTauriDir, code, maskRustLiterals(code)}
+	calls, _ := buildMethodCalls(b.masked, "commands")
+	declares := len(calls) > 0
+	if declares {
+		open := calls[len(calls)-1][1] - 1
+		end, _ := matchBalanced(b.masked, open, '(', ')')
+		if end > open+1 && b.masked[end-1] == ')' {
+			if list, err := b.strings(code[open+1 : end-1]); err == nil {
+				if len(list) != 0 {
+					return uniqueSorted(list), warnings, nil
+				}
+				declares = false
 			}
-			declares = len(commands) > 0
 		}
-	}
-	if literal && declares {
-		return uniqueSorted(commands), warnings, nil
 	}
 	if !declares && len(generated) == 0 {
 		return nil, warnings, nil

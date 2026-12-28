@@ -179,3 +179,35 @@ func TestSourcePluginKeepsCompatibilityGates(t *testing.T) {
 		t.Fatal("declared name not recognized")
 	}
 }
+
+func TestTauriProjectPermissions(t *testing.T) {
+	old := TauriProjectPermissions("2.0.6", map[string]string{"dialog": "2.0.0", "store": "2.0.0"})
+	current := TauriProjectPermissions("2.13.1", map[string]string{"dialog": "2.7.0", "store": "2.1.0"})
+	if !slices.Equal(old["dialog:allow-ask"].Allow, []string{"plugin:dialog|ask"}) ||
+		!slices.Equal(current["dialog:allow-ask"].Allow, []string{"plugin:dialog|message"}) ||
+		!slices.Equal(old["dialog:deny-confirm"].Deny, []string{"plugin:dialog|confirm"}) ||
+		!slices.Equal(current["dialog:deny-confirm"].Deny, []string{"plugin:dialog|message"}) {
+		t.Fatal("wrong dialog command names across the 2.7 boundary")
+	}
+	for _, id := range []string{"store:allow-create-store", "store:deny-create-store"} {
+		_, before := old[id]
+		_, after := current[id]
+		if !before || after {
+			t.Errorf("%s: old %v, current %v", id, before, after)
+		}
+	}
+	for _, id := range []string{"core:path:allow-resolve-external-bin", "store:allow-get-store"} {
+		_, before := old[id]
+		_, after := current[id]
+		if before || !after {
+			t.Errorf("%s: old %v, current %v", id, before, after)
+		}
+	}
+	old["core:app:allow-name"].Allow[0] = "changed"
+	if got := current["core:app:allow-name"].Allow; !slices.Equal(got, []string{"plugin:app|name"}) {
+		t.Errorf("permissions shared by projects: %q", got)
+	}
+	if got, _ := TauriPermission("core:app:allow-name"); got.Allow[0] != "plugin:app|name" {
+		t.Fatal("changed the bundled manifest")
+	}
+}

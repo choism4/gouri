@@ -403,7 +403,11 @@ func (a *App) buildLocked(id uint64) error {
 		}
 	}
 	if context.Authority == nil {
-		if context.Authority, err = BuildRuntimeAuthority(a.policy(), a.effectiveGOOS()); err != nil {
+		var source *Application
+		if context.Dev && converted.features.source {
+			source = &converted
+		}
+		if context.Authority, err = buildRuntimeAuthority(a.policy(), a.effectiveGOOS(), source); err != nil {
 			err = fmt.Errorf("runtime: build runtime authority: %w", err)
 			return err
 		}

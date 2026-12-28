@@ -66,6 +66,7 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 		}
 		slot := new(policySlot)
 		slot.current.Store(&documentPolicy{
+			sourceDebug:    c.Dev && app.features.source,
 			sourceGlobals:  sourceGlobals,
 			IPCOptions:     o,
 			disabled:       maps.Clone(app.DisableIPC),
@@ -86,6 +87,7 @@ type documentPolicy struct {
 	IPCOptions
 	disabled       map[string]bool
 	global         bool
+	sourceDebug    bool
 	sourceGlobals  *tauriGlobals
 	crateVersion   string
 	useTauriOrigin bool
@@ -249,6 +251,13 @@ func (a *App) registeredPair(window, view string) bool {
 	return v != nil && v.Label() == view && v.WindowLabel() == window && v.IsRegistered()
 }
 
+type commandRefusal struct {
+	error
+	origin port.Origin
+}
+
+func (e commandRefusal) ACLOrigin() port.Origin { return e.origin }
+
 func (d *documentPolicy) authorizeWithDoc(window, view, document, command string, appDoc bool, owner *App) (context.Context, string, error) {
 	deny := func(err error) (context.Context, string, error) {
 		return nil, "", fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
@@ -271,10 +280,23 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 	}
 	policy, guard := d.windowPolicy(window)
 	call := ipc.PageCall{Window: window, Webview: view, ExactLabels: true, Origin: origin, PageURL: document, AppDocument: ownBlank}
+	// Identity, disabled windows and inactive documents retain their
+	// own errors. Only the command check can report an ACL rejection.
+	refuseCommand := func(err error) (context.Context, string, error) {
+		_, _, reason := deny(err)
+		if d.sourceDebug && d.useTauriOrigin && command != port.FetchChannelCommand {
+			where := port.RemoteOrigin(document)
+			if ownBlank || policy.IsLocalOrigin(origin, document) {
+				where = port.LocalOrigin()
+			}
+			reason = commandRefusal{reason, where}
+		}
+		return nil, "", reason
+	}
 	var scope *ipc.CommandScope
 	if command != port.FetchChannelCommand && !d.decides() && (d.Direct != nil || d.Router != nil) {
 		if err := guard.Authorize(call, command); err != nil {
-			return deny(err)
+			return refuseCommand(err)
 		}
 	} else if ownBlank {
 		if d.useTauriOrigin && (d.Policy == nil || len(d.Policy.LocalOrigins) == 0) {
@@ -286,7 +308,7 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 			var err error
 			scope, err = guard.AuthorizeScoped(call, command)
 			if err != nil {
-				return deny(err)
+				return refuseCommand(err)
 			}
 		} else if d.Policy != nil && len(d.Policy.LocalOrigins) > 0 && !ipc.MatchOriginList(d.Policy.LocalOrigins, "about:blank", "") {
 			return deny(fmt.Errorf("ipc permission denied: command %q not allowed from remote origin %q on window %q", command, origin, window))
@@ -302,7 +324,7 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 			scope, err = check.AuthorizeScoped(call, command)
 		}
 		if err != nil {
-			return deny(err)
+			return refuseCommand(err)
 		}
 	}
 	if !policy.ShouldInjectBridgeForWebview(window, view) {

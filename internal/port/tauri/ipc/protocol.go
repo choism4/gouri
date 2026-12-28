@@ -360,30 +360,39 @@ func (p Protocol) AuthorizeScheme(view ProtocolView, command string, r http.Requ
 // Empty denial means drop without responding. A transport Origin only
 // corroborates the native sender. Use the committed document for ACL lookup.
 func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInvoke, string) {
-	allowed, denied := p.authorize(view, req)
+	allowed, denied, hostErr := p.authorize(view, req)
+	if hostErr != nil {
+		denied = hostErr.Error()
+	}
 	if denied != "" && p.Policy != nil {
 		p.Policy.Refused(view.WindowLabel(), view.Label(), req.Sender.URL, req.Command, denied)
-		// Preserve the host's reason in the log. A release frontend using
-		// Tauri capabilities receives the same text as a native ACL refusal.
-		if policy, ok := p.Policy.(interface{ TauriACLErrors() bool }); ok && !p.Debug && policy.TauriACLErrors() {
-			denied = "Command " + req.Command + " not allowed by ACL"
+		// Keep the host diagnosis in the log. Only a source ACL refusal
+		// can supply a validated origin for a development page.
+		if policy, ok := p.Policy.(interface{ TauriACLErrors() bool }); ok && policy.TauriACLErrors() {
+			if !p.Debug {
+				denied = "Command " + req.Command + " not allowed by ACL"
+			} else if aclErr, ok := hostErr.(interface{ ACLOrigin() Origin }); ok {
+				if msg := p.accessMessage(req.Command, view.WindowLabel(), view.Label(), aclErr.ACLOrigin()); msg != "allowed" {
+					denied = msg
+				}
+			}
 		}
 	}
 	return allowed, denied
 }
 
-func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInvoke, string) {
+func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInvoke, string, error) {
 	if !validInvokeKey(p.InvokeKey, req.InvokeKey) || !view.IsRegistered() {
-		return AuthorizedInvoke{}, ""
+		return AuthorizedInvoke{}, "", nil
 	}
 	label := view.Label()
 	denied := "Command " + req.Command + " not allowed by ACL"
 	if !req.DocumentCurrent() {
-		return AuthorizedInvoke{}, ""
+		return AuthorizedInvoke{}, "", nil
 	}
 	u := p.senderURL(req)
 	if req.Sender.Label != label || u == nil {
-		return AuthorizedInvoke{}, denied
+		return AuthorizedInvoke{}, denied, nil
 	}
 	req.URL = u
 	req.Context = nil
@@ -392,17 +401,17 @@ func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		o = LocalOrigin()
 	}
 	if p.Authority == nil || o == (Origin{}) {
-		return AuthorizedInvoke{}, denied
+		return AuthorizedInvoke{}, denied, nil
 	}
 	window := view.WindowLabel()
 	access := p.Authority.ResolveAccess
 	if p.Policy != nil {
 		ctx, canonical, err := p.Policy.Authorize(window, label, u.String(), req.Command)
 		if err != nil {
-			return AuthorizedInvoke{}, err.Error()
+			return AuthorizedInvoke{}, "", err
 		}
 		if ctx == nil || ctx.Err() != nil {
-			return AuthorizedInvoke{}, ""
+			return AuthorizedInvoke{}, "", nil
 		}
 		// The host can name its own servers. Keep the native checks for opaque origins.
 		if local, ok := ctx.Value(Origin{}).(bool); ok && u.Origin().IsTuple() {
@@ -416,7 +425,7 @@ func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 			return p.Authority.hostAccess(cmd, window, webview, o, u.String())
 		}
 		if canonical != req.Command && access(canonical, window, label, o) == nil {
-			return AuthorizedInvoke{}, denied
+			return AuthorizedInvoke{}, denied, nil
 		}
 		req.Context = ctx
 	}
@@ -425,20 +434,20 @@ func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 	if (plugin || p.Authority.HasAppManifest() || !o.local) && req.Command != FetchChannelCommand && entries == nil {
 		msg := "Command " + req.Command + " not allowed by ACL"
 		if p.Debug {
-			key, name := acl.AppACLKey, req.Command
-			if plugin {
-				parts := strings.SplitN(strings.TrimPrefix(req.Command, "plugin:"), "|", 3)
-				key = parts[0]
-				name = ""
-				if len(parts) > 1 {
-					name = parts[1]
-				}
-			}
-			msg = p.Authority.ResolveAccessMessage(key, name, window, label, o)
+			msg = p.accessMessage(req.Command, window, label, o)
 		}
-		return AuthorizedInvoke{}, msg
+		return AuthorizedInvoke{}, msg, nil
 	}
-	return AuthorizedInvoke{view, req, entries, window}, ""
+	return AuthorizedInvoke{view, req, entries, window}, "", nil
+}
+
+func (p Protocol) accessMessage(command, window, label string, o Origin) string {
+	key, name := acl.AppACLKey, command
+	if rest, ok := strings.CutPrefix(command, "plugin:"); ok {
+		key, name, _ = strings.Cut(rest, "|")
+		name, _, _ = strings.Cut(name, "|")
+	}
+	return p.Authority.ResolveAccessMessage(key, name, window, label, o)
 }
 func jsonString(s string) []byte {
 	var b bytes.Buffer

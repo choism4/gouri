@@ -51,8 +51,13 @@ func buildMethodCalls(masked, method string) ([][]int, bool) {
 		return calls, false
 	}
 	types := map[string]bool{"AppManifest": true, "InlinedPlugin": false}
+	if method == "plugin" || method == "plugins" {
+		types = map[string]bool{"Attributes": true}
+	}
 	for _, m := range buildAlias.FindAllStringSubmatch(masked, -1) {
-		types[m[2]] = m[1] == "AppManifest"
+		if match, ok := types[m[1]]; ok {
+			types[m[2]] = match
+		}
 	}
 	receivers := make(map[int]bool)
 	for _, loc := range rustConstructor.FindAllStringSubmatchIndex(masked, -1) {
@@ -101,11 +106,12 @@ func buildMethodCalls(masked, method string) ([][]int, bool) {
 
 var (
 	buildLet    = regexp.MustCompile(`\blet\s+(?:mut\s+)?([a-zA-Z_]\w*)\s*(?::\s*[^=;{}]+)?=\s*$`)
-	buildAlias  = regexp.MustCompile(`\b(AppManifest|InlinedPlugin)\s+as\s+(\w+)`)
+	buildAlias  = regexp.MustCompile(`\b(AppManifest|InlinedPlugin|Attributes)\s+as\s+(\w+)`)
 	buildMethod = regexp.MustCompile(`^\s*\.\s*\w+\s*\(`)
 )
 
-var buildStringBinding = regexp.MustCompile(`\b(?:const|static|let)\s+([A-Za-z_]\w*)\s*(?::\s*[^=;{}]+)?=`)
+// The type may contain an array length, as in const NAMES: [&str; 2].
+var buildStringBinding = regexp.MustCompile(`\b(?:const|static|let)\s+([A-Za-z_]\w*)\s*(?::\s*(?:[^=;{}\[]|\[[^\]{}=]*\])+)?=`)
 
 // Only join literal fragments. The manifest directory comes from the
 // selected project, never the process environment of the migration tool.
@@ -138,6 +144,14 @@ func buildPathValue(code, masked, expr, dir string, depth int) (string, bool) {
 	if !isCleanRustIdent(expr) {
 		return "", false
 	}
+	binding, ok := buildBinding(code, masked, expr)
+	if !ok {
+		return "", false
+	}
+	return buildPathValue(code, masked, binding, dir, depth+1)
+}
+
+func buildBinding(code, masked, expr string) (string, bool) {
 	var binding string
 	for _, pos := range buildStringBinding.FindAllStringSubmatchIndex(masked, -1) {
 		if code[pos[2]:pos[3]] != expr {
@@ -149,10 +163,7 @@ func buildPathValue(code, masked, expr, dir string, depth int) (string, bool) {
 		}
 		binding = code[pos[1] : pos[1]+end]
 	}
-	if binding == "" {
-		return "", false
-	}
-	return buildPathValue(code, masked, binding, dir, depth+1)
+	return strings.TrimSpace(binding), binding != ""
 }
 
 type aclInput struct {

@@ -3,10 +3,12 @@ package desktopadapter
 import (
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/choism4/gouri/internal/appacl"
 	tauriipc "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -72,89 +74,138 @@ func decodeACLStringValues(raws []string) ([]acl.Value, error) {
 
 func bundledACLManifests() (map[string]acl.Manifest, error) {
 	bundledManifestsOnce.Do(func() {
-		out := make(map[string]acl.Manifest)
+		defs := make(map[string]ipc.TauriPermissionDef)
 		for _, id := range ipc.TauriPermissionIdentifiers() {
-			def, ok := ipc.TauriPermission(id)
-			if !ok {
-				continue
+			if def, ok := ipc.TauriPermission(id); ok {
+				defs[id] = def
 			}
-			idx := strings.LastIndexByte(id, ':')
-			if idx <= 0 || idx+1 >= len(id) {
-				continue
-			}
-			key, permID := id[:idx], id[idx+1:]
-			m, exists := out[key]
-			if !exists {
-				m = acl.Manifest{
-					Permissions:    make(map[string]acl.Permission),
-					PermissionSets: make(map[string]acl.PermissionSet),
-				}
-			}
-
-			if len(def.Set) > 0 || (permID == "default" && len(def.Allow) == 0 && len(def.Deny) == 0) {
-				members := make([]string, 0, len(def.Set))
-				prefix := key + ":"
-				for _, member := range def.Set {
-					members = append(members, strings.TrimPrefix(member, prefix))
-				}
-				set := acl.PermissionSet{
-					Identifier:  permID,
-					Permissions: members,
-				}
-				if permID == "default" {
-					m.DefaultPermission = &set
-				} else {
-					m.PermissionSets[permID] = set
-				}
-				out[key] = m
-				continue
-			}
-
-			allow := make([]string, 0, len(def.Allow))
-			for _, cmd := range def.Allow {
-				allow = append(allow, shortCommandName(cmd))
-			}
-			deny := make([]string, 0, len(def.Deny))
-			for _, cmd := range def.Deny {
-				deny = append(deny, shortCommandName(cmd))
-			}
-			var scope acl.Scopes
-			if len(def.ScopeAllow) > 0 {
-				vals, err := decodeACLStringValues(def.ScopeAllow)
-				if err != nil {
-					bundledManifestsErr = fmt.Errorf("bundled permission %q allow scope: %w", id, err)
-					return
-				}
-				scope.Allow = &vals
-			}
-			if len(def.ScopeDeny) > 0 {
-				vals, err := decodeACLStringValues(def.ScopeDeny)
-				if err != nil {
-					bundledManifestsErr = fmt.Errorf("bundled permission %q deny scope: %w", id, err)
-					return
-				}
-				scope.Deny = &vals
-			}
-			var platforms *[]acl.Target
-			if len(def.Platforms) > 0 {
-				ts := make([]acl.Target, 0, len(def.Platforms))
-				for _, p := range def.Platforms {
-					ts = append(ts, tauriTargetForGOOS(p))
-				}
-				platforms = &ts
-			}
-			perm := acl.Permission{
-				Identifier: permID,
-				Commands:   acl.Commands{Allow: allow, Deny: deny},
-				Scope:      scope,
-				Platforms:  platforms,
-			}
-			m.Permissions[permID] = perm
-			out[key] = m
 		}
-		bundledManifestsData = out
+		bundledManifestsData, bundledManifestsErr = compileACLManifests(defs)
 	})
 	return bundledManifestsData, bundledManifestsErr
+}
+
+func compileACLManifests(defs map[string]ipc.TauriPermissionDef) (map[string]acl.Manifest, error) {
+	out := make(map[string]acl.Manifest)
+	for id, def := range defs {
+		idx := strings.LastIndexByte(id, ':')
+		if idx <= 0 || idx+1 >= len(id) {
+			continue
+		}
+		key, permID := id[:idx], id[idx+1:]
+		m, exists := out[key]
+		if !exists {
+			m = acl.Manifest{
+				Permissions:    make(map[string]acl.Permission),
+				PermissionSets: make(map[string]acl.PermissionSet),
+			}
+		}
+
+		if len(def.Set) > 0 || (permID == "default" && len(def.Allow) == 0 && len(def.Deny) == 0) {
+			members := make([]string, 0, len(def.Set))
+			prefix := key + ":"
+			for _, member := range def.Set {
+				members = append(members, strings.TrimPrefix(member, prefix))
+			}
+			set := acl.PermissionSet{
+				Identifier:  permID,
+				Permissions: members,
+			}
+			if permID == "default" {
+				m.DefaultPermission = &set
+			} else {
+				m.PermissionSets[permID] = set
+			}
+			out[key] = m
+			continue
+		}
+
+		allow := make([]string, 0, len(def.Allow))
+		for _, cmd := range def.Allow {
+			allow = append(allow, shortCommandName(cmd))
+		}
+		deny := make([]string, 0, len(def.Deny))
+		for _, cmd := range def.Deny {
+			deny = append(deny, shortCommandName(cmd))
+		}
+		var scope acl.Scopes
+		if len(def.ScopeAllow) > 0 {
+			vals, err := decodeACLStringValues(def.ScopeAllow)
+			if err != nil {
+				return nil, fmt.Errorf("bundled permission %q allow scope: %w", id, err)
+			}
+			scope.Allow = &vals
+		}
+		if len(def.ScopeDeny) > 0 {
+			vals, err := decodeACLStringValues(def.ScopeDeny)
+			if err != nil {
+				return nil, fmt.Errorf("bundled permission %q deny scope: %w", id, err)
+			}
+			scope.Deny = &vals
+		}
+		var platforms *[]acl.Target
+		if len(def.Platforms) > 0 {
+			ts := make([]acl.Target, 0, len(def.Platforms))
+			for _, p := range def.Platforms {
+				ts = append(ts, tauriTargetForGOOS(p))
+			}
+			platforms = &ts
+		}
+		perm := acl.Permission{
+			Identifier: permID,
+			Commands:   acl.Commands{Allow: allow, Deny: deny},
+			Scope:      scope,
+			Platforms:  platforms,
+		}
+		m.Permissions[permID] = perm
+		out[key] = m
+	}
+	return out, nil
+}
+
+// A command may be absent from the current capability yet still have
+// a permission in the project. ResolveAccessMessage uses these manifests
+// for suggestions only. It never grants commands from this list.
+func (app Application) diagnosticManifests() (map[string]acl.Manifest, error) {
+	out, err := compileACLManifests(ipc.TauriProjectPermissions(app.TauriCrateVersion, app.TauriPluginVersions))
+	if err != nil {
+		return nil, err
+	}
+	if source := app.TauriACL; source != nil {
+		names, ok := source.TargetPlugins[runtime.GOARCH]
+		if !ok {
+			names = source.Plugins
+		}
+		for name := range out {
+			if name != "core" && !strings.HasPrefix(name, "core:") && !slices.Contains(names, name) {
+				delete(out, name)
+			}
+		}
+		for _, name := range names {
+			if _, ok := out[name]; !ok {
+				out[name] = acl.NewManifest(nil, nil)
+			}
+		}
+	}
+	for name, data := range app.InlinedPlugins {
+		var m acl.Manifest
+		if err := json.Unmarshal([]byte(data), &m); err != nil {
+			return nil, fmt.Errorf("plugin %q: %w", name, err)
+		}
+		out[name] = m
+	}
+	files := make([]json.RawMessage, len(app.AppPermissions))
+	for i, raw := range app.AppPermissions {
+		files[i] = json.RawMessage(raw)
+	}
+	m, err := appacl.Manifest(app.DeclaredCommands, files)
+	if err != nil {
+		return nil, err
+	}
+	if m != nil {
+		out[acl.AppACLKey] = *m
+	}
+	return out, nil
 }
 
 // The bare wildcard belongs to Gouri. Leave it to the host matcher below.
@@ -176,7 +227,17 @@ func (originCompiler) CompileURLPattern(raw string) (acl.URLPatternMatcher, erro
 // which refuse every command of a plugin unless the policy or the one on the
 // application's own router allows it.
 func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.RuntimeAuthority, error) {
-	manifests, err := bundledACLManifests()
+	return buildRuntimeAuthority(policy, goos, nil)
+}
+
+func buildRuntimeAuthority(policy *ipc.IPCPolicy, goos string, source *Application) (*tauriipc.RuntimeAuthority, error) {
+	var manifests map[string]acl.Manifest
+	var err error
+	if source != nil {
+		manifests, err = source.diagnosticManifests()
+	} else {
+		manifests, err = bundledACLManifests()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -229,6 +290,10 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		}
 
 		compile := func(kind string, patterns []string) ([]acl.GlobPattern, error) {
+			if source != nil {
+				patterns = slices.Clone(patterns)
+				slices.Sort(patterns)
+			}
 			var out []acl.GlobPattern
 			for _, pat := range patterns {
 				compiled, err := globCompiler.CompileGlob(pat)
@@ -347,6 +412,7 @@ func hostAuthority(policy *ipc.IPCPolicy, manifests map[string]acl.Manifest, res
 			}
 			return ipc.MatchOrigin(origin, ipc.OriginFromURL(page), page)
 		}, decides)
+		a.SourcePermissions(policy.DeniesAcrossOrigins(), policy.PermissionReferences)
 	}
 	return a, err
 }

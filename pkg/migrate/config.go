@@ -1105,6 +1105,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 				// The commands build.rs declares need a permission.
 				DeclaredCommands: tctx.manifest.DeclaredCommands,
 				AppPermissions:   tctx.manifest.AppPermissions,
+				InlinedPlugins:   tctx.manifest.InlinedPlugins,
 			},
 		},
 		Bundle:  bundleMeta,

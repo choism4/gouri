@@ -432,7 +432,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.TauriACL, app.AppPermissions) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
+		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.TauriACL, app.AppPermissions, app.InlinedPlugins) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
 	}
 	before := result(base())
 
@@ -633,10 +633,15 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 		Plugins: &core.PluginsConfig{Other: map[string]json.RawMessage{"own": json.RawMessage(`"a"`)}},
 	}
 	cfg.Build.TauriACL = &core.TauriACL{Plugins: []string{"fs"}, TargetPlugins: map[string][]string{"arm64": {"fs", "dialog"}}}
+	cfg.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{}`)}
 	cfg.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"}
 	app, err := ConvertConfig(cfg, Settings{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	cfg.App.Security.InlinedPlugins["reader"][0] = 'x'
+	if app.InlinedPlugins["reader"] != "{}" {
+		t.Fatal("inlined permissions share input bytes")
 	}
 	cfg.Build.TauriACL.Plugins[0] = "os"
 	cfg.Build.TauriACL.TargetPlugins["arm64"][0] = "os"

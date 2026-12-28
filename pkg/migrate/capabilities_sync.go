@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/appacl"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -334,6 +335,14 @@ func scanCapabilities(srcTauriDir string, security core.SecurityConfig, platform
 	if err != nil {
 		return nil, nil, err
 	}
+	inlined := make(map[string]acl.Manifest, len(security.InlinedPlugins))
+	for name, data := range security.InlinedPlugins {
+		var m acl.Manifest
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, nil, fmt.Errorf("inlined plugin %q: %w", name, err)
+		}
+		inlined[name] = m
+	}
 	var mappings []CapabilityMapping
 	var warnings []string
 	add := func(source string, data []byte) {
@@ -353,7 +362,18 @@ func scanCapabilities(srcTauriDir string, security core.SecurityConfig, platform
 					continue
 				}
 				plugin, supported, note := capabilityTarget(permName, security.DeclaredCommands)
-				if manifest != nil && !strings.Contains(permName, ":") && !supported {
+				prefix, id, qualified := strings.Cut(permName, ":")
+				if m, ok := inlined[prefix]; ok && qualified {
+					_, perm := m.Permissions[id]
+					_, set := m.PermissionSets[id]
+					plugin = "plugin:" + prefix
+					supported = perm || set || id == "default"
+					note = "Inlined Tauri permission. Bind the plugin commands in Go."
+					if !supported {
+						note = "Unknown permission in the inlined Tauri plugin"
+					}
+				}
+				if manifest != nil && !qualified && !supported {
 					_, perm := manifest.Permissions[permName]
 					_, set := manifest.PermissionSets[permName]
 					if perm || set || (permName == "default" && manifest.DefaultPermission != nil) {

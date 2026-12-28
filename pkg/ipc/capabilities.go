@@ -133,7 +133,9 @@ func LoadProjectCapabilitiesForTarget(fsys fs.FS, dir string, cfg core.Config, g
 	}
 	policy, err := loadCapabilities(fsys, dir, cfg.App.Security, opts)
 	if err == nil && policy != nil && cfg.App.TauriWindowDefaults && len(cfg.Build.TauriPluginVersions) > 0 {
-		policy.sourcePlugins = make(map[string]bool, len(cfg.Build.TauriPluginVersions))
+		if policy.sourcePlugins == nil {
+			policy.sourcePlugins = make(map[string]bool, len(cfg.Build.TauriPluginVersions))
+		}
 		for name, version := range cfg.Build.TauriPluginVersions {
 			if version != "" {
 				policy.sourcePlugins["plugin:"+name] = true
@@ -214,6 +216,14 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, opts
 		Capabilities:     cloneJSONList(security.Capabilities),
 		DeclaredCommands: append([]string(nil), security.DeclaredCommands...),
 	}}
+	if len(security.InlinedPlugins) > 0 {
+		policy.security.InlinedPlugins = make(map[string]json.RawMessage, len(security.InlinedPlugins))
+		policy.sourcePlugins = make(map[string]bool, len(security.InlinedPlugins))
+		for name, data := range security.InlinedPlugins {
+			policy.security.InlinedPlugins[name] = bytes.Clone(data)
+			policy.sourcePlugins["plugin:"+name] = true
+		}
+	}
 	if opts.trim {
 		resolver.collectCommands = true
 		policy.selection = &commandSelection{appACL: resolver.app != nil, commands: make(map[string]struct{})}
@@ -221,6 +231,7 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, opts
 	var source sourceCapabilities
 	if opts.target != "" {
 		resolver.target = opts.target
+		policy.denyAcrossOrigins = opts.coreMinor < 12
 		if opts.acl != nil {
 			resolver.setSourceManifests(opts.acl, opts.arch)
 		}
@@ -298,10 +309,17 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, opts
 			}
 			l.rule.buildCommands = nil
 		}
+		if len(l.rule.references) != 0 {
+			if policy.sources == nil {
+				policy.sources = make(map[string][]permissionReference)
+			}
+			policy.sources[l.rule.ID] = l.rule.references
+			l.rule.references = nil
+		}
 		appACL = appACL || l.appACL
 		policy.Rules = append(policy.Rules, l.rule)
 	}
-	if len(policy.Rules) == 0 && !declared && !opts.trim {
+	if len(policy.Rules) == 0 && !declared && len(security.InlinedPlugins) == 0 && !opts.trim {
 		return nil, nil
 	}
 	policy.AllowLocalAppCommands = !appACL
@@ -319,7 +337,7 @@ func logNotes(file string, rule *CapabilityRule) {
 // built with, so that a capability list in gouri.conf.json cannot be ignored
 // silently. A nil policy is reported too: the list has no effect on it.
 func CheckSecurityConfig(policy *IPCPolicy, security core.SecurityConfig) error {
-	if len(security.Capabilities) == 0 && len(security.DeclaredCommands) == 0 && len(security.AppPermissions) == 0 {
+	if len(security.Capabilities) == 0 && len(security.DeclaredCommands) == 0 && len(security.AppPermissions) == 0 && len(security.InlinedPlugins) == 0 {
 		return nil
 	}
 	if policy != nil && policy.AllowAllCommands {
@@ -328,10 +346,24 @@ func CheckSecurityConfig(policy *IPCPolicy, security core.SecurityConfig) error 
 	if policy != nil && policy.security != nil &&
 		sameJSONList(policy.security.Capabilities, security.Capabilities) &&
 		sameJSONList(policy.security.AppPermissions, security.AppPermissions) &&
+		sameJSONMap(policy.security.InlinedPlugins, security.InlinedPlugins) &&
 		reflect.DeepEqual(append([]string{}, policy.security.DeclaredCommands...), append([]string{}, security.DeclaredCommands...)) {
 		return nil
 	}
-	return errors.New("app.security.capabilities, declaredCommands or appPermissions is set in gouri.conf.json, but the IPC policy was not built from it; load it with ipc.LoadCapabilities(files, \"capabilities\", cfg.App.Security)")
+	return errors.New("app.security.capabilities, declaredCommands, appPermissions or inlinedPlugins is set in gouri.conf.json, but the IPC policy was not built from it; load it with ipc.LoadCapabilities(files, \"capabilities\", cfg.App.Security)")
+}
+
+func sameJSONMap(a, b map[string]json.RawMessage) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for name, data := range a {
+		other, ok := b[name]
+		if !ok || !sameJSONList([]json.RawMessage{data}, []json.RawMessage{other}) {
+			return false
+		}
+	}
+	return true
 }
 
 func sameJSONList(a, b []json.RawMessage) bool {
