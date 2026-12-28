@@ -822,14 +822,16 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // feature set keeps the defaults of projects created directly with Gouri.
 // The tray feature also controls packaging and is stored in CargoTrayIcon.
 type TauriFeatures struct {
-	Unstable       bool `json:"unstable,omitempty"`
-	Devtools       bool `json:"devtools,omitempty"`
-	ImagePNG       bool `json:"imagePng,omitempty"`
-	ImageICO       bool `json:"imageIco,omitempty"`
-	WebviewDataURL bool `json:"webviewDataUrl,omitempty"`
-	URLPattern     bool `json:"urlPattern,omitempty"`
-	MacOSProxy     bool `json:"macOSProxy,omitempty"`
-	ConfigJSON5    bool `json:"configJson5,omitempty"`
+	JSONPreserveOrder  bool `json:"jsonPreserveOrder,omitempty"`
+	JSONFloatRoundtrip bool `json:"jsonFloatRoundtrip,omitempty"`
+	Unstable           bool `json:"unstable,omitempty"`
+	Devtools           bool `json:"devtools,omitempty"`
+	ImagePNG           bool `json:"imagePng,omitempty"`
+	ImageICO           bool `json:"imageIco,omitempty"`
+	WebviewDataURL     bool `json:"webviewDataUrl,omitempty"`
+	URLPattern         bool `json:"urlPattern,omitempty"`
+	MacOSProxy         bool `json:"macOSProxy,omitempty"`
+	ConfigJSON5        bool `json:"configJson5,omitempty"`
 }
 
 // TauriACL describes the permission manifests supplied to tauri-build.

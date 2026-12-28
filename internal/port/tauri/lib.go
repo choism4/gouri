@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -73,6 +74,7 @@ type Context struct {
 	TauriCrateVersion      string            // resolved compatibility target of an imported application
 	TauriPluginVersions    map[string]string // direct imports in the source Cargo.lock
 	TauriDependencies      map[string]string
+	JSONFeatures           serdejson.Features
 	ConfigParent           *string
 	Authority              *ipc.RuntimeAuthority
 	Pattern                Pattern
@@ -240,6 +242,10 @@ func (r managerRef) WebviewWindows() map[string]*WebviewWindow {
 	}
 	return out
 }
+
+// JSONFeatures selects the same Value representation for built-in commands
+// and plugins as for generated application commands.
+func (r managerRef) JSONFeatures() serdejson.Features { return r.manager().context.JSONFeatures }
 
 // PluginVersion returns the source crate's version, or "" for an unlocked plugin.
 func (r managerRef) PluginVersion(name string) string {

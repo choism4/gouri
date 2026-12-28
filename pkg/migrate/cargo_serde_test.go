@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -127,5 +128,49 @@ proc-macro=true`
 	}
 	if _, err := os.Stat(filepath.Join(app, "Cargo.lock")); !os.IsNotExist(err) {
 		t.Errorf("Cargo.lock should remain absent, got %v", err)
+	}
+}
+
+func TestPluginJSONFeaturesFromLocalTargets(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"identifier":"org.example.notes"}`)
+	writeFile(t, filepath.Join(root, "Cargo.toml"), `[workspace]
+members=["src-tauri","model"]
+resolver="2"
+[workspace.dependencies]
+model={path="model"}`)
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name="notes"
+version="1.0.0"
+[dependencies]
+tauri="2"
+model={workspace=true}`)
+	writeFile(t, filepath.Join(root, "model", "Cargo.toml"), `[package]
+name="model"
+version="1.0.0"
+[target.'cfg(target_os="linux")'.dependencies]
+serde_json={version="1",features=["preserve_order"]}
+[target.'cfg(target_arch="aarch64")'.dependencies]
+serde_json={version="1",features=["float_roundtrip"]}`)
+	result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir, ProjectRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{core.ConfigFileName: {Data: result.ConfigJSON}}
+	for name, data := range result.PlatformOverlays {
+		files[name] = &fstest.MapFile{Data: data}
+	}
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		cfg, err := core.ParseConfigFS(files, goos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, arch := range []string{"amd64", "arm64"} {
+			got, _ := cfg.Build.TauriForArch(arch)
+			if got == nil || got.JSONPreserveOrder != (goos == "linux") || got.JSONFloatRoundtrip != (arch == "arm64") {
+				t.Errorf("%s/%s: %+v", goos, arch, got)
+			}
+		}
 	}
 }

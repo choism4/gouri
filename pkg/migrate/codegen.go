@@ -12,6 +12,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 const defaultPackageName = "main"
@@ -187,7 +189,7 @@ func Run(opts Options) (Report, error) {
 	}
 
 	order, roundtrip := serdeFeatureConditions(projectRoot, srcTauriDir, member, configs)
-	ryu := usesRyu(member.versions["tauri/serde_json"])
+	ryu := serdejson.UsesRyu(member.versions["tauri/serde_json"])
 	for i := range scanRes.Commands {
 		cmd := &scanRes.Commands[i]
 		if len(cmd.Params) > 0 || cmd.takesRequest() {

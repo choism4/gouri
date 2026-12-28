@@ -90,6 +90,23 @@ func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target ca
 	return
 }
 
+// A local dependency can have its own target table even when the
+// application's Cargo.toml has none. Workspace entries are resolved by
+// loadCargoMember before this check.
+func mayHaveTargetFeatures(manifest map[string]any) bool {
+	if manifest["target"] != nil {
+		return true
+	}
+	deps, _ := manifest["dependencies"].(map[string]any)
+	for _, spec := range deps {
+		fields, _ := spec.(map[string]any)
+		if path, _ := fields["path"].(string); path != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func serdeFeatureConditions(root, src string, member cargoMember, configs map[string]core.Config) (string, string) {
 	if member.manifest == nil {
 		return "", ""

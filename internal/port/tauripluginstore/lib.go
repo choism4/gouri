@@ -18,6 +18,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/semver"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/path"
@@ -76,6 +77,7 @@ func apiForVersion(version string) storeAPI {
 
 // state is StoreState. The lock of a Store comes before mu.
 type state struct {
+	jsonFeatures       serdejson.Features
 	views              map[string]*webviewStore
 	api                storeAPI
 	app                host
@@ -118,12 +120,12 @@ func (a *autoSave) UnmarshalJSON(data []byte) error {
 }
 
 type loadStoreOptions struct {
-	Defaults          *map[string]any `json:"defaults"`
-	AutoSave          *autoSave       `json:"autoSave"`
-	SerializeFnName   *string         `json:"serializeFnName"`
-	DeserializeFnName *string         `json:"deserializeFnName"`
-	CreateNew         bool            `json:"createNew"`
-	OverrideDefaults  bool            `json:"overrideDefaults"`
+	Defaults          *map[string]ipc.JSONValue `json:"defaults"`
+	AutoSave          *autoSave                 `json:"autoSave"`
+	SerializeFnName   *string                   `json:"serializeFnName"`
+	DeserializeFnName *string                   `json:"deserializeFnName"`
+	CreateNew         bool                      `json:"createNew"`
+	OverrideDefaults  bool                      `json:"overrideDefaults"`
 }
 
 func (o *loadStoreOptions) UnmarshalJSON(data []byte) error {
@@ -142,7 +144,10 @@ func (s *state) builder(path string, o *loadStoreOptions) (*StoreBuilder, error)
 		return b, nil
 	}
 	if o.Defaults != nil {
-		b.defaults = *o.Defaults
+		b.defaults = make(map[string]any, len(*o.Defaults))
+		for key, item := range *o.Defaults {
+			b.defaults[key] = item.Value
+		}
 	}
 	if a := o.AutoSave; a != nil {
 		if a.after != nil {
@@ -255,14 +260,14 @@ func (s *state) commands() map[string]plugincommand.Command {
 		},
 		"set": on(func(store *Store, c *call) (any, error) {
 			var key string
-			var value any
+			var value ipc.JSONValue
 			if err := c.Args("key", &key, "value", &value); err != nil {
 				return nil, err
 			}
 			if store == nil {
 				return nil, errNoStore
 			}
-			store.Set(key, value)
+			store.Set(key, value.Value)
 			return nil, nil
 		}),
 		"get": key(func(store *Store, key string) (any, error) {
@@ -336,13 +341,14 @@ type Builder struct{ s state }
 
 // NewBuilder makes a Builder for stores in JSON.
 func NewBuilder() *Builder {
-	return &Builder{s: state{
-		stores:             map[string]resources.ResourceId{},
-		serializeFns:       map[string]SerializeFn{},
-		deserializeFns:     map[string]DeserializeFn{},
-		defaultSerialize:   defaultSerialize,
-		defaultDeserialize: defaultDeserialize,
+	b := &Builder{s: state{
+		stores:         map[string]resources.ResourceId{},
+		serializeFns:   map[string]SerializeFn{},
+		deserializeFns: map[string]DeserializeFn{},
 	}}
+	b.s.defaultSerialize = b.s.serializeJSON
+	b.s.defaultDeserialize = b.s.deserializeJSON
+	return b
 }
 
 // RegisterSerializeFn lets pages choose f by its name.
@@ -375,6 +381,7 @@ func (b *Builder) Build() *tauri.Plugin {
 		GlobalAPI: globalAPI,
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
 			s.app = app
+			s.jsonFeatures = app.JSONFeatures()
 			s.api = apiForVersion(app.PluginVersion("store"))
 			if s.api == webviewHandles {
 				handler = plugincommand.Handler(s.commands())

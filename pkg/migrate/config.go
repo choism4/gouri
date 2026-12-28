@@ -360,7 +360,7 @@ func translateProjectConfig(opts ProjectConfigOptions, member cargoMember) (Proj
 		octx.platform = platform
 		mergedJSON, overlayValue := baseJSON, baseValue
 		if overlayPath == "" {
-			if tctx.cargo.manifest["target"] == nil {
+			if !mayHaveTargetFeatures(tctx.cargo.manifest) {
 				continue
 			}
 		} else {

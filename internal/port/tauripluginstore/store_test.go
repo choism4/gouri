@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/path"
@@ -43,7 +44,7 @@ func (a *fakeApp) Emit(name string, payload any) error {
 		return nil
 	}
 	p := payload.(changePayload)
-	value, _ := json.Marshal(p.Value)
+	value, _ := serdejson.Marshal(p.Value)
 	a.events = append(a.events, fmt.Sprintf("%s %s=%s %v", strings.TrimPrefix(name, "store://"), p.Key, value, p.Exists))
 	return nil
 }
@@ -58,6 +59,7 @@ func (a *fakeApp) got() []string {
 }
 
 type client struct {
+	view  ipc.Webview
 	table *resources.ResourceTable
 	t     *testing.T
 	s     *state
@@ -76,7 +78,7 @@ func (c *client) call(command, args string) string {
 	if !ok {
 		c.t.Fatal(command)
 	}
-	message := ipc.NewInvokeMessage(nil, command, ipc.NewInvokeBodyJSON(json.RawMessage(args)), nil)
+	message := ipc.NewInvokeMessage(c.view, command, ipc.NewInvokeBodyJSON(json.RawMessage(args)), nil)
 	body, err := run.Respond(&plugincommand.Call{Table: c.table, Invoke: ipc.Invoke{Message: message}})
 	if err != nil {
 		return "error " + err.Error()
@@ -523,4 +525,54 @@ func TestStoreBuilderFileFormat(t *testing.T) {
 	c.expect("null", "reload", `{"rid":`+rid+`}`)
 	c.expect(`["custom",true]`, "get", `{"rid":`+rid+`,"key":"read"}`)
 	s.CloseResource()
+}
+
+type storeView struct {
+	ipc.Webview
+	features serdejson.Features
+}
+
+func (v storeView) JSONFeatures() serdejson.Features { return v.features }
+
+func TestStoreJSONFeatures(t *testing.T) {
+	for _, tt := range []struct {
+		name                   string
+		features               serdejson.Features
+		event, saved, reopened string
+	}{
+		{"default", serdejson.Features{},
+			`{"a":[1.0,9.999999999999999e-26],"z":1e+21}`,
+			`{"item":{"a":[1.0,9.999999999999999e-26],"z":1e+21}}`,
+			`{"item":{"a":[1.0,1e-25],"z":1e+21}}`},
+		{"preserve", serdejson.Features{PreserveOrder: true, FloatRoundtrip: true, Ryu: true},
+			`{"z":1e+21,"a":[0.9999999999999999,1e-25]}`,
+			`{"item":{"z":1e21,"a":[0.9999999999999999,1e-25]}}`,
+			`{"item":{"z":1e21,"a":[0.9999999999999999,1e-25]}}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c, app, _ := newClient(t, NewBuilder())
+			c.view = storeView{features: tt.features}
+			c.s.jsonFeatures = tt.features
+			const value = `{"z":0,"a":[0.9999999999999999,1e-25],"z":1e21}`
+			rid := c.call("load", `{"path":"numbers.json","options":{"autoSave":false,"defaults":{"item":`+value+`}}}`)
+			id := `{"rid":` + rid + `}`
+			save := func(want string) {
+				t.Helper()
+				c.expect("null", "save", id)
+				got := strings.Join(strings.Fields(file(t, app, "numbers.json")), "")
+				if got != want {
+					t.Fatalf("file %s, want %s", got, want)
+				}
+			}
+			save(tt.saved)
+			app.got()
+			c.expect("null", "set", `{"rid":`+rid+`,"key":"item","value":`+value+`}`)
+			if events := app.got(); !slices.Equal(events, []string{"change item=" + tt.event + " true"}) {
+				t.Fatal(events)
+			}
+			save(tt.saved)
+			c.expect("null", "reload", id)
+			save(tt.reopened)
+		})
+	}
 }

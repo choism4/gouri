@@ -28,8 +28,8 @@ type webviewChange struct {
 	Value any    `json:"value"`
 }
 
-func compactJSON(cache map[string]any) ([]byte, error) {
-	text, err := serdejson.Marshal(cache)
+func (s *state) compactJSON(cache map[string]any) ([]byte, error) {
+	text, err := serdejson.MarshalWithRyu(cache, s.jsonFeatures.Ryu)
 	return []byte(text), err
 }
 
@@ -48,7 +48,7 @@ func (s *state) createStore(c *plugincommand.Call) (any, error) {
 	}
 	sys := pathSystem()
 	path := sys.Simplified(string(name))
-	store := &Store{state: s, path: sys.Join(root, path), key: sys.ComponentKey(path), serialize: compactJSON, deserialize: defaultDeserialize}
+	store := &Store{state: s, path: sys.Join(root, path), key: sys.ComponentKey(path), serialize: s.compactJSON, deserialize: s.deserializeJSON}
 	if delay != nil {
 		after := time.Duration(min(*delay, 1<<40)) * time.Millisecond
 		store.autoSave = &after

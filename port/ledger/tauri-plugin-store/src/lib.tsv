@@ -21,8 +21,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 317	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::store	472b2371bde3	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Build	OpenStore of pkg/tauriplugin. Not checked by a second person yet.
 321	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::store_builder	665213f17d48	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Build	OpenStore of pkg/tauriplugin. Not checked by a second person yet.
 325	macos,windows,linux,ios,android	method	<T as StoreExt<R>>::get_store	ee9178c94285	translated	unit		internal/port/tauripluginstore/lib.go#Stores.GetStore	Looks up a live resource without opening a file. Not checked by a second person yet.
-339	macos,windows,linux,ios,android	fn	default_serialize	62581d28a82d	translated	unit		internal/port/tauripluginstore/store.go#defaultSerialize	Not checked by a second person yet.
-345	macos,windows,linux,ios,android	fn	default_deserialize	3eab2f7d9683	translated	unit		internal/port/tauripluginstore/store.go#defaultDeserialize	Not checked by a second person yet.
+339	macos,windows,linux,ios,android	fn	default_serialize	62581d28a82d	translated	unit		internal/port/tauripluginstore/store.go#state.serializeJSON	Not checked by a second person yet.
+345	macos,windows,linux,ios,android	fn	default_deserialize	3eab2f7d9683	translated	unit		internal/port/tauripluginstore/store.go#state.deserializeJSON	Not checked by a second person yet.
 369	macos,windows,linux,ios,android	impl	<Builder as Default>	027238b56aac	translated	unit		internal/port/tauripluginstore/lib.go#NewBuilder	Not checked by a second person yet.
 370	macos,windows,linux,ios,android	method	<Builder as Default>::default	92bb94da1b05	translated	unit		internal/port/tauripluginstore/lib.go#NewBuilder	Not checked by a second person yet.
 385	macos,windows,linux,ios,android	method	Builder::new	63c4d46fb551	translated	unit		internal/port/tauripluginstore/lib.go#NewBuilder	Not checked by a second person yet.

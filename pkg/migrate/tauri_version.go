@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
@@ -19,12 +18,6 @@ var trackedLibraries = map[string]string{
 	"serde_json":        "tauri",
 	"tauri-utils":       "tauri",
 	"http-range":        "tauri",
-}
-
-// serde_json switched its float formatter from ryu to zmij in 1.0.147.
-func usesRyu(version string) bool {
-	v, err := semver.ParseVersion(version)
-	return err == nil && v.Major == 1 && v.Compare(semver.Version{Major: 1, Patch: 147}) < 0
 }
 
 func tauriDependency(name string) bool {

@@ -741,8 +741,14 @@ were outside that run.
    through local Cargo paths inside the selected project. It accounts for
    target-specific dependencies, workspace aliases, default features and
    optional packages. `float_roundtrip` retains the original value here.
+   Built-in command arguments use these features too. Store keeps nested
+   object order in its default values, changes, reads and saves when the
+   source enables `preserve_order`. The store's top-level keys are a Rust
+   `HashMap` with no stable ordering guarantee. Custom Go codecs and
+   untyped Go arguments still receive ordinary Go maps.
    Migration also reads the `serde_json` version used by Tauri
-   from `Cargo.lock` for numeric argument errors (`1e19` through 1.0.146,
+   from `Cargo.lock` for numeric argument errors and JSON store files
+   (`1e19` through 1.0.146,
    `1e+19` since 1.0.147). Check the actual build for features added by
    registry or Git dependencies, or when there is no lockfile. Arbitrary-precision
    JSON numbers are outside the generated command decoder's support.

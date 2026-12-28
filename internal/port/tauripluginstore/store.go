@@ -26,8 +26,8 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 )
 
-func defaultSerialize(cache map[string]any) ([]byte, error) {
-	text, err := serdejson.Marshal(cache)
+func (s *state) serializeJSON(cache map[string]any) ([]byte, error) {
+	text, err := serdejson.MarshalWithRyu(cache, s.jsonFeatures.Ryu)
 	if err != nil {
 		return nil, err
 	}
@@ -36,14 +36,18 @@ func defaultSerialize(cache map[string]any) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-func defaultDeserialize(data []byte) (map[string]any, error) {
-	tree, err := serdejson.Parse(data)
+func (s *state) deserializeJSON(data []byte) (map[string]any, error) {
+	tree, err := s.jsonFeatures.ParseValue(data)
 	if err != nil {
 		return nil, err
 	}
-	all, ok := serdejson.Generic(tree).(map[string]any)
+	obj, ok := tree.(*serdejson.Object)
 	if !ok {
 		return nil, fmt.Errorf("invalid type, expected a map")
+	}
+	all := make(map[string]any, len(obj.Pairs))
+	for _, p := range obj.Pairs {
+		all[p.Key] = p.Val
 	}
 	return all, nil
 }

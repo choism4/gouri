@@ -75,31 +75,12 @@ func invalidArgsError(name, arg string, err error) InvokeError {
 //   - Non-object JSON values (null, bool, number, string, array) behave like
 //     missing keys because serde_json::Value::get returns None on non-objects.
 func (c CommandItem) DeserializeJSON() (json.RawMessage, error) {
-	if c.Key == "" {
-		return nil, fmt.Errorf("command %s has an argument with no name with a non-optional value", c.Name)
+	value, err := c.value(false)
+	if err != nil {
+		return nil, err
 	}
-	if c.Message == nil {
-		return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
-	}
-	switch c.Message.payload.Kind {
-	case InvokeBodyRaw:
-		return nil, fmt.Errorf("command %s expected a value for key %s but the IPC call used a bytes payload", c.Name, c.Key)
-	case InvokeBodyJSON:
-		raw := c.Message.payload.JSON
-		if len(bytes.TrimSpace(raw)) == 0 {
-			return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
-		}
-		val, ok, err := lookupJSONObjectKey(raw, c.Key)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
-		}
-		return val, nil
-	default:
-		return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
-	}
+	text, err := serdejson.MarshalWithRyu(value, c.jsonFeatures().Ryu)
+	return json.RawMessage(text), err
 }
 
 // DeserializeOption mirrors Deserializer::deserialize_option for CommandItem
@@ -111,55 +92,73 @@ func (c CommandItem) DeserializeJSON() (json.RawMessage, error) {
 //   - On InvokeBodyJSON, missing key, non-object payload, or literal JSON null
 //     all return (nil, false, nil).
 func (c CommandItem) DeserializeOption() (json.RawMessage, bool, error) {
-	if c.Message == nil {
-		return nil, false, nil
-	}
-	switch c.Message.payload.Kind {
-	case InvokeBodyRaw:
-		return nil, false, fmt.Errorf("command %s expected a value for key %s but the IPC call used a bytes payload", c.Name, c.Key)
-	case InvokeBodyJSON:
-		raw := c.Message.payload.JSON
-		if len(bytes.TrimSpace(raw)) == 0 {
-			return nil, false, nil
-		}
-		val, ok, err := lookupJSONObjectKey(raw, c.Key)
-		if err != nil {
-			return nil, false, err
-		}
-		if !ok {
-			return nil, false, nil
-		}
-		if bytes.Equal(bytes.TrimSpace(val), []byte("null")) {
-			return nil, false, nil
-		}
-		return val, true, nil
-	default:
-		return nil, false, nil
-	}
-}
-
-// lookupJSONObjectKey goes through serde_json::Value before the command
-// visitor runs. Duplicate members therefore use the last value, recursively.
-func lookupJSONObjectKey(raw json.RawMessage, key string) (json.RawMessage, bool, error) {
-	tree, err := serdejson.Parse(raw)
-	if err != nil {
+	value, err := c.value(true)
+	if err != nil || value == nil {
 		return nil, false, err
 	}
-	obj, _ := serdejson.Generic(tree).(map[string]any)
-	// Upstream ignores a name in another case. In desktop adoption a handler of the application may have judged the
-	// request before, and encoding/json reads such a name as this one.
-	for other := range obj {
-		if other != key && strings.EqualFold(other, key) {
-			return nil, false, fmt.Errorf("the name is written `%s`", other)
+	text, err := serdejson.MarshalWithRyu(value, c.jsonFeatures().Ryu)
+	return json.RawMessage(text), err == nil, err
+}
+
+func (c CommandItem) jsonFeatures() serdejson.Features {
+	if c.Message != nil {
+		if w, ok := c.Message.webview.(interface{ JSONFeatures() serdejson.Features }); ok {
+			return w.JSONFeatures()
 		}
 	}
-	v, found := obj[key]
-	if !found {
-		return nil, false, nil
-	}
-	text, err := serdejson.Marshal(v)
-	return json.RawMessage(text), true, err
+	return serdejson.Features{}
 }
+
+// Read a member of the decoded serde_json::Value. Keep ordered objects and
+// floats intact for the command visitor without encoding and parsing again.
+func (c CommandItem) value(optional bool) (any, error) {
+	if !optional && c.Key == "" {
+		return nil, fmt.Errorf("command %s has an argument with no name with a non-optional value", c.Name)
+	}
+	if c.Message != nil {
+		body := c.Message.payload
+		switch body.Kind {
+		case InvokeBodyRaw:
+			return nil, fmt.Errorf("command %s expected a value for key %s but the IPC call used a bytes payload", c.Name, c.Key)
+		case InvokeBodyJSON:
+			if len(bytes.TrimSpace(body.JSON)) != 0 {
+				tree, err := c.jsonFeatures().ParseValue(body.JSON)
+				if err != nil {
+					return nil, err
+				}
+				if obj, ok := tree.(*serdejson.Object); ok {
+					value, found, err := c.lookupJSONObjectKey(obj)
+					if err != nil || found {
+						return value, err
+					}
+				}
+			}
+		}
+	}
+	if optional {
+		return nil, nil
+	}
+	return nil, fmt.Errorf("command %s missing required key %s", c.Name, c.Key)
+}
+
+func (c CommandItem) lookupJSONObjectKey(obj *serdejson.Object) (any, bool, error) {
+	// The application may already have checked an argument using Go's
+	// case-insensitive JSON field matching. Keep ambiguous names rejected.
+	var value any
+	found := false
+	for _, member := range obj.Pairs {
+		if member.Key == c.Key {
+			value, found = member.Val, true
+		} else if strings.EqualFold(member.Key, c.Key) {
+			return nil, false, fmt.Errorf("the name is written `%s`", member.Key)
+		}
+	}
+	return value, found, nil
+}
+
+// JSONValue receives an untyped serde_json::Value, retaining the order
+// of nested object members. Ordinary interface{} arguments use Go maps.
+type JSONValue struct{ Value any }
 
 // CommandArgFromJSON mirrors impl<D: Deserialize> CommandArg for D.
 // Pointer destinations represent Option. Decode into fresh storage so a bad
@@ -171,19 +170,10 @@ func CommandArgFromJSON(c CommandItem, dst any) *InvokeError {
 		return &e
 	}
 	next := reflect.New(out.Elem().Type()).Elem()
-	var raw json.RawMessage
-	var err error
-	if next.Kind() == reflect.Pointer {
-		raw, _, err = c.DeserializeOption()
-	} else {
-		raw, err = c.DeserializeJSON()
-	}
-	if err == nil && raw != nil {
-		var v any
-		v, err = serdejson.Parse(raw)
-		if err == nil {
-			err = decodeArg(v, next)
-		}
+	optional := next.Kind() == reflect.Pointer
+	value, err := c.value(optional)
+	if err == nil && (!optional || value != nil) {
+		err = decodeArg(value, next)
 	}
 	if err != nil {
 		e := invalidArgsError(c.Name, c.Key, err)
@@ -299,6 +289,10 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		if v != nil {
 			out.Set(reflect.ValueOf(serdejson.Generic(v)))
 		}
+		return nil
+	}
+	if value, ok := out.Addr().Interface().(*JSONValue); ok {
+		value.Value = v
 		return nil
 	}
 	if u, ok := out.Addr().Interface().(json.Unmarshaler); ok {

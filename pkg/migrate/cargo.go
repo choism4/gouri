@@ -56,13 +56,23 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	defer src.Close()
 	manifest, lockDir, ws := c.cargo.manifest, c.cargo.lockDir, c.cargo.fields
 	selected := selectCargoFeatures(manifest, features)
-	base, available := selected.tauri(manifest, cargoTarget{platform: c.platform})
+	app := &sourceCrate{dir, lockDir, manifest}
+	graph := serdeSources{project, map[string]*sourceCrate{dir: app}}
+	selection := func(arch string) (core.TauriTarget, bool) {
+		dest := cargoTarget{platform: c.platform, arch: arch}
+		value, ok := selected.tauri(manifest, dest)
+		if ok {
+			value.Features.JSONPreserveOrder, value.Features.JSONFloatRoundtrip = graph.forTarget(app, features, dest)
+		}
+		return value, ok
+	}
+	base, available := selection("")
 	if available {
 		out.trayIcon, out.tauriFeatures = base.TrayIcon, &base.Features
 	}
-	if manifest["target"] != nil {
+	if mayHaveTargetFeatures(manifest) {
 		for _, arch := range cargoArchs(c.platform) {
-			target, ok := selected.tauri(manifest, cargoTarget{platform: c.platform, arch: arch})
+			target, ok := selection(arch)
 			if ok && (!available || target != base) {
 				if out.tauriTargets == nil {
 					out.tauriTargets = make(map[string]core.TauriTarget)

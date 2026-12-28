@@ -80,7 +80,7 @@ func (a *Args) Decode(key, integer string, dst any) error {
 	if !ok && field.Kind() != reflect.Pointer {
 		return invalid(fmt.Errorf("command %s missing required key %s", a.name, key))
 	}
-	value, _ = argumentValue(value, a.preserveOrder)
+	value, _ = serdejson.NormalizeValue(value, a.preserveOrder)
 	tmp := reflect.New(field.Type())
 	if err := port.DecodeValueWithInteger(value, tmp.Interface(), integer); err != nil {
 		if a.ryu {

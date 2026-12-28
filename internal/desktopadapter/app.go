@@ -12,6 +12,7 @@ import (
 	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/internal/htmldoc"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -336,6 +337,11 @@ func (a *App) buildLocked(id uint64) error {
 		context.TauriCrateVersion = converted.TauriCrateVersion
 		context.TauriPluginVersions = converted.TauriPluginVersions
 		context.TauriDependencies = converted.TauriDependencies
+		context.JSONFeatures = serdejson.Features{
+			PreserveOrder:  converted.features.JSONPreserveOrder,
+			FloatRoundtrip: converted.features.JSONFloatRoundtrip,
+			Ryu:            serdejson.UsesRyu(converted.TauriDependencies["tauri/serde_json"]),
+		}
 		context.Unstable = converted.features.Unstable
 		context.WebviewDataURL = converted.features.WebviewDataURL
 		context.URLPattern = converted.features.URLPattern

@@ -105,7 +105,7 @@ func (r Request) valueBytes(raw []byte, input bool) (json.RawMessage, error) {
 			return nil, err
 		}
 	}
-	value, changed := argumentValue(parsed, r.preserveOrder)
+	value, changed := serdejson.NormalizeValue(parsed, r.preserveOrder)
 	if !changed && !input {
 		return raw, nil
 	}

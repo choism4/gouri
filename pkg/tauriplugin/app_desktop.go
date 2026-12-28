@@ -477,6 +477,8 @@ func (s storeFile) Values() []any {
 // handing it to a caller, including nested arrays and objects.
 func cloneStoreValue(value any) any {
 	switch x := value.(type) {
+	case *serdejson.Object:
+		return serdejson.Generic(x)
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, v := range x {
