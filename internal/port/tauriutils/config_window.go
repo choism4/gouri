@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	porturl "github.com/choism4/gouri/internal/port/url"
 )
@@ -68,6 +69,59 @@ type Color struct {
 	G uint8
 	B uint8
 	A uint8
+}
+
+// WindowSchema selects the formats of WindowConfig and WindowEffectsConfig
+// for both project files and IPC. Cargo can update tauri-utils independently.
+type WindowSchema struct {
+	Minor uint64
+	Color ColorFormat
+}
+
+var currentWindowSchema = WindowSchema{Minor: 11}
+
+// WindowSchemaForVersion returns the current schema and false without a
+// recognized lock. Callers can supply a fallback for older Tauri versions.
+func WindowSchemaForVersion(version string) (WindowSchema, bool) {
+	v, err := semver.ParseVersion(version)
+	if err != nil || v.Major != 2 {
+		return currentWindowSchema, false
+	}
+	s := WindowSchema{Minor: v.Minor}
+	switch {
+	case v.Minor == 0:
+		s.Color = TupleColor
+	case v.Minor < 10 || v.Minor == 10 && v.Patch < 3:
+		s.Color = RadixColor
+	}
+	return s, true
+}
+
+// HasField checks a canonical name from the current WindowConfig.
+func (s WindowSchema) HasField(name string) bool { return s.Minor >= windowFieldSince(name) }
+
+func windowFieldSince(name string) uint64 {
+	switch name {
+	case "windowClassname", "useHttpsScheme", "devtools", "backgroundColor":
+		return 1
+	case "backgroundThrottling":
+		return 2
+	case "trafficLightPosition", "javascriptDisabled":
+		return 3
+	case "preventOverflow", "allowLinkPreview", "disableInputAccessoryView":
+		return 4
+	case "focusable":
+		return 7
+	case "dataDirectory", "dataStoreIdentifier", "scrollBarStyle":
+		return 8
+	case "activityName", "createdByActivityName", "requestedBySceneIdentifier", "generalAutofillEnabled":
+		return 9
+	case "noRedirectionBitmap", "limitNavigationsToAppBoundDomains":
+		return 10
+	case "browserAcceleratorKeys", "profileIdentifier", "onNewWindow":
+		return 11
+	}
+	return 0
 }
 
 // ColorFormat selects the Color deserializer of a tauri-utils release.
@@ -145,8 +199,6 @@ var colorObjectKeys = map[string]string{
 	"blue":  "blue",
 	"alpha": "alpha",
 }
-
-func decodeColor(v any) (Color, error) { return CurrentColor.Decode(v) }
 
 // Decode accepts values from the serde_json parser.
 func (format ColorFormat) Decode(v any) (Color, error) {
@@ -269,7 +321,7 @@ var windowEffectsKeys = map[string]string{
 	"interactive": "interactive",
 }
 
-func decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
+func (schema WindowSchema) decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return WindowEffectsConfig{}, err
@@ -277,6 +329,9 @@ func decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
 	fm, err := serdeMatchFields(m, windowEffectsKeys, "`effects`, `state`, `radius`, `color`, `interactive`", true)
 	if err != nil {
 		return WindowEffectsConfig{}, err
+	}
+	if _, present := fm["interactive"]; present && schema.Minor < 10 {
+		return WindowEffectsConfig{}, fmt.Errorf("unknown field `interactive`, expected one of `effects`, `state`, `radius`, `color`")
 	}
 	ev, ok := fm["effects"]
 	if !ok {
@@ -291,6 +346,9 @@ func decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
 		s, err := serdeExpectString(item)
 		if err != nil {
 			return WindowEffectsConfig{}, err
+		}
+		if schema.Minor < 10 && (WindowEffect(s) == WindowEffectLiquidGlassRegular || WindowEffect(s) == WindowEffectLiquidGlassClear) {
+			return WindowEffectsConfig{}, serdeUnknownVariant(s, strings.Replace(windowEffectVariants, "`liquidGlassRegular`, `liquidGlassClear`, ", "", 1))
 		}
 		if !validWindowEffects[WindowEffect(s)] {
 			return WindowEffectsConfig{}, serdeUnknownVariant(s, windowEffectVariants)
@@ -315,7 +373,7 @@ func decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
 		}
 	}
 	if val, ok := fm["color"]; ok && val != nil {
-		c, err := decodeColor(val)
+		c, err := schema.Color.Decode(val)
 		if err != nil {
 			return WindowEffectsConfig{}, err
 		}
@@ -633,13 +691,18 @@ var windowKeys = map[string]string{
 // DecodeWindowConfig parses a JSON object into a typed WindowConfig using
 // serde-compatible field validation (including unknown-field rejection).
 func DecodeWindowConfig(data []byte) (WindowConfig, error) {
+	return currentWindowSchema.DecodeWindowConfig(data)
+}
+
+// DecodeWindowConfig validates the window using the locked tauri-utils format.
+func (schema WindowSchema) DecodeWindowConfig(data []byte) (WindowConfig, error) {
 	v, err := serdejson.Parse(data)
 	if err != nil {
 		return WindowConfig{}, err
 	}
 	switch x := v.(type) {
 	case *serdejson.Object:
-		return decodeWindowConfig(x)
+		return schema.decodeWindowConfig(x)
 	case []any:
 		return WindowConfig{}, fmt.Errorf("invalid length %d, expected struct WindowConfig with 63 elements", len(x))
 	default:
@@ -647,10 +710,17 @@ func DecodeWindowConfig(data []byte) (WindowConfig, error) {
 	}
 }
 
-func decodeWindowConfig(v any) (WindowConfig, error) {
+func (schema WindowSchema) decodeWindowConfig(v any) (WindowConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return WindowConfig{}, err
+	}
+	if schema.Minor < currentWindowSchema.Minor {
+		for _, pair := range m.Pairs {
+			if name, ok := windowKeys[pair.Key]; ok && !schema.HasField(name) {
+				return WindowConfig{}, fmt.Errorf("unknown field `%s` in tauri-utils 2.%d", pair.Key, schema.Minor)
+			}
+		}
 	}
 	fm, err := serdeMatchFields(m, windowKeys, "`label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `browser-accelerator-keys`, `browserAcceleratorKeys`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `profile-identifier`, `profileIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`, `on-new-window`, `onNewWindow`", true)
 	if err != nil {
@@ -877,7 +947,7 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 		}
 	}
 	if val, ok := fm["windowEffects"]; ok && val != nil {
-		we, err := decodeWindowEffectsConfig(val)
+		we, err := schema.decodeWindowEffectsConfig(val)
 		if err != nil {
 			return WindowConfig{}, err
 		}
@@ -930,7 +1000,7 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 		}
 	}
 	if val, ok := fm["backgroundColor"]; ok && val != nil {
-		c, err := decodeColor(val)
+		c, err := schema.Color.Decode(val)
 		if err != nil {
 			return WindowConfig{}, err
 		}

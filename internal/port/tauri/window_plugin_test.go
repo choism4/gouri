@@ -709,7 +709,7 @@ func TestWindowConfigFromLockedUtils(t *testing.T) {
 			t.Fatal(err)
 		}
 		ctx := &Context{TauriCrateVersion: "2.12.0", TauriDependencies: map[string]string{"tauri/tauri-utils": tc.version}}
-		_, err = decodeWindowConfigWith(v, windowSchemaFor(ctx).configShape(), false)
+		_, err = decodeWindowConfigWith(v, windowConfigShapeFor(windowSchemaFor(ctx)), false)
 		if (err == nil) != (tc.want == "") || err != nil && !strings.HasPrefix(err.Error(), tc.want) {
 			t.Errorf("tauri-utils %s %s: %v, want %q", tc.version, tc.raw, err, tc.want)
 		}
@@ -718,7 +718,7 @@ func TestWindowConfigFromLockedUtils(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := decodeWindowConfigWith(v, windowSchemaFor(&Context{TauriDependencies: map[string]string{"tauri/tauri-utils": "2.10.2"}}).configShape(), false)
+	cfg, err := decodeWindowConfigWith(v, windowConfigShapeFor(windowSchemaFor(&Context{TauriDependencies: map[string]string{"tauri/tauri-utils": "2.10.2"}})), false)
 	if err != nil || cfg.BackgroundColor == nil || *cfg.BackgroundColor != (Color{R: 1, G: 2, B: 3, A: 255}) ||
 		cfg.WindowEffects == nil || cfg.WindowEffects.Color == nil || *cfg.WindowEffects.Color != (Color{R: 4, G: 5, B: 6, A: 7}) {
 		t.Fatalf("legacy color normalization failed: %+v, %v", cfg, err)

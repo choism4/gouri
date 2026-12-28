@@ -715,7 +715,10 @@ were outside that run.
   `x`, `y`, `width` and `height` in `options`. It ignores unrelated fields.
   From 2.6 it reads `options.label` and uses `WindowConfig`, which checks
   unknown fields. The `tauri-utils` dependency in `Cargo.lock` selects the
-  available window fields, effect names and color formats for these calls.
+  available window fields, effect names and color formats for both these
+  calls and `app.windows`. For example, 2.10.2 parses each pair of digits
+  separately. From 2.10.3 it trims surrounding whitespace and checks for
+  hexadecimal digits first. Migration preserves legacy colors as RGBA.
   Invalid platform or permission names can still go unreported at build time.
 - Custom protocols registered by the application are not part of its own
   content automatically; name them with `runtime.WithLocalOrigins`.

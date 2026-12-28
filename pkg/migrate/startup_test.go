@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -256,6 +257,71 @@ func TestTauriWindowPathsUseExactIndexMatch(t *testing.T) {
 			if u := app.Config.App.Windows[i].URL; u.Value != path {
 				t.Errorf("dev=%t window %d: got %q, want %q", tc.dev, i, u.Value, path)
 			}
+		}
+	}
+}
+
+func TestStartupWindowUsesLockedUtils(t *testing.T) {
+	const legacy = `{"create":false,"background-color":"+1+2+3","window-effects":{"effects":["blur"],"color":"+4+5+6+7","radius":2.25}}`
+	for _, tc := range []struct{ utils, raw, want string }{
+		{"2.10.2", legacy, ""},
+		{"2.10.3", legacy, "Invalid hex color"},
+		{"2.10.2", `{"backgroundColor":" fff "}`, "Invalid hex color length"},
+		{"2.10.3", `{"backgroundColor":" fff "}`, ""},
+		{"2.10.2", `{"on-new-window":{"action":"deny"}}`, "unknown field `onNewWindow`"},
+	} {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"identifier":"com.example.app","app":{"windows":[`+tc.raw+`]}}`)
+		writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name="viewer"
+version="1.0.0"
+[dependencies]
+tauri="2"
+`)
+		writeFile(t, filepath.Join(dir, "Cargo.lock"), `version=4
+[[package]]
+name="viewer"
+version="1.0.0"
+dependencies=["tauri"]
+[[package]]
+name="tauri"
+version="2.12.0"
+dependencies=["tauri-utils `+tc.utils+`"]
+[[package]]
+name="tauri-utils"
+version="2.11.0"
+[[package]]
+name="tauri-utils"
+version="`+tc.utils+`"
+`)
+		_, b, _, err := TranslateConfigWithJSON(dir)
+		if tc.want != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("tauri-utils %s %s: got %v, want %s", tc.utils, tc.raw, err, tc.want)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := core.ParseConfig(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: "linux"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := app.Config.App.Windows[0]
+		if tc.raw == legacy {
+			e := w.WindowEffects
+			if w.Create || w.BackgroundColor == nil || *w.BackgroundColor != (tauriutils.Color{R: 1, G: 2, B: 3, A: 255}) ||
+				e == nil || e.Radius == nil || *e.Radius != 2.25 || len(e.Effects) != 1 || e.Effects[0] != tauriutils.WindowEffectBlur ||
+				e.Color == nil || *e.Color != (tauriutils.Color{R: 4, G: 5, B: 6, A: 7}) {
+				t.Fatalf("legacy configuration lost after migration: %+v", w)
+			}
+		} else if w.BackgroundColor == nil || *w.BackgroundColor != (tauriutils.Color{R: 255, G: 255, B: 255, A: 255}) {
+			t.Errorf("trimmed #fff: %+v", w.BackgroundColor)
 		}
 	}
 }

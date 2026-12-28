@@ -1520,7 +1520,7 @@ func decodeAppConfig(v any) (AppConfig, error) {
 		}
 		wins := make([]WindowConfig, len(arr))
 		for i, item := range arr {
-			w, err := decodeWindowConfig(item)
+			w, err := currentWindowSchema.decodeWindowConfig(item)
 			if err != nil {
 				return AppConfig{}, err
 			}

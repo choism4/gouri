@@ -95,7 +95,7 @@ type tauriConfigRaw struct {
 		EnableGTKAppID               bool                 `json:"enableGTKAppId,omitempty"`
 		AndroidTauriProtocolHostname *string              `json:"androidTauriProtocolHostname,omitempty"`
 		TrayIcon                     *core.TrayIconConfig `json:"trayIcon"`
-		Windows                      tauriV2Windows       `json:"windows"`
+		Windows                      json.RawMessage      `json:"windows"`
 		WithGlobalTauri              bool                 `json:"withGlobalTauri"`
 		MacOSPrivateApi              bool                 `json:"macOSPrivateApi"`
 		Security                     *struct {
@@ -159,20 +159,18 @@ type tauriUpdaterRaw struct {
 // Validate the raw values before encoding/json can coalesce null, false and
 // an absent key. Only check known Tauri settings here. The migration report
 // handles unknown names and the v1 window structure has its own defaults.
-type tauriV2Windows []tauriWindowRaw
-
-func (windows *tauriV2Windows) UnmarshalJSON(data []byte) error {
+func decodeTauriV2Windows(data []byte, schema tauriutils.WindowSchema) ([]tauriWindowRaw, error) {
 	var objects []map[string]json.RawMessage
 	if err := json.Unmarshal(data, &objects); err != nil {
-		return err
+		return nil, err
 	}
 	if objects == nil {
-		return fmt.Errorf("app.windows: expected array")
+		return nil, fmt.Errorf("app.windows: expected array")
 	}
-	result := make(tauriV2Windows, len(objects))
+	result := make([]tauriWindowRaw, len(objects))
 	for i, obj := range objects {
 		if obj == nil {
-			return fmt.Errorf("app.windows[%d]: expected window object", i)
+			return nil, fmt.Errorf("app.windows[%d]: expected window object", i)
 		}
 		// Ignore unknown keys here so the migration report can name them.
 		// Gouri's two native extensions are handled by tauriWindowRaw.
@@ -184,23 +182,37 @@ func (windows *tauriV2Windows) UnmarshalJSON(data []byte) error {
 		}
 		raw, err := json.Marshal(known)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		decoded, err := tauriutils.DecodeWindowConfig(raw)
+		decoded, err := schema.DecodeWindowConfig(raw)
 		if err != nil {
-			return fmt.Errorf("app.windows[%d]: %w", i, err)
+			return nil, fmt.Errorf("app.windows[%d]: %w", i, err)
 		}
 		// Tauri accepts RGB and RGBA tuples, objects and hex strings.
 		// Gouri's native window option accepts hex strings.
 		if c := decoded.BackgroundColor; c != nil {
 			obj["backgroundColor"] = json.RawMessage(fmt.Sprintf(`"#%02x%02x%02x%02x"`, c.R, c.G, c.B, c.A))
 		}
+		// A legacy hex string may be invalid for the current config reader.
+		// Persist its decoded bytes, leaving all other effect settings intact.
+		if e := decoded.WindowEffects; schema.Color == tauriutils.RadixColor && e != nil && e.Color != nil {
+			var effects map[string]json.RawMessage
+			if err := json.Unmarshal(obj["windowEffects"], &effects); err != nil {
+				return nil, err
+			}
+			c := e.Color
+			effects["color"] = json.RawMessage(fmt.Sprintf("[%d,%d,%d,%d]", c.R, c.G, c.B, c.A))
+			obj["windowEffects"], err = json.Marshal(effects)
+			if err != nil {
+				return nil, err
+			}
+		}
 		raw, err = json.Marshal(obj)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := json.Unmarshal(raw, &result[i]); err != nil {
-			return fmt.Errorf("app.windows[%d]: %w", i, err)
+			return nil, fmt.Errorf("app.windows[%d]: %w", i, err)
 		}
 		// Defaults apply only to omitted fields. In particular, "" is
 		// distinct from both the default label and the default app path.
@@ -213,8 +225,7 @@ func (windows *tauriV2Windows) UnmarshalJSON(data []byte) error {
 			result[i].TitleBarStyle = decoded.TitleBarStyle.String()
 		}
 	}
-	*windows = result
-	return nil
+	return result, nil
 }
 
 type tauriWindowRaw struct {
@@ -644,7 +655,12 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 
 	var rawWindows []tauriWindowRaw
 	if raw.App != nil && len(raw.App.Windows) > 0 {
-		rawWindows = raw.App.Windows
+		schema, _ := tauriutils.WindowSchemaForVersion(cargo.dependencies["tauri/tauri-utils"])
+		var err error
+		rawWindows, err = decodeTauriV2Windows(raw.App.Windows, schema)
+		if err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("parse %s: %w", tctx.fileName, err)
+		}
 	} else if raw.Tauri != nil && len(raw.Tauri.Windows) > 0 {
 		rawWindows = raw.Tauri.Windows
 	}

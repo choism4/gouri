@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/dpi"
-	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -272,7 +271,7 @@ func decodeTitleBarStyle(v any) (tauriutils.TitleBarStyle, error) {
 }
 
 func setBackgroundColorCommand(inv ipc.Invoke) (func(*Window) (any, error), error) {
-	format := windowSchemaFor(windowContext(inv)).color
+	format := windowSchemaFor(windowContext(inv)).Color
 	return optionSetter(format.Decode, (*Window).SetBackgroundColor)(inv)
 }
 
@@ -307,23 +306,14 @@ func windowContext(inv ipc.Invoke) *Context {
 	return nil
 }
 
-func windowSchemaFor(ctx *Context) windowSchema {
+func windowSchemaFor(ctx *Context) tauriutils.WindowSchema {
 	if ctx != nil {
-		if v, err := semver.ParseVersion(ctx.TauriDependencies["tauri/tauri-utils"]); err == nil && v.Major == 2 {
-			s := windowSchema{minor: v.Minor}
-			switch {
-			case v.Minor == 0:
-				s.color = tauriutils.TupleColor
-			case v.Minor < 10 || v.Minor == 10 && v.Patch < 3:
-				s.color = tauriutils.RadixColor
-			}
-			return s
-		}
-		if coreAtLeast13(ctx.TauriCrateVersion) {
-			return windowSchema{minor: 11}
+		schema, locked := tauriutils.WindowSchemaForVersion(ctx.TauriDependencies["tauri/tauri-utils"])
+		if locked || coreAtLeast13(ctx.TauriCrateVersion) {
+			return schema
 		}
 	}
-	return windowSchema{minor: 10}
+	return tauriutils.WindowSchema{Minor: 10}
 }
 
 // Window creation, webview windows and current child views share the
@@ -333,10 +323,10 @@ func decodeWindowOptions(inv ipc.Invoke) (*tauriutils.WindowConfig, error) {
 	schema := windowSchemaFor(ctx)
 	validate := windowConfigShape
 	switch {
-	case schema.minor >= 11:
+	case schema.Minor >= 11:
 		validate = windowConfigShape13
-	case schema.minor < 10 || schema.color != tauriutils.CurrentColor:
-		validate = schema.configShape()
+	case schema.Minor < 10 || schema.Color != tauriutils.CurrentColor:
+		validate = windowConfigShapeFor(schema)
 	}
 	return decodeArgument(inv, "options", false, func(v any) (tauriutils.WindowConfig, error) {
 		return decodeWindowConfigWith(v, validate, ctx != nil && ctx.URLPattern)
@@ -344,7 +334,7 @@ func decodeWindowOptions(inv ipc.Invoke) (*tauriutils.WindowConfig, error) {
 }
 
 func setEffectsCommand(inv ipc.Invoke) (func(*Window) (any, error), error) {
-	validate := windowSchemaFor(windowContext(inv)).effects()
+	validate := effectsShapeFor(windowSchemaFor(windowContext(inv)))
 	decode := func(v any) (tauriutils.WindowEffectsConfig, error) {
 		return decodeEffectsWith(v, validate)
 	}

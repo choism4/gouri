@@ -336,7 +336,7 @@ func createChildWebview(invoke ipc.Invoke, plugin string) (ipc.IpcResponse, *ipc
 	var c *tauriutils.WindowConfig
 	var err error
 	if legacy {
-		c, err = decodeArgument(invoke, "options", false, childWebviewConfig(version, label, windowSchemaFor(app.core.context).effects()))
+		c, err = decodeArgument(invoke, "options", false, childWebviewConfig(version, label, effectsShapeFor(windowSchemaFor(app.core.context))))
 	} else {
 		c, err = decodeWindowOptions(invoke)
 	}
@@ -718,7 +718,7 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 					if ie != nil {
 						return nil, ie
 					}
-					format := windowSchemaFor(windowContext(invoke)).color
+					format := windowSchemaFor(windowContext(invoke)).Color
 					color, err := decodeArgument(invoke, "value", true, format.Decode)
 					if err != nil {
 						return nil, invokeErrPtr(err)

@@ -307,8 +307,8 @@ var (
 	classicEffectsShape = windowEffectsShape(false, tauriutils.RadixColor)
 	radixEffectsShape   = windowEffectsShape(true, tauriutils.RadixColor)
 	effectsShape        = windowEffectsShape(true, tauriutils.CurrentColor)
-	windowConfigShape   = windowSchema{minor: 10}.configShape()
-	windowConfigShape13 = windowSchema{minor: 11}.configShape()
+	windowConfigShape   = windowConfigShapeFor(tauriutils.WindowSchema{Minor: 10})
+	windowConfigShape13 = windowConfigShapeFor(tauriutils.WindowSchema{Minor: 11})
 )
 
 func windowEffectsShape(liquidGlass bool, format tauriutils.ColorFormat) shape {
@@ -331,20 +331,13 @@ func windowEffectsShape(liquidGlass bool, format tauriutils.ColorFormat) shape {
 	return structure("WindowEffectsConfig", true, fields...)
 }
 
-// WindowConfig and WindowEffectsConfig come from tauri-utils. Their
-// serde formats can change independently of the tauri crate.
-type windowSchema struct {
-	minor uint64
-	color tauriutils.ColorFormat
-}
-
-func (s windowSchema) effects() shape {
+func effectsShapeFor(s tauriutils.WindowSchema) shape {
 	switch {
-	case s.minor == 0:
+	case s.Minor == 0:
 		return tupleEffectsShape
-	case s.minor < 10:
+	case s.Minor < 10:
 		return classicEffectsShape
-	case s.color == tauriutils.RadixColor:
+	case s.Color == tauriutils.RadixColor:
 		return radixEffectsShape
 	default:
 		return effectsShape
@@ -422,8 +415,8 @@ func childWebviewConfig(version, label string, effects shape) func(any) (tauriut
 	}
 }
 
-func (s windowSchema) configShape() shape {
-	minor, format := s.minor, s.color
+func windowConfigShapeFor(s tauriutils.WindowSchema) shape {
+	minor, format := s.Minor, s.Color
 	webviewURL := untagged("WebviewUrlDeserializer", scalar[string])
 	margin := structure("PreventOverflowMargin", true,
 		shapeField{[]string{"width"}, scalar[uint32], required}, shapeField{[]string{"height"}, scalar[uint32], required})
@@ -483,7 +476,7 @@ func (s windowSchema) configShape() shape {
 		{[]string{"tabbingIdentifier", "tabbing-identifier"}, text, hasDefault},
 		{[]string{"additionalBrowserArgs", "additional-browser-args"}, text, hasDefault},
 		{[]string{"shadow"}, flag, hasDefault},
-		{[]string{"windowEffects", "window-effects"}, optional(s.effects()), hasDefault},
+		{[]string{"windowEffects", "window-effects"}, optional(effectsShapeFor(s)), hasDefault},
 		{[]string{"incognito"}, flag, hasDefault},
 		{[]string{"parent"}, text, isOption},
 		{[]string{"proxyUrl", "proxy-url"}, optional(proxyURL), isOption},
@@ -518,35 +511,9 @@ func (s windowSchema) configShape() shape {
 		}
 	}
 	fields = slices.DeleteFunc(fields, func(field shapeField) bool {
-		return minor < windowFieldSince(field.names[0])
+		return !s.HasField(field.names[0])
 	})
 	return structure("WindowConfig", true, fields...)
-}
-
-// Keep the declaration order for sequence values and serde's unknown-field
-// diagnostics. Versions here belong to tauri-utils, not tauri.
-func windowFieldSince(name string) uint64 {
-	switch name {
-	case "windowClassname", "useHttpsScheme", "devtools", "backgroundColor":
-		return 1
-	case "backgroundThrottling":
-		return 2
-	case "trafficLightPosition", "javascriptDisabled":
-		return 3
-	case "preventOverflow", "allowLinkPreview", "disableInputAccessoryView":
-		return 4
-	case "focusable":
-		return 7
-	case "dataDirectory", "dataStoreIdentifier", "scrollBarStyle":
-		return 8
-	case "activityName", "createdByActivityName", "requestedBySceneIdentifier", "generalAutofillEnabled":
-		return 9
-	case "noRedirectionBitmap", "limitNavigationsToAppBoundDomains":
-		return 10
-	case "browserAcceleratorKeys", "profileIdentifier", "onNewWindow":
-		return 11
-	}
-	return 0
 }
 
 // configWith decodes a window configuration in which v is the value of key, or v itself.
