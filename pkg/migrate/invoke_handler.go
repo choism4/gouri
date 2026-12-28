@@ -83,12 +83,14 @@ func (h invokeHandler) commandPaths() ([]registeredPath, bool) {
 		var guards []string
 		disabled := false
 		for strings.HasPrefix(part, "#[") {
-			guard, rest, ok := builderCondition(part)
+			guard, rest, ok := h.target.features.builderCondition(part)
 			if !ok {
 				return nil, false
 			}
 			disabled = disabled || guard == "false"
-			guards = append(guards, guard)
+			if guard != "true" && !slices.Contains(guards, guard) {
+				guards = append(guards, guard)
+			}
 			part = rest
 		}
 		// cfg(test) functions are absent from a production scan.
@@ -96,8 +98,7 @@ func (h invokeHandler) commandPaths() ([]registeredPath, bool) {
 			continue
 		}
 		path := pathSeparator.ReplaceAllString(part, "::")
-		// Platform guards use the Go build target. Feature guards, nested
-		// macros and computed paths still require the Rust build context.
+		// Nested macros and computed paths still require the Rust build context.
 		if path == "" || rustTypePath.FindString(path) != path {
 			return nil, false
 		}
@@ -250,6 +251,7 @@ func bothTargets(a, b string) string {
 // and the function itself. Keep the Rust predicates to check overlap,
 // and emit only the Go conditions produced by platformExpr.
 type commandTarget struct {
+	features   rustFeatures
 	guard      string
 	predicates []string
 	unknown    bool
@@ -265,9 +267,12 @@ func (t commandTarget) restrict(attrs []rustAttr) commandTarget {
 			continue
 		}
 		expr, close := strings.CutSuffix(strings.TrimSpace(body), ")")
-		guard, known := platformExpr(expr)
+		guard, known := t.features.platformExpr(expr)
 		if !ok || !close || !known {
 			t.unknown = true
+			continue
+		}
+		if guard == "true" {
 			continue
 		}
 		t.guard = bothTargets(t.guard, guard)
@@ -278,7 +283,7 @@ func (t commandTarget) restrict(attrs []rustAttr) commandTarget {
 
 func (t commandTarget) active(target cargoTarget) bool {
 	for _, p := range t.predicates {
-		if !target.matchCfg(p, true) {
+		if !target.evalCfg(p, true, t.features[target.platform]) {
 			return false
 		}
 	}

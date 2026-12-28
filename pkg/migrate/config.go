@@ -299,6 +299,14 @@ type ProjectConfigResult struct {
 // overlays (merged with RFC 7396 like Tauri does) into gouri.conf.json and per-platform
 // gouri.<platform>.conf.json overlays.
 func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, error) {
+	root := opts.ProjectRoot
+	if root == "" {
+		root = filepath.Dir(opts.SrcTauriDir)
+	}
+	return translateProjectConfig(opts, loadCargoMember(root, opts.SrcTauriDir))
+}
+
+func translateProjectConfig(opts ProjectConfigOptions, member cargoMember) (ProjectConfigResult, error) {
 	var res ProjectConfigResult
 	confPath, err := findTauriConfigFile(opts.SrcTauriDir)
 	if err != nil {
@@ -329,7 +337,7 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 		tctx.projectRoot = filepath.Dir(opts.SrcTauriDir)
 	}
 	tctx.tauriCLI = tctx.cliVersion()
-	tctx.cargo = loadCargoMember(tctx.projectRoot, tctx.srcTauriDir)
+	tctx.cargo = member
 	baseJSON, err := json.Marshal(baseValue)
 	if err != nil {
 		return res, err

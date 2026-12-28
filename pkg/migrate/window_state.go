@@ -42,7 +42,7 @@ func (b *pluginBuilder) flags(expr string) string {
 	var mask strings.Builder
 	mask.WriteString("func() tauriplugin.StateFlags {\n")
 	for _, stmt := range parts[:len(parts)-1] {
-		condition, text, ok := builderCondition(stmt)
+		condition, text, ok := item.scope.commandTarget.features.builderCondition(stmt)
 		if !ok {
 			return ""
 		}

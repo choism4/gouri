@@ -176,6 +176,8 @@ type RustStruct struct {
 
 // RustField represents a field inside a RustStruct.
 type RustField struct {
+	features rustFeatures // only when migrating a Cargo project
+
 	InputName         *string  `json:"inputName,omitempty"` // non-nil for a different deserialize key
 	tupleExpr         string   // tuple element names after resolving module imports
 	Cfg               []string `json:"cfg,omitempty"`

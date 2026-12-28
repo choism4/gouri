@@ -3,6 +3,7 @@ package migrate
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -10,7 +11,7 @@ import (
 // project on a different OS from the machine that ran migrate. Keep one Go
 // struct and select its wire fields at the target, in both directions.
 // Only the expressions constructed below are printed as Go code.
-func platformExpr(input string) (string, bool) {
+func (features rustFeatures) platformExpr(input string) (string, bool) {
 	s := strings.TrimSpace(input)
 	switch s {
 	case "unix":
@@ -37,7 +38,7 @@ func platformExpr(input string) (string, bool) {
 			if strings.TrimSpace(part) == "" && i == len(parts)-1 {
 				break
 			}
-			p, ok := platformExpr(part)
+			p, ok := features.platformExpr(part)
 			if !ok {
 				return "", false
 			}
@@ -47,16 +48,15 @@ func platformExpr(input string) (string, bool) {
 			if len(preds) != 1 {
 				return "", false
 			}
+			switch preds[0] {
+			case "true":
+				return "false", true
+			case "false":
+				return "true", true
+			}
 			return "!(" + preds[0] + ")", true
 		}
-		if len(preds) == 0 {
-			return fmt.Sprint(op == "all"), true
-		}
-		join := " && "
-		if op == "any" {
-			join = " || "
-		}
-		return "(" + strings.Join(preds, join) + ")", true
+		return combineCfg(preds, op == "any"), true
 	}
 	k, v, found := strings.Cut(s, "=")
 	if !found {
@@ -67,9 +67,16 @@ func platformExpr(input string) (string, bool) {
 		return "", false
 	}
 	switch strings.TrimSpace(k) {
+	case "feature":
+		if features == nil {
+			return "", false
+		}
+		return features.condition(s), true
+	case "target_arch", "target_pointer_width", "target_vendor", "target_endian":
+		return features.condition(s), true
 	case "target_family":
 		if value == "unix" || value == "windows" {
-			return platformExpr(value)
+			return features.platformExpr(value)
 		}
 	case "target_os":
 		if value == "macos" {
@@ -80,18 +87,47 @@ func platformExpr(input string) (string, bool) {
 	return "", false
 }
 
-// A build feature or another unsupported cfg expression needs a decision
-// from the app author. Keep the field and any independent platform guards.
+// Features that are always on (or off) can reduce multiple Rust predicates
+// to the same Go expression. Fold constants and repeated terms before
+// emitting a guard so go vet never sees e.g. true || true.
+func combineCfg(preds []string, anyOf bool) string {
+	identity, short, op := "true", "false", " && "
+	if anyOf {
+		identity, short, op = "false", "true", " || "
+	}
+	var terms []string
+	for _, p := range preds {
+		if p == short {
+			return short
+		}
+		if p != identity && !slices.Contains(terms, p) {
+			terms = append(terms, p)
+		}
+	}
+	if len(terms) == 0 {
+		return identity
+	}
+	if len(terms) == 1 {
+		return terms[0]
+	}
+	return "(" + strings.Join(terms, op) + ")"
+}
+
+// Keep independent platform guards even if a custom cfg needs review.
 func fieldConditions(s string, f RustField) (string, []string) {
 	var predicates, warnings []string
 	for _, raw := range f.Cfg {
-		if condition, ok := platformExpr(raw); ok {
+		if condition, ok := f.features.platformExpr(raw); ok {
 			predicates = append(predicates, condition)
 		} else {
 			warnings = append(warnings, fmt.Sprintf("struct %s.%s needs manual translation for cfg(%s)", s, f.GoName, raw))
 		}
 	}
-	return strings.Join(predicates, " && "), warnings
+	guard := combineCfg(predicates, false)
+	if guard == "true" {
+		guard = ""
+	}
+	return guard, warnings
 }
 
 func (plan *normalizedCodegenPlan) platformFields() {

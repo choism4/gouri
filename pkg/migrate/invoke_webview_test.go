@@ -48,6 +48,8 @@ func TestMigratedInvokeWebview(t *testing.T) {
 		"EchoLabels":         `return args.Value,nil`,
 		"EchoDirective":      `return args.Value,nil`,
 		"EchoScore":          `return args.Value,nil`,
+		"EchoPreview":        `return args.Value,nil`,
+		"EchoLabel":          `return args.Value,nil`,
 		"EchoView":           `return args.Value,nil`,
 		"EchoTheme":          `return args.Value,nil`,
 		"EchoLayout":         `return args.Value,nil`,

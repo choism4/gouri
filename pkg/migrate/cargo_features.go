@@ -9,17 +9,21 @@ import (
 // only when another edge enables that dependency. Resolve the two decisions
 // separately so their order, duplicates and alias cycles do not matter.
 type cargoSelection struct {
+	local     map[string]bool
 	enabled   map[string]bool
 	forwarded map[string][]string
 }
 
 func selectCargoFeatures(manifest map[string]any, requested []string) cargoSelection {
-	selected := cargoSelection{enabled: make(map[string]bool), forwarded: make(map[string][]string)}
+	selected := cargoSelection{local: make(map[string]bool), enabled: make(map[string]bool), forwarded: make(map[string][]string)}
 	pkg, _ := manifest["package"].(map[string]any)
 	name, _ := pkg["name"].(string)
 	aliases, _ := manifest["features"].(map[string]any)
 	seen := make(map[string]bool)
-	queue := []string{"default"}
+	var queue []string
+	if _, defined := aliases["default"]; defined {
+		queue = append(queue, "default")
+	}
 	for _, arg := range requested {
 		queue = append(queue, strings.FieldsFunc(arg, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' })...)
 	}
@@ -47,7 +51,9 @@ func selectCargoFeatures(manifest map[string]any, requested []string) cargoSelec
 			continue
 		}
 		children, group := aliases[feature].([]any)
-		if !group {
+		if group {
+			selected.local[feature] = true
+		} else {
 			selected.enabled[feature] = true
 		}
 		for _, c := range children {

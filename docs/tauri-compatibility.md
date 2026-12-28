@@ -131,8 +131,13 @@ As in Tauri's `generate_handler!`, the first active registration for a
 wire name wins. Migration selects recognized platform guards on handler
 entries, command functions and entry points at build time. It can resolve
 separate desktop and mobile registrations when the targets are disjoint.
-Arbitrary macros, Cargo feature predicates and overlapping builders may
-require manual work. When a handler list cannot be resolved, migration
+With a Cargo manifest, it evaluates local `cfg(feature = "...")` flags for
+each platform using the defaults, aliases and `build.features` in the
+merged Tauri configuration. This also applies to named Serde fields and
+their input and output keys. Dependency features such as `tauri/tray-icon`
+do not become local flags. If the original build uses additional Cargo
+command-line flags, custom build-script conditions, arbitrary macros or
+overlapping builders, check those by hand. When a handler list cannot be resolved, migration
 warns and retains the discovered commands. Review that list before exposing
 the backend. The library-mode `BindStruct` API also supports Go aliases.
 

@@ -67,6 +67,10 @@ func (t cargoTarget) cfg(expr string) bool {
 // tauri-build sets desktop and mobile for the crate. Cargo's dependency
 // selection runs before that build script and must not see those flags.
 func (t cargoTarget) matchCfg(expr string, tauriBuild bool) bool {
+	return t.evalCfg(expr, tauriBuild, nil)
+}
+
+func (t cargoTarget) evalCfg(expr string, tauriBuild bool, features map[string]bool) bool {
 	platform := t.platform
 	s := strings.TrimSpace(expr)
 	switch s {
@@ -88,13 +92,13 @@ func (t cargoTarget) matchCfg(expr string, tauriBuild bool) bool {
 			parts = parts[:n-1]
 		}
 		if op == "not" {
-			return len(parts) == 1 && !t.matchCfg(parts[0], tauriBuild)
+			return len(parts) == 1 && !t.evalCfg(parts[0], tauriBuild, features)
 		}
 		if op != "all" && op != "any" {
 			return false
 		}
 		for _, part := range parts {
-			if t.matchCfg(part, tauriBuild) == (op == "any") {
+			if t.evalCfg(part, tauriBuild, features) == (op == "any") {
 				return op == "any"
 			}
 		}
@@ -109,6 +113,8 @@ func (t cargoTarget) matchCfg(expr string, tauriBuild bool) bool {
 		return false
 	}
 	switch strings.TrimSpace(key) {
+	case "feature":
+		return features[value]
 	case "target_family":
 		return value == "windows" && platform == "windows" || value == "unix" && platform != "windows"
 	case "target_os":

@@ -340,6 +340,29 @@ fn echo_directive(value: Directive) -> Directive { value }
 #[tauri::command]
 fn echo_score(value: Score) -> Score { value }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Preview {
+    id: u16,
+    #[cfg(feature="labels")]
+    title: String,
+    #[cfg(not(feature="labels"))]
+    caption: String,
+    #[cfg(all(feature="default", any(feature="history", feature="preview")))]
+    icons: Vec<u8>,
+    #[cfg(feature="history")]
+    history: u32,
+    #[cfg(all(not(feature="history"),any(target_pointer_width="64",target_pointer_width="32")))]
+    next: Option<String>,
+}
+#[tauri::command]
+fn echo_preview(value: Preview) -> Preview { value }
+#[cfg(feature="labels")]
+#[tauri::command]
+fn echo_label(value: String) -> String { value }
+#[tauri::command]
+fn echo_future(value: u8) -> u8 { value }
+
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -846,6 +869,11 @@ fn main() {
             echo_labels,
             echo_directive,
             echo_score,
+            echo_preview,
+            #[cfg(feature="labels")]
+            echo_label,
+            #[cfg(feature="history")]
+            echo_future,
             echo_view,
             echo_record,
             list_bytes,

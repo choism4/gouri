@@ -135,12 +135,13 @@ func Run(opts Options) (Report, error) {
 		return Report{}, fmt.Errorf("emit-main requires package name \"main\", got %q", pkgName)
 	}
 
-	confRes, err := TranslateProjectConfig(ProjectConfigOptions{
+	member := loadCargoMember(projectRoot, srcTauriDir)
+	confRes, err := translateProjectConfig(ProjectConfigOptions{
 		SrcTauriDir: srcTauriDir,
 		OutputDir:   outDir,
 		FrontendDir: resolveFrontendDir(projectRoot, srcTauriDir),
 		ProjectRoot: projectRoot,
-	})
+	}, member)
 	if err != nil {
 		return Report{}, err
 	}
@@ -180,7 +181,7 @@ func Run(opts Options) (Report, error) {
 
 	nativeSignals, _ := DetectNativeEngineSignalsInDir(srcTauriDir)
 
-	scanRes, err := scanRustProject(srcTauriDir, opts.IncludeTests, true)
+	scanRes, err := scanRustProjectWithFeatures(srcTauriDir, opts.IncludeTests, true, projectFeatures(member, configs))
 	if err != nil {
 		return Report{}, err
 	}
@@ -252,7 +253,6 @@ func Run(opts Options) (Report, error) {
 	var tauriPlugins, pluginWarnings []string
 	var pluginBlock pluginCode
 	if shouldEmitMain {
-		member := loadCargoMember(projectRoot, srcTauriDir)
 		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders)
 	}
 

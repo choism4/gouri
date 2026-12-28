@@ -142,7 +142,7 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		if body[pos] == ';' && binding != nil && b.plugin.name != "global-shortcut" {
 			tail := strings.TrimSpace(body[pos+1:])
 			name := binding[1]
-			cond, rest, ok := builderCondition(tail)
+			cond, rest, ok := b.scope.commandTarget.features.builderCondition(tail)
 			if !ok {
 				return false
 			}
@@ -209,7 +209,7 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 	}
 }
 
-func builderCondition(text string) (condition, rest string, ok bool) {
+func (features rustFeatures) builderCondition(text string) (condition, rest string, ok bool) {
 	rest = strings.TrimSpace(text)
 	if !strings.HasPrefix(rest, "#[") {
 		return "", rest, true
@@ -222,7 +222,7 @@ func builderCondition(text string) (condition, rest string, ok bool) {
 	if !found || strings.TrimSpace(name) != "cfg" || !strings.HasSuffix(arg, ")") {
 		return "", "", false
 	}
-	condition, ok = platformExpr(arg[:len(arg)-1])
+	condition, ok = features.platformExpr(arg[:len(arg)-1])
 	return condition, strings.TrimSpace(rest[end:]), ok
 }
 

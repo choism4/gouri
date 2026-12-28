@@ -10,3 +10,9 @@ tauri-build="=2.7.6"
 tauri={version="=2.12.7",features=["custom-protocol","image-png"]}
 serde={version="=1.0.230",features=["derive"]}
 serde_json="=1.0.157"
+
+[features]
+default=["preview"]
+preview=["labels"]
+labels=[]
+history=[]

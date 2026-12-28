@@ -34,6 +34,10 @@ func ScanRustProject(srcTauriDir string, includeTests bool) (RustScanResult, err
 }
 
 func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustScanResult, error) {
+	return scanRustProjectWithFeatures(srcTauriDir, includeTests, forBackend, nil)
+}
+
+func scanRustProjectWithFeatures(srcTauriDir string, includeTests, forBackend bool, features rustFeatures) (RustScanResult, error) {
 	files, readWarnings, err := readRustSourceFiles(srcTauriDir, includeTests)
 	if err != nil {
 		return RustScanResult{}, err
@@ -47,7 +51,7 @@ func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustSca
 	combined.warnings = append(combined.warnings, readWarnings...)
 
 	for _, f := range files {
-		fileScan := parseRustSourceRaw(f.relPath, f.src, includeTests)
+		fileScan := features.parseRustSource(f.relPath, f.src, includeTests)
 		combined.modules = append(combined.modules, fileScan.modules...)
 		combined.structs = append(combined.structs, fileScan.structs...)
 		combined.payloads = append(combined.payloads, fileScan.payloads...)
@@ -64,6 +68,13 @@ func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustSca
 	if forBackend && !includeTests && len(readWarnings) == 0 {
 		selectRegisteredCommands(&combined)
 		builders = resolvePluginSetups(combined.modules, srcTauriDir)
+	}
+	for _, s := range combined.records() {
+		for i, f := range s.Fields {
+			if len(f.Cfg) > 0 {
+				s.Fields[i].features = features
+			}
+		}
 	}
 	res := finalizeRustScan(combined)
 	res.pluginBuilders = builders
@@ -142,6 +153,10 @@ func ParseRustSourceWithOptions(relFile, src string, includeTests bool) RustScan
 }
 
 func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
+	return rustFeatures(nil).parseRustSource(relFile, src, includeTests)
+}
+
+func (features rustFeatures) parseRustSource(relFile, src string, includeTests bool) rawRustScan {
 	cleaned := stripRustCommentsPreserveLines(src)
 	out := rawRustScan{
 		injectedTypes: make(map[string]bool),
@@ -155,6 +170,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 	}
 	var candidates []candidate
 	scopes := []*rustModule{newRustModule(sourceModule(relFile))}
+	scopes[0].commandTarget.features = features
 	out.modules = append(out.modules, scopes[0])
 	var pendingAttrs []rustAttr
 	line := 1

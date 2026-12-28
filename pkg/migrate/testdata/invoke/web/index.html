@@ -299,6 +299,16 @@ async function main(){
     score,{...score,"😃":"yes"},{...score,"😃":null},{...score,"😃":1},{top:10,"-":4},
     {"top,score":5},{...score,"-":256},[1,2,"x"],[1,2],[1],[],null,{},false
   ]) await test("echo_score",{value})
+  const preview={id:2,title:"이름",icons:[0,255,1]}
+  for(const value of [
+    preview,{...preview,next:"card"},{id:1,title:"Name",icons:[]},{...preview,caption:"caption"},
+    {...preview,history:2},{...preview,title:3},{...preview,icons:[256]},{...preview,icons:42},
+    {...preview,next:3},{},{id:3},{id:7,title:"Hi"},[7,"Hi",[4],"Link"],[7,"Hi",[]], [7],[],null
+  ])await test("echo_preview",{value})
+  for(const value of [true,3,"enabled",null,{},[]]){
+    await test("echo_label",{value})
+    await test("echo_future",{value})
+  }
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
