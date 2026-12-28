@@ -50,8 +50,8 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 	combined.injectedTypes = make(map[string]bool)
 	combined.warnings = append(combined.warnings, readWarnings...)
 
-	for _, f := range files {
-		fileScan := features.parseRustSource(f.relPath, f.src, includeTests)
+	scans := scanModuleFiles(files, features, includeTests, forBackend && !includeTests && len(readWarnings) == 0)
+	for _, fileScan := range scans {
 		combined.modules = append(combined.modules, fileScan.modules...)
 		combined.structs = append(combined.structs, fileScan.structs...)
 		combined.payloads = append(combined.payloads, fileScan.payloads...)
@@ -125,6 +125,7 @@ type rawCommandParam struct {
 }
 
 type rawRustScan struct {
+	external      []moduleDeclaration
 	modules       []*rustModule
 	structs       []moduleStruct
 	payloads      []moduleStruct
@@ -157,10 +158,10 @@ func ParseRustSourceWithOptions(relFile, src string, includeTests bool) RustScan
 }
 
 func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
-	return rustFeatures(nil).parseRustSource(relFile, src, includeTests)
+	return commandTarget{}.parseRustSource(relFile, src, includeTests)
 }
 
-func (features rustFeatures) parseRustSource(relFile, src string, includeTests bool) rawRustScan {
+func (target commandTarget) parseRustSource(relFile, src string, includeTests bool) rawRustScan {
 	cleaned := stripRustCommentsPreserveLines(src)
 	out := rawRustScan{
 		injectedTypes: make(map[string]bool),
@@ -174,7 +175,8 @@ func (features rustFeatures) parseRustSource(relFile, src string, includeTests b
 	}
 	var candidates []candidate
 	scopes := []*rustModule{newRustModule(sourceModule(relFile))}
-	scopes[0].commandTarget.features = features
+	scopes[0].commandTarget = target
+	scopes[0].conditional = target.unknown || target.guard != ""
 	out.modules = append(out.modules, scopes[0])
 	var pendingAttrs []rustAttr
 	line := 1
@@ -417,17 +419,20 @@ func (features rustFeatures) parseRustSource(relFile, src string, includeTests b
 			}
 
 			if word == "mod" {
-				// Allow scanning inside `mod foo { ... }` blocks, while skipping `mod foo;`.
+				// Out-of-line modules are read separately. Carry the same cfg
+				// predicates into foo.rs and foo/mod.rs as into an inline mod.
 				p, nl := skipSpaceAndCountLines(cleaned, wordEnd)
 				line += nl
 				name, p := readIdent(cleaned, p)
 				p, nl = skipSpaceAndCountLines(cleaned, p)
 				line += nl
+				parent := scopes[len(scopes)-1]
+				modulePath := parent.path + "::" + name
 				if p < n && cleaned[p] == ';' {
+					out.external = append(out.external, moduleDeclaration{modulePath, parent.commandTarget.restrict(pendingAttrs)})
 					p++
 				} else if p < n && cleaned[p] == '{' {
-					module := newRustModule(scopes[len(scopes)-1].path + "::" + name)
-					parent := scopes[len(scopes)-1]
+					module := newRustModule(modulePath)
 					module.conditional = parent.conditional || conditionalPlugin(pendingAttrs)
 					module.commandTarget = parent.commandTarget.restrict(pendingAttrs)
 					scopes = append(scopes, module)

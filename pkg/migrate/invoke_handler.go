@@ -169,6 +169,10 @@ func selectRegisteredCommands(raw *rawRustScan) {
 	byName := make(map[string][]handlerArm)
 	listed := make(map[*rawRustCommand]bool)
 	for i, h := range raw.handlers {
+		// A disabled module need not contain a resolvable handler.
+		if h.target.guard != "" && !h.target.overlaps(h.target) {
+			continue
+		}
 		for _, prev := range raw.handlers[:i] {
 			if h.target.overlaps(prev.target) {
 				warn("multiple registrations on the same target")
