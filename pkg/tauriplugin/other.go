@@ -98,6 +98,12 @@ func WebSocket(...WebSocketOption) Plugin { return Plugin{Name: "websocket"} }
 // WindowState does nothing on this system.
 func WindowState(...WindowStateOption) Plugin { return Plugin{Name: "window-state"} }
 
+// FSScope is an error on this system.
+func FSScope(core.App) (FileScope, error) { return nil, errSystem }
+
+// AssetProtocolScope is an error on this system.
+func AssetProtocolScope(core.App) (FileScope, error) { return nil, errSystem }
+
 // CommandLine is an error on this system.
 func CommandLine(core.App) (Arguments, error) { return Arguments{}, errSystem }
 

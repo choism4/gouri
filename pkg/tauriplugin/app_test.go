@@ -16,6 +16,8 @@ import (
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/protocol"
+	"github.com/choism4/gouri/internal/port/tauri/scope"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
@@ -463,9 +465,93 @@ func TestCommandLine(t *testing.T) {
 	}
 }
 
+type testAssetScope struct{ *scope.Scope }
+
+func (testAssetScope) SafePath(name string) (string, error) { return name, nil }
+func (s testAssetScope) FsScope() *scope.Scope              { return s.Scope }
+
+func TestFileScope(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if _, err := AssetProtocolScope(builtApp{}); !errors.Is(err, ErrNotBuilt) {
+		t.Fatalf("unbuilt app: %v", err)
+	}
+	if _, err := AssetProtocolScope(build(t)); err == nil {
+		t.Fatal("asset protocol disabled")
+	}
+
+	assets, err := scope.New(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(FS().Port.(*tauri.Plugin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "App"}, AssetProtocol: &protocol.AssetOptions{Scope: testAssetScope{assets}}}
+	ctx.Config.Identifier = "org.example.books"
+	app, err := b.Build(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	a := builtApp{handle: app.Handle()}
+	fs, err := FSScope(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset, err := AssetProtocolScope(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "file [3].txt")
+	if err := os.WriteFile(path, []byte("book"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var events, once []ScopeEvent
+	id := fs.Listen(func(e ScopeEvent) { events = append(events, e) })
+	fs.Once(func(e ScopeEvent) { once = append(once, e) })
+	if err := fs.AllowFile(path); err != nil {
+		t.Fatal(err)
+	}
+	patterns := fs.AllowedPatterns()
+	if len(patterns) == 0 {
+		t.Fatal("missing grant")
+	}
+	patterns[0] = ""
+	if !fs.IsAllowed(path) || asset.IsAllowed(path) || fs.AllowedPatterns()[0] == "" {
+		t.Fatal("scopes or pattern snapshots share changes")
+	}
+	if err := asset.AllowDirectory(root, true); err != nil {
+		t.Fatal(err)
+	}
+	if !assets.IsAllowed(path) {
+		t.Fatal("grant did not reach the live protocol")
+	}
+	if err := fs.ForbidFile(path); err != nil {
+		t.Fatal(err)
+	}
+	fs.Unlisten(id)
+	if err := fs.AllowFile(path); err != nil {
+		t.Fatal(err)
+	}
+	if fs.IsAllowed(path) || !fs.IsForbidden(path) || len(fs.ForbiddenPatterns()) == 0 || !asset.IsAllowed(path) {
+		t.Fatal("denial should override the grant in the file plugin only")
+	}
+	want := []ScopeEvent{{PathAllowed, path}, {PathForbidden, path}}
+	if !slices.Equal(events, want) || !slices.Equal(once, want[:1]) {
+		t.Fatalf("events: %v, once: %v", events, once)
+	}
+}
+
 func TestAppWithoutThePlugin(t *testing.T) {
 	app := build(t)
 	calls := map[string]func(core.App) error{
+		"fs":        func(a core.App) error { _, err := FSScope(a); return err },
 		"cli":       func(a core.App) error { _, err := CommandLine(a); return err },
 		"autostart": func(a core.App) error { _, err := AutostartEnabled(a); return errors.Join(err, SetAutostart(a, true)) },
 		"deep-link": func(a core.App) error {

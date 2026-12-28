@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/semver"
 	instancecompat "github.com/choism4/gouri/internal/port/tauripluginsingleinstance/compat"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -268,6 +269,11 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 							zbus := member.versions["tauri-plugin-single-instance/zbus"]
 							if instancecompat.ReplacesLinuxInstance(version, zbus) {
 								warnings = append(warnings, fmt.Sprintf("tauri-plugin-single-instance %s with zbus %s allows multiple processes on Linux. Check concurrent writes and deep links before running a second copy.", version, zbus))
+							}
+						}
+						if p.name == "persisted-scope" {
+							if v, err := semver.ParseVersion(version); err == nil && v.Major == 2 && v.Compare(semver.Version{Major: 2, Minor: 4, Patch: 3}) < 0 {
+								warnings = append(warnings, fmt.Sprintf("tauri-plugin-persisted-scope %s saves on grants only. Gouri also saves revocations, as in 2.4.3 and later. A file revoked before quitting can stay blocked after restart.", version))
 							}
 						}
 						call, drivers = p.registration(dep, setup, version)

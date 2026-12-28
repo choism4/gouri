@@ -274,6 +274,29 @@ version="0.6.0"
 	}
 }
 
+func TestWarnAboutLegacyScopeRevocations(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name="viewer"
+version="1.0.0"
+[dependencies]
+tauri-plugin-fs="2"
+tauri-plugin-persisted-scope="2"
+`)
+	m := loadCargoMember(root, dir)
+	for _, tc := range []struct {
+		version string
+		n       int
+	}{{"2.0.0", 1}, {"2.4.2", 1}, {"2.4.3", 0}, {"2.5.0", 0}, {"", 0}} {
+		m.versions = map[string]string{"tauri-plugin-persisted-scope": tc.version}
+		_, warnings, _ := tauriPluginBlock(m, nil, "", nil)
+		if n := strings.Count(strings.Join(warnings, "\n"), "also saves revocations"); n != tc.n {
+			t.Errorf("version %q: %v", tc.version, warnings)
+		}
+	}
+}
+
 func TestWarnAboutSingleInstanceDBusDefaults(t *testing.T) {
 	for _, tc := range []struct {
 		target, plugin, bus string

@@ -12,6 +12,38 @@ import (
 // ErrNotBuilt means that the application has nothing native yet.
 var ErrNotBuilt = errors.New("tauriplugin: the application is not built yet; call this after its first CreateWindow or while it runs")
 
+// ScopeEventKind distinguishes a grant from a denial.
+type ScopeEventKind uint8
+
+const (
+	PathAllowed ScopeEventKind = iota
+	PathForbidden
+)
+
+// ScopeEvent reports the path passed to one of the scope's change methods.
+type ScopeEvent struct {
+	Kind ScopeEventKind
+	Path string
+}
+
+// FileScope is the live file scope used by FSScope or AssetProtocolScope.
+// The two scopes are independent. Denials take precedence over grants.
+// Use paths chosen by the user or otherwise trusted by the backend.
+type FileScope interface {
+	AllowFile(path string) error
+	AllowDirectory(path string, recursive bool) error
+	ForbidFile(path string) error
+	ForbidDirectory(path string, recursive bool) error
+	IsAllowed(path string) bool
+	IsForbidden(path string) bool
+	// Pattern lists are snapshots. Editing a returned slice does not change the scope.
+	AllowedPatterns() []string
+	ForbiddenPatterns() []string
+	Listen(func(ScopeEvent)) uint32
+	Once(func(ScopeEvent)) uint32
+	Unlisten(id uint32)
+}
+
 // StoreFile is a store of the plugin Store. Pages that load the same path have the same values, and get an event for
 // each change. The file is written shortly after a change, and when the application ends.
 type StoreFile interface {

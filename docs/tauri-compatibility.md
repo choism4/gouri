@@ -474,10 +474,23 @@ A locked `websocket` before 2.2.1 accepts the original six configuration
 fields. Later versions add `readBufferSize` and use a different decoder for
 frame and message limits. Gouri retains finite defaults when an older caller
 leaves those limits out. Set explicit limits when they matter to the app.
-`persisted-scope` keeps the files and folders that a person has opened in the
-same file as Tauri's. Add it after `fs`, as in Rust. `localhost` has to be added
-by hand, with the port of the Rust code; as in Tauri, every program on the
-computer can then read the pages.
+
+Use `tauriplugin.FSScope(app)` for `app.fs_scope()` and
+`tauriplugin.AssetProtocolScope(app)` for `app.asset_protocol_scope()`.
+They return separate live scopes. An `AllowFile` in the first does not
+grant `asset://` access. A denial takes priority over an earlier grant.
+Pages still need the relevant command permissions. A backend can observe
+changes with `Listen`, `Once` and `Unlisten`.
+
+Add `persisted-scope` after `fs` to retain file access across launches.
+With `protocol-asset`, use `tauriplugin.PersistedAssetScope()` to save
+the asset scope as well. The two files use the Rust plugin's format.
+Before plugin 2.4.3 only a grant triggered a save, so the last revocation
+could be lost on restart. Gouri saves revocations for all versions.
+Compare the next launch if the source used an older plugin.
+
+Add `localhost` by hand with the port from the Rust code. As in Tauri,
+every program on the computer can then read the pages.
 
 | Plugin | gouri status | Notes |
 |---|---|---|

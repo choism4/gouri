@@ -16,8 +16,10 @@ import (
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/sqlx"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/scope"
 	"github.com/choism4/gouri/internal/port/tauriplugincli"
 	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
+	"github.com/choism4/gouri/internal/port/tauripluginfs"
 	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
 	"github.com/choism4/gouri/internal/port/tauripluginpositioner"
 	"github.com/choism4/gouri/internal/port/tauripluginsql"
@@ -26,21 +28,76 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 )
 
-// find returns what the plugin has left with the application.
-func find[T any](app core.App, plugin string) (state T, handle *tauri.AppHandle, err error) {
+func applicationHandle(app core.App) (*tauri.AppHandle, error) {
 	a, ok := app.(interface{ TauriHandle() any })
 	if !ok {
-		return state, nil, fmt.Errorf("tauriplugin: %T is not an application of runtime.NewApp", app)
+		return nil, fmt.Errorf("tauriplugin: %T is not an application of runtime.NewApp", app)
 	}
-	if handle, ok = a.TauriHandle().(*tauri.AppHandle); !ok {
-		return state, nil, ErrNotBuilt
+	handle, ok := a.TauriHandle().(*tauri.AppHandle)
+	if !ok || handle == nil {
+		return nil, ErrNotBuilt
+	}
+	return handle, nil
+}
+
+// find returns what the plugin has left with the application.
+func find[T any](app core.App, plugin string) (state T, handle *tauri.AppHandle, err error) {
+	handle, err = applicationHandle(app)
+	if err != nil {
+		return state, nil, err
 	}
 	s, ok := tauri.TryState[T](handle)
 	if !ok {
-		return state, nil, fmt.Errorf("tauriplugin: the application does not have the plugin %s; add it with runtime.WithTauriPlugins", plugin)
+		return state, nil, missingPlugin(plugin)
 	}
 	return *s.Inner(), handle, nil
 }
+
+func missingPlugin(plugin string) error {
+	return fmt.Errorf("tauriplugin: the application does not have the plugin %s; add it with runtime.WithTauriPlugins", plugin)
+}
+
+// FSScope returns the scope used by the fs plugin (Rust FsExt::fs_scope).
+// The invoking page must still have permission to call the fs command.
+func FSScope(app core.App) (FileScope, error) {
+	h, err := applicationHandle(app)
+	if err != nil {
+		return nil, err
+	}
+	s := tauripluginfs.Scope(h)
+	if s == nil {
+		return nil, missingPlugin("fs")
+	}
+	return fileScope{s}, nil
+}
+
+// AssetProtocolScope returns the scope used by asset:// (Rust Manager::asset_protocol_scope).
+// It is available when app.security.assetProtocol.enable is true.
+func AssetProtocolScope(app core.App) (FileScope, error) {
+	h, err := applicationHandle(app)
+	if err != nil {
+		return nil, err
+	}
+	s, ok := h.AssetProtocolScope().(interface{ FsScope() *scope.Scope })
+	if !ok || s.FsScope() == nil {
+		return nil, errors.New("tauriplugin: AssetProtocolScope requires app.security.assetProtocol.enable")
+	}
+	return fileScope{s.FsScope()}, nil
+}
+
+type fileScope struct{ *scope.Scope }
+
+func (s fileScope) AllowedPatterns() []string   { return s.AllowedPatternStrings() }
+func (s fileScope) ForbiddenPatterns() []string { return s.ForbiddenPatternStrings() }
+
+func scopeListener(f func(ScopeEvent)) func(scope.Event) {
+	return func(ev scope.Event) {
+		f(ScopeEvent{Kind: ScopeEventKind(ev.Kind), Path: ev.Path})
+	}
+}
+
+func (s fileScope) Listen(f func(ScopeEvent)) uint32 { return s.Scope.Listen(scopeListener(f)) }
+func (s fileScope) Once(f func(ScopeEvent)) uint32   { return s.Scope.Once(scopeListener(f)) }
 
 // SaveWindowState writes the selected properties of the open windows to the
 // WindowState file. Use this before hiding a window to persist its visible
