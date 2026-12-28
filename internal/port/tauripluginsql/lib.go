@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/sqlx"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -27,8 +28,9 @@ var globalAPI string
 
 // Instances is DbInstances: the databases that are loaded. It is the state that the plugin leaves with the application.
 type Instances struct {
-	app     *tauri.AppHandle
-	library string
+	app                *tauri.AppHandle
+	library            string
+	loadWithoutOptions bool
 
 	mu      sync.RWMutex
 	pools   map[string]sqlx.Database
@@ -93,6 +95,8 @@ func (b *Builder) Build() *tauri.Plugin {
 				return fmt.Errorf("Error deserializing 'plugins.sql' within your Tauri configuration: %w", err) //nolint:staticcheck // the text of Tauri
 			}
 			s.app = app
+			version, err := semver.ParseVersion(app.PluginVersion("sql"))
+			s.loadWithoutOptions = err == nil && version.Major == 2 && version.Minor < 6
 			for _, db := range config.preload {
 				if err := s.Load(db, true); err != nil {
 					s.closeAll()

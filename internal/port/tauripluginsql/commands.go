@@ -61,6 +61,14 @@ func (s *Instances) commands() map[string]plugincommand.Command {
 	return map[string]plugincommand.Command{
 		"load": func(c *plugincommand.Call) (any, error) {
 			var db string
+			// In 2.0–2.5 load takes only db and always creates a missing
+			// database. Extra properties are ignored by the command macro.
+			if s.loadWithoutOptions {
+				if err := c.Args("db", &db); err != nil {
+					return nil, err
+				}
+				return db, s.Load(db, true)
+			}
 			var options *loadOptions
 			if err := c.Args("db", &db, "options", &options); err != nil {
 				return nil, err
