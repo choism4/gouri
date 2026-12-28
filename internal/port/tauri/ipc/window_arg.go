@@ -109,4 +109,8 @@ func WindowEffects(liquidGlass bool) []string {
 	return names
 }
 
+func ProgressBarStatuses() []string {
+	return []string{"none", "normal", "indeterminate", "paused", "error"}
+}
+
 func EffectStates() []string { return []string{"followsWindowActiveState", "active", "inactive"} }

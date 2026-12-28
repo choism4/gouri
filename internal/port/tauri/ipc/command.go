@@ -361,6 +361,11 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 	if decoder, ok := dst.(interface{ UnmarshalTauriValue(JSONValue) error }); ok {
 		return decoder.UnmarshalTauriValue(JSONValue{Value: v})
 	}
+	// A versioned record may contain a field whose visitor is chosen
+	// by the source Cargo.lock, even inside a sequence or map.
+	if decoder, ok := dst.(interface{ UnmarshalTauriValueWithHint(JSONValue, string) error }); ok {
+		return decoder.UnmarshalTauriValueWithHint(JSONValue{Value: v}, integer)
+	}
 	if _, ok := out.Addr().Interface().(*json.RawMessage); ok {
 		v = serdejson.RevisitValue(v)
 	}

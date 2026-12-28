@@ -250,7 +250,7 @@ var (
 		shapeField{[]string{"maxWidth"}, pixelShape, isOption}, shapeField{[]string{"maxHeight"}, pixelShape, isOption})
 	directionShape = variants("East", "North", "NorthEast", "NorthWest", "South", "SouthEast", "SouthWest", "West")
 	progressShape  = structure("ProgressBarState", false,
-		shapeField{[]string{"status"}, optional(variants("none", "normal", "indeterminate", "paused", "error")), isOption},
+		shapeField{[]string{"status"}, optional(variants(ipc.ProgressBarStatuses()...)), isOption},
 		shapeField{[]string{"progress"}, optional(scalar[uint64]), isOption})
 	bytesShape = sequence(scalar[uint8])
 	imageShape = untagged("JsImage", expectString("path string"), bytesShape, scalar[uint32], func(v any) (any, error) {

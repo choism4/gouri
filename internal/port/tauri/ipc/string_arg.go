@@ -24,6 +24,8 @@ func stringArgument(value any, hint string) (string, error) {
 	switch hint {
 	case "WindowEffect", "ClassicWindowEffect":
 		return UnitVariant(value, WindowEffects(hint == "WindowEffect"))
+	case "ProgressBarStatus":
+		return UnitVariant(value, ProgressBarStatuses())
 	case "WindowEffectState":
 		return UnitVariant(value, EffectStates())
 	case "UserAttentionType":

@@ -11,6 +11,14 @@ import (
 func tauriWindowName(path string) string {
 	path = strings.TrimPrefix(path, "::")
 	switch path {
+	case "tauri::utils::config::WindowEffectsConfig", "tauri_utils::config::WindowEffectsConfig":
+		return "WindowEffectsConfig"
+	case "tauri::image::JsImage":
+		return "JSImage"
+	case "tauri::window::ProgressBarStatus", "tauri_runtime::ProgressBarStatus":
+		return "ProgressBarStatus"
+	case "tauri::window::ProgressBarState":
+		return "ProgressBarState"
 	case "tauri::WebviewUrl", "tauri::utils::config::WebviewUrl", "tauri_utils::config::WebviewUrl":
 		return "WebviewUrl"
 	case "tauri::path::SafePathBuf":
@@ -60,9 +68,9 @@ func windowBinding(rust string, resolve func(string) string) string {
 	switch name {
 	case "u32":
 		return "uint"
-	case "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
+	case "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return "string"
-	case "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
+	case "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
 		return "tauricmd." + name
 	}
 	if !generic || !strings.HasSuffix(arg, ">") {

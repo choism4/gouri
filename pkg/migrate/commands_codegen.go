@@ -155,6 +155,9 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 	rust = stripRustRefAndLifetime(rust)
 	name := strings.TrimPrefix(rust, "::")
 	if binding := windowBinding(name, p.collectionScalar); binding != "" {
+		if binding == "tauricmd.WindowEffectsConfig" && len(p.commands) > 0 && p.commands[0].classicEffects {
+			return "tauricmd.ClassicWindowEffectsConfig"
+		}
 		return binding
 	}
 	if nz := nonZeroHint(name); nz != "" {
@@ -387,7 +390,7 @@ func (p *normalizedCodegenPlan) collectionScalar(rust string) string {
 func stringScalarHint(rust string) string {
 	name := strings.TrimPrefix(rust, "::")
 	switch kind := tauriWindowName(name); kind {
-	case "u32", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
+	case "u32", "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return kind
 	}
 	switch name {
@@ -486,7 +489,7 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 			}
 			break
 		}
-		if tauriWindowName(rust) == "Color" && len(p.commands) > 0 {
+		if kind := tauriWindowName(rust); (kind == "Color" || kind == "WindowEffectsConfig") && len(p.commands) > 0 {
 			return withKeys(p.commands[0].colorHint)
 		}
 		if hint := p.stringHint(rust); hint != "" {

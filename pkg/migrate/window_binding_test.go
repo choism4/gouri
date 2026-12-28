@@ -117,3 +117,40 @@ func TestNativeBindingGlobAndShadow(t *testing.T) {
 		}
 	}
 }
+
+func TestVisualCommandBindings(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+        mod shared {
+            pub use tauri::utils::config::WindowEffectsConfig as Effects;
+            pub use tauri::image::JsImage as Bitmap;
+            pub use tauri::window::{ProgressBarStatus as Phase,ProgressBarState as Task};
+        }
+        use shared::{Bitmap,Effects};
+        #[tauri::command] fn load(v:Option<Bitmap>){}
+        #[tauri::command] fn phase(v:shared::Phase){}
+        #[tauri::command] fn task(v:shared::Task){}
+        #[tauri::command] fn effects(v:Vec<Effects>)->Vec<Effects>{v}
+    `, false)
+	for _, tc := range []struct{ version, typ, hint string }{
+		{"2.0.2", "[]tauricmd.ClassicWindowEffectsConfig", "ColorTuple"},
+		{"2.9.0", "[]tauricmd.ClassicWindowEffectsConfig", "ColorRadix"},
+		{"2.10.2", "[]tauricmd.WindowEffectsConfig", "ColorRadix"},
+		{"2.10.3", "[]tauricmd.WindowEffectsConfig", ""},
+	} {
+		for i := range scan.Commands {
+			scan.Commands[i].colorHint, scan.Commands[i].classicEffects = windowVisitors(tc.version)
+		}
+		p := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+		want := map[string][2]string{"load": {"*tauricmd.JSImage", ""}, "phase": {"string", "ProgressBarStatus"}, "task": {"tauricmd.ProgressBarState", ""}, "effects": {tc.typ, tc.hint}}
+		if !p.useSequenceTypes() || len(p.commands) != len(want) || len(p.unresolved) != 0 {
+			t.Fatalf("%s: %v", tc.version, p.warnings)
+		}
+		for _, c := range p.commands {
+			f := c.Params[0]
+			got := [2]string{f.GoType, p.scalarHint(f.RustType, f.GoType)}
+			if got != want[c.Name] || c.Name == "effects" && c.GoReturn != tc.typ {
+				t.Errorf("%s %s: input %v, return %s, want %v", tc.version, c.Name, got, c.GoReturn, want[c.Name])
+			}
+		}
+	}
+}

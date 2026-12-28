@@ -826,6 +826,14 @@ were outside that run.
    constructing a response in Go. These rules follow imported and
    re-exported Tauri types. A local struct named `Size` still uses its
    own fields.
+
+   `tauri::image::JsImage` becomes `tauricmd.JSImage`. Check `Kind` to
+   distinguish a path, encoded bytes, a resource ID and raw RGBA pixels.
+   Receiving the argument does not open the path or resolve the image.
+   `tauricmd.ProgressBarState` preserves an absent status or progress.
+   A `WindowEffectsConfig` uses the locked tauri-utils color parser. Before
+   tauri-utils 2.10 the generated type is `ClassicWindowEffectsConfig`,
+   which has no `interactive` field.
 5. **Binary values have several wire types.** For original Tauri calls,
    `Vec<u8>` results are JSON arrays. A raw `tauri::ipc::Response` arrives
    as an `ArrayBuffer`. Verify empty input and views with nonzero offsets.

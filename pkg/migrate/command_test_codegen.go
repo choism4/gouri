@@ -41,6 +41,8 @@ func commandTestSample(b *bytes.Buffer, dst, typ, hint string) {
 			value = "appearanceBased"
 		case "WindowEffectState":
 			value = "active"
+		case "ProgressBarStatus":
+			value = "none"
 		case "UserAttentionType":
 			value = "Informational"
 		default:
