@@ -177,7 +177,7 @@ version="2.13.1"
 	if versions["tauri-plugin-fs"] != "2.8.0" || versions["tauri"] != "2.13.1" {
 		t.Fatal(versions)
 	}
-	_, _, code := tauriPluginBlock(member, nil, "", nil)
+	_, _, code := tauriPluginBlock(member, nil, "", nil, nil)
 	if !strings.Contains(code.calls, "Debounce08:true") {
 		t.Fatalf("workspace lock did not select fs 2.8: %s", code.calls)
 	}
@@ -308,7 +308,7 @@ tauri-plugin-persisted-scope="2"
 		n       int
 	}{{"2.0.0", 1}, {"2.4.2", 1}, {"2.4.3", 0}, {"2.5.0", 0}, {"", 0}} {
 		m.versions = map[string]string{"tauri-plugin-persisted-scope": tc.version}
-		_, warnings, _ := tauriPluginBlock(m, nil, "", nil)
+		_, warnings, _ := tauriPluginBlock(m, nil, "", nil, nil)
 		if n := strings.Count(strings.Join(warnings, "\n"), "also saves revocations"); n != tc.n {
 			t.Errorf("version %q: %v", tc.version, warnings)
 		}
@@ -332,10 +332,60 @@ func TestWarnAboutSingleInstanceDBusDefaults(t *testing.T) {
 		writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='viewer'\nversion='1.0.0'\n["+tc.target+"]\ntauri-plugin-single-instance='2'\n")
 		m := loadCargoMember(root, dir)
 		m.versions = map[string]string{"tauri-plugin-single-instance": tc.plugin, "tauri-plugin-single-instance/zbus": tc.bus}
-		_, warnings, _ := tauriPluginBlock(m, nil, "", nil)
+		_, warnings, _ := tauriPluginBlock(m, nil, "", nil, nil)
 		n := strings.Count(strings.Join(warnings, "\n"), "allows multiple processes on Linux")
 		if (n == 1) != tc.warn || n > 1 {
 			t.Errorf("%+v: %v", tc, warnings)
+		}
+	}
+}
+
+func TestLockedHTTPClientFeatures(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name="viewer"
+version="1.2.3"
+edition="2021"
+[dependencies]
+tauri-plugin-http="2"
+reqwest={version="*",features=["zstd"]}
+helper={path="helper"}
+`)
+	writeFile(t, filepath.Join(dir, "helper", "Cargo.toml"), `[package]
+name="helper"
+version="0.1.0"
+[target.'cfg(target_os="linux")'.dependencies]
+reqwest={version="0.12",features=["gzip"]}
+`)
+	for _, v := range []string{"0.12.24", "0.13.5"} {
+		writeFile(t, filepath.Join(dir, "Cargo.lock"), `version=4
+[[package]]
+name="viewer"
+version="1.2.3"
+dependencies=["tauri-plugin-http","reqwest `+v+`","helper"]
+[[package]]
+name="tauri-plugin-http"
+version="2.10.0"
+dependencies=["reqwest 0.12.24"]
+[[package]]
+name="reqwest"
+version="0.12.24"
+[[package]]
+name="reqwest"
+version="0.13.5"
+[[package]]
+name="helper"
+version="0.1.0"
+dependencies=["reqwest 0.12.24"]
+`)
+		m := loadCargoMember(root, dir)
+		f := cargoFeatureConditions(root, dir, m, nil)
+		for _, target := range []cargoTarget{{platform: "linux", arch: "amd64"}, {platform: "macos", arch: "arm64"}} {
+			c := crate{features: f.http[target]}
+			if c.has("zstd") != (v == "0.12.24") || c.has("gzip") != (target.platform == "linux") {
+				t.Fatalf("app %s, plugin %s: %v on %v", v, m.versions["tauri-plugin-http/reqwest"], c.features, target)
+			}
 		}
 	}
 }

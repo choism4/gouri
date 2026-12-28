@@ -130,7 +130,10 @@ different compression. Automatic log locations can include WebKit's
 script number and line, which depend on how scripts were injected.
 
 Cargo features `gzip`, `deflate`, `brotli` and `zstd` enable response
-decoding in the HTTP plugin. Migration imports the optional
+decoding in the HTTP plugin. Migration also follows features added by
+the app or local Cargo paths to the same `reqwest` dependency. Check
+features added inside registry or Git dependencies separately.
+Migration imports the optional
 [httpbrotli](../pkg/tauriplugin/httpbrotli) and
 [httpzstd](../pkg/tauriplugin/httpzstd) decoders only for enabled codecs.
 The request keeps an explicit `Accept-Encoding`, including `identity` for

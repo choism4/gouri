@@ -4,12 +4,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/pkg/core"
 )
 
-// A dependency of a local crate can enable serde_json features for the
+// A dependency of a local crate can enable features of a shared crate for the
 // application. Read manifests once inside the selected project. Never run
 // Cargo, inspect the user's registry or load a build script.
 type sourceCrate struct {
@@ -17,13 +18,14 @@ type sourceCrate struct {
 	manifest       map[string]any
 }
 
-type serdeSources struct {
-	root    *os.Root
-	byDir   map[string]*sourceCrate
-	unified bool
+type cargoSources struct {
+	root     *os.Root
+	byDir    map[string]*sourceCrate
+	unified  bool
+	versions map[string]string
 }
 
-func (g *serdeSources) dependency(parent *sourceCrate, name string, fields map[string]any) *sourceCrate {
+func (g *cargoSources) dependency(parent *sourceCrate, name string, fields map[string]any) *sourceCrate {
 	path, _ := fields["path"].(string)
 	if g.root == nil || path == "" || filepath.IsAbs(path) {
 		return nil
@@ -58,15 +60,42 @@ func (g *serdeSources) dependency(parent *sourceCrate, name string, fields map[s
 	return nil
 }
 
+type sourceFeatures struct {
+	serdejson.Features
+	compression []string
+}
+
+// Tauri HTTP 2.x uses reqwest 0.12. A second reqwest version in the
+// application has its own features. Prefer resolved dependency edges.
+func (g *cargoSources) sharedHTTPClient(direct bool, c crate, fields map[string]any) bool {
+	if fields["path"] != nil || fields["git"] != nil {
+		return false
+	}
+	client := g.versions["tauri-plugin-http/reqwest"]
+	if app := g.versions["reqwest"]; direct && client != "" && app != "" {
+		return client == app
+	}
+	req := strings.TrimSpace(c.requirement)
+	if exact, ok := strings.CutPrefix(req, "="); ok && client != "" && strings.Count(exact, ".") == 2 {
+		return strings.TrimSpace(exact) == client
+	}
+	if client == "" {
+		client = "0.12"
+	}
+	want := strings.SplitN(client, ".", 3)
+	have := strings.SplitN(strings.TrimLeft(req, "=~^ "), ".", 3)
+	return len(have) >= 2 && len(want) >= 2 && have[0] == want[0] && have[1] == want[1]
+}
+
 // Cargo combines features of each package in a dependency graph,
 // including features forwarded down separate paths. Only reconsider a
 // package when a new feature arrives or default features become enabled.
-func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target cargoTarget, build bool) (f serdejson.Features) {
+func (g *cargoSources) forTarget(app *sourceCrate, requested []string, target cargoTarget, build bool) (f sourceFeatures) {
 	if g.unified {
 		// Resolver 1 unifies build and normal dependencies, proc macros
 		// and target-specific edges even for inactive platforms. Restrict
-		// the union to JSON features. Plugin activation and permissions
-		// still follow the application's actual compilation target.
+		// the union to JSON features and codecs. Plugin activation and
+		// permissions still follow the actual compilation target.
 		target = cargoTarget{platform: "*"}
 	}
 	active := map[*sourceCrate]crate{app: {features: requested}}
@@ -82,6 +111,15 @@ func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target ca
 				f.FloatRoundtrip = f.FloatRoundtrip || dep.has("float_roundtrip")
 				f.ArbitraryPrecision = f.ArbitraryPrecision || dep.has("arbitrary_precision")
 				return
+			}
+			if name == "tauri-plugin-http" || name == "reqwest" && g.sharedHTTPClient(node == app, dep, fields) {
+				// Only content decoders are additive here. Never forward
+				// permissions or plugin options from an unrelated crate.
+				for _, key := range []string{"gzip", "deflate", "brotli", "zstd"} {
+					if dep.has(key) && !slices.Contains(f.compression, key) {
+						f.compression = append(f.compression, key)
+					}
+				}
 			}
 			child := g.dependency(node, name, fields)
 			if child == nil || child == app {
@@ -127,20 +165,25 @@ func mayHaveTargetFeatures(manifest map[string]any) bool {
 	return false
 }
 
-func serdeFeatureConditions(root, src string, member cargoMember, configs map[string]core.Config) (order, roundtrip, arbitrary string) {
+type sourceConditions struct {
+	order, roundtrip, arbitrary string
+	http                        map[cargoTarget][]string
+}
+
+func cargoFeatureConditions(root, src string, member cargoMember, configs map[string]core.Config) (result sourceConditions) {
 	if member.manifest == nil {
-		return "", "", ""
+		return result
 	}
 	dir, err := filepath.Rel(root, src)
 	if err != nil || !filepath.IsLocal(dir) {
-		return "", "", ""
+		return result
 	}
 	project, _ := os.OpenRoot(root)
 	if project != nil {
 		defer project.Close()
 	}
 	app := &sourceCrate{dir, member.lockDir, member.manifest}
-	graph := serdeSources{root: project, byDir: map[string]*sourceCrate{dir: app}, unified: member.unifiedFeatures}
+	graph := cargoSources{root: project, byDir: map[string]*sourceCrate{dir: app}, unified: member.unifiedFeatures, versions: member.versions}
 	var ordered, exact, precision []cargoTarget
 	total := 0
 	for _, platform := range tauriPlatforms {
@@ -152,6 +195,12 @@ func serdeFeatureConditions(root, src string, member cargoMember, configs map[st
 			target := cargoTarget{platform: platform, arch: arch}
 			total++
 			f := graph.forTarget(app, cfg.Build.Features, target, false)
+			if len(f.compression) > 0 {
+				if result.http == nil {
+					result.http = make(map[cargoTarget][]string)
+				}
+				result.http[target] = f.compression
+			}
 			if f.PreserveOrder {
 				ordered = append(ordered, target)
 			}
@@ -169,5 +218,6 @@ func serdeFeatureConditions(root, src string, member cargoMember, configs map[st
 		}
 		return conditionForTargets(targets)
 	}
-	return condition(ordered), condition(exact), condition(precision)
+	result.order, result.roundtrip, result.arbitrary = condition(ordered), condition(exact), condition(precision)
+	return result
 }

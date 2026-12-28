@@ -256,3 +256,8 @@ edition="2021"`, "", false},
 		})
 	}
 }
+
+func serdeFeatureConditions(root, src string, member cargoMember, configs map[string]core.Config) (string, string, string) {
+	c := cargoFeatureConditions(root, src, member, configs)
+	return c.order, c.roundtrip, c.arbitrary
+}

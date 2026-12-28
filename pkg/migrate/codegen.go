@@ -188,7 +188,7 @@ func Run(opts Options) (Report, error) {
 		return Report{}, err
 	}
 
-	order, roundtrip, arbitrary := serdeFeatureConditions(projectRoot, srcTauriDir, member, configs)
+	conditions := cargoFeatureConditions(projectRoot, srcTauriDir, member, configs)
 	serdeVersion := member.versions["tauri/serde_json"]
 	ryu := serdejson.UsesRyu(serdeVersion)
 	uuidHint := uuidVisitor(member.versions["uuid"])
@@ -203,9 +203,9 @@ func Run(opts Options) (Report, error) {
 		cmd.classicEffects = classicEffects
 		cmd.windowVersion = windowVersion
 		if len(cmd.Params) > 0 || cmd.takesRequest() {
-			cmd.preserveOrder = order
-			cmd.floatRoundtrip = roundtrip
-			cmd.arbitraryPrecision = arbitrary
+			cmd.preserveOrder = conditions.order
+			cmd.floatRoundtrip = conditions.roundtrip
+			cmd.arbitraryPrecision = conditions.arbitrary
 			cmd.serdeVersion = serdeVersion
 			cmd.ryu = ryu
 		}
@@ -278,7 +278,7 @@ func Run(opts Options) (Report, error) {
 	var tauriPlugins, pluginWarnings []string
 	var pluginBlock pluginCode
 	if shouldEmitMain {
-		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders)
+		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders, conditions.http)
 		if cfg.App.TauriWindowDefaults {
 			pluginBlock.windows = scanRes.setupWindows
 		}

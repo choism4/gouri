@@ -268,7 +268,7 @@ func (p translatedPlugin) registration(c crate, setup pluginSetup, locked string
 
 // Keep one registration per distinct call in main.go. Iterate in plugin
 // order so single-instance still runs before any other plugin on every OS.
-func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust string, builders pluginSetups) (names, warnings []string, code pluginCode) {
+func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust string, builders pluginSetups, http map[cargoTarget][]string) (names, warnings []string, code pluginCode) {
 	variants := make(map[string][]pluginVariant)
 	n := 0
 	for _, platform := range tauriPlatforms {
@@ -286,6 +286,9 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 				dep, ok := crates["tauri-plugin-"+p.name]
 				if !ok {
 					continue
+				}
+				if extra := http[target]; p.name == "http" && len(extra) > 0 {
+					dep = mergeCrate(dep, crate{requirement: dep.requirement, noDefaults: true, features: extra})
 				}
 				setup := builders[p.name]
 				if note := p.skipReason(cfg, setup); note != "" {

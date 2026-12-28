@@ -572,3 +572,37 @@ func TestHTTPCompressionFeatures(t *testing.T) {
 		})
 	}
 }
+
+func TestHTTPSharedClientFeatures(t *testing.T) {
+	const conf = `{"identifier":"org.example.app","productName":"App"}`
+	const header = `[package]
+name="http-example"
+version="0.1.0"
+edition="2021"
+resolver="`
+	for _, tc := range []struct {
+		name, resolver, other string
+		deflate, brotli       bool
+	}{
+		{"direct", "2", `reqwest={version="0.12",features=["deflate"]}`, true, false},
+		{"separate", "2", `reqwest={version="0.13",features=["deflate"]}`, false, false},
+		{"aliased", "2", `client={package="reqwest",version="=0.12.28"}
+[features]
+default=["client/brotli"]`, false, true},
+		{"disabled", "2", `reqwest={optional=true,version="0.12",features=["deflate"]}`, false, false},
+		{"build", "1", `[build-dependencies]
+reqwest={version="0.12",features=["deflate"]}`, true, false},
+		{"separate-build", "2", `[build-dependencies]
+reqwest={version="0.12",features=["deflate"]}`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, main := pluginApp(t, conf, header+tc.resolver+`"
+[dependencies]
+tauri-plugin-http="2"
+`+tc.other, "")
+			if strings.Contains(main, "HTTPDeflate()") != tc.deflate || strings.Contains(main, "HTTPBrotli(") != tc.brotli {
+				t.Errorf("wrong client decoders: %s", tc.other)
+			}
+		})
+	}
+}

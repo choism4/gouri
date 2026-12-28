@@ -57,7 +57,7 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	manifest, lockDir, ws := c.cargo.manifest, c.cargo.lockDir, c.cargo.fields
 	selected := selectCargoFeatures(manifest, features)
 	app := &sourceCrate{dir, lockDir, manifest}
-	graph := serdeSources{root: project, byDir: map[string]*sourceCrate{dir: app}, unified: c.cargo.unifiedFeatures}
+	graph := cargoSources{root: project, byDir: map[string]*sourceCrate{dir: app}, unified: c.cargo.unifiedFeatures}
 	selection := func(arch string) (core.TauriTarget, bool) {
 		dest := cargoTarget{platform: c.platform, arch: arch}
 		value, ok := selected.tauri(manifest, dest)
