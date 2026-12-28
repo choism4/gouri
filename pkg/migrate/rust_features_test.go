@@ -104,3 +104,44 @@ unused=[]
 		t.Error("registered a command compiled out of the Rust app")
 	}
 }
+
+func TestMigratePreserveOrder(t *testing.T) {
+	const manifest = `[package]
+name="notes"
+version="1.0.0"
+[dependencies]
+tauri="2"
+wire={package="serde_json",version="1"}
+[build-dependencies]
+serde_json={version="1",features=["preserve_order"]}
+[features]
+ordered=["wire/preserve_order"]`
+	for _, tc := range []struct {
+		config, want string
+	}{
+		{"", ``},
+		{"tauri.conf.json", `.WithPreserveOrder(true)`},
+		{"tauri.windows.conf.json", `.WithPreserveOrder(runtime.GOOS == "windows")`},
+	} {
+		files := map[string]string{
+			"src-tauri/tauri.conf.json": conf2(""),
+			"src-tauri/Cargo.toml":      manifest,
+			"src-tauri/src/main.rs": `#[tauri::command]
+fn echo(value: String) -> String { value }
+fn main() {}`,
+		}
+		if tc.config != "" {
+			files["src-tauri/"+tc.config] = `{"identifier":"com.example.x","build":{"features":["ordered"]}}`
+		}
+		_, _, _, out := migrated(t, files)
+		data, err := os.ReadFile(filepath.Join(out, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, line, ok := strings.Cut(string(data), "in := request.Args(\"echo\")")
+		got, _, _ := strings.Cut(line, "\n")
+		if !ok || got != tc.want || (strings.Contains(string(data), `"runtime"`) != strings.Contains(tc.want, "runtime.")) {
+			t.Errorf("config %q: found args binding %t, suffix %q, want %q", tc.config, ok, got, tc.want)
+		}
+	}
+}

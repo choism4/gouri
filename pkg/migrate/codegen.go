@@ -186,6 +186,14 @@ func Run(opts Options) (Report, error) {
 		return Report{}, err
 	}
 
+	if order := preserveOrderCondition(member, configs); order != "" {
+		for i := range scanRes.Commands {
+			if len(scanRes.Commands[i].Params) > 0 {
+				scanRes.Commands[i].preserveOrder = order
+			}
+		}
+	}
+
 	var warnings []string
 	warnings = append(warnings, cfgWarnings...)
 	warnings = append(warnings, capWarnings...)
@@ -756,7 +764,7 @@ func generateBackendGoWithFallback(
 	needsRuntime := serde.target
 	for _, cmd := range plan.commands {
 		if appCommands {
-			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS")
+			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS")
 			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.ReturnsIPCResponse
 			continue
 		}

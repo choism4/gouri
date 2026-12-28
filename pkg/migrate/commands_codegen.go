@@ -79,7 +79,11 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			if cmd.RenameLiteral != "" {
 				diagnostic = cmd.RenameLiteral
 			}
-			fmt.Fprintf(buf, "in:=request.Args(%q)\nvar args %s\n", diagnostic, plan.argsStructMap[cmd.GoMethodName])
+			fmt.Fprintf(buf, "in:=request.Args(%q)", diagnostic)
+			if cmd.preserveOrder != "" {
+				fmt.Fprintf(buf, ".WithPreserveOrder(%s)", cmd.preserveOrder)
+			}
+			fmt.Fprintf(buf, "\nvar args %s\n", plan.argsStructMap[cmd.GoMethodName])
 			if hasCommandChannels([]RustCommand{cmd}) {
 				buf.WriteString("if backend.trackChannels { var finishChannels func(); ctx,finishChannels=in.TrackChannels(ctx);defer finishChannels() }\n")
 			}
