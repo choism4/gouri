@@ -32,6 +32,14 @@ import (
 // Plugin is a plugin for runtime.WithTauriPlugins.
 type Plugin = tauripluginref.Plugin
 
+// FSOptions describes the Rust plugin build. Watch enables watch and
+// watchImmediate. Debounce08 selects the batching used by tauri-plugin-fs
+// 2.8 (notify-debouncer-full 0.8). It has no effect on watchImmediate.
+type FSOptions struct {
+	Watch      bool
+	Debounce08 bool
+}
+
 // StateFlags says what WindowState saves and restores.
 type StateFlags uint32
 

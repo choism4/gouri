@@ -27,7 +27,8 @@ func DeepLink() Plugin { return Plugin{Name: "deep-link"} }
 func Dialog() Plugin { return Plugin{Name: "dialog"} }
 
 // FS does nothing on this system.
-func FS() Plugin { return Plugin{Name: "fs"} }
+func FS() Plugin                     { return Plugin{Name: "fs"} }
+func FSWithOptions(FSOptions) Plugin { return FS() }
 
 // GlobalShortcut does nothing on this system.
 func GlobalShortcut(...GlobalShortcutOption) Plugin { return Plugin{Name: "global-shortcut"} }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //
-// Translated from notify-debouncer-full 0.6.0, src/lib.rs.
+// Translated from notify-debouncer-full 0.6.0 and 0.8.0, src/lib.rs.
 
-// Package notifydebouncerfull translates notify-debouncer-full 0.6.0: it waits until the events of a file have ended, and
-// connects the two sides of a rename.
+// Package notifydebouncerfull translates notify-debouncer-full 0.6.0 and
+// the event handling used by tauri-plugin-fs with version 0.8.0.
 package notifydebouncerfull
 
 import (
@@ -51,6 +51,7 @@ type data struct {
 	roots   []root
 	cache   cache
 	rename  *renamed
+	pending *pendingRenames // notify-debouncer-full 0.8
 	rescan  *Event
 	errors  []error
 	timeout time.Duration
@@ -66,25 +67,42 @@ func (d *data) debounced() []Event {
 	now := d.now()
 	expired := func(e Event) bool { return max(now.Sub(e.Time), 0) >= d.timeout }
 	var out []Event
+	var waiting map[string]bool
+	if d.pending != nil {
+		if d.renameDue(expired) {
+			d.finishRenames()
+		}
+		waiting = d.waiting(expired)
+	}
 	if e := d.rescan; e != nil && expired(*e) {
 		out, d.rescan = append(out, *e), nil
 	}
 	for path, q := range d.queues {
+		if waiting[path] {
+			continue
+		}
 		var mine []Event
 		for len(q) > 0 && expired(q[0]) {
 			// Of one kind only the last stays.
 			mine = slices.DeleteFunc(mine, func(e Event) bool { return e.Kind == q[0].Kind })
 			mine, q = append(mine, q[0]), q[1:]
 		}
+		if d.pending != nil && len(q) > 0 {
+			// A newer event of the same kind is still inside the quiet period.
+			mine = slices.DeleteFunc(mine, func(e Event) bool { return e.Kind == q[0].Kind })
+		}
 		out = append(out, mine...)
 		if d.queues[path] = q; len(q) == 0 {
 			delete(d.queues, path)
 		}
 	}
-	return sorted(out)
+	return sorted(out, d.pending != nil)
 }
 
 func (d *data) add(e notify.Event) {
+	if d.pending != nil && len(d.pending.to) > 0 && !sameTracker(d.pending.to[0].Event, e) {
+		d.finishRenames()
+	}
 	if e.Rescan {
 		for _, r := range d.roots {
 			d.cache.add(r.path, r.recursive)
@@ -126,7 +144,7 @@ func (d *data) add(e notify.Event) {
 
 func (d *data) recursive(path string) bool {
 	for _, r := range d.roots {
-		if rustpath.Host.StartsWith(path, r.path) {
+		if (d.pending == nil || r.recursive) && rustpath.Host.StartsWith(path, r.path) {
 			return r.recursive
 		}
 	}
@@ -135,7 +153,12 @@ func (d *data) recursive(path string) bool {
 
 func (d *data) renameFrom(e notify.Event) {
 	now := d.now()
-	d.rename = &renamed{Event{e, now}, d.cache.id(e.Paths[0])}
+	src := renamed{Event{e, now}, d.cache.id(e.Paths[0])}
+	if d.pending != nil {
+		d.rememberSource(src)
+	} else {
+		d.rename = &src
+	}
 	d.cache.remove(e.Paths[0])
 	d.push(e, now)
 }
@@ -143,6 +166,10 @@ func (d *data) renameFrom(e notify.Event) {
 func (d *data) renameTo(e notify.Event) {
 	path := e.Paths[0]
 	d.cache.add(path, d.recursive(path))
+	if d.pending != nil {
+		d.matchDestination(e)
+		return
+	}
 	from := d.rename
 	d.rename = nil
 	if from != nil {
@@ -188,14 +215,21 @@ func (d *data) pushRename(from string, e notify.Event, at time.Time) {
 		}
 		source = append(queue{{gone, at}}, source...)
 	}
+	previous := d.queues[to]
 	d.queues[to] = source
+	if d.pending != nil {
+		d.discardRename(previous, to)
+	}
 }
 
 func (d *data) pushRemove(e notify.Event, at time.Time) {
 	path := e.Paths[0]
-	for p := range d.queues {
-		if p != path && rustpath.Host.StartsWith(p, path) {
+	for p, q := range d.queues {
+		if (p != path || d.pending != nil) && rustpath.Host.StartsWith(p, path) {
 			delete(d.queues, p)
+			if d.pending != nil {
+				d.discardRename(q, path)
+			}
 		}
 	}
 	d.cache.remove(path)
@@ -242,13 +276,15 @@ func (g groups) Less(i, j int) bool {
 }
 
 // sorted is sort_events: by time, but the events of one path stay in their order.
-func sorted(events []Event) []Event {
+var pathOrder = strings.NewReplacer("/", "\x00", rustpath.Host.Separator(), "\x00")
+
+func sorted(events []Event, modern bool) []Event {
 	byPath := map[string]*group{}
 	var all groups
 	for _, e := range events {
 		path := ""
 		if n := len(e.Paths); n > 0 {
-			path = strings.NewReplacer("/", "\x00", rustpath.Host.Separator(), "\x00").Replace(e.Paths[n-1])
+			path = pathOrder.Replace(e.Paths[n-1])
 		}
 		g := byPath[path]
 		if g == nil {
@@ -258,12 +294,43 @@ func sorted(events []Event) []Event {
 		}
 		g.events = append(g.events, e)
 	}
+	// A rename is delivered before any reuse of its source, even when
+	// the new file was created earlier and then moved onto that path.
+	var held map[string]*group
+	if modern {
+		for _, e := range events {
+			if e.Kind == notify.RenameBoth {
+				key := pathOrder.Replace(e.Paths[0])
+				if g := byPath[key]; g != nil {
+					if held == nil {
+						held = make(map[string]*group)
+					}
+					held[key] = g
+				}
+			}
+		}
+		all = slices.DeleteFunc(all, func(g *group) bool { return held[g.path] != nil })
+	}
 	heap.Init(&all)
 	out := make([]Event, 0, len(events))
-	for len(all) > 0 {
+	for len(all) > 0 || len(held) > 0 {
+		if len(all) == 0 {
+			// Circular moves cannot wait on one another indefinitely.
+			for _, g := range held {
+				heap.Push(&all, g)
+			}
+			clear(held)
+		}
 		g := heap.Pop(&all).(*group)
 		first := g.events[0].Time
 		for len(g.events) > 0 && !g.events[0].Time.After(first) {
+			if len(held) > 0 && g.events[0].Kind == notify.RenameBoth {
+				key := pathOrder.Replace(g.events[0].Paths[0])
+				if next := held[key]; next != nil {
+					heap.Push(&all, next)
+					delete(held, key)
+				}
+			}
 			out, g.events = append(out, g.events[0]), g.events[1:]
 		}
 		if len(g.events) > 0 {
@@ -284,8 +351,24 @@ type Debouncer struct {
 
 // New is new_debouncer. The handler gets events or errors, one call at a time.
 func New(timeout time.Duration, handler func([]Event, []error)) (*Debouncer, error) {
+	return newDebouncer(timeout, handler, false)
+}
+
+// New08 follows the core event mask and rename semantics used by
+// tauri-plugin-fs 2.8.0. Immediate watches bypass this debouncer.
+func New08(timeout time.Duration, handler func([]Event, []error)) (*Debouncer, error) {
+	return newDebouncer(timeout, handler, true)
+}
+
+func newDebouncer(timeout time.Duration, handler func([]Event, []error), modern bool) (*Debouncer, error) {
 	d := &Debouncer{data: newData(recommendedCache(), timeout), stop: make(chan struct{})}
+	if modern {
+		d.data.pending = &pendingRenames{}
+	}
 	w, err := notify.New(func(e notify.Event, err error) {
+		if modern && err == nil && e.Kind.Type == "access" {
+			return
+		}
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		if err != nil {

@@ -67,10 +67,11 @@ func (c *config) read(data json.RawMessage) error {
 // plugin has what the commands need. paths, entries and dev are of the application.
 type plugin struct {
 	config
-	scope   *scope.Scope // is Scope: what the application and the person have allowed while it runs
-	paths   func() *path.PathResolver
-	entries func(ipc.Invoke) (allow, deny []string, err error)
-	dev     bool // cfg!(debug_assertions)
+	debounce08 bool
+	scope      *scope.Scope // is Scope: what the application and the person have allowed while it runs
+	paths      func() *path.PathResolver
+	entries    func(ipc.Invoke) (allow, deny []string, err error)
+	dev        bool // cfg!(debug_assertions)
 }
 
 // FsScopeConfig for scope.New.
@@ -179,11 +180,21 @@ func (p *plugin) leadingDot() bool {
 
 // Init is init.
 func Init() *tauri.Plugin {
-	p := &plugin{}
+	return InitWithOptions(true, false)
+}
+
+// InitWithOptions also models a Rust build without the watch feature.
+// The debounce08 switch selects the notify-debouncer-full 0.8 behavior.
+func InitWithOptions(watch, debounce08 bool) *tauri.Plugin {
+	p := &plugin{debounce08: debounce08}
+	commands := p.commands()
+	if !watch {
+		delete(commands, "watch")
+	}
 	return &tauri.Plugin{
 		Name:      "fs",
 		GlobalAPI: globalAPI,
-		ExtendAPI: plugincommand.Handler(p.commands(), "create", "open", "mkdir", "read_text_file_lines", "remove", "rename", "stat",
+		ExtendAPI: plugincommand.Handler(commands, "create", "open", "mkdir", "read_text_file_lines", "remove", "rename", "stat",
 			"lstat", "fstat", "exists", "watch"),
 		Initialize: func(app *tauri.AppHandle, data json.RawMessage) (err error) {
 			if err := p.config.read(data); err != nil {

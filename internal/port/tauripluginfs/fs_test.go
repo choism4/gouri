@@ -468,12 +468,20 @@ func TestConfig(t *testing.T) {
 	}
 }
 
+func TestWithoutWatchFeature(t *testing.T) {
+	p := InitWithOptions(false, false)
+	invoke := ipc.Invoke{Message: ipc.NewInvokeMessage(page{}, "watch", ipc.InvokeBody{}, nil)}
+	if p.ExtendAPI(invoke) {
+		t.Fatal("watch registered without the Cargo feature")
+	}
+}
+
 func TestWatch(t *testing.T) {
 	c := newClient(t, []string{all}, nil)
 	events := make(chan string, 100)
 	delay := uint64(20)
-	for name, delay := range map[string]*uint64{"plain": nil, "debounced": &delay} {
-		w := &watcher{onEvent: ipc.NewChannel(func(b ipc.InvokeResponseBody) error { events <- string(b.JSON); return nil })}
+	for name, delay := range map[string]*uint64{"plain": nil, "debounced": &delay, "batched": &delay} {
+		w := &watcher{debounce08: name == "batched", onEvent: ipc.NewChannel(func(b ipc.InvokeResponseBody) error { events <- string(b.JSON); return nil })}
 		if err := w.start([]string{c.dir}, watchOptions{recursive: true, delayMs: delay}); err != nil {
 			t.Fatal(err)
 		}

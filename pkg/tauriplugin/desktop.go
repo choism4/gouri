@@ -55,7 +55,13 @@ func Dialog() Plugin { return plugin(tauriplugindialog.Init()) }
 
 // FS is tauri-plugin-fs: a page works with the files that the capabilities name, and with those that the person chose in a
 // dialog of Dialog or dropped on a window. Its settings are in plugins.fs of gouri.conf.json.
+// Retains the original Go default with file watching enabled.
 func FS() Plugin { return plugin(tauripluginfs.Init()) }
+
+// FSWithOptions matches the Cargo features and watcher version of the source app.
+func FSWithOptions(o FSOptions) Plugin {
+	return plugin(tauripluginfs.InitWithOptions(o.Watch, o.Debounce08))
+}
 
 // GlobalShortcut is tauri-plugin-global-shortcut: keys that reach the application while another program has the keyboard.
 // On Linux they need an X server, as in Tauri. A media key on macOS needs the permission for accessibility.
