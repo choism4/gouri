@@ -17,15 +17,26 @@ import (
 type PathBuf string
 
 func (p *PathBuf) UnmarshalJSON(data []byte) error {
+	return decodeString(data, (*string)(p), "path string")
+}
+
+// BorrowedStr follows Serde's &str diagnostics for plugin arguments.
+type BorrowedStr string
+
+func (s *BorrowedStr) UnmarshalJSON(data []byte) error {
+	return decodeString(data, (*string)(s), "a borrowed string")
+}
+
+func decodeString(data []byte, dst *string, expected string) error {
 	v, err := serdejson.Parse(data)
 	if err != nil {
 		return err
 	}
 	s, ok := v.(string)
 	if !ok {
-		return ipc.InvalidType(v, "path string")
+		return ipc.InvalidType(v, expected)
 	}
-	*p = PathBuf(s)
+	*dst = s
 	return nil
 }
 
