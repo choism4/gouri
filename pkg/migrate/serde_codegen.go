@@ -105,7 +105,7 @@ func (p serdePlan) needsFieldDecoder(s RustStruct) bool {
 		return true
 	}
 	for _, f := range s.Fields {
-		if !f.Skipped && !f.SkipDeserializing && (f.platform != "" || (f.Flatten && p.childHasPlatform(f)) || (!f.Flatten && (len(f.Aliases) > 0 || f.Default))) {
+		if !f.Skipped && !f.SkipDeserializing && (f.platform != "" || (f.Flatten && p.childHasPlatform(f)) || (!f.Flatten && (f.InputName != nil || len(f.Aliases) > 0 || f.Default))) {
 			return true
 		}
 	}
@@ -113,7 +113,7 @@ func (p serdePlan) needsFieldDecoder(s RustStruct) bool {
 }
 
 func (p serdePlan) field(b *bytes.Buffer, f RustField, dest string) {
-	fmt.Fprintf(b, "tauricmd.Field{Name:%q,Dest:&%s.%s,", f.JSONName, dest, f.GoName)
+	fmt.Fprintf(b, "tauricmd.Field{Name:%q,Dest:&%s.%s,", f.inputName(), dest, f.GoName)
 	if len(f.Aliases) > 0 {
 		fmt.Fprintf(b, "Aliases:%#v,", f.Aliases)
 	}

@@ -261,6 +261,27 @@ async function main(){
   for (const value of [
     null, [], false, "file", {}, {kind:"file"}, {kind:"file",path:"p"}, {kind:"empty",path:"p"}, {kind:"old",path:"p"}, {path:"p"}, {hidden:true,path:"p"}, {kind:"unknown",path:"p"},["file","p"]
   ]) await test("echo_source",{value})
+  for(const value of [
+    {},null,3,"x",[],["a",4],["a",9,false],{displayName:"a",postId:1},{display_name:"x",doc_id:1},
+    {display_name:"x",doc_id:1,args:true,is_done:true},{display_name:"x","legacy-id":2},
+    {display_name:"x",doc_id:0,"legacy-id":3},{display_name:"x",doc_id:256},{display_name:"x",key:2},
+    {display_name:"x",doc_id:8,request_args:false},{display_name:"x",doc_id:8,done:true}
+  ]) await test("echo_direction",{value})
+  for(const value of [
+    null,{},{"APP-ID":"a","START-TIME":4},{"APP-ID":"a",ts:0},{app_id:"a",start_time:2},
+    {"APP-ID":"app","START-TIME":-1},["app",1]
+  ]) await test("echo_build_data",{value})
+  for(const value of [
+    null,{}, {AppUrl:"app",UserId:3,OsVersion:"a"},{AppURL:"app",UserID:3,OSVersion:"a"},
+    {app_url:"a",user_id:7,os_version:"app"},["a",2,"os"]
+  ]) await test("echo_metadata",{value})
+  for(const value of [
+    null,false,{}, "ReadOnly","read-only","READONLY","write","write-now","old","RUN","no-op","NONE",{"write-now":null},{"old":0}
+  ]) await test("echo_service_mode",{value})
+  for(const value of [
+    null,"VIEW",{}, {action:"CLEAR_LIST"}, {action:"clearList"},{action:"VIEW","file-name":"f"},{action:"SHOW","file-name":"x","read-only":true},
+    {action:"VIEW",fileName:"x"},{action:"open","file-name":"f"},{action:"ADD_PAGE",PAGE_ID:1},{action:"ADD_PAGE",pageId:2},{action:"ADD_PAGE","page-id":3}
+  ]) await test("echo_document_action",{value})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

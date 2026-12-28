@@ -66,7 +66,7 @@ func (p serdePlan) taggedEnum(b *bytes.Buffer, e RustEnum) {
 		emitVariantNames(b, l.Variants[:split])
 		b.WriteString(")\nif err!=nil{return err}\nswitch variant.Name{\n")
 		for _, v := range l.Variants[:split] {
-			fmt.Fprintf(b, "case %q:\n", v.JSONName)
+			fmt.Fprintf(b, "case %q:\n", v.inputName())
 			p.decodeVariant(b, v)
 			b.WriteString("if err==nil{dst.Variant=next}\n")
 		}

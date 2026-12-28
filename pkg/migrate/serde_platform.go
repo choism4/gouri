@@ -123,7 +123,7 @@ func (p serdePlan) flattenedKeys(b *bytes.Buffer, f RustField) {
 		if k.Skipped || k.SkipDeserializing || k.Flatten {
 			continue
 		}
-		names := append([]string{k.JSONName}, k.Aliases...)
+		names := append([]string{k.inputName()}, k.Aliases...)
 		if k.platform == "" {
 			keys = append(keys, names...)
 		} else {

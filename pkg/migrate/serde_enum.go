@@ -12,7 +12,7 @@ import (
 // enums. Other supported layouts get distinct Go payload types.
 func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVariant {
 	var layout RustTaggedEnum
-	var fieldRule string
+	var fieldRule serdeRename
 	var hasPayload, untagged bool
 	body := strings.TrimSpace(decl)
 	if !strings.HasPrefix(body, "{") || !strings.HasSuffix(body, "}") {
@@ -22,7 +22,7 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 	if !slices.ContainsFunc(derives, func(s string) bool { return lastRustName(s) == "Deserialize" }) {
 		return nil
 	}
-	var rule string
+	var rule serdeRename
 	for _, a := range attrs {
 		attr := strings.TrimSpace(a.content)
 		if strings.HasPrefix(attr, "cfg") {
@@ -33,21 +33,19 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 			continue
 		}
 		for _, p := range params {
+			if rule.read(p, "rename_all") || fieldRule.read(p, "rename_all_fields") {
+				continue
+			}
 			k, v, _ := strings.Cut(p, "=")
 			switch strings.TrimSpace(k) {
-			case "rename_all", "rename_all_fields", "tag", "content":
+			case "tag", "content":
 				value, literal := extractRustStringLiteral(v)
 				if !literal {
 					return nil
 				}
-				switch strings.TrimSpace(k) {
-				case "rename_all":
-					rule = value
-				case "rename_all_fields":
-					fieldRule = value
-				case "tag":
+				if strings.TrimSpace(k) == "tag" {
 					layout.Tag = value
-				case "content":
+				} else {
 					layout.Content = value
 				}
 			case "untagged":
@@ -67,8 +65,8 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 			continue
 		}
 		v := RustVariant{Untagged: untagged}
-		fieldsRule := fieldRule
-		renamed := false
+		var fieldsRule serdeRename
+		var rename serdeRename
 		for strings.HasPrefix(item, "#[") {
 			end, _ := matchBalanced(item, 1, '[', ']')
 			if end < 3 || end > len(item) || item[end-1] != ']' {
@@ -88,19 +86,12 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 				continue
 			}
 			for _, p := range params {
+				if rename.read(p, "rename") || fieldsRule.read(p, "rename_all") {
+					continue
+				}
 				k, val, _ := strings.Cut(p, "=")
 				name, literal := extractRustStringLiteral(val)
 				switch strings.TrimSpace(k) {
-				case "rename":
-					if !literal {
-						return nil
-					}
-					v.JSONName, renamed = name, true
-				case "rename_all":
-					if !literal {
-						return nil
-					}
-					fieldsRule = name
 				case "alias":
 					if !literal {
 						return nil
@@ -132,6 +123,13 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 			default:
 				return nil
 			}
+			// A variant may override just one direction of rename_all_fields.
+			if fieldsRule.deserialize == nil {
+				fieldsRule.deserialize = fieldRule.deserialize
+			}
+			if fieldsRule.serialize == nil {
+				fieldsRule.serialize = fieldRule.serialize
+			}
 			fields := parseStructFields(rest[1:len(rest)-1], fieldsRule, false, shape == "tuple")
 			if shape == "tuple" && len(fields) == 1 {
 				shape = "newtype"
@@ -140,9 +138,8 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 			v.Payload = &RustStruct{Shape: shape, Fields: fields, SourceFile: e.SourceFile, Line: e.Line, SerdeName: e.RustName + "::" + v.RustName, DenyUnknownFields: layout.DenyUnknownFields}
 			hasPayload = true
 		}
-		if !renamed {
-			v.JSONName = serdeVariantName(v.RustName, rule)
-		}
+		v.JSONName, v.InputName = rename.names(v.RustName, rule, serdeVariantName)
+		v.Aliases = append(v.Aliases, rename.aliases...)
 		if !v.Untagged && len(variants) > 0 && variants[len(variants)-1].Untagged {
 			// Serde allows untagged alternatives only as a final group.
 			return nil
@@ -172,7 +169,7 @@ func serdeVariantName(name, rule string) string {
 	case "lowercase":
 		return strings.ToLower(name)
 	case "UPPERCASE":
-		return strings.ToUpper(name)
+		return asciiUpper(name)
 	case "camelCase":
 		return strings.ToLower(name[:1]) + name[1:]
 	case "snake_case", "kebab-case", "SCREAMING_SNAKE_CASE", "SCREAMING-KEBAB-CASE":
@@ -206,11 +203,11 @@ func (m *rustModule) recordVariants(e RustEnum) {
 		if v.Payload != nil {
 			continue
 		}
-		var value any = v.JSONName
+		var value any = v.inputName()
 		if v.Untagged {
 			value = nil
 		} else if e.Tagged != nil && e.Tagged.Tag != "" {
-			value = map[string]string{e.Tagged.Tag: v.JSONName}
+			value = map[string]string{e.Tagged.Tag: v.inputName()}
 		}
 		js, _ := json.Marshal(value)
 		m.defaults = append(m.defaults, defaultItem{scope: m, name: e.RustName + "::" + v.RustName, constant: true, literal: string(js)})
@@ -225,7 +222,7 @@ func (m *rustModule) recordVariants(e RustEnum) {
 
 func emitVariantNames(b *bytes.Buffer, variants []RustVariant) {
 	for _, v := range variants {
-		fmt.Fprintf(b, "tauricmd.Variant{Name:%q,", v.JSONName)
+		fmt.Fprintf(b, "tauricmd.Variant{Name:%q,", v.inputName())
 		if len(v.Aliases) > 0 {
 			fmt.Fprintf(b, "Aliases:%#v,", v.Aliases)
 		}
@@ -240,7 +237,34 @@ func emitUnitEnum(b *bytes.Buffer, e RustEnum) {
 	fmt.Fprintf(b, "type %s string\n\nfunc (dst *%s) UnmarshalJSON(data []byte) error {\n", e.Name, e.Name)
 	b.WriteString("name,err:=tauricmd.UnitVariant(data,\n")
 	emitVariantNames(b, e.Variants)
-	fmt.Fprintf(b, ")\nif err==nil {*dst=%s(name)}\nreturn err\n}\n\n", e.Name)
+	b.WriteString(")\nif err!=nil{return err}\n")
+	if slices.ContainsFunc(e.Variants, func(v RustVariant) bool { return v.InputName != nil }) {
+		b.WriteString("switch name {\n")
+		for _, v := range e.Variants {
+			if v.InputName != nil {
+				fmt.Fprintf(b, "case %q: name=%q\n", v.inputName(), v.JSONName)
+			}
+		}
+		b.WriteString("}\n")
+	}
+	fmt.Fprintf(b, "*dst=%s(name)\nreturn nil\n}\n\n", e.Name)
+}
+
+// Use the same unambiguous sample for test setup and test input.
+func (e RustEnum) sampleVariant() *RustVariant {
+	var sample *RustVariant
+	if e.Tagged != nil {
+		for i := range e.Tagged.Variants {
+			v := &e.Tagged.Variants[i]
+			if v.goName != "" && (sample == nil || v.Payload == nil) {
+				sample = v
+				if v.Payload == nil {
+					break
+				}
+			}
+		}
+	}
+	return sample
 }
 
 // A zero Go string is generally not a legal Rust variant. Use real names
@@ -250,15 +274,8 @@ func enumSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string
 	names := map[string]string{}
 	cases := map[string]string{}
 	for _, e := range plan.enums {
-		if e.Tagged != nil {
-			for _, v := range e.Tagged.Variants {
-				if v.goName != "" && (cases[e.Name] == "" || v.Payload == nil) {
-					cases[e.Name] = v.goName
-					if v.Payload == nil {
-						break
-					}
-				}
-			}
+		if v := e.sampleVariant(); v != nil {
+			cases[e.Name] = v.goName
 		}
 		if len(e.Variants) > 0 {
 			names[e.Name] = e.Variants[0].JSONName
@@ -293,7 +310,7 @@ func enumSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string
 			emit(b, dst, target)
 		}
 		for _, f := range fields[typ] {
-			if !f.Skipped && !f.SkipSerializing {
+			if !f.Skipped && !(f.SkipSerializing && f.SkipDeserializing) {
 				emit(b, dst+"."+f.GoName, f.GoType)
 			}
 		}

@@ -13,10 +13,7 @@ import (
 	"github.com/choism4/gouri/internal/port/heck"
 )
 
-var (
-	reRenameAll = regexp.MustCompile(`rename_all\s*=\s*"([^"]+)"`)
-	reCfgTest   = regexp.MustCompile(`^cfg\s*\(\s*(?:test|all\s*\(\s*test\b)`)
-)
+var reCfgTest = regexp.MustCompile(`^cfg\s*\(\s*(?:test|all\s*\(\s*test\b)`)
 
 // ScanRustDir recursively scans <srcTauriDir>/src for *.rs files (skipping
 // #[cfg(test)] blocks and test-only files) and returns deterministically sorted
@@ -499,18 +496,6 @@ func extractDerives(attrs []rustAttr) []string {
 	return out
 }
 
-func extractSerdeRenameAll(attrs []rustAttr) string {
-	for _, a := range attrs {
-		trimmed := strings.TrimSpace(a.content)
-		if strings.HasPrefix(trimmed, "serde") {
-			if m := reRenameAll.FindStringSubmatch(trimmed); len(m) == 2 {
-				return m[1]
-			}
-		}
-	}
-	return ""
-}
-
 // Only explicit imports identify an unqualified attribute as Tauri's.
 func recordCommandImports(names map[string]bool, item string) {
 	item = strings.TrimSpace(strings.TrimSuffix(item, ";"))
@@ -640,7 +625,7 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 					SourceFile: relFile,
 					Line:       structLine,
 					Derives:    extractDerives(attrs),
-					RenameAll:  renameAll,
+					RenameAll:  spelling(renameAll.serialize, ""),
 					Fields:     fields,
 				},
 			}, endIdx, addedLines + nl2, true
@@ -669,7 +654,7 @@ func collectGenericTypeParams(genericList string, out map[string]bool) {
 	}
 }
 
-func parseStructFields(body, structRenameAll string, skipNone, positional bool) []RustField {
+func parseStructFields(body string, structRenameAll serdeRename, skipNone, positional bool) []RustField {
 	chunks := splitStructItems(body)
 	fields := make([]RustField, 0, len(chunks))
 	seenFieldNames := make(map[string]int)
@@ -722,7 +707,8 @@ func parseStructFields(body, structRenameAll string, skipNone, positional bool) 
 			continue
 		}
 
-		var renameOverride, skipIf, defaultFunc string
+		var renameOverride serdeRename
+		var skipIf, defaultFunc string
 		var aliases, cfg []string
 		var hasDefault bool
 		var skipped, always, skipOut, skipIn, flatten bool
@@ -742,6 +728,9 @@ func parseStructFields(body, structRenameAll string, skipNone, positional bool) 
 			// Parse individual parameters. A renamed field may itself be
 			// called "skip", and a quoted value may contain commas.
 			for _, part := range splitTopLevel(strings.TrimSuffix(params, ")"), ',') {
+				if renameOverride.read(part, "rename") {
+					continue
+				}
 				key, value, _ := strings.Cut(part, "=")
 				if literal, ok := extractRustStringLiteral(value); ok {
 					value = literal
@@ -749,8 +738,6 @@ func parseStructFields(body, structRenameAll string, skipNone, positional bool) 
 					value = strings.TrimSpace(value)
 				}
 				switch strings.TrimSpace(key) {
-				case "rename":
-					renameOverride = value
 				case "alias":
 					aliases = append(aliases, value)
 				case "default":
@@ -773,7 +760,7 @@ func parseStructFields(body, structRenameAll string, skipNone, positional bool) 
 			skipIf = "Option::is_none"
 		}
 
-		jsonName := applySerdeRename(rustName, renameOverride, structRenameAll)
+		jsonName, inputName := renameOverride.names(rustName, structRenameAll, serdeFieldName)
 		if skipped {
 			jsonName = "-"
 		}
@@ -783,12 +770,15 @@ func parseStructFields(body, structRenameAll string, skipNone, positional bool) 
 			goFieldName = fmt.Sprintf("Item%d", len(fields))
 		}
 		fields = append(fields, RustField{
-			Cfg:      cfg,
-			RustName: rustName,
-			GoName:   goFieldName,
-			RustType: collapseSpaces(rustType),
-			JSONName: jsonName,
-			Aliases:  aliases, Default: hasDefault, DefaultFunc: defaultFunc,
+			Cfg:               cfg,
+			RustName:          rustName,
+			GoName:            goFieldName,
+			RustType:          collapseSpaces(rustType),
+			JSONName:          jsonName,
+			InputName:         inputName,
+			Aliases:           append(aliases, renameOverride.aliases...),
+			Default:           hasDefault,
+			DefaultFunc:       defaultFunc,
 			Skipped:           skipped,
 			SkipSerializingIf: skipIf,
 			SkipSerializing:   skipOut,
@@ -2029,24 +2019,6 @@ func skipRustMacroItem(src string, pos int) (int, int) {
 		i++
 	}
 	return n, addedLines
-}
-
-func applySerdeRename(rustName, renameOverride, renameAll string) string {
-	if renameOverride != "" {
-		return renameOverride
-	}
-	switch renameAll {
-	case "camelCase":
-		return snakeToCamel(rustName)
-	case "PascalCase":
-		return rustIdentToGoPascal(rustName)
-	case "kebab-case":
-		return strings.ReplaceAll(rustName, "_", "-")
-	case "SCREAMING_SNAKE_CASE":
-		return strings.ToUpper(rustName)
-	default:
-		return rustName
-	}
 }
 
 func snakeToCamel(s string) string {

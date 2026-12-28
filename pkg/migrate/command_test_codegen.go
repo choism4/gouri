@@ -19,6 +19,10 @@ func commandTestInputs(p *normalizedCodegenPlan) testInputs {
 	p.platformFields()
 	types := make(map[string]RustStruct)
 	aliases := make(map[string]string)
+	enums := map[string]RustEnum{}
+	for _, e := range p.enums {
+		enums[e.Name] = e
+	}
 	in := testInputs{setup: map[string]string{}}
 	for _, s := range p.structs {
 		types[s.Name] = s
@@ -42,7 +46,7 @@ func commandTestInputs(p *normalizedCodegenPlan) testInputs {
 	// Shared symmetric types need no setup. Do not expand a tree of
 	// identical records once per path. Flattened fields still need keys.
 	symmetric := map[string]bool{}
-	var object func(string, string, string, int, bool) (string, bool)
+	var object sampleObject
 	object = func(src, typ, dest string, depth int, flatten bool) (string, bool) {
 		if active[typ] || (!flatten && symmetric[typ]) {
 			return "", false
@@ -67,6 +71,15 @@ func commandTestInputs(p *normalizedCodegenPlan) testInputs {
 			if f.platform != "" {
 				fmt.Fprintf(&b, "if %s {\n", f.platform)
 			}
+			fieldType := f.GoType
+			for i := 0; i < len(aliases) && aliases[fieldType] != ""; i++ {
+				fieldType = aliases[fieldType]
+			}
+			if e, ok := enums[fieldType]; ok && !f.Flatten {
+				var changed bool
+				value, changed = e.sampleInput(&b, object, value, fmt.Sprintf("payload%d_%s", depth, f.GoName), depth)
+				directional = directional || changed
+			}
 			if f.Flatten {
 				child, changed := object(value, f.GoType, dest, depth, true)
 				b.WriteString(child)
@@ -74,11 +87,11 @@ func commandTestInputs(p *normalizedCodegenPlan) testInputs {
 			} else {
 				nested := fmt.Sprintf("fields%d", depth+1)
 				child, changed := object(value, f.GoType, nested, depth+1, false)
-				directional = directional || changed || (!f.Default && !f.Optional && (f.SkipSerializing || omitSerdeField(f)))
+				directional = directional || changed || f.InputName != nil || (!f.Default && !f.Optional && (f.SkipSerializing || omitSerdeField(f)))
 				if changed {
-					fmt.Fprintf(&b, "{\n%s:=map[string]any{}\n%s%s[%q]=%s\n}\n", nested, child, dest, f.JSONName, nested)
+					fmt.Fprintf(&b, "{\n%s:=map[string]any{}\n%s%s[%q]=%s\n}\n", nested, child, dest, f.inputName(), nested)
 				} else {
-					fmt.Fprintf(&b, "%s[%q]=%s\n", dest, f.JSONName, value)
+					fmt.Fprintf(&b, "%s[%q]=%s\n", dest, f.inputName(), value)
 				}
 			}
 			if f.platform != "" {
@@ -105,6 +118,46 @@ func commandTestInputs(p *normalizedCodegenPlan) testInputs {
 		}
 	}
 	return in
+}
+
+type sampleObject func(src, typ, dest string, depth int, flatten bool) (string, bool)
+
+// sampleInput encodes the same example case that enumSamples selected,
+// using the input discriminator and the payload's own input field names.
+func (e RustEnum) sampleInput(b *strings.Builder, object sampleObject, src, dest string, depth int) (string, bool) {
+	if len(e.Variants) > 0 && e.Variants[0].InputName != nil {
+		return fmt.Sprintf("%q", e.Variants[0].inputName()), true
+	}
+	v := e.sampleVariant()
+	if v == nil {
+		return src, false
+	}
+	l := e.Tagged
+	internal := !v.Untagged && l.Tag != "" && l.Content == ""
+	item := src + ".Variant.(" + v.goName + ")"
+	body, changed := object(item, v.goName, dest, depth+1, internal)
+	if !changed && (v.InputName == nil || v.Untagged) {
+		return src, false
+	}
+	if changed || internal && v.Payload != nil {
+		fmt.Fprintf(b, "%s:=map[string]any{}\n%s", dest, body)
+		item = dest
+	}
+	switch {
+	case v.Untagged:
+		return item, true
+	case l.Tag == "" && v.Payload == nil:
+		return fmt.Sprintf("%q", v.inputName()), true
+	case l.Tag == "":
+		return fmt.Sprintf("map[string]any{%q:%s}", v.inputName(), item), true
+	case v.Payload == nil:
+		return fmt.Sprintf("map[string]any{%q:%q}", l.Tag, v.inputName()), true
+	case internal:
+		fmt.Fprintf(b, "%s[%q]=%q\n", item, l.Tag, v.inputName())
+		return item, true
+	default:
+		return fmt.Sprintf("map[string]any{%q:%q,%q:%s}", l.Tag, v.inputName(), l.Content, item), true
+	}
 }
 
 func (in testInputs) roundTrip(b *bytes.Buffer, src, dst, typ string) {

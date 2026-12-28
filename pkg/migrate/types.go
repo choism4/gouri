@@ -111,14 +111,15 @@ type RustTaggedEnum struct {
 
 // RustVariant is a variant in source order. Unit variants have no payload.
 type RustVariant struct {
-	Untagged bool        `json:"untagged,omitempty"`
-	Payload  *RustStruct `json:"payload,omitempty"`
-	goName   string
-	RustName string   `json:"rustName"`
-	JSONName string   `json:"jsonName"`
-	Aliases  []string `json:"aliases,omitempty"`
-	Other    bool     `json:"other,omitempty"`
-	Default  bool     `json:"default,omitempty"`
+	InputName *string     `json:"inputName,omitempty"` // non-nil for a different deserialize tag
+	Untagged  bool        `json:"untagged,omitempty"`
+	Payload   *RustStruct `json:"payload,omitempty"`
+	goName    string
+	RustName  string   `json:"rustName"`
+	JSONName  string   `json:"jsonName"`
+	Aliases   []string `json:"aliases,omitempty"`
+	Other     bool     `json:"other,omitempty"`
+	Default   bool     `json:"default,omitempty"`
 }
 
 // RustTypeAlias represents a non-injected Rust type alias extracted from Rust source.
@@ -175,6 +176,7 @@ type RustStruct struct {
 
 // RustField represents a field inside a RustStruct.
 type RustField struct {
+	InputName         *string  `json:"inputName,omitempty"` // non-nil for a different deserialize key
 	tupleExpr         string   // tuple element names after resolving module imports
 	Cfg               []string `json:"cfg,omitempty"`
 	platform          string   // generated from Cfg for app wire types

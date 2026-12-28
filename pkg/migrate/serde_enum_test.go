@@ -75,11 +75,10 @@ func TestOnlyOrdinaryUnitEnumsUseStringDecoder(t *testing.T) {
     #[derive(Deserialize)] enum Conditional { #[cfg(unix)] A, B }
     #[derive(Deserialize)] enum Custom { #[serde(skip)] A, B }
     #[derive(Deserialize)] #[serde(from="String")] enum Converted { A }
-    #[derive(Deserialize)] enum Asymmetric { #[serde(rename(serialize="out",deserialize="in"))] A }
     mod one { #[derive(Deserialize)] pub enum Same { A } }
     mod two { #[derive(Deserialize)] pub enum Same { B } }
     `, false)
-	if len(scan.Enums) != 11 {
+	if len(scan.Enums) != 10 {
 		t.Fatalf("%+v", scan.Enums)
 	}
 	for _, e := range scan.Enums {

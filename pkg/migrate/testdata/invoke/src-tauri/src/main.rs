@@ -239,6 +239,60 @@ enum Source {
 fn echo_content(value: Content) -> Content { value }
 #[tauri::command]
 fn echo_source(value: Source) -> Source { value }
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all(serialize = "camelCase", deserialize = "snake_case"))]
+struct Directional {
+    display_name: String,
+    #[serde(rename(serialize="postId",deserialize="doc_id"),alias="legacy-id")]
+    key: u8,
+    #[serde(rename(deserialize="args"))]
+    request_args: Option<bool>,
+    #[serde(default,rename(serialize="done"))]
+    is_done: bool,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all="SCREAMING-KEBAB-CASE")]
+struct BuildData {
+    app_id: String,
+    #[serde(rename(serialize="ts"))]
+    start_time: u32,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all="PascalCase")]
+struct Metadata {
+    app_url: String,
+    user_id: u16,
+    os_version: String,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all(serialize="UPPERCASE",deserialize="kebab-case"))]
+enum ServiceMode {
+    ReadOnly,
+    #[serde(rename(serialize="RUN",deserialize="write-now"),alias="old")]
+    Write,
+    #[serde(rename(serialize="NONE"))]
+    NoOp,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag="action",rename_all(serialize="camelCase",deserialize="SCREAMING_SNAKE_CASE"),rename_all_fields(serialize="camelCase",deserialize="kebab-case"))]
+enum DocumentAction {
+    ClearList,
+    #[serde(rename(serialize="open",deserialize="VIEW"),alias="SHOW")]
+    OpenFile { file_name:String, #[serde(default)] read_only:bool },
+    #[serde(rename_all(deserialize="UPPERCASE"))]
+    AddPage { page_id:u16 },
+}
+#[tauri::command]
+fn echo_direction(value: Directional) -> Directional { value }
+#[tauri::command]
+fn echo_build_data(value: BuildData) -> BuildData { value }
+#[tauri::command]
+fn echo_metadata(value: Metadata) -> Metadata { value }
+#[tauri::command]
+fn echo_service_mode(value: ServiceMode) -> ServiceMode { value }
+#[tauri::command]
+fn echo_document_action(value: DocumentAction) -> DocumentAction { value }
+
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -737,6 +791,11 @@ fn main() {
             echo_fallback,
             echo_content,
             echo_source,
+            echo_direction,
+            echo_build_data,
+            echo_metadata,
+            echo_service_mode,
+            echo_document_action,
             echo_view,
             echo_record,
             list_bytes,
