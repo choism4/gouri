@@ -197,8 +197,8 @@ func DecodeValue(v any, dst any) error {
 	return decodeArg(v, reflect.ValueOf(dst).Elem())
 }
 
-// DecodeValueWithInteger keeps the original Rust integer width when the
-// generated Go type uses int or uint. The hint follows pointers, sequence
+// DecodeValueWithInteger preserves Rust integer widths and distinguishes
+// char from String. The hint follows pointers, sequence
 // elements and map values. A colon separates each map's key hint from
 // the remaining value hint. Struct fields supply their own hints.
 func DecodeValueWithInteger(v any, dst any, integer string) error {
@@ -377,7 +377,14 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		}
 	case reflect.String:
 		x, ok := v.(string)
-		if !ok {
+		if integer == "char" {
+			if !ok {
+				return mismatch("a character")
+			}
+			if _, err := rustChar(x); err != nil {
+				return err
+			}
+		} else if !ok {
 			return mismatch("a string")
 		}
 		out.SetString(x)
@@ -423,6 +430,11 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 func decodeMapKey(text string, key reflect.Value, hint string) error {
 	switch key.Kind() {
 	case reflect.String:
+		if hint == "char" {
+			if _, err := rustChar(text); err != nil {
+				return err
+			}
+		}
 		key.SetString(text)
 	case reflect.Bool:
 		switch text {
@@ -776,11 +788,21 @@ func (c CommandItem) DeserializeChar() (rune, *InvokeError) {
 		ie := invalidArgsError(c.Name, c.Key, err)
 		return 0, &ie
 	}
-	if utf8.RuneCountInString(s) != 1 {
-		ie := invalidArgsError(c.Name, c.Key, fmt.Errorf("invalid value: string %q, expected a character", s))
+	r, err := rustChar(s)
+	if err != nil {
+		ie := invalidArgsError(c.Name, c.Key, err)
 		return 0, &ie
 	}
-	r, _ := utf8.DecodeRuneInString(s)
+	return r, nil
+}
+
+// A Rust char is one Unicode scalar value, independent of its UTF-8
+// length or the number of scalars used to display a single grapheme.
+func rustChar(s string) (rune, error) {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 || n != len(s) || (r == utf8.RuneError && n == 1) {
+		return 0, fmt.Errorf("invalid value: string %s, expected a character", debugString(s))
+	}
 	return r, nil
 }
 

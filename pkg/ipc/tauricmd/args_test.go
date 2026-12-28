@@ -147,3 +147,38 @@ func TestDecodeFixedArray(t *testing.T) {
 		}
 	}
 }
+
+func TestRustChar(t *testing.T) {
+	type Glyph string
+	a := NewArgs("label", json.RawMessage(`{"single":"💡","seq":[null,"한"],"empty":"","multi":"a\u0301","control":"x\u0000","num":1,"keys":{"ab":"x"},"words":{"name":"y"}}`))
+	var value Glyph
+	if err := a.Decode("single", "char", &value); err != nil || value != "💡" {
+		t.Fatalf("%q %v", value, err)
+	}
+	var seq []*Glyph
+	if err := a.Decode("seq", "char", &seq); err != nil || len(seq) != 2 || seq[0] != nil || seq[1] == nil || *seq[1] != "한" {
+		t.Fatalf("%+v %v", seq, err)
+	}
+	for key, want := range map[string]string{
+		"empty":   `invalid value: string "", expected a character`,
+		"multi":   `invalid value: string "a\u{301}", expected a character`,
+		"control": `invalid value: string "x\0", expected a character`,
+		"num":     "invalid type: integer `1`, expected a character",
+	} {
+		err := a.Decode(key, "char", &value)
+		if err == nil || !strings.HasSuffix(err.Error(), want) || value != "💡" {
+			t.Errorf("%s: %q %v", key, value, err)
+		}
+	}
+	var m map[Glyph]string
+	if err := a.Decode("keys", "char:", &m); err == nil || !strings.HasSuffix(err.Error(), `invalid value: string "ab", expected a character`) {
+		t.Fatalf("key: %v", err)
+	}
+	if err := a.Decode("words", "char", &m); err != nil || m["name"] != "y" {
+		t.Fatalf("key without hint: %v %v", m, err)
+	}
+	var marker Glyph
+	if err := DecodeStruct([]byte("{}"), "Letter", false, Field{Name: "marker", Dest: &marker, Integer: "char", Default: true}); err != nil || marker != "\x00" {
+		t.Errorf("default: %q %v", marker, err)
+	}
+}

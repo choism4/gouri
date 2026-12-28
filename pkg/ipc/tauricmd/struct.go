@@ -16,7 +16,7 @@ type Field struct {
 	Name        string
 	Dest        any
 	Aliases     []string
-	Integer     string
+	Integer     string // Original integer widths or char, including map key hints.
 	Default     bool
 	DefaultJSON string
 	Flatten     bool
@@ -44,6 +44,10 @@ func (f Field) missing() error {
 	}
 	// Rust's empty collections must remain [] and {} on the way back.
 	switch v.Kind() {
+	case reflect.String:
+		if f.Integer == "char" {
+			v.SetString("\x00")
+		}
 	case reflect.Slice:
 		v.Set(reflect.MakeSlice(v.Type(), 0, 0))
 	case reflect.Map:
