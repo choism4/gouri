@@ -39,7 +39,7 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 		entry, _ := item.(map[string]any)
 		n, _ := entry["name"].(string)
 		v, _ := entry["version"].(string)
-		if n == "tauri" || n == "tauri-build" || strings.HasPrefix(n, "tauri-plugin-") {
+		if n == "tauri" || n == "tauri-build" || strings.HasPrefix(n, "tauri-plugin-") || n == "auto-launch" {
 			versions[n] = append(versions[n], v)
 		}
 		if n == name && v == version && entry["source"] == nil {
@@ -49,6 +49,36 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 			deps, _ = entry["dependencies"].([]any)
 		}
 	}
+	out := map[string]string{}
+	for n, v := range lockedEdges(deps, versions) {
+		if n != "auto-launch" && strings.HasPrefix(v, "2.") {
+			out[n] = v
+		}
+	}
+
+	// A plugin's internal library can change the files it writes without
+	// a plugin release. Follow its own edge, never a workspace sibling's.
+	const autostart = "tauri-plugin-autostart"
+	if v := out[autostart]; v != "" {
+		var plugin map[string]any
+		for _, item := range packages {
+			entry, _ := item.(map[string]any)
+			if entry["name"] == autostart && entry["version"] == v {
+				if plugin != nil {
+					return out // same version from several sources
+				}
+				plugin = entry
+			}
+		}
+		deps, _ := plugin["dependencies"].([]any)
+		if child := lockedEdges(deps, versions)["auto-launch"]; child != "" {
+			out[autostart+"/auto-launch"] = child
+		}
+	}
+	return out
+}
+
+func lockedEdges(deps []any, versions map[string][]string) map[string]string {
 	out := map[string]string{}
 	for _, item := range deps {
 		edge, _ := item.(string)
@@ -72,10 +102,7 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 		} else if len(parts) > 1 && slices.Contains(candidates, parts[1]) {
 			target = parts[1]
 		}
-		out[n] = ""
-		if strings.HasPrefix(target, "2.") {
-			out[n], _ = tauriutils.ParseSemver(target)
-		}
+		out[n], _ = tauriutils.ParseSemver(target)
 	}
 	return out
 }

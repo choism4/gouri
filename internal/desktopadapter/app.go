@@ -335,6 +335,7 @@ func (a *App) buildLocked(id uint64) error {
 		context.Config, context.PackageInfo = converted.Config, converted.Package
 		context.TauriCrateVersion = converted.TauriCrateVersion
 		context.TauriPluginVersions = converted.TauriPluginVersions
+		context.TauriPluginCrates = converted.TauriPluginCrates
 		context.Unstable = converted.features.Unstable
 		context.WebviewDataURL = converted.features.WebviewDataURL
 		context.URLPattern = converted.features.URLPattern

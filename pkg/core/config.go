@@ -887,7 +887,10 @@ type BuildConfig struct {
 	// TauriPluginVersions records unambiguous direct Cargo dependencies
 	// keyed by the plugin name without the tauri-plugin- prefix.
 	TauriPluginVersions map[string]string `json:"tauriPluginVersions,omitempty"`
-	TauriACL            *TauriACL         `json:"tauriAcl,omitempty"`
+	// TauriPluginCrates names the resolved library of a particular
+	// plugin as "plugin/crate". These are not plugin registrations.
+	TauriPluginCrates map[string]string `json:"tauriPluginCrates,omitempty"`
+	TauriACL          *TauriACL         `json:"tauriAcl,omitempty"`
 	// TauriCLIVersion records the resolved JS CLI behind the original bundles.
 	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
 	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
@@ -924,6 +927,7 @@ type buildConfigJSON struct {
 	RemoveUnusedCommands   bool                   `json:"removeUnusedCommands,omitempty"`
 	TauriCrateVersion      string                 `json:"tauriCrateVersion,omitempty"`
 	TauriPluginVersions    map[string]string      `json:"tauriPluginVersions,omitempty"`
+	TauriPluginCrates      map[string]string      `json:"tauriPluginCrates,omitempty"`
 	TauriACL               *TauriACL              `json:"tauriAcl,omitempty"`
 	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
 	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
@@ -958,6 +962,7 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		RemoveUnusedCommands:   raw.RemoveUnusedCommands,
 		TauriCrateVersion:      raw.TauriCrateVersion,
 		TauriPluginVersions:    raw.TauriPluginVersions,
+		TauriPluginCrates:      raw.TauriPluginCrates,
 		TauriACL:               raw.TauriACL,
 		TauriCLIVersion:        raw.TauriCLIVersion,
 		CargoPackageName:       raw.CargoPackageName,
@@ -1006,6 +1011,7 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 		RemoveUnusedCommands:   b.RemoveUnusedCommands,
 		TauriCrateVersion:      b.TauriCrateVersion,
 		TauriPluginVersions:    b.TauriPluginVersions,
+		TauriPluginCrates:      b.TauriPluginCrates,
 		TauriACL:               b.TauriACL,
 		TauriCLIVersion:        b.TauriCLIVersion,
 		CargoPackageName:       b.CargoPackageName,

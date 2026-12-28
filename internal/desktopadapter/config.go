@@ -82,6 +82,7 @@ type Application struct {
 	// TauriCrateVersion belongs to the imported application, not the CLI.
 	TauriCrateVersion   string
 	TauriPluginVersions map[string]string
+	TauriPluginCrates   map[string]string
 	TauriACL            *core.TauriACL
 	features            struct {
 		core.TauriFeatures
@@ -185,6 +186,7 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 		UseTauriOrigin:      cfg.App.UseTauriOrigin,
 		TauriCrateVersion:   cfg.Build.TauriCrateVersion,
 		TauriPluginVersions: maps.Clone(cfg.Build.TauriPluginVersions),
+		TauriPluginCrates:   maps.Clone(cfg.Build.TauriPluginCrates),
 		PolicyOfTauri:       cfg.App.Security.DangerousDisableAssetCSPModification != nil,
 		GOOS:                s.GOOS,
 		DevURL:              activeDevURL(&cfg, s),

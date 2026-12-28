@@ -13,7 +13,7 @@ import (
 type cargoDefaults struct {
 	acl                                     *core.TauriACL
 	runnerDevFeatures                       []string
-	plugins                                 map[string]string
+	plugins, pluginDependencies             map[string]string
 	name, version, binary, tauri, workspace string
 	authors                                 []string
 	description, homepage, license          string
@@ -137,6 +137,11 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 				}
 				out.plugins[plugin.name] = version
 			}
+		}
+	}
+	if out.plugins["autostart"] != "" {
+		if v := c.cargo.versions["tauri-plugin-autostart/auto-launch"]; v != "" {
+			out.pluginDependencies = map[string]string{"autostart/auto-launch": v}
 		}
 	}
 	if out.name != "" {

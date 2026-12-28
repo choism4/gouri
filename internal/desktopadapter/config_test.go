@@ -635,6 +635,7 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 	cfg.Build.TauriACL = &core.TauriACL{Plugins: []string{"fs"}, TargetPlugins: map[string][]string{"arm64": {"fs", "dialog"}}}
 	cfg.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{}`)}
 	cfg.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"}
+	cfg.Build.TauriPluginCrates = map[string]string{"autostart/auto-launch": "0.6.0"}
 	app, err := ConvertConfig(cfg, Settings{})
 	if err != nil {
 		t.Fatal(err)
@@ -648,6 +649,10 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 	delete(cfg.Build.TauriACL.TargetPlugins, "arm64")
 	if app.TauriACL == nil || app.TauriACL.Plugins[0] != "fs" || len(app.TauriACL.TargetPlugins["arm64"]) != 2 || app.TauriACL.TargetPlugins["arm64"][0] != "fs" {
 		t.Fatal("converted permission manifests share storage with the input")
+	}
+	delete(cfg.Build.TauriPluginCrates, "autostart/auto-launch")
+	if app.TauriPluginCrates["autostart/auto-launch"] != "0.6.0" {
+		t.Fatal("plugin dependency changed with source")
 	}
 	cfg.Build.TauriPluginVersions["fs"] = "2.7.1"
 	if app.TauriPluginVersions["fs"] != "2.4.5" {

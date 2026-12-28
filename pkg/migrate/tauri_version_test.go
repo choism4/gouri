@@ -182,3 +182,64 @@ version="2.13.1"
 		t.Fatalf("workspace lock did not select fs 2.8: %s", code.calls)
 	}
 }
+
+func TestProjectPluginCrates(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edge string
+		want string
+	}{
+		{"resolved", "auto-launch 0.6.0", "0.6.0"},
+		{"ambiguous", "auto-launch", ""},
+		{"missing", "auto-launch 0.6.5", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "src-tauri")
+			writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"identifier":"org.example.viewer"}`)
+			writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name="viewer"
+version="1.0.0"
+[dependencies]
+auto-launch="0.5"
+login={package="tauri-plugin-autostart",version="2"}
+`)
+			writeFile(t, filepath.Join(dir, "Cargo.lock"), `version=4
+[[package]]
+name="viewer"
+version="1.0.0"
+dependencies=["auto-launch 0.5.0", "tauri-plugin-autostart 2.7.0"]
+[[package]]
+name="tauri-plugin-autostart"
+version="2.7.0"
+dependencies=["`+tc.edge+`"]
+[[package]]
+name="tauri-plugin-autostart"
+version="2.6.0"
+dependencies=["auto-launch 0.5.0"]
+[[package]]
+name="auto-launch"
+version="0.5.0"
+[[package]]
+name="auto-launch"
+version="0.6.0"
+`)
+			result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir, ProjectRoot: root})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved core.Config
+			if err := json.Unmarshal(result.ConfigJSON, &saved); err != nil {
+				t.Fatal(err)
+			}
+			for _, build := range []core.BuildConfig{saved.Build, result.Config.Build} {
+				if got := build.TauriPluginCrates["autostart/auto-launch"]; got != tc.want {
+					t.Errorf("auto-launch = %q, want %q", got, tc.want)
+				}
+				if v := build.TauriPluginVersions; len(v) != 1 || v["autostart"] != "2.7.0" {
+					t.Errorf("direct plugins %v", v)
+				}
+			}
+		})
+	}
+}
