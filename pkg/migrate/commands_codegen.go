@@ -132,14 +132,25 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 	buf.WriteString("return nil\n}\n\n")
 }
 
-// Keep fixed lengths in generated app bindings. The scanner's public
-// mapping uses slices, so refine the resolved Go type without rebuilding
-// names chosen for imported, renamed or generic types.
+// Keep fixed lengths and Serde wire types in generated app bindings.
+// Refine the scanner's public mapping without rebuilding names chosen for
+// imported, renamed or generic types.
 func appArrayType(rust, goType string) string {
-	if !strings.Contains(rust, ";") || !strings.Contains(goType, "[]") {
+	if (!strings.Contains(rust, ";") || !strings.Contains(goType, "[]")) &&
+		!strings.Contains(rust, "Duration") && !strings.Contains(rust, "SystemTime") {
 		return goType
 	}
 	rust = stripRustRefAndLifetime(rust)
+	switch strings.TrimPrefix(rust, "::") {
+	case "std::time::Duration", "core::time::Duration", "Duration":
+		if goType == "int64" {
+			return "tauricmd.Duration"
+		}
+	case "std::time::SystemTime", "SystemTime":
+		if goType == "string" {
+			return "tauricmd.SystemTime"
+		}
+	}
 	if strings.HasPrefix(rust, "[") && len(rust) > 2 && strings.HasSuffix(rust, "]") && strings.HasPrefix(goType, "[]") {
 		parts := splitTopLevel(rust[1:len(rust)-1], ';')
 		size := ""
@@ -219,6 +230,7 @@ func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 	}
 	convert := func(rust string, typ *string) {
 		*typ = appArrayType(rust, *typ)
+		used = used || strings.Contains(*typ, "tauricmd.")
 		// A map[string]any loses insertion order. Keep the JSON bytes of
 		// a Value in a preserve_order project, also inside collections.
 		if ordered && strings.HasSuffix(*typ, "any") && isJSONValueType(rust) {
@@ -240,6 +252,9 @@ func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 	for i := range p.commands {
 		cmd := &p.commands[i]
 		ret, _ := commandSuccessType(cmd.RustReturn)
+		if cmd.bindingExpr != "" {
+			ret = cmd.bindingExpr
+		}
 		convert(ret, &cmd.GoReturn)
 		for j := range cmd.Params {
 			convert(cmd.Params[j].RustType, &cmd.Params[j].GoType)

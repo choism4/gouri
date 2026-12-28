@@ -2,6 +2,29 @@ package migrate
 
 import "testing"
 
+func TestTimeBindings(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+		use std::time::{Duration as Span, SystemTime as Timestamp};
+		type Wait = Span;
+		#[tauri::command] fn elapsed(value: Span)->Span { value }
+		#[tauri::command] fn clocks(value: Vec<Option<Timestamp>>)->Result<Vec<Option<Timestamp>>,String> { Ok(value) }
+		#[tauri::command] fn delay(value: [Wait; 2])->[Wait; 2] {value}
+	`, false)
+	if len(scan.Commands) != 3 || len(scan.TypeAliases) != 1 {
+		t.Fatal(scan.Commands, scan.TypeAliases, scan.Warnings)
+	}
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	if !plan.useSequenceTypes() || plan.typeAliases[0].GoTarget != "tauricmd.Duration" {
+		t.Fatal(plan.typeAliases)
+	}
+	for _, cmd := range plan.commands {
+		want := map[string]string{"elapsed": "tauricmd.Duration", "clocks": "[]*tauricmd.SystemTime", "delay": "[2]Wait"}[cmd.Name]
+		if cmd.GoReturn != want || cmd.Params[0].GoType != want {
+			t.Errorf("%s: %s -> %s, want %s", cmd.Name, cmd.Params[0].GoType, cmd.GoReturn, want)
+		}
+	}
+}
+
 func TestNonZeroImports(t *testing.T) {
 	scan := ParseRustSourceWithOptions("src/lib.rs", `
 		use std::num::{NonZeroU16 as Count, NonZero as Required};

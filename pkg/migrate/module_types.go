@@ -365,7 +365,12 @@ func (idx *moduleTypes) qualify(m *rustModule, expr string, params map[string]bo
 		if kind := idx.ipcTypes.lookup(m, p); kind != nil && *kind == "JavaScriptChannelId" {
 			return *kind
 		}
-		if path := m.importedPath(p); strings.HasPrefix(path, "std::num::NonZero") || strings.HasPrefix(path, "core::num::NonZero") {
+		path := m.importedPath(p)
+		switch path {
+		case "std::time::Duration", "core::time::Duration", "std::time::SystemTime":
+			return path
+		}
+		if strings.HasPrefix(path, "std::num::NonZero") || strings.HasPrefix(path, "core::num::NonZero") {
 			return path
 		}
 		if idx.duplicates[lastRustName(p)] {
