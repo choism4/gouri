@@ -474,6 +474,11 @@ func (c *Channel[T]) Close() error {
 		return nil
 	}
 	st.closed = true
+	// Tauri before 2.5 has no end marker. A callback with id zero is
+	// valid in both protocols.
+	if transport, ok := c.sender.(interface{ OmitsChannelEnd() bool }); ok && c.tauri && transport.OmitsChannelEnd() {
+		return nil
+	}
 	return c.sender.Eval(formatChannelEnd(c.id, st.next))
 }
 

@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/semver"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
 
 func coreAtLeast13Patch1(crateVersion string) bool {
@@ -97,6 +98,28 @@ var currentGlobalScript = sync.OnceValue(func() string { return script("bundle.g
 
 // GlobalTauriScriptSHA256 is the pinned SHA-256 of tauri 2.12.7 scripts/bundle.global.js.
 const GlobalTauriScriptSHA256 = "9d930033a51fa4880268bbc2504f73e2575e23854537a0f8bbe07d423c35e3e6"
+
+func channelFormatForVersion(version string) ipc.ChannelFormat {
+	v, err := semver.ParseVersion(version)
+	switch {
+	case err != nil || v.Major != 2:
+		return ipc.ChannelBuffers
+	case v.Minor < 5:
+		return ipc.ChannelIDs
+	case v.Minor == 5 && v.Patch == 0:
+		return ipc.ChannelArrays
+	default:
+		return ipc.ChannelBuffers
+	}
+}
+
+// ChannelFormat applies to imported npm guests and window.__TAURI__ alike.
+func (w *Webview) ChannelFormat() ipc.ChannelFormat {
+	if w != nil && w.app != nil && w.manager() != nil {
+		return w.manager().channelWire
+	}
+	return ipc.ChannelBuffers
+}
 
 func (w *Webview) usesCore13() bool {
 	if w == nil {

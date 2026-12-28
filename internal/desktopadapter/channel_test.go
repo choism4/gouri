@@ -16,6 +16,7 @@ type channelView struct {
 	registered bool
 	scripts    []string
 	queue      *port.ChannelDataIpcQueue
+	format     port.ChannelFormat
 }
 
 func (v *channelView) Label() string                                 { return "pane" }
@@ -67,6 +68,53 @@ func TestChannelFollowsReparentedDocument(t *testing.T) {
 	}
 	if len(view.scripts) != 1 || view.scripts[0] != "update" {
 		t.Fatal(view.scripts)
+	}
+}
+
+func (v *channelView) ChannelFormat() port.ChannelFormat { return v.format }
+
+func TestMigratedChannelVersions(t *testing.T) {
+	for _, tc := range []struct {
+		format port.ChannelFormat
+		want   string
+		n      int
+	}{
+		{port.ChannelIDs, "message: response, id: 0", 1},
+		{port.ChannelArrays, "message: [0,255], index: 0", 2},
+		{port.ChannelBuffers, "message: new Uint8Array([0,255]).buffer, index: 0", 2},
+	} {
+		for _, plugin := range []bool{true, false} {
+			q := port.NewChannelDataIpcQueue()
+			view := &channelView{window: "main", registered: true, queue: q, format: tc.format}
+			data := []byte{0, 255}
+			if plugin {
+				ch := port.JavaScriptChannelID{Callback: 0}.ChannelOn(view)
+				if err := ch.Send(port.NewInvokeResponseBodyRaw(data)); err != nil {
+					t.Fatal(err)
+				}
+				ch.Close()
+			} else {
+				d := bindingDocument(view, port.InvokeRequest{Context: context.Background()})
+				ch := ipc.NewTauriChannel[any](0, ipc.ChannelSenderFromContext(d.ctx))
+				if err := ch.Send(ipc.NewRawBinary(data, "")); err != nil {
+					t.Fatal(err)
+				}
+				if err := ch.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(view.scripts) != tc.n || !strings.Contains(view.scripts[0], tc.want) {
+				t.Fatalf("protocol %v plugin %v: %q", tc.format, plugin, view.scripts)
+			}
+			if tc.format == port.ChannelIDs {
+				b, ok := q.Remove("pane", 0)
+				if !ok || !bytes.Equal(b.Raw, data) {
+					t.Errorf("queued body: %v", b)
+				}
+			} else if !strings.Contains(strings.ReplaceAll(view.scripts[1], " ", ""), "{end:true,index:1}") {
+				t.Errorf("end: %q", view.scripts[1])
+			}
+		}
 	}
 }
 

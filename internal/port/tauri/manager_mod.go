@@ -44,6 +44,7 @@ type AppManager struct {
 	preparing   map[string]*viewIdentity
 	profileDirs map[string]struct{} // Windows data directories, including closed webviews
 	channels    *ipc.ChannelDataIpcQueue
+	channelWire ipc.ChannelFormat
 	interceptor ipc.ChannelInterceptorFn
 	jobs        mainThreadJobs
 }
@@ -64,7 +65,8 @@ func newAppManager(ctx *Context, o *applicationOptions) (*AppManager, error) {
 		context: ctx, factory: o.factory, state: o.state,
 		windows: map[string]*Window{}, webviews: map[string]*Webview{},
 		listeners: event.NewListeners(), channels: ipc.NewChannelDataIpcQueue(),
-		key: o.hooks.invokeKey, hooks: o.hooks, protocols: o.hooks.protocols,
+		channelWire: channelFormatForVersion(ctx.TauriCrateVersion),
+		key:         o.hooks.invokeKey, hooks: o.hooks, protocols: o.hooks.protocols,
 		invoke: o.hooks.invoke, interceptor: o.hooks.interceptor,
 	}
 	m.plugins.entries = o.plugins.entries

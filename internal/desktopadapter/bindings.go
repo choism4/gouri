@@ -256,6 +256,10 @@ func (v channelDocument) CheckWebviewWindow() error {
 func (v channelDocument) Eval(js string) error { return v.doc.Eval(js) }
 func (v channelDocument) IsRegistered() bool   { return v.doc.live() }
 
+func (v channelDocument) ChannelFormat() port.ChannelFormat { return port.ChannelFormatOf(v.Webview) }
+
+func (v channelDocument) OmitsChannelEnd() bool { return v.ChannelFormat() == port.ChannelIDs }
+
 func (v channelDocument) SendChannelMessage(callback, index uint32, data []byte, raw bool) error {
 	if !v.IsRegistered() {
 		return ErrWindowClosed
