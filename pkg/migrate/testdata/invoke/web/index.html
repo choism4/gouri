@@ -374,6 +374,15 @@ async function main(){
   for (const value of [[],[0,1],[255,256],[-1,0],["a"],["é","한"],[""],["hi"],["a",true], [null],{},[1,2,3],[1,2,3,4],"ab",true,null]) {
     for (const name of ["echo_steps","echo_char_steps","echo_fixed_bytes"]) await test(name,{value})
   }
+  for (const value of [[],[2,10,1,1,2,65535],[1,0],[-1],[65536],[null],[0.5],null,{}]) {
+    await test("echo_limits",{value})
+  }
+  for (const value of [[1,2],[3,1000000004],{secs:5,nanos:4294967295},{secs:0},{ms:1},[0],[-1],[0,0,1],null]) {
+    await test("echo_span",{value})
+  }
+  for (const value of [null,[0,0],{secs_since_epoch:3,nanos_since_epoch:1500000200},[1,-1],{secs:1,nanos:0},[]]) {
+    await test("echo_epoch",{value})
+  }
   for(const value of [{value:0},{value:null},{value:32767},{value:-32768},{value:32768},{value:-32769},{value:65535},{value:65536},{value:"x"},null,{},[1],["a"]]) {
     await test("echo_changes",{value:[value]})
     await test("echo_fallible",{value})

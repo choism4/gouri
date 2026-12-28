@@ -517,6 +517,17 @@ use payload::{History as Steps, List as Changes};
 #[tauri::command]
 fn echo_steps(value: Steps<u8>) -> payload::History<u8> { value }
 
+use std::{collections::BTreeSet as Ordered, num::NonZeroU16 as Limit, time::Duration as Span};
+
+#[tauri::command]
+fn echo_limits(value: Ordered<Limit>) -> Ordered<Limit> { value }
+
+#[tauri::command]
+fn echo_span(value: Span) -> Span { value }
+
+#[tauri::command]
+fn echo_epoch(value: Option<std::time::SystemTime>) -> Option<std::time::SystemTime> { value }
+
 #[tauri::command]
 fn echo_char_steps(value: Steps<char>) -> Steps<char> { value }
 
@@ -1141,6 +1152,9 @@ fn main() {
             echo_color,
             echo_colors,
             echo_steps,
+            echo_limits,
+            echo_span,
+            echo_epoch,
             echo_char_steps,
             echo_changes,
             echo_rows,
