@@ -301,19 +301,19 @@ func (r *schemeRequest) finish(response wry.Response[[]byte]) {
 				contentType = &s
 			}
 		}
-		for _, h := range response.Headers.Iter() {
-			value, _ := h.Value.ToStr() // "" if it is not ASCII
-			headers = append(headers, [2]string{h.Name.String(), value})
-		}
+		headers = headerPairs(response.Headers)
 	}
 	sys.SchemeRequestFinish(r.request, response.Body, uint32(response.Status.Uint16()), contentType, headers)
 }
 
 // headerPairs is how load_uri and load_url_with_headers read a HeaderMap.
 func headerPairs(headers *wry.HeaderMap) (pairs [][2]string) {
-	for _, h := range headers.Iter() {
-		value, _ := h.Value.ToStr() // "" if it is not ASCII
-		pairs = append(pairs, [2]string{h.Name.String(), value})
+	if n := headers.Len(); n > 0 {
+		pairs = make([][2]string, 0, n)
+	}
+	for name, h := range headers.All() {
+		value, _ := h.ToStr() // "" if it is not ASCII
+		pairs = append(pairs, [2]string{name.String(), value})
 	}
 	return pairs
 }

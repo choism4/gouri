@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	stdhttp "net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -193,14 +192,10 @@ func adaptSchemeWithRequest(
 				return
 			}
 		}
-		headers := map[string]string{}
-		for _, v := range r.Headers.Iter() {
-			name := stdhttp.CanonicalHeaderKey(v.Name.String())
-			if _, exists := headers[name]; exists {
-				reply(failure(400))
-				return
-			}
-			headers[name] = v.Value.RawString()
+		headers, unique := uniqueHeaders(r.Headers)
+		if !unique {
+			reply(failure(400))
+			return
 		}
 		method, uri, data := r.Method.String(), r.URI.String(), slices.Clone(r.Body)
 		pending := ctx
@@ -291,10 +286,13 @@ func adaptPortAsset(
 			Path:   r.URI.Path(),
 			Body:   slices.Clone(r.Body),
 		}
-		for _, v := range r.Headers.Iter() {
+		if n := r.Headers.Len(); n > 0 {
+			q.Headers = make([]portproto.Header, 0, n)
+		}
+		for name, value := range r.Headers.All() {
 			q.Headers = append(q.Headers, portproto.Header{
-				Name:  v.Name.String(),
-				Value: v.Value.RawString(),
+				Name:  name.String(),
+				Value: value.RawString(),
 			})
 		}
 		go func() {

@@ -5,6 +5,7 @@ package http
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 )
 
@@ -158,5 +159,36 @@ func TestNormalizedHeaderNamesOwnTheInput(t *testing.T) {
 		if _, err := ParseHeaderName(s); err != ErrInvalidHeaderName {
 			t.Errorf("accepted name %q", s)
 		}
+	}
+}
+
+func TestHeaderMapAll(t *testing.T) {
+	m := NewHeaderMap()
+	for _, x := range [][2]string{{"x-one", "a"}, {"x-two", "b"}, {"X-ONE", "c"}, {"x-three", "d"}} {
+		m.Append(MustParseHeaderName(x[0]), MustHeaderValue(x[1]))
+	}
+	m.RemoveStr("x-two")
+	var got []string
+	for name, value := range m.All() {
+		got = append(got, name.String()+" "+value.RawString())
+		value.SetSensitive(true)
+	}
+	if !slices.Equal(got, []string{"x-one a", "x-one c", "x-three d"}) {
+		t.Errorf("header order %q", got)
+	}
+	visited := 0
+	for _, v := range m.All() {
+		if v.IsSensitive() {
+			t.Fatal("changing an iterator value modified the map")
+		}
+		visited++
+		break
+	}
+	if visited != 1 {
+		t.Fatalf("visited %d", visited)
+	}
+	var empty *HeaderMap
+	for range empty.All() {
+		t.Fatal("nil map yielded a header")
 	}
 }

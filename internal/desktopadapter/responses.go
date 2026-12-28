@@ -206,14 +206,22 @@ func (q *responseQueue) take(el *list.Element, now document) (ipc.ResponseEntry,
 	return entry, 200
 }
 
-func publicHeaders(h *http.HeaderMap) (map[string]string, bool) {
-	result := map[string]string{}
-	for _, kv := range h.Iter() {
-		k := stdhttp.CanonicalHeaderKey(kv.Name.String())
+func uniqueHeaders(h *http.HeaderMap) (map[string]string, bool) {
+	result := make(map[string]string, h.KeysLen())
+	for name, value := range h.All() {
+		k := stdhttp.CanonicalHeaderKey(name.String())
 		if _, exists := result[k]; exists {
 			return nil, false
 		}
-		result[k] = kv.Value.RawString()
+		result[k] = value.RawString()
+	}
+	return result, true
+}
+
+func publicHeaders(h *http.HeaderMap) (map[string]string, bool) {
+	result, ok := uniqueHeaders(h)
+	if !ok {
+		return nil, false
 	}
 	delete(result, "Tauri-Invoke-Key")
 	delete(result, port.DocumentHeader)

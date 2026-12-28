@@ -968,3 +968,48 @@ func TestDirectPreflightAllowsDocumentHeader(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicHeadersPreserveValuesAndRejectDuplicates(t *testing.T) {
+	h := http.NewHeaderMap()
+	add := func(name, value string) {
+		v, err := http.ParseHeaderValueBytes([]byte(value))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.Append(http.MustParseHeaderName(name), v)
+	}
+	add(port.DocumentHeader, "document")
+	add("tauri-invoke-key", "internal")
+	add("x-example", "a\x80b")
+	headers, ok := publicHeaders(h)
+	if !ok || len(headers) != 1 || headers["X-Example"] != "a\x80b" {
+		t.Fatalf("public headers: %#v, %v", headers, ok)
+	}
+	if all, ok := uniqueHeaders(h); !ok || len(all) != 3 {
+		t.Fatal("generic scheme lost headers")
+	}
+	headers["X-Example"] = "changed"
+	if v, _ := h.GetStr("x-example"); v.RawString() != "a\x80b" {
+		t.Fatal("caller changed the request")
+	}
+	add("X-EXAMPLE", "other")
+	if _, ok := publicHeaders(h); ok {
+		t.Fatal("accepted a repeated field")
+	}
+	h.RemoveStr("x-example")
+	add("TAURI-INVOKE-KEY", "duplicate")
+	if _, ok := publicHeaders(h); ok {
+		t.Fatal("filtered duplicate before validation")
+	}
+}
+
+func BenchmarkPublicHeaders(b *testing.B) {
+	h := http.NewHeaderMap()
+	for _, name := range []string{"Content-Type", "Origin", "Accept", "User-Agent", "Tauri-Callback", "Tauri-Error", "Referer", "Accept-Language", "Accept-Encoding", "Cache-Control", "Content-Length", "Connection", "Sec-Fetch-Mode", "Sec-Fetch-Dest"} {
+		h.Insert(http.MustParseHeaderName(name), http.MustHeaderValue("application/json"))
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		publicHeaders(h)
+	}
+}

@@ -8,6 +8,7 @@ package http
 
 import (
 	"errors"
+	"iter"
 	"slices"
 )
 
@@ -314,10 +315,25 @@ func (m *HeaderMap) Iter() []HeaderEntry {
 		return nil
 	}
 	out := make([]HeaderEntry, 0, m.Len())
-	for _, b := range m.buckets {
-		for _, v := range b.values {
-			out = append(out, HeaderEntry{Name: b.key, Value: v.Clone()})
-		}
+	for name, value := range m.All() {
+		out = append(out, HeaderEntry{Name: name, Value: value})
 	}
 	return out
+}
+
+// All yields headers in the same order as Iter, without allocating a snapshot.
+// The map must not be changed during iteration.
+func (m *HeaderMap) All() iter.Seq2[HeaderName, HeaderValue] {
+	return func(yield func(HeaderName, HeaderValue) bool) {
+		if m == nil {
+			return
+		}
+		for _, b := range m.buckets {
+			for _, v := range b.values {
+				if !yield(b.key, v) {
+					return
+				}
+			}
+		}
+	}
 }

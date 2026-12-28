@@ -661,9 +661,9 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 	if req.Body.Raw {
 		body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: req.Body.Data}
 	}
-	headers := make(http.Header)
-	for _, h := range req.Headers.Iter() {
-		headers.Add(h.Name.String(), string(h.Value.Bytes()))
+	headers := make(http.Header, req.Headers.KeysLen())
+	for name, value := range req.Headers.All() {
+		headers.Add(name.String(), value.RawString())
 	}
 	call := ipc.Invoke{Context: req.Context, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
 	var next func([]byte, ipc.InvokeResolver) bool

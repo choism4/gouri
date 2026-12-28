@@ -399,8 +399,11 @@ func (m *AppManager) prepareBoundHooks(p *rt.PendingWebview, id *viewIdentity) {
 func protocolRequest(r http.Request[[]byte]) protocol.Request {
 	scheme, _ := r.URI.SchemeStr()
 	q := protocol.Request{Method: r.Method.String(), URI: r.URI.String(), Scheme: scheme, Path: r.URI.Path(), Body: r.Body}
-	for _, v := range r.Headers.Iter() {
-		q.Headers = append(q.Headers, protocol.Header{Name: v.Name.String(), Value: string(v.Value.Bytes())})
+	if n := r.Headers.Len(); n > 0 {
+		q.Headers = make([]protocol.Header, 0, n)
+	}
+	for name, value := range r.Headers.All() {
+		q.Headers = append(q.Headers, protocol.Header{Name: name.String(), Value: value.RawString()})
 	}
 	return q
 }
