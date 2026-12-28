@@ -398,27 +398,40 @@ bar styles leave Linux decorations alone. A window with `create: false`
 remains in the configuration for the backend to create later. A window
 with `visible: false` still starts unless creation is disabled.
 
-For a direct `Builder::setup` closure that opens configured windows with
-`WebviewWindowBuilder::from_config(app, &app.config().app.windows[1])?.build()?`,
-migration preserves the indices and creation order in a new `main.go`.
-The generated code reads the active platform's configuration at startup.
-Port conditional creation, callbacks and other setup work together in Go.
-Review any existing `main.go` that migration kept. Without a startup window
-or a setup hook the process can run without opening a window.
+For a direct `Builder::setup` closure, migration can transfer a sequence
+of `WebviewWindowBuilder::from_config` and `WebviewWindowBuilder::new`
+calls to a new `main.go`. Configuration indices refer to the active
+platform's `app.windows` at startup. New windows take a literal label
+and an app path or `WebviewUrl::default()`. Common setters such as
+`title`, `position`, `inner_size`, `center` and `visible` keep their
+source order. If a call depends on runtime data, an unsupported method or
+other setup work, port the callback together with its conditions. Review
+any existing `main.go` that migration kept. Without a startup window or
+a setup hook the process can run without opening a window.
 
 On desktop, `runtime.WithSetup` runs on the event loop after startup
 windows and assets are ready, before plugins see the ready event. Use
-`runtime.WindowByLabel(app, "main")` to get an open window. Pass a
-deferred configuration to `app.CreateWindow` inside this hook to keep
-the automatic windows as well. For example, with a second window whose
-`create` is `false`, add the option before calling `runtime.NewApp`.
+`runtime.WindowByLabel(app, "main")` to get an open window. To create
+a second window with `create: false` and open a new one, add this option
+before calling `runtime.NewApp`.
 
 ```go
 opts = append(opts, gourirt.WithSetup(func(app core.App) error {
-    _, err := app.CreateWindow(cfg.App.Windows[1])
+    if _, err := gourirt.WebviewWindowBuilderFromConfig(app, cfg.App.Windows[1]).
+        Title("Panel").Build(); err != nil {
+        return err
+    }
+    _, err := gourirt.NewWebviewWindowBuilder(app, "preview", "preview.html").
+        InnerSize(480, 320).Center().Build()
     return err
 }))
 ```
+
+`NewWebviewWindowBuilder` starts with the native defaults of Tauri's
+`::new`, which can differ from the defaults of a configuration entry.
+Position and size use logical pixels, including fractional values.
+Both builders share the usual window labels, IPC policy and lifecycle.
+You can still pass an unmodified entry to `app.CreateWindow`.
 
 The last setup option wins. Returning an error stops startup and wraps
 the error in the result of `app.Run()`.

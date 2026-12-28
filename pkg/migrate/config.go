@@ -670,7 +670,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 
 	tauriWindowDefaults := raw.Tauri == nil
 	if tauriWindowDefaults && len(rawWindows) == 0 {
-		warnings = append(warnings, fmt.Sprintf("%s: no startup windows declared; port any windows created in Rust setup to Go", tctx.fileName))
+		warnings = append(warnings, fmt.Sprintf("%s: no startup windows declared. Check that your setup hook opens the expected windows", tctx.fileName))
 	}
 	windows := make([]core.WindowOptions, 0, len(rawWindows))
 	for _, w := range rawWindows {
