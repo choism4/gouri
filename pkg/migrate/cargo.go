@@ -100,9 +100,7 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	out.license, _ = field("license").(string)
 	version, _ := field("version").(string)
 	out.version, _ = tauriutils.ParseSemver(version)
-	if lockDir != "" && out.name != "" && out.version != "" {
-		out.tauri = lockedTauriVersion(project, lockDir, out.name, out.version)
-	}
+	out.tauri = c.cargo.versions["tauri"]
 	if out.name != "" {
 		preferred, _ := pkg["default-run"].(string)
 		bins, _ := manifest["bin"].([]any)
@@ -169,6 +167,7 @@ func projectCrates(srcTauriDir string, requested []string, build bool) map[strin
 }
 
 type cargoMember struct {
+	versions         map[string]string
 	manifest, fields map[string]any
 	lockDir          string
 }
@@ -190,7 +189,9 @@ func loadCargoMember(root, abs string) cargoMember {
 	defer src.Close()
 	manifest := readManifest(src, ".")
 	lockDir, fields := resolveWorkspace(project, dir, manifest)
-	return cargoMember{manifest: manifest, lockDir: lockDir, fields: fields}
+	member := cargoMember{manifest: manifest, lockDir: lockDir, fields: fields}
+	member.versions = lockedVersions(project, member)
+	return member
 }
 
 func cargoWorkspace(root *os.Root, dir, workspace string) (string, map[string]any) {

@@ -83,3 +83,35 @@ dependencies=["tauri"]
 		})
 	}
 }
+
+func TestWorkspacePluginDependencyVersion(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "editor", "src-tauri")
+	writeFile(t, filepath.Join(root, "Cargo.toml"), "[workspace]\nmembers=['editor/src-tauri']\n[workspace.package]\nversion='1.2.3'\n")
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='editor'\nversion.workspace=true\n[dependencies]\nfiles={package='tauri-plugin-fs',version='2'}\n")
+	const lock = `version = 4
+[[package]]
+name="editor"
+version="1.2.3"
+dependencies=["tauri-plugin-fs 2.8.0 (registry+example)","tauri 2.13.1"]
+[[package]]
+name="editor"
+version="1.2.3"
+source="registry+example"
+dependencies=["tauri-plugin-fs 2.7.1"]
+[[package]]
+name="tauri-plugin-fs"
+version="2.7.1"
+[[package]]
+name="tauri-plugin-fs"
+version="2.8.0"
+[[package]]
+name="tauri"
+version="2.13.1"
+`
+	writeFile(t, filepath.Join(root, "Cargo.lock"), lock)
+	versions := loadCargoMember(root, dir).versions
+	if versions["tauri-plugin-fs"] != "2.8.0" || versions["tauri"] != "2.13.1" {
+		t.Fatal(versions)
+	}
+}

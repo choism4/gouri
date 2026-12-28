@@ -3,71 +3,79 @@ package migrate
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
-// Use the dependency edge of this member in Cargo.lock. A workspace can
-// contain several Tauri releases, and a version constraint in Cargo.toml
-// cannot tell us which of them the frontend saw.
-func lockedTauriVersion(project *os.Root, dir, name, version string) string {
-	data, err := project.ReadFile(filepath.Join(dir, "Cargo.lock"))
-	if err != nil {
-		return ""
+// Resolve the direct dependency edges of this workspace member once.
+// Several members can use different releases of Tauri or the same plugin.
+// A registry package with the member's name is not the application.
+func lockedVersions(project *os.Root, member cargoMember) map[string]string {
+	pkg, _ := member.manifest["package"].(map[string]any)
+	name, _ := pkg["name"].(string)
+	value := pkg["version"]
+	if inherited, _ := value.(map[string]any); inherited["workspace"] == true {
+		value = member.fields["version"]
 	}
-	value, err := tauriutils.ParseTOMLValue(string(data), "Cargo.lock")
-	if err != nil {
-		return ""
+	version, _ := value.(string)
+	if member.lockDir == "" || name == "" || version == "" {
+		return nil
 	}
-	table, _ := value.(map[string]any)
+	data, err := project.ReadFile(filepath.Join(member.lockDir, "Cargo.lock"))
+	if err != nil {
+		return nil
+	}
+	raw, err := tauriutils.ParseTOMLValue(string(data), "Cargo.lock")
+	if err != nil {
+		return nil
+	}
+	table, _ := raw.(map[string]any)
 	packages, _ := table["package"].([]any)
-	var versions []string
-	var dependency string
+	versions := map[string][]string{}
+	var deps []any
 	for _, item := range packages {
-		pkg, _ := item.(map[string]any)
-		n, _ := pkg["name"].(string)
-		v, _ := pkg["version"].(string)
-		if n == "tauri" {
-			versions = append(versions, v)
+		entry, _ := item.(map[string]any)
+		n, _ := entry["name"].(string)
+		v, _ := entry["version"].(string)
+		if n == "tauri" || strings.HasPrefix(n, "tauri-plugin-") {
+			versions[n] = append(versions[n], v)
 		}
-		if n != name || v != version || pkg["source"] != nil {
+		if n == name && v == version && entry["source"] == nil {
+			if deps != nil {
+				return nil
+			}
+			deps, _ = entry["dependencies"].([]any)
+		}
+	}
+	out := map[string]string{}
+	for _, item := range deps {
+		edge, _ := item.(string)
+		parts := strings.Fields(edge)
+		if len(parts) == 0 {
 			continue
 		}
-		deps, _ := pkg["dependencies"].([]any)
-		for _, dep := range deps {
-			spec, _ := dep.(string)
-			if spec == "tauri" || strings.HasPrefix(spec, "tauri ") {
-				if dependency != "" {
-					return ""
-				}
-				dependency = spec
-			}
+		n := parts[0]
+		candidates := versions[n]
+		if len(candidates) == 0 {
+			continue
+		}
+		if _, seen := out[n]; seen {
+			// Two different direct edges cannot be disambiguated here.
+			out[n] = ""
+			continue
+		}
+		var target string
+		if len(parts) == 1 && len(candidates) == 1 {
+			target = candidates[0]
+		} else if len(parts) > 1 && slices.Contains(candidates, parts[1]) {
+			target = parts[1]
+		}
+		out[n] = ""
+		if strings.HasPrefix(target, "2.") {
+			out[n], _ = tauriutils.ParseSemver(target)
 		}
 	}
-	if dependency == "" {
-		return ""
-	}
-	var target string
-	if dependency == "tauri" {
-		if len(versions) != 1 {
-			return ""
-		}
-		target = versions[0]
-	} else {
-		parts := strings.Fields(dependency)
-		if len(parts) < 2 {
-			return ""
-		}
-		for _, v := range versions {
-			if v == parts[1] {
-				target = v
-			}
-		}
-	}
-	if !strings.HasPrefix(target, "2.") {
-		return ""
-	}
-	resolved, _ := tauriutils.ParseSemver(target)
-	return resolved
+	return out
 }
