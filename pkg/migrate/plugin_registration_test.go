@@ -88,6 +88,20 @@ fn run() {
 		{"build", `fn start(){tauri::Builder::default()
  .plugin(tauri_plugin_store::Builder::new().build())
  .build(tauri::generate_context!()).unwrap().run(|_,_|{});}`, true, false},
+		{"boxed", `fn main(){tauri::Builder::default().plugin_boxed(Box::new(
+ tauri_plugin_os::init(),
+ ),).run(tauri::generate_context!()).unwrap();}`, false, true},
+		{"named plugin", `fn main(){let plugin=tauri_plugin_os::init();
+ tauri::Builder::default().plugin(plugin,).run(tauri::generate_context!()).unwrap();}`, false, true},
+		{"named builder", `fn main(){let store=tauri_plugin_store::Builder::default();
+ tauri::Builder::default().plugin(store.build()).run(tauri::generate_context!()).unwrap();}`, true, false},
+		{"named result", `fn main(){let store=tauri_plugin_store::Builder::new().build();
+ tauri::Builder::default().plugin(store).run(tauri::generate_context!()).unwrap();}`, true, false},
+		{"shadow", `fn main(){let ext=tauri_plugin_os::init(); let ext=wrap(ext);
+ tauri::Builder::default().plugin(ext).run(tauri::generate_context!()).unwrap();}`, false, false},
+		{"sibling", `fn main(ext: Plugin){{let ext=tauri_plugin_os::init();}
+ {tauri::Builder::default().plugin(ext).run(tauri::generate_context!()).unwrap();}}`, false, false},
+		{"unresolved boxed", `fn main(){tauri::Builder::default().plugin_boxed(Box::new(factory())).run(tauri::generate_context!()).unwrap();}`, false, false},
 		{"indirect", `fn main(){tauri::Builder::default().plugin(make_plugin()).run(tauri::generate_context!()).unwrap();}`, false, false},
 		{"indirect variable", `fn main(){let ext=make_plugin();tauri::Builder::default().plugin(ext).run(tauri::generate_context!()).unwrap();}`, false, false},
 		{"partial sources", `fn start(){let app=tauri::Builder::default();app.plugin(tauri_plugin_os::init());}`, false, false},

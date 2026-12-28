@@ -5,12 +5,6 @@ import (
 	"strings"
 )
 
-// A linked plugin can supply api-iife.js without a runtime registration.
-// Look for direct .plugin(crate::init()) and .plugin(crate::Builder::…)
-// registrations, including local imports. Leave unresolved patterns to
-// the existing plugin migration path.
-var directRegistration = regexp.MustCompile(`\.\s*plugin\s*\(\s*((?:[a-zA-Z_]\w*\s*::\s*)*[a-zA-Z_]\w*)\s*\(`)
-
 // A Cargo package rename determines the root of Rust paths. Collect
 // unambiguous names after resolving workspace dependencies. Conflicting
 // roots in target-specific tables require a manual port.
@@ -47,8 +41,11 @@ func (member cargoMember) pluginAliases() map[string]string {
 }
 
 var (
-	pluginCall = regexp.MustCompile(`\.\s*plugin(?:_boxed)?\s*\(`)
-	appContext = regexp.MustCompile(`\.\s*(?:run|build)\s*\(\s*(?:::)?\s*(?:tauri\s*::\s*)?generate_context\s*!`)
+	pluginCall    = regexp.MustCompile(`\.\s*plugin(_boxed)?\s*\(`)
+	pluginFactory = regexp.MustCompile(`^((?:[a-zA-Z_]\w*\s*::\s*)*[a-zA-Z_]\w*)\s*\(`)
+	boxedPlugin   = regexp.MustCompile(`^(?:(?:std|alloc)\s*::\s*boxed\s*::\s*)?Box\s*::\s*new\s*\(`)
+	namedPlugin   = regexp.MustCompile(`^([a-zA-Z_]\w*)(?:\s*\.\s*build\s*\(\s*\))?$`)
+	appContext    = regexp.MustCompile(`\.\s*(?:run|build)\s*\(\s*(?:::)?\s*(?:tauri\s*::\s*)?generate_context\s*!`)
 )
 
 // Only infer missing registrations in a full application. A source
@@ -73,12 +70,73 @@ func hasAppBuilder(modules []*rustModule) bool {
 	return false
 }
 
+// Trace an immutable plugin or builder to its first use. Reject shadowed
+// values, helper calls and bindings from a block that has already ended.
+func localPluginValue(prefix, name string) string {
+	id := regexp.QuoteMeta(name)
+	decl := regexp.MustCompile(`\blet\s+`+id+`\s*=`).FindAllStringIndex(prefix, 2)
+	if len(decl) != 1 {
+		return ""
+	}
+	start := decl[0][1]
+	end, _ := skipRustSemicolonItem(prefix, start)
+	if end <= start || prefix[end-1] != ';' {
+		return ""
+	}
+	tail := prefix[end:]
+	depth := 0
+	for _, c := range tail {
+		switch c {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth < 0 {
+				return ""
+			}
+		}
+	}
+	for _, use := range regexp.MustCompile(`\b`+id+`\b`).FindAllStringIndex(tail, -1) {
+		if !strings.HasSuffix(strings.TrimSpace(tail[:use[0]]), ".") {
+			return ""
+		}
+	}
+	return strings.TrimSpace(prefix[start : end-1])
+}
+
+// A linked plugin can supply api-iife.js without a runtime registration.
+// Resolve plugin(value), plugin(builder.build()) and plugin_boxed(Box::new(...))
+// as well as direct calls. Unknown factories retain dependency discovery.
+func pluginFactoryPath(prefix, arg string, boxed bool) string {
+	arg = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(arg), ","))
+	if boxed {
+		wrap := boxedPlugin.FindStringIndex(arg)
+		if wrap == nil || !matchesOuterDelim(arg[wrap[1]-1:], '(', ')') {
+			return ""
+		}
+		arg = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(arg[wrap[1]:len(arg)-1]), ","))
+	}
+	if binding := namedPlugin.FindStringSubmatch(arg); binding != nil {
+		arg = localPluginValue(prefix, binding[1])
+	}
+	if call := pluginFactory.FindStringSubmatch(arg); call != nil {
+		return call[1]
+	}
+	return ""
+}
+
 // Return false if any registration could install another dependency.
 // Still collect all resolved calls and their individual target conditions.
 func (m *rustModule) pluginRegistrations(out map[string][]commandTarget, fn pluginFunction, masked string) bool {
-	remaining := len(pluginCall.FindAllStringIndex(masked, -1))
-	for _, match := range directRegistration.FindAllStringSubmatchIndex(masked, -1) {
-		path := m.pluginPath(fn.body[match[2]:match[3]])
+	calls := pluginCall.FindAllStringSubmatchIndex(masked, -1)
+	remaining := len(calls)
+	for _, match := range calls {
+		stop, _ := matchBalanced(masked, match[1]-1, '(', ')')
+		if masked[stop-1] != ')' {
+			continue
+		}
+		factory := pluginFactoryPath(masked[:match[0]], masked[match[1]:stop-1], match[2] >= 0)
+		path := m.pluginPath(factory)
 		name, constructor, ok := strings.Cut(path, "::")
 		if !ok || !strings.HasPrefix(name, "tauri_plugin_") {
 			continue
