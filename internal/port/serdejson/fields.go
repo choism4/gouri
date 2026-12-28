@@ -258,8 +258,12 @@ func MatchFields(obj *Object, canonicalByKey map[string]string, expectedList str
 				if expectedList == "" {
 					return nil, fmt.Errorf("unknown field `%s`, there are no fields", k)
 				}
-				if !strings.Contains(expectedList, "`, `") {
+				first, rest, multiple := strings.Cut(expectedList, "`, `")
+				if !multiple {
 					return nil, fmt.Errorf("unknown field `%s`, expected %s", k, expectedList)
+				}
+				if !strings.Contains(rest, "`, `") {
+					return nil, fmt.Errorf("unknown field `%s`, expected %s` or `%s", k, first, rest)
 				}
 				return nil, fmt.Errorf("unknown field `%s`, expected one of %s", k, expectedList)
 			}

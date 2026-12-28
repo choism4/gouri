@@ -164,6 +164,9 @@ func TestDirectStruct(t *testing.T) {
 		}
 	}
 	obj := &Object{Pairs: []Pair{{Key: "x"}}}
+	if _, err := MatchFields(obj, nil, "`secs`, `nanos`", true); err == nil || err.Error() != "unknown field `x`, expected `secs` or `nanos`" {
+		t.Fatal(err)
+	}
 	if _, err := MatchFields(obj, map[string]string{"name": "name"}, "`name`", true); err == nil || err.Error() != "unknown field `x`, expected `name`" {
 		t.Fatal(err)
 	}
