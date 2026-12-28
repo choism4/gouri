@@ -69,6 +69,13 @@ In 2.5.0 short binary messages arrived as number arrays. From 2.5.1 they
 arrive as `ArrayBuffer`s. An old guest that expects `id` can still stall on
 a newer Tauri core. Preserve the application's matching frontend lockfile.
 
+The [event manager](../internal/port/tauri/lib.go) uses the locked Tauri
+version for `emitTo`. In 2.0, a string label as the destination reaches
+listeners for windows, webviews and webview windows with that label. A
+listener registered with a string label (`AnyLabel`) receives broadcasts,
+but starts receiving targeted events only in 2.1. A listener registered
+for `Any` receives both throughout.
+
 The [window commands](../internal/port/tauri/window_plugin.go) include
 `workArea` in monitor information starting with Tauri 2.6. The
 [image command](../internal/port/tauri/image_plugin.go) `image|rgba`

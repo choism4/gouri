@@ -30,7 +30,11 @@ func coreCommandBefore(invoke ipc.Invoke, minor uint64) bool {
 	if app == nil || app.manager() == nil || app.manager().context == nil {
 		return false
 	}
-	v, err := semver.ParseVersion(app.manager().context.TauriCrateVersion)
+	return coreBefore(app.manager().context.TauriCrateVersion, minor)
+}
+
+func coreBefore(version string, minor uint64) bool {
+	v, err := semver.ParseVersion(version)
 	return err == nil && v.Major == 2 && v.Minor < minor
 }
 

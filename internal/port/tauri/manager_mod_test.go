@@ -205,3 +205,59 @@ func TestNonceScopeFollowsTauriVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestEmitToLabelListenersByVersion(t *testing.T) {
+	guitest.Headless(t, "only the manager's event registry is used")
+	anyTarget, appTarget := event.TargetOfAny(), event.TargetOfApp()
+	label, other := event.TargetOfLabeled("main"), event.TargetOfLabeled("other")
+	win, view, combined := event.TargetOfWindow("main"), event.TargetOfWebview("main"), event.TargetOfWebviewWindow("main")
+	all := []event.EventTarget{anyTarget, appTarget, label, other, win, view, combined}
+
+	for _, version := range []string{"2.0.0", "2.0.6+build", "2.1.0", "2.13.1", ""} {
+		t.Run(version, func(t *testing.T) {
+			app, err := fakeBuilder().Build(&Context{TauriCrateVersion: version})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer app.Close()
+			name, err := event.NewEventName("update")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []event.EventTarget
+			for _, listener := range all {
+				app.manager().listeners.Listen(name, listener, func(event.Event) {
+					got = append(got, listener)
+				})
+			}
+			for _, tc := range []struct {
+				target event.EventTarget
+				want   []event.EventTarget
+			}{
+				{anyTarget, all},
+				{appTarget, []event.EventTarget{anyTarget, appTarget}},
+				{label, []event.EventTarget{anyTarget, win, view, combined}},
+				{win, []event.EventTarget{anyTarget, win}},
+				{view, []event.EventTarget{anyTarget, view}},
+				{combined, []event.EventTarget{anyTarget, combined}},
+			} {
+				want := tc.want
+				if !strings.HasPrefix(version, "2.0.") && tc.target.Label == "main" {
+					want = append(want, label)
+				}
+				for _, emit := range []func() error{
+					func() error { return app.EmitTo(tc.target, "update", 1) },
+					func() error { return app.EmitStrTo(tc.target, "update", "1") },
+				} {
+					got = nil
+					if err := emit(); err != nil {
+						t.Fatal(err)
+					}
+					if len(got) != len(want) || slices.ContainsFunc(want, func(listener event.EventTarget) bool { return !slices.Contains(got, listener) }) {
+						t.Errorf("emit to %v delivered to %v, want %v", tc.target, got, want)
+					}
+				}
+			}
+		})
+	}
+}

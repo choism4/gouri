@@ -45,6 +45,7 @@ type AppManager struct {
 	profileDirs map[string]struct{} // Windows data directories, including closed webviews
 	channels    *ipc.ChannelDataIpcQueue
 	channelWire ipc.ChannelFormat
+	legacyEmit  bool // Tauri 2.0 did not match AnyLabel listeners for targeted emits.
 	interceptor ipc.ChannelInterceptorFn
 	jobs        mainThreadJobs
 }
@@ -66,6 +67,7 @@ func newAppManager(ctx *Context, o *applicationOptions) (*AppManager, error) {
 		windows: map[string]*Window{}, webviews: map[string]*Webview{},
 		listeners: event.NewListeners(), channels: ipc.NewChannelDataIpcQueue(),
 		channelWire: channelFormatForVersion(ctx.TauriCrateVersion),
+		legacyEmit:  coreBefore(ctx.TauriCrateVersion, 1),
 		key:         o.hooks.invokeKey, hooks: o.hooks, protocols: o.hooks.protocols,
 		invoke: o.hooks.invoke, interceptor: o.hooks.interceptor,
 	}

@@ -165,14 +165,21 @@ func (r managerRef) EmitTo(target event.EventTarget, name string, payload any) e
 	if target.Kind == event.TargetAny {
 		return r.Emit(name, payload)
 	}
-	return r.EmitFilter(name, payload, targetFilter(target))
+	return r.EmitFilter(name, payload, r.targetFilter(target))
 }
 
-func targetFilter(target event.EventTarget) func(event.EventTarget) bool {
+func (r managerRef) targetFilter(target event.EventTarget) func(event.EventTarget) bool {
 	if target.Kind == event.TargetAny {
 		return nil
 	}
+	// In Tauri 2.0, an AnyLabel target selects the three concrete kinds,
+	// but an AnyLabel listener only receives broadcasts. The listener
+	// registry handles the unconditional Any subscription separately.
+	legacy := r.manager().legacyEmit
 	return func(c event.EventTarget) bool {
+		if legacy && c.Kind == event.TargetAnyLabel {
+			return false
+		}
 		if target.Kind == event.TargetApp || c.Kind == event.TargetApp || c.Kind == event.TargetAny {
 			return target == c
 		}
@@ -252,7 +259,7 @@ func (r managerRef) OnceAny(name string, f func(event.Event)) (event.EventId, er
 
 func (r managerRef) EmitStr(name, payload string) error { return r.EmitStrFilter(name, payload, nil) }
 func (r managerRef) EmitStrTo(t event.EventTarget, name, payload string) error {
-	return r.EmitStrFilter(name, payload, targetFilter(t))
+	return r.EmitStrFilter(name, payload, r.targetFilter(t))
 }
 
 func (r managerRef) EmitStrFilter(name, payload string, filter func(event.EventTarget) bool) error {
