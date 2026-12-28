@@ -309,3 +309,43 @@ func TestCommandLine(t *testing.T) {
 		t.Error("an argument with NUL")
 	}
 }
+
+func TestDesktopVersions(t *testing.T) {
+	for _, tc := range []struct {
+		version          Version
+		comment, command string
+		needsParent      bool
+	}{
+		{V05, "My Appstartup script", "/opt/My App --volume=75% two words ", true},
+		{V05IgnoreMissing, "My Appstartup script", "/opt/My App --volume=75% two words ", true},
+		{V060, "My App startup script", "/opt/My App --volume=75% two words ", false},
+		{V061, "My App startup script", `"/opt/My App" --volume=75%% "two words" ""`, false},
+	} {
+		a, home := newLaunch(t, "linux")
+		a.Version = tc.version
+		a.Path = "/opt/My App"
+		a.Args = []string{"--volume=75%", "two words", ""}
+		file := filepath.Join(home, ".config/autostart/My App.desktop")
+		if tc.needsParent {
+			if err := a.Enable(); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("%d: missing parent: %v", tc.version, err)
+			}
+			if err := os.Mkdir(filepath.Join(home, ".config"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := cycle(t, a, file); !strings.Contains(got, "\nComment="+tc.comment+"\nExec="+tc.command+"\n") {
+			t.Errorf("version %d: %q", tc.version, got)
+		}
+		a.Args = []string{"a\nother=value"}
+		if strings.Contains(a.xdgAutostartData(), "\nother=") {
+			t.Error("multiline argument became a separate key")
+		}
+		if err := os.Mkdir(file, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Disable(); err == nil || !exists(file) {
+			t.Errorf("version %d: a folder replaced the login item, disable returned %v", tc.version, err)
+		}
+	}
+}

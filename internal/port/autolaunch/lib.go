@@ -14,8 +14,22 @@ import (
 	"github.com/choism4/gouri/internal/port/rustio"
 )
 
+// Version selects the behavior of auto-launch for a migrated plugin.
+// 2.6 still uses 0.5 but treats a missing entry on disable as success.
+type Version uint8
+
+const (
+	V061 Version = iota
+	V060
+	V05
+	V05IgnoreMissing
+)
+
+func (v Version) is05() bool { return v == V05 || v == V05IgnoreMissing }
+
 // AutoLaunch is AutoLaunch. Path is absolute. AppleScript is MacOSLaunchMode::AppleScript instead of LaunchAgent.
 type AutoLaunch struct {
+	Version     Version
 	Name, Path  string
 	Args        []string
 	AppleScript bool
