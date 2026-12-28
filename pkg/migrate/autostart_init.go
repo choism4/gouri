@@ -1,33 +1,14 @@
 package migrate
 
-import (
-	"regexp"
-	"strings"
-)
-
-var rustPluginCall = regexp.MustCompile(`\b([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*\(`)
+import "strings"
 
 // init(launcher, args) is a convenience constructor for the same Builder.
-// Resolve imported names so an unrelated init function stays unrelated.
-func (b pluginBuilder) autostartInit(fn pluginFunction, masked string, result pluginSetups, imports blockImports) {
-	scope := b.scope
-	for _, m := range rustPluginCall.FindAllStringSubmatchIndex(masked, -1) {
-		b.scope = scope.withImports(imports.at(m[0]))
-		if b.scope.pluginPath(fn.body[m[2]:m[3]]) != "tauri_plugin_autostart::init" {
-			continue
-		}
-		if _, seen := result[b.plugin.name]; seen || fn.conditional {
-			result[b.plugin.name] = pluginSetup{unresolved: true}
-			return
-		}
-		open := m[1] - 1
-		end, _ := matchBalanced(fn.body, open, '(', ')')
-		if end <= open+1 || fn.body[end-1] != ')' || !startupRegistration(masked, m[0], end) || !b.launchOptions(fn.body[open+1:end-1]) {
-			result[b.plugin.name] = pluginSetup{unresolved: true}
-			return
-		}
-		result[b.plugin.name] = b.source()
+func (b *pluginBuilder) autostartInit(body, masked string, start, open int) pluginSetup {
+	end, _ := matchBalanced(body, open, '(', ')')
+	if end <= open+1 || body[end-1] != ')' || !startupRegistration(masked, start, end) || !b.launchOptions(body[open+1:end-1]) {
+		return pluginSetup{unresolved: true}
 	}
+	return b.source()
 }
 
 func (b *pluginBuilder) launchOptions(raw string) bool {

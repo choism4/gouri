@@ -69,5 +69,33 @@ func startupRegistration(masked string, start, end int) bool {
 			return false
 		}
 	}
-	return true
+	call := registration.FindStringIndex(prefix)
+	return call != nil && startupExpression(prefix[scopes[len(scopes)-1]+1:call[0]])
+}
+
+// Look back only through this statement, past any completed method calls.
+// A braceless closure (e.g. enabled.then(|| app.plugin(...))) can defer a
+// registration just as a nested block can.
+func startupExpression(prefix string) bool {
+	depth := 0
+	for i := len(prefix) - 1; i >= 0; i-- {
+		switch prefix[i] {
+		case ')', ']', '}':
+			depth++
+		case '(', '[', '{':
+			depth--
+			if depth < 0 {
+				return false
+			}
+		case ';':
+			if depth == 0 {
+				return true
+			}
+		case '|', '&':
+			if depth == 0 && (prefix[i] == '|' || i > 0 && prefix[i-1] == '&') {
+				return false
+			}
+		}
+	}
+	return depth == 0
 }

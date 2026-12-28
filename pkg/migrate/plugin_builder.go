@@ -20,6 +20,7 @@ type pluginSetup struct {
 }
 
 var (
+	rustPluginCall  = regexp.MustCompile(`\b([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*\(`)
 	builderResult   = regexp.MustCompile(`^\s*(?:\?|\.\s*unwrap\s*\(\s*\)|\.\s*expect\s*\()`)
 	consumeBuilder  = regexp.MustCompile(`^\s*\.\s*build\s*\(\s*\)`)
 	rustConstructor = regexp.MustCompile(`\b([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(?:new|default)\s*\(\s*\)`)
@@ -138,8 +139,27 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 			if !scope.pluginRegistrations(registrations, fn, masked, imports) {
 				indirect = true
 			}
-			binding := pluginBuilder{scope: scope, plugin: known["tauri_plugin_autostart::Builder"], symbols: items}
-			binding.autostartInit(fn, masked, result, imports)
+			// Both constructors take arguments, unlike Builder::new().
+			for _, m := range rustPluginCall.FindAllStringSubmatchIndex(masked, -1) {
+				local := scope.withImports(imports.at(m[0]))
+				switch local.pluginPath(body[m[2]:m[3]]) {
+				case "tauri_plugin_autostart::init":
+					if _, seen := result["autostart"]; seen || fn.conditional {
+						result["autostart"] = pluginSetup{unresolved: true}
+						continue
+					}
+					b := pluginBuilder{scope: local, plugin: known["tauri_plugin_autostart::Builder"], symbols: items}
+					result["autostart"] = b.autostartInit(body, masked, m[0], m[1]-1)
+				case "tauri_plugin_localhost::Builder::new":
+					if _, seen := result["localhost"]; seen || fn.conditional {
+						result["localhost"] = pluginSetup{unresolved: true}
+						continue
+					}
+					b := pluginBuilder{scope: local, symbols: items}
+					call := b.localhostCall(body, masked, m[0], m[1]-1)
+					result["localhost"] = pluginSetup{call: call, unresolved: call == ""}
+				}
+			}
 			for _, match := range rustConstructor.FindAllStringSubmatchIndex(masked, -1) {
 				local := scope.withImports(imports.at(match[0]))
 				plugin, ok := known[local.pluginPath(body[match[2]:match[3]])]

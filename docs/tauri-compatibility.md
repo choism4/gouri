@@ -519,8 +519,12 @@ Before plugin 2.4.3 only a grant triggered a save, so the last revocation
 could be lost on restart. Gouri saves revocations for all versions.
 Compare the next launch if the source used an older plugin.
 
-Add `localhost` by hand with the port from the Rust code. As in Tauri,
-every program on the computer can then read the pages.
+Migration registers `localhost` when it finds one startup registration
+with a static port and an optional static host. Other programs can read
+the pages served at that address. A dependency alone never opens a port.
+For a port chosen at runtime, conditional startup, or an `on_request` hook,
+follow the migration warning and port the registration in `main.go`.
+Keep the original host, request callback and window URL.
 
 | Plugin | gouri status | Notes |
 |---|---|---|

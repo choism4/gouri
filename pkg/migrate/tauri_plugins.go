@@ -136,12 +136,12 @@ func cratesOf(srcTauriDir string, requested ...string) map[string]crate {
 
 // Updater and CLI need their settings on the same target as the
 // dependency. The localhost plugin also needs the port from the Rust code.
-func (p translatedPlugin) skipReason(cfg core.Config) string {
+func (p translatedPlugin) skipReason(cfg core.Config, setup pluginSetup) string {
 	if p.name == "updater" && (cfg.Plugins == nil || cfg.Plugins.Updater == nil) || p.name == "cli" && cfg.PluginConfig("cli") == nil {
 		return fmt.Sprintf("tauri-plugin-%s needs plugins.%[1]s in the configuration and is omitted on targets without it", p.name)
 	}
-	if p.name == "localhost" {
-		return "tauri-plugin-localhost: add " + p.source + " to main.go with the port of the Rust code, and open its address with WindowOptions.URL"
+	if p.name == "localhost" && (setup.call == "" || len(setup.registrations) != 1 || setup.registrations[0].unknown) {
+		return "tauri-plugin-localhost: add " + p.source + " to main.go at the original registration, preserving the host and any on_request hook. Use WindowOptions.URL for windows created in Rust"
 	}
 	return ""
 }
@@ -276,11 +276,11 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 				if !ok {
 					continue
 				}
-				if note := p.skipReason(cfg); note != "" {
+				setup := builders[p.name]
+				if note := p.skipReason(cfg, setup); note != "" {
 					warnings = append(warnings, note)
 					continue
 				}
-				setup := builders[p.name]
 				if p.name == "updater" && cfg.Plugins.Updater.Windows != nil {
 					setup = setup.withInstallerArgs()
 				}
@@ -291,6 +291,9 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 					setup = pluginSetup{guestOnly: true}
 				}
 				for _, mode := range setup.modes(target) {
+					if !mode.active && p.name == "localhost" {
+						continue // no guest API
+					}
 					var call, before string
 					if mode.active {
 						var drivers []string
