@@ -139,6 +139,24 @@ tauri-plugin-single-instance = "2"
 	}
 }
 
+func TestMigrateDesktopGeolocationAndHaptics(t *testing.T) {
+	report, main := pluginApp(t, `{"identifier":"com.example.example","app":{"withGlobalTauri":true}}`, `
+[dependencies]
+tauri="2"
+tauri-plugin-geolocation="2"
+tauri-plugin-haptics="2"`, `fn main(){
+ tauri::Builder::default().plugin(tauri_plugin_geolocation::init()).plugin(tauri_plugin_haptics::init());
+}`)
+	for _, call := range []string{"tauriplugin.Geolocation()", "tauriplugin.Haptics()"} {
+		if strings.Count(main, call) != 1 {
+			t.Errorf("missing or repeated %s in %s", call, main)
+		}
+	}
+	if got := TranslatedPluginModules(report.TauriPlugins); !slices.Equal(got, []string{"@tauri-apps/plugin-geolocation", "@tauri-apps/plugin-haptics"}) {
+		t.Error(got)
+	}
+}
+
 func TestMigrateAddsTheOtherPlugins(t *testing.T) {
 	report, main := pluginApp(t, `{"identifier":"com.example.app","productName":"App","plugins":{
 		"deep-link":{"desktop":{"schemes":["one","t\"wo"]}},"cli":{"args":[]}}}`, `

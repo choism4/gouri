@@ -12,7 +12,9 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
 	"github.com/choism4/gouri/internal/port/tauriplugindialog"
 	"github.com/choism4/gouri/internal/port/tauripluginfs"
+	"github.com/choism4/gouri/internal/port/tauriplugingeolocation"
 	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
+	"github.com/choism4/gouri/internal/port/tauripluginhaptics"
 	"github.com/choism4/gouri/internal/port/tauripluginhttp"
 	"github.com/choism4/gouri/internal/port/tauripluginlocalhost"
 	"github.com/choism4/gouri/internal/port/tauripluginlog"
@@ -153,6 +155,14 @@ func Notification() Plugin { return plugin(tauripluginnotification.Init()) }
 func Opener(opts ...OpenerOption) Plugin {
 	return plugin(tauripluginopener.NewBuilder().OpenJSLinksOnClick(!collect(opts).keepLinks).Build())
 }
+
+// Geolocation implements tauri-plugin-geolocation on desktop. It reports
+// prompt for both permissions and a zero position, without reading a device.
+func Geolocation() Plugin { return plugin(tauriplugingeolocation.Init()) }
+
+// Haptics implements tauri-plugin-haptics on desktop. Commands validate
+// their arguments and complete without activating a device.
+func Haptics() Plugin { return plugin(tauripluginhaptics.Init()) }
 
 // OS is tauri-plugin-os: a page can ask for the system, its version, the language and the name of the computer.
 func OS() Plugin { return plugin(tauripluginos.Init()) }

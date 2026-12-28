@@ -20,7 +20,9 @@ func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 		"deep-link":         "6015c6b9bd3eb6fa873ce0037a001034e8540258092084f94b9145f149f6b426",
 		"dialog":            "de776dfd4433e353fc78aa3d7ce67a4f0d9b205245e0e8d507105850636ec85f",
 		"fs":                "7a4e555809b16225748cade61162a2b8cc192c7c9425c27a05d978c168486fda",
+		"geolocation":       "7f4990eb32196832b8081fb0394cdcbc465794b11aa8dfebc1a0280ed626122c",
 		"global-shortcut":   "1637898f029ef22e26f0840b59a0825066c4151a3d1c91a799c59f823edab26f",
+		"haptics":           "408c4e74158aa7d7d7f43b6a0fb0be4333d100810d657c8d155b7d7f413bac34",
 		"http":              "ba9c14215df63e4f947e9aa42ca1aae16c9d9da8320c94e0fa7c99cac7af40f1",
 		"log":               "bfa711a2844c0358ab04e47a81022e891b11c77713a0a2b5ba5ee4d3fd08d90f",
 		"notification":      "e49db3a890dd327934fb91c4c38d7d2c23f8ab6f489d9e32ee10311136de7652",
@@ -39,7 +41,7 @@ func TestGlobalAPIsAreThoseOfTauri(t *testing.T) {
 		"persisted-scope":   "",
 		"single-instance":   "",
 	}
-	all := []Plugin{Autostart(), CLI(), ClipboardManager(), DeepLink(), Dialog(), FS(), GlobalShortcut(), HTTP(), Localhost(0), Log(), Notification(), Opener(), OS(), PersistedScope(), Positioner(), Process(), Shell(), SingleInstance(nil), SQL(), Store(), Updater(), Upload(), WebSocket(), WindowState()}
+	all := []Plugin{Autostart(), CLI(), ClipboardManager(), DeepLink(), Dialog(), FS(), Geolocation(), GlobalShortcut(), Haptics(), HTTP(), Localhost(0), Log(), Notification(), Opener(), OS(), PersistedScope(), Positioner(), Process(), Shell(), SingleInstance(nil), SQL(), Store(), Updater(), Upload(), WebSocket(), WindowState()}
 	if len(all) != len(want) {
 		t.Errorf("%d plugins, %d checksums", len(all), len(want))
 	}

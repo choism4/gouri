@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+37	macos,windows,linux,ios,android	trait-fn	trait GeolocationExt::geolocation	3d62b1a8c24f	not-applicable	read:macos,windows,linux			Rust manager extension for a stateless plugin. Desktop commands need no app handle.
+40	macos,windows,linux,ios,android	impl	<T as crate::GeolocationExt<R>>	0c8165c8e874	not-applicable	read:macos,windows,linux			Rust manager extension for a stateless plugin. Desktop commands need no app handle.
+41	macos,windows,linux,ios,android	method	<T as crate::GeolocationExt<R>>::geolocation	038b32b1de04	not-applicable	read:macos,windows,linux			Rust manager extension for a stateless plugin. Desktop commands need no app handle.
+47	macos,windows,linux,ios,android	fn	init	1d918d24040c	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/lib.go#Init	Registers the desktop command handler and the published global API. There is no device state to initialize.

@@ -42,7 +42,7 @@ func TestPublishedGuestScripts(t *testing.T) {
 			t.Errorf("%s script digest %s, want %s", key, got, digest)
 		}
 	}
-	if len(seen) < 346 || len(current) != 21 {
+	if len(seen) < 377 || len(current) != 23 {
 		t.Fatalf("tested %d versions of %d plugins", len(seen), len(current))
 	}
 	files, err := scripts.ReadDir("scripts")

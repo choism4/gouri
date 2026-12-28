@@ -5,7 +5,7 @@ the JavaScript distributed with the Rust plugin. This is independent of
 the version of the app's npm package. Plugin registration, app permissions
 and the implementation of each command are separate.
 
-[The index](testdata/releases.tsv) lists 346 releases of 21 plugins.
+[The index](testdata/releases.tsv) lists 377 releases of 23 plugins.
 It includes older releases still used in lockfiles. Each row identifies
 a crates.io archive and its unmodified `api-iife.js` by SHA-256. For example,
 the [fs 2.4.5 crate](https://crates.io/crates/tauri-plugin-fs/2.4.5)

@@ -93,9 +93,9 @@ The wire type matters when a page invokes the command directly.
 
 ## Official plugins (`@tauri-apps/plugin-*`)
 
-Twenty-four official plugins also exist as translations of Tauri's own Rust code,
+Twenty-six official plugins also exist as translations of Tauri's own Rust code,
 in `pkg/tauriplugin` (macOS, Windows, Linux): autostart, cli, clipboard-manager, deep-link, dialog, fs,
-global-shortcut, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell,
+geolocation, global-shortcut, haptics, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell,
 single-instance, sql, store, updater, upload, websocket and window-state. An application adds them the way a Tauri application does with `Builder::plugin`:
 
 ```go
@@ -140,7 +140,7 @@ the original command spelling. Some older notification scripts call
 do not grant these names. Native Gouri policies retain the usual aliases.
 
 With `app.withGlobalTauri` the [plugin scripts](../internal/tauriguest/README.md)
-cover 346 releases of 21 official plugins. For example, the global
+cover 377 releases of 23 official plugins. For example, the global
 `clipboardManager.writeSecret` function appears with 2.5.0 and is absent
 with 2.3.2. An ambiguous or missing version uses the built-in API. On WebKit,
 private `__TAURI_PLUGIN_*` bindings on `window` can enumerate in a different
@@ -528,7 +528,9 @@ every program on the computer can then read the pages.
 | `plugin-process` | Partial | Versioned exit status, argument forwarding and restart. Check the Linux restart caveat above |
 | `plugin-cli` | Implemented | `tauriplugin.CLI()` for the original npm package: `getMatches`, help and the texts of errors as with clap, compared in 180,000 random command lines. Go code uses `tauriplugin.CommandLine`. `pkg/plugin/cli` with `cli.FromAppConfig` is another parser, for `@gouri-apps/tauri-compat` |
 | `plugin-notification` (mobile channels etc.) | Not yet | Mobile-only surfaces wait for mobile targets |
-| Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`, `plugin-haptics`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
+| `plugin-geolocation` | Desktop | As in Tauri, returns zero coordinates, reports `prompt` for both permissions and ends a watch without delivering positions. It never reads a device. |
+| `plugin-haptics` | Desktop | As in Tauri, validates the duration and feedback variants and resolves without producing vibration. |
+| Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
 | Community plugins (Rust crates) | Not yet | Rust plugin code does not run in gouri; the JS API may be shimmed only if a Go equivalent is written. This is the biggest ecosystem gap vs Tauri today. |
 
 ### File watching

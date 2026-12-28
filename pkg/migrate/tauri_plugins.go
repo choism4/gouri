@@ -42,6 +42,8 @@ var translatedPlugins = []translatedPlugin{
 	{name: "persisted-scope", source: "tauriplugin.PersistedScope()", features: [][2]string{{"protocol-asset", "tauriplugin.PersistedAssetScope()"}}},
 	{name: "opener", builder: true, source: "tauriplugin.Opener()", module: "@tauri-apps/plugin-opener"},
 	{name: "shell", source: "tauriplugin.Shell()", module: "@tauri-apps/plugin-shell"},
+	{name: "geolocation", source: "tauriplugin.Geolocation()", module: "@tauri-apps/plugin-geolocation"},
+	{name: "haptics", source: "tauriplugin.Haptics()", module: "@tauri-apps/plugin-haptics"},
 	{name: "global-shortcut", builder: true, source: "tauriplugin.GlobalShortcut()", module: "@tauri-apps/plugin-global-shortcut", uses: `\bglobal_shortcut\(\)`,
 		hint: "shortcuts that Rust code registers have to be registered in Go: with tauriplugin.Shortcuts and tauriplugin.OnShortcut at the start, or with tauriplugin.RegisterShortcut later"},
 	{name: "positioner", source: "tauriplugin.Positioner()", module: "@tauri-apps/plugin-positioner", uses: `\bmove_window(_constrained)?\(|\bon_tray_event\b`,

@@ -30,6 +30,12 @@ func Dialog() Plugin { return Plugin{Name: "dialog"} }
 func FS() Plugin                     { return Plugin{Name: "fs"} }
 func FSWithOptions(FSOptions) Plugin { return FS() }
 
+// Geolocation does nothing on this system.
+func Geolocation() Plugin { return Plugin{Name: "geolocation"} }
+
+// Haptics does nothing on this system.
+func Haptics() Plugin { return Plugin{Name: "haptics"} }
+
 // GlobalShortcut does nothing on this system.
 func GlobalShortcut(...GlobalShortcutOption) Plugin { return Plugin{Name: "global-shortcut"} }
 

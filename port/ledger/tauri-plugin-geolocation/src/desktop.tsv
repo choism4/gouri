@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+14	macos,windows,linux	fn	init	a8279e35ece4	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/lib.go#Init	Registers the desktop command handler and the published global API. There is no device state to initialize.
+26	macos,windows,linux	method	Geolocation::get_current_position	3281e2c1674f	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/commands.go#getCurrentPosition	Accept optional position options and return the desktop default position.
+34	macos,windows,linux	method	Geolocation::watch_position	85232aa341cd	missing	read			No Go equivalent of the Rust-only callback helper. The page calls watch_position_inner.
+61	macos,windows,linux	method	Geolocation::watch_position_inner	dba1a168f4e8	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/commands.go#watchPosition	Validate the options and channel, then close the channel without sending a position.
+70	macos,windows,linux	method	Geolocation::clear_watch	f776760ebf92	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/commands.go#clearWatch	Validate the channel ID and complete without a lookup.
+75	macos,windows,linux	method	Geolocation::check_permissions	dd54b6a400b0	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/commands.go#checkPermissions	Both desktop permissions default to prompt.
+80	macos,windows,linux	method	Geolocation::request_permissions	5037aaf2ef40	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/commands.go#requestPermissions	Check the optional permission list and return both prompt states without requesting access.

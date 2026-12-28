@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+10	macos,windows,linux,ios,android	fn	get_current_position	36cfec6c6d7d	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/commands.go#getCurrentPosition	Accept optional position options and return the desktop default position.
+18	macos,windows,linux,ios,android	fn	watch_position	4af235f4cc2d	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/commands.go#watchPosition	Validate the options and channel, then close the channel without sending a position.
+27	macos,windows,linux,ios,android	fn	clear_watch	4ec140136bb6	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/commands.go#clearWatch	Validate the channel ID and complete without a lookup.
+32	macos,windows,linux,ios,android	fn	check_permissions	7265f0e8fe29	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/commands.go#checkPermissions	Both desktop permissions default to prompt.
+37	macos,windows,linux,ios,android	fn	request_permissions	d1b9692be0a1	translated	unit:macos,windows,linux		internal/port/tauriplugingeolocation/commands.go#requestPermissions	Check the optional permission list and return both prompt states without requesting access.
