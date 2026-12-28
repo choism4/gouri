@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/choism4/gouri/internal/port/notify"
 )
 
 func TestStartBuiltinDevServerServesAndBlocksTraversal(t *testing.T) {
@@ -240,6 +242,37 @@ func expectReload(t *testing.T, br *bufio.Reader) {
 
 }
 
+// FSEvents may deliver changes from immediately before subscription.
+// Wait for the fixture's creation on a separate watch so that a later
+// reload cannot be attributed to setup instead of serving the asset.
+func writeInitialAsset(t *testing.T, path string) {
+	t.Helper()
+	created := make(chan struct{}, 1)
+	w, err := notify.New(func(e notify.Event, _ error) {
+		if e.Kind.Type == "create" && len(e.Paths) == 1 && filepath.Base(e.Paths[0]) == filepath.Base(path) {
+			select {
+			case created <- struct{}{}:
+			default:
+			}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if err := w.Watch(filepath.Dir(path), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("first"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-created:
+	case <-time.After(6 * time.Second):
+		t.Fatal("did not observe fixture creation")
+	}
+}
+
 func TestBuiltinDevServerReloadsNestedChanges(t *testing.T) {
 	dist := t.TempDir()
 	nested := filepath.Join(dist, "scripts", "src")
@@ -247,9 +280,7 @@ func TestBuiltinDevServerReloadsNestedChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(nested, "app.js")
-	if err := os.WriteFile(file, []byte("first"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeInitialAsset(t, file)
 	// Enumerate the new directories before watching. On Windows their
 	// first lookup after creation can report Modify(Any) for both of
 	// them, even in the Rust watcher and without reading app.js.
