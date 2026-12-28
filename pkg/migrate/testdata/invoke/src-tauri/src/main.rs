@@ -469,6 +469,69 @@ fn echo_nested_row(value: Vec<Envelope<RecordPair<u16, String>>>) -> Vec<Envelop
 #[tauri::command]
 fn echo_ticket(value: Ticket<Envelope<Option<u8>>>) -> Ticket<Envelope<Option<u8>>> { value }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Bucket<Item = u8> {
+    item: Item,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Versioned<T, V = T> {
+    old: T,
+    current: V,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Color<const N: usize>
+where [u8; N]: serde::Serialize + serde::de::DeserializeOwned,
+{
+    channels: [u8; N],
+}
+
+#[tauri::command]
+fn echo_bucket(value: Bucket) -> Bucket { value }
+
+#[tauri::command]
+fn echo_bucket_signed(value: Bucket<i8>) -> Bucket<i8> { value }
+
+#[tauri::command]
+fn echo_versioned(value: Versioned<u16>) -> Versioned<u16> { value }
+
+#[tauri::command]
+fn echo_color(value: Color<3>) -> Color<3> { value }
+
+#[tauri::command]
+fn echo_colors(value: Vec<Color<4>>) -> Vec<Color<4>> { value }
+
+
+mod payload {
+    use super::Envelope as Boxed;
+    pub type History<T> = Vec<T>;
+    pub type Latest<T> = Boxed<Option<T>>;
+    pub type List<T> = History<Latest<T>>;
+    pub type Rows<T = u16> = std::collections::BTreeMap<String, History<T>>;
+    pub type Fixed<T, const N: usize> = [T; N];
+    pub type Fallible<T> = Result<T,String>;
+}
+use payload::{History as Steps, List as Changes};
+
+#[tauri::command]
+fn echo_steps(value: Steps<u8>) -> payload::History<u8> { value }
+
+#[tauri::command]
+fn echo_char_steps(value: Steps<char>) -> Steps<char> { value }
+
+#[tauri::command]
+fn echo_changes(value: Changes<i16>) -> Changes<i16> { value }
+
+#[tauri::command]
+fn echo_rows(value: payload::Rows) -> payload::Rows { value }
+
+#[tauri::command]
+fn echo_fixed_bytes(value: payload::Fixed<u8, 2>) -> payload::Fixed<u8, 2> { value }
+
+#[tauri::command]
+fn echo_fallible(value: payload::Latest<u16>) -> payload::Fallible<payload::Latest<u16>> { Ok(value) }
+
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -995,6 +1058,17 @@ fn main() {
             echo_row_pair,
             echo_nested_row,
             echo_ticket,
+            echo_bucket,
+            echo_bucket_signed,
+            echo_versioned,
+            echo_color,
+            echo_colors,
+            echo_steps,
+            echo_char_steps,
+            echo_changes,
+            echo_rows,
+            echo_fixed_bytes,
+            echo_fallible,
             echo_view,
             echo_record,
             list_bytes,

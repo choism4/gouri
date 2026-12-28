@@ -35,6 +35,9 @@ type moduleStruct struct {
 }
 
 type moduleAlias struct {
+	parameters []rustParameter
+	generics   map[string]bool
+	goName     string
 	RustTypeAlias
 	kind  string
 	scope *rustModule
@@ -146,7 +149,8 @@ type moduleTypes struct {
 	rustSymbols[moduleStruct]
 	ipcTypes   rustSymbols[string]
 	duplicates map[string]bool
-	instances  structInstances
+	instances  genericInstances
+	aliases    rustSymbols[moduleAlias]
 	warnings   []string
 }
 
@@ -204,11 +208,11 @@ func indexModuleTypes(raw *rawRustScan) *moduleTypes {
 		s.goName = name
 	}
 	idx.instances.reserved = reserved
-	idx.instances.templates = map[string]*moduleStruct{}
+	idx.instances.templates = map[string]*genericTemplate{}
 	for i := range structs {
 		s := &structs[i]
 		if len(s.parameters) > 0 && s.goName != "" {
-			idx.instances.templates[s.goName] = s
+			idx.instances.templates[s.goName] = &genericTemplate{scope: s.scope, goName: s.goName, parameters: s.parameters, generics: s.generics, record: s}
 		}
 	}
 	return idx
@@ -301,6 +305,9 @@ func (idx *moduleTypes) qualify(m *rustModule, expr string, params map[string]bo
 			s.used = true
 			return s.goName
 		}
+		if a := idx.aliases.lookup(m, p); a != nil && a.kind == "" && a.goName != "" {
+			return a.goName
+		}
 		if kind := idx.ipcTypes.lookup(m, p); kind != nil && *kind == "JavaScriptChannelId" {
 			return *kind
 		}
@@ -344,7 +351,8 @@ func (idx *moduleTypes) ipcSymbols(modules []*rustModule) rustSymbols[string] {
 // Only the outer name identifies a Tauri argument. Containers such as
 // Vec<Window> must not become framework handles.
 func (idx *moduleTypes) resolveIPCAliases(raw *rawRustScan) {
-	aliases := newRustSymbols[moduleAlias](raw.modules)
+	idx.aliases = newRustSymbols[moduleAlias](raw.modules)
+	aliases := &idx.aliases
 	for i := range raw.typeAliases {
 		a := &raw.typeAliases[i]
 		aliases.paths[a.scope.absolute(a.RustName)] = a
@@ -381,7 +389,20 @@ func (idx *moduleTypes) resolveIPCAliases(raw *rawRustScan) {
 		return a.kind
 	}
 	for i := range raw.typeAliases {
-		visit(&raw.typeAliases[i])
+		a := &raw.typeAliases[i]
+		if visit(a) != "" {
+			continue
+		}
+		a.goName = a.Name
+		if len(a.parameters) == 0 {
+			continue
+		}
+		g := &idx.instances
+		if g.templates[a.Name] != nil {
+			prefix := rustIdentToGoPascal(lastRustName(a.scope.path))
+			a.goName = g.reserve(prefix + a.Name)
+		}
+		g.templates[a.goName] = &genericTemplate{scope: a.scope, goName: a.goName, parameters: a.parameters, generics: a.generics, alias: a}
 	}
 }
 
@@ -397,7 +418,7 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 	}
 	for i := range raw.typeAliases {
 		a := &raw.typeAliases[i]
-		expr := idx.expression(a.scope, a.RustTarget, nil)
+		expr := idx.expression(a.scope, a.RustTarget, a.generics)
 		a.tupleExpr = resolvedTupleExpr(expr)
 		a.GoTarget, _ = MapRustType(expr)
 	}
@@ -439,6 +460,7 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 		}
 	}
 	raw.structs = append(raw.structs, idx.instances.records...)
+	raw.typeAliases = append(raw.typeAliases, idx.instances.aliases...)
 	sort.SliceStable(raw.structs, func(i, j int) bool { return raw.structs[i].Name < raw.structs[j].Name })
 	raw.warnings = append(raw.warnings, idx.warnings...)
 }

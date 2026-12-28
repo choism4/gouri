@@ -378,7 +378,8 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 				typeLine := line
 				alias, endIdx, addedLines, ok := parseRustTypeAlias(relFile, typeLine, cleaned, wordEnd)
 				if ok {
-					out.typeAliases = append(out.typeAliases, moduleAlias{RustTypeAlias: alias, scope: scopes[len(scopes)-1]})
+					alias.scope = scopes[len(scopes)-1]
+					out.typeAliases = append(out.typeAliases, alias)
 				}
 				i = endIdx
 				line += addedLines
@@ -835,32 +836,28 @@ func parseRustEnum(relFile string, enumLine int, src string, pos int, attrs []ru
 	return e, endIdx, addedLines, true
 }
 
-func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alias RustTypeAlias, endIdx int, addedLines int, ok bool) {
+func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alias moduleAlias, endIdx int, addedLines int, ok bool) {
 	p, nl := skipSpaceAndCountLines(src, pos)
 	addedLines += nl
 
 	name, p := readIdent(src, p)
 	if name == "" {
 		end, nl2 := skipRustSemicolonItem(src, p)
-		return RustTypeAlias{}, end, addedLines + nl2, false
+		return moduleAlias{}, end, addedLines + nl2, false
 	}
 	rawName := strings.TrimPrefix(name, "r#")
 
 	p, nl = skipSpaceAndCountLines(src, p)
 	addedLines += nl
 
-	// Skip optional generic parameters <...>
-	if p < len(src) && src[p] == '<' {
-		endGen, nl2 := matchBalanced(src, p, '<', '>')
-		p = endGen
-		addedLines += nl2
-		p, nl = skipSpaceAndCountLines(src, p)
-		addedLines += nl
-	}
+	parameters, params, p, nl := genericParameters(src, p)
+	addedLines += nl
+	p, nl = skipSpaceAndCountLines(src, p)
+	addedLines += nl
 
 	if p >= len(src) || src[p] != '=' {
 		end, nl2 := skipRustSemicolonItem(src, p)
-		return RustTypeAlias{}, end, addedLines + nl2, false
+		return moduleAlias{}, end, addedLines + nl2, false
 	}
 	p++ // consume '='
 
@@ -913,21 +910,21 @@ func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alia
 				target := collapseSpaces(src[targetStart:p])
 				p++
 				if target == "" {
-					return RustTypeAlias{}, p, addedLines, false
+					return moduleAlias{}, p, addedLines, false
 				}
 				goName := sanitizeGoIdent(rustIdentToGoPascal(rawName), "MigratedAlias")
-				return RustTypeAlias{
+				return moduleAlias{parameters: parameters, generics: params, RustTypeAlias: RustTypeAlias{
 					Name:       goName,
 					RustName:   rawName,
 					RustTarget: target,
 					SourceFile: relFile,
 					Line:       typeLine,
-				}, p, addedLines, true
+				}}, p, addedLines, true
 			}
 		}
 		p++
 	}
-	return RustTypeAlias{}, p, addedLines, false
+	return moduleAlias{}, p, addedLines, false
 }
 
 func parseImplAndSkipBody(src string, pos int) (commandArgTarget string, endIdx int, addedLines int) {

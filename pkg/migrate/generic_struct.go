@@ -50,8 +50,18 @@ func genericParameters(src string, start int) ([]rustParameter, map[string]bool,
 // Go's uint can stand for both u8 and u16. A single generic Go struct
 // would lose that distinction in the field decoder. Materialize the
 // concrete records actually named by Rust and retain their Serde names.
-type structInstances struct {
-	templates  map[string]*moduleStruct
+type genericTemplate struct {
+	scope      *rustModule
+	goName     string
+	parameters []rustParameter
+	generics   map[string]bool
+	record     *moduleStruct
+	alias      *moduleAlias
+}
+
+type genericInstances struct {
+	aliases    []moduleAlias
+	templates  map[string]*genericTemplate
 	reserved   map[string]bool
 	names      map[string]string
 	active     map[string]bool
@@ -131,7 +141,7 @@ func substituteParams(typ string, values map[string]string) string {
 
 // Default arguments are resolved in the declaration's module. A later
 // default can refer to any of the earlier concrete arguments.
-func (idx *moduleTypes) defaultArguments(src *moduleStruct, args []string) []string {
+func (idx *moduleTypes) defaultArguments(src *genericTemplate, args []string) []string {
 	g := &idx.instances
 	if src.parameters[len(args)].fallback == "" || g.completing[src.goName] {
 		return nil
@@ -155,7 +165,7 @@ func (idx *moduleTypes) defaultArguments(src *moduleStruct, args []string) []str
 	return args
 }
 
-func (idx *moduleTypes) instance(src *moduleStruct, args []string) string {
+func (idx *moduleTypes) instance(src *genericTemplate, args []string) string {
 	g := &idx.instances
 	key := src.goName + "<" + strings.Join(args, ",") + ">"
 	if name, ok := g.names[key]; ok {
@@ -188,16 +198,28 @@ func (idx *moduleTypes) instance(src *moduleStruct, args []string) string {
 			base += rustIdentToGoPascal(strings.TrimPrefix(lastRustName(id), "r#"))
 		}
 	}
-	name := base
-	for n := 2; g.reserved[name]; n++ {
-		name = fmt.Sprintf("%s%d", base, n)
-	}
-	g.reserved[name] = true
+	name := g.reserve(base)
 	g.names[key] = name
+	if src.alias != nil {
+		alias := src.alias.RustTypeAlias
+		alias.Name = name
+		target := idx.qualify(src.scope, alias.RustTarget, src.generics)
+		target = idx.instantiate(substituteParams(target, values))
+		if _, result := commandSuccessType(target); result {
+			// The caller still needs to split off the command error type.
+			g.names[key] = target
+			return target
+		}
+		alias.RustTarget = target
+		alias.tupleExpr = resolvedTupleExpr(target)
+		alias.GoTarget, _ = MapRustType(target)
+		g.aliases = append(g.aliases, moduleAlias{RustTypeAlias: alias, scope: src.scope, goName: name})
+		return name
+	}
 
-	rec := src.RustStruct
+	rec := src.record.RustStruct
 	rec.Name = name
-	rec.Fields = slices.Clone(src.Fields)
+	rec.Fields = slices.Clone(src.record.Fields)
 	for i := range rec.Fields {
 		f := &rec.Fields[i]
 		typ := idx.qualify(src.scope, f.RustType, src.generics)
@@ -205,7 +227,16 @@ func (idx *moduleTypes) instance(src *moduleStruct, args []string) string {
 		f.RustType = typ
 		resolveFieldType(f, idx.instantiate(typ), nil)
 	}
-	g.records = append(g.records, moduleStruct{RustStruct: rec, scope: src.scope, rustName: src.rustName, goName: name})
+	g.records = append(g.records, moduleStruct{RustStruct: rec, scope: src.scope, rustName: src.record.rustName, goName: name})
+	return name
+}
+
+func (g *genericInstances) reserve(base string) string {
+	name := base
+	for n := 2; g.reserved[name]; n++ {
+		name = fmt.Sprintf("%s%d", base, n)
+	}
+	g.reserved[name] = true
 	return name
 }
 

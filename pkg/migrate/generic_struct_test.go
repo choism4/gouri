@@ -123,3 +123,45 @@ func TestGenericDefaultsAndConstLengths(t *testing.T) {
 		}
 	}
 }
+
+func TestGenericTypeAliases(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+        mod data {
+            #[derive(Serialize,Deserialize)] pub struct Record<T>{ value: T }
+            pub type Items<T> = Vec<T>;
+            pub type Revisions<T> = Items<Record<T>>;
+            pub type Pair<T, const N: usize = 2> = [T; N];
+            pub type Fallible<T> = Result<T, String>;
+        }
+        use data::{Items as Steps, Revisions as Changes};
+        #[tauri::command] fn numbers(value: Steps<u8>)->data::Items<u8> {value}
+        #[tauri::command] fn letters(value: Steps<char>)->Steps<char> {value}
+        #[tauri::command] fn restore(value: Changes<i16>)->data::Fallible<data::Revisions<i16>> {Ok(value)}
+        #[tauri::command] fn pair(value:data::Pair<u16>)->data::Pair<u16, 2> {value}
+    `, false)
+	if len(scan.Commands) != 4 {
+		t.Fatal(scan.Commands, scan.Warnings)
+	}
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	plan.useSequenceTypes()
+	aliases := map[string]string{}
+	for _, a := range plan.typeAliases {
+		aliases[a.Name] = a.GoTarget
+	}
+	for _, cmd := range plan.commands {
+		if cmd.Params[0].GoType != cmd.GoReturn || cmd.ReturnsResult != (cmd.Name == "restore") {
+			t.Errorf("%s: %s -> %s, result %t", cmd.Name, cmd.Params[0].GoType, cmd.GoReturn, cmd.ReturnsResult)
+		}
+		typ := cmd.GoReturn
+		for i := 0; i < len(aliases) && aliases[typ] != ""; i++ {
+			typ = aliases[typ]
+		}
+		want := map[string]string{"numbers": "tauricmd.Bytes", "letters": "[]string", "restore": "[]RecordI16", "pair": "[2]uint"}[cmd.Name]
+		if typ != want {
+			t.Errorf("%s: %s, want %s", cmd.Name, typ, want)
+		}
+		if cmd.Name == "letters" && plan.scalarHint(cmd.Params[0].RustType, cmd.Params[0].GoType) != "char" {
+			t.Error("char hint lost")
+		}
+	}
+}
