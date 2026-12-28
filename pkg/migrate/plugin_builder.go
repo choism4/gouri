@@ -104,6 +104,8 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 		for _, fn := range scope.pluginFunctions {
 			body := fn.body
 			masked := maskRustLiterals(body)
+			binding := pluginBuilder{scope: scope, plugin: known["tauri_plugin_autostart::Builder"], symbols: items}
+			binding.autostartInit(fn, masked, result)
 			for _, match := range rustConstructor.FindAllStringSubmatchIndex(masked, -1) {
 				plugin, ok := known[scope.pluginPath(body[match[2]:match[3]])]
 				if !ok {
@@ -173,7 +175,7 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		}
 		arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[open+1:stop-1]), ","))
 		if method == "build" {
-			if b.plugin.name == "global-shortcut" && (len(b.opts) > 0 || b.shortcutHandler) && !shortcutRegistration(masked, start, stop) {
+			if b.plugin.name == "global-shortcut" && (len(b.opts) > 0 || b.shortcutHandler) && !startupRegistration(masked, start, stop) {
 				return false
 			}
 			return arg == "" && condition == ""

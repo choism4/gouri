@@ -384,7 +384,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 				}
 				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
 				scope.recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, false)
-				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "build") && strings.Contains(body, "::") {
+				if body := cleaned[wordEnd:endIdx]; (strings.Contains(body, "build") && strings.Contains(body, "::")) || strings.Contains(body, "plugin") {
 					scope.pluginFunctions = append(scope.pluginFunctions, pluginFunction{body: body, file: relFile, conditional: scope.conditional || conditionalPlugin(pendingAttrs)})
 				}
 				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "invoke_handler") {

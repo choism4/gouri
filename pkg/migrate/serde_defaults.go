@@ -54,7 +54,7 @@ type defaultItem struct {
 
 var (
 	literalFunction    = regexp.MustCompile(`(?s)^\s*([a-zA-Z_]\w*)\s*\(\s*\)\s*->\s*([\w:]+)\s*\{(.*)\}\s*$`)
-	literalConstant    = regexp.MustCompile(`(?s)^\s*([a-zA-Z_]\w*)\s*:\s*(&?[\w:]+)\s*=\s*(.*);\s*$`)
+	literalConstant    = regexp.MustCompile(`(?s)^\s*([a-zA-Z_]\w*)\s*:\s*((?:&\s*(?:'static\s+)?)?[\w:]+)\s*=\s*(.*);\s*$`)
 	decimalDefault     = regexp.MustCompile(`^-?[0-9]+(?:_[0-9]+)*$`)
 	integerDefaultType = regexp.MustCompile(`^[iu](?:8|16|32|64|size)$`)
 )
@@ -76,6 +76,9 @@ func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool)
 		}
 	}
 	typ, expr := match[2], strings.TrimSpace(match[3])
+	if rest, borrowed := strings.CutPrefix(typ, "&"); borrowed {
+		typ = "&" + strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(rest), "'static"))
+	}
 	if strings.HasPrefix(expr, "return ") && strings.HasSuffix(expr, ";") {
 		expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(expr, "return "), ";"))
 	}
@@ -111,7 +114,14 @@ func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool)
 				expr = strings.TrimSpace(strings.TrimSuffix(expr, suffix))
 			}
 		}
-		if strings.HasPrefix(expr, `"`) {
+		if isRawStringStart(expr, 0) {
+			if end, _ := skipRustString(expr, 0); end == len(expr) {
+				if value, ok := extractRustStringLiteral(expr); ok {
+					js, _ := json.Marshal(value)
+					d.literal = string(js)
+				}
+			}
+		} else if strings.HasPrefix(expr, `"`) {
 			if value, err := strconv.Unquote(expr); err == nil {
 				js, _ := json.Marshal(value)
 				d.literal = string(js)

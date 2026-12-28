@@ -90,8 +90,10 @@ check `runtime.GOOS` and `runtime.GOARCH`. Check the warnings for callbacks, unr
 no counterpart.
 
 Migration carries over static opener link handling and autostart arguments,
-the app name and the macOS launcher when a single builder sets them. This
-does not enable login startup. For `tauri-plugin-log`, it preserves simple
+the app name and the macOS launcher when a single builder sets them.
+It also reads the launcher and literal arguments passed to
+`tauri_plugin_autostart::init`. This leaves the current login startup
+setting unchanged. For `tauri-plugin-log`, it preserves simple
 target lists and appends in order, literal file paths and names, levels,
 time zones, rotation, size limits and startup behavior. Application-specific
 filters, formatters and paths computed at runtime require Go code. A warning
