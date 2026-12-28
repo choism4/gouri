@@ -609,6 +609,13 @@ were outside that run.
   are escaped as Desktop Entry text to avoid generating extra keys or
   invalid launcher files. A multiline description can therefore differ
   from the raw template substitution in Tauri.
+- With `app.security.assetProtocol.enable` the desktop runtime serves
+  `asset://` using the configured scope and subsequent file selections,
+  drops and restored asset grants. New migrations leave that handler in
+  place. If a second migration warns about a preserved `main.go`, remove
+  the old generated `assetScope`, `assetHandler` and
+  `WithProtocolHandler("asset", ...)` block together. Keep custom checks.
+  An explicit handler for that scheme takes precedence over the runtime.
 - Linux `asset://` media on x86-64 and ARM64. For imported Tauri CLI 2.13
   projects, the Debian and RPM packages include the per-app GStreamer
   plugin. AppImages include it with `bundleMediaFramework` enabled.

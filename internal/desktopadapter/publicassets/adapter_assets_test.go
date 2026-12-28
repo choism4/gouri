@@ -543,6 +543,35 @@ func TestConfiguredAssetWinsOverLocalRoot(t *testing.T) {
 	}
 }
 
+func TestTauriAssetHandlerSeesLaterSelections(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "art 작품 [3].txt")
+	other := filepath.Join(dir, "unselected.txt")
+	for _, path := range []string{file, other} {
+		if err := os.WriteFile(path, []byte("hello"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := core.Config{}
+	cfg.App.UseTauriOrigin = true
+	cfg.App.Security.AssetProtocol = &core.AssetProtocolConfig{Enable: true}
+	h, c, _ := connected(t, cfg, publicassets.Options{})
+	read := func(path string, want int, body string) {
+		t.Helper()
+		r := request(t, h["asset"], "GET", "asset://localhost/"+url.PathEscape(path), map[string]string{"Range": "bytes=1-3"})
+		if int(r.Status.Uint16()) != want || string(r.Body) != body {
+			t.Fatalf("%s: got status %d and %q, want %d and %q", path, r.Status.Uint16(), r.Body, want, body)
+		}
+	}
+	read(file, 403, "")
+	c.AllowDrop(file, false, false)
+	read(file, 206, "ell")
+	read(other, 403, "")
+}
+
 func TestDynamicHTTPSAssetOrigin(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "a.txt")

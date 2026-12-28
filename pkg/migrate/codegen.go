@@ -293,6 +293,9 @@ func Run(opts Options) (Report, error) {
 		filesWritten = append(filesWritten, mainWritten...)
 		if len(mainWritten) == 0 {
 			filesKept = append(filesKept, mainGoPath)
+			if ap := cfg.App.Security.AssetProtocol; ap != nil && ap.Enable && hasStaticAssetHandler(mainGoPath) {
+				warnings = append(warnings, `main.go was preserved with the older generated asset handler. Remove the generated assetScope, assetHandler and WithProtocolHandler("asset", ...) block so asset:// uses the runtime's file selections, drops and restored scope. Keep any custom access checks.`)
+			}
 			tauriPlugins = nil // the file that is there may not add them
 		} else {
 			warnings = append(warnings, pluginWarnings...)

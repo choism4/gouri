@@ -305,9 +305,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Local files are only reachable through the asset protocol
-	// (convertFileSrc), and only when app.security.assetProtocol enables it,
-	// restricted to its scope, exactly like Tauri.
+	// The desktop runtime registers asset:// from app.security.assetProtocol.
+	// Its scope also tracks file selections, drops and restored permissions.
+	// Registering a separate asset handler would shadow that live scope.
 	protoRouter, err := protocol.NewFromConfig(cfg, false, binaries)
 	if err != nil {
 		logger.Error("protocol_router_failed", "error", err.Error())
@@ -349,15 +349,7 @@ func main() {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
-	}` + targetOptions + `
-	if ap := cfg.App.Security.AssetProtocol; ap != nil && ap.Enable {
-		assetScope := plugin.NewFSScope(ap.Scope, plugin.NewTauriBaseDirResolver(cfg.Identifier, "", plugin.WithBaseDirProductName(cfg.ProductName)))
-		assetHandler := protocol.NewAssetHandler(assetScope)
-		opts = append(opts, gourirt.WithProtocolHandler("asset", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
-			resp := assetHandler.Handle(ctx, method, rawURL, headers, body)
-			return resp.StatusCode, resp.Headers, resp.Data
-		}))
-	}` + pluginBlock.calls + menuComment + `
+	}` + targetOptions + pluginBlock.calls + menuComment + `
 	// Tauri adds its default menu only on macOS (the app menu every Mac app
 	// has); Linux and Windows windows get a menu bar only when the app sets one.
 	if runtime.GOOS == "darwin" {
@@ -514,6 +506,23 @@ func sanitizeCommentText(s string) string {
 	s = strings.ReplaceAll(s, "\r", " ")
 	s = strings.ReplaceAll(s, "\n", " ")
 	return strings.TrimSpace(s)
+}
+
+// Older generated entrypoints installed a second, static asset handler. A
+// preserved main.go can also contain user code, so warn without rewriting it.
+func hasStaticAssetHandler(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	s := string(contents)
+	return strings.Contains(s, "assetScope := plugin.NewFSScope(ap.Scope,") &&
+		strings.Contains(s, "assetHandler := protocol.NewAssetHandler(assetScope)") &&
+		strings.Contains(s, `gourirt.WithProtocolHandler("asset",`)
 }
 
 // EnsureMainGo writes <outDir>/main.go if it does not already exist.
