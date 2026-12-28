@@ -1,14 +1,64 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
+
+type testCommandPipe func([]byte)
+
+func (p testCommandPipe) Write(b []byte) (int, error) { p(b); return len(b), nil }
+func (testCommandPipe) Close() error                  { return nil }
+
+func TestNewWindowPageQuery(t *testing.T) {
+	for _, mode := range []string{"late listener", "no listener", "no answer"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				stale := message{Kind: "page", Label: "second", Event: "ready", Doc: "old"}
+				a := &app{messages: []message{stale, {Kind: "page", Label: "main", Event: "ready"}}, cutMessages: 1}
+				start := time.Now()
+				sends := 0
+				a.stdin = testCommandPipe(func(data []byte) {
+					sends++
+					var cmd message
+					if err := json.Unmarshal(data, &cmd); err != nil {
+						t.Fatal(err)
+					}
+					// emit_to does not queue commands for a future listener.
+					if time.Since(start) < time.Second || mode != "late listener" {
+						return
+					}
+					a.mu.Lock()
+					a.messages = append(a.messages, message{Kind: "reply", ID: cmd.ID, OK: true, Data: json.RawMessage("true")})
+					a.mu.Unlock()
+				})
+				if mode != "no listener" {
+					go func() {
+						time.Sleep(time.Second)
+						a.mu.Lock()
+						a.messages = append(a.messages, message{Kind: "page", Label: "second", Event: "ready", Doc: "new"})
+						a.mu.Unlock()
+					}()
+				}
+				got, err := a.askNewWindow("second", "dom", 4*time.Second)
+				if mode == "late listener" {
+					if got != true || err != nil || sends != 1 {
+						t.Fatalf("sent %d, reply %v, error %v", sends, got, err)
+					}
+				} else if err == nil || time.Since(start) > 4*time.Second+20*time.Millisecond || sends > 1 || (mode == "no listener" && sends != 0) {
+					t.Fatalf("sent %d, error %v after %v", sends, err, time.Since(start))
+				}
+			})
+		})
+	}
+}
 
 // launchScript lets a shell script stand in for the app: it speaks the protocol of the
 // app on its output and opens nothing. It returns when the end of the script was seen.

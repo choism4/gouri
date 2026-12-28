@@ -350,6 +350,25 @@ func (a *app) send(label, op string, args any) (id int, err error) {
 	return id, nil
 }
 
+// The page installs parity:cmd before it reports ready. A new native
+// window can look quiet while its page is still loading. Emitting to
+// that page early drops the request in both runtimes. Share the usual
+// query deadline between subscribing and answering, without retrying.
+func (a *app) askNewWindow(label, op string, timeout time.Duration) (any, error) {
+	start := time.Now()
+	a.mu.Lock()
+	from := a.cutMessages
+	a.mu.Unlock()
+	if err := a.waitPageFrom(label, "ready", from, timeout); err != nil {
+		return nil, err
+	}
+	left := timeout - time.Since(start)
+	if left <= 0 {
+		return nil, errNoAnswer
+	}
+	return a.ask(label, op, nil, left)
+}
+
 // ask runs op in the page of window label and returns its decoded reply.
 func (a *app) ask(label, op string, args any, timeout time.Duration) (any, error) {
 	a.mu.Lock()
@@ -384,10 +403,14 @@ func (a *app) ask(label, op string, args any, timeout time.Duration) (any, error
 }
 
 func (a *app) waitPage(label, event string, timeout time.Duration) error {
+	return a.waitPageFrom(label, event, 0, timeout)
+}
+
+func (a *app) waitPageFrom(label, event string, from int, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		a.mu.Lock()
-		for _, m := range a.messages {
+		for _, m := range a.messages[from:] {
 			if m.Kind == "page" && m.Label == label && m.Event == event {
 				a.mu.Unlock()
 				return nil
