@@ -3,13 +3,6 @@
 //
 // Translated from tauri-cli 2.12.6, src/dev/builtin_dev_server.rs and
 // src/dev/auto-reload.js.
-//
-// Open gap (documented in port/ARCHITECTURE.md): StartBuiltinDevServer does
-// not start a recursive debounced filesystem watcher on frontendDist yet
-// (upstream src/dev/builtin_dev_server.rs:58-60,250-269). It exposes
-// NotifyReload(), which currently has no caller until the file watcher slice
-// lands. Edits under frontendDist therefore do not trigger automatic browser
-// reloads yet.
 
 package tauricli
 
@@ -30,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/notifydebouncerfull"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/tauriutils/html2"
 )
@@ -79,6 +73,7 @@ type BuiltinDevServer struct {
 	Addr     net.Addr
 	server   *http.Server
 	listener net.Listener
+	watcher  *notifydebouncerfull.Debouncer
 
 	mu      sync.Mutex
 	clients map[*reloadClient]struct{}
@@ -125,8 +120,6 @@ func (s *BuiltinDevServer) URL() string {
 
 // NotifyReload broadcasts {"reload": true} to all connected /__tauri_cli
 // WebSocket clients. Call this when watched frontend files change.
-// Currently has no caller: the recursive debounced frontendDist watcher
-// (src/dev/builtin_dev_server.rs:58-60) is open pending the file watcher slice.
 func (s *BuiltinDevServer) NotifyReload() {
 	if s == nil {
 		return
@@ -178,6 +171,9 @@ func (s *BuiltinDevServer) Close() error {
 	s.clients = make(map[*reloadClient]struct{})
 	s.mu.Unlock()
 
+	if s.watcher != nil {
+		s.watcher.Close()
+	}
 	for _, c := range clients {
 		_ = c.writeFrame(0x8, nil)
 		_ = c.conn.Close()
@@ -227,6 +223,10 @@ func StartBuiltinDevServer(dir string, ip net.IP, port *uint16) (*BuiltinDevServ
 		clients:  make(map[*reloadClient]struct{}),
 	}
 
+	if err := bds.watch(canonDir); err != nil {
+		_ = ln.Close()
+		return nil, fmt.Errorf("builtin server failed to watch dir: %w", err)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/__tauri_cli", func(w http.ResponseWriter, r *http.Request) {
 		bds.handleWS(w, r, tcpAddr)
@@ -290,6 +290,26 @@ func StartBuiltinDevServer(dir string, ip net.IP, port *uint16) (*BuiltinDevServ
 	}()
 
 	return bds, nil
+}
+
+// watch mirrors the recursive, one-second debouncer in builtin_dev_server.rs.
+// Fetching an asset produces access events on some systems. Never tell the
+// page to reload because it read one of its own files.
+func (s *BuiltinDevServer) watch(dir string) error {
+	d, err := notifydebouncerfull.New(time.Second, func(events []notifydebouncerfull.Event, _ []error) {
+		if len(events) > 0 && events[0].Kind.Type != "access" {
+			s.NotifyReload()
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if err := d.Watch(dir, true); err != nil {
+		d.Close()
+		return err
+	}
+	s.watcher = d
+	return nil
 }
 
 func (s *BuiltinDevServer) handleWS(w http.ResponseWriter, r *http.Request, tcpAddr *net.TCPAddr) {
