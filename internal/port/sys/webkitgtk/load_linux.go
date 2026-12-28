@@ -162,7 +162,7 @@ type functions struct {
 	// libsoup
 	headersNew     func(kind int32) ID
 	headersUnref   func(ID)
-	headersAppend  func(headers ID, name, value string)
+	headersAppend  gobject.Symbol
 	iterInit       func(iter *soupIter, headers ID)
 	iterNext       gobject.Symbol
 	cookieNew      func(name, value, domain, path string, maxAge int32) ID

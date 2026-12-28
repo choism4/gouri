@@ -39,9 +39,7 @@ func TestNativeSchemeRequestHeaders(t *testing.T) {
 		t.Errorf("absent or empty headers: %v", got)
 	}
 	want := [][2]string{{"X-First", "one"}, {"X-First", "two"}, {"X-Empty", ""}, {"X-Long", strings.Repeat("a", 1024)}}
-	for _, kv := range want {
-		a.headersAppend(h, kv[0], kv[1])
-	}
+	a.appendHeaders(h, want)
 	a.SchemeRequestHeaders(h, visit)
 	a.headersUnref(h)
 	if !reflect.DeepEqual(got, want) {
@@ -56,7 +54,7 @@ func BenchmarkNativeSchemeRequestHeaders(b *testing.B) {
 			h := a.headersNew(0)
 			defer a.headersUnref(h)
 			for i := 0; i < n; i++ {
-				a.headersAppend(h, "X-Custom-"+strconv.Itoa(i), "a medium-sized header value")
+				a.appendHeaders(h, [][2]string{{"X-Custom-" + strconv.Itoa(i), "a medium-sized header value"}})
 			}
 			count := 0
 			visit := func(k, v string) { count++ }
@@ -66,6 +64,38 @@ func BenchmarkNativeSchemeRequestHeaders(b *testing.B) {
 			}
 			if count != n*b.N {
 				b.Fatalf("visited %d headers", count)
+			}
+		})
+	}
+}
+
+func TestNativeSchemeResponseHeaders(t *testing.T) {
+	a := schemeHeaderAPI(t)
+	h := a.headersNew(1)
+	defer a.headersUnref(h)
+	a.appendHeaders(h, nil)
+	want := [][2]string{{"Content-Type", "application/json"}, {"Set-Cookie", "one=value"}, {"Set-Cookie", "two=value"}, {"X-Empty", ""}, {"X-Large", strings.Repeat("j", 8192)}, {"X-Name", "x"}}
+	a.appendHeaders(h, want)
+	var got [][2]string
+	a.SchemeRequestHeaders(h, func(k, v string) { got = append(got, [2]string{k, v}) })
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("header contents or order changed: %d headers", len(got))
+	}
+}
+
+func BenchmarkNativeSchemeResponseHeaders(b *testing.B) {
+	a := schemeHeaderAPI(b)
+	for _, n := range []int{0, 4, 12, 32} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			headers := make([][2]string, n)
+			for i := range headers {
+				headers[i] = [2]string{"X-Header-" + strconv.Itoa(i), "a medium-sized header value"}
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				h := a.headersNew(1)
+				a.appendHeaders(h, headers)
+				a.headersUnref(h)
 			}
 		})
 	}

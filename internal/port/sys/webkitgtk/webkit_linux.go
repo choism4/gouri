@@ -290,12 +290,29 @@ func (a *API) SchemeRequestFinish(request ID, body []byte, status uint32, conten
 		a.responseType(response, *contentType)
 	}
 	h := a.headersNew(1) // SOUP_MESSAGE_HEADERS_RESPONSE
-	for _, header := range headers {
-		a.headersAppend(h, header[0], header[1])
-	}
+	a.appendHeaders(h, headers)
 	a.responseHeaders(response, h) // takes h over
 	a.schemeFinish(request, response)
 	a.Unref(response)
+}
+
+// soup_message_headers_append copies both C strings before returning.
+// Reuse one buffer for the largest pair, retaining repeated fields in order.
+func (a *API) appendHeaders(h ID, headers [][2]string) {
+	var size int
+	for _, kv := range headers {
+		size = max(size, len(kv[0])+len(kv[1])+2)
+	}
+	buf := make([]byte, 0, size)
+	for _, kv := range headers {
+		buf = append(buf[:0], kv[0]...)
+		buf = append(buf, 0)
+		offset := len(buf)
+		buf = append(buf, kv[1]...)
+		buf = append(buf, 0)
+		purego.SyscallN(uintptr(a.headersAppend), h,
+			uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&buf[offset])))
+	}
 }
 
 // The web view.
@@ -363,9 +380,7 @@ func (a *API) ViewLoadRequest(view ID, uri string, headers [][2]string) {
 	request := a.uriRequestNew(uri)
 	defer a.Unref(request)
 	if h := a.uriRequestHeaders(request); h != 0 {
-		for _, header := range headers {
-			a.headersAppend(h, header[0], header[1])
-		}
+		a.appendHeaders(h, headers)
 	}
 	a.viewLoadRequest(view, request)
 }
