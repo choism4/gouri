@@ -139,15 +139,24 @@ func startTask(self, webview, task ID) {
 		forgetStrandedTasks()
 		sys.Retain(task)
 		defer sys.Release(task)
-		t := addSchemeTask(task, webview, h.webviewID)
-
-		state, ok := webviewStates[h.webviewID]
-		if !ok || h.protocolIndex >= len(state.protocols) {
+		// Scheme handlers are shared too. The actual WKWebView and the
+		// registered handler identify the route, never a header or URL.
+		id := h.webviewID
+		var function wry.CustomProtocolHandler
+		var unregistered bool
+		if v := webviews[webview]; v != nil && v.shared != nil {
+			id = v.shared.id
+			function = v.shared.protocols[self]
+			unregistered = function == nil && v.shared.controller != 0
+		} else if state := webviewStates[id]; state != nil && h.protocolIndex < len(state.protocols) {
+			function = state.protocols[h.protocolIndex]
+		}
+		t := addSchemeTask(task, webview, id)
+		if function == nil && !unregistered {
 			t.forget()
 			slog.Warn("wry: Either WebView or WebContext instance is dropped! This handler shouldn't be called.")
 			return
 		}
-		function := state.protocols[h.protocolIndex]
 
 		request := sys.TaskRequest(task)
 		defer sys.Release(request)
@@ -162,6 +171,11 @@ func startTask(self, webview, task ID) {
 			t.url = sys.Retain(url)
 		}
 
+		if unregistered {
+			// A live popup has no handler for this inherited scheme.
+			t.respondWith404()
+			return
+		}
 		httpRequest, err := readRequest(request, url)
 		if err != nil {
 			slog.Warn("wry: custom protocol request refused", "err", err)
@@ -177,7 +191,7 @@ func startTask(self, webview, task ID) {
 		httpRequest.Extensions.Insert(func(stop context.CancelFunc) func() bool {
 			return context.AfterFunc(ctx, stop)
 		})
-		function(h.webviewID, httpRequest, wry.NewRequestAsyncResponder(t.respond))
+		function(id, httpRequest, wry.NewRequestAsyncResponder(t.respond))
 	})
 }
 

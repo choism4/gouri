@@ -585,6 +585,11 @@ were outside that run.
   applies the list to later navigations of the managed window as well.
   An empty list denies all initial URLs. The Cargo `url-pattern` feature
   selects URLPattern matching. Other builds use glob patterns.
+  On macOS, WebKit shares the opener's configuration. Gouri routes
+  managed popup requests to the popup's own handlers and checks its
+  permissions. A scheme registered only on the opener returns 404 in
+  the popup. Apps that depend on the opener's label for these requests
+  can see a different result.
 - Check migration warnings and compare the generated config to the original.
   Plugin options are retained for backend code, including options for custom
   plugins. Keeping an option does not install a plugin or implement its behavior.

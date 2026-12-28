@@ -231,9 +231,20 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 
 	// Register Custom Protocols
 	state := &webviewState{}
+	var shared *sharedViewHandlers
+	if usingExistingConfig && attributes.Extension.WebKitViewHandlers {
+		shared = &sharedViewHandlers{
+			id:        w.id,
+			ipc:       attributes.IPCHandler,
+			protocols: make(map[ID]wry.CustomProtocolHandler, len(attributes.CustomProtocols)),
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(attributes.CustomProtocols)) { // no order upstream
 		if usingExistingConfig {
 			if registered := sys.ConfigurationURLSchemeHandler(config, name); registered != 0 {
+				if shared != nil {
+					shared.protocols[registered] = attributes.CustomProtocols[name]
+				}
 				sys.Release(registered)
 				continue
 			}
@@ -241,6 +252,9 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 		handler := createURLSchemeHandler(w.id, len(state.protocols))
 		if handler == 0 {
 			return nil, fmt.Errorf("%w: WKURLSchemeHandler", ErrNativeObject)
+		}
+		if shared != nil {
+			shared.protocols[handler] = attributes.CustomProtocols[name]
 		}
 		state.protocols = append(state.protocols, attributes.CustomProtocols[name])
 		registered := sys.ConfigurationSetURLSchemeHandler(config, handler, name)
@@ -258,7 +272,11 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 	if w.manager = sys.ConfigurationUserContentController(config); w.manager == 0 {
 		return nil, fmt.Errorf("%w: WKUserContentController", ErrNativeObject)
 	}
+	if shared != nil {
+		shared.controller = w.manager
+	}
 	ivars := &wryWebViewIvars{
+		shared:           shared,
 		isChild:          c.isChild,
 		dragDropHandler:  attributes.DragDropHandler,
 		pageDrags:        attributes.Extension.PageDrags,
@@ -367,7 +385,9 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 		if w.ipcHandlerDelegate = newWryWebViewDelegate(w.manager, webview, attributes.IPCHandler); w.ipcHandlerDelegate == 0 {
 			return nil, fmt.Errorf("%w: WryWebViewDelegate", ErrNativeObject)
 		}
-		if attributes.Extension.Wry058 {
+		// A managed popup may be the last live user of the delegate,
+		// including when the opener used an older wry release.
+		if attributes.Extension.Wry058 || attributes.Extension.WebKitViewHandlers {
 			controllerRefCount[w.manager].sharedIPC = true
 		}
 	}

@@ -14,6 +14,7 @@ import (
 
 // wryWebViewIvars is the state of a web view.
 type wryWebViewIvars struct {
+	shared           *sharedViewHandlers
 	isChild          bool
 	dragDropHandler  func(wry.DragDropEvent) bool // never nil
 	pageDrags        bool                         // see wry.Extension

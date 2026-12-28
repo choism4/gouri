@@ -12,6 +12,9 @@ type Extension struct {
 	// WebKitGlobals holds the origin-checked, main-frame-only declarations of
 	// the imported app. WebKit enumerates global variables before window.ipc.
 	WebKitGlobals string
+	// WebKitViewHandlers keeps the callbacks of a Tauri window bound to
+	// its own WKWebView when WebKit supplies its opener's configuration.
+	WebKitViewHandlers bool
 	// Navigating has the details of the navigation that NavigationHandler or NewWindowReqHandler is
 	// asked about next.
 	Navigating func(Navigation)

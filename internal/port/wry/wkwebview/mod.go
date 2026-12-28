@@ -342,6 +342,11 @@ func (w *InnerWebView) close() {
 	if d := messageDelegates[w.ipcHandlerDelegate]; d != nil {
 		d.webview = 0
 	}
+	if v := webviews[w.webview]; v != nil && v.shared != nil {
+		// A native WebView can outlive Close. Keep it marked as shared so
+		// a later callback cannot fall back to the opener's handlers.
+		*v.shared = sharedViewHandlers{}
+	}
 	if w.state != nil {
 		delete(webviewStates, w.id)
 		forgetSchemeTasks(w.webview, w.id)

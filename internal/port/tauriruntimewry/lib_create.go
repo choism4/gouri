@@ -441,6 +441,9 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		handler(tauriruntime.DetachedWebview{Label: label, Dispatcher: WryWebviewDispatcher{windowID, id, c}}, request)
 	})
 	extension := pending.Extension
+	if system == OSMacOS {
+		extension.WebKitViewHandlers = true
+	}
 	for _, script := range attributes.InitializationScripts {
 		if script.GlobalDeclarations && script.ForMainFrameOnly && (system == OSLinux || system == OSMacOS) {
 			extension.WebKitGlobals = script.Script
