@@ -889,3 +889,117 @@ func TestCommandAdditionalHelpers(t *testing.T) {
 		t.Fatal("expected JSON error on invalid InvokeBody")
 	}
 }
+
+func TestResolveJSONBothTransports(t *testing.T) {
+	w := newFakeWebview("main", NewChannelDataIpcQueue())
+	req := InvokeRequest{Command: "test", Callback: 1, Error: 2}
+	for _, scheme := range []bool{false, true} {
+		for _, text := range []string{"", `{"msg":"ok","value":2.00}`} {
+			var reply ProtocolReply
+			var r InvokeResolver
+			var reentry error
+			receive := func(result ProtocolReply) {
+				reply = result
+				reentry = r.Reject("later")
+			}
+			if scheme {
+				r = NewProtocolResolver(w, req, receive)
+			} else {
+				r = NewInvokeResolver(w, func(view Webview, cmd string, result InvokeResponse, success, failure CallbackFn) {
+					if view != w || cmd != "test" || success != 1 || failure != 2 || result.Ok.Kind != InvokeResponseBodyJSON || result.IsErr {
+						t.Fatal("unexpected callback")
+					}
+					receive(ProtocolReply{Body: ProtocolBody{Data: []byte(result.Ok.JSON)}})
+				}, req.Command, 1, 2)
+			}
+			data := []byte(text)
+			if err := r.Clone().ResolveJSON(data); err != nil {
+				t.Fatal(err)
+			}
+			clear(data)
+			if text == "" {
+				text = "null"
+			}
+			if reply.IsErr || reply.Body.Raw || string(reply.Body.Data) != text || !errors.Is(reentry, ErrResolverConsumed) {
+				t.Errorf("scheme %v: %#v, reentry %v", scheme, reply, reentry)
+			}
+			if err := r.ResolveJSON(nil); !errors.Is(err, ErrResolverConsumed) {
+				t.Fatalf("second reply: %v", err)
+			}
+		}
+	}
+	if err := (InvokeResolver{}).ResolveJSON(nil); !errors.Is(err, ErrResolverConsumed) {
+		t.Errorf("zero resolver: %v", err)
+	}
+}
+
+func TestProtocolResolverRaces(t *testing.T) {
+	w := newFakeWebview("main", NewChannelDataIpcQueue())
+	var calls, ok atomic.Int32
+	r := NewProtocolResolver(w, InvokeRequest{Command: "echo"}, func(reply ProtocolReply) {
+		calls.Add(1)
+		data := string(reply.Body.Data)
+		switch {
+		case reply.IsErr:
+			if data != `"err"` {
+				t.Errorf("error %s", data)
+			}
+		case reply.Body.Raw:
+			if data != "raw" {
+				t.Errorf("raw %s", data)
+			}
+		default:
+			if data != `"bytes"` && data != `"json"` {
+				t.Errorf("json %s", data)
+			}
+		}
+	})
+	var wg sync.WaitGroup
+	for i := range 32 {
+		wg.Go(func() {
+			c := r.Clone()
+			var err error
+			switch i % 4 {
+			case 0:
+				err = c.ResolveJSON([]byte(`"bytes"`))
+			case 1:
+				err = c.ResolveAny("json")
+			case 2:
+				err = c.Resolve(NewInvokeResponseBodyRaw([]byte("raw")))
+			case 3:
+				err = c.Reject("err")
+			}
+			if err == nil {
+				ok.Add(1)
+			} else if !errors.Is(err, ErrResolverConsumed) {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if calls.Load() != 1 || ok.Load() != 1 {
+		t.Fatalf("calls %d accepted %d", calls.Load(), ok.Load())
+	}
+}
+
+func BenchmarkProtocolJSONResponse(b *testing.B) {
+	w := newFakeWebview("main", NewChannelDataIpcQueue())
+	for _, n := range []int{16, 65536, 1048576} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			data := []byte(`"` + strings.Repeat("a", n) + `"`)
+			var got []byte
+			reply := func(r ProtocolReply) { got = r.Body.Data }
+			b.SetBytes(int64(len(data)))
+			b.ReportAllocs()
+			for b.Loop() {
+				resolver := NewProtocolResolver(w, InvokeRequest{Command: "echo"}, reply)
+				if err := resolver.ResolveJSON(data); err != nil {
+					b.Fatal(err)
+				}
+			}
+			if len(got) != len(data) {
+				b.Fatal("reply missing")
+			}
+		})
+	}
+}

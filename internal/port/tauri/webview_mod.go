@@ -615,19 +615,15 @@ func (w *Webview) Dispatch(checked ipc.AuthorizedInvoke, respond func(ipc.Protoc
 	if !ok {
 		return false
 	}
-	w.invoke(req, entries, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
-		b := ipc.ProtocolBody{Data: []byte(r.Ok.JSON)}
-		if r.IsErr {
-			b.Data = r.Err.Value
-		} else if r.Ok.Kind == ipc.InvokeResponseBodyRaw {
-			b = ipc.ProtocolBody{Raw: true, Data: r.Ok.Raw}
-		}
-		respond(ipc.ProtocolReply{IsErr: r.IsErr, Body: b})
-	})
+	w.invokeResolved(req, entries, ipc.NewProtocolResolver(w, req, respond))
 	return true
 }
+
 func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, reply ipc.OwnedInvokeResponder) {
-	resolver := ipc.NewInvokeResolver(w, reply, req.Command, ipc.CallbackFn(req.Callback), ipc.CallbackFn(req.Error))
+	w.invokeResolved(req, entries, ipc.NewInvokeResolver(w, reply, req.Command, ipc.CallbackFn(req.Callback), ipc.CallbackFn(req.Error)))
+}
+
+func (w *Webview) invokeResolved(req ipc.InvokeRequest, entries []acl.ResolvedCommand, resolver ipc.InvokeResolver) {
 	// A synchronous Go panic must not unwind through the native callback.
 	// The resolver consumes its first response, even if the handler then panics.
 	defer func() {

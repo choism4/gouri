@@ -477,7 +477,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			} else if entry.IsBinary {
 				_ = resolver.Resolve(port.InvokeResponseBody{Kind: port.InvokeResponseBodyRaw, Raw: entry.Data})
 			} else {
-				_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(entry.Data)))
+				_ = resolver.ResolveJSON(entry.Data)
 			}
 			return
 		}
@@ -492,7 +492,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			_ = resolver.Reject(err.Error())
 			return
 		}
-		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
+		_ = resolver.ResolveJSON(data)
 	}
 	// The page could reach the IPC scheme but not the response scheme.
 	// The port has authorized the original command again. Never run it here.

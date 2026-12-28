@@ -462,8 +462,22 @@ func InvokeResponseFromError(err InvokeError) InvokeResponse {
 }
 
 type responderSlot struct {
-	mu sync.Mutex
-	fn OwnedInvokeResponder
+	mu       sync.Mutex
+	fn       OwnedInvokeResponder
+	protocol func(ProtocolReply)
+}
+
+// Both transports consume the same slot, even across clones. Take the
+// callbacks out of the lock before replying to a possibly reentrant caller.
+func (s *responderSlot) take() (OwnedInvokeResponder, func(ProtocolReply)) {
+	if s == nil {
+		return nil, nil
+	}
+	s.mu.Lock()
+	fn, protocol := s.fn, s.protocol
+	s.fn, s.protocol = nil, nil
+	s.mu.Unlock()
+	return fn, protocol
 }
 
 // InvokeResolver mirrors crate::ipc::InvokeResolver<R>.
@@ -627,13 +641,11 @@ func ReturnResult(
 	successCallback CallbackFn,
 	errorCallback CallbackFn,
 ) error {
-	if responder == nil {
-		return ErrResolverConsumed
+	fn, protocol := responder.take()
+	if protocol != nil {
+		protocol(response.protocolReply())
+		return nil
 	}
-	responder.mu.Lock()
-	fn := responder.fn
-	responder.fn = nil
-	responder.mu.Unlock()
 	if fn == nil {
 		return ErrResolverConsumed
 	}

@@ -70,6 +70,46 @@ type ProtocolReply struct {
 	IsErr bool
 }
 
+// NewProtocolResolver sends responses directly to the custom scheme.
+// PostMessage and channel callbacks retain their string representation.
+func NewProtocolResolver(view Webview, req InvokeRequest, respond func(ProtocolReply)) InvokeResolver {
+	r := NewInvokeResolver(view, nil, req.Command, CallbackFn(req.Callback), CallbackFn(req.Error))
+	r.responder.protocol = respond
+	return r
+}
+
+func (r InvokeResponse) protocolReply() ProtocolReply {
+	if r.IsErr {
+		return ProtocolReply{IsErr: true, Body: ProtocolBody{Data: r.Err.Value}}
+	}
+	if r.Ok.Kind == InvokeResponseBodyRaw {
+		return ProtocolReply{Body: ProtocolBody{Raw: true, Data: r.Ok.Raw}}
+	}
+	return ProtocolReply{Body: ProtocolBody{Data: []byte(r.Ok.JSON)}}
+}
+
+// ResolveJSON takes one private copy of an encoded response. Scheme
+// replies consume bytes directly instead of first converting to a string.
+func (r InvokeResolver) ResolveJSON(data []byte) error {
+	fn, protocol := r.responder.take()
+	if protocol != nil {
+		var body []byte
+		if len(data) == 0 {
+			body = []byte("null")
+		} else {
+			body = slices.Clone(data)
+		}
+		protocol(ProtocolReply{Body: ProtocolBody{Data: body}})
+		return nil
+	}
+	if fn == nil {
+		return ErrResolverConsumed
+	}
+	body := NewInvokeResponseBodyJSON(string(data))
+	fn(r.webview, r.cmd, InvokeResponse{Ok: body.normalized()}, r.Callback, r.Error)
+	return nil
+}
+
 // ProtocolView supplies the manager, InvokeResolver, Channel and
 // format_callback. IsLocalURL must compare the parsed URL against trusted
 // application settings. A caller-supplied header cannot designate locality.
