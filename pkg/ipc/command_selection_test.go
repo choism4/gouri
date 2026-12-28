@@ -94,3 +94,37 @@ func TestBuildCommandSelectionNoAppACL(t *testing.T) {
 		}
 	}
 }
+
+func TestPruneOnlyExactPluginNames(t *testing.T) {
+	const snake = "plugin:reader|list_entries"
+	const camel = "plugin:reader|listEntries"
+	var cfg core.Config
+	cfg.App.TauriWindowDefaults = true
+	cfg.Build.RemoveUnusedCommands = true
+	cfg.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{"permissions":{
+  "one":{"identifier":"one","commands":{"allow":["list_entries"]}},
+  "two":{"identifier":"two","commands":{"allow":["listEntries"]}}
+ }}`)}
+	for _, tc := range []struct{ id, selected, removed string }{
+		{"one", snake, camel}, {"two", camel, snake},
+	} {
+		fs := capFS(map[string]string{"main.json": `{"identifier":"main","windows":["main"],"permissions":["reader:` + tc.id + `"]}`})
+		p, err := LoadProjectCapabilities(fs, "capabilities", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := NewRouter()
+		r.SetPolicy(p)
+		for _, name := range []string{snake, camel} {
+			r.Bind(name, func(context.Context, json.RawMessage) (any, error) { return nil, nil })
+		}
+		if !p.RetainsCommand(tc.selected) || p.RetainsCommand(tc.removed) || !r.Has(tc.selected) || r.Has(tc.removed) || r.Alias(tc.removed, tc.selected) {
+			t.Errorf("selection %s: retained %v, %v; registered %v, %v", tc.id, p.RetainsCommand(tc.selected), p.RetainsCommand(tc.removed), r.Has(tc.selected), r.Has(tc.removed))
+		}
+	}
+	// Native policies can still bind either spelling of a retained command.
+	p := &IPCPolicy{selection: &commandSelection{commands: map[string]struct{}{snake: {}}}}
+	if !p.registerPlugin(camel) {
+		t.Error("native alias was removed")
+	}
+}

@@ -315,7 +315,7 @@ func TestThePortAnswersInEveryCase(t *testing.T) {
 			saw = resp.OK
 			return resp
 		}
-		page := nativePage{policy: ipc.AllowAll(), body: "{}", port: c.port, options: d.BindingOptions{Direct: direct, Async: func(string) bool { return !c.main }, OnMainThread: func() bool { return c.main }}}
+		page := nativePage{policy: ipc.AllowAll(), body: "{}", port: c.port, options: d.BindingOptions{Direct: direct, Async: func(string, bool) bool { return !c.main }, OnMainThread: func() bool { return c.main }}}
 		if answer := page.call(t, destroy); !strings.Contains(answer, c.answer) || saw != c.ok {
 			t.Errorf("%s: ok = %v: %s", name, saw, answer)
 		}
@@ -392,7 +392,7 @@ func TestAPageCannotEndTheApplication(t *testing.T) {
 
 // TestSomeCommandsNeedTheLoop, also if WithMainThreadCommands names them.
 func TestSomeCommandsNeedTheLoop(t *testing.T) {
-	all := d.NewBindings(d.BindingOptions{Async: func(string) bool { return false }})
+	all := d.NewBindings(d.BindingOptions{Async: func(string, bool) bool { return false }})
 	for cmd, beside := range map[string]bool{
 		"plugin:app|fetch_data_store_identifiers": true, "plugin:app|remove_data_store": true, "plugin:window|create": true,
 		"plugin:webview|create_webview": true, "plugin:webview|create_webview_window": true,

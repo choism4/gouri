@@ -453,7 +453,7 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 
 	effOrigin := c.effectiveOrigin()
 	gate, hasGate := p.compatGate(cmd)
-	literal := p.sourceCommand(cmd)
+	literal := p.UsesExactCommandNames(cmd)
 	matches := func(list []string) bool {
 		return commandListMatches(list, cmd, literal) || (hasGate && commandListMatches(list, gate, literal))
 	}
@@ -533,7 +533,7 @@ func CommandCovers(entry, cmd string) bool {
 // CommandCovers applies only the aliases of the project's plugin versions.
 func (p *IPCPolicy) CommandCovers(entry, cmd string) bool {
 	gate, hasGate := p.compatGate(cmd)
-	literal := p.sourceCommand(cmd)
+	literal := p.UsesExactCommandNames(cmd)
 	return commandMatches(entry, cmd, literal) || (hasGate && commandMatches(entry, gate, literal))
 }
 

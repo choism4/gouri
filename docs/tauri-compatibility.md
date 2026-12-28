@@ -137,8 +137,9 @@ response has no body. TLS, proxies and custom dialers use the Go transport's
 decoded reads and header handling. Exact progress timing and packet sizes
 can vary between runs.
 
-Permission checks for a plugin recorded by a migrated Tauri 2 project use
-the original command spelling. Some older notification scripts call
+A migrated Tauri 2 project uses the original plugin command spelling for
+permission checks, scopes, `removeUnusedCommands` and main-thread dispatch.
+Some older notification scripts call
 `listChannels` or `registerListener`. Their snake_case permissions alone
 do not grant these names. Native Gouri policies retain the usual aliases.
 

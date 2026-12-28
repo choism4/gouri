@@ -547,7 +547,7 @@ func (p nativePage) call(t *testing.T, cmd string) string {
 	check(err)
 	headers := http.NewHeaderMap()
 	if p.options.Async == nil {
-		p.options.Async = func(string) bool { return true } // as an application without WithMainThreadCommands
+		p.options.Async = func(string, bool) bool { return true } // as an application without WithMainThreadCommands
 	}
 	bindings := d.NewBindings(p.options)
 	if p.installed {

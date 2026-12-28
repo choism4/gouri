@@ -24,11 +24,15 @@ func (p *IPCPolicy) RetainsCommand(name string) bool {
 }
 
 // Plugin bindings are installed after loading the project policy. Retain
-// aliases of the selected wire command as well. Generated app handlers are
-// selected by the build before Go compiles their registration functions.
+// aliases for native policies. Imported plugins can define both spellings
+// independently. The build selects application handlers before Go compiles
+// their registration functions.
 func (p *IPCPolicy) registerPlugin(name string) bool {
 	if p == nil || p.selection == nil || !strings.HasPrefix(name, "plugin:") {
 		return true
+	}
+	if p.UsesExactCommandNames(name) {
+		return p.RetainsCommand(name)
 	}
 	if p.RetainsCommand(name) || p.RetainsCommand(CanonicalCommand(name)) {
 		return true

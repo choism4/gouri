@@ -53,11 +53,20 @@ func WithMainThreadCommands(names ...string) Option {
 	return func(a *App) {
 		if a.set.mainThread == nil {
 			a.set.mainThread = map[string]bool{}
+			a.set.exactMain = map[string]bool{}
 		}
 		for _, name := range names {
 			a.set.mainThread[ipc.CanonicalCommand(name)] = true
+			a.set.exactMain[name] = true
 		}
 	}
+}
+
+func (s *settings) async(name string, exact bool) bool {
+	if exact {
+		return !s.exactMain[name]
+	}
+	return !s.mainThread[name]
 }
 
 // WithTauriRequestCommands identifies the generated request bindings.

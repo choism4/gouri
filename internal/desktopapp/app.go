@@ -56,7 +56,8 @@ type settings struct {
 	initScripts []string
 	router      RouterFunc
 	direct      ipc.DirectIPCHandler
-	mainThread  map[string]bool // commands, see WithMainThreadCommands
+	mainThread  map[string]bool // canonical names for native commands
+	exactMain   map[string]bool // original names for imported plugin commands
 	requests    []string        // commands taking a tauri::ipc::Request
 	plugins     []*tauri.Plugin // see WithTauriPlugins
 	guestOnly   []string
@@ -96,7 +97,7 @@ func New(serve Serve, opts ...Option) (*App, error) {
 		schemes: map[string]scheme{},
 	}
 	a.bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{
-		Async:        func(cmd string) bool { return !a.set.mainThread[cmd] },
+		Async:        a.set.async,
 		OnMainThread: func() bool { return a.OnOwnerThread() },
 	})
 	a.set.logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))

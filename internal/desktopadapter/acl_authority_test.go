@@ -562,3 +562,25 @@ func TestInlinedCommandsKeepDistinctScopes(t *testing.T) {
 		}
 	}
 }
+
+func TestTauriSchedulingUsesCommandSpelling(t *testing.T) {
+	const camel = "plugin:reader|listEntries"
+	const snake = "plugin:reader|list_entries"
+	var cfg core.Config
+	cfg.App.TauriWindowDefaults = true
+	cfg.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{"permissions":{
+ "all":{"identifier":"all","commands":{"allow":["list_entries","listEntries"]}}
+ }}`)}
+	fs := fstest.MapFS{"main.json": {Data: []byte(`{"identifier":"main","windows":["main"],"permissions":["reader:all"]}`)}}
+	policy, err := ipc.LoadProjectCapabilities(fs, ".", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := fixture8(t, BindingOptions{Async: func(cmd string, exact bool) bool { return exact && cmd == camel }})
+	if err := f.policy.replace(policy); err != nil {
+		t.Fatal(err)
+	}
+	if !f.beside(camel) || f.beside(snake) {
+		t.Fatalf("camelCase beside %v, snake_case beside %v", f.beside(camel), f.beside(snake))
+	}
+}

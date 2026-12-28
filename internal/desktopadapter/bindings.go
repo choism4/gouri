@@ -28,13 +28,14 @@ import (
 
 // BindingOptions has the public WithRouter and WithDirectIPCHandler forms.
 // WithRawIPCHandler supplies ipc.NewDirectIPCHandlerFromRaw as Direct.
-// Async says for the canonical name of a command whether it runs on a goroutine of its own. The others run on the main
-// thread. nil says no. The page that calls cannot choose. OnMainThread says
-// where the caller is; without it no command may wait there.
+// Async says whether a command runs on a goroutine of its own. It receives
+// the literal name for imported plugins and the canonical name otherwise.
+// With a nil callback the command runs on the main thread. OnMainThread
+// says where the caller is. Without it no command may wait there.
 type BindingOptions struct {
 	Router       func(context.Context, []byte) (string, error)
 	Direct       ipc.DirectIPCHandler
-	Async        func(command string) bool
+	Async        func(command string, exact bool) bool
 	OnMainThread func() bool
 	Store        ipc.ResponseStoreConfig
 	// Requests names the direct bindings that consume tauri::ipc::Request.
@@ -342,7 +343,16 @@ func (b *Bindings) beside(command string) bool {
 			return true
 		}
 	}
-	return slices.Contains(needLoop, command) || b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(command))
+	if slices.Contains(needLoop, command) {
+		return true
+	}
+	if b.options.Async == nil {
+		return false
+	}
+	if b.policy != nil && b.policy.current.Load().Policy.UsesExactCommandNames(command) {
+		return b.options.Async(command, true)
+	}
+	return b.options.Async(ipc.CanonicalCommand(command), false)
 }
 
 // answered keeps a panic from ending the application: a page could have caused it.

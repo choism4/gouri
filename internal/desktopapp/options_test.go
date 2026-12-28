@@ -201,3 +201,17 @@ func TestGuestOnlyDoesNotRegister(t *testing.T) {
 		t.Fatal("missing a compiled JavaScript API or modified the original registration")
 	}
 }
+
+func TestImportedMainThreadCommandNames(t *testing.T) {
+	const camel = "plugin:reader|listEntries"
+	const snake = "plugin:reader|list_entries"
+	for _, name := range []string{camel, snake} {
+		var a App
+		WithMainThreadCommands(name)(&a)
+		for _, command := range []string{camel, snake} {
+			if a.set.async(command, true) != (command != name) || a.set.async(snake, false) {
+				t.Errorf("registered %q, dispatch %q", name, command)
+			}
+		}
+	}
+}

@@ -177,8 +177,9 @@ func camelToSnake(s string) string {
 	return b.String()
 }
 
-// sourceCommand selects the literal spelling used by the original plugin.
-func (p *IPCPolicy) sourceCommand(cmd string) bool {
+// UsesExactCommandNames reports whether cmd belongs to an imported plugin
+// whose command names must be kept distinct, even when one looks like an alias.
+func (p *IPCPolicy) UsesExactCommandNames(cmd string) bool {
 	if p == nil || len(p.sourcePlugins) == 0 {
 		return false
 	}
@@ -190,7 +191,7 @@ func (p *IPCPolicy) sourceCommand(cmd string) bool {
 // tables. A Tauri plugin may declare two commands whose spellings would
 // be aliases in a native Gouri policy.
 func (p *IPCPolicy) CommandKey(cmd string) string {
-	if p.sourceCommand(cmd) {
+	if p.UsesExactCommandNames(cmd) {
 		return cmd
 	}
 	return CanonicalCommand(cmd)
