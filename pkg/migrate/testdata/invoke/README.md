@@ -4,7 +4,9 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 1353 observations include integers and byte vectors inside structs, options,
+The 1355 observations check which global APIs a project without plugins
+exposes, including the binding for the core bundle. They include integers
+and byte vectors inside structs, options,
 sequences and maps. An ordered set checks nonzero values, element widths,
 sorting and deduplication. Duration and SystemTime cover positional and
 named input, nanosecond carry and invalid fields. Fixed-size arrays include

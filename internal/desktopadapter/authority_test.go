@@ -366,6 +366,47 @@ func TestAdapterRecordedAuthority(t *testing.T) {
 	t.Logf("%d grants and %d denials", yes, no)
 }
 
+func TestTauriGlobalBindings(t *testing.T) {
+	plugin := func(id string) string { return `if("__TAURI__"in window){var __TAURI_PLUGIN_` + id + `__={}}` }
+	cli, clipboard := plugin("CLI"), plugin("CLIPBOARD_MANAGER")
+	app := Application{UseTauriOrigin: true, TauriCrateVersion: "2.13.1"}
+	get := func(enabled bool, plugins ...string) []rt.InitializationScript {
+		t.Helper()
+		app.Config.App.WithGlobalTauri = enabled
+		c := &tauri.Context{Authority: &port.RuntimeAuthority{}}
+		if _, err := ConnectIPC(IPCOptions{Policy: allowPolicy("read"), GlobalAPIs: plugins})(nil, c, app); err != nil {
+			t.Fatal(err)
+		}
+		return c.DocumentPolicy.Scripts("main", "main", nil, nil)
+	}
+	with := get(true, cli, clipboard)
+	if len(with) != 5 || !strings.Contains(with[1].Script, tauri.GlobalTauriScriptForVersion("2.13.1")) || !strings.Contains(with[2].Script, clipboard) || !strings.Contains(with[3].Script, cli) {
+		t.Fatal("expected the source bundle and two plugin scripts in Cargo order")
+	}
+	for i, name := range []string{"__TAURI_IIFE__", "__TAURI_PLUGIN_CLIPBOARD_MANAGER__", "__TAURI_PLUGIN_CLI__"} {
+		s := with[i+1]
+		binding := strings.Index(s.Script, "Object.defineProperty(window, '"+name+"'")
+		guard := strings.Index(s.Script, "if (!__ok)")
+		if !s.ForMainFrameOnly || guard < 0 || binding < guard || strings.Contains(s.Script, ipc.GlobalTauriScript()) {
+			t.Errorf("binding outside the checked main frame for %s", name)
+		}
+	}
+	if scripts := get(true); len(scripts) != 3 || strings.Contains(scripts[1].Script, ipc.GlobalTauriScript()) {
+		t.Fatal("unexpected guest API in a project without plugins")
+	}
+	if scripts := get(false, cli); len(scripts) != 2 {
+		t.Fatal("global APIs installed while disabled")
+	}
+	app.TauriCrateVersion = ""
+	if scripts := get(true); len(scripts) != 4 || !strings.Contains(scripts[2].Script, ipc.GlobalTauriScript()) {
+		t.Fatal("opting into the Tauri origin must preserve a native Go app's plugins")
+	}
+	app.features.source = true
+	if scripts := get(true); len(scripts) != 3 {
+		t.Fatal("a Cargo project without a locked version still has a known plugin list")
+	}
+}
+
 func TestAdapterGlobalAPIVersion(t *testing.T) {
 	p, v, _ := policyFixture(t, IPCOptions{Policy: allowPolicy("read")})
 	d := p.Policy.(*policySlot).current.Load()

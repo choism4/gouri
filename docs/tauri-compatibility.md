@@ -81,6 +81,13 @@ in `gouri.conf.json`, both with Tauri's names. The plugins of
 over `@gouri-apps/*` or `window.__GOURI__`. A plugin registered through
 `WithTauriPlugins` handles only its compiled commands on the Tauri bridge.
 
+With `app.withGlobalTauri`, a migrated project installs the core script and
+each linked plugin's guest script in Cargo order. A page can check
+`"dialog" in window.__TAURI__` to tell whether the dialog script was linked.
+It also sees the same objects through `window.__TAURI_IIFE__` and the
+individual script bindings such as `window.__TAURI_PLUGIN_DIALOG__`.
+This does not grant permission to run a command.
+
 Tauri can include a plugin's global JavaScript even when `#[cfg]` removes
 its `.plugin(...)` call. For direct registrations with `init` or `Builder`,
 the generated backend follows the target and feature conditions on the
@@ -188,6 +195,18 @@ Rust `char` inputs use Go strings containing one Unicode scalar value.
 This also applies to map keys. An emoji such as `💡` is one scalar, while
 `👋🏽` consists of two. A defaulted `char` has the value `"\x00"`. Use
 a single scalar when returning a `char` from the Go implementation.
+
+The generated bindings for `std::time::Duration` and `std::time::SystemTime`
+use `tauricmd.Duration` and `tauricmd.SystemTime`. Both accept a pair or the
+named Serde fields. Results use `secs` and `nanos` for a duration,
+`secs_since_epoch` and `nanos_since_epoch` for a timestamp. Keep nanoseconds
+below one billion when constructing a result in Go.
+
+Nonzero integer inputs retain their original widths and reject zero,
+including in map keys and collections. Return a nonzero value in Go.
+A scalar `BTreeSet` becomes `tauricmd.BTreeSet[T]`, a slice with sorted,
+unique values on input and output. For custom ordering, port the Rust
+`Ord` implementation and deduplication logic with the command.
 
 An application binding for `[u8; 4]` uses `[4]byte`. The generator preserves
 literal lengths from 0 to 32, including nested arrays and arrays in aliases.

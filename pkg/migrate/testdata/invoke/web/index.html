@@ -100,6 +100,11 @@ async function main(){
   }
   for (const method of ["getName", "getIdentifier", "getVersion", "getTauriVersion", "supportsMultipleWindows", "defaultWindowIcon"])
     await observe("app." + method, () => api.app[method]())
+  await observe("global.names", () => Object.getOwnPropertyNames(api))
+  await observe("global.binding", () => {
+    const d = Object.getOwnPropertyDescriptor(window, "__TAURI_IIFE__")
+    return [d.value === api, d.writable, d.enumerable, d.configurable]
+  })
   await observe("core.isTauri", () => api.core.isTauri())
   await observe("window.title", () => api.window.getCurrentWindow().title())
   await observe("window.labels", async () => (await api.window.getAllWindows()).map(w => w.label).sort())

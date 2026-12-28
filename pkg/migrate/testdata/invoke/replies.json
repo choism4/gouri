@@ -223,6 +223,8 @@
   {"name": "app.getTauriVersion", "args": null, "ok": "2.12.7"},
   {"name": "app.supportsMultipleWindows", "args": null, "ok": true},
   {"name": "app.defaultWindowIcon", "args": null, "err": "Command plugin:app|default_window_icon not allowed by ACL"},
+  {"name": "global.names", "args": null, "ok": ["app", "core", "dpi", "event", "image", "menu", "mocks", "path", "tray", "webview", "webviewWindow", "window"]},
+  {"name": "global.binding", "args": null, "ok": [true, true, true, false]},
   {"name": "core.isTauri", "args": null, "ok": true},
   {"name": "window.title", "args": null, "ok": "Wire"},
   {"name": "window.labels", "args": null, "ok": ["main"]},

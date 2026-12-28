@@ -60,8 +60,13 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 			validated = append(validated, origin)
 		}
 		o.LocalOrigins = validated
+		var sourceGlobals []string
+		if app.Config.App.WithGlobalTauri && (app.features.source || app.TauriCrateVersion != "") {
+			sourceGlobals = tauriGlobalScripts(app.TauriCrateVersion, o.GlobalAPIs)
+		}
 		slot := new(policySlot)
 		slot.current.Store(&documentPolicy{
+			sourceGlobals:  sourceGlobals,
 			IPCOptions:     o,
 			disabled:       maps.Clone(app.DisableIPC),
 			global:         app.Config.App.WithGlobalTauri,
@@ -81,6 +86,7 @@ type documentPolicy struct {
 	IPCOptions
 	disabled       map[string]bool
 	global         bool
+	sourceGlobals  []string
 	crateVersion   string
 	useTauriOrigin bool
 	goos           string
@@ -349,9 +355,15 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		// injects global API scripts (after core/plugins/isolation, before user
 		// scripts). Gouri's own internals and SDK live beside it without
 		// modifying any upstream function.
-		if d.global {
+		if d.sourceGlobals != nil {
+			// Only Cargo-linked guest APIs belong to the original page. A
+			// registered backend is not required for their JavaScript to exist.
+			for _, script := range d.sourceGlobals {
+				addBridge(rt.InitializationScript{Script: script})
+			}
+		} else if d.global {
+			// Native Gouri apps can also use the legacy pkg/plugin exports.
 			addBridge(rt.InitializationScript{Script: upstreamGlobal})
-			// Each plugin adds its part, as in Tauri. One script of pkg/ipc has the parts of those that the port does not have.
 			for _, s := range d.GlobalAPIs {
 				addBridge(rt.InitializationScript{Script: s})
 			}
