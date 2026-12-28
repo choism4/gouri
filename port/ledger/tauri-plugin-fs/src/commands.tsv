@@ -40,7 +40,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 651	macos,windows,linux,ios,android	fn	read_text_file	01f2545a8a04	translated	unit		internal/port/tauripluginfs/commands.go#plugin.readFile	Not checked by a second person yet.
 670	macos,windows,linux,ios,android	fn	read_text_file_lines	ceb6fc02ec90	translated	unit		internal/port/tauripluginfs/commands.go#plugin.readTextFileLines	Not checked by a second person yet.
 709	macos,windows,linux,ios,android	fn	lf_cr_bytes_for_encoding_label	9f4d5a2749a3	translated	unit		internal/port/tauripluginfs/commands.go#lfCRBytes	Not checked by a second person yet.
-731	macos,windows,linux,ios,android	fn	read_text_file_lines_next	0464222ba043	translated	unit		internal/port/tauripluginfs/commands.go#readTextFileLinesNext	Not checked by a second person yet.
+731	macos,windows,linux,ios,android	fn	read_text_file_lines_next	0464222ba043	translated	unit		internal/port/tauripluginfs/commands.go#plugin.readTextFileLinesNext	Not checked by a second person yet.
 771	macos,windows,linux,ios,android	fn	remove	5171c7d1e78a	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
 840	macos,windows,linux,ios,android	fn	rename	b982f250fda1	translated	unit		internal/port/tauripluginfs/commands.go#plugin.commands	Not checked by a second person yet.
 884	macos,windows,linux,ios,android	fn	seek	9a4f7da5ec72	translated	unit		internal/port/tauripluginfs/commands.go#seek	Not checked by a second person yet.
