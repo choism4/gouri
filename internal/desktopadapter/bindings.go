@@ -584,6 +584,15 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 				}
 			}
 			data, known, err := b.native(ctx, d, w, r.Command, args, next)
+			// Keep non-string rejections on the Tauri bridge. An empty
+			// string also needs its JSON representation: the text path
+			// treats an empty message as an unknown IPC failure.
+			if e, ok := err.(port.InvokeError); ok && !own && !envelope {
+				raw := bytes.TrimSpace(e.Value)
+				if len(raw) > 0 && (raw[0] != '"' || len(raw) == 2) && json.Valid(raw) {
+					err = portcommand.Rejection{RawMessage: raw, Message: e.Error()}
+				}
+			}
 			if !known {
 				// A translated plugin owns its Tauri command set. For example,
 				// fs without the watch feature must not fall back to pkg/plugin
@@ -615,7 +624,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			case !known:
 				return entry
 			case err != nil:
-				return b.encode(core.NewInvokeErrorResponse(id, err), envelope)
+				return b.encode(portcommand.ErrorResponse(id, err), envelope)
 			}
 			return b.encode(core.NewInvokeResponse(id, data), envelope)
 		}, finish, gone)

@@ -610,6 +610,34 @@ func TestOptionalPluginCommand(t *testing.T) {
 	}
 }
 
+func TestPluginRejection(t *testing.T) {
+	const cmd = "plugin:biometric|authenticate"
+	for _, registered := range []bool{false, true} {
+		router := ipc.NewRouter()
+		if registered {
+			portcommand.Plugin{To: router}.Bind(cmd, says("unused"))
+		}
+		for name, options := range map[string]d.BindingOptions{
+			"direct": {Direct: router.DirectIPCHandler()},
+			"captured": {Router: func(ctx context.Context, payload []byte) (string, error) {
+				return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, payload))
+			}},
+		} {
+			for _, raw := range []string{`{"code":"userCancel","message":"Canceled."}`, `"{\"code\":7}"`, `[1,null]`, `false`, `0`, `null`, `""`} {
+				page := nativePage{policy: ipc.AllowAll(), options: options, body: "{}", installed: true, name: "biometric",
+					port: func(i port.Invoke) bool {
+						_ = i.Resolver.InvokeError(port.InvokeError{Value: json.RawMessage(raw)})
+						return true
+					}}
+				want, _ := json.Marshal(raw)
+				if got := page.call(t, cmd); got != string(want) {
+					t.Errorf("%s bound=%t: got %s, want %s", name, registered, got, want)
+				}
+			}
+		}
+	}
+}
+
 func TestGuestOnlyPlugin(t *testing.T) {
 	const name = "plugin:fs|exists"
 	for _, tc := range []struct {
