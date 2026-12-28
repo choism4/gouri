@@ -1,7 +1,6 @@
 package migrate
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -75,35 +74,6 @@ func projectFeatures(member cargoMember, configs map[string]core.Config) rustFea
 		features.flags[platform] = selection.rustFlags(member.manifest)
 	}
 	return features
-}
-
-// CommandItem deserializes from a serde_json::Value. Its iteration order
-// and float conversion follow the target dependencies of the application.
-func serdeFeatureCondition(member cargoMember, configs map[string]core.Config, feature string) string {
-	if member.manifest == nil {
-		return ""
-	}
-	var matches []cargoTarget
-	total := 0
-	for _, platform := range tauriPlatforms {
-		cfg, ok := configs[core.PlatformConfigFileName(platform)]
-		if !ok {
-			cfg = configs[""]
-		}
-		selection := selectCargoFeatures(member.manifest, cfg.Build.Features)
-		for _, arch := range cargoArchs(platform) {
-			target := cargoTarget{platform: platform, arch: arch}
-			total++
-			crates := selection.dependenciesFor(member.manifest, false, target)
-			if slices.Contains(crates["serde_json"].features, feature) {
-				matches = append(matches, target)
-			}
-		}
-	}
-	if len(matches) == total {
-		return "true"
-	}
-	return conditionForTargets(matches)
 }
 
 // An optional dependency normally introduces a same-named public feature.

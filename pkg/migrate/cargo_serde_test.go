@@ -1,0 +1,131 @@
+package migrate
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+func TestCommandNumberFeaturesThroughWorkspacePaths(t *testing.T) {
+	root := t.TempDir()
+	app := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(root, "Cargo.toml"), `[workspace]
+members=["src-tauri","model","reader"]
+resolver="2"
+[workspace.dependencies]
+model={path="model",default-features=false}
+input={package="reader",path="reader",default-features=false}`)
+	writeFile(t, filepath.Join(app, "Cargo.toml"), `[package]
+name="notes"
+version="1.0.0"
+[dependencies]
+tauri="2"
+model={workspace=true}
+[features]
+precise=["model/accurate"]
+[target.'cfg(target_os="linux")'.dependencies]
+model={workspace=true,features=["keep"]}`)
+	writeFile(t, filepath.Join(root, "model", "Cargo.toml"), `[package]
+name="model"
+version="1.0.0"
+[dependencies]
+input={workspace=true}
+[features]
+default=["accurate","keep"]
+accurate=["input/decimal"]
+keep=["input/ordered"]`)
+	writeFile(t, filepath.Join(root, "reader", "Cargo.toml"), `[package]
+name="reader"
+version="1.0.0"
+[dependencies]
+wire={package="serde_json",version="1"}
+[features]
+default=["ordered","decimal"]
+ordered=["wire/preserve_order"]
+decimal=["wire/float_roundtrip"]`)
+	member := loadCargoMember(root, app)
+	configs := map[string]core.Config{core.PlatformConfigFileName("windows"): {Build: core.BuildConfig{Features: []string{"precise"}}}}
+	order, roundtrip := serdeFeatureConditions(root, app, member, configs)
+	if order != `runtime.GOOS == "linux"` || roundtrip != `runtime.GOOS == "windows"` {
+		t.Fatalf("workspace features %q / %q", order, roundtrip)
+	}
+}
+
+func TestCommandNumberFeaturesUnifyActiveEdges(t *testing.T) {
+	root := t.TempDir()
+	app := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(app, "Cargo.toml"), `[package]
+name="app"
+version="1.0.0"
+[dependencies]
+model={path="model",default-features=false,features=["weak"]}
+adapter={path="adapter", optional=true}
+[features]
+enable=["dep:adapter"]`)
+	writeFile(t, filepath.Join(app, "model", "Cargo.toml"), `[package]
+name="model"
+version="1.0.0"
+[dependencies]
+wire={package="serde_json",version="1",optional=true}
+[features]
+weak=["wire?/float_roundtrip"]
+default=["dep:wire"]`)
+	writeFile(t, filepath.Join(app, "adapter", "Cargo.toml"), `[package]
+name="adapter"
+version="1.0.0"
+[dependencies]
+model={path="../model"}`)
+	member := loadCargoMember(root, app)
+	for _, enabled := range []bool{false, true, false} {
+		cfg := core.Config{}
+		if enabled {
+			cfg.Build.Features = []string{"enable"}
+		}
+		order, exact := serdeFeatureConditions(root, app, member, map[string]core.Config{"": cfg})
+		if order != "" || (exact == "true") != enabled {
+			t.Fatalf("enabled %t: got %q / %q", enabled, order, exact)
+		}
+	}
+}
+
+func TestCommandNumberFeaturesIgnoreUnrelatedCrates(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "app")
+	app := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(app, "Cargo.toml"), `[package]
+name="app"
+version="1.0.0"
+[dependencies]
+model={path="model",optional=true}
+other={path="../../other"}
+macros={path="macros"}
+[build-dependencies]
+builder={path="builder"}
+[dev-dependencies]
+testkit={path="testkit"}`)
+	for _, name := range []string{"model", "other", "macros", "builder", "testkit"} {
+		dir := filepath.Join(app, name)
+		if name == "other" {
+			dir = filepath.Join(base, name)
+		}
+		manifest := `[package]
+name="` + name + `"
+version="1.0.0"
+[dependencies]
+serde_json={version="1",features=["float_roundtrip","preserve_order"]}`
+		if name == "macros" {
+			manifest += `
+[lib]
+proc-macro=true`
+		}
+		writeFile(t, filepath.Join(dir, "Cargo.toml"), manifest)
+	}
+	if order, exact := serdeFeatureConditions(root, app, loadCargoMember(root, app), nil); order != "" || exact != "" {
+		t.Fatalf("unrelated feature applied: %q / %q", order, exact)
+	}
+	if _, err := os.Stat(filepath.Join(app, "Cargo.lock")); !os.IsNotExist(err) {
+		t.Errorf("Cargo.lock should remain absent, got %v", err)
+	}
+}

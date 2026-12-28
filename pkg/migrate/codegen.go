@@ -186,8 +186,7 @@ func Run(opts Options) (Report, error) {
 		return Report{}, err
 	}
 
-	order := serdeFeatureCondition(member, configs, "preserve_order")
-	roundtrip := serdeFeatureCondition(member, configs, "float_roundtrip")
+	order, roundtrip := serdeFeatureConditions(projectRoot, srcTauriDir, member, configs)
 	ryu := usesRyu(member.versions["tauri/serde_json"])
 	for i := range scanRes.Commands {
 		cmd := &scanRes.Commands[i]

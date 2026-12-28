@@ -737,12 +737,14 @@ were outside that run.
 4. **Number conversion depends on the source build.** Command arguments
    and JSON request bodies follow `serde_json`'s default decimal conversion.
    For example, `0.9999999999999999` becomes `1.0`. Migration detects
-   `float_roundtrip` enabled by the application's dependencies and Cargo
-   features, including target-specific choices. That setting retains the
-   original value here. It also reads the `serde_json` version used by Tauri
+   `float_roundtrip` and `preserve_order` on application dependencies and
+   through local Cargo paths inside the selected project. It accounts for
+   target-specific dependencies, workspace aliases, default features and
+   optional packages. `float_roundtrip` retains the original value here.
+   Migration also reads the `serde_json` version used by Tauri
    from `Cargo.lock` for numeric argument errors (`1e19` through 1.0.146,
-   `1e+19` since 1.0.147). Check the actual build if another crate enables
-   features transitively or if there is no lockfile. Arbitrary-precision
+   `1e+19` since 1.0.147). Check the actual build for features added by
+   registry or Git dependencies, or when there is no lockfile. Arbitrary-precision
    JSON numbers are outside the generated command decoder's support.
 5. **Binary values have several wire types.** For original Tauri calls,
    `Vec<u8>` results are JSON arrays. A raw `tauri::ipc::Response` arrives

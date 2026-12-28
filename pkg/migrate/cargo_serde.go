@@ -1,0 +1,133 @@
+package migrate
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
+// A dependency of a local crate can enable serde_json features for the
+// application. Read manifests once inside the selected project. Never run
+// Cargo, inspect the user's registry or load a build script.
+type sourceCrate struct {
+	dir, workspace string
+	manifest       map[string]any
+}
+
+type serdeSources struct {
+	root  *os.Root
+	byDir map[string]*sourceCrate
+}
+
+func (g *serdeSources) dependency(parent *sourceCrate, name string, fields map[string]any) *sourceCrate {
+	path, _ := fields["path"].(string)
+	if g.root == nil || path == "" || filepath.IsAbs(path) {
+		return nil
+	}
+	base := parent.dir
+	if fields["workspace"] == true {
+		if parent.workspace == "" {
+			return nil
+		}
+		base = parent.workspace
+	}
+	dir := filepath.Join(base, filepath.FromSlash(path))
+	if !filepath.IsLocal(dir) {
+		return nil
+	}
+	node, seen := g.byDir[dir]
+	if !seen {
+		manifest := readManifest(g.root, dir)
+		lib, _ := manifest["lib"].(map[string]any)
+		if manifest != nil && lib["proc-macro"] != true && lib["proc_macro"] != true {
+			ws, _ := resolveWorkspace(g.root, dir, manifest)
+			node = &sourceCrate{dir, ws, manifest}
+		}
+		g.byDir[dir] = node
+	}
+	if node != nil {
+		pkg, _ := node.manifest["package"].(map[string]any)
+		if pkg["name"] == name {
+			return node
+		}
+	}
+	return nil
+}
+
+// Cargo's resolver v2 combines target features for the same package,
+// including features forwarded down separate paths. Only reconsider a
+// package when a new feature arrives or default features become enabled.
+func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target cargoTarget) (ordered, roundtrip bool) {
+	active := map[*sourceCrate]crate{app: {features: requested}}
+	queue := []*sourceCrate{app}
+	for len(queue) > 0 {
+		node := queue[0]
+		queue = queue[1:]
+		c := active[node]
+		s := cargoFeaturesWithDefaults(node.manifest, c.features, !c.noDefaults)
+		s.eachDependency(node.manifest, false, target, func(name string, dep crate, fields map[string]any) {
+			if name == "serde_json" {
+				ordered = ordered || dep.has("preserve_order")
+				roundtrip = roundtrip || dep.has("float_roundtrip")
+				return
+			}
+			child := g.dependency(node, name, fields)
+			if child == nil || child == app {
+				return
+			}
+			if previous, ok := active[child]; ok {
+				dep = mergeCrate(previous, dep)
+				if previous.noDefaults == dep.noDefaults && slices.Equal(previous.features, dep.features) {
+					return
+				}
+			}
+			active[child] = dep
+			queue = append(queue, child)
+		})
+	}
+	return
+}
+
+func serdeFeatureConditions(root, src string, member cargoMember, configs map[string]core.Config) (string, string) {
+	if member.manifest == nil {
+		return "", ""
+	}
+	dir, err := filepath.Rel(root, src)
+	if err != nil || !filepath.IsLocal(dir) {
+		return "", ""
+	}
+	project, _ := os.OpenRoot(root)
+	if project != nil {
+		defer project.Close()
+	}
+	app := &sourceCrate{dir, member.lockDir, member.manifest}
+	graph := serdeSources{project, map[string]*sourceCrate{dir: app}}
+	var ordered, roundtrip []cargoTarget
+	total := 0
+	for _, platform := range tauriPlatforms {
+		cfg, ok := configs[core.PlatformConfigFileName(platform)]
+		if !ok {
+			cfg = configs[""]
+		}
+		for _, arch := range cargoArchs(platform) {
+			target := cargoTarget{platform: platform, arch: arch}
+			total++
+			order, exact := graph.forTarget(app, cfg.Build.Features, target)
+			if order {
+				ordered = append(ordered, target)
+			}
+			if exact {
+				roundtrip = append(roundtrip, target)
+			}
+		}
+	}
+	condition := func(targets []cargoTarget) string {
+		if len(targets) == total {
+			return "true"
+		}
+		return conditionForTargets(targets)
+	}
+	return condition(ordered), condition(roundtrip)
+}

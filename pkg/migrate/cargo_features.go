@@ -15,13 +15,17 @@ type cargoSelection struct {
 }
 
 func selectCargoFeatures(manifest map[string]any, requested []string) cargoSelection {
+	return cargoFeaturesWithDefaults(manifest, requested, true)
+}
+
+func cargoFeaturesWithDefaults(manifest map[string]any, requested []string, defaults bool) cargoSelection {
 	selected := cargoSelection{local: make(map[string]bool), enabled: make(map[string]bool), forwarded: make(map[string][]string)}
 	pkg, _ := manifest["package"].(map[string]any)
 	name, _ := pkg["name"].(string)
 	aliases, _ := manifest["features"].(map[string]any)
 	seen := make(map[string]bool)
 	var queue []string
-	if _, defined := aliases["default"]; defined {
+	if _, defined := aliases["default"]; defaults && defined {
 		queue = append(queue, "default")
 	}
 	for _, arg := range requested {
@@ -73,6 +77,30 @@ func (s cargoSelection) dependencies(manifest map[string]any, build bool) map[st
 
 func (s cargoSelection) dependenciesFor(manifest map[string]any, build bool, dest cargoTarget) map[string]crate {
 	crates := make(map[string]crate)
+	s.eachDependency(manifest, build, dest, func(name string, dep crate, _ map[string]any) {
+		if c, ok := crates[name]; ok {
+			dep = mergeCrate(c, dep)
+		}
+		crates[name] = dep
+	})
+	return crates
+}
+
+// Features from active edges are additive, including default features.
+func mergeCrate(c, dep crate) crate {
+	if c.requirement != dep.requirement {
+		c.requirement = ""
+	}
+	c.noDefaults = c.noDefaults && dep.noDefaults
+	c.features = append(slices.Clone(c.features), dep.features...)
+	slices.Sort(c.features)
+	c.features = slices.Compact(c.features)
+	return c
+}
+
+// Visit each edge before merging by package name. Path dependencies can
+// refer to distinct packages under different aliases.
+func (s cargoSelection) eachDependency(manifest map[string]any, build bool, dest cargoTarget, visit func(name string, c crate, fields map[string]any)) {
 	add := func(raw any) {
 		deps, _ := raw.(map[string]any)
 		for alias, dep := range deps {
@@ -84,18 +112,13 @@ func (s cargoSelection) dependenciesFor(manifest map[string]any, build bool, des
 			if real, ok := fields["package"].(string); ok {
 				name = real
 			}
-			c, known := crates[name]
-			requirement, _ := dep.(string)
+			var c crate
+			c.requirement, _ = dep.(string)
 			if fields != nil {
-				requirement, _ = fields["version"].(string)
-			}
-			if !known {
-				c.requirement = requirement
-			} else if requirement != c.requirement {
-				c.requirement = ""
+				c.requirement, _ = fields["version"].(string)
 			}
 			defaults, given := fields["default-features"].(bool)
-			c.noDefaults = given && !defaults && (c.noDefaults || !known)
+			c.noDefaults = given && !defaults
 			features, _ := fields["features"].([]any)
 			for _, f := range features {
 				if feature, ok := f.(string); ok {
@@ -105,7 +128,7 @@ func (s cargoSelection) dependenciesFor(manifest map[string]any, build bool, des
 			c.features = append(c.features, s.forwarded[alias]...)
 			slices.Sort(c.features)
 			c.features = slices.Compact(c.features)
-			crates[name] = c
+			visit(name, c, fields)
 		}
 	}
 	// Cargo's resolver v2 does not unify the application's regular
@@ -123,7 +146,6 @@ func (s cargoSelection) dependenciesFor(manifest map[string]any, build bool, des
 		table, _ := target.(map[string]any)
 		add(table[section])
 	}
-	return crates
 }
 
 // A workspace dependency is inherited only where the member explicitly
@@ -141,6 +163,9 @@ func inheritCargoDependencies(member, shared map[string]any) {
 				common, _ := shared[alias].(map[string]any)
 				if name, ok := common["package"].(string); ok {
 					local["package"] = name
+				}
+				if path, ok := common["path"].(string); ok {
+					local["path"] = path
 				}
 				base, _ := common["features"].([]any)
 				extra, _ := local["features"].([]any)
