@@ -13,7 +13,7 @@ import (
 type cargoDefaults struct {
 	acl                                     *core.TauriACL
 	runnerDevFeatures                       []string
-	plugins, pluginDependencies             map[string]string
+	plugins, dependencies                   map[string]string
 	name, version, binary, tauri, workspace string
 	authors                                 []string
 	description, homepage, license          string
@@ -139,13 +139,16 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 			}
 		}
 	}
-	for library, plugin := range pluginLibraries {
-		key := plugin + "/" + library
-		if v := c.cargo.versions["tauri-plugin-"+key]; out.plugins[plugin] != "" && v != "" {
-			if out.pluginDependencies == nil {
-				out.pluginDependencies = make(map[string]string)
+	for library, parent := range trackedLibraries {
+		if plugin, ok := strings.CutPrefix(parent, "tauri-plugin-"); ok && out.plugins[plugin] == "" {
+			continue
+		}
+		key := parent + "/" + library
+		if v := c.cargo.versions[key]; v != "" {
+			if out.dependencies == nil {
+				out.dependencies = make(map[string]string)
 			}
-			out.pluginDependencies[key] = v
+			out.dependencies[key] = v
 		}
 	}
 	if out.name != "" {

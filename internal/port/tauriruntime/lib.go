@@ -317,6 +317,9 @@ type EventLoopProxy interface {
 
 // RuntimeInitArgs are the arguments a runtime starts with. The zero value is upstream's default.
 type RuntimeInitArgs struct {
+	// ZeroExitStatus keeps the exit request code in the event but ends
+	// the process with status zero, as tauri-runtime-wry did before 2.12.
+	ZeroExitStatus bool
 	// Devtools carries the application build setting to the runtime.
 	Devtools bool
 	// AppID is the GTK application id (Linux and the BSDs).

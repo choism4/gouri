@@ -72,7 +72,7 @@ type Context struct {
 	PackageInfo            tauriutils.PackageInfo
 	TauriCrateVersion      string            // resolved compatibility target of an imported application
 	TauriPluginVersions    map[string]string // direct imports in the source Cargo.lock
-	TauriPluginCrates      map[string]string
+	TauriDependencies      map[string]string
 	ConfigParent           *string
 	Authority              *ipc.RuntimeAuthority
 	Pattern                Pattern
@@ -249,7 +249,7 @@ func (r managerRef) PluginVersion(name string) string {
 // PluginDependencyVersion returns the version selected by this plugin's
 // Cargo.lock entry, or an empty string if the dependency was ambiguous.
 func (r managerRef) PluginDependencyVersion(plugin, crate string) string {
-	return r.manager().context.TauriPluginCrates[plugin+"/"+crate]
+	return r.manager().context.TauriDependencies["tauri-plugin-"+plugin+"/"+crate]
 }
 
 func (r managerRef) PackageInfo() *tauriutils.PackageInfo { return &r.manager().context.PackageInfo }

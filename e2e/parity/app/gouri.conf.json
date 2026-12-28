@@ -65,12 +65,13 @@
       ]
     },
     "tauriCrateVersion": "2.12.7",
+    "tauriDependencies": {
+      "tauri-plugin-autostart/auto-launch": "0.6.1",
+      "tauri-plugin-single-instance/zbus": "5.19.0",
+      "tauri/tauri-runtime-wry": "2.12.5"
+    },
     "tauriFeatures": {
       "imagePng": true
-    },
-    "tauriPluginCrates": {
-      "autostart/auto-launch": "0.6.1",
-      "single-instance/zbus": "5.19.0"
     },
     "tauriPluginVersions": {
       "autostart": "2.7.0",

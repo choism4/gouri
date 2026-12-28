@@ -60,14 +60,16 @@ func TestLateChanges(t *testing.T) {
 			c.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{}`)}
 		}, refused: []string{"app.security"}},
 		"permission manifests": {change: func(c *core.Config) { c.Build.TauriACL = &core.TauriACL{BuildVersion: "2.7.6"} }, refused: []string{"build.tauriAcl"}},
-		"plugin dependency":    {change: func(c *core.Config) { c.Build.TauriPluginCrates = map[string]string{"autostart/auto-launch": "0.6.0"} }, refused: []string{"build.tauriPluginCrates"}},
-		"plugin version":       {change: func(c *core.Config) { c.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"} }, refused: []string{"build.tauriPluginVersions"}},
-		"crate version":        {change: func(c *core.Config) { c.Build.TauriCrateVersion = "2.12.1" }, refused: []string{"build.tauriCrateVersion"}},
-		"change directory":     {change: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`"$DATA/other"`) }, refused: []string{"app.appDirectoriesOverride"}},
-		"directory alias":      {old: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`{"local-data":"$HOME/local"}`) }, change: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`{"localData":"$HOME/local"}`) }},
-		"window icon":          {settings: dev, change: func(c *core.Config) { c.App.WindowIconData = []byte{1} }, refused: []string{"app.windowIconData"}},
-		"spaces":               {change: func(c *core.Config) { c.Identifier = " org.example.demo " }},
-		"identifier":           {change: func(c *core.Config) { c.Identifier = "" }, refused: []string{"identifier"}},
+		"plugin dependency": {change: func(c *core.Config) {
+			c.Build.TauriDependencies = map[string]string{"tauri-plugin-autostart/auto-launch": "0.6.0"}
+		}, refused: []string{"build.tauriDependencies"}},
+		"plugin version":   {change: func(c *core.Config) { c.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"} }, refused: []string{"build.tauriPluginVersions"}},
+		"crate version":    {change: func(c *core.Config) { c.Build.TauriCrateVersion = "2.12.1" }, refused: []string{"build.tauriCrateVersion"}},
+		"change directory": {change: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`"$DATA/other"`) }, refused: []string{"app.appDirectoriesOverride"}},
+		"directory alias":  {old: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`{"local-data":"$HOME/local"}`) }, change: func(c *core.Config) { c.App.AppDirectoriesOverride = []byte(`{"localData":"$HOME/local"}`) }},
+		"window icon":      {settings: dev, change: func(c *core.Config) { c.App.WindowIconData = []byte{1} }, refused: []string{"app.windowIconData"}},
+		"spaces":           {change: func(c *core.Config) { c.Identifier = " org.example.demo " }},
+		"identifier":       {change: func(c *core.Config) { c.Identifier = "" }, refused: []string{"identifier"}},
 		"several": {change: func(c *core.Config) {
 			c.Version, c.MainBinaryName, c.App.Security.CSP = "2.0.0", "demo", "default-src 'self'"
 			c.Plugins = &core.PluginsConfig{Updater: &core.UpdaterPluginConfig{}}

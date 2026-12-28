@@ -166,6 +166,7 @@ type Context struct {
 	nextWebviewEventIDCounter atomic.Uint32
 
 	webviewRuntimeInstalled bool
+	zeroExitStatus          bool
 	devtools                bool // cfg(any(debug_assertions, feature = "devtools"))
 	debugAssertions         bool
 }

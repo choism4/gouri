@@ -235,7 +235,11 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	if e = configureAssetMedia(ctx); e != nil {
 		return nil, e
 	}
-	args := rt.RuntimeInitArgs{ShouldTerminate: ctx.ShouldTerminate, Devtools: ctx.Devtools}
+	args := rt.RuntimeInitArgs{
+		ShouldTerminate: ctx.ShouldTerminate,
+		Devtools:        ctx.Devtools,
+		ZeroExitStatus:  coreBefore(ctx.TauriDependencies["tauri/tauri-runtime-wry"], 12),
+	}
 	if runtime.GOOS == "windows" {
 		args.MsgHook = func(msg uintptr) bool {
 			m.Menu.mu.Lock()

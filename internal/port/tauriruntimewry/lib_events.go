@@ -140,7 +140,14 @@ func (c *Context) handleQueuedMessage(message Message, eventLoop *tao.EventLoopW
 			return
 		}
 	case MessageRequestExit:
-		if !exitPrevented(callback, &m.Code) {
+		if exitPrevented(callback, &m.Code) {
+			return
+		}
+		// In 2.11.4 and earlier only the callback receives the requested
+		// code. It can still prevent an exit or recognize a restart.
+		if c.zeroExitStatus {
+			*controlFlow = tao.ControlFlowExit
+		} else {
 			*controlFlow = tao.ControlFlowExitWithCode{Code: m.Code}
 		}
 		return

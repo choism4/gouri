@@ -203,6 +203,17 @@ The plugin version in `Cargo.lock` determines registration errors. The
 updated it in 2.2.1. On X11, F13 to F24 need plugin 2.3.2 or later and a
 keyboard layout that maps those keys.
 
+For `tauri-plugin-process`, check the runtime selected by `Cargo.lock`.
+Before `tauri-runtime-wry` 2.12, the exit request event carries the code
+passed to `exit`, but a normal exit through the event loop returns status
+zero. From 2.12 on, the event loop passes the code to the operating system.
+Without a resolved runtime version, Gouri uses the latter behavior.
+
+On Linux we observed that Tauri 2.7.0 with `tauri-plugin-process` 2.0.0,
+2.0.1 or 2.2.0 could stall during restart. Gouri uses the nonblocking
+restart request for all three. Test startup arguments and pending store
+writes when updating an app from those versions.
+
 For `tauri-plugin-single-instance`, migration keeps the `semver` and
 `deep-link` features and a literal Linux `dbus_id`. Check the generated
 `tauriplugin.SingleInstanceSemver()`, `tauriplugin.ForwardDeepLinks()`
@@ -485,7 +496,7 @@ computer can then read the pages.
 | `plugin-localhost` | Implemented | `tauriplugin.Localhost(port)`, with the headers that Tauri's sends. It has no page side |
 | `plugin-log` | Partial | Built-in log plugin; audit targets/levels parity |
 | `plugin-os` | Partial | Built-in; audit field coverage |
-| `plugin-process` | Partial | Exit/relaunch; audit per-OS relaunch behavior |
+| `plugin-process` | Partial | Versioned exit status, argument forwarding and restart. Check the Linux restart caveat above |
 | `plugin-cli` | Implemented | `tauriplugin.CLI()` for the original npm package: `getMatches`, help and the texts of errors as with clap, compared in 180,000 random command lines. Go code uses `tauriplugin.CommandLine`. `pkg/plugin/cli` with `cli.FromAppConfig` is another parser, for `@gouri-apps/tauri-compat` |
 | `plugin-notification` (mobile channels etc.) | Not yet | Mobile-only surfaces wait for mobile targets |
 | Other official plugins (e.g. `plugin-biometric`, `plugin-barcode-scanner`, `plugin-nfc`, `plugin-haptics`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |

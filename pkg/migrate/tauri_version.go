@@ -9,11 +9,12 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
-// Track only the dependencies that affect translated plugin behavior.
+// Track only the dependencies that affect translated behavior.
 // These names must not contribute permissions or enable plugins.
-var pluginLibraries = map[string]string{
-	"auto-launch": "autostart",
-	"zbus":        "single-instance",
+var trackedLibraries = map[string]string{
+	"auto-launch":       "tauri-plugin-autostart",
+	"zbus":              "tauri-plugin-single-instance",
+	"tauri-runtime-wry": "tauri",
 }
 
 func tauriDependency(name string) bool {
@@ -50,7 +51,7 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 		entry, _ := item.(map[string]any)
 		n, _ := entry["name"].(string)
 		v, _ := entry["version"].(string)
-		if tauriDependency(n) || pluginLibraries[n] != "" {
+		if tauriDependency(n) || trackedLibraries[n] != "" {
 			versions[n] = append(versions[n], v)
 		}
 		if n == name && v == version && entry["source"] == nil {
@@ -67,10 +68,9 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 		}
 	}
 
-	// A plugin's internal library can change its behavior without
-	// a plugin release. Follow its own edge, never a workspace sibling's.
-	for library, plugin := range pluginLibraries {
-		name := "tauri-plugin-" + plugin
+	// Each crate can resolve a different version of the same library.
+	// Follow its own edge, never a workspace sibling's.
+	for library, name := range trackedLibraries {
 		if v := out[name]; v != "" {
 			deps := lockedPackageDeps(packages, name, v)
 			if child := lockedEdges(deps, versions)[library]; child != "" {

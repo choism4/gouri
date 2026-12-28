@@ -183,7 +183,7 @@ version="2.13.1"
 	}
 }
 
-func TestProjectPluginCrates(t *testing.T) {
+func TestProjectTauriDependencies(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		edge string
@@ -201,6 +201,8 @@ func TestProjectPluginCrates(t *testing.T) {
 name="viewer"
 version="1.0.0"
 [dependencies]
+tauri="2"
+tauri-runtime-wry="1"
 auto-launch="0.5"
 zbus="6"
 tauri-plugin-single-instance="2"
@@ -210,7 +212,17 @@ login={package="tauri-plugin-autostart",version="2"}
 [[package]]
 name="viewer"
 version="1.0.0"
-dependencies=["auto-launch 0.5.0", "tauri-plugin-autostart 2.7.0", "zbus 6.8.0", "tauri-plugin-single-instance"]
+dependencies=["tauri","tauri-runtime-wry 1.5.0","auto-launch 0.5.0", "tauri-plugin-autostart 2.7.0", "zbus 6.8.0", "tauri-plugin-single-instance"]
+[[package]]
+name="tauri"
+version="2.11.6"
+dependencies=["tauri-runtime-wry 2.11.4"]
+[[package]]
+name="tauri-runtime-wry"
+version="1.5.0"
+[[package]]
+name="tauri-runtime-wry"
+version="2.11.4"
 [[package]]
 name="tauri-plugin-single-instance"
 version="2.2.1"
@@ -245,10 +257,13 @@ version="0.6.0"
 				t.Fatal(err)
 			}
 			for _, build := range []core.BuildConfig{saved.Build, result.Config.Build} {
-				if got := build.TauriPluginCrates["autostart/auto-launch"]; got != tc.want {
+				if got := build.TauriDependencies["tauri/tauri-runtime-wry"]; got != "2.11.4" {
+					t.Errorf("tauri-runtime-wry = %q, want 2.11.4", got)
+				}
+				if got := build.TauriDependencies["tauri-plugin-autostart/auto-launch"]; got != tc.want {
 					t.Errorf("auto-launch = %q, want %q", got, tc.want)
 				}
-				if got := build.TauriPluginCrates["single-instance/zbus"]; got != "5.9.0" {
+				if got := build.TauriDependencies["tauri-plugin-single-instance/zbus"]; got != "5.9.0" {
 					t.Errorf("single-instance/zbus = %q, want 5.9.0", got)
 				}
 				if v := build.TauriPluginVersions; len(v) != 2 || v["autostart"] != "2.7.0" || v["single-instance"] != "2.2.1" {

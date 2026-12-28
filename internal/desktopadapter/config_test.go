@@ -432,7 +432,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.TauriACL, app.AppPermissions, app.InlinedPlugins, app.TauriPluginCrates) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
+		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.TauriACL, app.AppPermissions, app.InlinedPlugins, app.TauriDependencies) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
 	}
 	before := result(base())
 
@@ -635,7 +635,7 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 	cfg.Build.TauriACL = &core.TauriACL{Plugins: []string{"fs"}, TargetPlugins: map[string][]string{"arm64": {"fs", "dialog"}}}
 	cfg.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{}`)}
 	cfg.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"}
-	cfg.Build.TauriPluginCrates = map[string]string{"autostart/auto-launch": "0.6.0"}
+	cfg.Build.TauriDependencies = map[string]string{"tauri-plugin-autostart/auto-launch": "0.6.0"}
 	app, err := ConvertConfig(cfg, Settings{})
 	if err != nil {
 		t.Fatal(err)
@@ -650,8 +650,8 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 	if app.TauriACL == nil || app.TauriACL.Plugins[0] != "fs" || len(app.TauriACL.TargetPlugins["arm64"]) != 2 || app.TauriACL.TargetPlugins["arm64"][0] != "fs" {
 		t.Fatal("converted permission manifests share storage with the input")
 	}
-	delete(cfg.Build.TauriPluginCrates, "autostart/auto-launch")
-	if app.TauriPluginCrates["autostart/auto-launch"] != "0.6.0" {
+	delete(cfg.Build.TauriDependencies, "tauri-plugin-autostart/auto-launch")
+	if app.TauriDependencies["tauri-plugin-autostart/auto-launch"] != "0.6.0" {
 		t.Fatal("plugin dependency changed with source")
 	}
 	cfg.Build.TauriPluginVersions["fs"] = "2.7.1"
