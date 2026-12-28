@@ -54,6 +54,58 @@ fn echo_layers(value: Layers) -> Layers {
     value
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct DocumentId(pub u16);
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+struct DisplayName {
+    value: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename = "Coordinate")]
+struct MapPoint(pub i8, pub Option<u16>, #[serde(default)] bool);
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Marker;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct EmptyTuple();
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Snapshot {
+    title: DisplayName,
+    ids: Vec<DocumentId>,
+    points: Vec<MapPoint>,
+    marker: Marker,
+    tuple: EmptyTuple,
+}
+
+#[tauri::command]
+fn echo_document(value: DocumentId) -> DocumentId {
+    value
+}
+#[tauri::command]
+fn echo_display_name(value: DisplayName) -> DisplayName {
+    value
+}
+#[tauri::command]
+fn echo_map_point(value: MapPoint) -> MapPoint {
+    value
+}
+#[tauri::command]
+fn echo_marker(value: Marker) -> Marker {
+    value
+}
+#[tauri::command]
+fn echo_empty_tuple(value: EmptyTuple) -> EmptyTuple {
+    value
+}
+#[tauri::command]
+fn echo_snapshot(value: Snapshot) -> Snapshot {
+    value
+}
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -536,6 +588,12 @@ fn main() {
             echo_route,
             echo_pair,
             echo_layers,
+            echo_document,
+            echo_display_name,
+            echo_map_point,
+            echo_marker,
+            echo_empty_tuple,
+            echo_snapshot,
             echo_view,
             echo_record,
             list_bytes,

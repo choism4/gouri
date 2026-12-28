@@ -572,7 +572,7 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 
 	genericParams := make(map[string]bool)
 
-	// Scan forward to '{' or ';' (skipping generics / where clause).
+	// Find the field list or the semicolon of a unit struct.
 	for p < len(src) {
 		ch := src[p]
 		if ch == '\n' {
@@ -587,13 +587,21 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 			addedLines += nl2
 			continue
 		}
-		if ch == '(' || ch == ';' {
-			// Tuple or unit struct; not a named-field JSON struct.
-			return moduleStruct{}, p + 1, addedLines, false
-		}
-		if ch == '{' {
-			endIdx, nl2 := matchBalanced(src, p, '{', '}')
-			body := src[p+1 : endIdx-1]
+		if ch == '{' || ch == '(' || ch == ';' {
+			shape, body, endIdx, nl2 := "", "", p+1, 0
+			if ch == ';' {
+				shape = "unit"
+			} else {
+				close := byte('}')
+				if ch == '(' {
+					close, shape = ')', "tuple"
+				}
+				endIdx, nl2 = matchBalanced(src, p, ch, close)
+				if endIdx <= p+1 || endIdx > len(src) || src[endIdx-1] != close {
+					return moduleStruct{}, endIdx, addedLines + nl2, false
+				}
+				body = src[p+1 : endIdx-1]
+			}
 			renameAll := extractSerdeRenameAll(attrs)
 			skipNone := false
 			for _, attr := range attrs {
@@ -602,12 +610,17 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 					skipNone = true
 				}
 			}
-			fields := parseStructFields(body, renameAll, skipNone)
+			fields := parseStructFields(body, renameAll, skipNone, shape == "tuple")
+			if shape == "tuple" && len(fields) == 1 {
+				shape = "newtype"
+				fields[0].GoName = "Value"
+			}
 			goName := sanitizeGoIdent(rustIdentToGoPascal(strings.TrimPrefix(name, "r#")), "MigratedStruct")
 			return moduleStruct{
 				rustName: name,
 				generics: genericParams,
 				RustStruct: RustStruct{
+					Shape:      shape,
 					Name:       goName,
 					SourceFile: relFile,
 					Line:       structLine,
@@ -641,7 +654,7 @@ func collectGenericTypeParams(genericList string, out map[string]bool) {
 	}
 }
 
-func parseStructFields(body, structRenameAll string, skipNone bool) []RustField {
+func parseStructFields(body, structRenameAll string, skipNone, positional bool) []RustField {
 	chunks := splitStructItems(body)
 	fields := make([]RustField, 0, len(chunks))
 	seenFieldNames := make(map[string]int)
@@ -667,20 +680,29 @@ func parseStructFields(body, structRenameAll string, skipNone bool) []RustField 
 				rest = strings.TrimSpace(rest)
 				if strings.HasPrefix(rest, "(") {
 					endIdx, _ := matchBalanced(rest, 0, '(', ')')
-					rest = strings.TrimSpace(rest[endIdx:])
+					// In an unnamed field, `pub (T, U)` is a public tuple.
+					if endIdx > 1 && endIdx <= len(rest) {
+						scope := strings.TrimSpace(rest[1 : endIdx-1])
+						if scope == "crate" || scope == "super" || scope == "self" || strings.HasPrefix(scope, "in ") {
+							rest = strings.TrimSpace(rest[endIdx:])
+						}
+					}
 				}
 				chunk = rest
 			}
 		}
 
-		colonIdx := strings.IndexByte(chunk, ':')
-		if colonIdx <= 0 {
-			continue
+		rustName, rustType := "", chunk
+		if positional {
+			rustName = fmt.Sprintf("%d", len(fields))
+		} else {
+			colonIdx := strings.IndexByte(chunk, ':')
+			if colonIdx <= 0 {
+				continue
+			}
+			rustName = strings.TrimPrefix(strings.TrimSpace(chunk[:colonIdx]), "r#")
+			rustType = strings.TrimSpace(chunk[colonIdx+1:])
 		}
-
-		rustName := strings.TrimSpace(chunk[:colonIdx])
-		rustName = strings.TrimPrefix(rustName, "r#")
-		rustType := strings.TrimSpace(chunk[colonIdx+1:])
 		if rustName == "" || rustType == "" {
 			continue
 		}
@@ -742,6 +764,9 @@ func parseStructFields(body, structRenameAll string, skipNone bool) []RustField 
 		}
 
 		goFieldName := uniqueGoIdent(sanitizeGoIdent(rustIdentToGoPascal(rustName), "Field"), seenFieldNames)
+		if positional {
+			goFieldName = fmt.Sprintf("Item%d", len(fields))
+		}
 		fields = append(fields, RustField{
 			Cfg:      cfg,
 			RustName: rustName,

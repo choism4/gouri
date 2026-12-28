@@ -144,6 +144,9 @@ type CapabilityMapping struct {
 
 // RustStruct represents a Serde-annotated struct extracted from Rust source.
 type RustStruct struct {
+	// Shape is empty for ordinary records. A unit or tuple struct and a
+	// transparent wrapper have different wire representations.
+	Shape             string      `json:"shape,omitempty"`
 	tuple             bool        // positional type synthesized for an application command
 	SerdeName         string      `json:"serdeName,omitempty"`
 	Default           bool        `json:"default,omitempty"`

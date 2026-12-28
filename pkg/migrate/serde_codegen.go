@@ -42,6 +42,10 @@ func planSerde(plan *normalizedCodegenPlan, app bool) serdePlan {
 				p.target = true
 			}
 		}
+		if app && s.Shape != "" {
+			p.strict, p.marshalIPC = true, true
+			continue
+		}
 		decode, encode := serdeMethods(s)
 		if p.needsFieldDecoder(s) {
 			p.strict = true
@@ -97,6 +101,26 @@ func (p serdePlan) needsFieldDecoder(s RustStruct) bool {
 	return false
 }
 
+func (p serdePlan) field(b *bytes.Buffer, f RustField, dest string) {
+	fmt.Fprintf(b, "tauricmd.Field{Name:%q,Dest:&%s.%s,", f.JSONName, dest, f.GoName)
+	if len(f.Aliases) > 0 {
+		fmt.Fprintf(b, "Aliases:%#v,", f.Aliases)
+	}
+	if f.Default {
+		b.WriteString("Default:true,")
+	}
+	if f.DefaultJSON != "" {
+		fmt.Fprintf(b, "DefaultJSON:%q,", f.DefaultJSON)
+	}
+	if hint := p.plan.integerHint(f.RustType, f.GoType); hint != "" {
+		fmt.Fprintf(b, "Integer:%q,", hint)
+	}
+	if f.Flatten {
+		b.WriteString("Flatten:true,")
+		p.flattenedKeys(b, f)
+	}
+}
+
 func (p serdePlan) fieldDecoder(b *bytes.Buffer, s RustStruct) {
 	name := s.SerdeName
 	if name == "" {
@@ -125,23 +149,7 @@ func (p serdePlan) fieldDecoder(b *bytes.Buffer, s RustStruct) {
 		if conditional {
 			b.WriteString("fields=append(fields,")
 		}
-		fmt.Fprintf(b, "tauricmd.Field{Name:%q,Dest:&next.%s,", f.JSONName, f.GoName)
-		if len(f.Aliases) > 0 {
-			fmt.Fprintf(b, "Aliases:%#v,", f.Aliases)
-		}
-		if f.Default {
-			b.WriteString("Default:true,")
-		}
-		if f.DefaultJSON != "" {
-			fmt.Fprintf(b, "DefaultJSON:%q,", f.DefaultJSON)
-		}
-		if hint := p.plan.integerHint(f.RustType, f.GoType); hint != "" {
-			fmt.Fprintf(b, "Integer:%q,", hint)
-		}
-		if f.Flatten {
-			b.WriteString("Flatten:true,")
-			p.flattenedKeys(b, f)
-		}
+		p.field(b, f, "next")
 		if conditional {
 			b.WriteString("})\n")
 		} else {

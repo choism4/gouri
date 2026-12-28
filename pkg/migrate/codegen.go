@@ -826,6 +826,10 @@ func generateBackendGoWithFallback(
 			continue
 		}
 		fmt.Fprintf(&buf, "// %s was migrated from %s:%d.\n", s.Name, s.SourceFile, s.Line)
+		if appCommands && s.Shape != "" {
+			serde.positionalStruct(&buf, s)
+			continue
+		}
 		fmt.Fprintf(&buf, "type %s struct {\n", s.Name)
 		for _, f := range s.Fields {
 			goType := f.GoType

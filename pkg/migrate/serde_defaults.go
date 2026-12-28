@@ -21,10 +21,13 @@ func collectSerdeStructOptions(s *moduleStruct, attrs []rustAttr) {
 		for _, part := range splitTopLevel(strings.TrimSuffix(params, ")"), ',') {
 			key, val, explicit := strings.Cut(part, "=")
 			switch strings.TrimSpace(key) {
+			case "transparent":
+				s.Shape = "transparent"
 			case "deny_unknown_fields":
 				s.DenyUnknownFields = true
 			case "rename":
-				if name, ok := extractRustStringLiteral(val); ok {
+				// Serde names positional visitors after their Rust type.
+				if name, ok := extractRustStringLiteral(val); ok && s.Shape == "" {
 					s.SerdeName = name
 				}
 			case "default":
