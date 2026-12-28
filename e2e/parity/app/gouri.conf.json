@@ -69,7 +69,8 @@
       "imagePng": true
     },
     "tauriPluginCrates": {
-      "autostart/auto-launch": "0.6.1"
+      "autostart/auto-launch": "0.6.1",
+      "single-instance/zbus": "5.19.0"
     },
     "tauriPluginVersions": {
       "autostart": "2.7.0",

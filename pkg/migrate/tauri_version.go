@@ -9,6 +9,17 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
+// Track only the dependencies that affect translated plugin behavior.
+// These names must not contribute permissions or enable plugins.
+var pluginLibraries = map[string]string{
+	"auto-launch": "autostart",
+	"zbus":        "single-instance",
+}
+
+func tauriDependency(name string) bool {
+	return name == "tauri" || name == "tauri-build" || strings.HasPrefix(name, "tauri-plugin-")
+}
+
 // Resolve the direct dependency edges of this workspace member once.
 // Several members can use different releases of Tauri or the same plugin.
 // A registry package with the member's name is not the application.
@@ -39,7 +50,7 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 		entry, _ := item.(map[string]any)
 		n, _ := entry["name"].(string)
 		v, _ := entry["version"].(string)
-		if n == "tauri" || n == "tauri-build" || strings.HasPrefix(n, "tauri-plugin-") || n == "auto-launch" {
+		if tauriDependency(n) || pluginLibraries[n] != "" {
 			versions[n] = append(versions[n], v)
 		}
 		if n == name && v == version && entry["source"] == nil {
@@ -51,31 +62,38 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 	}
 	out := map[string]string{}
 	for n, v := range lockedEdges(deps, versions) {
-		if n != "auto-launch" && strings.HasPrefix(v, "2.") {
+		if tauriDependency(n) && strings.HasPrefix(v, "2.") {
 			out[n] = v
 		}
 	}
 
-	// A plugin's internal library can change the files it writes without
+	// A plugin's internal library can change its behavior without
 	// a plugin release. Follow its own edge, never a workspace sibling's.
-	const autostart = "tauri-plugin-autostart"
-	if v := out[autostart]; v != "" {
-		var plugin map[string]any
-		for _, item := range packages {
-			entry, _ := item.(map[string]any)
-			if entry["name"] == autostart && entry["version"] == v {
-				if plugin != nil {
-					return out // same version from several sources
-				}
-				plugin = entry
+	for library, plugin := range pluginLibraries {
+		name := "tauri-plugin-" + plugin
+		if v := out[name]; v != "" {
+			deps := lockedPackageDeps(packages, name, v)
+			if child := lockedEdges(deps, versions)[library]; child != "" {
+				out[name+"/"+library] = child
 			}
-		}
-		deps, _ := plugin["dependencies"].([]any)
-		if child := lockedEdges(deps, versions)["auto-launch"]; child != "" {
-			out[autostart+"/auto-launch"] = child
 		}
 	}
 	return out
+}
+
+func lockedPackageDeps(packages []any, name, version string) []any {
+	var found map[string]any
+	for _, item := range packages {
+		entry, _ := item.(map[string]any)
+		if entry["name"] == name && entry["version"] == version {
+			if found != nil {
+				return nil // same version from several sources
+			}
+			found = entry
+		}
+	}
+	deps, _ := found["dependencies"].([]any)
+	return deps
 }
 
 func lockedEdges(deps []any, versions map[string][]string) map[string]string {

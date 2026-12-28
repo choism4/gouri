@@ -139,9 +139,13 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 			}
 		}
 	}
-	if out.plugins["autostart"] != "" {
-		if v := c.cargo.versions["tauri-plugin-autostart/auto-launch"]; v != "" {
-			out.pluginDependencies = map[string]string{"autostart/auto-launch": v}
+	for library, plugin := range pluginLibraries {
+		key := plugin + "/" + library
+		if v := c.cargo.versions["tauri-plugin-"+key]; out.plugins[plugin] != "" && v != "" {
+			if out.pluginDependencies == nil {
+				out.pluginDependencies = make(map[string]string)
+			}
+			out.pluginDependencies[key] = v
 		}
 	}
 	if out.name != "" {

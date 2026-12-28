@@ -202,13 +202,25 @@ name="viewer"
 version="1.0.0"
 [dependencies]
 auto-launch="0.5"
+zbus="6"
+tauri-plugin-single-instance="2"
 login={package="tauri-plugin-autostart",version="2"}
 `)
 			writeFile(t, filepath.Join(dir, "Cargo.lock"), `version=4
 [[package]]
 name="viewer"
 version="1.0.0"
-dependencies=["auto-launch 0.5.0", "tauri-plugin-autostart 2.7.0"]
+dependencies=["auto-launch 0.5.0", "tauri-plugin-autostart 2.7.0", "zbus 6.8.0", "tauri-plugin-single-instance"]
+[[package]]
+name="tauri-plugin-single-instance"
+version="2.2.1"
+dependencies=["zbus 5.9.0"]
+[[package]]
+name="zbus"
+version="6.8.0"
+[[package]]
+name="zbus"
+version="5.9.0"
 [[package]]
 name="tauri-plugin-autostart"
 version="2.7.0"
@@ -236,10 +248,38 @@ version="0.6.0"
 				if got := build.TauriPluginCrates["autostart/auto-launch"]; got != tc.want {
 					t.Errorf("auto-launch = %q, want %q", got, tc.want)
 				}
-				if v := build.TauriPluginVersions; len(v) != 1 || v["autostart"] != "2.7.0" {
+				if got := build.TauriPluginCrates["single-instance/zbus"]; got != "5.9.0" {
+					t.Errorf("single-instance/zbus = %q, want 5.9.0", got)
+				}
+				if v := build.TauriPluginVersions; len(v) != 2 || v["autostart"] != "2.7.0" || v["single-instance"] != "2.2.1" {
 					t.Errorf("direct plugins %v", v)
 				}
 			}
 		})
+	}
+}
+
+func TestWarnAboutSingleInstanceDBusDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		target, plugin, bus string
+		warn                bool
+	}{
+		{"dependencies", "2.2.1", "5.9.0", true},
+		{"dependencies", "2.3.0", "5.19.0", true},
+		{"dependencies", "2.2.1", "5.8.0", false},
+		{"dependencies", "2.2.1", "", false},
+		{"dependencies", "2.3.1", "5.9.0", false},
+		{"target.'cfg(windows)'.dependencies", "2.2.1", "5.9.0", false},
+	} {
+		root := t.TempDir()
+		dir := filepath.Join(root, "src-tauri")
+		writeFile(t, filepath.Join(dir, "Cargo.toml"), "[package]\nname='viewer'\nversion='1.0.0'\n["+tc.target+"]\ntauri-plugin-single-instance='2'\n")
+		m := loadCargoMember(root, dir)
+		m.versions = map[string]string{"tauri-plugin-single-instance": tc.plugin, "tauri-plugin-single-instance/zbus": tc.bus}
+		_, warnings, _ := tauriPluginBlock(m, nil, "", nil)
+		n := strings.Count(strings.Join(warnings, "\n"), "allows multiple processes on Linux")
+		if (n == 1) != tc.warn || n > 1 {
+			t.Errorf("%+v: %v", tc, warnings)
+		}
 	}
 }

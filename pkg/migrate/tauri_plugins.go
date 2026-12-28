@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	instancecompat "github.com/choism4/gouri/internal/port/tauripluginsingleinstance/compat"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -262,7 +263,14 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 					var call, before string
 					if mode.active {
 						var drivers []string
-						call, drivers = p.registration(dep, setup, member.versions["tauri-plugin-"+p.name])
+						version := member.versions["tauri-plugin-"+p.name]
+						if platform == "linux" && p.name == "single-instance" {
+							zbus := member.versions["tauri-plugin-single-instance/zbus"]
+							if instancecompat.ReplacesLinuxInstance(version, zbus) {
+								warnings = append(warnings, fmt.Sprintf("tauri-plugin-single-instance %s with zbus %s allows multiple processes on Linux. Check concurrent writes and deep links before running a second copy.", version, zbus))
+							}
+						}
+						call, drivers = p.registration(dep, setup, version)
 						before = setup.before
 						code.drivers = append(code.drivers, drivers...)
 					} else {

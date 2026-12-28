@@ -3,12 +3,14 @@
 package tauripluginsingleinstance
 
 import (
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/dbus"
 	"github.com/choism4/gouri/internal/port/dbus/dbustest"
 )
 
@@ -26,11 +28,11 @@ func TestSecondInstance(t *testing.T) {
 	first := func(args []string, cwd string) { started <- start{args, cwd} }
 	never := func([]string, string) { t.Error("the second instance was started") }
 
-	lock, second, err := acquire(name, path, []string{"app"}, "/", first)
+	lock, second, err := acquire(name, path, dbus.DoNotQueue, []string{"app"}, "/", first)
 	if lock == nil || second || err != nil {
 		t.Fatal(lock, second, err)
 	}
-	other, second, err := acquire(name, path, []string{"app", "", "a b", "\xffü"}, "/home/me", never)
+	other, second, err := acquire(name, path, dbus.DoNotQueue, []string{"app", "", "a b", "\xffü"}, "/home/me", never)
 	if other != nil || !second || err != nil {
 		t.Fatal(other, second, err)
 	}
@@ -61,7 +63,7 @@ func TestSecondInstance(t *testing.T) {
 
 	lock.Close()
 	for range 100 { // the bus releases the name when it sees the end of the connection
-		if lock, second, err = acquire(name, path, []string{"app"}, "/", first); lock != nil || err != nil {
+		if lock, second, err = acquire(name, path, dbus.DoNotQueue, []string{"app"}, "/", first); lock != nil || err != nil {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -72,15 +74,56 @@ func TestSecondInstance(t *testing.T) {
 	lock.Close()
 }
 
+func TestSecondInstanceDBusDefaults(t *testing.T) {
+	dbustest.Session(t)
+	for i, tc := range []struct {
+		plugin, zbus string
+		replace      bool
+	}{
+		{"", "5.9.0", false},
+		{"2.2.0", "4.4.0", false},
+		{"2.2.0", "5.9.0", false},
+		{"2.2.1", "", false},
+		{"2.2.1", "5.8.0", false},
+		{"2.2.1", "5.9.0", true},
+		{"2.3.0", "5.19.0", true},
+		{"2.3.1", "5.9.0", false},
+		{"2.5.5", "5.19.0", false},
+	} {
+		t.Run(tc.plugin+"/zbus-"+tc.zbus, func(t *testing.T) {
+			name, path := dbusNameAndPath(fmt.Sprintf("org.example.Test%d", i), nil, "", before(tc.plugin, 4, 0))
+			flags := nameFlags(tc.plugin, tc.zbus)
+			called := make(chan struct{}, 1)
+			first, forwarded, err := acquire(name, path, flags, []string{"app"}, "/", func([]string, string) { called <- struct{}{} })
+			if first == nil || forwarded || err != nil {
+				t.Fatal(first, forwarded, err)
+			}
+			defer first.Close()
+			next, forwarded, err := acquire(name, path, flags, []string{"app", "two"}, "/", func([]string, string) { t.Error("unexpected third instance") })
+			if next != nil {
+				defer next.Close()
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			replaced := next != nil
+			notified := len(called) == 1
+			if replaced != tc.replace || forwarded == replaced || notified != forwarded {
+				t.Fatalf("second launch: lock=%v forwarded=%v callbacks=%d, want replacement=%v", replaced, forwarded, len(called), tc.replace)
+			}
+		})
+	}
+}
+
 func TestWithoutBus(t *testing.T) {
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "none"))
 	name, path := dbusNameAndPath("com.example.app", nil, "", false)
-	if lock, second, err := acquire(name, path, nil, "", nil); lock != nil || second || err != nil {
+	if lock, second, err := acquire(name, path, dbus.DoNotQueue, nil, "", nil); lock != nil || second || err != nil {
 		t.Error("an application without a bus must start:", lock, second, err)
 	}
 	custom := "com.1.x"
 	name, path = dbusNameAndPath("com.example.app", &custom, "", false)
-	if _, _, err := acquire(name, path, nil, "", nil); err == nil {
+	if _, _, err := acquire(name, path, dbus.DoNotQueue, nil, "", nil); err == nil {
 		t.Error("a name that the bus does not take must be an error")
 	}
 }
