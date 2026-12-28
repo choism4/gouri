@@ -179,8 +179,13 @@ func cutLast(s, sep string) (before, after string, ok bool) {
 
 // permissionForCommand names the permission that allows cmd in a capability
 // file.
-func permissionForCommand(cmd string) string {
-	if gate, ok := compatCommandGates[cmd]; ok {
+func (p *IPCPolicy) permissionForCommand(cmd string) string {
+	if p != nil && p.dialogQuestions {
+		if name, ok := strings.CutPrefix(cmd, "plugin:dialog|"); ok && (name == "message" || name == "ask" || name == "confirm") {
+			return "dialog:allow-" + name
+		}
+	}
+	if gate, ok := p.compatGate(cmd); ok {
 		cmd = gate
 	}
 	canonical := CanonicalCommand(cmd)
@@ -195,8 +200,8 @@ func permissionForCommand(cmd string) string {
 	return plugin + ":allow-" + strings.ReplaceAll(name, "_", "-")
 }
 
-func permissionHint(cmd string) string {
-	id := permissionForCommand(cmd)
+func (p *IPCPolicy) permissionHint(cmd string) string {
+	id := p.permissionForCommand(cmd)
 	if validateIdentifier(id) != nil {
 		return ""
 	}
@@ -207,7 +212,7 @@ func permissionHint(cmd string) string {
 // policy, and says how to add one.
 func noPolicyError(cmd, window string) error {
 	perms := `"core:default"`
-	if id := permissionForCommand(cmd); validateIdentifier(id) == nil {
+	if id := (*IPCPolicy)(nil).permissionForCommand(cmd); validateIdentifier(id) == nil {
 		perms += fmt.Sprintf(", %q", id)
 	}
 	return fmt.Errorf(`ipc permission denied: command %q on window %q needs a permission and this application has no capability file; `+

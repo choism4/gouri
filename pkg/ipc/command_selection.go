@@ -33,6 +33,6 @@ func (p *IPCPolicy) registerPlugin(name string) bool {
 	if p.RetainsCommand(name) || p.RetainsCommand(CanonicalCommand(name)) {
 		return true
 	}
-	gate, ok := compatCommandGates[name]
+	gate, ok := p.compatGate(name)
 	return ok && p.RetainsCommand(gate)
 }

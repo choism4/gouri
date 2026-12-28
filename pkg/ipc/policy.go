@@ -78,6 +78,8 @@ type IPCPolicy struct {
 	// security is the configuration LoadCapabilities built the policy from.
 	security  *core.SecurityConfig
 	selection *commandSelection
+	// Older dialog plugins expose three independent message permissions.
+	dialogQuestions bool
 }
 
 // AllowAll returns a policy without permission checks for the application's own
@@ -233,6 +235,7 @@ func (p *IPCPolicy) Clone() *IPCPolicy {
 		AllowLocalAppCommands: p.AllowLocalAppCommands,
 		ScopedACL:             p.ScopedACL,
 		AllowAllCommands:      p.AllowAllCommands,
+		dialogQuestions:       p.dialogQuestions,
 		security:              p.security,
 		selection:             p.selection, // immutable once the policy is loaded
 	}
@@ -416,7 +419,7 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 	}
 
 	effOrigin := c.effectiveOrigin()
-	gate, hasGate := compatCommandGates[cmd]
+	gate, hasGate := p.compatGate(cmd)
 	matches := func(list []string) bool {
 		return commandListMatches(list, cmd) || (hasGate && commandListMatches(list, gate))
 	}
@@ -473,13 +476,13 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 		return scope, nil
 	}
 	if !matchedWindow {
-		return nil, fmt.Errorf("ipc permission denied: window %q has no matching capability rule for command %q%s", label, cmd, permissionHint(cmd))
+		return nil, fmt.Errorf("ipc permission denied: window %q has no matching capability rule for command %q%s", label, cmd, p.permissionHint(cmd))
 	}
 	if !matchedOrigin {
 		return nil, fmt.Errorf("ipc permission denied: origin %q is not allowed on window %q for command %q", effOrigin, label, cmd)
 	}
 	if !allowed {
-		return nil, fmt.Errorf("ipc permission denied: command %q is not in allowlist for window %q (origin %q)%s", cmd, label, effOrigin, permissionHint(cmd))
+		return nil, fmt.Errorf("ipc permission denied: command %q is not in allowlist for window %q (origin %q)%s", cmd, label, effOrigin, p.permissionHint(cmd))
 	}
 	return scope, nil
 }
@@ -487,7 +490,12 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 // CommandCovers reports whether an entry of AllowedCommands, DeniedCommands or ScopedCommands.Commands applies to
 // cmd: by name or glob, in either spelling of a command, or as the upstream command that governs cmd.
 func CommandCovers(entry, cmd string) bool {
-	gate, hasGate := compatCommandGates[cmd]
+	return (*IPCPolicy)(nil).CommandCovers(entry, cmd)
+}
+
+// CommandCovers applies only the aliases of the project's plugin versions.
+func (p *IPCPolicy) CommandCovers(entry, cmd string) bool {
+	gate, hasGate := p.compatGate(cmd)
 	return commandMatches(entry, cmd) || (hasGate && commandMatches(entry, gate))
 }
 
@@ -540,8 +548,21 @@ var compatCommandGates = map[string]string{
 // IsGatedCommand reports whether cmd is a Gouri alias governed by a
 // different command's Tauri permission. It does not grant that permission.
 func IsGatedCommand(cmd string) bool {
-	_, ok := compatCommandGates[cmd]
+	return (*IPCPolicy)(nil).IsGatedCommand(cmd)
+}
+
+// IsGatedCommand respects the exact command names of the imported project.
+func (p *IPCPolicy) IsGatedCommand(cmd string) bool {
+	_, ok := p.compatGate(cmd)
 	return ok
+}
+
+func (p *IPCPolicy) compatGate(cmd string) (string, bool) {
+	if p != nil && p.dialogQuestions && (cmd == "plugin:dialog|ask" || cmd == "plugin:dialog|confirm") {
+		return "", false
+	}
+	gate, ok := compatCommandGates[cmd]
+	return gate, ok
 }
 
 // GatedCommands returns the commands of the @gouri-apps/tauri-compat shims that need the permission of the

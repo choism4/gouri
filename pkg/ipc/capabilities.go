@@ -114,7 +114,7 @@ func LoadProjectCapabilities(fsys fs.FS, dir string, cfg core.Config) (*IPCPolic
 // selection when the build host and application have different CPUs.
 func LoadProjectCapabilitiesForArch(fsys fs.FS, dir string, cfg core.Config, goarch string) (*IPCPolicy, error) {
 	features, _ := cfg.Build.TauriForArch(goarch)
-	return loadCapabilities(fsys, dir, cfg.App.Security, projectCoreMinor(cfg), cfg.Build.RemoveUnusedCommands, features == nil || features.ConfigJSON5)
+	return loadCapabilities(fsys, dir, cfg.App.Security, projectCoreMinor(cfg), cfg.Build.TauriPluginVersions, cfg.Build.RemoveUnusedCommands, features == nil || features.ConfigJSON5)
 }
 
 // LoadCapabilities builds the IPCPolicy of an application from its capability
@@ -130,10 +130,10 @@ func LoadProjectCapabilitiesForArch(fsys fs.FS, dir string, cfg core.Config, goa
 // error. The result is nil when there is no capability at all: core and plugin
 // commands are refused then.
 func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IPCPolicy, error) {
-	return loadCapabilities(fsys, dir, security, bundledCore, false, true)
+	return loadCapabilities(fsys, dir, security, bundledCore, nil, false, true)
 }
 
-func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, coreMinor int, trim, withJSON5 bool) (*IPCPolicy, error) {
+func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, coreMinor int, versions map[string]string, trim, withJSON5 bool) (*IPCPolicy, error) {
 	var files []string
 	err := fs.WalkDir(fsys, dir, func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -169,7 +169,8 @@ func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, core
 	if err != nil {
 		return nil, err
 	}
-	policy := &IPCPolicy{DefaultDeny: true, ScopedACL: true, security: &core.SecurityConfig{
+	resolver.plugins = projectPlugins(versions)
+	policy := &IPCPolicy{DefaultDeny: true, ScopedACL: true, dialogQuestions: resolver.plugins.dialogQuestions, security: &core.SecurityConfig{
 		AppPermissions:   cloneJSONList(security.AppPermissions),
 		Capabilities:     cloneJSONList(security.Capabilities),
 		DeclaredCommands: append([]string(nil), security.DeclaredCommands...),

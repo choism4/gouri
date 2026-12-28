@@ -344,7 +344,7 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 			return nil
 		}
 		visited[pid] = true
-		def, ok := tauriPermissionTable[pid]
+		def, ok := r.plugins.permission(pid)
 		if !strings.Contains(pid, ":") {
 			out.appACL = true
 			def, ok = r.app[pid]

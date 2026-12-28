@@ -161,6 +161,31 @@ func TestApplicationRecording(t *testing.T) {
 	}
 }
 
+func TestPluginScriptForSourceVersion(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop")
+	p := &Plugin{Name: "sample", InitializationScript: &rt.InitializationScript{Script: "default", ForMainFrameOnly: true},
+		InitializationScriptForVersion: func(version string) string { return "from " + version },
+	}
+	b, err := fakeBuilder().Plugin(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := b.Build(&Context{TauriPluginVersions: map[string]string{"sample": "2.6.0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if p.InitializationScript.Script != "default" {
+		t.Fatal("builder changed the caller's plugin")
+	}
+	for _, s := range app.manager().plugins.scripts() {
+		if s.ForMainFrameOnly && strings.Contains(s.Script, "from 2.6.0") {
+			return
+		}
+	}
+	t.Fatal("missing source plugin script")
+}
+
 func TestApplicationHooks(t *testing.T) {
 	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	b := fakeBuilder()

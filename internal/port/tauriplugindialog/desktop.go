@@ -16,6 +16,7 @@ import (
 // Dialog is desktop::Dialog. The functions of rfd are fields for the tests.
 type Dialog struct {
 	app *tauri.AppHandle
+	api dialogAPI
 
 	onMain  func(func()) error
 	message func(rfd.AsyncMessageDialog) rfd.DialogFutureType[rfd.MessageDialogResult]
@@ -24,7 +25,7 @@ type Dialog struct {
 }
 
 func newDialog(app *tauri.AppHandle) *Dialog {
-	return &Dialog{app: app, onMain: app.RunOnMainThread, message: rfd.AsyncMessageDialog.Show, open: pick, save: rfd.AsyncFileDialog.SaveFile}
+	return &Dialog{app: app, api: apiForVersion(app.PluginVersion("dialog")), onMain: app.RunOnMainThread, message: rfd.AsyncMessageDialog.Show, open: pick, save: rfd.AsyncFileDialog.SaveFile}
 }
 
 // windowHandle is what HasWindowHandle gives the builders for a window. rfd reads none of it with GTK, but a

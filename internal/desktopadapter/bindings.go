@@ -378,7 +378,13 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		isPlugin = true
 		pluginName, _, _ = strings.Cut(raw, "|")
 		registered, tracked := b.itself.Load(pluginName)
-		alias = tracked && ipc.IsGatedCommand(r.Command)
+		if tracked {
+			var policy *ipc.IPCPolicy
+			if b.policy != nil {
+				policy = b.policy.current.Load().Policy
+			}
+			alias = policy.IsGatedCommand(r.Command)
+		}
 		guestOnly = registered == false && next == nil
 		unbound = b.options.Direct == nil && b.options.Router == nil && !b.commands.Has(r.Command)
 		if unbound && !alias && !guestOnly {

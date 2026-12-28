@@ -15,6 +15,7 @@ import (
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -250,6 +251,28 @@ func TestBuildRuntimeAuthorityRemoteOriginAndWindowScopedDeny(t *testing.T) {
 }
 
 // The commands of the compatibility shims go with the upstream command whose permission a capability names.
+func TestBuildRuntimeAuthorityDialogQuestions(t *testing.T) {
+	var cfg core.Config
+	cfg.Build.TauriPluginVersions = map[string]string{"dialog": "2.6.0"}
+	for _, grant := range []string{"message", "confirm", "ask"} {
+		body := `{"identifier":"main","windows":["main"],"permissions":["dialog:allow-` + grant + `"]}`
+		p, err := ipc.LoadProjectCapabilities(fstest.MapFS{"main.json": {Data: []byte(body)}}, ".", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		auth, err := BuildRuntimeAuthority(p.Clone(), "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, cmd := range []string{"message", "confirm", "ask"} {
+			allowed := auth.ResolveAccess("plugin:dialog|"+cmd, "main", "main", port.LocalOrigin()) != nil
+			if allowed != (cmd == grant) {
+				t.Errorf("allow-%s: %s allowed %t", grant, cmd, allowed)
+			}
+		}
+	}
+}
+
 func TestBuildRuntimeAuthorityOfTheCompatCommands(t *testing.T) {
 	const own, gate = "plugin:process|relaunch", "plugin:process|restart"
 	rule := ipc.CapabilityRule{ID: "main", Windows: []string{"*"}, Local: true, AllowedCommands: []string{gate}}

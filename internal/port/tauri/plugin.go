@@ -31,13 +31,16 @@ type Plugin struct {
 	Name                 string
 	Initialize           func(*AppHandle, json.RawMessage) error
 	InitializationScript *rt.InitializationScript
-	WindowCreated        func(*Window)
-	WebviewCreated       func(*Webview)
-	OnNavigation         func(*Webview, *url.URL) bool
-	OnPageLoad           func(*Webview, PageLoadPayload)
-	OnEvent              func(*AppHandle, RunEvent)
-	ExtendAPI            InvokeHandler
-	OnDrop               func(*AppHandle)
+	// InitializationScriptForVersion selects the source crate's script for
+	// this registration. Builders copy the script before running setup.
+	InitializationScriptForVersion func(string) string
+	WindowCreated                  func(*Window)
+	WebviewCreated                 func(*Webview)
+	OnNavigation                   func(*Webview, *url.URL) bool
+	OnPageLoad                     func(*Webview, PageLoadPayload)
+	OnEvent                        func(*AppHandle, RunEvent)
+	ExtendAPI                      InvokeHandler
+	OnDrop                         func(*AppHandle)
 	// GlobalAPI is the api-iife.js of the plugin. It adds the plugin to window.__TAURI__ for app.withGlobalTauri. In Tauri
 	// the build script of the plugin names the file, and generate_context! puts it into the application.
 	GlobalAPI string
@@ -91,6 +94,9 @@ func (s *pluginStore) scripts() []rt.InitializationScript {
 }
 
 func (p *Plugin) initialize(h *AppHandle) error {
+	if script := p.InitializationScriptForVersion; script != nil && p.InitializationScript != nil {
+		p.InitializationScript.Script = script(h.PluginVersion(p.Name))
+	}
 	if setup := p.Initialize; setup != nil {
 		p.Initialize = nil
 		config, e := serdejson.Marshal(h.Config().Plugins[p.Name])

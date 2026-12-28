@@ -157,10 +157,6 @@ func bundledACLManifests() (map[string]acl.Manifest, error) {
 	return bundledManifestsData, bundledManifestsErr
 }
 
-// withGated adds the commands of the compatibility shims that cmd stands for, such as relaunch for restart.
-// The policy allows them with cmd, so the authority has to know them too.
-func withGated(cmd string) []string { return append([]string{cmd}, ipc.GatedCommands(cmd)...) }
-
 // The bare wildcard belongs to Gouri. Leave it to the host matcher below.
 type originCompiler struct{}
 
@@ -193,7 +189,7 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		GlobalScope:     map[string]acl.ResolvedScope{},
 	}
 	if policy == nil || policy.AllowAllCommands || len(policy.Rules) == 0 {
-		return hostAuthority(manifests, resolved, target, true)
+		return hostAuthority(policy, manifests, resolved, target, true)
 	}
 
 	resolved.HasAppACL = !policy.AllowLocalAppCommands
@@ -294,15 +290,13 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 				scopeID = &id
 			}
 			for _, ctx := range contexts {
-				for _, name := range withGated(canon) {
-					resolved.AllowedCommands[name] = append(resolved.AllowedCommands[name], acl.ResolvedCommand{
-						Context:      ctx,
-						ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
-						Windows:      windows,
-						Webviews:     webviews,
-						ScopeID:      scopeID,
-					})
-				}
+				resolved.AllowedCommands[canon] = append(resolved.AllowedCommands[canon], acl.ResolvedCommand{
+					Context:      ctx,
+					ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
+					Windows:      windows,
+					Webviews:     webviews,
+					ScopeID:      scopeID,
+				})
 			}
 		}
 
@@ -322,26 +316,26 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 			for _, cmd := range rule.DeniedCommands {
 				canon := ipc.CanonicalCommand(cmd)
 				for _, ctx := range contexts {
-					for _, name := range withGated(canon) {
-						resolved.DeniedCommands[name] = append(resolved.DeniedCommands[name], acl.ResolvedCommand{
-							Context:      ctx,
-							ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
-							Windows:      windows,
-							Webviews:     webviews,
-						})
-					}
+					resolved.DeniedCommands[canon] = append(resolved.DeniedCommands[canon], acl.ResolvedCommand{
+						Context:      ctx,
+						ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
+						Windows:      windows,
+						Webviews:     webviews,
+					})
 				}
 			}
 		}
 	}
 
-	return hostAuthority(manifests, resolved, target, false)
+	return hostAuthority(policy, manifests, resolved, target, false)
 }
 
-func hostAuthority(manifests map[string]acl.Manifest, resolved *acl.Resolved, target acl.Target, decides bool) (*tauriipc.RuntimeAuthority, error) {
+func hostAuthority(policy *ipc.IPCPolicy, manifests map[string]acl.Manifest, resolved *acl.Resolved, target acl.Target, decides bool) (*tauriipc.RuntimeAuthority, error) {
 	a, err := tauriipc.NewRuntimeAuthority(manifests, resolved, target)
 	if err == nil {
-		a.ReadLikeHost(ipc.CommandCovers, func(origin, page string) bool {
+		// Match aliases exactly once, here. Also inserting a second entry under
+		// the alias would duplicate the command's scope and bypass version checks.
+		a.ReadLikeHost(policy.CommandCovers, func(origin, page string) bool {
 			if origin == "*" {
 				return tauriipc.RemoteOrigin(page) != (tauriipc.Origin{})
 			}

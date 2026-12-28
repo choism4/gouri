@@ -14,6 +14,7 @@ import (
 type permissionResolver struct {
 	collectCommands bool
 	coreMinor       int
+	plugins         projectPluginPermissions
 	app             map[string]tauriPermissionDef
 }
 

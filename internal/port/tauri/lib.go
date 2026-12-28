@@ -70,7 +70,8 @@ type Context struct {
 	FinishActivity         func() error
 	Config                 tauriutils.Config
 	PackageInfo            tauriutils.PackageInfo
-	TauriCrateVersion      string // resolved compatibility target of an imported application
+	TauriCrateVersion      string            // resolved compatibility target of an imported application
+	TauriPluginVersions    map[string]string // direct imports in the source Cargo.lock
 	ConfigParent           *string
 	Authority              *ipc.RuntimeAuthority
 	Pattern                Pattern
@@ -230,6 +231,11 @@ func (r managerRef) WebviewWindows() map[string]*WebviewWindow {
 		}
 	}
 	return out
+}
+
+// PluginVersion returns the source crate's version, or "" for an unlocked plugin.
+func (r managerRef) PluginVersion(name string) string {
+	return r.manager().context.TauriPluginVersions[name]
 }
 
 func (r managerRef) PackageInfo() *tauriutils.PackageInfo { return &r.manager().context.PackageInfo }
