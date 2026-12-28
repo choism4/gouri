@@ -122,6 +122,72 @@ func TestHandlerRecognition(t *testing.T) {
 	}
 }
 
+func TestCfgBranchRegistrations(t *testing.T) {
+	const src = `run(){
+ let _=r#"if cfg!(windows) { } else { app.plugin() }"#;
+ if cfg!(windows) {
+    app.plugin(windows_only());
+ } else if cfg!(feature="layout") {
+    if !cfg!(target_arch="x86_64") {app.plugin(layout());}
+ } else {
+    app.plugin(fallback());
+ }
+ if cfg!(windows) && user_option() {app.plugin(dynamic());}
+ app.plugin(shared());
+ }`
+	masked := maskRustLiterals(src)
+	features := rustFeatures{"darwin": {"layout": true}, "windows": {"layout": true}}
+	for _, tc := range []struct{ os, arch, want string }{
+		{"linux", "arm64", "fallback dynamic shared"},
+		{"windows", "amd64", "windows_only dynamic shared"},
+		{"darwin", "arm64", "layout dynamic shared"},
+		{"darwin", "amd64", "dynamic shared"},
+	} {
+		var got []string
+		for _, name := range []string{"windows_only", "layout", "fallback", "dynamic", "shared"} {
+			pos := strings.Index(masked, ".plugin("+name)
+			if pos < 0 {
+				t.Fatal(name)
+			}
+			target := commandTarget{features: features}.atRegistration(src, masked[:pos])
+			if target.unknown {
+				t.Fatalf("unresolved %s on %s", name, tc.os)
+			}
+			if target.active(cargoTarget{platform: tc.os, arch: tc.arch}) {
+				got = append(got, name)
+			}
+		}
+		if strings.Join(got, " ") != tc.want {
+			t.Errorf("%s/%s got %v, want %s", tc.os, tc.arch, got, tc.want)
+		}
+	}
+}
+
+func TestHandlerInCfgBranches(t *testing.T) {
+	raw := parseRustSourceRaw("src/main.rs", `
+ #[tauri::command] fn first(){}
+ #[tauri::command] fn second(){}
+ #[tauri::command] fn both(){}
+ fn main() {
+  let app=if cfg!(windows){
+    app.invoke_handler(tauri::generate_handler![both,first])
+  }else{
+    app.invoke_handler(tauri::generate_handler![both,second])
+  };
+ }`, false)
+	selectRegisteredCommands(&raw)
+	if len(raw.warnings) != 0 || len(raw.commands) != 3 {
+		t.Fatal(raw.warnings, raw.commands)
+	}
+	byName := map[string]string{}
+	for _, c := range raw.commands {
+		byName[c.cmd.Name] = c.cmd.platform
+	}
+	if byName["first"] != `runtime.GOOS == "windows"` || byName["second"] != `!(runtime.GOOS == "windows")` {
+		t.Fatal(byName)
+	}
+}
+
 func TestTargetSpecificCommandRegistration(t *testing.T) {
 	raw := parseRustSourceRaw("src/lib.rs", `
 		#[tauri::command] fn text() {}

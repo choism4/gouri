@@ -144,7 +144,9 @@ marked with `#[tauri::command]`.
 
 As in Tauri's `generate_handler!`, the first active registration for a
 wire name wins. Migration selects recognized platform guards on handler
-entries, command functions and entry points at build time. It can resolve
+entries, command functions and entry points at build time. It follows
+`if cfg!(...)` and `if !cfg!(...)` conditions on plugin and command
+registrations, including nested branches and `else if`. It can resolve
 separate desktop and mobile registrations when the targets are disjoint.
 The scanner follows conditions on `mod` declarations into `name.rs`,
 `name/mod.rs` and literal `#[path]` overrides within the scanned `src` tree.

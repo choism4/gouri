@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -349,18 +350,77 @@ type commandTarget struct {
 func (t commandTarget) restrict(attrs []rustAttr) commandTarget {
 	for _, attr := range attrs {
 		for _, expr := range cfgPredicates(attr.content) {
-			guard, known := t.features.platformExpr(expr)
-			if !known {
-				t.unknown = true
-				continue
-			}
-			if guard != "true" {
-				t.guard = bothTargets(t.guard, guard)
-				t.predicates = append(slices.Clip(t.predicates), expr)
-			}
+			t = t.when(expr)
 		}
 	}
 	return t
+}
+
+func (t commandTarget) when(expr string) commandTarget {
+	guard, known := t.features.platformExpr(expr)
+	if !known {
+		t.unknown = true
+		return t
+	}
+	if guard != "true" {
+		t.guard = bothTargets(t.guard, guard)
+		t.predicates = append(slices.Clip(t.predicates), expr)
+	}
+	return t
+}
+
+var cfgIf = regexp.MustCompile(`\bif\s+(!\s*)?cfg\s*!\s*\(`)
+
+// cfg! in an if expression selects between registrations even though
+// both branches compile. Only apply predicates for whole conditions and
+// blocks that enclose the call. Keep earlier false tests for else if.
+func (target commandTarget) inCfgBranches(body, prefix string) commandTarget {
+	var alternatives map[int]string
+	for _, match := range cfgIf.FindAllStringSubmatchIndex(prefix, -1) {
+		end, _ := matchBalanced(body, match[1]-1, '(', ')')
+		if end > len(prefix) || body[end-1] != ')' {
+			continue
+		}
+		open := skipSpacesAndNewlines(prefix, end)
+		if open >= len(prefix) || prefix[open] != '{' {
+			continue
+		}
+		expr := strings.TrimSpace(body[match[1] : end-1])
+		if match[2] >= 0 {
+			expr = "not(" + expr + ")"
+		}
+		condition := func(current string) string {
+			if previous := alternatives[match[0]]; previous != "" {
+				return "all(" + previous + "," + current + ")"
+			}
+			return current
+		}
+		closeAt, _ := matchBalanced(body, open, '{', '}')
+		if closeAt > len(prefix) {
+			target = target.when(condition(expr))
+			continue
+		}
+		word, next := readIdent(prefix, skipSpacesAndNewlines(prefix, closeAt))
+		if word != "else" {
+			continue
+		}
+		next = skipSpacesAndNewlines(prefix, next)
+		if next >= len(prefix) {
+			continue
+		}
+		other := condition("not(" + expr + ")")
+		if prefix[next] == '{' {
+			if stop, _ := matchBalanced(body, next, '{', '}'); stop > len(prefix) {
+				target = target.when(other)
+			}
+		} else if word, _ := readIdent(prefix, next); word == "if" {
+			if alternatives == nil {
+				alternatives = map[int]string{}
+			}
+			alternatives[next] = other
+		}
+	}
+	return target
 }
 
 // Only attributes of the registration's statement and enclosing blocks
@@ -386,6 +446,7 @@ func registrationStarts(prefix string) []int {
 }
 
 func (target commandTarget) atRegistration(body, prefix string) commandTarget {
+	target = target.inCfgBranches(body, prefix)
 	for _, start := range registrationStarts(prefix) {
 		pos := skipSpacesAndNewlines(prefix, start)
 		for pos < len(prefix) && prefix[pos] == '#' {
