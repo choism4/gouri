@@ -11,8 +11,9 @@ import (
 // A plugin with no constructor in the scanned functions keeps its default
 // registration. An unresolved constructor also needs a migration warning.
 type pluginSetup struct {
-	before, call string
-	unresolved   bool
+	before, call    string
+	unresolved      bool
+	shortcutHandler bool
 }
 
 var (
@@ -80,12 +81,13 @@ func conditionalPlugin(attrs []rustAttr) bool {
 type pluginSetups map[string]pluginSetup
 
 type pluginBuilder struct {
-	project, file string
-	plugin        translatedPlugin
-	scope         *rustModule
-	prefix        string // preceding Rust statements in the current function
-	symbols       rustSymbols[defaultItem]
-	opts          []builderOption
+	project, file   string
+	plugin          translatedPlugin
+	scope           *rustModule
+	prefix          string // preceding Rust statements in the current function
+	symbols         rustSymbols[defaultItem]
+	opts            []builderOption
+	shortcutHandler bool
 }
 type builderOption struct{ condition, value string }
 
@@ -109,10 +111,13 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 				}
 				b := pluginBuilder{scope: scope, plugin: plugin, symbols: items, project: project, file: fn.file}
 				conditionalSQL := plugin.name == "sql" && (fn.conditional || !directSQLPlugin(masked[:match[0]]))
-				if _, seen := result[plugin.name]; seen || conditionalSQL || !b.chain(body, masked, match[0], match[1]) {
+				conditionalKeys := plugin.name == "global-shortcut" && fn.conditional
+				if _, seen := result[plugin.name]; seen || conditionalSQL || conditionalKeys || !b.chain(body, masked, match[0], match[1]) {
 					result[plugin.name] = pluginSetup{unresolved: true}
 				} else {
-					result[plugin.name] = b.source()
+					setup := b.source()
+					setup.shortcutHandler = b.shortcutHandler
+					result[plugin.name] = setup
 				}
 			}
 		}
@@ -132,7 +137,7 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		if pos >= len(body) {
 			return false
 		}
-		if body[pos] == ';' && binding != nil {
+		if body[pos] == ';' && binding != nil && b.plugin.name != "global-shortcut" {
 			tail := strings.TrimSpace(body[pos+1:])
 			name := binding[1]
 			cond, rest, ok := builderCondition(tail)
@@ -168,10 +173,20 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		}
 		arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[open+1:stop-1]), ","))
 		if method == "build" {
+			if b.plugin.name == "global-shortcut" && (len(b.opts) > 0 || b.shortcutHandler) && !shortcutRegistration(masked, start, stop) {
+				return false
+			}
 			return arg == "" && condition == ""
 		}
+		if b.plugin.name == "global-shortcut" && (method == "with_shortcut" || method == "with_shortcuts") {
+			var ok bool
+			stop, ok = shortcutBuilderResult(body, stop)
+			if !ok {
+				return false
+			}
+		}
 		switch method {
-		case "skip_initial_state", "args", "arg", "target", "targets", "clear_targets", "level_for", "add_migrations":
+		case "with_shortcut", "with_shortcuts", "skip_initial_state", "args", "arg", "target", "targets", "clear_targets", "level_for", "add_migrations":
 		default:
 			if seen[method] {
 				return false
@@ -292,6 +307,8 @@ func (b *pluginBuilder) label(expr string) string {
 func (b *pluginBuilder) option(method, arg string) (string, bool) {
 	var value string
 	switch b.plugin.name {
+	case "global-shortcut":
+		return b.shortcutOption(method, arg)
 	case "sql":
 		if method == "add_migrations" {
 			value = b.sqlMigrations(arg)

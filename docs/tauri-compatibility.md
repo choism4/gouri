@@ -98,6 +98,13 @@ filters, formatters and paths computed at runtime require Go code. A warning
 means the builder was left at its defaults, including its log destinations.
 Check these before running with production data.
 
+For `tauri-plugin-global-shortcut`, a direct `with_shortcut` or
+`with_shortcuts` call with literal names becomes `tauriplugin.Shortcuts`.
+This includes the desktop setup block and a plugin bound to a local
+variable before registration. Port `with_handler` to `tauriplugin.OnShortcut`
+in `main.go`. Conditional registrations and computed lists need review.
+Check `isRegistered` on the page before and after unregistering a shortcut.
+
 For `tauri-plugin-window-state`, migration recognizes a single builder with
 static state flags, file name, excluded windows and labels whose initial
 restore is skipped. It resolves simple constants and target-specific flags
@@ -148,6 +155,15 @@ For a symbolic length such as `[u8; N]`, verify the size when porting the
 command. A tuple such as `(String, i8)` becomes a generated Go struct
 with `Item0` and `Item1`. Its JSON representation is a positional array.
 Each position is required, including the null slot for an absent `Option`.
+
+A one-field tuple struct uses `Value` and sends the inner value. A unit
+struct sends null. For an enum with data, the generated Go struct holds
+the selected case in `Variant`. For example, `enum Edit { Reset, Zoom(u8) }`
+maps to `Edit{Variant: EditZoom{Value: 2}}` for the second case. The page
+receives `{"Zoom":2}` with the default external tags. For untagged inputs
+the first matching case wins. Serde field and variant names may differ on
+input and output. Aliases only apply to input. Review custom serializers
+and deserializers when porting Rust implementations.
 
 For a Rust `tauri::ipc::Request<'_>`, read the original body with
 `request, ok := tauricmd.RequestFromContext(ctx)`. When `request.Raw` is
