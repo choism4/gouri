@@ -62,6 +62,13 @@ Profile enumeration and removal require explicit permissions. Linux
 validates the input and has no profiles to enumerate. On Windows and
 Apple platforms profile storage and removal follow the native backend.
 
+The locked core version also selects the [channel protocol](../internal/port/tauri/ipc/channel.go)
+used by generated commands and plugins. Through 2.4 every message went
+through the queue with an `id` and closing a channel sent no end marker.
+In 2.5.0 short binary messages arrived as number arrays. From 2.5.1 they
+arrive as `ArrayBuffer`s. An old guest that expects `id` can still stall on
+a newer Tauri core. Preserve the application's matching frontend lockfile.
+
 ## Official plugins (`@tauri-apps/plugin-*`)
 
 Twenty-four official plugins also exist as translations of Tauri's own Rust code,
@@ -78,8 +85,23 @@ gourirt.WithTauriPlugins(
 )
 ```
 
-For apps that enable `app.withGlobalTauri`, migration also reads the
-direct plugin versions in `Cargo.lock`. The [plugin scripts](../internal/tauriguest/README.md)
+Migration reads direct plugin versions from `Cargo.lock`. These versions
+also select native command behavior for callers using the original npm
+packages. For example, the following choices affect existing applications.
+
+| Plugin | Behavior selected by the recorded version |
+| --- | --- |
+| [HTTP](../internal/port/tauripluginhttp/lib.go) | Through 2.3 the guest receives a complete response. Versions 2.4.0 through 2.5.4 use channels with different end markers. From 2.5.5 the guest pulls chunks. In 2.10 cancellation can interrupt a pending body read. |
+| [Upload](../internal/port/tauripluginupload/lib.go) | Progress adds `transferSpeed` in 2.1 and `progressTotal` in 2.2. Upload `total` counts bytes read so far through 2.3.0. Newer versions report the file length. |
+| [SQL](../internal/port/tauripluginsql/lib.go) | Versions before 2.6 ignore load options, including `autoCreate`. |
+| [Window state](../internal/port/tauripluginwindowstate/lib.go) | Saving and restoring require `flags` before 2.4. From 2.5.1 the monitor check uses the pre-maximize position and macOS stores the restorable content size. |
+
+Direct HTTP/1 streams keep the server's chunk boundaries when the transport
+can observe them. Socket timing can split a chunk further. TLS, proxies and
+custom dialers use the Go transport's decoded reads. Exact progress timing
+and packet sizes can vary between runs.
+
+With `app.withGlobalTauri` the [plugin scripts](../internal/tauriguest/README.md)
 cover 346 releases of 21 official plugins. For example, the global
 `clipboardManager.writeSecret` function appears with 2.5.0 and is absent
 with 2.3.2. An ambiguous or missing version uses the built-in API. On WebKit,
