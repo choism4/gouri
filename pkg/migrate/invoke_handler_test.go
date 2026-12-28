@@ -211,6 +211,29 @@ func TestCompoundCfgBranchRegistrations(t *testing.T) {
 	}
 }
 
+func TestCommandAttributeImportChains(t *testing.T) {
+	raw := parseRustSourceRaw("src/main.rs", `
+ use host::{command as expose, generate_handler as register};
+ use tauri as host;
+ #[host::command] fn first(){}
+ #[expose(rename="show")] fn second(){}
+ #[::tauri::command] fn third(){}
+ mod ignored {
+   use another::command as expose;
+   #[expose] fn private(){}
+ }
+ fn main(){app.invoke_handler(register![first,second,third]);}
+ `, false)
+	selectRegisteredCommands(&raw)
+	var got []string
+	for _, c := range raw.commands {
+		got = append(got, c.cmd.Name)
+	}
+	if strings.Join(got, ",") != "first,show,third" || len(raw.warnings) > 0 {
+		t.Fatal(got, raw.warnings)
+	}
+}
+
 func TestHandlerLocalImports(t *testing.T) {
 	raw := parseRustSourceRaw("src/lib.rs", `
  mod commands {

@@ -467,7 +467,7 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 	}
 
 	for _, fn := range candidates {
-		if attr, ok := tauriCommandAttr(fn.attrs, fn.scope.commands); ok {
+		if attr, ok := tauriCommandAttr(fn.attrs, fn.scope); ok {
 			cmd, params, _, _, parsed := parseRustCommand(relFile, fn.line, cleaned, fn.pos, attr.async, attr.renameAll)
 			if parsed {
 				rustName := cmd.Name
@@ -529,37 +529,20 @@ func extractDerives(attrs []rustAttr) []string {
 	return out
 }
 
-// Only explicit imports identify an unqualified attribute as Tauri's.
-func recordCommandImports(names map[string]bool, item string) {
-	item = strings.TrimSpace(strings.TrimSuffix(item, ";"))
-	path, ok := strings.CutPrefix(strings.TrimPrefix(item, "::"), "tauri::")
-	if !ok {
-		return
-	}
-	path = strings.TrimSpace(path)
-	if strings.HasPrefix(path, "{") && strings.HasSuffix(path, "}") {
-		path = path[1 : len(path)-1]
-	}
-	for _, part := range splitTopLevel(path, ',') {
-		words := strings.Fields(part)
-		if len(words) == 1 && words[0] == "command" {
-			names["command"] = true
-		} else if len(words) == 3 && words[0] == "command" && words[1] == "as" && words[2] != "_" && isCleanRustIdent(words[2]) {
-			names[words[2]] = true
-		}
-	}
-}
-
 type commandAttr struct {
 	renameAll, wire string
 	async           bool
 }
 
-func tauriCommandAttr(attrs []rustAttr, imports map[string]bool) (commandAttr, bool) {
+func tauriCommandAttr(attrs []rustAttr, scope *rustModule) (commandAttr, bool) {
 	for _, a := range attrs {
 		name, options, _ := strings.Cut(strings.TrimSpace(a.content), "(")
 		name = strings.TrimSpace(name)
-		if name != "tauri::command" && !imports[name] {
+		path := scope.importedPath(name)
+		if strings.HasPrefix(name, "::") {
+			path = strings.TrimPrefix(pathSeparator.ReplaceAllString(name, "::"), "::")
+		}
+		if path != "tauri::command" {
 			continue
 		}
 		attr := commandAttr{async: hasInternalAsync(attrs)}

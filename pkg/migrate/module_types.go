@@ -18,7 +18,6 @@ type rustModule struct {
 	defaultVariants map[string]string
 	enumNames       []string
 	path            string
-	commands        map[string]bool
 	imports         map[string]string
 	globs           []string
 }
@@ -62,7 +61,7 @@ func sourceModule(file string) string {
 }
 
 func newRustModule(path string) *rustModule {
-	return &rustModule{path: path, commands: map[string]bool{}, imports: map[string]string{}}
+	return &rustModule{path: path, imports: map[string]string{}}
 }
 
 func (m *rustModule) absolute(p string) string {
@@ -114,7 +113,6 @@ func (m *rustModule) importedPath(s string) string {
 }
 
 func (m *rustModule) recordUse(item string) {
-	recordCommandImports(m.commands, item)
 	item = strings.TrimSpace(strings.TrimSuffix(item, ";"))
 	m.importTree("", strings.TrimPrefix(pathSeparator.ReplaceAllString(item, "::"), "::"))
 }

@@ -75,7 +75,6 @@ func (m *rustModule) withImports(items []string) *rustModule {
 		return m
 	}
 	local := *m
-	local.commands = maps.Clone(m.commands)
 	local.imports = maps.Clone(m.imports)
 	local.globs = slices.Clip(m.globs)
 	for _, item := range items {
