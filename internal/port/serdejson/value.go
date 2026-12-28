@@ -150,13 +150,16 @@ func BufferContent(v any) (any, error) {
 			return n, false
 		}
 		var value any
-		value, err = n.content()
+		value, err = n.VisitAny("any value")
 		return value, true
 	})
 	return out, err
 }
 
-func (n Number) content() (any, error) {
+// VisitAny is the arbitrary_precision representation passed to
+// deserialize_any. An unsupported wide integer uses this visitor's
+// expectation, which may be the name of an internally tagged enum.
+func (n Number) VisitAny(expected string) (any, error) {
 	s := n.String()
 	if !strings.ContainsAny(s, ".e") {
 		digits, negative := strings.CutPrefix(s, "-")
@@ -170,7 +173,7 @@ func (n Number) content() (any, error) {
 			return u, nil
 		}
 		if fits128(digits, negative, negative) {
-			return nil, fmt.Errorf("invalid type: integer `%s` as %s, expected any value", s, kind)
+			return nil, fmt.Errorf("invalid type: integer `%s` as %s, expected %s", s, kind, expected)
 		}
 	}
 	if f, _, ok := n.floatValue(); ok {

@@ -1586,6 +1586,13 @@ func (m rustTypeMapper) mapType(rustType string) (goType string, isOptional bool
 	if m.generics[t] {
 		return "any", false
 	}
+	if binding := windowBinding(t, nil); binding != "" {
+		if binding == "string" {
+			return "string", false
+		}
+		// Application command types are qualified after name resolution.
+		return "any", false
+	}
 
 	// Trait objects, impl Trait, raw pointers, and function pointers map cleanly to any.
 	if t == "impl" || t == "dyn" || strings.HasPrefix(t, "impl ") || strings.HasPrefix(t, "dyn ") ||

@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -127,7 +126,7 @@ func structure(name string, strict bool, fields ...shapeField) shape {
 				i := slices.IndexFunc(fields, func(f shapeField) bool { return slices.Contains(f.names, p.Key) })
 				if i < 0 {
 					if strict {
-						return nil, unknown("field", p.Key, fieldNames(fields))
+						return nil, ipc.UnknownName("field", p.Key, fieldNames(fields))
 					}
 					continue
 				}
@@ -170,17 +169,6 @@ func fieldNames(fields []shapeField) []string {
 	return names
 }
 
-func unknown(kind, name string, known []string) error {
-	list := "`" + strings.Join(known, "`, `") + "`"
-	switch len(known) {
-	case 1:
-		return fmt.Errorf("unknown %s `%s`, expected %s", kind, name, list)
-	case 2:
-		return fmt.Errorf("unknown %s `%s`, expected `%s` or `%s`", kind, name, known[0], known[1])
-	}
-	return fmt.Errorf("unknown %s `%s`, expected one of %s", kind, name, list)
-}
-
 type variant struct {
 	name    string
 	content shape // nil for a variant without data
@@ -209,7 +197,7 @@ func enumeration(all ...variant) shape {
 		i := slices.Index(names, name)
 		switch {
 		case i < 0:
-			return nil, unknown("variant", name, names)
+			return nil, ipc.UnknownName("variant", name, names)
 		case all[i].content == nil:
 			if content != nil {
 				return nil, ipc.InvalidType(content, "unit")
@@ -224,11 +212,7 @@ func enumeration(all ...variant) shape {
 }
 
 func variants(names ...string) shape {
-	var all []variant
-	for _, name := range names {
-		all = append(all, variant{name, nil})
-	}
-	return enumeration(all...)
+	return func(v any) (any, error) { return ipc.UnitVariant(v, names) }
 }
 
 // untagged is an enum with #[serde(untagged)], which says nothing about its variants.
@@ -248,35 +232,8 @@ func coordinates[T any](name, a, b string) shape {
 }
 
 func attentionShape(v any) (any, error) {
-	what := "internally tagged enum UserAttentionType"
-	var tag any
-	rest := 0
-	switch x := v.(type) {
-	case *serdejson.Object:
-		i := slices.IndexFunc(x.Pairs, func(p serdejson.Pair) bool { return p.Key == "type" })
-		if i < 0 {
-			return nil, errors.New("missing field `type`")
-		}
-		tag = x.Pairs[i].Val
-	case []any:
-		if len(x) == 0 {
-			return nil, errors.New("missing field `type`")
-		}
-		tag, rest = x[0], len(x)-1
-	default:
-		return nil, ipc.InvalidType(v, what)
-	}
-	name, ok := tag.(string)
-	if !ok {
-		return nil, ipc.InvalidType(tag, "variant identifier")
-	}
-	if name != "Critical" && name != "Informational" {
-		return nil, unknown("variant", name, []string{"Critical", "Informational"})
-	}
-	if rest > 0 {
-		return nil, fmt.Errorf("invalid length %d, expected 0 elements in sequence", rest)
-	}
-	return v, nil
+	_, err := ipc.AttentionType(v)
+	return v, err
 }
 
 var (
@@ -312,16 +269,10 @@ var (
 )
 
 func windowEffectsShape(liquidGlass bool, format tauriutils.ColorFormat) shape {
-	names := []string{"appearanceBased", "light", "dark", "mediumLight", "ultraDark", "titlebar", "selection", "menu", "popover",
-		"sidebar", "headerView", "sheet", "windowBackground", "hudWindow", "fullScreenUI", "tooltip",
-		"contentBackground", "underWindowBackground", "underPageBackground"}
-	if liquidGlass {
-		names = append(names, "liquidGlassRegular", "liquidGlassClear")
-	}
-	names = append(names, "mica", "micaDark", "micaLight", "tabbed", "tabbedDark", "tabbedLight", "blur", "acrylic")
+	names := ipc.WindowEffects(liquidGlass)
 	fields := []shapeField{
 		{[]string{"effects"}, sequence(variants(names...)), required},
-		{[]string{"state"}, optional(variants("followsWindowActiveState", "active", "inactive")), isOption},
+		{[]string{"state"}, optional(variants(ipc.EffectStates()...)), isOption},
 		{[]string{"radius"}, optional(scalar[float64]), isOption},
 		{[]string{"color"}, optional(colorShape(format)), isOption},
 	}

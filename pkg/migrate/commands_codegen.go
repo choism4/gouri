@@ -147,13 +147,16 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 // Refine the scanner's public mapping without rebuilding names chosen for
 // imported, renamed or generic types.
 func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
-	if !strings.Contains(goType, "map[") && (!strings.Contains(rust, ";") || !strings.Contains(goType, "[]")) &&
-		!strings.Contains(rust, "serde_json::Number") && !strings.Contains(rust, "OsStr") && !strings.Contains(rust, "CStr") &&
+	if !strings.Contains(rust, "::") && !strings.Contains(goType, "map[") && (!strings.Contains(rust, ";") || !strings.Contains(goType, "[]")) &&
+		!strings.Contains(rust, "OsStr") && !strings.Contains(rust, "CStr") &&
 		!strings.Contains(rust, "128") && !strings.Contains(rust, "Duration") && !strings.Contains(rust, "SystemTime") && !strings.Contains(rust, "BTreeSet") {
 		return goType
 	}
 	rust = stripRustRefAndLifetime(rust)
 	name := strings.TrimPrefix(rust, "::")
+	if binding := windowBinding(name, p.collectionScalar); binding != "" {
+		return binding
+	}
 	if nz := nonZeroHint(name); nz != "" {
 		name = nz
 	}
@@ -315,6 +318,9 @@ func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 		if ordered && strings.HasSuffix(*typ, "any") && isJSONValueType(rust) {
 			*typ = strings.TrimSuffix(*typ, "any") + "json.RawMessage"
 		}
+		if prefix, ok := strings.CutSuffix(*typ, "[]uint8"); ok {
+			*typ = prefix + "[]byte"
+		}
 		if prefix, ok := strings.CutSuffix(*typ, "[]byte"); ok {
 			*typ = prefix + "tauricmd.Bytes"
 			used = true
@@ -380,6 +386,10 @@ func (p *normalizedCodegenPlan) collectionScalar(rust string) string {
 // validation, canonical spelling and type errors in values and map keys.
 func stringScalarHint(rust string) string {
 	name := strings.TrimPrefix(rust, "::")
+	switch kind := tauriWindowName(name); kind {
+	case "u32", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
+		return kind
+	}
 	switch name {
 	case "Path", "PathBuf", "std::path::Path", "std::path::PathBuf":
 		return "PathBuf"
@@ -418,6 +428,9 @@ func uuidVisitor(version string) string {
 
 func (p *normalizedCodegenPlan) stringHint(rust string) string {
 	hint := stringScalarHint(rust)
+	if hint == "WindowEffect" && len(p.commands) > 0 && p.commands[0].classicEffects {
+		return "ClassicWindowEffect"
+	}
 	if hint == "Uuid" && len(p.commands) > 0 && p.commands[0].uuidHint != "" {
 		return p.commands[0].uuidHint
 	}
@@ -472,6 +485,9 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 				}
 			}
 			break
+		}
+		if tauriWindowName(rust) == "Color" && len(p.commands) > 0 {
+			return withKeys(p.commands[0].colorHint)
 		}
 		if hint := p.stringHint(rust); hint != "" {
 			return withKeys(hint)

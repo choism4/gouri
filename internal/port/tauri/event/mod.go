@@ -88,6 +88,19 @@ func (t *EventTarget) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
+	return t.UnmarshalTauriValue(ipc.JSONValue{Value: tree})
+}
+
+// UnmarshalTauriValue also accepts an already parsed application command.
+func (t *EventTarget) UnmarshalTauriValue(input ipc.JSONValue) error {
+	tree := input.Value
+	var err error
+	if n, ok := tree.(serdejson.Number); ok {
+		tree, err = n.VisitAny("internally tagged enum EventTarget")
+		if err != nil {
+			return err
+		}
+	}
 	var tag any
 	var fields *serdejson.Object
 	var tail []any
@@ -98,6 +111,11 @@ func (t *EventTarget) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return err
 		}
+		value, err := serdejson.BufferContent(fields)
+		if err != nil {
+			return err
+		}
+		fields = value.(*serdejson.Object)
 		if !ok {
 			return fmt.Errorf("missing field `kind`")
 		}
@@ -105,7 +123,11 @@ func (t *EventTarget) UnmarshalJSON(data []byte) error {
 		if len(v) == 0 {
 			return fmt.Errorf("missing field `kind`")
 		}
-		tag, tail = v[0], v[1:]
+		value, err := serdejson.BufferContent(v[1:])
+		if err != nil {
+			return err
+		}
+		tag, tail = v[0], value.([]any)
 	default:
 		return ipc.InvalidType(tree, "internally tagged enum EventTarget")
 	}

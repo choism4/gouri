@@ -13,10 +13,30 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauri/path"
+	"github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
 )
 
 func stringArgument(value any, hint string) (string, error) {
+	switch hint {
+	case "WindowEffect", "ClassicWindowEffect":
+		return UnitVariant(value, WindowEffects(hint == "WindowEffect"))
+	case "WindowEffectState":
+		return UnitVariant(value, EffectStates())
+	case "UserAttentionType":
+		return AttentionType(value)
+	case "WebviewUrl":
+		if text, ok := value.(string); ok {
+			return tauriutils.ParseWebviewUrl(text).String(), nil
+		}
+		if _, err := serdejson.BufferContent(value); err != nil {
+			return "", err
+		}
+		return "", fmt.Errorf("data did not match any variant of untagged enum WebviewUrlDeserializer")
+	}
 	text, ok := value.(string)
 	if !ok {
 		return "", InvalidType(value, stringExpectation(hint))
@@ -25,6 +45,18 @@ func stringArgument(value any, hint string) (string, error) {
 	case "char":
 		_, err := rustChar(text)
 		return text, err
+	case "CursorIcon":
+		return tauriruntime.ParseCursorIcon(text).Variant(), nil
+	case "SafePathBuf":
+		safe, err := path.NewSafePathBuf(text)
+		if err != nil {
+			return "", err
+		}
+		return safe.String(), nil
+	case "Theme":
+		return tauriutils.ParseTheme(text).String(), nil
+	case "TitleBarStyle":
+		return tauriutils.ParseTitleBarStyle(text).String(), nil
 	case "Url":
 		parsed, err := url.Parse(text)
 		if err != nil {
@@ -97,7 +129,7 @@ func stringExpectation(hint string) string {
 	switch hint {
 	case "char":
 		return "a character"
-	case "PathBuf":
+	case "PathBuf", "SafePathBuf":
 		return "path string"
 	case "Url":
 		return "a string representing an URL"

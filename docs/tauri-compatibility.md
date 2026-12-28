@@ -811,6 +811,21 @@ were outside that run.
    addresses sort by native values and remove duplicates. In particular,
    `tauricmd.IPSet` and `tauricmd.SocketSet` contain `net/netip` addresses
    and endpoints.
+
+   For a Rust `tauri::Size`, set exactly one field of `tauricmd.Size`.
+   For example, `tauricmd.Size{Physical: &tauricmd.PhysicalSize[uint32]{Width: 640, Height: 480}}`
+   returns `{"Physical":{"width":640,"height":480}}`. The corresponding
+   `Position` and `PixelUnit` types also distinguish logical from physical
+   coordinates. Concrete types such as `LogicalPosition<f64>` have no
+   wrapper. Constraints serialize absent dimensions as `null`.
+
+   Application bindings also support `tauricmd.EventTarget`, RGBA
+   `tauricmd.Color`, `tauricmd.BaseDirectory` and `tauricmd.WindowSizeConstraints`.
+   A theme, window effect, webview URL or safe path arrives as a string
+   after its Tauri visitor has run. Supply a supported spelling when
+   constructing a response in Go. These rules follow imported and
+   re-exported Tauri types. A local struct named `Size` still uses its
+   own fields.
 5. **Binary values have several wire types.** For original Tauri calls,
    `Vec<u8>` results are JSON arrays. A raw `tauri::ipc::Response` arrives
    as an `ArrayBuffer`. Verify empty input and views with nonzero offsets.

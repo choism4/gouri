@@ -10,7 +10,7 @@ import (
 // maps the Go type and the second chooses the Rust visitor. For example,
 // use std::collections::BTreeMap as Lookup must retain both key and value.
 func bindingPath(path string) bool {
-	if stringScalarHint(path) != "" || byteStringType(path) != "" {
+	if tauriWindowName(path) != "" || stringScalarHint(path) != "" || byteStringType(path) != "" {
 		return true
 	}
 	switch path {

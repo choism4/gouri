@@ -170,12 +170,41 @@ const (
 	CursorIconRowResize
 )
 
-var cursorIconNames = [...]string{
-	"default", "crosshair", "hand", "arrow", "move", "text", "wait", "help", "progress", "notallowed",
-	"contextmenu", "cell", "verticaltext", "alias", "copy", "nodrop", "grab", "grabbing", "allscroll",
-	"zoomin", "zoomout", "eresize", "nresize", "neresize", "nwresize", "sresize", "seresize",
-	"swresize", "wresize", "ewresize", "nsresize", "neswresize", "nwseresize", "colresize", "rowresize",
+var cursorVariants = [...]string{
+	"Default", "Crosshair", "Hand", "Arrow", "Move", "Text",
+	"Wait", "Help", "Progress", "NotAllowed", "ContextMenu", "Cell",
+	"VerticalText", "Alias", "Copy", "NoDrop", "Grab", "Grabbing",
+	"AllScroll", "ZoomIn", "ZoomOut", "EResize", "NResize", "NeResize",
+	"NwResize", "SResize", "SeResize", "SwResize", "WResize", "EwResize",
+	"NsResize", "NeswResize", "NwseResize", "ColResize", "RowResize",
 }
+
+// ParseCursorIcon uses the same spelling as Tauri's CursorIcon visitor.
+func ParseCursorIcon(text string) CursorIcon {
+	input := rustLowercase(text)
+	for i, name := range cursorIconNames {
+		if name == input {
+			return CursorIcon(i)
+		}
+	}
+	return CursorIconDefault
+}
+
+// Variant returns the Rust variant name, for example NotAllowed.
+func (c CursorIcon) Variant() string {
+	if c < 0 || int(c) >= len(cursorVariants) {
+		return cursorVariants[CursorIconDefault]
+	}
+	return cursorVariants[c]
+}
+
+var cursorIconNames = func() [len(cursorVariants)]string {
+	var names [len(cursorVariants)]string
+	for i, name := range cursorVariants {
+		names[i] = rustLowercase(name)
+	}
+	return names
+}()
 
 // UnmarshalJSON is the Deserialize implementation: the case does not matter, and an unknown name is
 // the default cursor.
@@ -184,13 +213,7 @@ func (c *CursorIcon) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	*c = CursorIconDefault
-	s = rustLowercase(s)
-	for i, name := range cursorIconNames {
-		if s == name {
-			*c = CursorIcon(i)
-		}
-	}
+	*c = ParseCursorIcon(s)
 	return nil
 }
 

@@ -296,12 +296,20 @@ func testSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string
 		if active[typ] {
 			return
 		}
-		if typ == "string" {
-			if plan.scalarHint(rust, typ) == "char" {
-				fmt.Fprintf(b, "%s=%q\n", dst, "\x00")
+		if strings.HasPrefix(typ, "[") && !strings.HasPrefix(typ, "[]") {
+			if _, elem, ok := strings.Cut(typ, "]"); ok {
+				var body bytes.Buffer
+				idx := fmt.Sprintf("i%d", len(active))
+				active[typ] = true
+				emit(&body, dst+"["+idx+"]", elem, rust)
+				delete(active, typ)
+				if body.Len() != 0 {
+					fmt.Fprintf(b, "for %s:=range %s {\n%s}\n", idx, dst, body.String())
+				}
+				return
 			}
-			return
 		}
+		commandTestSample(b, dst, typ, plan.scalarHint(rust, typ))
 		if name, ok := names[typ]; ok {
 			fmt.Fprintf(b, "%s=%q\n", dst, name)
 			return

@@ -18,15 +18,6 @@ import (
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
-func invalidBaseDirectoryError(dir uint16, goos string) *ipc.InvokeError {
-	expected := "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23"
-	if goos == "android" {
-		expected = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"
-	}
-	e := ipc.InvokeErrorFromString(fmt.Sprintf("invalid args `directory` for command `resolve_directory`: invalid value: %d, expected one of: %s", dir, expected))
-	return &e
-}
-
 // Mobile setup must register PathPlugin before the first directory call.
 // As in path/plugin.rs, iOS uses the application resolver directly.
 func mobilePathPlugin(os string) *Plugin {
@@ -66,9 +57,9 @@ func mobilePathPlugin(os string) *Plugin {
 			if !arg("directory", &directory) {
 				return true
 			}
-			if directory < uint16(path.BaseDirectoryAudio) || directory > uint16(path.BaseDirectoryTemplate) ||
-				(os == "android" && directory > uint16(path.BaseDirectoryAppLog) && directory != uint16(path.BaseDirectoryHome)) {
-				_ = i.Resolver.InvokeError(*invalidBaseDirectoryError(directory, os))
+			if err := path.BaseDirectory(directory).Validate(os); err != nil {
+				e := ipc.InvokeErrorFromString(fmt.Sprintf("invalid args `directory` for command `resolve_directory`: %s", err))
+				_ = i.Resolver.InvokeError(e)
 				return true
 			}
 			if !arg("path", &rel) {
@@ -148,8 +139,8 @@ func (b *wireBaseDirectory) UnmarshalJSON(data []byte) error {
 	if n > 65535 {
 		return fmt.Errorf("invalid value: integer `%d`, expected u16", n)
 	}
-	if n < 1 || n > 23 {
-		return fmt.Errorf("invalid value: %d, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23", n)
+	if err := path.BaseDirectory(n).Validate(runtime.GOOS); err != nil {
+		return err
 	}
 	*b = wireBaseDirectory(n)
 	return nil

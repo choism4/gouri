@@ -342,6 +342,8 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 
 	case *serdejson.Int128, *serdejson.Uint128:
 		return decodeInteger128(v, out, integer)
+	case *Color:
+		return decodeColor(v, value, integer)
 	case *netip.Addr, *netip.AddrPort:
 		text, ok := v.(string)
 		if !ok {
@@ -811,6 +813,11 @@ func (e *floatMismatch) Error() string {
 // RyuFloatDiagnostic adjusts only a numeric mismatch from the serde
 // visitor. Custom error text and rejected strings remain unchanged.
 func RyuFloatDiagnostic(err error) error {
+	if key, ok := err.(*serdejson.NumericKeyError); ok {
+		out := *key
+		out.Err = RyuFloatDiagnostic(key.Err)
+		return &out
+	}
 	if mismatch, ok := err.(*floatMismatch); ok {
 		out := *mismatch
 		out.ryu = true

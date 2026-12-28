@@ -156,9 +156,11 @@ func lastRustName(path string) string {
 
 // A module imports command functions and data types through the same paths.
 type rustSymbols[T any] struct {
-	links map[string]string
-	paths map[string]*T
-	globs map[string][]string
+	// Optional lookup for external types once all application links are resolved.
+	terminal func(string) *T
+	links    map[string]string
+	paths    map[string]*T
+	globs    map[string][]string
 }
 
 func newRustSymbols[T any](modules []*rustModule) rustSymbols[T] {
@@ -175,6 +177,7 @@ func newRustSymbols[T any](modules []*rustModule) rustSymbols[T] {
 type moduleTypes struct {
 	rustSymbols[moduleStruct]
 	ipcTypes   rustSymbols[string]
+	bindings   rustSymbols[string]
 	duplicates map[string]bool
 	instances  genericInstances
 	aliases    rustSymbols[moduleAlias]
@@ -293,6 +296,9 @@ func (idx *rustSymbols[T]) follow(p string) *T {
 			}
 			i := strings.LastIndex(prefix, "::")
 			if i < 0 {
+				if idx.terminal != nil {
+					return idx.terminal(p)
+				}
 				return nil
 			}
 			prefix = prefix[:i]
@@ -365,9 +371,8 @@ func (idx *moduleTypes) qualify(m *rustModule, expr string, params map[string]bo
 		if kind := idx.ipcTypes.lookup(m, p); kind != nil && *kind == "JavaScriptChannelId" {
 			return *kind
 		}
-		path := m.importedPath(p)
-		if bindingPath(path) {
-			return path
+		if path := idx.bindings.lookup(m, p); path != nil {
+			return *path
 		}
 		if idx.duplicates[lastRustName(p)] {
 			idx.warnings = append(idx.warnings, fmt.Sprintf("ambiguous struct %q in %s mapped to any", p, m.path))
@@ -375,6 +380,38 @@ func (idx *moduleTypes) qualify(m *rustModule, expr string, params map[string]bo
 		}
 		return p
 	})
+}
+
+// External data types share the application's import graph. Only strip
+// a known local module prefix. In particular, local::Size must not pick
+// up tauri::Size merely because that type occurs elsewhere.
+func (idx *moduleTypes) bindingSymbols() rustSymbols[string] {
+	names := make(map[string]*string)
+	lookup := rustSymbols[string]{links: idx.links, globs: idx.globs}
+	lookup.terminal = func(path string) *string {
+		// newRustSymbols records every declaring scope, including modules
+		// with no glob imports. The longest match owns the external path.
+		for end := strings.LastIndex(path, "::"); end > 0; end = strings.LastIndex(path[:end], "::") {
+			if _, ok := idx.globs[path[:end]]; !ok {
+				continue
+			}
+			name := path[end+2:]
+			if !strings.Contains(name, "::") {
+				return nil
+			}
+			if v, ok := names[name]; ok {
+				return v
+			}
+			var value *string
+			if bindingPath(name) {
+				value = &name
+			}
+			names[name] = value
+			return value
+		}
+		return nil
+	}
+	return lookup
 }
 
 // Resolve imports and re-exports before the final component of a Tauri
@@ -474,6 +511,7 @@ func (idx *moduleTypes) resolveIPCAliases(raw *rawRustScan) {
 
 func (idx *moduleTypes) resolve(raw *rawRustScan) {
 	idx.ipcTypes = idx.ipcSymbols(raw.modules)
+	idx.bindings = idx.bindingSymbols()
 	idx.resolveIPCAliases(raw)
 	for _, s := range raw.records() {
 		for j := range s.Fields {

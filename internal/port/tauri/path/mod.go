@@ -132,6 +132,19 @@ const (
 	BaseDirectoryTemplate     BaseDirectory = 23
 )
 
+// Validate applies the serde_repr variant set for this target.
+func (b BaseDirectory) Validate(goos string) error {
+	if b >= BaseDirectoryAudio && b <= BaseDirectoryTemplate && (goos != "android" || b <= BaseDirectoryAppLog || b == BaseDirectoryHome) {
+		return nil
+	}
+	expected := "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23"
+	if goos == "android" {
+		expected = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"
+	}
+
+	return fmt.Errorf("invalid value: %d, expected one of: %s", b, expected)
+}
+
 // Variable mirrors BaseDirectory::variable.
 func (b BaseDirectory) Variable() string {
 	switch b {

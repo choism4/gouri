@@ -6,6 +6,58 @@ import (
 	"strings"
 )
 
+// Some Serde visitors reject a Go zero value. Supply valid test data
+// without changing what an application sees for missing fields.
+func commandTestSample(b *bytes.Buffer, dst, typ, hint string) {
+	switch typ {
+	case "tauricmd.Size":
+		fmt.Fprintf(b, "%s.Physical=new(tauricmd.PhysicalSize[uint32])\n", dst)
+	case "tauricmd.Position":
+		fmt.Fprintf(b, "%s.Physical=new(tauricmd.PhysicalPosition[int32])\n", dst)
+	case "tauricmd.PixelUnit":
+		fmt.Fprintf(b, "%s.Physical=new(int32)\n", dst)
+	case "tauricmd.EventTarget":
+		fmt.Fprintf(b, "%s.Kind=\"Any\"\n", dst)
+	case "tauricmd.BaseDirectory":
+		fmt.Fprintf(b, "%s=1\n", dst)
+	case "string":
+		var value string
+		switch hint {
+		case "char":
+			value = "\x00"
+		case "Url":
+			value = "https://example.org/"
+		case "Uuid", "UuidBefore120", "Uuid120", "Uuid1230", "Uuid1232":
+			value = "00000000-0000-0000-0000-000000000000"
+		case "IpAddr", "Ipv4Addr":
+			value = "127.0.0.1"
+		case "Ipv6Addr":
+			value = "::1"
+		case "SocketAddr", "SocketAddrV4":
+			value = "127.0.0.1:0"
+		case "SocketAddrV6":
+			value = "[::1]:0"
+		case "WindowEffect", "ClassicWindowEffect":
+			value = "appearanceBased"
+		case "WindowEffectState":
+			value = "active"
+		case "UserAttentionType":
+			value = "Informational"
+		default:
+			return
+		}
+		fmt.Fprintf(b, "%s=%q\n", dst, value)
+	case "tauricmd.Int128", "tauricmd.Uint128":
+		if strings.HasPrefix(hint, "NonZero") {
+			fmt.Fprintf(b, "%s,_=tauricmd.Parse%s(\"1\")\n", dst, strings.TrimPrefix(typ, "tauricmd."))
+		}
+	case "int", "uint", "int64", "uint64":
+		if strings.HasPrefix(hint, "NonZero") {
+			fmt.Fprintf(b, "%s=1\n", dst)
+		}
+	}
+}
+
 // A response with #[serde(skip_serializing)] fields need not be legal
 // input to the same Rust type. Construct an input object separately only
 // where fields differ by direction. Use the actual IPC codecs in both
@@ -16,7 +68,6 @@ type testInputs struct {
 }
 
 func commandTestInputs(p *normalizedCodegenPlan) testInputs {
-	p.platformFields()
 	types := make(map[string]RustStruct)
 	aliases := make(map[string]string)
 	enums := map[string]RustEnum{}
@@ -36,6 +87,8 @@ func commandTestInputs(p *normalizedCodegenPlan) testInputs {
 		}
 		s := RustStruct{Name: p.argsStructMap[cmd.GoMethodName]}
 		for _, f := range cmd.Params {
+			// The outer argument record is decoded as Go fields. Only a
+			// nested Serde record needs its directional Rust visitor here.
 			s.Fields = append(s.Fields, RustField{JSONName: f.JSONName, GoName: f.GoName, GoType: f.GoType})
 		}
 		types[s.Name] = s
@@ -74,6 +127,11 @@ func commandTestInputs(p *normalizedCodegenPlan) testInputs {
 			fieldType := f.GoType
 			for i := 0; i < len(aliases) && aliases[fieldType] != ""; i++ {
 				fieldType = aliases[fieldType]
+			}
+			// UserAttentionType derives Deserialize with an internal tag.
+			if fieldType == "string" && p.scalarHint(f.RustType, f.GoType) == "UserAttentionType" {
+				value = `map[string]any{"type":` + value + "}"
+				directional = true
 			}
 			if e, ok := enums[fieldType]; ok && !f.Flatten {
 				var changed bool

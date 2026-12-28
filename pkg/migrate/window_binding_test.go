@@ -1,0 +1,119 @@
+package migrate
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestNativeBindingReexports(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+ mod shared {
+   pub use tauri::{Position as Point, PhysicalPosition as DevicePoint, LogicalSize as Extent, WebviewUrl as Page, Theme as Mode};
+   pub use tauri::window::{Effect,Color};
+   pub use tauri::path::{BaseDirectory as Root,SafePathBuf as Safe};
+   pub use std::collections::BTreeMap as Lookup;
+   pub use std::primitive::u16 as Port;
+   pub use std::net::IpAddr as Host;
+ }
+ use shared::{Point,DevicePoint,Mode,Page,Root,Host};
+ type Px=i32;
+ type Width=f64;
+ type Map=shared::Lookup<shared::Port,Host>;
+ #[derive(serde::Serialize,serde::Deserialize)]
+ struct Size { label:String }
+ #[tauri::command] fn point(v: Point)->Point{v}
+ #[tauri::command] fn pixel(v: DevicePoint<Px>)->DevicePoint<Px>{v}
+ #[tauri::command] fn dims(v: Vec<shared::Extent<Width>>)->Vec<shared::Extent<Width>>{v}
+ #[tauri::command] fn page(v: Page)->Page{v}
+ #[tauri::command] fn base(v: Root)->Root{v}
+ #[tauri::command] fn path(v: Option<shared::Safe>)->Option<shared::Safe>{v}
+ #[tauri::command] fn theme(v: Mode)->Mode{v}
+ #[tauri::command] fn tint(v: shared::Color)->shared::Color{v}
+ #[tauri::command] fn effect(v: shared::Effect)->shared::Effect{v}
+ #[tauri::command] fn windows(v: Map)->Map{v}
+ #[tauri::command] fn sizes(v: Size)->Size{v}
+ #[tauri::command] fn ids(v: shared::Lookup<tauri::ResourceId,tauri::EventId>)->shared::Lookup<tauri::ResourceId,tauri::EventId>{v}
+ #[tauri::command] fn widths(v: Vec<tauri::LogicalUnit<u8>>)->Vec<tauri::LogicalUnit<u8>>{v}
+ `, false)
+	for i := range scan.Commands {
+		scan.Commands[i].colorHint, scan.Commands[i].classicEffects = windowVisitors("2.0.2")
+	}
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	want := map[string][2]string{
+		"point":   {"tauricmd.Position", ""},
+		"pixel":   {"tauricmd.PhysicalPosition[int32]", ""},
+		"dims":    {"[]tauricmd.LogicalSize[float64]", ""},
+		"page":    {"string", "WebviewUrl"},
+		"base":    {"tauricmd.BaseDirectory", ""},
+		"path":    {"*string", "SafePathBuf"},
+		"theme":   {"string", "Theme"},
+		"tint":    {"tauricmd.Color", "ColorTuple"},
+		"effect":  {"string", "ClassicWindowEffect"},
+		"windows": {"Map", "u16:IpAddr"},
+		"sizes":   {"Size", ""},
+		"ids":     {"map[uint]uint", "u32:u32"},
+		"widths":  {"tauricmd.Bytes", ""},
+	}
+	if !plan.useSequenceTypes() || len(plan.commands) != len(want) || len(plan.unresolved) > 0 {
+		t.Fatalf("commands %d, unresolved %v, warnings %v", len(plan.commands), plan.unresolved, plan.warnings)
+	}
+	for _, c := range plan.commands {
+		p := c.Params[0]
+		expected := want[c.Name]
+		hint := plan.scalarHint(p.RustType, p.GoType)
+		if p.GoType != expected[0] || c.GoReturn != expected[0] || hint != expected[1] {
+			t.Errorf("%s: %s => %s -> %s, hint %q, want %v", c.Name, p.RustType, p.GoType, c.GoReturn, hint, expected)
+		}
+	}
+}
+
+func TestWindowBindingPixelWidths(t *testing.T) {
+	for _, base := range []string{"PhysicalSize", "LogicalSize", "PhysicalPosition", "LogicalPosition", "PhysicalUnit", "LogicalUnit"} {
+		for r, g := range map[string]string{"i8": "int8", "i16": "int16", "i32": "int32", "u8": "uint8", "u16": "uint16", "u32": "uint32", "f32": "float32", "f64": "float64"} {
+			for _, prefix := range []string{"tauri::", "dpi::", "tauri_runtime::dpi::"} {
+				name := prefix + base + "<" + r + ">"
+				want := "tauricmd." + base + "[" + g + "]"
+				if strings.HasSuffix(base, "Unit") {
+					want = g
+				}
+				if got := windowBinding(name, nil); got != want {
+					t.Errorf("%s: %q, want %q", name, got, want)
+				}
+			}
+		}
+	}
+	for _, tc := range []struct {
+		version, hint string
+		classic       bool
+	}{
+		{"2.0.2", "ColorTuple", true}, {"2.1.0", "ColorRadix", true}, {"2.9.4", "ColorRadix", true},
+		{"2.10.0", "ColorRadix", false}, {"2.10.2", "ColorRadix", false}, {"2.10.3", "", false}, {"", "", false},
+	} {
+		if hint, classic := windowVisitors(tc.version); hint != tc.hint || classic != tc.classic {
+			t.Errorf("%s: %s, %v", tc.version, hint, classic)
+		}
+	}
+}
+
+func TestNativeBindingGlobAndShadow(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+ use tauri::*;
+ #[derive(serde::Serialize,serde::Deserialize)]
+ struct Position{x:u8}
+ #[tauri::command] fn local(v: Position)->Position{v}
+ #[tauri::command] fn win(v: Size)->Size{v}
+ #[tauri::command] fn old(v: EventTarget)->EventTarget{v}
+ mod common { pub use tauri as desktop; }
+ #[tauri::command] fn other(v: common::desktop::Position)->common::desktop::Position{v}
+ `, false)
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	if !plan.useSequenceTypes() || len(plan.commands) != 4 {
+		t.Fatal(scan.Warnings, plan.unresolved)
+	}
+	for _, c := range plan.commands {
+		want := map[string]string{"local": "Position", "win": "tauricmd.Size", "old": "tauricmd.EventTarget", "other": "tauricmd.Position"}[c.Name]
+		if c.GoReturn != want || c.Params[0].GoType != want {
+			t.Errorf("%s: %s -> %s, want %s", c.Name, c.Params[0].GoType, c.GoReturn, want)
+		}
+	}
+}

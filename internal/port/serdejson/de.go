@@ -509,6 +509,18 @@ func (p *strictJSONParser) parseString() (string, error) {
 
 var errNumericKey = errors.New("invalid value: expected key to be a number in quotes")
 
+// NumericKeyError retains the visitor error until the application selects
+// the float formatter of its serde_json release. A number cannot span lines.
+type NumericKeyError struct {
+	Err    error
+	Column int
+}
+
+func (e *NumericKeyError) Error() string {
+	return fmt.Sprintf("%s at line 1 column %d", e.Err, e.Column)
+}
+func (e *NumericKeyError) Unwrap() error { return e.Err }
+
 // VisitNumericKey follows serde_json's MapKeyDeserializer for a Value.
 // It deserializes a single number inside the key, retaining the inner
 // column on a range/type error. Whitespace is not consumed on either side.
@@ -522,7 +534,7 @@ func VisitNumericKey(key string, visit func(any) error) error {
 		return err
 	}
 	if err := visit(v); err != nil {
-		return p.consumed(err.Error())
+		return &NumericKeyError{Err: err, Column: p.col - 1}
 	}
 	if p.pos != len(key) {
 		return errNumericKey
