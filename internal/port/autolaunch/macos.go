@@ -72,6 +72,19 @@ func (a *AutoLaunch) disableMacOS(s system) error {
 
 func (a *AutoLaunch) isEnabledMacOS(s system) (bool, error) {
 	if a.AppleScript {
+		if a.Version != V061 {
+			// Earlier versions looked for a name in a comma-separated list.
+			out, code, err := s.osascript("-e", `tell application "System Events" to get the name of every login item`)
+			if err != nil || code != 0 {
+				return false, err
+			}
+			for item := range strings.SplitSeq(out, ",") {
+				if strings.TrimSpace(item) == a.macOSName() {
+					return true, nil
+				}
+			}
+			return false, nil
+		}
 		out, code, err := s.appleScript(appleScriptIsEnabled, a.macOSName())
 		return err == nil && code == 0 && strings.TrimSpace(out) == "true", err
 	}
@@ -106,6 +119,10 @@ func osascript(args ...string) (stdout string, code int, err error) {
 var escapePlist = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
 func (a *AutoLaunch) launchAgentPlist() string {
+	associated := "<key>AssociatedBundleIdentifiers</key>\n  <array></array>\n  "
+	if a.Version.is05() {
+		associated = ""
+	}
 	var args strings.Builder
 	for _, arg := range append([]string{a.Path}, a.Args...) {
 		args.WriteString("<string>" + escapePlist.Replace(arg) + "</string>")
@@ -116,8 +133,7 @@ func (a *AutoLaunch) launchAgentPlist() string {
 		"<dict>\n  " +
 		"<key>Label</key>\n  " +
 		"<string>" + escapePlist.Replace(a.Name) + "</string>\n  " +
-		"<key>AssociatedBundleIdentifiers</key>\n  " +
-		"<array></array>\n  " +
+		associated +
 		"<key>ProgramArguments</key>\n  " +
 		"<array>" + args.String() + "</array>\n  " +
 		"<key>RunAtLoad</key>\n  " +

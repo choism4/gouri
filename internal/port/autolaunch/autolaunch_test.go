@@ -349,3 +349,31 @@ func TestDesktopVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestEarlierLoginItems(t *testing.T) {
+	a, _ := newLaunch(t, "darwin")
+	a.Path = "/Applications/Reader.app"
+	a.Version = V05
+	if strings.Contains(a.launchAgentPlist(), "AssociatedBundleIdentifiers") {
+		t.Error("0.5 wrote the identifiers of a later LaunchAgent")
+	}
+	a.Version = V060
+	if !strings.Contains(a.launchAgentPlist(), "AssociatedBundleIdentifiers") {
+		t.Error("0.6 is missing the list of identifiers")
+	}
+	a.AppleScript = true
+	out := " Other, Reader Pro, Another\n"
+	a.sys.osascript = func(args ...string) (string, int, error) {
+		if len(args) != 2 || args[0] != "-e" || !strings.Contains(args[1], "get the name of every login item") {
+			t.Fatal(args)
+		}
+		return out, 0, nil
+	}
+	if enabled, err := a.IsEnabled(); enabled || err != nil {
+		t.Error(enabled, err)
+	}
+	out = " Other, Reader, Another\n"
+	if enabled, err := a.IsEnabled(); !enabled || err != nil {
+		t.Error(enabled, err)
+	}
+}
