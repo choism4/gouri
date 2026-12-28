@@ -1029,6 +1029,53 @@ func TestDroppedStoreFetch(t *testing.T) {
 	}
 }
 
+func TestPathCommandsByTauriVersion(t *testing.T) {
+	// Before 2.6, join inserted a separator even for an empty element.
+	// 2.12 was the first version to return "." for normalize("").
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		plugin, err := pathPluginForOS(goos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := "/"
+		if goos == "windows" {
+			root = `\`
+		}
+		for _, v := range []struct {
+			crate, empty, leading, single string
+		}{
+			{"2.0.0", "", root + "file", root},
+			{"2.5.1", "", root + "file", root},
+			{"2.6.0", "", "file", "."},
+			{"2.10.3", "", "file", "."},
+			{"2.11.2+build", "", "file", "."},
+			{"2.12.0", ".", "file", "."},
+			{"2.13.1", ".", "file", "."},
+			{"", ".", "file", "."},
+			{"unknown", ".", "file", "."},
+		} {
+			h := newTestHarness(goos)
+			h.app.manager().context.TauriCrateVersion = v.crate
+			for _, tc := range []struct{ cmd, args, want string }{
+				{"normalize", `{"path":""}`, v.empty},
+				{"normalize", `{"path":"."}`, "."},
+				{"normalize", `{"path":".."}`, ".."},
+				{"normalize", `{"path":"a/.."}`, ""},
+				{"join", `{"paths":["","file"]}`, v.leading},
+				{"join", `{"paths":[""]}`, v.single},
+				{"join", `{"paths":[]}`, "."},
+				{"join", `{"paths":["a","","file"]}`, "a" + root + "file"},
+			} {
+				handled, resp, ok := dispatchPlugin(t, plugin, h.webview, "plugin:path|"+tc.cmd, []byte(tc.args))
+				want, _ := json.Marshal(tc.want)
+				if !handled || !ok || resp.IsErr || resp.Ok.JSON != string(want) {
+					t.Errorf("%s %q %s %s: got %q, want %s", goos, v.crate, tc.cmd, tc.args, resp.Ok.JSON, want)
+				}
+			}
+		}
+	}
+}
+
 func TestAppTauriVersionIsPerApplication(t *testing.T) {
 	plugin, err := appPlugin()
 	if err != nil {

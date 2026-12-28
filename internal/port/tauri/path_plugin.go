@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime"
+	"slices"
 
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/path"
@@ -86,7 +88,7 @@ func mobilePathPlugin(os string) *Plugin {
 				return true
 			}
 			if cmd == "join" {
-				value = path.Join(paths)
+				value = joinPathCommand(i, paths, os)
 			} else {
 				value, err = path.Resolve(paths)
 			}
@@ -97,7 +99,7 @@ func mobilePathPlugin(os string) *Plugin {
 			}
 			switch cmd {
 			case "normalize":
-				value = path.Normalize(name)
+				value = normalizePathCommand(i, name, os)
 			case "dirname":
 				value, err = path.Dirname(name)
 			case "basename":
@@ -186,6 +188,30 @@ func appHandleFromInvoke(invoke ipc.Invoke) *AppHandle {
 		return owner.AppHandle()
 	}
 	return nil
+}
+
+func pathCommandBefore(invoke ipc.Invoke, minor uint64) bool {
+	app := appHandleFromInvoke(invoke)
+	if app == nil || app.manager() == nil || app.manager().context == nil {
+		return false
+	}
+	v, err := semver.ParseVersion(app.manager().context.TauriCrateVersion)
+	return err == nil && v.Major == 2 && v.Minor < minor
+}
+
+func normalizePathCommand(invoke ipc.Invoke, p, goos string) string {
+	// The empty string only became equivalent to "." in Tauri 2.12.
+	if p == "" && pathCommandBefore(invoke, 12) {
+		return ""
+	}
+	return path.NormalizeForOS(p, goos)
+}
+
+func joinPathCommand(invoke ipc.Invoke, paths []string, goos string) string {
+	if slices.Contains(paths, "") && pathCommandBefore(invoke, 6) {
+		return path.JoinBefore26(paths, goos)
+	}
+	return path.JoinForOS(paths, goos)
 }
 
 func managedPathResolver(app *AppHandle, required bool, commandName string) (*path.PathResolver, error) {
@@ -297,7 +323,7 @@ func pathPluginForOS(goos string) (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				_ = invoke.Resolver.ResolveAny(path.NormalizeForOS(p, goos))
+				_ = invoke.Resolver.ResolveAny(normalizePathCommand(invoke, p, goos))
 				return true
 
 			case "join":
@@ -305,7 +331,7 @@ func pathPluginForOS(goos string) (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				_ = invoke.Resolver.ResolveAny(path.JoinForOS(paths, goos))
+				_ = invoke.Resolver.ResolveAny(joinPathCommand(invoke, paths, goos))
 				return true
 
 			case "dirname":
