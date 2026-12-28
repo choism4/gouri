@@ -34,6 +34,26 @@ var initialTemplate string
 //go:embed init-2.4.js
 var template24 string
 
+// notificationAPI records changes to the desktop plugin. The zero
+// value is the current API, including when no Cargo.lock was supplied.
+type notificationAPI struct {
+	basicCommands     bool
+	ignoreSound       bool
+	beforeChronometer bool
+}
+
+func apiForVersion(version string) notificationAPI {
+	v, err := semver.ParseVersion(version)
+	if err != nil || v.Major != 2 {
+		return notificationAPI{}
+	}
+	return notificationAPI{
+		basicCommands:     v.Minor < 6,
+		ignoreSound:       v.Minor < 3 || v.Minor == 3 && v.Patch == 0,
+		beforeChronometer: v.Minor < 8,
+	}
+}
+
 func initScript() string { return scriptForVersion("") }
 
 func scriptForVersion(version string) string {
@@ -77,8 +97,7 @@ func Init() *tauri.Plugin {
 				return ipc.InvalidType(v, "unit")
 			}
 			n = initDesktop(app)
-			v, err := semver.ParseVersion(app.PluginVersion("notification"))
-			n.basicCommands = err == nil && v.Major == 2 && v.Minor < 6
+			n.notificationAPI = apiForVersion(app.PluginVersion("notification"))
 			tauri.Manage(app, n)
 			return nil
 		},

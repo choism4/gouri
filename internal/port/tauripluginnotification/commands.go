@@ -85,7 +85,11 @@ func (n *Notification) handleAsyncCommand(cmd string, i ipc.Invoke) (ipc.InvokeR
 
 	case "notify":
 		var options NotificationData
-		if err := arg("options", &options); err != nil {
+		var target any = &options
+		if n.beforeChronometer {
+			target = (*originalNotificationData)(&options)
+		}
+		if err := arg("options", target); err != nil {
 			return ipc.InvokeResponseBody{}, err
 		}
 		b := n.Builder()
