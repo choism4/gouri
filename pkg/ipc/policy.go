@@ -80,6 +80,9 @@ type IPCPolicy struct {
 	selection *commandSelection
 	// Older dialog plugins expose three independent message permissions.
 	dialogQuestions bool
+	// Command names in a source plugin manifest are literal. Native Gouri
+	// policies also support camelCase aliases. Immutable after loading.
+	sourcePlugins map[string]bool
 }
 
 // AllowAll returns a policy without permission checks for the application's own
@@ -236,6 +239,7 @@ func (p *IPCPolicy) Clone() *IPCPolicy {
 		ScopedACL:             p.ScopedACL,
 		AllowAllCommands:      p.AllowAllCommands,
 		dialogQuestions:       p.dialogQuestions,
+		sourcePlugins:         p.sourcePlugins,
 		security:              p.security,
 		selection:             p.selection, // immutable once the policy is loaded
 	}
@@ -420,8 +424,9 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 
 	effOrigin := c.effectiveOrigin()
 	gate, hasGate := p.compatGate(cmd)
+	literal := p.sourceCommand(cmd)
 	matches := func(list []string) bool {
-		return commandListMatches(list, cmd) || (hasGate && commandListMatches(list, gate))
+		return commandListMatches(list, cmd, literal) || (hasGate && commandListMatches(list, gate, literal))
 	}
 
 	matchedWindow := false
@@ -440,7 +445,8 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 		// Locality belongs to the caller. Only the explicit remote origin
 		// patterns vary per rule. Global denials still apply across windows.
 		originOK := r.matchesOrigin(c, local)
-		if originOK && matches(r.DeniedCommands) {
+		// Keep any explicit host denial effective under both spellings.
+		if originOK && (commandListMatches(r.DeniedCommands, cmd, false) || (hasGate && commandListMatches(r.DeniedCommands, gate, false))) {
 			denied = true
 		}
 		globalScope := r.GlobalScopes[plugin]
@@ -496,7 +502,8 @@ func CommandCovers(entry, cmd string) bool {
 // CommandCovers applies only the aliases of the project's plugin versions.
 func (p *IPCPolicy) CommandCovers(entry, cmd string) bool {
 	gate, hasGate := p.compatGate(cmd)
-	return commandMatches(entry, cmd) || (hasGate && commandMatches(entry, gate))
+	literal := p.sourceCommand(cmd)
+	return commandMatches(entry, cmd, literal) || (hasGate && commandMatches(entry, gate, literal))
 }
 
 // compatCommandGates maps commands the @gouri-apps/tauri-compat shims (and

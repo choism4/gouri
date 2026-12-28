@@ -137,3 +137,45 @@ func TestProjectDialogPermissions(t *testing.T) {
 		}
 	}
 }
+
+// The published notification guest used listChannels and registerListener
+// in several releases. The desktop permission names have snake_case.
+func TestSourcePluginCommandNames(t *testing.T) {
+	const prefix = "plugin:notification|"
+	original := sourcePluginPolicy(t, "notification", "2.4.0", "notification:default")
+	for _, p := range []*IPCPolicy{original, original.Clone()} {
+		for _, pair := range [][2]string{{"list_channels", "listChannels"}, {"register_listener", "registerListener"}} {
+			name, alias := prefix+pair[0], prefix+pair[1]
+			if !p.CommandCovers(name, name) || p.Authorize("main", "gouri://localhost", "gouri://localhost/", name) != nil {
+				t.Errorf("missing declared command %s", name)
+			}
+			if p.CommandCovers(name, alias) || p.Authorize("main", "gouri://localhost", "gouri://localhost/", alias) == nil {
+				t.Errorf("undeclared name %s matched %s", alias, name)
+			}
+			if !CommandCovers(name, alias) {
+				t.Errorf("lost native Gouri alias for %s", name)
+			}
+		}
+	}
+	legacy := sourcePluginPolicy(t, "notification", "2.0.0", "notification:allow-list-channels")
+	if legacy.Authorize("main", "gouri://localhost", "gouri://localhost/", prefix+"listChannels") == nil {
+		t.Fatal("explicit permission matched an undeclared name")
+	}
+	legacy.Rules[0].DeniedCommands = []string{prefix + "listChannels"}
+	if legacy.Authorize("main", "gouri://localhost", "gouri://localhost/", prefix+"list_channels") == nil {
+		t.Fatal("lost an explicit host denial")
+	}
+}
+
+func TestSourcePluginKeepsCompatibilityGates(t *testing.T) {
+	p := sourcePluginPolicy(t, "fs", "2.5.1", "fs:allow-watch")
+	if !p.CommandCovers("plugin:fs|watch", "plugin:fs|watch_immediate") {
+		t.Fatal("explicit watch alias not recognized")
+	}
+	if p.CommandCovers("plugin:fs|read_text_file", "plugin:fs|readTextFile") {
+		t.Fatal("undeclared name accepted")
+	}
+	if !p.CommandCovers("plugin:fs|read_text_file", "plugin:fs|read_text_file") {
+		t.Fatal("declared name not recognized")
+	}
+}

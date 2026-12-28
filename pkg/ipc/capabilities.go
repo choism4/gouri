@@ -114,7 +114,16 @@ func LoadProjectCapabilities(fsys fs.FS, dir string, cfg core.Config) (*IPCPolic
 // selection when the build host and application have different CPUs.
 func LoadProjectCapabilitiesForArch(fsys fs.FS, dir string, cfg core.Config, goarch string) (*IPCPolicy, error) {
 	features, _ := cfg.Build.TauriForArch(goarch)
-	return loadCapabilities(fsys, dir, cfg.App.Security, projectCoreMinor(cfg), cfg.Build.TauriPluginVersions, cfg.Build.RemoveUnusedCommands, features == nil || features.ConfigJSON5)
+	policy, err := loadCapabilities(fsys, dir, cfg.App.Security, projectCoreMinor(cfg), cfg.Build.TauriPluginVersions, cfg.Build.RemoveUnusedCommands, features == nil || features.ConfigJSON5)
+	if err == nil && policy != nil && cfg.App.TauriWindowDefaults && len(cfg.Build.TauriPluginVersions) > 0 {
+		policy.sourcePlugins = make(map[string]bool, len(cfg.Build.TauriPluginVersions))
+		for name, version := range cfg.Build.TauriPluginVersions {
+			if version != "" {
+				policy.sourcePlugins["plugin:"+name] = true
+			}
+		}
+	}
+	return policy, err
 }
 
 // LoadCapabilities builds the IPCPolicy of an application from its capability

@@ -100,6 +100,7 @@ packages. For example, the following choices affect existing applications.
 | --- | --- |
 | [Clipboard manager](../internal/port/tauripluginclipboardmanager/lib.go) | In 2.0.0 and 2.0.1, `readImage()` exposes PNG bytes through `rgba()`. From 2.0.2 it exposes the actual pixels. |
 | [Log](../internal/port/tauripluginlog/lib.go) | A supplied location is the target through 2.0.2. It gains the prefix `webview:` in 2.0.3 and `webview::` in 2.9.2. |
+| [Notification](../internal/port/tauripluginnotification/commands.go) | Desktop delivery starts forwarding sound in 2.3.1. Action callbacks start in 2.6. The three chronometer fields are only validated and included in event data from 2.8. |
 | [Opener](../internal/port/tauripluginopener/commands.go) | The reveal command accepts `path` before 2.5 and `paths` from 2.5. |
 | [Updater](../internal/port/tauripluginupdater/commands.go) | Before 2.7 an empty check returns metadata with `available: false`. From 2.7 it returns `null`. Versions 2.8 through 2.11 read `allowDowngrades` from the check request. From 2.12 the setting belongs to the plugin configuration. |
 | [HTTP](../internal/port/tauripluginhttp/lib.go) | Through 2.3 the guest receives a complete response. Versions 2.4.0 through 2.5.4 use channels with different end markers. From 2.5.5 the guest pulls chunks. In 2.10 cancellation can interrupt a pending body read. |
@@ -116,6 +117,11 @@ Direct HTTP/1 streams keep the server's chunk boundaries when the transport
 can observe them. Socket timing can split a chunk further. TLS, proxies and
 custom dialers use the Go transport's decoded reads. Exact progress timing
 and packet sizes can vary between runs.
+
+Permission checks for a plugin recorded by a migrated Tauri 2 project use
+the original command spelling. Some older notification scripts call
+`listChannels` or `registerListener`. Their snake_case permissions alone
+do not grant these names. Native Gouri policies retain the usual aliases.
 
 With `app.withGlobalTauri` the [plugin scripts](../internal/tauriguest/README.md)
 cover 346 releases of 21 official plugins. For example, the global

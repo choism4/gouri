@@ -175,22 +175,30 @@ func camelToSnake(s string) string {
 	return b.String()
 }
 
-// commandMatches reports whether pattern matches cmd either literally or in
-// canonical Tauri form, so camelCase/snake_case aliases of the same command can
-// never be used to step around an allow or deny entry.
-func commandMatches(pattern, cmd string) bool {
+// sourceCommand selects the literal spelling used by the original plugin.
+func (p *IPCPolicy) sourceCommand(cmd string) bool {
+	if p == nil || len(p.sourcePlugins) == 0 {
+		return false
+	}
+	prefix, _, ok := strings.Cut(cmd, "|")
+	return ok && p.sourcePlugins[prefix]
+}
+
+// commandMatches also checks camelCase/snake_case aliases for native
+// Gouri policies and for explicit host denials.
+func commandMatches(pattern, cmd string, literal bool) bool {
 	if pattern == "" {
 		return false
 	}
 	if matchGlob(pattern, cmd) {
 		return true
 	}
-	return matchGlob(CanonicalCommand(pattern), CanonicalCommand(cmd))
+	return !literal && matchGlob(CanonicalCommand(pattern), CanonicalCommand(cmd))
 }
 
-func commandListMatches(patterns []string, cmd string) bool {
-	for _, p := range patterns {
-		if commandMatches(p, cmd) {
+func commandListMatches(patterns []string, cmd string, literal bool) bool {
+	for _, pattern := range patterns {
+		if commandMatches(pattern, cmd, literal) {
 			return true
 		}
 	}
