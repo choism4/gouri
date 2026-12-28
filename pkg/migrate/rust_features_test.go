@@ -187,6 +187,7 @@ func TestMigratePreserveOrder(t *testing.T) {
 	const manifest = `[package]
 name="notes"
 version="1.0.0"
+edition="2021"
 [dependencies]
 tauri="2"
 wire={package="serde_json",version="1"}
@@ -231,6 +232,7 @@ func TestMigrateJSONNumbers(t *testing.T) {
 	const manifest = `[package]
 name="notes"
 version="1.0.0"
+edition="2021"
 [dependencies]
 tauri="2"
 wire={package="serde_json",version="1"}

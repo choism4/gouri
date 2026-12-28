@@ -57,7 +57,7 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 	manifest, lockDir, ws := c.cargo.manifest, c.cargo.lockDir, c.cargo.fields
 	selected := selectCargoFeatures(manifest, features)
 	app := &sourceCrate{dir, lockDir, manifest}
-	graph := serdeSources{project, map[string]*sourceCrate{dir: app}}
+	graph := serdeSources{root: project, byDir: map[string]*sourceCrate{dir: app}, unified: c.cargo.unifiedFeatures}
 	selection := func(arch string) (core.TauriTarget, bool) {
 		dest := cargoTarget{platform: c.platform, arch: arch}
 		value, ok := selected.tauri(manifest, dest)
@@ -66,7 +66,7 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 			value.Features.JSONPreserveOrder = f.PreserveOrder
 			// generate_context! builds JSON values in the host and the
 			// application builds them again when expanding the emitted code.
-			value.Features.JSONConfigOrder = f.PreserveOrder && graph.forTarget(app, features, dest, true).PreserveOrder
+			value.Features.JSONConfigOrder = f.PreserveOrder && (graph.unified || graph.forTarget(app, features, dest, true).PreserveOrder)
 			value.Features.JSONFloatRoundtrip = f.FloatRoundtrip
 			value.Features.JSONArbitraryPrecision = f.ArbitraryPrecision
 		}
@@ -249,6 +249,7 @@ type cargoMember struct {
 	versions         map[string]string
 	manifest, fields map[string]any
 	lockDir          string
+	unifiedFeatures  bool // workspace uses Cargo resolver 1
 }
 
 func loadCargoMember(root, abs string) cargoMember {
@@ -268,13 +269,39 @@ func loadCargoMember(root, abs string) cargoMember {
 	defer src.Close()
 	manifest := readManifest(src, ".")
 	lockDir, fields := resolveWorkspace(project, dir, manifest)
+	rootManifest := manifest
 	if manifest != nil && lockDir != "" && lockDir != dir {
-		// Cargo ignores profiles in workspace members.
-		manifest["profile"] = readManifest(project, lockDir)["profile"]
+		// Cargo ignores profiles and resolver settings in workspace members.
+		rootManifest = readManifest(project, lockDir)
+		manifest["profile"] = rootManifest["profile"]
 	}
-	member := cargoMember{manifest: manifest, lockDir: lockDir, fields: fields}
+	member := cargoMember{manifest: manifest, lockDir: lockDir, fields: fields, unifiedFeatures: cargoResolverOne(rootManifest)}
 	member.versions = lockedVersions(project, member)
 	return member
+}
+
+// Resolver selection belongs to the workspace root. A virtual workspace
+// has no root edition to infer it from. Cargo defaults it to resolver 1.
+func cargoResolverOne(root map[string]any) bool {
+	if root == nil {
+		return false
+	}
+	ws, _ := root["workspace"].(map[string]any)
+	pkg, _ := root["package"].(map[string]any)
+	for _, table := range []map[string]any{ws, pkg} {
+		if resolver, ok := table["resolver"].(string); ok {
+			return resolver == "1"
+		}
+	}
+	if pkg == nil {
+		return ws != nil
+	}
+	edition, _ := pkg["edition"].(string)
+	if inherit, _ := pkg["edition"].(map[string]any); inherit["workspace"] == true {
+		defaults, _ := ws["package"].(map[string]any)
+		edition, _ = defaults["edition"].(string)
+	}
+	return edition == "" || edition == "2015" || edition == "2018"
 }
 
 func cargoWorkspace(root *os.Root, dir, workspace string) (string, map[string]any) {

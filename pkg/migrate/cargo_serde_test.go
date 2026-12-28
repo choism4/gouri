@@ -98,6 +98,7 @@ func TestCommandNumberFeaturesIgnoreUnrelatedCrates(t *testing.T) {
 	writeFile(t, filepath.Join(app, "Cargo.toml"), `[package]
 name="app"
 version="1.0.0"
+edition="2021"
 [dependencies]
 model={path="model",optional=true}
 other={path="../../other"}
@@ -172,5 +173,86 @@ serde_json={version="1",features=["float_roundtrip","arbitrary_precision"]}`)
 				t.Errorf("%s/%s: %+v", goos, arch, got)
 			}
 		}
+	}
+}
+
+func TestCargoResolverJSONFeatures(t *testing.T) {
+	const deps = `
+[dependencies]
+tauri="2"
+serde_json="1"
+[build-dependencies]
+serde_json={version="1",features=["preserve_order"]}
+[target.'cfg(target_os="windows")'.dependencies]
+serde_json={version="1",features=["float_roundtrip"]}
+[target.'cfg(target_os="macos")'.build-dependencies]
+serde_json={version="1",features=["arbitrary_precision"]}
+`
+	const member = `[package]
+name="app"
+version="1.0.0"
+`
+	for _, test := range []struct {
+		name, workspace, app string
+		shared               bool
+	}{
+		{"2015", "", "", true},
+		{"2018", "", `edition="2018"`, true},
+		{"2021", "", `edition="2021"`, false},
+		{"2024", "", `edition="2024"`, false},
+		{"explicit one", "", `edition="2021"
+resolver="1"`, true},
+		{"explicit two", "", `edition="2018"
+resolver="2"`, false},
+		{"virtual workspace", `[workspace]
+members=["src-tauri"]`, `edition="2024"
+resolver="3"`, true},
+		{"workspace override", `[workspace]
+members=["src-tauri"]
+resolver="2"`, `edition="2018"
+resolver="1"`, false},
+		{"root edition", `[package]
+name="top"
+version="1.0.0"
+edition="2024"
+[workspace]
+members=["src-tauri"]`, `edition="2018"`, false},
+		{"inherited edition", `[package]
+name="top"
+version="1.0.0"
+edition.workspace=true
+[workspace]
+members=["src-tauri"]
+[workspace.package]
+edition="2021"`, "", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			app := filepath.Join(root, "src-tauri")
+			if test.workspace != "" {
+				writeFile(t, filepath.Join(root, "Cargo.toml"), test.workspace)
+			}
+			writeFile(t, filepath.Join(app, "Cargo.toml"), member+test.app+deps)
+			writeFile(t, filepath.Join(app, "tauri.conf.json"), `{"identifier":"org.example.resolver"}`)
+			m := loadCargoMember(root, app)
+			if m.unifiedFeatures != test.shared {
+				t.Fatalf("shared = %v", m.unifiedFeatures)
+			}
+			order, exact, arbitrary := serdeFeatureConditions(root, app, m, nil)
+			if test.shared {
+				if order != "true" || exact != "true" || arbitrary != "true" {
+					t.Fatalf("resolver 1: %q / %q / %q", order, exact, arbitrary)
+				}
+			} else if order != "" || exact != `runtime.GOOS == "windows"` || arbitrary != "" {
+				t.Fatalf("resolver 2 or 3: %q / %q / %q", order, exact, arbitrary)
+			}
+			res, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: app, ProjectRoot: root})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f := res.Config.Build.TauriFeatures; f == nil || f.JSONConfigOrder != test.shared || f.JSONPreserveOrder != test.shared || f.JSONFloatRoundtrip != test.shared || f.JSONArbitraryPrecision != test.shared {
+				t.Fatalf("translated features %+v", f)
+			}
+		})
 	}
 }

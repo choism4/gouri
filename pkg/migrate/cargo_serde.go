@@ -18,8 +18,9 @@ type sourceCrate struct {
 }
 
 type serdeSources struct {
-	root  *os.Root
-	byDir map[string]*sourceCrate
+	root    *os.Root
+	byDir   map[string]*sourceCrate
+	unified bool
 }
 
 func (g *serdeSources) dependency(parent *sourceCrate, name string, fields map[string]any) *sourceCrate {
@@ -42,7 +43,7 @@ func (g *serdeSources) dependency(parent *sourceCrate, name string, fields map[s
 	if !seen {
 		manifest := readManifest(g.root, dir)
 		lib, _ := manifest["lib"].(map[string]any)
-		if manifest != nil && lib["proc-macro"] != true && lib["proc_macro"] != true {
+		if manifest != nil && (g.unified || lib["proc-macro"] != true && lib["proc_macro"] != true) {
 			ws, _ := resolveWorkspace(g.root, dir, manifest)
 			node = &sourceCrate{dir, ws, manifest}
 		}
@@ -57,10 +58,17 @@ func (g *serdeSources) dependency(parent *sourceCrate, name string, fields map[s
 	return nil
 }
 
-// Cargo's resolver v2 combines target features for the same package,
+// Cargo combines features of each package in a dependency graph,
 // including features forwarded down separate paths. Only reconsider a
 // package when a new feature arrives or default features become enabled.
 func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target cargoTarget, build bool) (f serdejson.Features) {
+	if g.unified {
+		// Resolver 1 unifies build and normal dependencies, proc macros
+		// and target-specific edges even for inactive platforms. Restrict
+		// the union to JSON features. Plugin activation and permissions
+		// still follow the application's actual compilation target.
+		target = cargoTarget{platform: "*"}
+	}
 	active := map[*sourceCrate]crate{app: {features: requested}}
 	queue := []*sourceCrate{app}
 	for len(queue) > 0 {
@@ -68,9 +76,7 @@ func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target ca
 		queue = queue[1:]
 		c := active[node]
 		s := cargoFeaturesWithDefaults(node.manifest, c.features, !c.noDefaults)
-		// A build script starts at [build-dependencies]. The crates it
-		// imports in turn use their normal [dependencies] in the host graph.
-		s.eachDependency(node.manifest, build && node == app, target, func(name string, dep crate, fields map[string]any) {
+		visit := func(name string, dep crate, fields map[string]any) {
 			if name == "serde_json" {
 				f.PreserveOrder = f.PreserveOrder || dep.has("preserve_order")
 				f.FloatRoundtrip = f.FloatRoundtrip || dep.has("float_roundtrip")
@@ -89,7 +95,15 @@ func (g *serdeSources) forTarget(app *sourceCrate, requested []string, target ca
 			}
 			active[child] = dep
 			queue = append(queue, child)
-		})
+		}
+		// A build script starts at [build-dependencies]. The crates it
+		// imports in turn use their normal [dependencies] in the host graph.
+		if g.unified || !build || node != app {
+			s.eachDependency(node.manifest, false, target, visit)
+		}
+		if g.unified || build && node == app {
+			s.eachDependency(node.manifest, true, target, visit)
+		}
 	}
 	return
 }
@@ -126,7 +140,7 @@ func serdeFeatureConditions(root, src string, member cargoMember, configs map[st
 		defer project.Close()
 	}
 	app := &sourceCrate{dir, member.lockDir, member.manifest}
-	graph := serdeSources{project, map[string]*sourceCrate{dir: app}}
+	graph := serdeSources{root: project, byDir: map[string]*sourceCrate{dir: app}, unified: member.unifiedFeatures}
 	var ordered, exact, precision []cargoTarget
 	total := 0
 	for _, platform := range tauriPlatforms {

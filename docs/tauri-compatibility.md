@@ -761,7 +761,10 @@ were outside that run.
    `float_roundtrip`, `preserve_order` and `arbitrary_precision` in the app and
    through local Cargo paths inside the selected project. It accounts for
    target-specific dependencies, workspace aliases, default features and
-   optional packages. `float_roundtrip` retains the original value here.
+   optional packages. Cargo resolver 1 combines JSON features from
+   normal, build and target dependencies. Resolvers 2 and 3 separate
+   the host and target. A workspace uses the root resolver setting.
+   `float_roundtrip` retains the original value here.
    Built-in command arguments use these features too. Store keeps nested
    object order in its default values, changes, reads and saves when the
    source enables `preserve_order`. The store's top-level keys are a Rust
