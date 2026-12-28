@@ -343,7 +343,7 @@ func buildRuntimeAuthority(policy *ipc.IPCPolicy, goos string, source *Applicati
 				continue
 			}
 			for _, cmd := range sc.Commands {
-				canon := ipc.CanonicalCommand(cmd)
+				canon := policy.CommandKey(cmd)
 				cur := cmdScopes[canon]
 				cur.Allow = append(cur.Allow, allow...)
 				cur.Deny = append(cur.Deny, deny...)
@@ -352,7 +352,7 @@ func buildRuntimeAuthority(policy *ipc.IPCPolicy, goos string, source *Applicati
 		}
 
 		for _, cmd := range rule.AllowedCommands {
-			canon := ipc.CanonicalCommand(cmd)
+			canon := policy.CommandKey(cmd)
 			var scopeID *acl.ScopeKey
 			if sc, ok := cmdScopes[canon]; ok {
 				nextScopeID++
@@ -385,7 +385,7 @@ func buildRuntimeAuthority(policy *ipc.IPCPolicy, goos string, source *Applicati
 		}
 		if denyAllWindows {
 			for _, cmd := range rule.DeniedCommands {
-				canon := ipc.CanonicalCommand(cmd)
+				canon := policy.CommandKey(cmd)
 				for _, ctx := range contexts {
 					resolved.DeniedCommands[canon] = append(resolved.DeniedCommands[canon], acl.ResolvedCommand{
 						Context:      ctx,

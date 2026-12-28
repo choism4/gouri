@@ -343,7 +343,7 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 	if command != port.FetchChannelCommand && d.Policy != nil && d.Policy.ScopedACL && d.Policy.IsActive() {
 		ctx = ipc.WithCommandScope(ctx, scope)
 	}
-	return ctx, ipc.CanonicalCommand(command), nil
+	return ctx, policy.CommandKey(command), nil
 }
 
 // Scripts keeps the port's marked key closure separate and top-frame-only.

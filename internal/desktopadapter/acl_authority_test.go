@@ -474,3 +474,91 @@ func TestExplicitEmptyTauriTargets(t *testing.T) {
 		t.Fatal("accepted missing identity without a registered view")
 	}
 }
+
+// Before fs 2.5.2 these are literal command names. The plugin will
+// report "not found" after authorization. Later manifests use scopes.
+func TestSourceCommandWireNames(t *testing.T) {
+	fs := fstest.MapFS{"main.json": {Data: []byte(`{"identifier":"main","windows":["main"],"permissions":["fs:default"]}`)}}
+	for _, version := range []string{"2.5.1", "2.5.2"} {
+		var cfg core.Config
+		cfg.App.TauriWindowDefaults = true
+		cfg.Build.TauriPluginVersions = map[string]string{"fs": version}
+		policy, err := ipc.LoadProjectCapabilities(fs, ".", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, view, r := policyFixture(t, IPCOptions{Policy: policy})
+		p.Authority, err = BuildRuntimeAuthority(policy, "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, cmd := range []string{"scope-app-index", "scope-app-recursive", "scope_app_index", "scopeAppRecursive"} {
+			r.Command = "plugin:fs|" + cmd
+			answer, why := p.Authorize(view, r)
+			req, _, ok := answer.For(view)
+			want := version == "2.5.1" && strings.Contains(cmd, "-")
+			if ok != want || ok && req.Command != r.Command || !ok && why == "" {
+				t.Errorf("%s %s: allowed %t, got %q, reason %q", version, r.Command, ok, req.Command, why)
+			}
+		}
+	}
+}
+
+func TestInlinedCommandsKeepDistinctScopes(t *testing.T) {
+	fs := fstest.MapFS{"main.json": {Data: []byte(`{"identifier":"main","windows":["main"],"permissions":[
+ {"identifier":"reader:one","allow":["first"]},{"identifier":"reader:two","allow":["second"]}]}`)}}
+	var cfg core.Config
+	cfg.App.TauriWindowDefaults = true
+	cfg.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{"permissions":{
+   "one":{"identifier":"one","commands":{"allow":["listEntries"]}},
+   "two":{"identifier":"two","commands":{"allow":["list_entries"]}}
+ }}`)}
+	policy, err := ipc.LoadProjectCapabilities(fs, ".", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, view, r := policyFixture(t, IPCOptions{Policy: policy})
+	p.Authority, err = BuildRuntimeAuthority(policy, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cmd, want := range map[string]string{"listEntries": "first", "list_entries": "second", "list-entries": ""} {
+		r.Command = "plugin:reader|" + cmd
+		answer, why := p.Authorize(view, r)
+		_, entries, ok := answer.For(view)
+		if want == "" {
+			if ok || why == "" {
+				t.Fatalf("unexpected name %s accepted", cmd)
+			}
+			continue
+		}
+		if !ok || len(entries) != 1 {
+			t.Errorf("%s got %d matches: %s", cmd, len(entries), why)
+			continue
+		}
+		scope, err := port.ResolveCommandScope(p.Authority, entries, func(v acl.Value) (string, error) {
+			if v.Kind != acl.ValueString {
+				return "", errors.New("expected a string scope")
+			}
+			return v.String, nil
+		})
+		if err != nil || len(scope.Allows()) != 1 || *scope.Allows()[0] != want {
+			t.Errorf("%s: wanted just %q, got %d entries, error %v", cmd, want, len(scope.Allows()), err)
+		}
+	}
+	// An explicit host denial still applies to all spellings.
+	denied := policy.Clone()
+	denied.Rules[0].DeniedCommands = []string{"plugin:reader|list_entries"}
+	p, view, r = policyFixture(t, IPCOptions{Policy: denied})
+	p.Authority, err = BuildRuntimeAuthority(denied, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"list_entries", "listEntries"} {
+		r.Command = "plugin:reader|" + cmd
+		answer, why := p.Authorize(view, r)
+		if _, _, ok := answer.For(view); ok || why == "" {
+			t.Errorf("expected explicit denial for %s", cmd)
+		}
+	}
+}

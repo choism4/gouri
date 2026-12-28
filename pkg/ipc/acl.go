@@ -186,6 +186,16 @@ func (p *IPCPolicy) sourceCommand(cmd string) bool {
 	return ok && p.sourcePlugins[prefix]
 }
 
+// CommandKey names the command in this policy's permission and scope
+// tables. A Tauri plugin may declare two commands whose spellings would
+// be aliases in a native Gouri policy.
+func (p *IPCPolicy) CommandKey(cmd string) string {
+	if p.sourceCommand(cmd) {
+		return cmd
+	}
+	return CanonicalCommand(cmd)
+}
+
 // commandMatches also checks camelCase/snake_case aliases for native
 // Gouri policies and for explicit host denials.
 func commandMatches(pattern, cmd string, literal bool) bool {
