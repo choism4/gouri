@@ -192,6 +192,10 @@ func TestGuestOnlyDoesNotRegister(t *testing.T) {
 	if a.set.err != nil || !slices.Equal(a.set.guestOnly, []string{"fs"}) || len(a.set.plugins) != 1 || a.set.plugins[0].Name != "os" {
 		t.Fatalf("registered guests %v, plugins %v: %v", a.set.guestOnly, a.set.plugins, a.set.err)
 	}
+	override := made(WithTauriPlugins(guest), WithTauriPlugins(fs))
+	if len(override.set.plugins) != 1 || len(override.set.globalAPIs) != 1 {
+		t.Error("a compiled script must occur only once when adding an explicit backend")
+	}
 	both := made(WithTauriPlugins(fs, tauriplugin.OS()))
 	if len(both.set.plugins) != 2 || len(a.set.globalAPIs) != 2 || !slices.Equal(a.set.globalAPIs, both.set.globalAPIs) {
 		t.Fatal("missing a compiled JavaScript API or modified the original registration")

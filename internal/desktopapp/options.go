@@ -166,7 +166,9 @@ func WithTauriPlugins(plugins ...tauripluginref.Plugin) Option {
 				a.set.fail(fmt.Errorf("runtime: %q is not a plugin of pkg/tauriplugin", p.Name))
 				continue
 			}
-			if port.GlobalAPI != "" {
+			// A guest API is compiled once even when a later option
+			// registers the backend. Most scripts define a read-only property.
+			if port.GlobalAPI != "" && !slices.Contains(a.set.globalAPIs, port.GlobalAPI) {
 				a.set.globalAPIs = append(a.set.globalAPIs, port.GlobalAPI)
 			}
 			if only {
