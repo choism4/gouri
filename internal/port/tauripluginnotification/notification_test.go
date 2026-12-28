@@ -204,6 +204,26 @@ func TestRegisterActionTypesAndRemoveActive(t *testing.T) {
 	}
 }
 
+func TestSourceNotificationCommands(t *testing.T) {
+	n := initDesktop(nil)
+	n.basicCommands = true
+	for _, cmd := range []string{"register_action_types", "remove_active", "register_listener", "remove_listener"} {
+		i, _ := testInvoke(cmd, map[string]any{})
+		if n.extendAPI()(i) {
+			t.Errorf("desktop pre-2.6 registered %s", cmd)
+		}
+	}
+	script := Init().InitializationScriptForVersion
+	if script("2.0.0") != script("2.3.3") || script("2.3.3") == script("2.4.0") || script("2.4.0") == script("2.5.0") || script("2.5.0") != initScript() {
+		t.Fatal("wrong source notification template")
+	}
+	for _, v := range []string{"2.0.0", "2.4.0", "2.8.1"} {
+		if strings.Contains(script(v), "__TEMPLATE_windows__") {
+			t.Errorf("left template in %s", v)
+		}
+	}
+}
+
 func TestInitScriptTemplateReplacement(t *testing.T) {
 	s := initScript()
 	if strings.Contains(s, "__TEMPLATE_windows__") {

@@ -26,6 +26,65 @@ func sourcePluginPolicy(t *testing.T, plugin, version string, permissions ...str
 	return policy
 }
 
+func TestPluginCommandIntroductions(t *testing.T) {
+	for _, tc := range []struct {
+		plugin, permission, cmd, last, first string
+	}{
+		{"http", "default", "fetch_cancel_body", "2.5.4", "2.5.5"},
+		{"notification", "default", "remove_listener", "2.4.0", "2.5.0"},
+		{"fs", "allow-write-file", "open", "2.0.3", "2.1.0"},
+		{"fs", "allow-write-file", "write", "2.0.3", "2.1.0"},
+		{"fs", "allow-read-text-file-lines", "read_text_file_lines_next", "2.0.3", "2.1.0"},
+		{"fs", "read-meta", "size", "2.0.3", "2.1.0"},
+		{"fs", "write-files", "open", "2.7.0", "2.7.1"},
+		{"fs", "allow-appdata-write-recursive", "open", "2.7.0", "2.7.1"},
+	} {
+		t.Run(tc.plugin+"/"+tc.permission+"/"+tc.cmd, func(t *testing.T) {
+			name := "plugin:" + tc.plugin + "|" + tc.cmd
+			for v, want := range map[string]bool{tc.last: false, tc.first: true, "": true} {
+				p := sourcePluginPolicy(t, tc.plugin, v, tc.plugin+":"+tc.permission).Clone()
+				if got := p.Authorize("main", "gouri://localhost", "gouri://localhost/", name) == nil; got != want || p.RetainsCommand(name) != want {
+					t.Errorf("source %q: allowed %t retained %t, want %t", v, got, p.RetainsCommand(name), want)
+				}
+			}
+		})
+	}
+	// 2.5.2 replaced literal command names with references to scopes.
+	for version, want := range map[string]bool{"2.5.1": true, "2.5.2": false} {
+		p := sourcePluginPolicy(t, "fs", version, "fs:default")
+		for _, name := range []string{"plugin:fs|scope-app-index", "plugin:fs|scope-app-recursive"} {
+			if p.RetainsCommand(name) != want {
+				t.Errorf("%q has unexpected selection of %s", version, name)
+			}
+		}
+	}
+}
+
+func TestUnavailablePluginPermissions(t *testing.T) {
+	for _, tc := range []struct{ plugin, version, permission string }{
+		{"http", "2.5.4", "allow-fetch-cancel-body"},
+		{"notification", "2.4.0", "deny-remove-listener"},
+		{"clipboard-manager", "2.4.2", "allow-write-secret"},
+		{"fs", "2.0.3", "allow-size"},
+		{"fs", "2.4.5", "allow-start-accessing-security-scoped-resource"},
+		{"fs", "2.4.5", "deny-stop-accessing-security-scoped-resource"},
+		{"store", "2.0.0", "allow-get-store"},
+		{"store", "2.0.1", "deny-reload"},
+		{"store", "2.1.0", "allow-create-store"},
+		{"positioner", "2.0.1", "deny-set-tray-icon-state"},
+		{"positioner", "2.0.2", "default"},
+		{"positioner", "2.0.2", "allow-move-window-constrained"},
+	} {
+		var cfg core.Config
+		cfg.Build.TauriPluginVersions = map[string]string{tc.plugin: tc.version}
+		id := tc.plugin + ":" + tc.permission
+		files := capFS(map[string]string{"main.json": `{"identifier":"main","windows":["main"],"permissions":["` + id + `"]}`})
+		if p, err := LoadProjectCapabilities(files, "capabilities", cfg); err == nil {
+			t.Errorf("accepted %s on %s: %+v", id, tc.version, p)
+		}
+	}
+}
+
 func TestProjectStorePermissions(t *testing.T) {
 	for _, v := range []string{"2.0.0", "2.0.1", "2.1.0", "2.5.1", ""} {
 		p := sourcePluginPolicy(t, "store", v, "store:default")

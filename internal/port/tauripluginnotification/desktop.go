@@ -116,8 +116,9 @@ func performedPayload(actionID string, notification any) map[string]any {
 
 // Notification mirrors crate::desktop::Notification.
 type Notification struct {
-	app    *tauri.AppHandle
-	shared *shared
+	basicCommands bool // desktop plugins before 2.6 registered just the original three commands
+	app           *tauri.AppHandle
+	shared        *shared
 }
 
 func initDesktop(app *tauri.AppHandle) *Notification {

@@ -205,6 +205,9 @@ func (p translatedPlugin) registration(c crate, setup pluginSetup, locked string
 	if setup.call != "" {
 		source = setup.call
 	}
+	if p.name == "positioner" && !c.has("tray-icon") {
+		return "tauriplugin.PositionerWithoutTray()", nil
+	}
 	if p.name == "fs" {
 		return c.fsSource(locked), nil
 	}

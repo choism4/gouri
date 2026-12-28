@@ -167,6 +167,9 @@ func PersistedScope(opts ...PersistedScopeOption) Plugin {
 // center of the screen, or beside the icon in the tray after it gave the events of the icon to handleIconState.
 func Positioner() Plugin { return plugin(tauripluginpositioner.Init()) }
 
+// PositionerWithoutTray exposes only the screen positions and move_window.
+func PositionerWithoutTray() Plugin { return plugin(tauripluginpositioner.InitWithTrayIcon(false)) }
+
 // Process is tauri-plugin-process: a page can end or restart the application.
 func Process() Plugin { return plugin(tauripluginprocess.Init()) }
 

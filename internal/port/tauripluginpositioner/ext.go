@@ -45,6 +45,17 @@ const (
 
 // UnmarshalJSON is what serde_repr derives.
 func (p *Position) UnmarshalJSON(data []byte) error {
+	return p.decode(data, true)
+}
+
+// screenPosition is the same enum compiled without the tray-icon feature.
+type screenPosition Position
+
+func (p *screenPosition) UnmarshalJSON(data []byte) error {
+	return (*Position)(p).decode(data, false)
+}
+
+func (p *Position) decode(data []byte, trayIcon bool) error {
 	v, err := serdejson.Parse(data)
 	if err != nil {
 		return err
@@ -53,7 +64,11 @@ func (p *Position) UnmarshalJSON(data []byte) error {
 	if err := ipc.DecodeValue(v, &n); err != nil {
 		return err
 	}
-	if *p = Position(n); *p > TrayBottomCenter {
+	*p = Position(n)
+	if !trayIcon && *p > Center {
+		return fmt.Errorf("invalid value: %d, expected one of: 0, 1, 2, 3, 4, 5, 6, 7, 8", n)
+	}
+	if *p > TrayBottomCenter {
 		return fmt.Errorf("invalid value: %d, expected one of: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14", n)
 	}
 	return nil

@@ -57,6 +57,9 @@ func PersistedScope(...PersistedScopeOption) Plugin { return Plugin{Name: "persi
 // Positioner does nothing on this system.
 func Positioner() Plugin { return Plugin{Name: "positioner"} }
 
+// PositionerWithoutTray does nothing on this system.
+func PositionerWithoutTray() Plugin { return Positioner() }
+
 // Process does nothing on this system.
 func Process() Plugin { return Plugin{Name: "process"} }
 

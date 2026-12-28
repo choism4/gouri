@@ -49,6 +49,23 @@ func vetGenerated(t *testing.T, dir string) {
 	}
 }
 
+func TestPositionerCargoFeatures(t *testing.T) {
+	for _, tc := range []struct{ dep, features, want string }{
+		{`"2"`, "", "tauriplugin.PositionerWithoutTray()"},
+		{`{version="2", features=["tray-icon"]}`, "", "tauriplugin.Positioner()"},
+		{`"2"`, "[features]\ndefault = [\"tauri-plugin-positioner/tray-icon\"]\n", "tauriplugin.Positioner()"},
+	} {
+		_, main := pluginApp(t, `{"productName":"App","identifier":"com.example.app"}`, `[package]
+name="app"
+[dependencies]
+tauri={version="2",features=["tray-icon"]}
+tauri-plugin-positioner=`+tc.dep+"\n"+tc.features, `fn main(){tauri::Builder::default().plugin(tauri_plugin_positioner::init());}`)
+		if !strings.Contains(main, tc.want) {
+			t.Fatalf("%s %s: missing %s", tc.dep, tc.features, tc.want)
+		}
+	}
+}
+
 func TestMigrateAddsTheTranslatedPlugins(t *testing.T) {
 	report, main := pluginApp(t, `{"identifier":"com.example.app","productName":"App","plugins":{
 		"updater":{"pubkey":"a2V5","endpoints":["https://example.com/u"]},"shell":{"open":"^https://"},"opener":{"requireLiteralLeadingDot":false}}}`, `

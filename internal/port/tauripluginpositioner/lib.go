@@ -7,7 +7,7 @@
 //
 // Translated from tauri-plugin-positioner 2.4.0, src/lib.rs.
 
-// Package tauripluginpositioner translates tauri-plugin-positioner 2.4.0 with its feature tray-icon.
+// Package tauripluginpositioner translates tauri-plugin-positioner 2.4.0.
 package tauripluginpositioner
 
 import (
@@ -63,8 +63,11 @@ func (t *Tray) get() *trayRect {
 	return t.rect
 }
 
-// Init is init.
-func Init() *tauri.Plugin {
+// Init enables the tray-icon feature for Go callers.
+func Init() *tauri.Plugin { return InitWithTrayIcon(true) }
+
+// InitWithTrayIcon mirrors the commands compiled for the dependency in Cargo.toml.
+func InitWithTrayIcon(trayIcon bool) *tauri.Plugin {
 	icon := &Tray{}
 	move := func(constrained bool) plugincommand.Command {
 		return func(c *plugincommand.Call) (any, error) {
@@ -75,6 +78,27 @@ func Init() *tauri.Plugin {
 			return nil, icon.MoveWindow(c.Webview.Window(), p, constrained)
 		}
 	}
+	commands := map[string]plugincommand.Command{}
+	if trayIcon {
+		commands["move_window"] = move(false)
+		commands["move_window_constrained"] = move(true)
+		commands["set_tray_icon_state"] = func(c *plugincommand.Call) (any, error) {
+			var r trayRect
+			if err := c.Args("position", &r.position, "size", &r.size); err != nil {
+				return nil, err
+			}
+			icon.Set(r.position, r.size)
+			return nil, nil
+		}
+	} else {
+		commands["move_window"] = func(c *plugincommand.Call) (any, error) {
+			var p screenPosition
+			if err := c.Args("position", &p); err != nil {
+				return nil, err
+			}
+			return nil, moveWindow(c.Webview.Window(), nil, Position(p), false)
+		}
+	}
 	return &tauri.Plugin{
 		Name:      "positioner",
 		GlobalAPI: globalAPI,
@@ -82,17 +106,6 @@ func Init() *tauri.Plugin {
 			tauri.Manage(app, icon)
 			return nil
 		},
-		ExtendAPI: plugincommand.Handler(map[string]plugincommand.Command{
-			"move_window":             move(false),
-			"move_window_constrained": move(true),
-			"set_tray_icon_state": func(c *plugincommand.Call) (any, error) {
-				var r trayRect
-				if err := c.Args("position", &r.position, "size", &r.size); err != nil {
-					return nil, err
-				}
-				icon.Set(r.position, r.size)
-				return nil, nil
-			},
-		}, "set_tray_icon_state"),
+		ExtendAPI: plugincommand.Handler(commands, "set_tray_icon_state"),
 	}
 }

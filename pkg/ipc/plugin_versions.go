@@ -7,6 +7,10 @@ import "github.com/choism4/gouri/internal/port/semver"
 type projectPluginPermissions struct {
 	dialogQuestions bool
 	storeHandles    bool
+	fsInitial       bool
+	fsAppCommands   bool
+	fsWriteCommands bool
+	absent          map[string]bool
 }
 
 func projectPlugins(versions map[string]string) projectPluginPermissions {
@@ -14,10 +18,52 @@ func projectPlugins(versions map[string]string) projectPluginPermissions {
 		v, err := semver.ParseVersion(versions[name])
 		return err == nil && v.Major == 2 && (v.Minor < minor || (v.Minor == minor && v.Patch < patch))
 	}
-	return projectPluginPermissions{
+	p := projectPluginPermissions{
 		dialogQuestions: before("dialog", 7, 0),
 		storeHandles:    before("store", 1, 0),
+		fsInitial:       before("fs", 1, 0),
+		fsAppCommands:   before("fs", 5, 2),
+		fsWriteCommands: before("fs", 7, 1),
 	}
+	// Cargo compiles each permission manifest from that release's command
+	// list. An explicit reference to a known but absent identifier must
+	// not fall through to the third-party allow-<command> convention.
+	omit := func(plugin string, commands ...string) {
+		if p.absent == nil {
+			p.absent = make(map[string]bool)
+		}
+		for _, cmd := range commands {
+			p.absent[plugin+":allow-"+cmd] = true
+			p.absent[plugin+":deny-"+cmd] = true
+		}
+	}
+	if before("clipboard-manager", 5, 0) {
+		omit("clipboard-manager", "write-secret")
+	}
+	if p.fsInitial {
+		omit("fs", "size")
+	}
+	if before("fs", 5, 0) {
+		omit("fs", "start-accessing-security-scoped-resource", "stop-accessing-security-scoped-resource")
+	}
+	if before("http", 5, 5) {
+		omit("http", "fetch-cancel-body")
+	}
+	if before("notification", 5, 0) {
+		omit("notification", "remove-listener")
+	}
+	if before("positioner", 1, 0) {
+		omit("positioner", "move-window-constrained")
+		if before("positioner", 0, 2) {
+			p.absent["positioner:deny-set-tray-icon-state"] = true
+		}
+	}
+	if p.storeHandles {
+		omit("store", "get-store", "reload")
+	} else if v, err := semver.ParseVersion(versions["store"]); err == nil && v.Major == 2 {
+		omit("store", "create-store")
+	}
+	return p
 }
 
 func (p projectPluginPermissions) permission(id string) (tauriPermissionDef, bool) {
@@ -51,6 +97,46 @@ func (p projectPluginPermissions) permission(id string) (tauriPermissionDef, boo
 			return tauriPermissionDef{Deny: []string{"plugin:store|create_store"}}, true
 		}
 	}
+	if p.absent["positioner:allow-move-window-constrained"] && id == "positioner:default" {
+		// The published 2.0.x set references an undefined permission.
+		// A project using explicit allow-* entries is still valid.
+		return tauriPermissionDef{Set: []string{"positioner:allow-move-window", "positioner:set-tray-icon-state"}}, true
+	}
+	// Older fs manifests placed commands directly in these permissions.
+	// In particular, expanding write-files through the newer allow-write-file
+	// set would grant open. The two scope names were literal commands.
+	if p.fsInitial {
+		switch id {
+		case "fs:allow-write-file":
+			return fsCommands("write_file"), true
+		case "fs:allow-read-text-file-lines":
+			return fsCommands("read_text_file_lines"), true
+		case "fs:read-meta":
+			return fsCommands("read_dir", "stat", "lstat", "fstat", "exists"), true
+		}
+	}
+	if p.fsAppCommands {
+		switch id {
+		case "fs:create-app-specific-dirs":
+			return fsCommands("mkdir", "scope-app-index"), true
+		case "fs:read-app-specific-dirs-recursive":
+			return fsCommands("read_dir", "read_file", "read_text_file", "read_text_file_lines", "read_text_file_lines_next", "exists", "scope-app-recursive"), true
+		}
+	}
+	if p.fsWriteCommands && (id == "fs:write-all" || id == "fs:write-files") {
+		cmds := []string{"mkdir", "create", "copy_file", "remove", "rename", "truncate", "ftruncate", "write", "write_file", "write_text_file"}
+		if id == "fs:write-files" {
+			cmds = cmds[1:]
+		}
+		return fsCommands(cmds...), true
+	}
 	def, ok := tauriPermissionTable[id]
 	return def, ok
+}
+
+func fsCommands(commands ...string) tauriPermissionDef {
+	for i, name := range commands {
+		commands[i] = "plugin:fs|" + name
+	}
+	return tauriPermissionDef{Allow: commands}
 }

@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -25,12 +26,31 @@ var globalAPI string
 const initIIFETemplate = `!function(){"use strict";async function i(i,n={},t){return window.__TAURI_INTERNALS__.invoke(i,n,t)}"function"==typeof SuppressedError&&SuppressedError,function(){let n=!1,t="default";function o(i){n=!0,window.Notification.permission=i,n=!1}window.Notification=function(n,t){const o=t||{};!async function(n){"object"==typeof n&&Object.freeze(n),await i("plugin:notification|notify",{options:"string"==typeof n?{title:n}:n})}(Object.assign(o,{title:n}))},window.Notification.requestPermission=async function(){return await i("plugin:notification|request_permission").then(i=>(o("prompt"===i||"prompt-with-rationale"===i?"default":i),i))},Object.defineProperty(window.Notification,"permission",{enumerable:!0,get:()=>t,set:i=>{if(!n)throw new Error("Readonly property");t=i}}),async function(){return"default"!==window.Notification.permission?await Promise.resolve("granted"===window.Notification.permission):!!__TEMPLATE_windows__||await i("plugin:notification|is_permission_granted")}().then(function(i){o(null===i?"default":i?"granted":"denied")})}()}();
 `
 
-func initScript() string {
+// The notification constructor exposed to the page also comes from the crate.
+//
+//go:embed init-before-2.4.js
+var initialTemplate string
+
+//go:embed init-2.4.js
+var template24 string
+
+func initScript() string { return scriptForVersion("") }
+
+func scriptForVersion(version string) string {
+	template := initIIFETemplate
+	if v, err := semver.ParseVersion(version); err == nil && v.Major == 2 {
+		switch {
+		case v.Minor < 4:
+			template = initialTemplate
+		case v.Minor == 4:
+			template = template24
+		}
+	}
 	isWin := "false"
 	if runtime.GOOS == "windows" {
 		isWin = "true"
 	}
-	return strings.ReplaceAll(initIIFETemplate, "__TEMPLATE_windows__", isWin)
+	return strings.ReplaceAll(template, "__TEMPLATE_windows__", isWin)
 }
 
 // Get mirrors NotificationExt::notification. Like upstream it panics without the plugin.
@@ -40,8 +60,9 @@ func Get(m tauri.Manager) *Notification { return *tauri.ManagedState[*Notificati
 func Init() *tauri.Plugin {
 	var n *Notification
 	return &tauri.Plugin{
-		Name:      "notification",
-		GlobalAPI: globalAPI,
+		Name:                           "notification",
+		GlobalAPI:                      globalAPI,
+		InitializationScriptForVersion: scriptForVersion,
 		InitializationScript: &rt.InitializationScript{
 			Script:           initScript(),
 			ForMainFrameOnly: true,
@@ -56,6 +77,8 @@ func Init() *tauri.Plugin {
 				return ipc.InvalidType(v, "unit")
 			}
 			n = initDesktop(app)
+			v, err := semver.ParseVersion(app.PluginVersion("notification"))
+			n.basicCommands = err == nil && v.Major == 2 && v.Minor < 6
 			tauri.Manage(app, n)
 			return nil
 		},

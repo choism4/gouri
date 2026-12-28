@@ -194,6 +194,25 @@ func TestCommands(t *testing.T) {
 }
 
 // The texts are those of serde_repr 0.1.21 and serde_json.
+func TestScreenPositionWithoutTray(t *testing.T) {
+	var p screenPosition
+	if err := p.UnmarshalJSON([]byte("8")); err != nil || Position(p) != Center {
+		t.Fatalf("center %v: %v", p, err)
+	}
+	for _, value := range []string{"9", "14", "15"} {
+		err := p.UnmarshalJSON([]byte(value))
+		if err == nil || err.Error() != "invalid value: "+value+", expected one of: 0, 1, 2, 3, 4, 5, 6, 7, 8" {
+			t.Errorf("position %s: %v", value, err)
+		}
+	}
+	plugin := InitWithTrayIcon(false)
+	for _, cmd := range []string{"set_tray_icon_state", "move_window_constrained"} {
+		if plugin.ExtendAPI(ipc.Invoke{Message: ipc.NewInvokeMessage(nil, cmd, ipc.NewInvokeBodyJSON([]byte(`{}`)), nil)}) {
+			t.Errorf("registered %s without tray-icon", cmd)
+		}
+	}
+}
+
 func TestPositionFromPage(t *testing.T) {
 	for text, want := range map[string]string{
 		"14":        "",

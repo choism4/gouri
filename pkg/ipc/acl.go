@@ -344,6 +344,13 @@ func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (
 			return nil
 		}
 		visited[pid] = true
+		if r.plugins.absent[pid] {
+			if depth == 0 {
+				return fmt.Errorf("unknown permission %q", pid)
+			}
+			// A later release added a command to this default set.
+			return nil
+		}
 		def, ok := r.plugins.permission(pid)
 		if !strings.Contains(pid, ":") {
 			out.appACL = true
