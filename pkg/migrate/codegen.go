@@ -188,7 +188,7 @@ func Run(opts Options) (Report, error) {
 
 	if order := preserveOrderCondition(member, configs); order != "" {
 		for i := range scanRes.Commands {
-			if len(scanRes.Commands[i].Params) > 0 {
+			if len(scanRes.Commands[i].Params) > 0 || scanRes.Commands[i].takesRequest() {
 				scanRes.Commands[i].preserveOrder = order
 			}
 		}
@@ -789,7 +789,7 @@ func generateBackendGoWithFallback(
 	if len(plan.commands) > 0 {
 		buf.WriteString("\t\"context\"\n")
 	}
-	if len(aliasedCommands) > 0 || serde.decode || serde.encode || (appCommands && len(plan.commands) > 0) {
+	if len(aliasedCommands) > 0 || serde.decode || (appCommands && len(plan.commands) > 0) {
 		buf.WriteString("\t\"encoding/json\"\n")
 	}
 	if appCommands {

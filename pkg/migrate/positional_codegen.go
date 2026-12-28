@@ -129,9 +129,6 @@ func writeTupleItems(b *bytes.Buffer, fs []RustField) {
 		if f.Skipped || f.SkipSerializing {
 			continue
 		}
-		if f.platform == "" && omitSerdeField(f) {
-			f.platform = "true"
-		}
 		guard := outputGuard(f)
 		if guard != "" {
 			fmt.Fprintf(b, "if %s {\n", guard)

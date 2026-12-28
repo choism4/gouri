@@ -69,7 +69,11 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 		args := "ctx"
 		takesRequest := cmd.takesRequest()
 		if len(cmd.Params) > 0 || takesRequest {
-			fmt.Fprintf(buf, "request:=tauricmd.NewRequest(ctx,%q,payload)\n", cmd.Name)
+			fmt.Fprintf(buf, "request:=tauricmd.NewRequest(ctx,%q,payload)", cmd.Name)
+			if cmd.preserveOrder != "" {
+				fmt.Fprintf(buf, ".WithPreserveOrder(%s)", cmd.preserveOrder)
+			}
+			buf.WriteByte('\n')
 			if takesRequest {
 				buf.WriteString("ctx=request.Context(ctx)\n")
 			}
@@ -79,11 +83,7 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			if cmd.RenameLiteral != "" {
 				diagnostic = cmd.RenameLiteral
 			}
-			fmt.Fprintf(buf, "in:=request.Args(%q)", diagnostic)
-			if cmd.preserveOrder != "" {
-				fmt.Fprintf(buf, ".WithPreserveOrder(%s)", cmd.preserveOrder)
-			}
-			fmt.Fprintf(buf, "\nvar args %s\n", plan.argsStructMap[cmd.GoMethodName])
+			fmt.Fprintf(buf, "in:=request.Args(%q)\nvar args %s\n", diagnostic, plan.argsStructMap[cmd.GoMethodName])
 			if hasCommandChannels([]RustCommand{cmd}) {
 				buf.WriteString("if backend.trackChannels { var finishChannels func(); ctx,finishChannels=in.TrackChannels(ctx);defer finishChannels() }\n")
 			}
@@ -163,13 +163,48 @@ func appArrayType(rust, goType string) string {
 	return goType
 }
 
+func isJSONValueType(rust string) bool {
+	for {
+		rust = stripRustRefAndLifetime(strings.TrimSpace(rust))
+		if rust == "serde_json::Value" || rust == "Value" {
+			return true
+		}
+		if strings.HasPrefix(rust, "[") && strings.HasSuffix(rust, "]") {
+			parts := splitTopLevel(rust[1:len(rust)-1], ';')
+			if len(parts) == 0 {
+				return false
+			}
+			rust = parts[0]
+			continue
+		}
+		inner, ok := unwrapGenericType(rust, "Option", "Vec", "VecDeque", "BTreeSet", "HashSet", "Box", "Rc", "Arc", "HashMap", "BTreeMap", "IndexMap", "Map")
+		if !ok {
+			return false
+		}
+		args := splitTopLevel(inner, ',')
+		if len(args) == 0 {
+			return false
+		}
+		rust = args[len(args)-1]
+	}
+}
+
 // useSequenceTypes covers every emitted byte slice, including the inner
 // sequence in Vec<Vec<u8>>. It runs after type resolution so the library's
 // qualified identifier cannot be mistaken for an unresolved Rust struct.
 func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 	used := false
+	ordered := false
+	for _, cmd := range p.commands {
+		ordered = ordered || cmd.preserveOrder != ""
+	}
 	convert := func(rust string, typ *string) {
 		*typ = appArrayType(rust, *typ)
+		// A map[string]any loses insertion order. Keep the JSON bytes of
+		// a Value in a preserve_order project, also inside collections.
+		if ordered && strings.HasSuffix(*typ, "any") && isJSONValueType(rust) {
+			*typ = strings.TrimSuffix(*typ, "any") + "json.RawMessage"
+		}
 		if prefix, ok := strings.CutSuffix(*typ, "[]byte"); ok {
 			*typ = prefix + "tauricmd.Bytes"
 			used = true

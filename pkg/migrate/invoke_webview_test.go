@@ -95,7 +95,11 @@ func TestMigratedInvokeWebview(t *testing.T) {
     kind:="json"
     var value any=json.RawMessage(request.Body)
     if request.Raw {kind="raw";value=tauricmd.Bytes(request.Body)}
-    return map[string]any{"kind":kind,"value":value,"header":header},nil`,
+    var result ipc.TauriObject
+    result.Field("kind",kind)
+    result.Field("value",value)
+    result.Field("header",header)
+    return request.JSONValue(result)`,
 		"RawReply": `request,ok:=tauricmd.RequestFromContext(ctx)
     if !ok{return nil,fmt.Errorf("missing request")}
     if request.Raw {return request.Body,nil}
@@ -290,7 +294,8 @@ version = "`+version+`"
 	if err = json.Unmarshal(body, &got); err != nil {
 		t.Fatal(err)
 	}
-	if err = json.Unmarshal(read(filepath.Join(root, replies)), &want); err != nil {
+	reference := read(filepath.Join(root, replies))
+	if err = json.Unmarshal(reference, &want); err != nil {
 		t.Fatal(err)
 	}
 	// The captured Rust replies are for Linux. The three target-specific
@@ -316,9 +321,34 @@ version = "`+version+`"
 		}
 		t.Fatalf("%d responses, want %d", len(got), len(want))
 	}
+	// Decoding into maps erases the key order seen by Object.keys and
+	// JSON.stringify. Check the original serialized results as well.
+	type wireResult struct {
+		OK json.RawMessage `json:"ok"`
+	}
+	wireResults := func(data []byte) []wireResult {
+		t.Helper()
+		var rows []wireResult
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, data); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(compact.Bytes(), &rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	actual, expected := wireResults(body), wireResults(reference)
 	for i := range want {
 		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("call %d: got %v, want %v", i, got[i], want[i])
+			continue
+		}
+		switch want[i]["ok"].(type) {
+		case map[string]any, []any:
+			if !bytes.Equal(actual[i].OK, expected[i].OK) {
+				t.Errorf("call %d: %s serialized to %s, want %s", i, want[i]["name"], actual[i].OK, expected[i].OK)
+			}
 		}
 	}
 }

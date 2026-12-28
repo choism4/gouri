@@ -265,14 +265,7 @@ func removeKeys(b *bytes.Buffer, s RustStruct) {
 }
 
 func (p serdePlan) marshal(b *bytes.Buffer, s RustStruct) {
-	fmt.Fprintf(b, "func (src %s) MarshalJSON() ([]byte,error) {\n type plain %s\n", s.Name, s.Name)
-	// The IPC normalizer leaves user marshalers alone. Normalize the
-	// method-free type here so Vec<T> still reaches the page as [].
-	b.WriteString("raw,err:=ipc.MarshalTauriJSON(plain(src));if err!=nil{return nil,err}\n")
-	// Serde emits fields in declaration order. If the same name appears
-	// in an ordinary field and a flattened map, the page sees the last one.
-	b.WriteString("var direct map[string]json.RawMessage\nif err:=json.Unmarshal(raw,&direct);err!=nil{return nil,err}\n")
-	b.WriteString("object:=make(map[string]json.RawMessage,len(direct))\n")
+	fmt.Fprintf(b, "func (src %s) MarshalJSON() ([]byte,error) {\nvar object ipc.TauriObject\n", s.Name)
 	for _, f := range s.Fields {
 		if f.Skipped || f.SkipSerializing {
 			continue
@@ -282,22 +275,13 @@ func (p serdePlan) marshal(b *bytes.Buffer, s RustStruct) {
 			fmt.Fprintf(b, "if %s {\n", guard)
 		}
 		if f.Flatten {
-			fmt.Fprintf(b, `{
-                raw,err:=ipc.MarshalTauriJSON(src.%s)
-                if err!=nil {return nil,err}
-                var entries map[string]json.RawMessage
-                if err=json.Unmarshal(raw,&entries);err!=nil{return nil,err}
-                for k,v:=range entries {object[k]=v}
-            }
-`, f.GoName)
-		} else if f.platform != "" || f.explicitKey() {
-			fmt.Fprintf(b, "{raw,err:=ipc.MarshalTauriJSON(src.%s);if err!=nil{return nil,err}\nobject[%q]=raw}\n", f.GoName, f.JSONName)
+			fmt.Fprintf(b, "object.Flatten(src.%s)\n", f.GoName)
 		} else {
-			fmt.Fprintf(b, "if v,ok:=direct[%q];ok{object[%q]=v}\n", f.JSONName, f.JSONName)
+			fmt.Fprintf(b, "object.Field(%q,src.%s)\n", f.JSONName, f.GoName)
 		}
 		if guard != "" {
 			b.WriteString("}\n")
 		}
 	}
-	b.WriteString("return json.Marshal(object)\n}\n\n")
+	b.WriteString("return object.MarshalJSON()\n}\n\n")
 }

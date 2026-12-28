@@ -127,7 +127,7 @@ ordered=["wire/preserve_order"]`
 			"src-tauri/tauri.conf.json": conf2(""),
 			"src-tauri/Cargo.toml":      manifest,
 			"src-tauri/src/main.rs": `#[tauri::command]
-fn echo(value: String) -> String { value }
+fn echo(value: serde_json::Value) -> serde_json::Value { value }
 fn main() {}`,
 		}
 		if tc.config != "" {
@@ -138,8 +138,11 @@ fn main() {}`,
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, line, ok := strings.Cut(string(data), "in := request.Args(\"echo\")")
+		_, line, ok := strings.Cut(string(data), "request := tauricmd.NewRequest(ctx, \"echo\", payload)")
 		got, _, _ := strings.Cut(line, "\n")
+		if strings.Contains(string(data), "Value json.RawMessage") != (tc.want != "") {
+			t.Errorf("config %q: wrong type for serde_json::Value", tc.config)
+		}
 		if !ok || got != tc.want || (strings.Contains(string(data), `"runtime"`) != strings.Contains(tc.want, "runtime.")) {
 			t.Errorf("config %q: found args binding %t, suffix %q, want %q", tc.config, ok, got, tc.want)
 		}

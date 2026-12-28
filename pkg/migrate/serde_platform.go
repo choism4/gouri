@@ -226,7 +226,7 @@ func (p serdePlan) flattenedKeys(b *bytes.Buffer, f RustField) {
 // value. It may even have the same JSON name as another target's field.
 func outputGuard(f RustField) string {
 	guard := f.platform
-	if (guard != "" || f.explicitKey()) && omitSerdeField(f) {
+	if omitSerdeField(f) {
 		if guard != "" {
 			guard += " && "
 		}

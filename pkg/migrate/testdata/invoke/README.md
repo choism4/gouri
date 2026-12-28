@@ -92,7 +92,9 @@ active fields in objects, positional arguments, results and error messages.
 
 `replies.json` records Tauri 2.12.7 with tauri-macros 2.7.6 and
 serde_json 1.0.157, on Linux arm64 with WebKitGTK. The Go test checks the
-complete array, in order. It does not require a Rust toolchain.
+complete array, in order. For object and array results it also compares the
+serialized JSON, including nested property order. It does not require a Rust
+toolchain.
 
 To reproduce the reference on Linux from the repository root, in a
 disposable checkout with the desktop build dependencies installed, run

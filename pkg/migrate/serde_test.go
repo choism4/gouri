@@ -124,7 +124,7 @@ func TestDoc(t *testing.T){
  if err:=json.Unmarshal([]byte("{\"a,b\":\"a\",\"\":true,\"more\":\"v\"}"),&v);err!=nil{ t.Fatal(err) }
  if v.Author!="a" || !v.Visible || len(v.Rest)!=1 || v.Rest["more"]!="v" {t.Fatalf("%+v",v)}
  out,err:=json.Marshal(v)
- if err!=nil || string(out)!="{\"\":true,\"a,b\":\"a\",\"more\":\"v\"}"{t.Fatal(string(out),err)}
+ if err!=nil || string(out)!="{\"a,b\":\"a\",\"\":true,\"more\":\"v\"}"{t.Fatal(string(out),err)}
 }`
 	if err := os.WriteFile(check, []byte(source), 0644); err != nil {
 		t.Fatal(err)
