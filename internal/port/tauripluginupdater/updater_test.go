@@ -340,6 +340,37 @@ func TestCheckAndDownload(t *testing.T) {
 	}
 }
 
+func TestUpdaterAcceptByVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		replace bool
+	}{{"2.0.2", true}, {"2.6.1", true}, {"2.7.0", true}, {"2.7.1", false}, {"2.14.1", false}, {"", false}} {
+		t.Run(tc.version, func(t *testing.T) {
+			s := newServer(t)
+			p := newPageVersion(t, s.config(), tc.version)
+			response := decode(t, p.invoke("check", `{"headers":[["aCcEpT","text/plain"]]}`))
+			rid := response["rid"]
+			for _, extra := range []string{"", `,"headers":[["ACCEPT","application/custom"]]`} {
+				if got := p.invoke("download", fmt.Sprintf(`{"rid":%v,"onEvent":"__CHANNEL__:3"%s}`, rid, extra)); strings.HasPrefix(got, "error") {
+					t.Fatal(got)
+				}
+			}
+			want := []string{"text/plain", "text/plain", "application/custom"}
+			if tc.replace {
+				want = []string{"application/json", "application/octet-stream", "application/octet-stream"}
+			}
+			if len(s.requests) != len(want) {
+				t.Fatalf("got %d requests", len(s.requests))
+			}
+			for i, r := range s.requests {
+				if got := r.Header.Values("Accept"); !slices.Equal(got, []string{want[i]}) {
+					t.Errorf("request %d: Accept %q, want %q", i, got, want[i])
+				}
+			}
+		})
+	}
+}
+
 func TestCheckByVersion(t *testing.T) {
 	for _, tc := range []struct {
 		version                                     string

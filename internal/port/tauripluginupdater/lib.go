@@ -26,8 +26,8 @@ var globalAPI string
 // updaterAPI records the guest contract of the locked updater. A missing
 // or unrecognized version uses the built-in plugin.
 type updaterAPI struct {
-	version string
-	minor   uint64
+	version      string
+	minor, patch uint64
 }
 
 func apiForVersion(version string) updaterAPI {
@@ -35,7 +35,7 @@ func apiForVersion(version string) updaterAPI {
 	if err != nil || v.Major != 2 {
 		return updaterAPI{}
 	}
-	return updaterAPI{version: version, minor: v.Minor}
+	return updaterAPI{version: version, minor: v.Minor, patch: v.Patch}
 }
 
 func (a updaterAPI) before(minor uint64) bool {

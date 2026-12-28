@@ -309,8 +309,7 @@ type Updater struct {
 
 // Check is Updater::check.
 func (u *Updater) Check(ctx context.Context) (*Update, error) {
-	headers := u.headers.Clone()
-	setDefault(headers, "Accept", "application/json") // we want JSON only
+	headers := u.context.api.requestHeaders(u.headers, "application/json")
 	target, err := u.currentTarget()
 	if err != nil {
 		return nil, err
@@ -378,6 +377,18 @@ func (u *Updater) Check(ctx context.Context) (*Update, error) {
 		return nil, ErrReleaseNotFound
 	}
 	return u.updateFromRelease(release, rawJSON, target)
+}
+
+// Until 2.7.1 the updater replaced any Accept header on both requests.
+// Clone first so a check cannot change the headers kept for the download.
+func (a updaterAPI) requestHeaders(source http.Header, accept string) http.Header {
+	headers := source.Clone()
+	if a.before(7) || a.minor == 7 && a.patch == 0 {
+		headers.Set("Accept", accept)
+	} else {
+		setDefault(headers, "Accept", accept)
+	}
+	return headers
 }
 
 func setDefault(h http.Header, name, value string) {
@@ -532,8 +543,7 @@ func (u *Update) Close()               {}
 
 // Download is Update::download. The bytes it gives have the right signature.
 func (u *Update) Download(ctx context.Context, onChunk func(length int, contentLength *uint64), onDownloadFinish func()) ([]byte, error) {
-	headers := u.headers.Clone()
-	setDefault(headers, "Accept", "application/octet-stream")
+	headers := u.context.api.requestHeaders(u.headers, "application/octet-stream")
 	if u.DownloadURL.Scheme() != "https" && !u.context.config.DangerousInsecureTransportProtocol {
 		slog.Warn("the update download URL " + u.DownloadURL.String() + " does not use the `https` protocol")
 	}
