@@ -141,7 +141,13 @@ func quoteBytes(s string, first int) []byte {
 // are honored. Custom marshalers own their internal recursion. Their JSON
 // output is validated and written back without encoding/json escapes.
 func Marshal(v any) (string, error) {
-	e := encoder{active: make(map[visit]bool)}
+	return MarshalWithRyu(v, false)
+}
+
+// MarshalWithRyu selects the pre-1.0.147 exponent spelling when the
+// source serde_json uses ryu instead of zmij.
+func MarshalWithRyu(v any, ryu bool) (string, error) {
+	e := encoder{active: make(map[visit]bool), ryu: ryu}
 	if err := e.write(reflect.ValueOf(v)); err != nil {
 		return "", err
 	}
@@ -151,6 +157,7 @@ func Marshal(v any) (string, error) {
 type encoder struct {
 	strings.Builder
 	active map[visit]bool
+	ryu    bool
 }
 type visit struct {
 	typ     reflect.Type
@@ -217,7 +224,11 @@ func (e *encoder) write(v reflect.Value) error {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		e.WriteString(strconv.FormatUint(v.Uint(), 10))
 	case reflect.Float32, reflect.Float64:
-		e.WriteString(floatText(v.Float(), v.Type().Bits()))
+		text := floatText(v.Float(), v.Type().Bits())
+		if e.ryu {
+			text = strings.Replace(text, "e+", "e", 1)
+		}
+		e.WriteString(text)
 	case reflect.String:
 		e.WriteString(Quote(v.String()))
 	case reflect.Slice, reflect.Array:

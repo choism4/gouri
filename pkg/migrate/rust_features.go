@@ -78,8 +78,8 @@ func projectFeatures(member cargoMember, configs map[string]core.Config) rustFea
 }
 
 // CommandItem deserializes from a serde_json::Value. Its iteration order
-// depends on the feature selection of the application, not its build script.
-func preserveOrderCondition(member cargoMember, configs map[string]core.Config) string {
+// and float conversion follow the target dependencies of the application.
+func serdeFeatureCondition(member cargoMember, configs map[string]core.Config, feature string) string {
 	if member.manifest == nil {
 		return ""
 	}
@@ -95,7 +95,7 @@ func preserveOrderCondition(member cargoMember, configs map[string]core.Config) 
 			target := cargoTarget{platform: platform, arch: arch}
 			total++
 			crates := selection.dependenciesFor(member.manifest, false, target)
-			if slices.Contains(crates["serde_json"].features, "preserve_order") {
+			if slices.Contains(crates["serde_json"].features, feature) {
 				matches = append(matches, target)
 			}
 		}

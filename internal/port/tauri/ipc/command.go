@@ -209,6 +209,9 @@ func DecodeValueWithInteger(v any, dst any, integer string) error {
 
 // InvalidType is the error of serde_json for a Value of the wrong type.
 func InvalidType(v any, expected string) error {
+	if f, ok := v.(float64); ok && !math.IsInf(f, 0) && !math.IsNaN(f) {
+		return &floatMismatch{value: f, expected: expected}
+	}
 	text, err := serdejson.Marshal(v)
 	if err != nil {
 		return err
@@ -306,8 +309,7 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		return u.UnmarshalJSON([]byte(text))
 	}
 	mismatch := func(expected string) error {
-		text, _ := serdejson.Marshal(v)
-		return invalidTypeErr([]byte(text), expected)
+		return InvalidType(v, expected)
 	}
 	switch out.Kind() {
 	case reflect.Struct:
@@ -422,8 +424,11 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		}
 		out.SetBool(x)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		text, _ := serdejson.Marshal(v)
 		bits, name, nonzero := integerType(typ, integer)
+		if _, ok := v.(float64); ok {
+			return mismatch(name)
+		}
+		text, _ := serdejson.Marshal(v)
 		n, err := parseSignedInt([]byte(text), bits, name)
 		if err != nil {
 			return err
@@ -433,8 +438,11 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		}
 		out.SetInt(n)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		text, _ := serdejson.Marshal(v)
 		bits, name, nonzero := integerType(typ, integer)
+		if _, ok := v.(float64); ok {
+			return mismatch(name)
+		}
+		text, _ := serdejson.Marshal(v)
 		n, err := parseUnsignedInt([]byte(text), bits, name)
 		if err != nil {
 			return err
@@ -614,6 +622,31 @@ func describeJSONType(raw json.RawMessage) string {
 		}
 		return fmt.Sprintf("integer `%s`", s)
 	}
+}
+
+type floatMismatch struct {
+	value    float64
+	expected string
+	ryu      bool
+}
+
+func (e *floatMismatch) Error() string {
+	n := formatSerdeFloatUnexpected(e.value)
+	if e.ryu {
+		n = strings.Replace(n, "e+", "e", 1)
+	}
+	return fmt.Sprintf("invalid type: floating point `%s`, expected %s", n, e.expected)
+}
+
+// RyuFloatDiagnostic adjusts only a numeric mismatch from the serde
+// visitor. Custom error text and rejected strings remain unchanged.
+func RyuFloatDiagnostic(err error) error {
+	if mismatch, ok := err.(*floatMismatch); ok {
+		out := *mismatch
+		out.ryu = true
+		return &out
+	}
+	return err
 }
 
 func formatSerdeFloatUnexpected(f float64) string {

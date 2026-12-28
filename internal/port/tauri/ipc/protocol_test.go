@@ -65,6 +65,18 @@ func TestParseInvokeCommandObject(t *testing.T) {
 	}
 }
 
+func TestParseInvokeCommandNumbers(t *testing.T) {
+	p := Protocol{JSONCommands: map[string]bool{"echo": true}}
+	body := []byte(`{"input":0.9999999999999999}`)
+	req, err := p.parseInvokeRequest(post(t, "echo", jsonType, body))
+	if err != nil || req.Arguments == nil || len(req.Arguments.Pairs) != 1 || req.Arguments.Pairs[0].Val != 1.0 {
+		t.Fatalf("default serde_json conversion: %#v, %v", req.Arguments, err)
+	}
+	if !bytes.Equal(req.Body.Data, body) {
+		t.Fatalf("lost original input for float_roundtrip: %s", req.Body.Data)
+	}
+}
+
 func TestParseInvokeRequest(t *testing.T) {
 	for _, tc := range []struct {
 		kind       string

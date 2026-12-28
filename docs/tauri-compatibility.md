@@ -734,10 +734,16 @@ were outside that run.
    build guards. The [mobile hosts](../mobile/README.md) exercise a separate
    lifecycle and ABI experiment. Desktop validation does not establish
    compatibility on iOS or Android.
-4. **Errors depend on the original dependencies.** The command fixture
-   includes typed rejections and argument diagnostics. A different
-   `serde_json` release can change the formatting of a numeric error.
-   Check the rejection values your page actually uses.
+4. **Number conversion depends on the source build.** Command arguments
+   and JSON request bodies follow `serde_json`'s default decimal conversion.
+   For example, `0.9999999999999999` becomes `1.0`. Migration detects
+   `float_roundtrip` enabled by the application's dependencies and Cargo
+   features, including target-specific choices. That setting retains the
+   original value here. It also reads the `serde_json` version used by Tauri
+   from `Cargo.lock` for numeric argument errors (`1e19` through 1.0.146,
+   `1e+19` since 1.0.147). Check the actual build if another crate enables
+   features transitively or if there is no lockfile. Arbitrary-precision
+   JSON numbers are outside the generated command decoder's support.
 5. **Binary values have several wire types.** For original Tauri calls,
    `Vec<u8>` results are JSON arrays. A raw `tauri::ipc::Response` arrives
    as an `ArrayBuffer`. Verify empty input and views with nonzero offsets.

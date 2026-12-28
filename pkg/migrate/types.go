@@ -202,6 +202,8 @@ type RustField struct {
 // RustCommand represents a #[tauri::command] function extracted from Rust source.
 type RustCommand struct {
 	preserveOrder      string      // targets where the app enables serde_json/preserve_order
+	floatRoundtrip     string      // targets where the app enables serde_json/float_roundtrip
+	ryu                bool        // serde_json before 1.0.147
 	bindingExpr        string      // binding type after resolving module imports
 	platform           string      // derived exclusively from platformExpr for generate_handler! entries
 	Name               string      `json:"name"`

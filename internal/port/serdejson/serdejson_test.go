@@ -375,3 +375,50 @@ func TestQuotedResponseBytes(t *testing.T) {
 		check(strings.Repeat(s, 8192))
 	}
 }
+
+func TestCommandFloatConversion(t *testing.T) {
+	// JSON Value::as_f64().to_bits() with serde_json's default features.
+	for _, tc := range []struct {
+		number string
+		bits   uint64
+	}{
+		{"0.9999999999999999", 0x3ff0000000000000},
+		{"1e-25", 0x3abef2d0f5da7dd8},
+		{"-1e-25", 0xbabef2d0f5da7dd8},
+		{"-0.0", 0x8000000000000000},
+		{"-0e99999999999999", 0x8000000000000000},
+		{"1.7976931348623157e308", 0x7fefffffffffffff},
+		{"5e-324", 1},
+		{"-1e-99999999999999", 0x8000000000000000},
+		{"18446744073709551616.000001", 0x43f0000000000000},
+		{"18446744073709551616", 0x43f0000000000000},
+		{"-18446744073709551615", 0xc3f0000000000000},
+	} {
+		v, err := ParseCommand([]byte(tc.number))
+		f, ok := v.(float64)
+		if err != nil || !ok || math.Float64bits(f) != tc.bits {
+			t.Errorf("%s: got %v (%016x), %v; want %016x", tc.number, v, math.Float64bits(f), err, tc.bits)
+		}
+	}
+	for _, tc := range []struct{ number, location string }{
+		{"1e309", "line 1 column 5"},
+		{"1e99999999999999999999999", "line 1 column 12"},
+		{"[\n  -1e+214748364888888888888]", "line 2 column 16"},
+	} {
+		for _, read := range []func([]byte) (any, error){ParseCommand, Parse} {
+			if _, err := read([]byte(tc.number)); err == nil || err.Error() != "number out of range at "+tc.location {
+				t.Errorf("%q: %v", tc.number, err)
+			}
+		}
+	}
+	if v, err := Parse([]byte("0.9999999999999999")); err != nil || v != 0.9999999999999999 {
+		t.Fatalf("roundtrip %v %v", v, err)
+	}
+}
+
+func TestRyuExponent(t *testing.T) {
+	v := []any{1e19, -1e21, 1e-6, "e+19", json.RawMessage("1e+21")}
+	if got, err := MarshalWithRyu(v, true); err != nil || got != `[1e19,-1e21,1e-6,"e+19",1e21]` {
+		t.Fatalf("%q, %v", got, err)
+	}
+}

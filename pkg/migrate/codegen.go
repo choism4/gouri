@@ -186,11 +186,15 @@ func Run(opts Options) (Report, error) {
 		return Report{}, err
 	}
 
-	if order := preserveOrderCondition(member, configs); order != "" {
-		for i := range scanRes.Commands {
-			if len(scanRes.Commands[i].Params) > 0 || scanRes.Commands[i].takesRequest() {
-				scanRes.Commands[i].preserveOrder = order
-			}
+	order := serdeFeatureCondition(member, configs, "preserve_order")
+	roundtrip := serdeFeatureCondition(member, configs, "float_roundtrip")
+	ryu := usesRyu(member.versions["tauri/serde_json"])
+	for i := range scanRes.Commands {
+		cmd := &scanRes.Commands[i]
+		if len(cmd.Params) > 0 || cmd.takesRequest() {
+			cmd.preserveOrder = order
+			cmd.floatRoundtrip = roundtrip
+			cmd.ryu = ryu
 		}
 	}
 
@@ -769,7 +773,7 @@ func generateBackendGoWithFallback(
 	for _, cmd := range plan.commands {
 		if appCommands {
 			needsProfile = needsProfile || strings.Contains(cmd.platform, developmentGuard)
-			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS")
+			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS") || strings.Contains(cmd.floatRoundtrip, "runtime.GOOS")
 			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.ReturnsIPCResponse
 			continue
 		}

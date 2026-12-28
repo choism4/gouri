@@ -152,3 +152,52 @@ func TestRequestObjectOrder(t *testing.T) {
 		t.Fatal("request mutated")
 	}
 }
+
+func TestRequestNumbers(t *testing.T) {
+	payload := json.RawMessage(`{"value":0.9999999999999999,"items":[1e19],"text":"e+19"}`)
+	obj, err := serdejson.ParseCommand(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, prepared := range []bool{false, true} {
+		for _, roundtrip := range []bool{false, true} {
+			for _, ryu := range []bool{false, true} {
+				ctx := context.Background()
+				if prepared {
+					ctx = portcommand.WithArguments(ctx, "read", payload, obj.(*serdejson.Object))
+				}
+				req := NewRequest(ctx, "read", payload).WithFloatRoundtrip(roundtrip)
+				want, number, exp := 1.0, "1.0", "1e+19"
+				if roundtrip {
+					want, number = 0.9999999999999999, "0.9999999999999999"
+				}
+				if ryu {
+					req = req.WithRyu()
+					exp = "1e19"
+				}
+				a := req.Args("read")
+				var f float64
+				if err := a.Decode("value", "", &f); err != nil || f != want {
+					t.Errorf("prepared %t roundtrip %t: got %v %v", prepared, roundtrip, f, err)
+				}
+				var items []int32
+				err := a.Decode("items", "i32", &items)
+				if err == nil || !strings.Contains(err.Error(), "floating point \x60"+exp+"\x60, expected i32") {
+					t.Errorf("%s: %v", exp, err)
+				}
+				var i int32
+				if err := a.Decode("text", "i32", &i); err == nil || !strings.Contains(err.Error(), `"e+19"`) {
+					t.Errorf("string error: %v", err)
+				}
+				body, ok := RequestFromContext(req.Context(ctx))
+				if !ok || string(body.Body) != `{"items":[`+exp+`],"text":"e+19","value":`+number+`}` {
+					t.Errorf("wrong request body %s", body.Body)
+				}
+				b, err := req.JSONValue([]any{0.9999999999999999, 1e19, "e+19"})
+				if err != nil || string(b) != `[0.9999999999999999,`+exp+`,"e+19"]` {
+					t.Errorf("response %s %v", b, err)
+				}
+			}
+		}
+	}
+}

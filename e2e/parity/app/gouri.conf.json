@@ -69,6 +69,7 @@
       "tauri-plugin-autostart/auto-launch": "0.6.1",
       "tauri-plugin-single-instance/zbus": "5.19.0",
       "tauri/http-range": "0.1.7",
+      "tauri/serde_json": "1.0.157",
       "tauri/tauri-runtime-wry": "2.12.5",
       "tauri/tauri-utils": "2.10.4"
     },

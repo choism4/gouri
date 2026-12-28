@@ -27,6 +27,15 @@ import (
 // The values are nil, bool, string, int64, uint64, float64, []any or *Object.
 func Parse(data []byte) (any, error) { return newParser(data).parse(nil) }
 
+// ParseCommand matches from_slice::<Value> with serde_json's default
+// features. Parse is for round-trip conversion, including serialized
+// responses and commands compiled with float_roundtrip.
+func ParseCommand(data []byte) (any, error) {
+	p := newParser(data)
+	p.defaultFloats = true
+	return p.parse(nil)
+}
+
 // Validate checks a complete JSON value with the same errors as Parse.
 // It discards the decoded values while retaining all syntax, Unicode,
 // number range and nesting checks.
@@ -90,6 +99,7 @@ func (p *strictJSONParser) finish() error {
 const recursionLimit = 128
 
 type strictJSONParser struct {
+	defaultFloats  bool
 	validateOnly   bool
 	ignoreOverflow bool
 	ignoring       bool
@@ -588,6 +598,13 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 			}
 		}
 	}
+	if p.defaultFloats {
+		f := defaultFloat(s)
+		if math.IsInf(f, 0) {
+			return nil, p.numberOutOfRange(s)
+		}
+		return f, nil
+	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil {
 		if numErr, ok := err.(*strconv.NumError); ok && numErr.Err == strconv.ErrRange {
@@ -596,10 +613,10 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 				return f, nil
 			}
 		}
-		return nil, p.consumed("number out of range")
+		return nil, p.numberOutOfRange(s)
 	}
 	if math.IsInf(f, 0) || math.IsNaN(f) {
-		return nil, p.consumed("number out of range")
+		return nil, p.numberOutOfRange(s)
 	}
 	return f, nil
 }

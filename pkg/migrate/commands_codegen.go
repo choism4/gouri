@@ -86,6 +86,12 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			if cmd.preserveOrder != "" {
 				fmt.Fprintf(buf, ".WithPreserveOrder(%s)", cmd.preserveOrder)
 			}
+			if cmd.floatRoundtrip != "" {
+				fmt.Fprintf(buf, ".WithFloatRoundtrip(%s)", cmd.floatRoundtrip)
+			}
+			if cmd.ryu {
+				buf.WriteString(".WithRyu()")
+			}
 			buf.WriteByte('\n')
 			if takesRequest {
 				buf.WriteString("ctx=request.Context(ctx)\n")

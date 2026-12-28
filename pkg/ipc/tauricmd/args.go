@@ -21,6 +21,7 @@ type BTreeSet[T port.SetScalar] = port.BTreeSet[T]
 type Args struct {
 	name          string
 	preserveOrder bool
+	ryu           bool
 	raw           bool
 	fields        map[string]any
 	channels      *pendingChannels
@@ -30,11 +31,15 @@ type Args struct {
 // NewArgs reads the message once, using exact keys as in serde_json::Value.
 // These application arguments have no competing case-insensitive Go binding.
 func NewArgs(name string, payload json.RawMessage) Args {
+	return newArgs(name, payload, false)
+}
+
+func newArgs(name string, payload json.RawMessage, roundtrip bool) Args {
 	a := Args{name: name}
 	if len(payload) == 0 {
 		return a
 	}
-	value, err := serdejson.Parse(payload)
+	value, err := parseInput(payload, roundtrip)
 	if obj, ok := value.(*serdejson.Object); ok && err == nil {
 		return objectArgs(name, obj)
 	}
@@ -78,6 +83,9 @@ func (a *Args) Decode(key, integer string, dst any) error {
 	value, _ = argumentValue(value, a.preserveOrder)
 	tmp := reflect.New(field.Type())
 	if err := port.DecodeValueWithInteger(value, tmp.Interface(), integer); err != nil {
+		if a.ryu {
+			err = port.RyuFloatDiagnostic(err)
+		}
 		return invalid(err)
 	}
 	field.Set(tmp.Elem())

@@ -226,3 +226,55 @@ fn main() {}`,
 		}
 	}
 }
+
+func TestMigrateJSONNumbers(t *testing.T) {
+	const manifest = `[package]
+name="notes"
+version="1.0.0"
+[dependencies]
+tauri="2"
+wire={package="serde_json",version="1"}
+[build-dependencies]
+serde_json={version="1",features=["float_roundtrip"]}
+[features]
+accurate=["wire/float_roundtrip"]`
+	for _, tc := range []struct{ version, config, want string }{
+		{"1.0.146", "", ".WithRyu()"},
+		{"1.0.147", "", ""},
+		{"1.0.133", "tauri.conf.json", ".WithFloatRoundtrip(true).WithRyu()"},
+		{"1.0.157", "tauri.windows.conf.json", `.WithFloatRoundtrip(runtime.GOOS == "windows")`},
+	} {
+		files := map[string]string{
+			"src-tauri/tauri.conf.json": conf2(""),
+			"src-tauri/Cargo.toml":      manifest,
+			"src-tauri/Cargo.lock": `version=4
+[[package]]
+name="notes"
+version="1.0.0"
+dependencies=["tauri","serde_json"]
+[[package]]
+name="tauri"
+version="2.11.6"
+dependencies=["serde_json"]
+[[package]]
+name="serde_json"
+version="` + tc.version + `"`,
+			"src-tauri/src/main.rs": `#[tauri::command]
+fn echo(value: f64) -> f64 { value }
+fn main() {}`,
+		}
+		if tc.config != "" {
+			files["src-tauri/"+tc.config] = `{"identifier":"com.example.x","build":{"features":["accurate"]}}`
+		}
+		_, _, _, out := migrated(t, files)
+		data, err := os.ReadFile(filepath.Join(out, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, line, ok := strings.Cut(string(data), `request := tauricmd.NewRequest(ctx, "echo", payload)`)
+		got, _, _ := strings.Cut(line, "\n")
+		if !ok || got != tc.want || (strings.Contains(string(data), `"runtime"`) != strings.Contains(tc.want, "runtime.")) {
+			t.Errorf("serde_json %s config %q: request found %t, suffix %q, want %q", tc.version, tc.config, ok, got, tc.want)
+		}
+	}
+}

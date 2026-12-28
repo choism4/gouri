@@ -27,10 +27,12 @@ func RequireWebviewWindow(ctx context.Context) error {
 // contains JSON. When Raw is true it holds the original bytes, which may
 // be empty. Read headers with ipc.HeaderFromContext or ipc.HeadersFromContext.
 type Request struct {
-	Body          []byte
-	Raw           bool
-	arguments     *portcommand.Arguments
-	preserveOrder bool
+	Body           []byte
+	Raw            bool
+	arguments      *portcommand.Arguments
+	preserveOrder  bool
+	floatRoundtrip bool
+	ryu            bool
 }
 
 type requestKey struct{}
@@ -51,32 +53,63 @@ func (r Request) WithPreserveOrder(enabled bool) Request {
 	return r
 }
 
+// WithFloatRoundtrip selects the application's serde_json feature.
+// A predecoded object reflects serde_json's default converter. Only the
+// opt-in converter needs the original decimal tokens again.
+func (r Request) WithFloatRoundtrip(enabled bool) Request {
+	r.floatRoundtrip = enabled
+	return r
+}
+
+// WithRyu selects serde_json's exponent spelling before 1.0.147.
+func (r Request) WithRyu() Request {
+	r.ryu = true
+	return r
+}
+
+func parseInput(raw []byte, roundtrip bool) (any, error) {
+	if roundtrip {
+		return serdejson.Parse(raw)
+	}
+	return serdejson.ParseCommand(raw)
+}
+
+func (r Request) prepared(raw []byte) *serdejson.Object {
+	if r.floatRoundtrip {
+		return nil
+	}
+	return r.arguments.Object(raw)
+}
+
 // JSONValue builds the equivalent of a serde_json::Value, including the
 // project's map ordering. Use ipc.TauriObject for ordered input members.
 func (r Request) JSONValue(value any) (json.RawMessage, error) {
-	raw, err := ipc.MarshalTauriJSON(value)
+	// Keep float tokens (such as 1.0 and 1e19) distinct from integers.
+	// encoding/json emits both as integers before a Value round trip.
+	text, err := serdejson.MarshalWithRyu(ipc.NormalizeTauriCollections(value), r.ryu)
 	if err != nil {
 		return nil, err
 	}
-	return r.valueBytes(raw)
+	return r.valueBytes([]byte(text), false)
 }
 
-func (r Request) valueBytes(raw []byte) (json.RawMessage, error) {
+func (r Request) valueBytes(raw []byte, input bool) (json.RawMessage, error) {
 	var parsed any
-	if obj := r.arguments.Object(raw); obj != nil {
+	if obj := r.prepared(raw); input && obj != nil {
 		parsed = obj
 	} else {
 		var err error
-		parsed, err = serdejson.Parse(raw)
+		// Outgoing f64 values already have their final precision.
+		parsed, err = parseInput(raw, !input || r.floatRoundtrip)
 		if err != nil {
 			return nil, err
 		}
 	}
 	value, changed := argumentValue(parsed, r.preserveOrder)
-	if !changed {
+	if !changed && !input {
 		return raw, nil
 	}
-	text, err := serdejson.Marshal(value)
+	text, err := serdejson.MarshalWithRyu(value, r.ryu)
 	return json.RawMessage(text), err
 }
 
@@ -85,7 +118,7 @@ func (r Request) Context(ctx context.Context) context.Context {
 	// The backend can hold this context beyond the lifetime of the
 	// generated argument decoder. Keep just the original request.
 	if !r.Raw {
-		if body, err := r.valueBytes(r.Body); err == nil {
+		if body, err := r.valueBytes(r.Body, true); err == nil {
 			r.Body = body
 		}
 	}
@@ -109,8 +142,12 @@ func (r Request) Args(name string) Args {
 	if r.Raw {
 		return Args{name: name, raw: true}
 	}
-	if obj := r.arguments.Object(r.Body); obj != nil {
-		return objectArgs(name, obj).WithPreserveOrder(r.preserveOrder)
+	var a Args
+	if obj := r.prepared(r.Body); obj != nil {
+		a = objectArgs(name, obj)
+	} else {
+		a = newArgs(name, r.Body, r.floatRoundtrip)
 	}
-	return NewArgs(name, r.Body).WithPreserveOrder(r.preserveOrder)
+	a.ryu = r.ryu
+	return a.WithPreserveOrder(r.preserveOrder)
 }

@@ -858,7 +858,7 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 			// Tauri decodes the JSON once, before visiting individual arguments.
 			// Keep the bytes as well for Request and for routers that edit them.
 			var v any
-			v, err = serdejson.Parse(body)
+			v, err = serdejson.ParseCommand(body)
 			if err == nil {
 				req.Body.Data = slices.Clone(bytes.Trim(body, " \t\r\n"))
 				req.Arguments, _ = v.(*serdejson.Object)
