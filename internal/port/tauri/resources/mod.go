@@ -162,6 +162,28 @@ func (t *ResourceTable) Replace(rid ResourceId, resource Resource) error {
 	return nil
 }
 
+// SwapIf applies a replacement only if the resource returned by an earlier
+// Get is still at rid. A nil replacement removes it. As with Replace and Take,
+// the caller is responsible for cleanup. This mirrors a comparison and change
+// made under a single resources_table() guard in Rust.
+func SwapIf[T interface {
+	Resource
+	comparable
+}](t *ResourceTable, rid ResourceId, old T, replacement Resource) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	current, ok := t.index[rid].(T)
+	if !ok || current != old {
+		return false
+	}
+	if replacement == nil {
+		delete(t.index, rid)
+	} else {
+		t.index[rid] = replacement
+	}
+	return true
+}
+
 // Take removes and returns the resource of type T at rid WITHOUT calling Close().
 // If rid exists with a different type, it is NOT removed from the table and
 // *BadResourceIdError is returned (matching ResourceTable::take).

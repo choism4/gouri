@@ -1,7 +1,7 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
 30	macos,windows,linux,ios,android	impl	<ReqwestResponse as tauri::Resource>	d74349e04cda	translated	unit		internal/port/tauripluginhttp/commands.go#response.Close	Not checked by anyone but its translator yet.
 41	macos,windows,linux,ios,android	impl	<FetchRequest as tauri::Resource>	eee1587c8e5f	translated	unit		internal/port/tauripluginhttp/commands.go#abortSender.Close	Not checked by anyone but its translator yet.
-44	macos,windows,linux,ios,android	impl	<AbortRecveiver as tauri::Resource>	0e8140139e1a	translated	unit		internal/port/tauripluginhttp/commands.go#fetchSend	Not checked by anyone but its translator yet.
+44	macos,windows,linux,ios,android	impl	<AbortRecveiver as tauri::Resource>	0e8140139e1a	translated	unit		internal/port/tauripluginhttp/commands.go#plugin.fetchSend	Not checked by anyone but its translator yet.
 47	macos,windows,linux,ios,android	method	AbortSender::abort	25d55971fe0d	translated	unit		internal/port/tauripluginhttp/commands.go#abortSender.Close	Not checked by anyone but its translator yet.
 53	macos,windows,linux,ios,android	impl	<AbortSender as tauri::Resource>	047aa6377e05	translated	unit		internal/port/tauripluginhttp/commands.go#abortSender.Close	Not checked by anyone but its translator yet.
 56	macos,windows,linux,ios,android	trait-fn	trait AddRequest::add_request	475cade30aa9	translated	unit		internal/port/tauripluginhttp/commands.go#plugin.fetch	Not checked by anyone but its translator yet.
@@ -14,11 +14,11 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 234	macos,windows,linux,ios,android	fn	read_client_config	aceb1ca83a2a	translated	unit		internal/port/tauripluginhttp/commands.go#readClientConfig	Not checked by anyone but its translator yet.
 243	macos,windows,linux,ios,android	fn	fetch	d801af484b8f	translated	unit		internal/port/tauripluginhttp/commands.go#plugin.fetch,internal/port/tauripluginhttp/commands.go#plugin.prepare,internal/port/tauripluginhttp/commands.go#plugin.headers,internal/port/tauripluginhttp/commands.go#plugin.client,internal/port/tauripluginhttp/commands.go#fetchData	Not checked by anyone but its translator yet.
 335	macos,windows,linux,ios,android	signal	fetch::connect_timeout	1787bea38594	translated	unit		internal/port/tauripluginhttp/commands.go#plugin.client	Not checked by anyone but its translator yet.
-430	macos,windows,linux,ios,android	fn	fetch_cancel	03ba1a81e459	translated	unit		internal/port/tauripluginhttp/commands.go#fetchCancel	Not checked by anyone but its translator yet.
+430	macos,windows,linux,ios,android	fn	fetch_cancel	03ba1a81e459	translated	unit		internal/port/tauripluginhttp/commands.go#plugin.fetchCancel	Not checked by anyone but its translator yet.
 442	macos,windows,linux,ios,android	fn	header_value_to_byte_string	647ac983541e	translated	unit		internal/port/tauripluginhttp/commands.go#headerValueToByteString	Not checked by anyone but its translator yet.
 449	macos,windows,linux,ios,android	fn	byte_string_to_header_value	2ecfa9779438	translated	unit		internal/port/tauripluginhttp/commands.go#byteStringToHeaderValue	Not checked by anyone but its translator yet.
-461	macos,windows,linux,ios,android	fn	fetch_send	364b83ea3987	translated	unit		internal/port/tauripluginhttp/commands.go#fetchSend	Not checked by anyone but its translator yet.
-515	macos,windows,linux,ios,android	fn	fetch_read_body	c0e63858373b	translated	unit		internal/port/tauripluginhttp/commands.go#fetchReadBody,internal/port/tauripluginhttp/commands.go#response.chunk	Not checked by anyone but its translator yet.
+461	macos,windows,linux,ios,android	fn	fetch_send	364b83ea3987	translated	unit		internal/port/tauripluginhttp/commands.go#plugin.fetchSend	Not checked by anyone but its translator yet.
+515	macos,windows,linux,ios,android	fn	fetch_read_body	c0e63858373b	translated	unit		internal/port/tauripluginhttp/commands.go#plugin.fetchReadBody,internal/port/tauripluginhttp/commands.go#response.chunk	Not checked by anyone but its translator yet.
 548	macos,windows,linux,ios,android	fn	fetch_cancel_body	bec863beb492	translated	unit		internal/port/tauripluginhttp/commands.go#fetchCancelBody	Not checked by anyone but its translator yet.
 559	macos,windows,linux,ios,android	fn	is_unsafe_header	31a324723e07	translated	unit		internal/port/tauripluginhttp/commands.go#isUnsafeHeader	Not checked by anyone but its translator yet.
 677	macos,windows,linux,ios,android	test	tests::redirect_outside_of_scope_is_denied	288d1befde9c	not-applicable	read			Upstream test; TestRedirects and TestByteStrings of internal/port/tauripluginhttp have its case.

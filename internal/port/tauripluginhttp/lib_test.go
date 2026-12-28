@@ -5,6 +5,7 @@
 package tauripluginhttp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -359,6 +360,203 @@ func TestRedirects(t *testing.T) {
 	}
 }
 
+func TestJSONFetchVersions(t *testing.T) {
+	s := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		w.Header().Set("X-Guest", r.Header.Get("User-Agent"))
+		w.Header().Set("X-Text", "caf\xc3\xa9")
+		_, _ = io.Copy(w, r.Body)
+	}))
+	defer s.Close()
+	for _, version := range []string{"2.0.0", "2.3.0", "2.5.5", "2.8.2", "2.8.3"} {
+		t.Run(version, func(t *testing.T) {
+			c := newPage(t, Features{}, []string{s.URL}, nil)
+			c.p.api = apiForVersion(version)
+			start, fail := c.call("fetch", ipc.NewInvokeBodyJSON([]byte(`{"clientConfig":{"method":"POST","url":"`+s.URL+`","headers":[],"data":[0,255,1]}}`)), nil)
+			if fail != "" {
+				t.Fatal(fail)
+			}
+			meta, fail := c.ask("fetch_send", start.JSON)
+			if fail != "" {
+				t.Fatal(fail)
+			}
+			var answer fetchResponse
+			if err := json.Unmarshal([]byte(meta.JSON), &answer); err != nil {
+				t.Fatal(err)
+			}
+			wantText := "café"
+			if version == "2.8.3" {
+				wantText = "cafÃ©"
+			}
+			if !slices.Contains(answer.Headers, [2]string{"x-guest", "tauri-plugin-http/" + version}) || !slices.Contains(answer.Headers, [2]string{"x-text", wantText}) {
+				t.Fatal(answer)
+			}
+			body := fmt.Sprint(answer.RID)
+			chunk, fail := c.ask("fetch_read_body", body)
+			want := "\x00\xff\x01"
+			whole := version == "2.0.0" || version == "2.3.0"
+			if !whole {
+				want += "\x00"
+			}
+			if fail != "" || string(chunk.Raw) != want {
+				t.Fatalf("body %q: %s", chunk.Raw, fail)
+			}
+			if !whole {
+				last, fail := c.ask("fetch_read_body", body)
+				if fail != "" || string(last.Raw) != "\x01" {
+					t.Fatalf("end %q: %s", last.Raw, fail)
+				}
+			}
+			if c.table.Has(answer.RID) {
+				t.Error("body not released")
+			}
+		})
+	}
+}
+
+func TestResponseChannels(t *testing.T) {
+	for _, tc := range []struct {
+		version   string
+		protocol  bodyProtocol
+		data, end string
+	}{
+		{"2.4.0", channelDuringSend, "ok", ""},
+		{"2.4.1", channelWithEmptyEnd, "ok", ""},
+		{"2.4.2", channelWithEndFlag, "ok\x00", "\x01"},
+		{"2.5.4", channelWithEndFlag, "ok\x00", "\x01"},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			api := apiForVersion(tc.version)
+			if api.body != tc.protocol {
+				t.Fatal(api)
+			}
+			r, err := fetchData(parse(t, "data:text/plain,ok"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Body.Close()
+			var got []string
+			stream := ipc.NewChannel(func(body ipc.InvokeResponseBody) error {
+				if body.Kind != ipc.InvokeResponseBodyRaw {
+					t.Errorf("non-binary response: %v", body)
+				}
+				got = append(got, string(body.Raw))
+				return nil
+			})
+			defer stream.Close()
+			res := response{Response: r}
+			if err := res.sendBody(stream, api.body == channelWithEndFlag); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, []string{tc.data, tc.end}) {
+				t.Errorf("%q", got)
+			}
+		})
+	}
+}
+
+func TestFetchResourceTransition(t *testing.T) {
+	c := newPage(t, Features{}, nil, nil)
+	c.p.api = apiForVersion("2.10.0")
+	prepare := func(method string) string {
+		t.Helper()
+		rid, fail := c.prepare(map[string]any{"method": method, "url": "data:text/plain,ok"}, raws(""))
+		if fail != "" {
+			t.Fatal(fail)
+		}
+		if n := len(c.table.Names()); n != 1 {
+			t.Fatalf("got %d live resources", n)
+		}
+		return rid
+	}
+	send := func(method string) string {
+		t.Helper()
+		rid := prepare(method)
+		out, fail := c.ask("fetch_send", rid)
+		var r fetchResponse
+		if fail != "" || json.Unmarshal([]byte(out.JSON), &r) != nil || fmt.Sprint(r.RID) != rid {
+			t.Fatalf("expected same id %s, got %s %s", rid, out.JSON, fail)
+		}
+		return rid
+	}
+	bad := func(cmd, rid string) {
+		t.Helper()
+		if _, fail := c.ask(cmd, rid); fail != "The resource id "+rid+" is invalid." {
+			t.Errorf("%s: %s", cmd, fail)
+		}
+	}
+	rid := prepare("GET")
+	bad("fetch_cancel_body", rid)
+	if _, fail := c.ask("fetch_cancel", rid); fail != "" {
+		t.Fatal(fail)
+	}
+	bad("fetch_send", rid)
+	for _, cmd := range []string{"fetch_cancel", "fetch_cancel_body"} {
+		rid = send("GET")
+		if _, fail := c.ask(cmd, rid); fail != "" {
+			t.Fatal(fail)
+		}
+		bad("fetch_read_body", rid)
+	}
+	rid = send("HEAD")
+	bad("fetch_read_body", rid)
+	rid = send("GET")
+	for _, want := range []string{"ok\x00", "\x01"} {
+		if out, fail := c.ask("fetch_read_body", rid); fail != "" || string(out.Raw) != want {
+			t.Errorf("body: %q %s", out.Raw, fail)
+		}
+	}
+	bad("fetch_read_body", rid)
+	if n := len(c.table.Names()); n != 0 {
+		t.Fatalf("%d live resources", n)
+	}
+}
+
+type pendingBody struct {
+	started   chan struct{}
+	cancelled <-chan struct{}
+}
+
+func (b pendingBody) Read([]byte) (int, error) {
+	close(b.started)
+	<-b.cancelled
+	return 0, context.Canceled
+}
+
+func TestCancelPendingResponse(t *testing.T) {
+	// Block the transport inside its Read. The new protocol must wake it,
+	// while the pre-2.10 behavior is exercised in TestCancel.
+	started := make(chan struct{})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	answer, err := fetchData(parse(t, "data:text/plain,x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer.Body = io.NopCloser(pendingBody{started: started, cancelled: ctx.Done()})
+	r := &response{Response: answer, abort: cancel}
+	c := newPage(t, Features{}, nil, nil)
+	c.p.api = apiForVersion("2.10.0")
+	rid := fmt.Sprint(c.table.Add(r))
+	done := make(chan string, 1)
+	go func() { _, fail := c.ask("fetch_read_body", rid); done <- fail }()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("read did not start")
+	}
+	if _, fail := c.ask("fetch_cancel", rid); fail != "" {
+		t.Fatal(fail)
+	}
+	select {
+	case fail := <-done:
+		if fail != "Request canceled" {
+			t.Fatalf("pending read returned %q", fail)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("read did not stop after cancellation")
+	}
+}
+
 func TestCancel(t *testing.T) {
 	arrived, release := make(chan struct{}, 9), make(chan struct{})
 	s := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
@@ -524,7 +722,11 @@ func TestOrigin(t *testing.T) {
 			t.Fatal(err)
 		}
 		allowed, _ := c.p.scopeOf(nil)
-		send, err := c.p.prepare(request, allowed, parse(t, address))
+		config, body, err := requestParts(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		send, err := c.p.prepare(config, body, allowed, parse(t, address))
 		if err != nil {
 			t.Fatal(err)
 		}

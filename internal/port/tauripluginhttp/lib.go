@@ -15,6 +15,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/reqwest"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -29,7 +30,54 @@ type Features struct {
 	DangerousSettings, UnsafeHeaders, NoCookies bool
 }
 
+// The version of the original plugin determines the request argument, the
+// response transport, and the User-Agent observed by a server.
+type bodyProtocol int
+
+const (
+	pullChunks          bodyProtocol = iota // 2.5.5 and later
+	wholeBody                               // through 2.3
+	channelDuringSend                       // 2.4.0
+	channelWithEmptyEnd                     // 2.4.1
+	channelWithEndFlag                      // 2.4.2 through 2.5.4
+)
+
+type httpAPI struct {
+	userAgent                                                            string
+	body                                                                 bodyProtocol
+	jsonConfig, originalHeaders, utf8Headers, opaqueOrigin, beforeDanger bool
+	reuseRID                                                             bool
+}
+
+func apiForVersion(version string) httpAPI {
+	v, err := semver.ParseVersion(version)
+	if err != nil || v.Major != 2 {
+		return httpAPI{}
+	}
+	api := httpAPI{
+		userAgent:       "tauri-plugin-http/" + v.String(),
+		jsonConfig:      v.Minor < 9,
+		originalHeaders: v.Minor == 0 && v.Patch < 2,
+		utf8Headers:     v.Minor < 8 || v.Minor == 8 && v.Patch < 3,
+		opaqueOrigin:    v.Minor < 5 || v.Minor == 5 && v.Patch < 6,
+		beforeDanger:    v.Minor < 3,
+		reuseRID:        v.Minor >= 10,
+	}
+	switch {
+	case v.Minor < 4:
+		api.body = wholeBody
+	case v.Minor == 4 && v.Patch == 0:
+		api.body = channelDuringSend
+	case v.Minor == 4 && v.Patch == 1:
+		api.body = channelWithEmptyEnd
+	case v.Minor == 4 || v.Minor == 5 && v.Patch < 5:
+		api.body = channelWithEndFlag
+	}
+	return api
+}
+
 type plugin struct {
+	api httpAPI
 	Features
 	scopeRedirects bool
 	dev            bool
@@ -71,16 +119,24 @@ func readConfig(data json.RawMessage) (scopeRedirects bool, err error) {
 // Init is init.
 func Init(features Features) *tauri.Plugin {
 	p := &plugin{Features: features, scopeOf: scopeOf}
+	commands := p.commands()
 	var jar *cookieJar
 	return &tauri.Plugin{
 		Name:      "http",
 		GlobalAPI: globalAPI,
-		ExtendAPI: plugincommand.Handler(p.commands(), "fetch_cancel"),
+		ExtendAPI: plugincommand.Handler(commands, "fetch_cancel"),
 		Initialize: func(app *tauri.AppHandle, data json.RawMessage) (err error) {
+			p.api = apiForVersion(app.PluginVersion("http"))
+			if p.api.body == channelDuringSend {
+				delete(commands, "fetch_read_body")
+			}
+			if p.api.body != pullChunks {
+				delete(commands, "fetch_cancel_body")
+			}
+			p.dev = app.IsDev()
 			if p.scopeRedirects, err = readConfig(data); err != nil || p.NoCookies {
 				return err
 			}
-			p.dev = app.IsDev()
 			folder, err := app.Path().AppCacheDir()
 			if err != nil {
 				return err

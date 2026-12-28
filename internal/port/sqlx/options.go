@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"strings"
 	"sync/atomic"
-	"unicode/utf8"
 
+	"github.com/choism4/gouri/internal/port/rustio"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/url"
 )
@@ -42,7 +42,7 @@ func parseOptions(address string) (*options, error) {
 		o.filename = fmt.Sprintf("file:sqlx-in-memory-%d", inMemoryDatabases.Add(1)-1)
 	} else {
 		name := url.PercentDecodeStr(database)
-		if err := checkUTF8(name); err != nil {
+		if err := rustio.CheckUTF8(name); err != nil {
 			return nil, configurationError("%w", err)
 		}
 		o.filename = string(name)
@@ -114,27 +114,6 @@ func formEncode(s string) string {
 
 func alphanumeric(c byte) bool {
 	return c|32 >= 'a' && c|32 <= 'z' || c >= '0' && c <= '9'
-}
-
-// checkUTF8 has the text of the Utf8Error of Rust.
-func checkUTF8(b []byte) error {
-	for i := 0; i < len(b); {
-		_, size := utf8.DecodeRune(b[i:])
-		if size > 1 || b[i] < utf8.RuneSelf {
-			i += size
-			continue
-		}
-		rest := b[i:]
-		if !utf8.FullRune(rest) {
-			return fmt.Errorf("incomplete utf-8 byte sequence from index %d", i)
-		}
-		wrong := 1
-		for wrong < len(rest) && !utf8.FullRune(rest[:wrong+1]) {
-			wrong++
-		}
-		return fmt.Errorf("invalid utf-8 sequence of %d bytes from index %d", wrong, i)
-	}
-	return nil
 }
 
 const (
