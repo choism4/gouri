@@ -100,9 +100,9 @@ func (d *WindowDelegate) drop() {
 	d.endPresentation()
 	if d.nsWindow != 0 && d.closed() {
 		// Tao's own view can leave with the delegate. A host such as Wry
-		// replaces it with its own view. Detaching that view while its
-		// handlers are still live can send an extra resize on macOS 26.
-		// Let the queued Destroyed release it after the runtime callback.
+		// replaces it with its own view. Detaching that view while
+		// Destroyed is still queued can send an extra resize on macOS 26.
+		// Detach it as the loop delivers Destroyed, before the callback.
 		deferContent := false
 		if pending := d.pendingDestroy; pending != nil && pending.ref.get() != 0 {
 			content := d.contentView()

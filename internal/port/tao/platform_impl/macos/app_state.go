@@ -29,18 +29,22 @@ type closedWindow struct {
 	detachContent bool
 }
 
-// Close releases the window. It is for the main thread.
-func (e StaticEvent) Close() {
-	if e.window == nil {
-		return
+// detachViews lets native children observe viewWillMoveToWindow:nil
+// before the application sees Destroyed. Keep the event's window reference
+// until that callback returns, even if detaching the view reenters AppKit.
+func (e StaticEvent) detachViews() {
+	if w := e.window; w != nil && w.detachContent {
+		w.detachContent = false
+		sys.WindowSetContentView(w.ref.get(), 0)
 	}
-	if id := e.window.ref.take(); id != 0 {
-		defer sys.Release(id)
-		// The runtime has now had the chance to drop the embedded views
-		// and their handlers. AppKit can still retain the closed window.
-		if e.window.detachContent {
-			sys.WindowSetContentView(id, 0)
-		}
+}
+
+// Close releases the window even when the loop discarded the event.
+// It is for the main thread.
+func (e StaticEvent) Close() {
+	if e.window != nil {
+		e.detachViews()
+		sys.Release(e.window.ref.take())
 	}
 }
 
@@ -196,6 +200,7 @@ func (s *loopState) deliver(w EventWrapper) {
 	defer w.Close()
 	switch e := w.(type) {
 	case StaticEvent:
+		e.detachViews()
 		s.dispatch(e.Event)
 	case *DpiChangedProxy:
 		window := e.NsWindow()
