@@ -83,6 +83,15 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 			}
 		}
 	}
+	// WixConfig::upgrade_code uses the Uuid implementation selected by
+	// tauri-utils, independently of both the app and tauri. Only command
+	// binding generation needs this edge.
+	if v := out["tauri/tauri-utils"]; v != "" {
+		deps := lockedPackageDeps(packages, "tauri-utils", v)
+		if child := lockedEdges(deps, versions)["uuid"]; child != "" {
+			out["tauri/tauri-utils/uuid"] = child
+		}
+	}
 	return out
 }
 

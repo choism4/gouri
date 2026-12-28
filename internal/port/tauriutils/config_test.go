@@ -184,11 +184,11 @@ func TestParseHexColor(t *testing.T) {
 }
 
 func TestRunnerConfig(t *testing.T) {
-	r, err := decodeRunnerConfig("cargo")
+	r, err := DecodeRunnerConfig("cargo")
 	if err != nil || r.GetCmd() != "cargo" || r.GetCwd() != nil || r.GetArgs() != nil {
 		t.Fatalf("unexpected runner string: %+v err=%v", r, err)
 	}
-	r2, err := decodeRunnerConfig(map[string]any{
+	r2, err := DecodeRunnerConfig(map[string]any{
 		"cmd":  "my_runner",
 		"cwd":  "/tmp/build",
 		"args": []any{"--quiet", "--verbose"},

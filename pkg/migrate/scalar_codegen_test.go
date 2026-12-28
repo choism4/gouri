@@ -80,7 +80,15 @@ func TestUUIDVisitorFromLockedMember(t *testing.T) {
  [[package]]
  name="tauri"
  version="2.12.7"
- dependencies=["uuid 1.30.0"]
+ dependencies=["uuid 1.30.0", "tauri-utils 2.10.4"]
+ [[package]]
+ name="tauri-utils"
+ version="2.8.1"
+ dependencies=["uuid 1.23.1"]
+ [[package]]
+ name="tauri-utils"
+ version="2.10.4"
+ dependencies=["uuid 1.19.0"]
  [[package]]
  name="uuid"
  version="1.19.0"
@@ -92,7 +100,7 @@ func TestUUIDVisitorFromLockedMember(t *testing.T) {
  version="1.30.0"
  `)
 	v := loadCargoMember(root, dir).versions
-	if v["uuid"] != "1.23.1" || v["tauri"] != "2.12.7" {
+	if v["uuid"] != "1.23.1" || v["tauri"] != "2.12.7" || v["tauri/tauri-utils/uuid"] != "1.19.0" {
 		t.Fatal(v)
 	}
 	for version, want := range map[string]string{"1.19.0": "UuidBefore120", "1.20.0": "Uuid120", "1.22.0": "Uuid120", "1.23.0": "Uuid1230", "1.23.1": "Uuid1230", "1.23.2": "Uuid1232", "1.26.1": "Uuid1232", "1.27.0": "Uuid", "": "Uuid"} {

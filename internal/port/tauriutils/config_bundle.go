@@ -104,13 +104,20 @@ func (b BundleTarget) ToVec() []BundleType {
 	}
 }
 
-func decodeBundleTarget(v any) (BundleTarget, error) {
+// CheckBundleTarget uses the source release's list in errors as well as
+// when accepting individual targets or arrays of targets.
+func (s ConfigSchema) CheckBundleTarget(v any) error {
+	_, err := decodeBundleTarget(v, s.Minor >= 11)
+	return err
+}
+
+func decodeBundleTarget(v any, pacman bool) (BundleTarget, error) {
 	// BundleTargetInner untagged order: List(Vec<BundleType>), One(BundleType), All(String).
 	if arr, ok := v.([]any); ok {
 		list := make([]BundleType, len(arr))
 		for i, item := range arr {
 			bt, err := decodeBundleType(item)
-			if err != nil {
+			if err != nil || !pacman && bt == BundleTypePacman {
 				return BundleTarget{}, fmt.Errorf("data did not match any variant of untagged enum BundleTargetInner")
 			}
 			list[i] = bt
@@ -118,16 +125,18 @@ func decodeBundleTarget(v any) (BundleTarget, error) {
 		return BundleTarget{Kind: BundleTargetList, List: list}, nil
 	}
 	if s, ok := v.(string); ok {
-		if bt, err := decodeBundleType(s); err == nil {
+		if bt, err := decodeBundleType(s); err == nil && (pacman || bt != BundleTypePacman) {
 			return BundleTarget{Kind: BundleTargetOne, One: bt}, nil
 		}
 		if strings.ToLower(s) == "all" {
 			return BundleTarget{Kind: BundleTargetAll}, nil
 		}
 		parts := allBundleTypes()
-		formatted := make([]string, len(parts))
-		for i, b := range parts {
-			formatted[i] = "`" + string(b) + "`"
+		formatted := make([]string, 0, len(parts))
+		for _, b := range parts {
+			if pacman || b != BundleTypePacman {
+				formatted = append(formatted, "`"+string(b)+"`")
+			}
 		}
 		return BundleTarget{}, fmt.Errorf("invalid bundle type %s, expected one of `all`, %s", s, strings.Join(formatted, ", "))
 	}
@@ -1330,8 +1339,10 @@ func (c WixConfig) writeJSON(j *jsonBuf) {
 	j.writeBool(c.EnableElevatedUpdateTask)
 	j.writeOptString(&first, "bannerPath", c.BannerPath, false)
 	j.writeOptString(&first, "dialogImagePath", c.DialogImagePath, false)
-	j.writeFieldPrefix(&first, "fipsCompliant")
-	j.writeBool(c.FipsCompliant)
+	if j.contextSince(7) {
+		j.writeFieldPrefix(&first, "fipsCompliant")
+		j.writeBool(c.FipsCompliant)
+	}
 	j.writeByte('}')
 }
 
@@ -1356,6 +1367,7 @@ const (
 
 // NsisConfig mirrors NsisConfig in config.rs (no skip_serializing_none).
 type NsisConfig struct {
+	InstallerTarget         string
 	Template                *string
 	HeaderImage             *string
 	SidebarImage            *string
@@ -1380,6 +1392,7 @@ func defaultNsisConfig() NsisConfig {
 }
 
 var nsisKeys = map[string]string{
+	"installerTarget": "installerTarget", "installer-target": "installerTarget",
 	"template":                  "template",
 	"headerImage":               "headerImage",
 	"header-image":              "headerImage",
@@ -1416,6 +1429,17 @@ func decodeNsisConfig(v any) (NsisConfig, error) {
 		return NsisConfig{}, err
 	}
 	out := defaultNsisConfig()
+	if val, ok := fm["installerTarget"]; ok {
+		out.InstallerTarget, err = serdeExpectString(val)
+		if err != nil {
+			return NsisConfig{}, err
+		}
+		switch out.InstallerTarget {
+		case "x86-unicode", "x86-ansi", "amd64-unicode":
+		default:
+			return NsisConfig{}, serdeUnknownVariant(out.InstallerTarget, "`x86-unicode`, `x86-ansi`, `amd64-unicode`")
+		}
+	}
 	if val, ok := fm["template"]; ok {
 		if out.Template, err = serdeExpectOptString(val); err != nil {
 			return NsisConfig{}, err
@@ -1509,11 +1533,21 @@ func (c NsisConfig) writeJSON(j *jsonBuf) {
 	j.writeByte('{')
 	first := true
 	j.writeOptString(&first, "template", c.Template, false)
+	if c.InstallerTarget != "" || j.context != nil && j.contextSince(11) {
+		target := c.InstallerTarget
+		if target == "" {
+			target = "x86-unicode"
+		}
+		j.writeFieldPrefix(&first, "installerTarget")
+		j.writeString(target)
+	}
 	j.writeOptString(&first, "headerImage", c.HeaderImage, false)
 	j.writeOptString(&first, "sidebarImage", c.SidebarImage, false)
 	j.writeOptString(&first, "installerIcon", c.InstallerIcon, false)
-	j.writeOptString(&first, "uninstallerIcon", c.UninstallerIcon, false)
-	j.writeOptString(&first, "uninstallerHeaderImage", c.UninstallerHeaderImage, false)
+	if j.contextSince(9) {
+		j.writeOptString(&first, "uninstallerIcon", c.UninstallerIcon, false)
+		j.writeOptString(&first, "uninstallerHeaderImage", c.UninstallerHeaderImage, false)
+	}
 	j.writeFieldPrefix(&first, "installMode")
 	j.writeString(string(c.InstallMode))
 	j.writeOptStringSlice(&first, "languages", c.Languages, false)
@@ -1524,9 +1558,7 @@ func (c NsisConfig) writeJSON(j *jsonBuf) {
 	j.writeString(string(c.Compression))
 	j.writeOptString(&first, "startMenuFolder", c.StartMenuFolder, false)
 	j.writeOptString(&first, "installerHooks", c.InstallerHooks, false)
-	if j.contextSince(9) {
-		j.writeOptString(&first, "minimumWebview2Version", c.MinimumWebview2Version, false)
-	}
+	j.writeOptString(&first, "minimumWebview2Version", c.MinimumWebview2Version, false)
 	j.writeByte('}')
 }
 
@@ -2106,32 +2138,40 @@ func (f FileAssociation) writeJSON(j *jsonBuf) {
 		j.writeString(string(e))
 	}
 	j.writeByte(']')
-	j.writeOptStringSlice(&first, "contentTypes", f.ContentTypes, false)
+	if j.contextSince(8) {
+		j.writeOptStringSlice(&first, "contentTypes", f.ContentTypes, false)
+	}
 	j.writeOptString(&first, "name", f.Name, false)
 	j.writeOptString(&first, "description", f.Description, false)
 	j.writeFieldPrefix(&first, "role")
 	j.writeString(string(f.Role))
 	j.writeOptString(&first, "mimeType", f.MimeType, false)
-	j.writeFieldPrefix(&first, "rank")
-	j.writeString(string(f.Rank))
-	j.writeFieldPrefix(&first, "exportedType")
-	if f.ExportedType == nil {
-		j.writeRaw("null")
-	} else {
-		f.ExportedType.writeJSON(j)
+	if j.contextSince(4) {
+		j.writeFieldPrefix(&first, "rank")
+		j.writeString(string(f.Rank))
 	}
-	j.writeFieldPrefix(&first, "androidIntentActionFilters")
-	if f.AndroidIntentActionFilters == nil {
-		j.writeRaw("null")
-	} else {
-		j.writeByte('[')
-		for i, a := range *f.AndroidIntentActionFilters {
-			if i > 0 {
-				j.writeByte(',')
-			}
-			j.writeString(string(a))
+	if j.contextSince(8) {
+		j.writeFieldPrefix(&first, "exportedType")
+		if f.ExportedType == nil {
+			j.writeRaw("null")
+		} else {
+			f.ExportedType.writeJSON(j)
 		}
-		j.writeByte(']')
+	}
+	if j.contextSince(9) {
+		j.writeFieldPrefix(&first, "androidIntentActionFilters")
+		if f.AndroidIntentActionFilters == nil {
+			j.writeRaw("null")
+		} else {
+			j.writeByte('[')
+			for i, a := range *f.AndroidIntentActionFilters {
+				if i > 0 {
+					j.writeByte(',')
+				}
+				j.writeString(string(a))
+			}
+			j.writeByte(']')
+		}
 	}
 	j.writeByte('}')
 }
@@ -2715,7 +2755,7 @@ func decodeBundleConfig(v any) (BundleConfig, error) {
 		}
 	}
 	if val, ok := fm["targets"]; ok {
-		if out.Targets, err = decodeBundleTarget(val); err != nil {
+		if out.Targets, err = decodeBundleTarget(val, true); err != nil {
 			return BundleConfig{}, err
 		}
 	}

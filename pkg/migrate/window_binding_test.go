@@ -1,9 +1,40 @@
 package migrate
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
+
+func TestConfigArgumentBinding(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+	use tauri::Config as Settings;
+	#[tauri::command] fn roundtrip(value:Vec<Settings>)->Vec<Settings>{value}
+	`, false)
+	if len(scan.Commands) != 1 {
+		t.Fatal(scan.Warnings)
+	}
+	scan.Commands[0].windowVersion = "2.8.2"
+	scan.Commands[0].uuidHint = "Uuid1230"
+	for visitor, hint := range map[string]string{"": "2.8.2", "Uuid": "2.8.2", "UuidBefore120": "2.8.2|UuidBefore120"} {
+		scan.Commands[0].configUUIDHint = visitor
+		src, _, err := generateBackendGoWithFallback("main", scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, false, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(src), "[]tauricmd.Config") || !strings.Contains(string(src), `in.Decode("value", "`+hint+`", &args.Value)`) {
+			t.Fatalf("wrong config binding:\n%s", src)
+		}
+	}
+}
+
+func TestConfigArgumentSample(t *testing.T) {
+	var b bytes.Buffer
+	commandTestSample(&b, "cfg", "tauricmd.Config", "2.9.2|UuidBefore120")
+	if got := strings.TrimSpace(b.String()); got != `cfg=tauricmd.DefaultConfig("2.9.2")` {
+		t.Fatal(got)
+	}
+}
 
 func TestConfigResultBindings(t *testing.T) {
 	scan := ParseRustSourceWithOptions("src/lib.rs", `

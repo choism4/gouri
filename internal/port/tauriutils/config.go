@@ -223,7 +223,7 @@ var runnerKeys = map[string]string{
 
 // UnmarshalRunnerConfigJSON accepts the string and object forms of build.runner.
 func UnmarshalRunnerConfigJSON(data []byte) (*RunnerConfig, error) {
-	return unmarshalOptional(data, decodeRunnerConfig)
+	return unmarshalOptional(data, DecodeRunnerConfig)
 }
 
 // MarshalJSON preserves the runner variant and omits null options like serde.
@@ -233,7 +233,8 @@ func (r RunnerConfig) MarshalJSON() ([]byte, error) {
 	return []byte(j.b.String()), nil
 }
 
-func decodeRunnerConfig(v any) (RunnerConfig, error) {
+// DecodeRunnerConfig reads the string and object variants of a runner.
+func DecodeRunnerConfig(v any) (RunnerConfig, error) {
 	if s, ok := v.(string); ok {
 		return RunnerConfig{Command: s}, nil
 	}
@@ -389,7 +390,7 @@ func decodeBuildConfig(v any) (BuildConfig, error) {
 	}
 	out := DefaultBuildConfig()
 	if val, ok := fm["runner"]; ok && val != nil {
-		r, err := decodeRunnerConfig(val)
+		r, err := DecodeRunnerConfig(val)
 		if err != nil {
 			return BuildConfig{}, err
 		}
@@ -554,6 +555,11 @@ func decodeVersionString(v any) (*string, error) {
 		}
 		return &norm, nil
 	}
+	return literalVersion(s)
+}
+
+// A command value is data. It never selects a file on the host.
+func literalVersion(s string) (*string, error) {
 	norm, err := parseSemver(s)
 	if err != nil {
 		return nil, fmt.Errorf("`tauri.conf.json > version` must be a semver string")
@@ -600,6 +606,10 @@ var configKeys = map[string]string{
 
 // DecodeConfigValue decodes a generic JSON value into Config matching serde's rules.
 func DecodeConfigValue(v any) (Config, error) {
+	return decodeConfigValue(v, decodeVersionString)
+}
+
+func decodeConfigValue(v any, version func(any) (*string, error)) (Config, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return Config{}, err
@@ -634,7 +644,7 @@ func DecodeConfigValue(v any) (Config, error) {
 		}
 	}
 	if val, ok := fm["version"]; ok {
-		if out.Version, err = decodeVersionString(val); err != nil {
+		if out.Version, err = version(val); err != nil {
 			return Config{}, err
 		}
 	}

@@ -205,6 +205,7 @@ type RustCommand struct {
 	arbitraryPrecision string      // targets compiled with serde_json/arbitrary_precision
 	serdeVersion       string      // locked serde_json version for numeric visitors
 	uuidHint           string      // readable visitor of the direct uuid dependency
+	configUUIDHint     string      // tauri-utils uuid dependency for WixConfig
 	colorHint          string      // Color visitor in the locked tauri-utils version
 	windowVersion      string      // tauri-utils schema for configuration values
 	classicEffects     bool        // before the Liquid Glass variants in tauri-utils 2.10

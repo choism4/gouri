@@ -192,11 +192,13 @@ func Run(opts Options) (Report, error) {
 	serdeVersion := member.versions["tauri/serde_json"]
 	ryu := serdejson.UsesRyu(serdeVersion)
 	uuidHint := uuidVisitor(member.versions["uuid"])
+	configUUIDHint := uuidVisitor(member.versions["tauri/tauri-utils/uuid"])
 	colorHint, classicEffects := windowVisitors(member.versions["tauri/tauri-utils"])
 	windowVersion := windowVisitorVersion(member.versions["tauri/tauri-utils"], member.versions["tauri"])
 	for i := range scanRes.Commands {
 		cmd := &scanRes.Commands[i]
 		cmd.uuidHint = uuidHint
+		cmd.configUUIDHint = configUUIDHint
 		cmd.colorHint = colorHint
 		cmd.classicEffects = classicEffects
 		cmd.windowVersion = windowVersion

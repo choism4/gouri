@@ -10,6 +10,9 @@ import (
 // without changing what an application sees for missing fields.
 func commandTestSample(b *bytes.Buffer, dst, typ, hint string) {
 	switch typ {
+	case "tauricmd.Config":
+		version, _, _ := strings.Cut(hint, "|")
+		fmt.Fprintf(b, "%s=tauricmd.DefaultConfig(%q)\n", dst, version)
 	case "tauricmd.WindowConfig":
 		fmt.Fprintf(b, "%s=tauricmd.DefaultWindowConfig(%q)\n", dst, hint)
 	case "tauricmd.Size":

@@ -18,7 +18,6 @@ import (
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriutils"
-	"github.com/choism4/gouri/internal/port/url"
 )
 
 // shape returns a value that serdejson.Parse returned in the form for the decoders, or the error of
@@ -374,15 +373,6 @@ func windowConfigShapeFor(s tauriutils.WindowSchema) shape {
 	preventOverflow := untagged("PreventOverflowConfig", scalar[bool], margin)
 	trafficLight := structure("LogicalPosition", true,
 		shapeField{[]string{"x"}, scalar[float64], required}, shapeField{[]string{"y"}, scalar[float64], required})
-	proxyURL := func(v any) (any, error) {
-		if _, err := expectString("a string representing an URL")(v); err != nil {
-			return nil, err
-		}
-		if _, err := url.Parse(v.(string)); err != nil {
-			return nil, fmt.Errorf("%w: %s", err, serdejson.Quote(v.(string)))
-		}
-		return v, nil
-	}
 	text, flag, number := optional(scalar[string]), scalar[bool], optional(scalar[float64])
 	fields := []shapeField{
 		{[]string{"label"}, scalar[string], hasDefault},
@@ -430,7 +420,7 @@ func windowConfigShapeFor(s tauriutils.WindowSchema) shape {
 		{[]string{"windowEffects", "window-effects"}, optional(effectsShapeFor(s)), hasDefault},
 		{[]string{"incognito"}, flag, hasDefault},
 		{[]string{"parent"}, text, isOption},
-		{[]string{"proxyUrl", "proxy-url"}, optional(proxyURL), isOption},
+		{[]string{"proxyUrl", "proxy-url"}, optional(configURL), isOption},
 		{[]string{"zoomHotkeysEnabled", "zoom-hotkeys-enabled"}, flag, hasDefault},
 		{[]string{"browserExtensionsEnabled", "browser-extensions-enabled"}, flag, hasDefault},
 		{[]string{"browserAcceleratorKeys", "browser-accelerator-keys"}, flag, hasDefault},

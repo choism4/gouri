@@ -489,8 +489,13 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 			}
 			break
 		}
-		if tauriWindowName(rust) == "WindowConfig" && len(p.commands) > 0 {
-			return withKeys(p.commands[0].windowVersion)
+		if kind := tauriWindowName(rust); (kind == "Config" || kind == "WindowConfig") && len(p.commands) > 0 {
+			cmd := &p.commands[0]
+			version := cmd.windowVersion
+			if kind == "Config" && cmd.configUUIDHint != "" && cmd.configUUIDHint != "Uuid" {
+				version += "|" + cmd.configUUIDHint
+			}
+			return withKeys(version)
 		}
 		if kind := tauriWindowName(rust); (kind == "Color" || kind == "WindowEffectsConfig") && len(p.commands) > 0 {
 			return withKeys(p.commands[0].colorHint)

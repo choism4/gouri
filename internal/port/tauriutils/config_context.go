@@ -73,14 +73,15 @@ func contextPolicy(raw json.RawMessage) (*Csp, error) {
 	if err != nil || v == nil {
 		return nil, err
 	}
-	policy, err := decodeCsp(v)
+	policy, err := DecodeCsp(v)
 	if err != nil {
 		return nil, err
 	}
 	return &policy, nil
 }
 
-type contextSchema struct {
+// ConfigSchema selects the Serde fields of a tauri-utils release.
+type ConfigSchema struct {
 	WindowSchema
 	patch uint64
 }
@@ -90,16 +91,28 @@ func (j *jsonBuf) contextSince(minor uint64) bool {
 }
 
 func (j *jsonBuf) contextSincePatch(minor, patch uint64) bool {
-	s := j.context
-	return s == nil || s.Minor > minor || s.Minor == minor && s.patch >= patch
+	return j.context == nil || j.context.Since(minor, patch)
 }
 
-func configSchema(version string) contextSchema {
+// Since reports whether the release is at least 2.minor.patch.
+func (s ConfigSchema) Since(minor, patch uint64) bool {
+	return s.Minor > minor || s.Minor == minor && s.patch >= patch
+}
+
+// ConfigSchemaForVersion follows the same unlocked fallback as window commands.
+func ConfigSchemaForVersion(version string) ConfigSchema {
 	v, err := semver.ParseVersion(version)
 	if err != nil || v.Major != 2 {
-		return contextSchema{WindowSchema: WindowSchema{Minor: 10}}
+		return ConfigSchema{WindowSchema: WindowSchema{Minor: 10}}
 	}
-	return contextSchema{WindowSchema: windowSchema(v), patch: v.Patch}
+	return ConfigSchema{WindowSchema: windowSchema(v), patch: v.Patch}
+}
+
+// DefaultConfig returns the defaults used by a deserialized Config.
+func (s ConfigSchema) DefaultConfig() Config {
+	c := DefaultConfig()
+	s.applyBundleDefaults(&c.Bundle, nil)
+	return c
 }
 
 // MarshalContextConfig returns the application-visible configuration.
@@ -115,7 +128,7 @@ func MarshalContextConfig(c Config, version string, source []byte) ([]byte, erro
 			return nil, err
 		}
 	}
-	s := configSchema(version)
+	s := ConfigSchemaForVersion(version)
 	c.Schema = nil
 	c.App.Security.AssetProtocol.Enable = false
 	build := DefaultBuildConfig()
@@ -134,16 +147,66 @@ func MarshalContextConfig(c Config, version string, source []byte) ([]byte, erro
 	bundle.ExternalBin = c.Bundle.ExternalBin
 	bundle.License, bundle.LicenseFile = c.Bundle.License, c.Bundle.LicenseFile
 	bundle.Windows.WebviewInstallMode = c.Bundle.Windows.WebviewInstallMode
-	if s.Minor >= 11 {
-		bundle.Linux.Pacman = &PacmanConfig{}
-	}
-	switch {
-	case s.Minor < 7:
-		bundle.Ios.MinimumSystemVersion = "13.0"
-	case s.Minor < 10:
-		bundle.Ios.MinimumSystemVersion = "14.0"
-	}
+	s.applyBundleDefaults(&bundle, nil)
 	c.Bundle = bundle
+	return s.MarshalConfig(c)
+}
+
+func configMember(v any, names ...string) any {
+	if obj, ok := asRawObject(v); ok {
+		for _, p := range obj.Pairs {
+			for _, name := range names {
+				if p.Key == name {
+					return p.Val
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (s ConfigSchema) applyBundleDefaults(bundle *BundleConfig, raw any) {
+	if s.Minor >= 11 {
+		if bundle.Linux.Pacman == nil {
+			bundle.Linux.Pacman = &PacmanConfig{}
+		}
+		if n := bundle.Windows.Nsis; n != nil && n.InstallerTarget == "" {
+			n.InstallerTarget = "x86-unicode"
+		}
+	}
+	if configMember(configMember(raw, "iOS", "ios"), "minimumSystemVersion", "minimum-system-version") == nil {
+		switch {
+		case s.Minor < 7:
+			bundle.Ios.MinimumSystemVersion = "13.0"
+		case s.Minor < 10:
+			bundle.Ios.MinimumSystemVersion = "14.0"
+		}
+	}
+}
+
+// DecodeCommandConfig accepts only literal versions. Even a valid version
+// that names an existing file must not cause filesystem I/O from IPC.
+func (s ConfigSchema) DecodeCommandConfig(v any) (Config, error) {
+	c, err := decodeConfigValue(v, func(v any) (*string, error) {
+		if v == nil {
+			return nil, nil
+		}
+		text, err := serdeExpectString(v)
+		if err != nil {
+			return nil, err
+		}
+		return literalVersion(text)
+	})
+	if err != nil {
+		return Config{}, err
+	}
+	s.applyBundleDefaults(&c.Bundle, configMember(v, "bundle"))
+	return c, nil
+}
+
+// MarshalConfig retains build settings provided as ordinary command data.
+// Only generate_context! resets these fields for a compiled application.
+func (s ConfigSchema) MarshalConfig(c Config) ([]byte, error) {
 	j := jsonBuf{context: &s}
 	c.writeJSON(&j)
 	return j.b.Bytes(), nil

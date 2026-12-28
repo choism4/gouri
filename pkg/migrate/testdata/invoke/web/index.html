@@ -496,6 +496,26 @@ async function main(){
     await test("inspect_mixed",{name:"list"+count},{headers})
   }
   await test("read_config",{})
+  const settingsID="org.example.reader"
+  for(const value of [
+    undefined,null,{},[],[null,null,null,null,settingsID],
+    {identifier:settingsID,"product-name":"Reader",version:"1.2.3",app:{
+      windows:[{width:512.5,title:"Inbox",create:false}],
+      security:{assetProtocol:{enable:true,scope:["$HOME/Books/**"]}}
+    },build:{features:["demo"],frontendDist:"../dist",runner:{cmd:"cargo"}},
+      plugins:{reader:{enabled:true}}},
+    {identifier:settingsID,"product-name":"Reader",productName:"Duplicate"},
+    {identifier:settingsID,version:"invalid-semver"},
+    {identifier:settingsID,app:{windows:[{onNewWindow:"deny"}]}},
+    {identifier:settingsID,build:{runner:4,windows:false}},
+    {identifier:settingsID,app:{security:{csp:42}},other:12},
+    {identifier:settingsID,app:{security:{pattern:["brownfield"]}}},
+    {identifier:settingsID,bundle:{targets:"pacman"}},
+    {identifier:settingsID,bundle:{windows:{nsis:{installerTarget:"x86-ansi"}}}},
+    {identifier:settingsID,bundle:{windows:{webviewInstallMode:["fixedRuntime","runtime"]},
+      linux:{rpm:{compression:{type:"zstd",level:-2}}}}},
+    {identifier:settingsID,bundle:{fileAssociations:[{ext:["pdf"],role:"reader"}]}}
+  ]) await test("echo_config",{value})
   result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
   await invoke("finish",{text:JSON.stringify(replies)})
 }

@@ -94,7 +94,8 @@ type Csp struct {
 	DirectiveMap map[string]CspDirectiveSources
 }
 
-func decodeCsp(v any) (Csp, error) {
+// DecodeCsp reads a policy string or a map of directive sources.
+func DecodeCsp(v any) (Csp, error) {
 	if s, ok := v.(string); ok {
 		return Csp{IsPolicy: true, Policy: s}, nil
 	}
@@ -540,7 +541,9 @@ func (h HeaderConfig) writeJSON(j *jsonBuf) {
 	writeOpt(&first, "Cross-Origin-Opener-Policy", h.CrossOriginOpenerPolicy)
 	writeOpt(&first, "Cross-Origin-Resource-Policy", h.CrossOriginResourcePolicy)
 	writeOpt(&first, "Permissions-Policy", h.PermissionsPolicy)
-	writeOpt(&first, "Service-Worker-Allowed", h.ServiceWorkerAllowed)
+	if j.contextSince(5) {
+		writeOpt(&first, "Service-Worker-Allowed", h.ServiceWorkerAllowed)
+	}
 	writeOpt(&first, "Timing-Allow-Origin", h.TimingAllowOrigin)
 	writeOpt(&first, "X-Content-Type-Options", h.XContentTypeOptions)
 	writeOpt(&first, "Tauri-Custom-Header", h.TauriCustomHeader)
@@ -1070,14 +1073,14 @@ func decodeSecurityConfig(v any) (SecurityConfig, error) {
 	}
 	out := DefaultSecurityConfig()
 	if val, ok := fm["csp"]; ok && val != nil {
-		c, err := decodeCsp(val)
+		c, err := DecodeCsp(val)
 		if err != nil {
 			return SecurityConfig{}, err
 		}
 		out.Csp = &c
 	}
 	if val, ok := fm["devCsp"]; ok && val != nil {
-		c, err := decodeCsp(val)
+		c, err := DecodeCsp(val)
 		if err != nil {
 			return SecurityConfig{}, err
 		}

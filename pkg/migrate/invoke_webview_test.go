@@ -93,6 +93,7 @@ func TestMigratedInvokeWebview(t *testing.T) {
 		"WindowRequest":      `return args.Value.Signal+"/"+args.Direct,nil`,
 		"EchoWindowConfig":   `return args.Value,nil`,
 		"EchoEffects":        `return args.Value,nil`,
+		"EchoConfig":         `return args.Value,nil`,
 		"ReadConfig":         `return tauricmd.CurrentConfig(ctx)`,
 		"CurrentScreen":      `return tauricmd.CurrentMonitor(ctx)`,
 		"PrimaryScreen":      `return tauricmd.PrimaryMonitor(ctx)`,

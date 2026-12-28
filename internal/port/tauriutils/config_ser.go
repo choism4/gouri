@@ -20,7 +20,7 @@ import (
 
 type jsonBuf struct {
 	b       bytes.Buffer
-	context *contextSchema
+	context *ConfigSchema
 }
 
 func (j *jsonBuf) writeByte(c byte)  { j.b.WriteByte(c) }

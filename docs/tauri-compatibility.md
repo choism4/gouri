@@ -829,7 +829,7 @@ were outside that run.
 
    For a `tauri::Config` result such as `app.config().clone()`, return
    `tauricmd.CurrentConfig(ctx)` from the Go desktop command. It produces
-   an independent JSON snapshot with the source project's relative paths
+   an independent `tauricmd.Config` with the source project's relative paths
    and the defaults of the resolved `tauri-utils` version. Tauri's
    `generate_context!` leaves out the build hooks and resets many installer
    options. The snapshot also preserves the asset scope but reports the
@@ -837,6 +837,15 @@ were outside that run.
    the application's configured flag and permissions. The helper never
    adds a command to the frontend. Only return settings your callers should
    see, including any values in `plugins`.
+
+   The same type can receive a `tauri::Config` command argument. In that
+   direction, build hooks, installer options and asset settings remain
+   ordinary data. Reading the argument has no effect on the running app.
+   To construct a new record in Go, use `tauricmd.DefaultConfig` with
+   the resolved `tauri-utils` version and set its `Identifier`.
+   A command accepts a literal semantic version. Only the project loader
+   can read a version from a file. On older releases the order of object
+   keys in plugin settings or a CSP map can change between Rust launches.
 
    For a `tauri::Monitor` result, a Go command can call
    `tauricmd.CurrentMonitor(ctx)`, `PrimaryMonitor(ctx)`,

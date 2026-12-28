@@ -666,6 +666,11 @@ fn echo_effects(value: Vec<tauri::utils::config::WindowEffectsConfig>) -> Vec<ta
 }
 
 #[tauri::command]
+fn echo_config(value: tauri::Config) -> tauri::Config {
+    value
+}
+
+#[tauri::command]
 fn read_config(app: tauri::AppHandle) -> tauri::Config {
     use tauri::Manager;
     app.config().clone()
@@ -1305,6 +1310,7 @@ fn main() {
             echo_effects,
             icon_input,
             read_icon,
+            echo_config,
             read_config,
             current_screen,
             primary_screen,
