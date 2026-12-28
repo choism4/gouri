@@ -582,3 +582,30 @@ func TestTranslatedDialogWithoutPublicHandlers(t *testing.T) {
 		t.Errorf("unexpected response %q", got)
 	}
 }
+
+// A Tauri plugin built without an optional command must not regain it
+// from the Gouri plugin with the same name. Direct application handlers
+// and the Gouri bridge keep their original behavior.
+func TestOptionalPluginCommand(t *testing.T) {
+	const name = "plugin:fs|watch"
+	for _, tc := range []struct {
+		installed, own, custom bool
+		want                   string
+	}{
+		{true, false, false, `"\"Command watch not found\""`},
+		{true, true, false, `"\"legacy\""`},
+		{false, false, false, `"\"legacy\""`},
+		{true, false, true, `"\"app\""`},
+	} {
+		router := ipc.NewRouter()
+		if tc.custom {
+			router.Bind(name, says("app"))
+		} else {
+			portcommand.Plugin{To: router}.Bind(name, says("legacy"))
+		}
+		page := nativePage{policy: ipc.AllowAll(), name: "fs", installed: tc.installed, own: tc.own, body: "{}", port: func(port.Invoke) bool { return false }, options: d.BindingOptions{Direct: router.Handle}}
+		if got := page.call(t, name); got != tc.want {
+			t.Errorf("%+v: got %s", tc, got)
+		}
+	}
+}

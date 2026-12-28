@@ -520,6 +520,13 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			}
 			data, known, err := b.native(ctx, d, w, r.Command, args, next)
 			if !known {
+				// A translated plugin owns its Tauri command set. For example,
+				// fs without the watch feature must not fall back to pkg/plugin
+				// and start a watcher. An explicit app binding still runs first.
+				if _, installed := b.itself.Load(pluginName); installed && !own {
+					_, name, _ := strings.Cut(r.Command, "|")
+					return nil, true, errors.New("Command " + name + " not found")
+				}
 				missing.Store(true)
 			}
 			return data, known, err
