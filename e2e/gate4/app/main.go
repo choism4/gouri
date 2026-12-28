@@ -173,6 +173,8 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 		return h.pageCall(cmd.ID, label, a.Op, a.Args)
 	case "geometry":
 		return h.geometry(label)
+	case "file-chooser-ready":
+		return fileChooserReady()
 	case "content-rect":
 		return rectReply(h.contentRect(label))
 	case "view-rect":

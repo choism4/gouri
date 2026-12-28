@@ -445,8 +445,20 @@ func TestFileInputDialogCancel(t *testing.T) {
 	a.WaitObsSince(since, "main", "file.click", nil, 5*time.Second)
 	// The modal chooser takes key focus away from the page.
 	Eventually(t, 10*time.Second, "native file chooser to take focus", func() bool {
-		return !a.Geometry("main").Focused
+		if a.Geometry("main").Focused {
+			return false
+		}
+		if runtime.GOOS != "darwin" {
+			return true
+		}
+		var ready bool
+		if err := jsonInto(a.MustCall("main", "file-chooser-ready", nil), &ready); err != nil {
+			t.Fatal(err)
+		}
+		return ready
 	})
+	// Give the focused panel time to finish its presentation animation.
+	// Send exactly one Escape, then require both focus and the cancel event.
 	time.Sleep(700 * time.Millisecond)
 	if err := a.In.Press(osinput.KeyEscape, 0); err != nil {
 		t.Fatal(err)
