@@ -10,11 +10,11 @@ package tauripluginopener
 
 import (
 	"errors"
-	"net/url"
 	"path/filepath"
 
 	"github.com/choism4/gouri/internal/port/dbus"
 	"github.com/choism4/gouri/internal/port/open"
+	"github.com/choism4/gouri/internal/port/url"
 )
 
 // revealItemsInDir differs where no file manager is on the bus. Upstream asks the portal then, but with the names of
@@ -38,7 +38,8 @@ func revealWithFileManager1(paths []string) error {
 	defer connection.Close()
 	uris := make([]string, len(paths))
 	for i, p := range paths {
-		uris[i] = (&url.URL{Scheme: "file", Path: p}).String()
+		// Url::from_file_path encodes each Unix path component separately.
+		uris[i] = "file://" + url.UTF8PercentEncode(p, url.SpecialPathSegmentSet.Remove('/'))
 	}
 	const name = "org.freedesktop.FileManager1"
 	_, err = connection.Call(name, "/org/freedesktop/FileManager1", name, "ShowItems", uris, "")

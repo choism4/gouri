@@ -7,6 +7,8 @@
 package tauripluginopener
 
 import (
+	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
@@ -126,9 +128,13 @@ func (o *Opener) extendAPI() tauri.InvokeHandler {
 				return fail(errForbiddenPath(p, with))
 
 			case "reveal_item_in_dir":
-				var paths []string
-				if err := arg("paths", &paths); err != nil {
-					return ipc.InvokeResponseBody{}, err
+				var version string
+				if app != nil {
+					version = app.PluginVersion("opener")
+				}
+				paths, invalid := revealPaths(item, version)
+				if invalid != nil {
+					return ipc.InvokeResponseBody{}, invalid
 				}
 				if err := RevealItemsInDir(paths); err != nil {
 					return fail(err)
@@ -139,4 +145,27 @@ func (o *Opener) extendAPI() tauri.InvokeHandler {
 		})
 		return true
 	}
+}
+
+// Version 2.5 introduced a vector of paths. Deserialize only the argument
+// named by that version, even when a caller supplies both forms.
+func revealPaths(item ipc.CommandItem, version string) ([]string, *ipc.InvokeError) {
+	if v, err := semver.ParseVersion(version); err == nil && v.Major == 2 && v.Minor < 5 {
+		item.Key = "path"
+		var path plugincommand.PathBuf
+		if err := ipc.CommandArgFromJSON(item, &path); err != nil {
+			return nil, err
+		}
+		return []string{string(path)}, nil
+	}
+	item.Key = "paths"
+	var paths []plugincommand.PathBuf
+	if err := ipc.CommandArgFromJSON(item, &paths); err != nil {
+		return nil, err
+	}
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = string(p)
+	}
+	return out, nil
 }

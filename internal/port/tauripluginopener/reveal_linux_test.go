@@ -34,13 +34,13 @@ func TestRevealAsksTheFileManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	var paths, want []string
-	for _, name := range []string{"a b#?%.txt", "ü"} {
+	for _, name := range []string{"a b#?%.txt", "ü", "!(test)'^\\%"} {
 		paths = append(paths, filepath.Join(dir, name))
 		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"a%20b%23%3F%25.txt", "%C3%BC"} {
+	for _, name := range []string{"a%20b%23%3F%25.txt", "%C3%BC", "!(test)'%5E%5C%25"} {
 		want = append(want, "file://"+dir+"/"+name)
 	}
 	if err := RevealItemsInDir(paths); err != nil || !reflect.DeepEqual(got, want) {
