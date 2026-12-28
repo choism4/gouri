@@ -226,3 +226,111 @@ func TestStateFileUsesSerdeStructRules(t *testing.T) {
 		})
 	}
 }
+
+func TestWindowStateFlagsByVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version  string
+		required bool
+	}{
+		{"2.0.0", true}, {"2.3.0", true}, {"2.4.0", false}, {"2.5.1", false}, {"", false},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			ps := &pluginState{api: apiForVersion(tc.version), stateFlags: FlagPosition}
+			for _, cmd := range []string{"save_window_state", "restore_state"} {
+				for _, raw := range []string{`{}`, `{"flags":null}`, `{"flags":0}`} {
+					msg := ipc.NewInvokeMessage(nil, cmd, ipc.NewInvokeBodyJSON([]byte(raw)), nil)
+					flags, invalid := ps.flagsArg(ipc.CommandItem{Name: cmd, Message: &msg})
+					zero := strings.Contains(raw, ":0")
+					if tc.required && !zero {
+						fragment := "missing required key flags"
+						if raw != "{}" {
+							fragment = "invalid type: null, expected u32"
+						}
+						if invalid == nil || !strings.Contains(string(invalid.Value), fragment) {
+							t.Fatalf("%s(%s): %v", cmd, raw, invalid)
+						}
+						continue
+					}
+					if invalid != nil {
+						t.Fatalf("%s(%s): %v", cmd, raw, invalid)
+					}
+					want := FlagPosition
+					if zero {
+						want = 0
+					}
+					if f, err := getStateFlags(ps, flags); err != nil || f != want {
+						t.Fatalf("%s(%s): %v, %v", cmd, raw, f, err)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestRestorableBounds(t *testing.T) {
+	outer := dpi.PhysicalSize{Width: 900, Height: 654}
+	for _, tc := range []struct {
+		inner, frame int32
+		height       uint32
+	}{
+		{124, 70, 600}, {70, 70, 654}, {-120, -100, 654}, {-20, -74, 600}, {800, 0, 0},
+	} {
+		got := contentSize(outer, tc.inner, tc.frame)
+		if got.Width != 900 || got.Height != tc.height {
+			t.Fatalf("%v: %+v", tc, got)
+		}
+	}
+	m := tauri.Monitor{Size: dpi.PhysicalSize{Width: 1280, Height: 900}}
+	s := WindowState{Maximized: true, Width: 520, Height: 420, X: 1820, Y: 0, PrevX: 190, PrevY: 110}
+	for _, tc := range []struct {
+		version             string
+		onScreen, offScreen int
+	}{
+		{"2.5.0", 0, 2}, {"2.5.1", 1, 0},
+	} {
+		for _, prevVisible := range []bool{true, false} {
+			state := s
+			want := tc.onScreen
+			if !prevVisible {
+				state.X, state.PrevX = s.PrevX, s.X
+				want = tc.offScreen
+			}
+			calls := 0
+			err := apiForVersion(tc.version).restorePosition(state, []tauri.Monitor{m, m}, func(p dpi.Position) error {
+				calls++
+				if p != (dpi.PhysicalPosition{X: state.PrevX, Y: state.PrevY}) {
+					t.Fatalf("restored %+v", p)
+				}
+				return nil
+			})
+			if err != nil || calls != want {
+				t.Fatalf("%s prevVisible=%t, calls=%d, err=%v", tc.version, prevVisible, calls, err)
+			}
+		}
+	}
+}
+
+func TestWindowEventDuringStateRead(t *testing.T) {
+	c := &windowStateCache{states: map[string]WindowState{"main": {X: 50, Y: 90, Width: 600, Height: 450}}}
+	err := c.refresh("main", func(observed *WindowState) error {
+		// A getter on a command goroutine is waiting for a UI thread
+		// that has to finish a window event before it can answer.
+		if !c.mu.TryLock() {
+			t.Fatal("window callback would block behind its own getter")
+		}
+		event := c.states["main"]
+		event.PrevX, event.PrevY = event.X, event.Y
+		event.X, event.Y = 70, 120
+		event.Width, event.Height = 740, 610
+		c.states["main"] = event
+		c.mu.Unlock()
+		observed.X, observed.Y = 55, 100
+		observed.Width, observed.Height = 650, 490
+		observed.Visible = true
+		return nil
+	})
+	want := WindowState{X: 70, Y: 120, PrevX: 50, PrevY: 90, Width: 740, Height: 610, Visible: true}
+	if got := c.snapshot()["main"]; err != nil || got != want {
+		t.Fatalf("after move and resize: %+v, %v", got, err)
+	}
+}
