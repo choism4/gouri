@@ -232,13 +232,37 @@ func structFields(typ reflect.Type) ([]serdejson.Field, []int) {
 	return fields, indices
 }
 
-func decodeFields(out reflect.Value, fields []serdejson.Field, indices []int, values map[string]any) error {
-	for j, f := range fields {
-		if x, ok := values[f.Name]; ok {
-			hint := out.Type().Field(indices[j]).Tag.Get("tauriInt")
-			if err := decodeTypedArg(x, out.Field(indices[j]), hint); err != nil {
-				return err
-			}
+// A serde struct visitor sees all present keys in map order, then
+// checks for missing fields in declaration order.
+func decodeFields(out reflect.Value, fields []serdejson.Field, indices []int, obj *serdejson.Object) error {
+	lookup := make(map[string]int, len(fields))
+	for i, f := range fields {
+		if !utf8.ValidString(f.Name) {
+			return errors.New("invalid UTF-8 in field name")
+		}
+		if _, ok := lookup[f.Name]; ok {
+			return fmt.Errorf("ambiguous field %q", f.Name)
+		}
+		lookup[f.Name] = i
+	}
+	for _, pair := range obj.Pairs {
+		i, known := lookup[pair.Key]
+		if !known {
+			continue
+		}
+		if i < 0 {
+			return fmt.Errorf("duplicate field `%s`", pair.Key)
+		}
+		index := indices[i]
+		hint := out.Type().Field(index).Tag.Get("tauriInt")
+		if err := decodeTypedArg(pair.Val, out.Field(index), hint); err != nil {
+			return err
+		}
+		lookup[pair.Key] = -1
+	}
+	for _, f := range fields {
+		if !f.Optional && lookup[f.Name] >= 0 {
+			return fmt.Errorf("missing field `%s`", f.Name)
 		}
 	}
 	return nil
@@ -308,14 +332,10 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 			}
 			return nil
 		case *serdejson.Object:
+			return decodeFields(out, fields, indices, x)
 		default:
 			return mismatch("struct " + name)
 		}
-		values, err := serdejson.Struct(v, fields...)
-		if err != nil {
-			return err
-		}
-		return decodeFields(out, fields, indices, values)
 	case reflect.Array:
 		seq, ok := v.([]any)
 		if !ok {

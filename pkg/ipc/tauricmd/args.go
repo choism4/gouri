@@ -16,11 +16,12 @@ import (
 // Args holds the original JSON message for one call. The diagnostic name
 // comes from the command macro and can include a quoted rename literal.
 type Args struct {
-	name     string
-	raw      bool
-	fields   map[string]any
-	channels *pendingChannels
-	err      error
+	name          string
+	preserveOrder bool
+	raw           bool
+	fields        map[string]any
+	channels      *pendingChannels
+	err           error
 }
 
 // NewArgs reads the message once, using exact keys as in serde_json::Value.
@@ -71,6 +72,7 @@ func (a *Args) Decode(key, integer string, dst any) error {
 	if !ok && field.Kind() != reflect.Pointer {
 		return invalid(fmt.Errorf("command %s missing required key %s", a.name, key))
 	}
+	value, _ = argumentValue(value, a.preserveOrder)
 	tmp := reflect.New(field.Type())
 	if err := port.DecodeValueWithInteger(value, tmp.Interface(), integer); err != nil {
 		return invalid(err)
