@@ -91,15 +91,27 @@ func TestMigratedInvokeWebview(t *testing.T) {
 		"EchoViewSpec":       `return args.Value,nil`,
 		"EchoWide":           `return args.Value,nil`,
 		"WindowRequest":      `return args.Value.Signal+"/"+args.Direct,nil`,
-		"EchoView":           `return args.Value,nil`,
-		"EchoTheme":          `return args.Value,nil`,
-		"EchoLayout":         `return args.Value,nil`,
-		"EchoPalette":        `return args.Value,nil`,
-		"EchoPreferences":    `return args.Value,nil`,
-		"EchoProfiles":       `return args.Value,nil`,
-		"EchoFilter":         `value:=args.Value;value.Cached=value.Query=="cached";return value,nil`,
-		"EchoDisplay":        `return args.Value,nil`,
-		"Ping":               `return "ready",nil`,
+		"EchoWindowConfig":   `return args.Value,nil`,
+		"EchoEffects":        `return args.Value,nil`,
+		"IconInput": `kind:="other"
+    switch args.Value.Kind {
+    case tauricmd.JSImagePath:kind="path"
+    case tauricmd.JSImageBytes:kind="bytes"
+    case tauricmd.JSImageResource:kind="resource"
+    case tauricmd.JSImageRGBA:kind="rgba"
+    }
+    var progress uint64
+    if args.Task.Progress!=nil{progress=*args.Task.Progress}
+    return fmt.Sprintf("%s/%d",kind,progress),nil`,
+		"EchoView":        `return args.Value,nil`,
+		"EchoTheme":       `return args.Value,nil`,
+		"EchoLayout":      `return args.Value,nil`,
+		"EchoPalette":     `return args.Value,nil`,
+		"EchoPreferences": `return args.Value,nil`,
+		"EchoProfiles":    `return args.Value,nil`,
+		"EchoFilter":      `value:=args.Value;value.Cached=value.Query=="cached";return value,nil`,
+		"EchoDisplay":     `return args.Value,nil`,
+		"Ping":            `return "ready",nil`,
 
 		"EchoConditionalPage": `return args.Value,nil`,
 

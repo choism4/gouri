@@ -442,6 +442,22 @@ async function main(){
     {state:"other"},{address:"1"},{socket:"[::1]"},{count:0},{count:65536},{token:0}
   ]) await test("window_request",{value:{...request,...patch},direct:{type:"Critical"}})
   for(const direct of ["Informational",["Informational"],null]) await test("window_request",{value:request,direct})
+  const fx={effects:["mica"],color:"#abc",state:"active"}
+  for(const value of [
+    {},{label:"second",url:"index.html",title:"Notes","min-height":120,windowEffects:fx},
+    {backgroundColor:[1,2,3],visible:false,focus:false},{url:"https://EXAMPLE.ORG:443/a b"},
+    {center:true,theme:"dark",trafficLightPosition:[4,6]},{minHeight:21,"min-height":23},
+    {title:5},{hideTitle:true},{windowEffects:{effects:["unknown"]}},null
+  ]) await test("echo_window_config",{value})
+  for(const value of [[fx],[{effects:[],interactive:true}],[{effects:["light"],radius:2.5},fx],
+    [{effects:["unknown"]}],[{effects:[],color:[-1,0,0]}],[{effects:[],other:true}],[{}],null]) {
+    await test("echo_effects",{value})
+  }
+  for(const value of ["icons/file.png","1",1,[],[0,255],[256],{rgba:[1,2,3,255],width:1,height:1},
+    {rgba:[1],width:1},null,-1]) await test("icon_input",{value,task:{status:"normal",progress:15}})
+  for(const task of [{},["paused",120],{status:"Normal"},{progress:-1},null]) {
+    await test("icon_input",{value:5,task})
+  }
   result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
   await invoke("finish",{text:JSON.stringify(replies)})
 }

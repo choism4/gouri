@@ -4,7 +4,7 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 1398 observations check which global APIs a project without plugins
+The 1431 observations check which global APIs a project without plugins
 exposes, including the binding for the core bundle. They include integers
 and byte vectors inside structs, options,
 sequences and maps. An ordered set checks nonzero values, element widths,
@@ -108,7 +108,11 @@ A separate command exercises Tauri's direct `i128` argument rejection,
 including the missing argument case. A window request uses the internally
 tagged attention type as both a direct and a nested parameter. A
 deserialize-only record includes a fixed array of sizes, a pixel unit,
-a socket address and nonzero integers.
+a socket address and nonzero integers. Commands also echo a complete
+window configuration and an array of effects. Another reports which of
+four image variants a request selected and the numeric progress.
+These handlers only visit data. They never open the requested windows,
+read image files or change the taskbar.
 
 `replies.json` records Tauri 2.12.7 with tauri-macros 2.7.6 and
 serde_json 1.0.157, on Linux arm64 with WebKitGTK. The Go test checks the

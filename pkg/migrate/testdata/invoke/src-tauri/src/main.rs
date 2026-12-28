@@ -655,6 +655,29 @@ fn echo_view_spec(value: ViewSpec) -> ViewSpec { value }
 #[tauri::command]
 fn echo_wide(value: i128) -> i128 { value }
 
+#[tauri::command]
+fn echo_window_config(value: tauri::utils::config::WindowConfig) -> tauri::utils::config::WindowConfig {
+    value
+}
+
+#[tauri::command]
+fn echo_effects(value: Vec<tauri::utils::config::WindowEffectsConfig>) -> Vec<tauri::utils::config::WindowEffectsConfig> {
+    value
+}
+
+#[tauri::command]
+fn icon_input(value: tauri::image::JsImage, task: tauri::window::ProgressBarState) -> String {
+    use tauri::image::JsImage;
+    let kind = match value {
+        JsImage::Path { .. } => "path",
+        JsImage::Bytes { .. } => "bytes",
+        JsImage::Resource { .. } => "resource",
+        JsImage::Rgba { .. } => "rgba",
+        _ => "other",
+    };
+    format!("{}/{}", kind, task.progress.unwrap_or_default())
+}
+
 #[derive(serde::Deserialize)]
 struct WindowRequest {
     signal: tauri::UserAttentionType,
@@ -1226,6 +1249,9 @@ fn main() {
             echo_view_spec,
             echo_wide,
             window_request,
+            echo_window_config,
+            echo_effects,
+            icon_input,
             echo_view,
             echo_record,
             list_bytes,
