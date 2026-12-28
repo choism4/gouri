@@ -9,6 +9,10 @@ import (
 	"sync"
 )
 
+// Symbol holds a native address for a typed wrapper using purego.SyscallN.
+// Use a regular Go function pointer in Bind for other signatures.
+type Symbol uintptr
+
 // Bind retains a successful library for the process. On a missing symbol
 // discard the entire private table and close this attempt.
 func Bind(name string, funcs map[string]any) error {
@@ -22,7 +26,11 @@ func Bind(name string, funcs map[string]any) error {
 			_ = purego.Dlclose(h)
 			return fmt.Errorf("%s: missing %s", name, sym)
 		}
-		purego.RegisterFunc(fn, p)
+		if addr, ok := fn.(*Symbol); ok {
+			*addr = Symbol(p)
+		} else {
+			purego.RegisterFunc(fn, p)
+		}
 	}
 	return nil
 }

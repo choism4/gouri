@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"sync"
 	"unsafe"
+
+	"github.com/ebitengine/purego"
 )
 
 // Version is the version of the library that is loaded.
@@ -162,12 +164,25 @@ func (a *API) SchemeRequestHeaders(request ID, visit func(name, value string)) {
 	if h == 0 {
 		return
 	}
-	var iter soupIter
-	a.iterInit(&iter, h)
-	var name, value *byte
-	for a.iterNext(&iter, &name, &value) != 0 {
-		n, _ := str(name)
-		v, _ := str(value)
+	var c struct {
+		iter        soupIter
+		name, value *byte
+	}
+	a.iterInit(&c.iter, h)
+	for {
+		// soup_message_headers_iter_next returns a 32-bit gboolean and
+		// borrows all three pointers for this call. Avoid reflection per
+		// header while copying both native strings before advancing.
+		more, _, _ := purego.SyscallN(uintptr(a.iterNext),
+			uintptr(unsafe.Pointer(&c.iter)),
+			uintptr(unsafe.Pointer(&c.name)),
+			uintptr(unsafe.Pointer(&c.value)),
+		)
+		if int32(more) == 0 {
+			return
+		}
+		n, _ := str(c.name)
+		v, _ := str(c.value)
 		visit(n, v)
 	}
 }

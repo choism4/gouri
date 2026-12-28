@@ -164,7 +164,7 @@ type functions struct {
 	headersUnref   func(ID)
 	headersAppend  func(headers ID, name, value string)
 	iterInit       func(iter *soupIter, headers ID)
-	iterNext       func(iter *soupIter, name, value **byte) int32
+	iterNext       gobject.Symbol
 	cookieNew      func(name, value, domain, path string, maxAge int32) ID
 	cookieFree     func(ID)
 	cookieName     func(ID) *byte
