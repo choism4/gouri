@@ -59,3 +59,17 @@ func TestNewHotKey(t *testing.T) {
 		t.Errorf("%v is not %v", a, b)
 	}
 }
+
+func TestDuplicateRegistrationText(t *testing.T) {
+	h := NewHotKey(kt.ModifiersControl|kt.ModifiersShift, kt.CodeKeyK)
+	for _, v := range []Version{V06, V07, V08} {
+		word := "registered"
+		if v == V06 {
+			word = "registerd"
+		}
+		want := "HotKey already " + word + ": HotKey { mods: Modifiers(CONTROL | SHIFT), key: KeyK, id: 34078749 }"
+		if err := v.alreadyRegistered(h); err.Error() != want {
+			t.Errorf("got %v, want %s", err, want)
+		}
+	}
+}

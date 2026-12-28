@@ -17,6 +17,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/globalhotkey"
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
@@ -208,6 +209,21 @@ func (g *GlobalShortcut) commands() map[string]plugincommand.Command {
 	}
 }
 
+// The plugin updated global-hotkey to 0.7 in 2.2.1 and 0.8 in 2.3.2.
+func hotkeyVersion(plugin string) globalhotkey.Version {
+	v, err := semver.ParseVersion(plugin)
+	switch {
+	case err != nil || v.Major != 2:
+		return globalhotkey.V08
+	case v.Minor < 2 || v.Minor == 2 && v.Patch == 0:
+		return globalhotkey.V06
+	case v.Minor == 2 || v.Minor == 3 && v.Patch < 2:
+		return globalhotkey.V07
+	default:
+		return globalhotkey.V08
+	}
+}
+
 // Builder is Builder.
 type Builder struct {
 	shortcuts []Shortcut
@@ -245,7 +261,7 @@ func (b *Builder) Build() *tauri.Plugin {
 				return b.err
 			}
 			g.app, g.onMain = app, app.OnMainThread
-			m, err := globalhotkey.NewManager(g.dispatch)
+			m, err := globalhotkey.NewManagerForVersion(g.dispatch, hotkeyVersion(app.PluginVersion("global-shortcut")))
 			if err != nil {
 				return err
 			}

@@ -10,6 +10,7 @@ package globalhotkey
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"structs"
 	"sync"
@@ -93,6 +94,7 @@ var callbacks = sync.OnceValues(func() (hotKey, media uintptr) { return purego.N
 
 // Manager is GlobalHotKeyManager. All of it belongs to the main thread.
 type Manager struct {
+	version     Version
 	number      uintptr
 	onEvent     func(Event)
 	handler     uintptr
@@ -116,6 +118,11 @@ func managerOf(number uintptr) *Manager {
 
 // NewManager is GlobalHotKeyManager::new. Events come on the main thread.
 func NewManager(onEvent func(Event)) (*Manager, error) {
+	return NewManagerForVersion(onEvent, V08)
+}
+
+// NewManagerForVersion selects the source release before registering any keys.
+func NewManagerForVersion(onEvent func(Event), version Version) (*Manager, error) {
 	c, err := carbon()
 	if err != nil {
 		return nil, err
@@ -124,7 +131,7 @@ func NewManager(onEvent func(Event)) (*Manager, error) {
 	managers.Lock()
 	defer managers.Unlock()
 	managers.last++
-	m := &Manager{number: managers.last, onEvent: onEvent, hotkeys: map[uint32]uintptr{}}
+	m := &Manager{version: version, number: managers.last, onEvent: onEvent, hotkeys: map[uint32]uintptr{}}
 	types := [2]eventType{{class: classKeyboard, kind: hotKeyPressed}, {class: classKeyboard, kind: hotKeyReleased}}
 	if status := c.install(c.target(), hotKey, uint64(len(types)), &types, m.number, &m.handler); status != 0 {
 		return nil, errors.New("InstallEventHandler failed")
@@ -168,16 +175,22 @@ func (m *Manager) Register(h HotKey) error {
 		var ref uintptr
 		// The id is a struct of two numbers, which fits into one register.
 		if status := c.register(code, mods, signature|uint64(h.ID)<<32, c.target(), 0, &ref); status != 0 {
+			if m.version == V06 {
+				return failedToRegister("%v", h.Key)
+			}
 			return failedToRegister("RegisterEventHotKey failed for %v", h.Key)
 		}
 		m.hotkeys[h.ID] = ref
 		return nil
 	}
 	if !isMediaKey(h.Key) {
+		if m.version == V06 {
+			return fmt.Errorf("Unable to register accelerator (unknown scancode for this key: %v).", h.Key) //nolint:staticcheck // upstream text
+		}
 		return failedToRegister("Unknown scancode for %v", h.Key)
 	}
 	if slices.Contains(m.media, h) {
-		return alreadyRegistered(h)
+		return m.version.alreadyRegistered(h)
 	}
 	m.media = append(m.media, h)
 	return m.startWatchingMediaKeys()

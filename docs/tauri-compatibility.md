@@ -190,6 +190,10 @@ This includes the desktop setup block and a plugin bound to a local
 variable before registration. Port `with_handler` to `tauriplugin.OnShortcut`
 in `main.go`. Conditional registrations and computed lists need review.
 Check `isRegistered` on the page before and after unregistering a shortcut.
+The plugin version in `Cargo.lock` determines registration errors. The
+0.6 series of `global-hotkey` used different messages until the plugin
+updated it in 2.2.1. On X11, F13 to F24 need plugin 2.3.2 or later and a
+keyboard layout that maps those keys.
 
 For `tauri-plugin-window-state`, migration recognizes a single builder with
 static state flags, file name, excluded windows and labels whose initial

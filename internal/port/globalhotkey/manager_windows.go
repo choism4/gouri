@@ -8,6 +8,7 @@ package globalhotkey
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"syscall"
 	"time"
@@ -39,6 +40,7 @@ type wndClass struct { // WNDCLASSW
 
 // Manager is GlobalHotKeyManager. The thread that makes it needs a message loop, and is the one that has to use it.
 type Manager struct {
+	version Version
 	hwnd    uintptr
 	onEvent func(Event)
 }
@@ -54,6 +56,11 @@ var windowClass = sync.OnceValue(func() *uint16 {
 
 // NewManager is GlobalHotKeyManager::new. A press comes on the thread of the manager, a release on another one.
 func NewManager(onEvent func(Event)) (*Manager, error) {
+	return NewManagerForVersion(onEvent, V08)
+}
+
+// NewManagerForVersion selects the source release before registering any keys.
+func NewManagerForVersion(onEvent func(Event), version Version) (*Manager, error) {
 	const (
 		noActivate, transparent, layered, toolWindow = 0x08000000, 0x20, 0x00080000, 0x80
 		useDefault                                   = 0x80000000
@@ -63,7 +70,7 @@ func NewManager(onEvent func(Event)) (*Manager, error) {
 	if hwnd == 0 {
 		return nil, rustio.Error(err)
 	}
-	m := &Manager{hwnd, onEvent}
+	m := &Manager{version: version, hwnd: hwnd, onEvent: onEvent}
 	managers.Store(hwnd, m)
 	return m, nil
 }
@@ -111,12 +118,15 @@ func (m *Manager) Register(h HotKey) error {
 	}
 	key, ok := virtualKeys[h.Key]
 	if !ok {
+		if m.version == V06 {
+			return fmt.Errorf("Unable to register hotkey (unknown VKCode for this key: %v).", h.Key) //nolint:staticcheck // upstream text
+		}
 		return failedToRegister("Unknown VKCode for %v", h.Key)
 	}
 	const errAlreadyRegistered = syscall.Errno(1409) // ERROR_HOTKEY_ALREADY_REGISTERED
 	if ok, _, err := procRegisterHotKey.Call(m.hwnd, uintptr(h.ID), mods, uintptr(key)); ok == 0 {
 		if errors.Is(err, errAlreadyRegistered) {
-			return alreadyRegistered(h)
+			return m.version.alreadyRegistered(h)
 		}
 		return rustio.Error(err)
 	}

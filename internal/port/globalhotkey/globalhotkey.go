@@ -130,6 +130,20 @@ func failedToUnregister(h HotKey) error {
 	return errors.New("Failed to unregister hotkey: " + h.debug()) //nolint:staticcheck // the text of global-hotkey
 }
 
-func alreadyRegistered(h HotKey) error {
+// Version selects global-hotkey behavior for a migrated shortcut plugin.
+// The zero value is the version translated by this package.
+type Version uint8
+
+const (
+	V08 Version = iota
+	V06
+	V07
+)
+
+func (v Version) alreadyRegistered(h HotKey) error {
+	if v == V06 {
+		// Original spelling in global-hotkey 0.6, exposed as a JS rejection.
+		return errors.New("HotKey already registerd: " + h.debug()) //nolint:staticcheck // upstream text
+	}
 	return errors.New("HotKey already registered: " + h.debug()) //nolint:staticcheck // the text of global-hotkey
 }
