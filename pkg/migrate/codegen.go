@@ -849,7 +849,7 @@ func generateBackendGoWithFallback(
 			}
 			extra := ""
 			if appCommands {
-				if hint := plan.integerHint(f.RustType, goType); hint != "" {
+				if hint := plan.scalarHint(f.RustType, goType); hint != "" {
 					extra = fmt.Sprintf(" tauriInt:%q", hint)
 				}
 			}
@@ -1124,7 +1124,7 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands, appCommands)
 	var buf bytes.Buffer
 	var warnings []string
-	samples := enumSamples(&plan)
+	samples := testSamples(&plan)
 	var inputs testInputs
 	if appCommands {
 		inputs = commandTestInputs(&plan)
@@ -1172,7 +1172,7 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 		for _, s := range plan.structs {
 			fmt.Fprintf(&buf, "\tt.Run(%q, func(t *testing.T) {\n", s.Name)
 			fmt.Fprintf(&buf, "\t\tvar in %s\n", s.Name)
-			samples(&buf, "in", s.Name)
+			samples(&buf, "in", s.Name, "")
 			if appCommands {
 				inputs.roundTrip(&buf, "in", "out", s.Name)
 			} else {
@@ -1198,7 +1198,7 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 			argsStruct := plan.argsStructMap[cmd.GoMethodName]
 			fmt.Fprintf(&buf, "\tvar input %s\n", argsStruct)
 			for _, p := range cmd.Params {
-				samples(&buf, "input."+p.GoName, p.GoType)
+				samples(&buf, "input."+p.GoName, p.GoType, p.RustType)
 			}
 			if appCommands {
 				inputs.roundTrip(&buf, "input", "decoded", argsStruct)

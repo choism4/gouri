@@ -122,7 +122,7 @@ func commandTestInputs(p *normalizedCodegenPlan) testInputs {
 
 type sampleObject func(src, typ, dest string, depth int, flatten bool) (string, bool)
 
-// sampleInput encodes the same example case that enumSamples selected,
+// sampleInput encodes the same example case that testSamples selected,
 // using the input discriminator and the payload's own input field names.
 func (e RustEnum) sampleInput(b *strings.Builder, object sampleObject, src, dest string, depth int) (string, bool) {
 	if len(e.Variants) > 0 && e.Variants[0].InputName != nil {

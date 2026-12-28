@@ -377,6 +377,28 @@ struct ConditionalPage {
 #[tauri::command]
 fn echo_conditional_page(value: ConditionalPage) -> ConditionalPage { value }
 
+type Glyph = char;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Letter {
+    symbol: Glyph,
+    code: Option<char>,
+    #[serde(default)]
+    marker: char,
+}
+
+#[tauri::command]
+fn echo_glyph(value: char) -> char { value }
+
+#[tauri::command]
+fn echo_letters(value: Vec<Option<Glyph>>) -> Vec<Option<Glyph>> { value }
+
+#[tauri::command]
+fn echo_letter(value: Letter) -> Letter { value }
+
+#[tauri::command]
+fn echo_glyph_map(value: std::collections::BTreeMap<Glyph, char>) -> std::collections::BTreeMap<Glyph, char> { value }
+
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -889,6 +911,10 @@ fn main() {
             #[cfg(feature="history")]
             echo_future,
             echo_conditional_page,
+            echo_glyph,
+            echo_letters,
+            echo_letter,
+            echo_glyph_map,
             echo_view,
             echo_record,
             list_bytes,

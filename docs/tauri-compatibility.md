@@ -143,6 +143,10 @@ entries, command functions and entry points at build time. It can resolve
 separate desktop and mobile registrations when the targets are disjoint.
 The scanner follows conditions on `mod` declarations into `name.rs`,
 `name/mod.rs` and literal `#[path]` overrides within the scanned `src` tree.
+It also follows `cfg_attr` conditions on paths and `cfg` predicates. When
+a builder receives consecutive `invoke_handler` calls, the last active
+call replaces its predecessor. This includes a chain of calls and adjacent
+assignments that pass the same builder along.
 With a Cargo manifest, it evaluates local `cfg(feature = "...")` flags for
 each platform using the defaults, aliases and `build.features` in the
 merged Tauri configuration. This also applies to named Serde fields and
@@ -167,6 +171,11 @@ can produce different errors. Test invalid calls as well as successful ones.
 The WebView fixture in `pkg/migrate/testdata/invoke` compares both against
 a pinned Rust reference. A normal `Vec<u8>` result is a JSON array. A raw
 IPC response is a different type.
+
+Rust `char` inputs use Go strings containing one Unicode scalar value.
+This also applies to map keys. An emoji such as `💡` is one scalar, while
+`👋🏽` consists of two. A defaulted `char` has the value `"\x00"`. Use
+a single scalar when returning a `char` from the Go implementation.
 
 An application binding for `[u8; 4]` uses `[4]byte`. The generator preserves
 literal lengths from 0 to 32, including nested arrays and arrays in aliases.

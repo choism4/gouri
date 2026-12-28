@@ -267,10 +267,10 @@ func (e RustEnum) sampleVariant() *RustVariant {
 	return sample
 }
 
-// A zero Go string is generally not a legal Rust variant. Use real names
+// A zero Go string is not a Rust char or a typical variant name. Use legal values
 // in the generated round-trip tests, including in required nested fields.
 // No test value is installed as an application default.
-func enumSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string) {
+func testSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string, string) {
 	names := map[string]string{}
 	cases := map[string]string{}
 	for _, e := range plan.enums {
@@ -281,18 +281,24 @@ func enumSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string
 			names[e.Name] = e.Variants[0].JSONName
 		}
 	}
-	aliases := map[string]string{}
+	aliases := map[string]RustTypeAlias{}
 	for _, a := range plan.typeAliases {
-		aliases[a.Name] = a.GoTarget
+		aliases[a.Name] = a
 	}
 	fields := map[string][]RustField{}
 	for _, s := range plan.structs {
 		fields[s.Name] = s.Fields
 	}
 	active := map[string]bool{}
-	var emit func(*bytes.Buffer, string, string)
-	emit = func(b *bytes.Buffer, dst, typ string) {
-		if len(names)+len(cases) == 0 || active[typ] {
+	var emit func(*bytes.Buffer, string, string, string)
+	emit = func(b *bytes.Buffer, dst, typ, rust string) {
+		if active[typ] {
+			return
+		}
+		if typ == "string" {
+			if plan.scalarHint(rust, typ) == "char" {
+				fmt.Fprintf(b, "%s=%q\n", dst, "\x00")
+			}
 			return
 		}
 		if name, ok := names[typ]; ok {
@@ -303,15 +309,15 @@ func enumSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string
 		if c, ok := cases[typ]; ok {
 			ident := fmt.Sprintf("sample%d", len(active))
 			fmt.Fprintf(b, "{\nvar %s %s\n", ident, c)
-			emit(b, ident, c)
+			emit(b, ident, c, "")
 			fmt.Fprintf(b, "%s.Variant=%s\n}\n", dst, ident)
 		}
 		if target, ok := aliases[typ]; ok {
-			emit(b, dst, target)
+			emit(b, dst, target.GoTarget, target.RustTarget)
 		}
 		for _, f := range fields[typ] {
 			if !f.Skipped && !(f.SkipSerializing && f.SkipDeserializing) {
-				emit(b, dst+"."+f.GoName, f.GoType)
+				emit(b, dst+"."+f.GoName, f.GoType, f.RustType)
 			}
 		}
 		delete(active, typ)

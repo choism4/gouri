@@ -315,6 +315,22 @@ async function main(){
     {title:"x",previous:null,current:5,visible:true}, {title:"y",previous:1,visible:false},
     {title:"z",previous:2,current:null,visible:false}, ["notes",false,3], ["notes",0,true], ["notes",null,true,1]
   ]) await test("echo_conditional_page",{value})
+  for (const value of [
+    "A", "한", "💡", "\u0000", "\u0001", "\n", "🎈", "\uFFFD", "\u0301",
+    "", "ab", "한글", "a\u0301", "👋🏽", "👩‍🔬", "🇩🇪", "\n\t", "\u0000x", "a\"\\", "\u0001b",
+    null, false, 97, 1.25, [], {}, ["A"]
+  ]) await test("echo_glyph",{value})
+  await test("echo_glyph",{})
+  for (const value of [
+    [], ["ß"], ["💡",null,"A"], [""], ["ab"], [1], [true], [[]], {}, null
+  ]) await test("echo_letters",{value})
+  for (const value of [
+    {}, {symbol:"A"}, {symbol:"💡",code:null}, {symbol:"A",code:"Z",marker:"!"}, {symbol:"A",marker:""},
+    {symbol:"XX",code:"a"}, {symbol:"x",code:"yz"}, {symbol:"a",code:null,marker:null}, ["T",null], ["X"]
+  ]) await test("echo_letter",{value})
+  for (const value of [
+    {}, {"":"X"}, {ab:"X"}, {x:""}, {x:"YZ"}, {"🍋":"💡",C:"한"}, {"👋🏽":"A"}, {x:1}, {a:null}
+  ]) await test("echo_glyph_map",{value})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

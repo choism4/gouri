@@ -142,7 +142,7 @@ func (p serdePlan) field(b *bytes.Buffer, f RustField, dest string) {
 	if f.DefaultJSON != "" {
 		fmt.Fprintf(b, "DefaultJSON:%q,", f.DefaultJSON)
 	}
-	if hint := p.plan.integerHint(f.RustType, f.GoType); hint != "" {
+	if hint := p.plan.scalarHint(f.RustType, f.GoType); hint != "" {
 		fmt.Fprintf(b, "Integer:%q,", hint)
 	}
 	if f.Flatten {

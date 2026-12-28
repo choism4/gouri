@@ -88,7 +88,7 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 					fmt.Fprintf(buf, "if err:=in.DecodeChannel(%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, p.GoName)
 					continue
 				}
-				fmt.Fprintf(buf, "if err:=in.Decode(%q,%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, plan.integerHint(p.RustType, p.GoType), p.GoName)
+				fmt.Fprintf(buf, "if err:=in.Decode(%q,%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, plan.scalarHint(p.RustType, p.GoType), p.GoName)
 			}
 			args += ",args"
 		}
@@ -190,10 +190,10 @@ func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 	return used
 }
 
-// Go int and uint cover several Rust widths. Preserve the range for each
-// key as well as the value, even in nested maps. Keep plain value hints for
-// maps with no key widths, so existing generated bindings remain valid.
-func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
+// Go int, uint and string each cover several Rust types. Preserve integer
+// widths and single-character strings for both keys and values. Omit key
+// hints when the Go key type alone is sufficient.
+func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 	var keys []string
 	withKeys := func(value string) string {
 		for i := len(keys) - 1; i >= 0; i-- {
@@ -216,7 +216,7 @@ func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
 			}
 			if inside, ok := unwrapGenericType(rust, "HashMap", "BTreeMap", "IndexMap", "FxHashMap", "AHashMap"); ok {
 				if parts := splitTopLevel(inside, ','); len(parts) >= 2 {
-					keys = append(keys, p.keyIntegerHint(parts[0]))
+					keys = append(keys, p.keyScalarHint(parts[0]))
 					rust = parts[1]
 					continue
 				}
@@ -224,7 +224,9 @@ func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
 			break
 		}
 		switch rust {
-		case "i8", "i16", "i32", "u8", "u16", "u32", "isize":
+		case "std::primitive::char", "core::primitive::char":
+			return withKeys("char")
+		case "char", "i8", "i16", "i32", "u8", "u16", "u32", "isize":
 			if strings.HasSuffix(goType, "tauricmd.Bytes") {
 				return withKeys("")
 			}
@@ -248,11 +250,11 @@ func (p *normalizedCodegenPlan) integerHint(rust, goType string) string {
 	return withKeys("")
 }
 
-func (p *normalizedCodegenPlan) keyIntegerHint(rust string) string {
+func (p *normalizedCodegenPlan) keyScalarHint(rust string) string {
 	for i := 0; i <= len(p.typeAliases); i++ {
 		name := lastRustName(stripRustRefAndLifetime(rust))
 		switch name {
-		case "i8", "i16", "i32", "u8", "u16", "u32", "isize":
+		case "char", "i8", "i16", "i32", "u8", "u16", "u32", "isize":
 			return name
 		}
 		target := ""

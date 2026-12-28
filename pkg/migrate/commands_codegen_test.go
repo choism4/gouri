@@ -2,13 +2,17 @@ package migrate
 
 import "testing"
 
-func TestIntegerMapHints(t *testing.T) {
+func TestScalarMapHints(t *testing.T) {
 	p := normalizedCodegenPlan{typeAliases: []RustTypeAlias{
+		{Name: "Letter", RustName: "Letter", RustTarget: "char", GoTarget: "string"},
 		{Name: "Port", RustName: "Port", RustTarget: "u16", GoTarget: "uint"},
 		{Name: "Group", RustName: "Group", RustTarget: "BTreeMap<i8,u16>", GoTarget: "map[int]uint"},
 	}}
 	for _, tt := range []struct{ rust, goType, want string }{
 		{"[[BTreeMap<i8, [u16; 3]>; 1]; 2]", "[2][1]map[int][3]uint", "i8:u16"},
+		{"Vec<Option<Letter>>", "[]*Letter", "char"},
+		{"HashMap<Letter,Vec<char>>", "map[Letter][]string", "char:char"},
+		{"BTreeMap<char,String>", "map[string]string", "char:"},
 		{"HashMap<String,u16>", "map[string]uint", "u16"},
 		{"BTreeMap<Option<u32>,bool>", "map[string]bool", ""},
 		{"BTreeMap<i8,String>", "map[int]string", "i8:"},
@@ -17,7 +21,7 @@ func TestIntegerMapHints(t *testing.T) {
 		{"BTreeMap<i16,BTreeMap<String,i32>>", "map[int]map[string]int", "i16:i32"},
 		{"HashMap<u32,Option<BTreeMap<i8,usize>>>", "map[uint]*map[int]uint", "u32:i8:"},
 	} {
-		if got := p.integerHint(tt.rust, tt.goType); got != tt.want {
+		if got := p.scalarHint(tt.rust, tt.goType); got != tt.want {
 			t.Errorf("%s: %q, want %q", tt.rust, got, tt.want)
 		}
 	}

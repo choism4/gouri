@@ -4,7 +4,7 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 803 observations include integers and byte vectors inside structs, options,
+The 860 observations include integers and byte vectors inside structs, options,
 sequences and maps. The fixed-size arrays include a type alias, nested arrays,
 optional colors, and errors in elements before a length mismatch. Tuples
 cover different element types, optional slots, nesting and singletons.
@@ -22,7 +22,9 @@ a backtick, including flattened maps and conditional omission. The Cargo
 feature cases use a default feature that enables a second feature. One
 handler and two fields are disabled in the default build. Thirteen more
 records check nested cfg_attr predicates on required fields for map and
-sequence inputs.
+sequence inputs. Another 57 calls compare Rust char inputs, including map
+keys, type aliases, defaults, non-BMP characters, combining sequences and
+invalid strings.
 The calls also cover original request headers, empty buffers,
 typed array views with an offset, raw responses and rejection of named
 arguments on a binary input. A regular array at the top level of a request
