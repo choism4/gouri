@@ -264,3 +264,39 @@ func TestDecodedCloseDuringRead(t *testing.T) {
 		_ = out.Close()
 	}
 }
+
+func TestLegacyDecoders(t *testing.T) {
+	before := decoders
+	before.Legacy = true
+	if before.chunkSize() != 8192 || decoders.chunkSize() != 4096 {
+		t.Fatal("wrong read size")
+	}
+	if got := before.acceptEncoding(); got != "gzip, br, zstd, deflate" {
+		t.Errorf("legacy encodings %s", got)
+	}
+	for _, tc := range []struct {
+		names          []string
+		size, old, now string
+	}{
+		{[]string{"deflate", "gzip"}, "25", "gzip", "deflate"},
+		{[]string{"other", "br"}, "25", "br", ""},
+		{[]string{"gzip, br"}, "25", "", ""},
+		{[]string{"gzip"}, "0", "", "gzip"},
+	} {
+		for _, d := range []Decoders{before, decoders} {
+			header := http.Header{"Content-Encoding": tc.names, "Content-Length": {tc.size}}
+			r := &http.Response{Header: header, Body: http.NoBody}
+			got := ""
+			if d.apply(r, nil) {
+				got = r.Body.(*decodedBody).encoding
+			}
+			want := tc.now
+			if d.Legacy {
+				want = tc.old
+			}
+			if got != want {
+				t.Errorf("legacy %t, names %q length %s: got %s, want %s", d.Legacy, tc.names, tc.size, got, want)
+			}
+		}
+	}
+}

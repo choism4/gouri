@@ -13,6 +13,7 @@ import (
 // These names must not contribute permissions or enable plugins.
 var trackedLibraries = map[string]string{
 	"auto-launch":       "tauri-plugin-autostart",
+	"reqwest":           "tauri-plugin-http",
 	"zbus":              "tauri-plugin-single-instance",
 	"tauri-runtime-wry": "tauri",
 	"serde_json":        "tauri",
@@ -54,7 +55,7 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 		entry, _ := item.(map[string]any)
 		n, _ := entry["name"].(string)
 		v, _ := entry["version"].(string)
-		if tauriDependency(n) || trackedLibraries[n] != "" || n == "uuid" || n == "reqwest" {
+		if tauriDependency(n) || trackedLibraries[n] != "" || n == "uuid" {
 			versions[n] = append(versions[n], v)
 		}
 		if n == name && v == version && entry["source"] == nil {
@@ -81,14 +82,6 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 			if child := lockedEdges(deps, versions)[library]; child != "" {
 				out[name+"/"+library] = child
 			}
-		}
-	}
-	// A direct dependency can share the HTTP plugin's content decoders.
-	// These edges inform generated code only.
-	if v := out["tauri-plugin-http"]; v != "" {
-		deps := lockedPackageDeps(packages, "tauri-plugin-http", v)
-		if child := lockedEdges(deps, versions)["reqwest"]; child != "" {
-			out["tauri-plugin-http/reqwest"] = child
 		}
 	}
 	// WixConfig::upgrade_code uses the Uuid implementation selected by

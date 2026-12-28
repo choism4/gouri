@@ -109,7 +109,7 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		setDefault(header, "Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(name+":"+password)))
 	}
 	setDefault(header, "Accept", "*/*")
-	if accept := c.Decoders.acceptEncoding(); accept != "" {
+	if accept := c.Decoders.acceptEncoding(); accept != "" && (!c.Decoders.Legacy || header["Range"] == nil) {
 		setDefault(header, "Accept-Encoding", accept)
 	}
 	setDefault(header, "User-Agent", "") // or net/http writes its own
@@ -152,9 +152,9 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 	}
 	chunks := observed.chunks
 	if c.Decoders.apply(response, chunks.stream) {
-		// Transport framing describes compressed bytes. WrapBody in
-		// tower-http reads decoded data into a 4096-byte buffer.
-		chunks = chunkReader{readSize: readSize{next: decodedChunk}, decoded: true}
+		// Transport framing describes compressed bytes. The client
+		// reads decoded data into a fixed-size buffer.
+		chunks = chunkReader{readSize: readSize{next: c.Decoders.chunkSize()}, decoded: true}
 	}
 	response.Body = &body{response.Body, end}
 	return &Response{Response: response, URL: last.String(), chunks: chunks}, nil

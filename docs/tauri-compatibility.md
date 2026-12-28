@@ -138,8 +138,11 @@ Migration imports the optional
 [httpzstd](../pkg/tauriplugin/httpzstd) decoders only for enabled codecs.
 The request keeps an explicit `Accept-Encoding`, including `identity` for
 a range request. Decoding removes `Content-Encoding` and `Content-Length`.
-With reqwest 0.12.28 and tower-http 0.6.11, the plugin reads up to 4 KiB
-of decoded output at a time. A large partial compressed block can delay
+The `reqwest` version in `Cargo.lock` selects the header order and the
+decoded read size. Versions 0.12.15 through 0.12.24 read up to 8 KiB
+and leave zero-length responses alone. Starting in 0.12.25 the client
+uses tower-http, which reads up to 4 KiB and checks only the first
+`Content-Encoding` field. A large partial compressed block can delay
 a read in Go. Check applications that rely on the timing of each chunk.
 
 The HTTP plugin reads the percent-encoded `client-config` header starting

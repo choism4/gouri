@@ -80,7 +80,8 @@ func apiForVersion(version string) httpAPI {
 }
 
 type plugin struct {
-	api httpAPI
+	api            httpAPI
+	legacyDecoders bool
 	Features
 	scopeRedirects bool
 	dev            bool
@@ -130,6 +131,8 @@ func Init(features Features) *tauri.Plugin {
 		ExtendAPI: plugincommand.Handler(commands, "fetch_cancel"),
 		Initialize: func(app *tauri.AppHandle, data json.RawMessage) (err error) {
 			p.api = apiForVersion(app.PluginVersion("http"))
+			v, e := semver.ParseVersion(app.PluginDependencyVersion("http", "reqwest"))
+			p.legacyDecoders = e == nil && v.Major == 0 && v.Minor == 12 && v.Patch < 25
 			if p.api.body == channelDuringSend {
 				delete(commands, "fetch_read_body")
 			}

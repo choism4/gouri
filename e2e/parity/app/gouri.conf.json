@@ -77,6 +77,7 @@
     "tauriCrateVersion": "2.12.7",
     "tauriDependencies": {
       "tauri-plugin-autostart/auto-launch": "0.6.1",
+      "tauri-plugin-http/reqwest": "0.12.28",
       "tauri-plugin-single-instance/zbus": "5.19.0",
       "tauri/http-range": "0.1.7",
       "tauri/serde_json": "1.0.157",

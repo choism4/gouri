@@ -10,6 +10,7 @@ import (
 	"compress/zlib"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -20,54 +21,82 @@ const decodedChunk = 4096
 // Decoders are reqwest's opt-in content decoders. The two external
 // libraries are linked only by projects which enable their Cargo feature.
 type Decoders struct {
+	Legacy        bool // reqwest 0.12 through 0.12.24 used its own Decoder
 	Gzip, Deflate bool
 	Brotli, Zstd  func(io.Reader) (io.ReadCloser, error)
 }
 
-// tower-http 0.6.11, compression_utils::AcceptEncoding::to_header_value.
-func (d Decoders) acceptEncoding() string {
-	var names [4]string
-	v := names[:0]
-	if d.Zstd != nil {
-		v = append(v, "zstd")
+func (d Decoders) chunkSize() int {
+	if d.Legacy {
+		return 8192
 	}
-	if d.Gzip {
-		v = append(v, "gzip")
-	}
-	if d.Deflate {
-		v = append(v, "deflate")
-	}
-	if d.Brotli != nil {
-		v = append(v, "br")
-	}
-	return strings.Join(v, ",")
+	return decodedChunk
 }
 
-// The decompression layer matches the first Content-Encoding byte for
-// byte. It drops both fields even for HEAD and a zero-length response.
-func (d Decoders) apply(r *http.Response, stream *framing) bool {
-	var open func(io.Reader) (io.ReadCloser, error)
-	encoding := r.Header.Get("Content-Encoding")
+var legacyOrder = [...]string{"gzip", "br", "zstd", "deflate"}
+
+// reqwest 0.12.25 switched to tower-http's decompression layer.
+func (d Decoders) acceptEncoding() string {
+	if !d.Gzip && !d.Deflate && d.Brotli == nil && d.Zstd == nil {
+		return ""
+	}
+	order, sep := [...]string{"zstd", "gzip", "deflate", "br"}, ","
+	if d.Legacy {
+		order, sep = legacyOrder, ", "
+	}
+	names := order[:0]
+	for _, name := range order {
+		if d.decoder(name) != nil {
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, sep)
+}
+
+func (d Decoders) decoder(encoding string) func(io.Reader) (io.ReadCloser, error) {
 	switch encoding {
 	case "gzip":
 		if d.Gzip {
-			open = openGzip
+			return openGzip
 		}
 	case "deflate":
 		if d.Deflate {
-			open = zlib.NewReader
+			return zlib.NewReader
 		}
 	case "br":
-		open = d.Brotli
+		return d.Brotli
 	case "zstd":
-		open = d.Zstd
+		return d.Zstd
 	}
+	return nil
+}
+
+// The older client tests all header values in its own preference order.
+// tower-http matches only the first value, including on empty responses.
+func (d Decoders) encoding(r *http.Response) string {
+	if !d.Legacy {
+		return r.Header.Get("Content-Encoding")
+	}
+	if r.Header.Get("Content-Length") != "0" {
+		for _, name := range legacyOrder {
+			if d.decoder(name) != nil && (slices.Contains(r.Header.Values("Content-Encoding"), name) ||
+				slices.Contains(r.Header.Values("Transfer-Encoding"), name) || slices.Contains(r.TransferEncoding, name)) {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+func (d Decoders) apply(r *http.Response, stream *framing) bool {
+	encoding := d.encoding(r)
+	open := d.decoder(encoding)
 	if open == nil {
 		return false
 	}
 	r.Header.Del("Content-Encoding")
 	r.Header.Del("Content-Length")
-	b := &decodedBody{source: r.Body, open: open, length: r.ContentLength, stream: stream, encoding: encoding}
+	b := &decodedBody{source: r.Body, open: open, length: r.ContentLength, stream: stream, encoding: encoding, size: d.chunkSize()}
 	r.ContentLength = -1
 	r.Uncompressed = true
 	r.Body = b
@@ -87,6 +116,7 @@ func openGzip(src io.Reader) (io.ReadCloser, error) {
 // Opening a decoder may read or fail. Wait for the application's first
 // read so fetch_send can deliver the status and the cancellation handle.
 type decodedBody struct {
+	size                  int
 	source                io.ReadCloser
 	length                int64
 	stream                *framing
@@ -139,7 +169,7 @@ func (b *decodedBody) start() error {
 	}
 	r := b.buffer
 	var src io.Reader = r
-	for b.seen < r.Size() && b.work < initialRead && b.delivered < decodedChunk {
+	for b.seen < r.Size() && b.work < initialRead && b.delivered < b.size {
 		// Peek fills only until the next fragment arrives.
 		_, err := r.Peek(b.seen + 1)
 		if err != nil && err != io.EOF {
@@ -185,7 +215,7 @@ func (b *decodedBody) fragment(prefix []byte) ([]byte, error) {
 		return nil, err
 	}
 	defer r.Close()
-	buf := make([]byte, decodedChunk)
+	buf := make([]byte, b.size)
 	n := 0
 	for n < len(buf) {
 		m, err := r.Read(buf[n:])
