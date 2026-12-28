@@ -8,6 +8,7 @@ package tauriutils
 
 import (
 	"encoding/json"
+	"maps"
 
 	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
@@ -26,6 +27,7 @@ type ContextSource struct {
 	ExternalBin   *[]string       `json:"externalBin,omitempty"`
 	Csp           json.RawMessage `json:"csp,omitempty"`
 	DevCsp        json.RawMessage `json:"devCsp,omitempty"`
+	Updater       json.RawMessage `json:"updater,omitempty"`
 }
 
 func (s ContextSource) restore(c *Config) error {
@@ -57,6 +59,19 @@ func (s ContextSource) restore(c *Config) error {
 	c.Bundle.LicenseFile = nil
 	if s.LicenseFile != "" {
 		c.Bundle.LicenseFile = &s.LicenseFile
+	}
+	// The native updater consumes typed options. Config::plugins exposes
+	// the complete source value, including empty and extension fields.
+	if len(s.Updater) > 0 {
+		value, err := decodeStrictJSONRaw(s.Updater)
+		if err != nil {
+			return err
+		}
+		c.Plugins = maps.Clone(c.Plugins)
+		if c.Plugins == nil {
+			c.Plugins = PluginConfig{}
+		}
+		c.Plugins["updater"] = rawToGenericValue(value)
 	}
 	var err error
 	if c.App.Security.Csp, err = contextPolicy(s.Csp); err != nil {

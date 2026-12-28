@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -258,6 +259,45 @@ func TestTranslateConfigUpdaterKeysAreNotReportedAsUntranslated(t *testing.T) {
 				t.Fatalf("updater = %+v, want every key translated", u)
 			}
 		})
+	}
+}
+
+func TestGeneratedContextUpdater(t *testing.T) {
+	for _, source := range []string{
+		`{"active":false,"endpoints":[]}`,
+		`{"endpoints":["https://example.org/app"],"extension":{"enabled":false},"pubkey":"test"}`,
+		`{"endpoints":["https://example.org/app"],"pubkey":"test"}`,
+	} {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "tauri.conf.json"), `{"identifier":"org.example.viewer","plugins":{"books":{"id":4},"updater":`+source+`}}`)
+		cfg, _, err := TranslateConfig(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: "linux"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := tauriutils.MarshalConfigJSON(app.Config)
+		compiled, err := tauriutils.MarshalContextConfig(app.Config, "2.10.4", app.TauriConfigSource)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			Plugins map[string]json.RawMessage `json:"plugins"`
+		}
+		if err := json.Unmarshal(compiled, &got); err != nil {
+			t.Fatal(err)
+		}
+		if string(got.Plugins["updater"]) != source || string(got.Plugins["books"]) != `{"id":4}` {
+			t.Errorf("%s: %s", source, compiled)
+		}
+		if tauriutils.MarshalConfigJSON(app.Config) != before || strings.Contains(before, "extension") {
+			t.Errorf("project options changed: %s", before)
+		}
+		if strings.Contains(source, `"pubkey"`) && !strings.Contains(source, "extension") && bytes.Contains(app.TauriConfigSource, []byte(`"updater"`)) {
+			t.Errorf("duplicated unchanged updater settings: %s", app.TauriConfigSource)
+		}
 	}
 }
 

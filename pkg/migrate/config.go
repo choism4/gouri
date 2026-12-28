@@ -1033,8 +1033,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	// Translate plugins.updater (Tauri v2 or v1 fallback) into plugins.updater.
 	var pluginsCfg *core.PluginsConfig
 	var rawUpdater *tauriUpdaterRaw
-	if data := raw.Plugins["updater"]; len(data) > 0 {
-		if err := json.Unmarshal(data, &rawUpdater); err != nil {
+	updaterSource := raw.Plugins["updater"]
+	if len(updaterSource) > 0 {
+		if err := json.Unmarshal(updaterSource, &rawUpdater); err != nil {
 			return core.Config{}, nil, nil, fmt.Errorf("parse %s: plugins.updater: %w", tctx.fileName, err)
 		}
 	}
@@ -1058,6 +1059,20 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 					DangerousAcceptInvalidHostnames:    rawUpdater.DangerousAcceptInvalidHostnames,
 				},
 			}
+		}
+	}
+
+	// Store the original updater data only when typed conversion changes
+	// what a command returning app.config() would see.
+	if len(updaterSource) != 0 && pluginsCfg != nil && pluginsCfg.Updater != nil {
+		encoded, err := json.Marshal(pluginsCfg.Updater)
+		if err != nil {
+			return core.Config{}, nil, warnings, err
+		}
+		original, sourceErr := decodeGenericObject(updaterSource)
+		converted, convertedErr := decodeGenericObject(encoded)
+		if sourceErr == nil && convertedErr == nil && reflect.DeepEqual(original, converted) {
+			updaterSource = nil
 		}
 	}
 
@@ -1098,6 +1113,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			NoProductName: raw.ProductName == "",
 			NoVersion:     raw.Version == "",
 			NoWindows:     raw.App == nil || len(raw.App.Windows) == 0,
+			Updater:       updaterSource,
 		}
 		if raw.Build != nil {
 			source.FrontendDist = raw.Build.FrontendDist
