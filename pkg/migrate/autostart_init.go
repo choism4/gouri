@@ -9,8 +9,10 @@ var rustPluginCall = regexp.MustCompile(`\b([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*\(`)
 
 // init(launcher, args) is a convenience constructor for the same Builder.
 // Resolve imported names so an unrelated init function stays unrelated.
-func (b pluginBuilder) autostartInit(fn pluginFunction, masked string, result pluginSetups) {
+func (b pluginBuilder) autostartInit(fn pluginFunction, masked string, result pluginSetups, imports blockImports) {
+	scope := b.scope
 	for _, m := range rustPluginCall.FindAllStringSubmatchIndex(masked, -1) {
+		b.scope = scope.withImports(imports.at(m[0]))
 		if b.scope.pluginPath(fn.body[m[2]:m[3]]) != "tauri_plugin_autostart::init" {
 			continue
 		}

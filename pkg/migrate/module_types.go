@@ -93,6 +93,26 @@ func (m *rustModule) absolute(p string) string {
 
 var pathSeparator = regexp.MustCompile(`\s*::\s*`)
 
+// Follow explicit module or item aliases in a call such as
+// use tauri as host; use host::generate_handler as register; register![].
+// A root can appear at most once in a resolvable chain.
+func (m *rustModule) importedPath(s string) string {
+	path := pathSeparator.ReplaceAllString(s, "::")
+	for depth := 0; depth < len(m.imports); depth++ {
+		name, _, _ := strings.Cut(path, "::")
+		target, ok := m.imports[name]
+		if !ok {
+			break
+		}
+		root := strings.TrimPrefix(target, m.path+"::")
+		path = root + path[len(name):]
+		if root == name || strings.HasPrefix(root, name+"::") {
+			break
+		}
+	}
+	return path
+}
+
 func (m *rustModule) recordUse(item string) {
 	recordCommandImports(m.commands, item)
 	item = strings.TrimSpace(strings.TrimSuffix(item, ";"))

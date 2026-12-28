@@ -211,6 +211,34 @@ func TestCompoundCfgBranchRegistrations(t *testing.T) {
 	}
 }
 
+func TestHandlerLocalImports(t *testing.T) {
+	raw := parseRustSourceRaw("src/lib.rs", `
+ mod commands {
+   #[tauri::command] pub fn first(){}
+   #[tauri::command] pub fn second(){}
+   #[tauri::command] pub fn third(){}
+ }
+ fn run(){
+   let _message = r#"use tauri::bad as register;"#;
+   {
+     use crate::commands::third as send;
+   }
+   {
+     use crate::commands::first as send;
+     app.invoke_handler(register![send, second]);
+   }
+   use host::{generate_handler as register};
+   use tauri as host;
+   use crate::commands::third as send;
+ }
+ use crate::commands::second;
+ `, false)
+	selectRegisteredCommands(&raw)
+	if len(raw.commands) != 2 || raw.commands[0].cmd.Name != "first" || raw.commands[1].cmd.Name != "second" {
+		t.Fatalf("commands=%v warnings=%v", raw.commands, raw.warnings)
+	}
+}
+
 func TestHandlerInCfgBranches(t *testing.T) {
 	raw := parseRustSourceRaw("src/main.rs", `
  #[tauri::command] fn first(){}

@@ -15,6 +15,7 @@ type invokeHandler struct {
 	file     string
 	line     int
 	argument string
+	imports  []string
 }
 
 // A direct builder call is the common unambiguous form. An expression that
@@ -24,6 +25,7 @@ func findInvokeHandlers(body string, scope *rustModule, file string, line int, a
 	var spans []handlerSpan
 	base := scope.commandTarget.restrict(attrs)
 	masked := maskRustLiterals(body)
+	imports := scanBlockImports(masked)
 	for i := 0; i < len(body); i++ {
 		if masked[i] != '.' {
 			continue
@@ -40,7 +42,7 @@ func findInvokeHandlers(body string, scope *rustModule, file string, line int, a
 			continue
 		}
 		target := base.atRegistration(body, masked[:i])
-		call := invokeHandler{target: target, scope: scope, file: file, line: line + strings.Count(body[:i], "\n")}
+		call := invokeHandler{target: target, scope: scope, imports: imports.at(i), file: file, line: line + strings.Count(body[:i], "\n")}
 		if !target.unknown && stop > j+1 && stop <= len(body) && body[stop-1] == ')' {
 			call.argument = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[j+1:stop-1]), ","))
 		}
@@ -151,7 +153,7 @@ func (h invokeHandler) commandPaths() ([]registeredPath, bool) {
 		return nil, false
 	}
 	macro = strings.TrimPrefix(pathSeparator.ReplaceAllString(strings.TrimSpace(macro), "::"), "::")
-	if macro != "tauri::generate_handler" && h.scope.imports[macro] != "crate::tauri::generate_handler" {
+	if path := h.scope.importedPath(macro); path != "tauri::generate_handler" && path != "crate::tauri::generate_handler" {
 		return nil, false
 	}
 	body = strings.TrimSpace(body)
@@ -199,6 +201,7 @@ type handlerArm struct {
 }
 
 func (h invokeHandler) resolve(symbols rustSymbols[commandDefinitions]) ([]handlerArm, error) {
+	h.scope = h.scope.withImports(h.imports)
 	paths, ok := h.commandPaths()
 	if !ok {
 		return nil, fmt.Errorf("%s:%d: cannot infer a static tauri::generate_handler! list", h.file, h.line)

@@ -55,12 +55,8 @@ func maskRustLiterals(body string) string {
 }
 
 func (m *rustModule) pluginPath(s string) string {
-	path := pathSeparator.ReplaceAllString(s, "::")
+	path := m.importedPath(s)
 	name, _, _ := strings.Cut(path, "::")
-	if target, ok := m.imports[name]; ok {
-		path = strings.TrimPrefix(target, m.path+"::") + path[len(name):]
-		name, _, _ = strings.Cut(path, "::")
-	}
 	if real, ok := m.pluginAliases[name]; ok {
 		path = real + path[len(name):]
 	}
@@ -113,17 +109,19 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 		for _, fn := range scope.pluginFunctions {
 			body := fn.body
 			masked := maskRustLiterals(body)
-			if !scope.pluginRegistrations(registrations, fn, masked) {
+			imports := scanBlockImports(masked)
+			if !scope.pluginRegistrations(registrations, fn, masked, imports) {
 				indirect = true
 			}
 			binding := pluginBuilder{scope: scope, plugin: known["tauri_plugin_autostart::Builder"], symbols: items}
-			binding.autostartInit(fn, masked, result)
+			binding.autostartInit(fn, masked, result, imports)
 			for _, match := range rustConstructor.FindAllStringSubmatchIndex(masked, -1) {
-				plugin, ok := known[scope.pluginPath(body[match[2]:match[3]])]
+				local := scope.withImports(imports.at(match[0]))
+				plugin, ok := known[local.pluginPath(body[match[2]:match[3]])]
 				if !ok {
 					continue
 				}
-				b := pluginBuilder{scope: scope, plugin: plugin, symbols: items, project: project, file: fn.file}
+				b := pluginBuilder{scope: local, plugin: plugin, symbols: items, project: project, file: fn.file}
 				conditionalSQL := plugin.name == "sql" && (fn.conditional || !directSQLPlugin(masked[:match[0]]))
 				conditionalKeys := plugin.name == "global-shortcut" && fn.conditional
 				if _, seen := result[plugin.name]; seen || conditionalSQL || conditionalKeys || !b.chain(body, masked, match[0], match[1]) {

@@ -102,6 +102,27 @@ fn run() {
 		{"sibling", `fn main(ext: Plugin){{let ext=tauri_plugin_os::init();}
  {tauri::Builder::default().plugin(ext).run(tauri::generate_context!()).unwrap();}}`, false, false},
 		{"unresolved boxed", `fn main(){tauri::Builder::default().plugin_boxed(Box::new(factory())).run(tauri::generate_context!()).unwrap();}`, false, false},
+		{"local imports", `fn main(){
+ use tauri as host;
+ use host::{Builder as Desktop};
+ use tauri_plugin_os::{self as sys};
+ use sys::init as os;
+ Desktop::default().plugin(os()).run(tauri::generate_context!()).unwrap();
+}`, false, true},
+		{"block imports", `fn main(){
+ use tauri_plugin_store::Builder as Service;
+ { use tauri_plugin_os as Service; }
+ tauri::Builder::default().plugin(Service::default().build()).run(tauri::generate_context!()).unwrap();
+}`, true, false},
+		{"local binding", `fn main(){
+ use tauri_plugin_os as sys;
+ let ext=sys::init();
+ tauri::Builder::default().setup(move |app| {
+   use tauri_plugin_store as sys;
+   app.handle().plugin(ext)?;
+   Ok(())
+ }).run(tauri::generate_context!()).unwrap();
+}`, false, true},
 		{"indirect", `fn main(){tauri::Builder::default().plugin(make_plugin()).run(tauri::generate_context!()).unwrap();}`, false, false},
 		{"indirect variable", `fn main(){let ext=make_plugin();tauri::Builder::default().plugin(ext).run(tauri::generate_context!()).unwrap();}`, false, false},
 		{"partial sources", `fn start(){let app=tauri::Builder::default();app.plugin(tauri_plugin_os::init());}`, false, false},
