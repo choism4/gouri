@@ -25,6 +25,7 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
@@ -273,6 +274,58 @@ func TestAssetUTF8LossyMaximalSubpart(t *testing.T) {
 		if gotPath != c.want {
 			t.Fatalf("percentDecodeLossy(%q) = %q (%x), want %q (%x)", c.in, gotPath, []byte(gotPath), c.want, []byte(c.want))
 		}
+	}
+}
+
+func TestAssetResponsesByTauriVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version, headBody string
+		expose            bool
+		missing           int
+	}{
+		{"2.0.0", "test", false, 500},
+		{"2.0.2", "test", false, 500},
+		{"2.0.3", "", false, 500},
+		{"2.0.4", "", false, 500},
+		{"2.0.5", "", true, 500},
+		{"2.9.5", "", true, 500},
+		{"2.10.0", "", true, 404},
+		{"2.13.1", "", true, 404},
+		{"", "", true, 404},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			base := protocol.AssetOptions{WindowOrigin: "tauri://localhost", Scope: stubScope{}, Mime: stubMime{}}
+			opts := base.WithTauriVersion(tc.version)
+			file := func() protocol.AssetFS {
+				return singleFileFS{&shrinkingFile{reportedSize: 4, data: bytes.NewReader([]byte("test"))}}
+			}
+			opts.FS = file()
+			head := protocol.GetAssetResponse(protocol.Request{Method: "HEAD", Path: "/book"}, opts)
+			if n, _ := head.GetHeader("content-length"); head.Status != 200 || string(head.Body) != tc.headBody || n != "4" {
+				t.Fatalf("HEAD: %+v", head)
+			}
+			opts.FS = file()
+			req := protocol.Request{Method: "GET", Path: "/book", Headers: []protocol.Header{{Name: "range", Value: "bytes=1-2"}}}
+			part := protocol.GetAssetResponse(req, opts)
+			if expose, _ := part.GetHeader("access-control-expose-headers"); (expose == "content-range") != tc.expose || part.Status != 206 || string(part.Body) != "es" {
+				t.Fatalf("partial response: %+v", part)
+			}
+			if s, _ := part.GetHeader("content-range"); s != "bytes 1-2/4" {
+				t.Fatalf("content range: %q", s)
+			}
+			opts.FS = errFS{&fs.PathError{Op: "open", Path: "/private/book", Err: syscall.ENOENT}}
+			missing := protocol.GetAssetResponse(req, opts)
+			if missing.Status != tc.missing || strings.Contains(string(missing.Body), "/private") {
+				t.Fatalf("missing: %+v", missing)
+			}
+			if tc.missing == 500 && !strings.HasSuffix(string(missing.Body), "(os error 2)") {
+				t.Fatalf("missing OS error: %q", missing.Body)
+			}
+			req.Path = "/DENIED_SENTINEL"
+			if denied := protocol.GetAssetResponse(req, opts); denied.Status != 403 || len(denied.Body) != 0 {
+				t.Fatalf("denied: %+v", denied)
+			}
+		})
 	}
 }
 

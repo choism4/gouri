@@ -631,6 +631,11 @@ were outside that run.
   the old generated `assetScope`, `assetHandler` and
   `WithProtocolHandler("asset", ...)` block together. Keep custom checks.
   An explicit handler for that scheme takes precedence over the runtime.
+  The source `tauri` version also determines the HTTP response. A plain
+  `HEAD` request omits the body from 2.0.3. Starting at 2.0.5, scripts
+  can read `Content-Range` on partial responses. In 2.10 and later a
+  missing file returns 404 and an OS permission denial returns 403. Older
+  versions return 500 with the OS error. A scope denial remains 403.
 - Linux `asset://` media on x86-64 and ARM64. For imported Tauri CLI 2.13
   projects, the Debian and RPM packages include the per-app GStreamer
   plugin. AppImages include it with `bundleMediaFramework` enabled.

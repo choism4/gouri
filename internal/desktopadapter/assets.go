@@ -229,7 +229,9 @@ func configureFiles(ctx *tauri.Context, app Application, parser scope.PathParser
 		return err
 	}
 	files := assetFiles{scope: s}
-	ctx.AssetProtocol = &protocol.AssetOptions{Scope: fileScope{s}, Mime: files, FS: files}
+	opts := protocol.AssetOptions{Scope: fileScope{s}, Mime: files, FS: files}
+	opts = opts.WithTauriVersion(app.TauriCrateVersion)
+	ctx.AssetProtocol = &opts
 	previous := ctx.AllowDrop
 	ctx.AllowDrop = func(name string, directory, recursive bool) {
 		if directory {
