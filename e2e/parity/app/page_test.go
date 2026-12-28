@@ -78,7 +78,7 @@ func TestStorageOpsRoundTrip(t *testing.T) {
 		t.Skip("needs node")
 	}
 	const script = `
-const fs = require("fs"), sent = [], listeners = {}, ls = new Map(), idb = new Map();
+const fs = require("fs"), replies = [], listeners = {}, ls = new Map(), idb = new Map();
 const node = { addEventListener() {}, value: "" };
 let cookie = "";
 globalThis.window = globalThis;
@@ -115,22 +115,42 @@ globalThis.indexedDB = {
     return req;
   },
 };
+// Wait for the actual write acknowledgement before the next read. A busy
+// event loop can run several fixed-delay timers before IndexedDB finishes.
+let ready;
+const started = new Promise(resolve => { ready = resolve; });
+const pending = new Map();
+function ask(id, op, args) {
+  return new Promise(resolve => {
+    pending.set(id, resolve);
+    listeners["parity:cmd"]({ payload: { id, label: "main", op, args } });
+  });
+}
 globalThis.__TAURI__ = {
   window: { getCurrentWindow: () => ({ label: "main" }) },
   event: { listen: async (name, fn) => { listeners[name] = fn; } },
-  core: { invoke: async (cmd, a) => { sent.push([cmd, a]); } },
+  core: { invoke: async (cmd, a) => {
+    if (cmd === "trace_obs" && a.event === "ready") ready();
+    if (cmd === "trace_reply") {
+      replies.push(a);
+      const done = pending.get(a.id);
+      pending.delete(a.id);
+      if (done) done();
+    }
+  } },
 };
+const timeout = setTimeout(() => {
+  console.error("missing storage reply", [...pending.keys()], replies);
+  process.exit(1);
+}, 5000);
 (0, eval)(fs.readFileSync("dist/app.js", "utf8"));
-setTimeout(async () => {
-  listeners["parity:cmd"]({ payload: { id: 1, label: "main", op: "storageRead" } });
-  await new Promise(r => setTimeout(r, 30));
-  listeners["parity:cmd"]({ payload: { id: 2, label: "main", op: "storageWrite", args: { token: "tok-123" } } });
-  await new Promise(r => setTimeout(r, 40));
-  listeners["parity:cmd"]({ payload: { id: 3, label: "main", op: "storageRead" } });
-  await new Promise(r => setTimeout(r, 30));
-  const replies = sent.filter(([c]) => c === "trace_reply").map(([, a]) => a);
+started.then(async () => {
+  await ask(1, "storageRead");
+  await ask(2, "storageWrite", { token: "tok-123" });
+  await ask(3, "storageRead");
+  clearTimeout(timeout);
   console.log(JSON.stringify(replies));
-}, 30);`
+});`
 	out, err := exec.Command(node, "-e", script).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
@@ -143,7 +163,7 @@ setTimeout(async () => {
 	if err := json.Unmarshal(out, &replies); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	if len(replies) != 3 {
+	if len(replies) != 3 || replies[0].ID != 1 || replies[1].ID != 2 || replies[2].ID != 3 {
 		t.Fatalf("got %d replies: %s", len(replies), out)
 	}
 	if !replies[0].OK || replies[0].Data["localStorage"] != nil || replies[0].Data["cookie"] != nil || replies[0].Data["indexedDB"] != nil {
