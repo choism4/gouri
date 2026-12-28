@@ -96,12 +96,28 @@ func (m *rustModule) pluginRegistrations(out map[string][]commandTarget, fn plug
 	return remaining == 0
 }
 
-func (setup pluginSetup) active(target cargoTarget) bool {
+type pluginMode struct {
+	active bool
+	guard  string
+}
+
+// Coalesce profiles when the same plugin is enabled in both. A disabled
+// registration still needs the JavaScript API contributed by Cargo.
+func (setup pluginSetup) modes(target cargoTarget) []pluginMode {
+	prod := setup.active(target, false)
+	dev := setup.active(target, true)
+	if prod == dev {
+		return []pluginMode{{active: prod}}
+	}
+	return []pluginMode{{dev, developmentGuard}, {prod, "!" + developmentGuard}}
+}
+
+func (setup pluginSetup) active(target cargoTarget, development bool) bool {
 	if len(setup.registrations) == 0 {
 		return !setup.guestOnly
 	}
 	for _, r := range setup.registrations {
-		if r.unknown || r.active(target) {
+		if r.unknown || r.active(target, development) {
 			return true
 		}
 	}

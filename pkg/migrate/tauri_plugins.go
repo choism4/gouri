@@ -194,6 +194,7 @@ type pluginCode struct {
 // A plugin can be absent, have different options or use different SQL
 // drivers on different targets of the same project.
 type pluginVariant struct {
+	profile string
 	before  string
 	source  string
 	targets []cargoTarget
@@ -248,23 +249,25 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 					continue
 				}
 				setup := builders[p.name]
-				var call, before string
-				if setup.active(target) {
-					var drivers []string
-					call, drivers = p.registration(dep, setup, member.versions["tauri-plugin-"+p.name])
-					before = setup.before
-					code.drivers = append(code.drivers, drivers...)
-				} else {
-					call = "tauriplugin.GuestOnly(" + p.source + ")"
+				for _, mode := range setup.modes(target) {
+					var call, before string
+					if mode.active {
+						var drivers []string
+						call, drivers = p.registration(dep, setup, member.versions["tauri-plugin-"+p.name])
+						before = setup.before
+						code.drivers = append(code.drivers, drivers...)
+					} else {
+						call = "tauriplugin.GuestOnly(" + p.source + ")"
+					}
+					list := variants[p.name]
+					i := slices.IndexFunc(list, func(v pluginVariant) bool { return v.source == call && v.profile == mode.guard })
+					if i < 0 {
+						i = len(list)
+						list = append(list, pluginVariant{source: call, before: before, profile: mode.guard})
+					}
+					list[i].targets = append(list[i].targets, target)
+					variants[p.name] = list
 				}
-				list := variants[p.name]
-				i := slices.IndexFunc(list, func(v pluginVariant) bool { return v.source == call })
-				if i < 0 {
-					i = len(list)
-					list = append(list, pluginVariant{source: call, before: before})
-				}
-				list[i].targets = append(list[i].targets, target)
-				variants[p.name] = list
 			}
 		}
 	}
@@ -297,6 +300,7 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 			if len(v.targets) != n {
 				condition = conditionForTargets(v.targets)
 			}
+			condition = bothTargets(condition, v.profile)
 			if guard != condition {
 				flush()
 				guard = condition

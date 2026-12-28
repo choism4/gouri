@@ -123,7 +123,7 @@ func TestExternalDeclarationOrder(t *testing.T) {
 		{"src/reader.rs", `#[tauri::command] fn read(){}`},
 		{"src/lib.rs", parent},
 	}
-	out := scanModuleFiles(files, nil, false, true)
+	out := scanModuleFiles(files, rustFeatures{}, false, true)
 	for _, tc := range []struct {
 		platform, arch     string
 		navigation, reader bool
@@ -132,7 +132,7 @@ func TestExternalDeclarationOrder(t *testing.T) {
 	} {
 		target := cargoTarget{platform: tc.platform, arch: tc.arch}
 		for i, want := range []bool{tc.navigation, tc.reader} {
-			if len(out[i].commands) != 1 || out[i].commands[0].target.active(target) != want {
+			if len(out[i].commands) != 1 || out[i].commands[0].target.active(target, false) != want {
 				t.Errorf("wrong %s registration on %+v", files[i].relPath, target)
 			}
 		}

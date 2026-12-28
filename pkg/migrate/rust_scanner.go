@@ -34,7 +34,7 @@ func ScanRustProject(srcTauriDir string, includeTests bool) (RustScanResult, err
 }
 
 func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustScanResult, error) {
-	return scanRustProjectWithCargo(srcTauriDir, includeTests, forBackend, cargoMember{}, nil)
+	return scanRustProjectWithCargo(srcTauriDir, includeTests, forBackend, cargoMember{}, rustFeatures{})
 }
 
 func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool, member cargoMember, features rustFeatures) (RustScanResult, error) {

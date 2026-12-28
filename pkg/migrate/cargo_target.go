@@ -10,8 +10,9 @@ import (
 // takes just unconditional dependencies, while the report includes the
 // union so it can identify all the plugins used by a multi-platform app.
 type cargoTarget struct {
-	platform string
-	arch     string
+	debugAssertions bool // value of cfg(debug_assertions) for a registration
+	platform        string
+	arch            string
 }
 
 func cargoArchs(platform string) []string {
@@ -74,6 +75,8 @@ func (t cargoTarget) evalCfg(expr string, tauriBuild bool, features map[string]b
 	platform := t.platform
 	s := strings.TrimSpace(expr)
 	switch s {
+	case "debug_assertions":
+		return t.debugAssertions
 	case "desktop":
 		return tauriBuild && platform != "android" && platform != "ios"
 	case "mobile":

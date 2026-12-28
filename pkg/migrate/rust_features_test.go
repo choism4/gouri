@@ -32,6 +32,84 @@ func TestCargoApplicationFeatures(t *testing.T) {
 	}
 }
 
+func TestMigrateProfileRegistrations(t *testing.T) {
+	const manifest = `[package]
+name="viewer"
+version="1.2.3"
+[dependencies]
+tauri-plugin-os="2"
+`
+	const src = `
+    #[tauri::command] fn preview() {}
+    #[tauri::command] fn publish() {}
+    fn main(){
+        let app=tauri::Builder::default();
+        #[cfg(debug_assertions)]
+        let app=app.plugin(tauri_plugin_os::init());
+        app.invoke_handler(tauri::generate_handler![
+           #[cfg(debug_assertions)] preview,
+           #[cfg(not(debug_assertions))] publish
+        ]).run(tauri::generate_context!()).unwrap();
+    }
+ `
+	for _, tc := range []struct{ name, member, root, guard string }{
+		{"defaults", "", "", developmentGuard},
+		{"release assertions", "[profile.release]\ndebug-assertions=true\n", "", "true"},
+		{"dev override", "[profile.dev]\ndebug-assertions=false\n", "", "false"},
+		{"workspace profiles", "[profile.release]\ndebug-assertions=false\n", `[workspace]
+members=["src-tauri"]
+[profile.dev]
+debug-assertions=false
+[profile.release]
+debug-assertions=false
+[profile.release.package.viewer]
+debug-assertions=true
+`, "!" + developmentGuard},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "src-tauri")
+			for name, text := range map[string]string{"Cargo.toml": manifest + tc.member, "tauri.conf.json": `{"identifier":"org.example.viewer"}`, "src/main.rs": src} {
+				writeFile(t, filepath.Join(dir, name), text)
+			}
+			if tc.root != "" {
+				writeFile(t, filepath.Join(root, "Cargo.toml"), tc.root)
+			}
+			repo, err := filepath.Abs("../..")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := Run(Options{SourcePath: root, GouriRepoReplace: repo})
+			if err != nil {
+				t.Fatal(err)
+			}
+			code := func(name string) string {
+				data, err := os.ReadFile(filepath.Join(out.OutputDir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return strings.Join(strings.Fields(string(data)), " ")
+			}
+			main, backend := code("main.go"), code("backend_migrated.go")
+			const guest = "tauriplugin.GuestOnly(tauriplugin.OS())"
+			const service = "tauriplugin.OS()"
+			const preview = `target.Bind("preview",`
+			const publish = `target.Bind("publish",`
+			switch tc.guard {
+			case "true", "false":
+				active := tc.guard == "true"
+				if strings.Contains(main, guest) == active || strings.Count(main, service) != 1 || strings.Contains(backend, preview) != active || strings.Contains(backend, publish) == active || strings.Contains(backend, developmentGuard) {
+					t.Fatalf("wrong profile in %s: %s", main, backend)
+				}
+			default:
+				if !strings.Contains(main, guest) || strings.Count(main, service) != 2 || !strings.Contains(backend, "if "+tc.guard+" { "+preview) || !strings.Contains(backend, publish) || !strings.Contains(backend, `gourirt "github.com/choism4/gouri/pkg/runtime"`) {
+					t.Fatalf("wrong guards in %s: %s", main, backend)
+				}
+			}
+		})
+	}
+}
+
 func TestMigrateFeatureTargets(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "src-tauri")

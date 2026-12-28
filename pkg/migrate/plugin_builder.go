@@ -251,7 +251,7 @@ func (features rustFeatures) builderCondition(text string) (condition, rest stri
 	}
 	var terms []string
 	for _, pred := range preds {
-		term, ok := features.platformExpr(pred)
+		term, ok := features.cfgExpr(pred, true)
 		if !ok {
 			return "", "", false
 		}

@@ -146,7 +146,12 @@ As in Tauri's `generate_handler!`, the first active registration for a
 wire name wins. Migration selects recognized platform guards on handler
 entries, command functions and entry points at build time. It follows
 `if cfg!(...)` and `if !cfg!(...)` conditions on plugin and command
-registrations, including nested branches and `else if`. It can resolve
+registrations, including nested branches and `else if`. For these registrations,
+`debug_assertions` follows the app's Cargo `dev` or `release` profile.
+Migration reads `debug-assertions` and per-package overrides from the
+workspace root. The generated backend selects the dev profile when
+`gourirt.IsDevelopment()` is true. Check custom profiles, compiler flags
+and conditions that depend on application code separately. It can resolve
 separate desktop and mobile registrations when the targets are disjoint.
 The scanner follows conditions on `mod` declarations into `name.rs`,
 `name/mod.rs` and literal `#[path]` overrides within the scanned `src` tree.

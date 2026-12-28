@@ -61,8 +61,21 @@ func cfgPredicates(raw string) []string {
 // struct and select its wire fields at the target, in both directions.
 // Only the expressions constructed below are printed as Go code.
 func (features rustFeatures) platformExpr(input string) (string, bool) {
+	return features.cfgExpr(input, false)
+}
+
+// The generated main and command bindings can select the active profile
+// at startup. Other uses such as field declarations only use target flags.
+const developmentGuard = "gourirt.IsDevelopment()"
+
+func (features rustFeatures) cfgExpr(input string, registration bool) (string, bool) {
 	s := strings.TrimSpace(input)
 	switch s {
+	case "debug_assertions":
+		if registration {
+			return features.assertionGuard(), true
+		}
+		return "", false
 	case "unix":
 		return `runtime.GOOS != "windows"`, true
 	case "windows":
@@ -87,7 +100,7 @@ func (features rustFeatures) platformExpr(input string) (string, bool) {
 			if strings.TrimSpace(part) == "" && i == len(parts)-1 {
 				break
 			}
-			p, ok := features.platformExpr(part)
+			p, ok := features.cfgExpr(part, registration)
 			if !ok {
 				return "", false
 			}
@@ -117,7 +130,7 @@ func (features rustFeatures) platformExpr(input string) (string, bool) {
 	}
 	switch strings.TrimSpace(k) {
 	case "feature":
-		if features == nil {
+		if features.flags == nil {
 			return "", false
 		}
 		return features.condition(s), true
@@ -125,7 +138,7 @@ func (features rustFeatures) platformExpr(input string) (string, bool) {
 		return features.condition(s), true
 	case "target_family":
 		if value == "unix" || value == "windows" {
-			return features.platformExpr(value)
+			return features.cfgExpr(value, registration)
 		}
 	case "target_os":
 		if value == "macos" {

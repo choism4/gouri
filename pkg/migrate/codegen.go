@@ -762,8 +762,10 @@ func generateBackendGoWithFallback(
 	var aliasedCommands []RustCommand
 	needsJSONDecode := false
 	needsRuntime := serde.target
+	needsProfile := false
 	for _, cmd := range plan.commands {
 		if appCommands {
+			needsProfile = needsProfile || strings.Contains(cmd.platform, developmentGuard)
 			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS")
 			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.ReturnsIPCResponse
 			continue
@@ -780,6 +782,9 @@ func generateBackendGoWithFallback(
 	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
 
 	buf.WriteString("import (\n")
+	if needsProfile {
+		buf.WriteString("\tgourirt \"github.com/choism4/gouri/pkg/runtime\"\n")
+	}
 	if needsRuntime {
 		buf.WriteString("\t\"runtime\"\n")
 	}

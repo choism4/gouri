@@ -10,20 +10,69 @@ import (
 // rustFeatures contains the application's cfg(feature = "...") flags by
 // target OS. Dependency features such as tauri/tray-icon are not flags of
 // the application. A nil table means there was no manifest to consult.
-type rustFeatures map[string]map[string]bool
+type rustFeatures struct {
+	flags                            map[string]map[string]bool
+	devAssertions, releaseAssertions *bool
+}
+
+// Cargo's debug-assertions setting is independent of debug symbols and
+// optimizations. A package-specific value takes priority over the profile.
+func (member cargoMember) assertions(profile string) *bool {
+	profiles, _ := member.manifest["profile"].(map[string]any)
+	settings, _ := profiles[profile].(map[string]any)
+	pkg, _ := member.manifest["package"].(map[string]any)
+	name, _ := pkg["name"].(string)
+	packages, _ := settings["package"].(map[string]any)
+	specific, _ := packages[name].(map[string]any)
+	for _, table := range []map[string]any{specific, settings} {
+		if v, ok := table["debug-assertions"].(bool); ok {
+			return &v
+		}
+	}
+	return nil
+}
+
+func (f rustFeatures) assertionsEnabled(development bool) bool {
+	override := f.releaseAssertions
+	if development {
+		override = f.devAssertions
+	}
+	if override != nil {
+		return *override
+	}
+	return development
+}
+
+func (f rustFeatures) assertionGuard() string {
+	development, release := f.assertionsEnabled(true), f.assertionsEnabled(false)
+	switch {
+	case development && release:
+		return "true"
+	case !development && !release:
+		return "false"
+	case release:
+		return "!" + developmentGuard
+	default:
+		return developmentGuard
+	}
+}
 
 func projectFeatures(member cargoMember, configs map[string]core.Config) rustFeatures {
 	if member.manifest == nil {
-		return nil
+		return rustFeatures{}
 	}
-	features := rustFeatures{}
+	features := rustFeatures{
+		flags:             map[string]map[string]bool{},
+		devAssertions:     member.assertions("dev"),
+		releaseAssertions: member.assertions("release"),
+	}
 	for _, platform := range tauriPlatforms {
 		cfg, ok := configs[core.PlatformConfigFileName(platform)]
 		if !ok {
 			cfg = configs[""]
 		}
 		selection := selectCargoFeatures(member.manifest, cfg.Build.Features)
-		features[platform] = selection.rustFlags(member.manifest)
+		features.flags[platform] = selection.rustFlags(member.manifest)
 	}
 	return features
 }
@@ -107,7 +156,7 @@ func (features rustFeatures) condition(expr string) string {
 		for _, arch := range cargoArchs(p) {
 			target := cargoTarget{platform: p, arch: arch}
 			total++
-			if target.evalCfg(expr, true, features[p]) {
+			if target.evalCfg(expr, true, features.flags[p]) {
 				matches = append(matches, target)
 			}
 		}

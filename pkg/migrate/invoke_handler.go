@@ -357,7 +357,7 @@ func (t commandTarget) restrict(attrs []rustAttr) commandTarget {
 }
 
 func (t commandTarget) when(expr string) commandTarget {
-	guard, known := t.features.platformExpr(expr)
+	guard, known := t.features.cfgExpr(expr, true)
 	if !known {
 		t.unknown = true
 		return t
@@ -465,9 +465,10 @@ func (target commandTarget) atRegistration(body, prefix string) commandTarget {
 	return target
 }
 
-func (t commandTarget) active(target cargoTarget) bool {
+func (t commandTarget) active(target cargoTarget, development bool) bool {
+	target.debugAssertions = t.features.assertionsEnabled(development)
 	for _, p := range t.predicates {
-		if !target.evalCfg(p, true, t.features[target.platform]) {
+		if !target.evalCfg(p, true, t.features.flags[target.platform]) {
 			return false
 		}
 	}
@@ -477,9 +478,11 @@ func (t commandTarget) active(target cargoTarget) bool {
 func (t commandTarget) overlaps(other commandTarget) bool {
 	for _, platform := range tauriPlatforms {
 		for _, arch := range cargoArchs(platform) {
-			target := cargoTarget{platform: platform, arch: arch}
-			if t.active(target) && other.active(target) {
-				return true
+			for _, development := range []bool{false, true} {
+				target := cargoTarget{platform: platform, arch: arch}
+				if t.active(target, development) && other.active(target, development) {
+					return true
+				}
 			}
 		}
 	}

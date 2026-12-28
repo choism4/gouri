@@ -189,6 +189,10 @@ func loadCargoMember(root, abs string) cargoMember {
 	defer src.Close()
 	manifest := readManifest(src, ".")
 	lockDir, fields := resolveWorkspace(project, dir, manifest)
+	if manifest != nil && lockDir != "" && lockDir != dir {
+		// Cargo ignores profiles in workspace members.
+		manifest["profile"] = readManifest(project, lockDir)["profile"]
+	}
 	member := cargoMember{manifest: manifest, lockDir: lockDir, fields: fields}
 	member.versions = lockedVersions(project, member)
 	return member

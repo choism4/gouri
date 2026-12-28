@@ -136,7 +136,7 @@ func TestCfgBranchRegistrations(t *testing.T) {
  app.plugin(shared());
  }`
 	masked := maskRustLiterals(src)
-	features := rustFeatures{"darwin": {"layout": true}, "windows": {"layout": true}}
+	features := rustFeatures{flags: map[string]map[string]bool{"darwin": {"layout": true}, "windows": {"layout": true}}}
 	for _, tc := range []struct{ os, arch, want string }{
 		{"linux", "arm64", "fallback dynamic shared"},
 		{"windows", "amd64", "windows_only dynamic shared"},
@@ -153,7 +153,7 @@ func TestCfgBranchRegistrations(t *testing.T) {
 			if target.unknown {
 				t.Fatalf("unresolved %s on %s", name, tc.os)
 			}
-			if target.active(cargoTarget{platform: tc.os, arch: tc.arch}) {
+			if target.active(cargoTarget{platform: tc.os, arch: tc.arch}, false) {
 				got = append(got, name)
 			}
 		}
@@ -397,7 +397,7 @@ func TestBuilderReplacesInvokeHandler(t *testing.T) {
 	for _, tcase := range []struct{ platform, want string }{{"macos", "desktop"}, {"windows", "windows"}, {"android", "fallback"}} {
 		var active []string
 		for _, h := range raw.handlers {
-			if h.target.active(cargoTarget{platform: tcase.platform, arch: "arm64"}) {
+			if h.target.active(cargoTarget{platform: tcase.platform, arch: "arm64"}, false) {
 				paths, ok := h.commandPaths()
 				if !ok || len(paths) != 1 {
 					t.Fatalf("%+v", h)
