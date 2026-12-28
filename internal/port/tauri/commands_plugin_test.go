@@ -746,6 +746,46 @@ func TestDefaultWindowIconIsAWebviewImage(t *testing.T) {
 	}
 }
 
+func TestImageRGBAByTauriVersion(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
+	h := newTestHarness(runtime.GOOS)
+	plugin := loadAllPlugins(t, runtime.GOOS, true)["image"]
+	for _, sample := range []struct {
+		json string
+		raw  []byte
+	}{
+		{"[]", nil},
+		{"[255,0,3,128]", []byte{255, 0, 3, 128}},
+	} {
+		data := sample.json
+		args := []byte(`{"width":1,"height":1,"rgba":` + data + "}")
+		ok, created, _ := dispatchPlugin(t, plugin, h.webview, "plugin:image|new", args)
+		if !ok || created.IsErr {
+			t.Fatalf("new: %+v", created)
+		}
+		read := []byte(`{"rid":` + string(created.Ok.JSON) + "}")
+		for _, tc := range []struct {
+			version string
+			json    bool
+		}{
+			{"2.0.0", true}, {"2.11.2", true}, {"2.12.0", false}, {"2.13.1", false}, {"", false}, {"unknown", false},
+		} {
+			h.app.manager().context.TauriCrateVersion = tc.version
+			ok, resp, _ := dispatchPlugin(t, plugin, h.webview, "plugin:image|rgba", read)
+			if !ok || resp.IsErr {
+				t.Fatalf("%q: %+v", tc.version, resp)
+			}
+			if tc.json {
+				if resp.Ok.Kind != ipc.InvokeResponseBodyJSON || resp.Ok.JSON != data {
+					t.Errorf("%q: expected JSON %s, got %+v", tc.version, data, resp.Ok)
+				}
+			} else if resp.Ok.Kind != ipc.InvokeResponseBodyRaw || !bytes.Equal(resp.Ok.Raw, sample.raw) {
+				t.Errorf("%q: expected raw %s, got %+v", tc.version, data, resp.Ok)
+			}
+		}
+	}
+}
+
 func TestCommandsDynamicFlows(t *testing.T) {
 	guitest.Headless(t, "fake runtime in memory")
 	h := newTestHarness(runtime.GOOS)

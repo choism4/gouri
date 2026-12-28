@@ -17,6 +17,23 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
 
+func appHandleFromInvoke(invoke ipc.Invoke) *AppHandle {
+	wv := invoke.Message.Webview()
+	if owner, ok := wv.(interface{ AppHandle() *AppHandle }); ok && owner != nil {
+		return owner.AppHandle()
+	}
+	return nil
+}
+
+func coreCommandBefore(invoke ipc.Invoke, minor uint64) bool {
+	app := appHandleFromInvoke(invoke)
+	if app == nil || app.manager() == nil || app.manager().context == nil {
+		return false
+	}
+	v, err := semver.ParseVersion(app.manager().context.TauriCrateVersion)
+	return err == nil && v.Major == 2 && v.Minor < minor
+}
+
 func coreAtLeast13Patch1(crateVersion string) bool {
 	v, err := semver.ParseVersion(crateVersion)
 	return err == nil && v.Major == 2 && v.Compare(semver.Version{Major: 2, Minor: 13, Patch: 1}) >= 0

@@ -168,7 +168,13 @@ func imagePluginWithDecoder(decoder image.Decoder) (*Plugin, error) {
 					_ = invoke.Resolver.Reject(err)
 					return true
 				}
-				_ = invoke.Resolver.Resolve(ipc.NewResponse(ipc.NewInvokeResponseBodyRaw(rgba)))
+				// Tauri 2.12 switched from Vec<u8> to an IPC Response.
+				// Direct invoke callers can distinguish Array from ArrayBuffer.
+				if coreCommandBefore(invoke, 12) {
+					_ = invoke.Resolver.ResolveAny(rgba)
+				} else {
+					_ = invoke.Resolver.Resolve(ipc.NewResponse(ipc.NewInvokeResponseBodyRaw(rgba)))
+				}
 				return true
 
 			case "size":

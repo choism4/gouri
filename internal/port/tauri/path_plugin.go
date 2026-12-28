@@ -12,7 +12,6 @@ import (
 	"runtime"
 	"slices"
 
-	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/path"
@@ -182,33 +181,16 @@ func describeWireValue(v any) string {
 	}
 }
 
-func appHandleFromInvoke(invoke ipc.Invoke) *AppHandle {
-	wv := invoke.Message.Webview()
-	if owner, ok := wv.(interface{ AppHandle() *AppHandle }); ok && owner != nil {
-		return owner.AppHandle()
-	}
-	return nil
-}
-
-func pathCommandBefore(invoke ipc.Invoke, minor uint64) bool {
-	app := appHandleFromInvoke(invoke)
-	if app == nil || app.manager() == nil || app.manager().context == nil {
-		return false
-	}
-	v, err := semver.ParseVersion(app.manager().context.TauriCrateVersion)
-	return err == nil && v.Major == 2 && v.Minor < minor
-}
-
 func normalizePathCommand(invoke ipc.Invoke, p, goos string) string {
 	// The empty string only became equivalent to "." in Tauri 2.12.
-	if p == "" && pathCommandBefore(invoke, 12) {
+	if p == "" && coreCommandBefore(invoke, 12) {
 		return ""
 	}
 	return path.NormalizeForOS(p, goos)
 }
 
 func joinPathCommand(invoke ipc.Invoke, paths []string, goos string) string {
-	if slices.Contains(paths, "") && pathCommandBefore(invoke, 6) {
+	if slices.Contains(paths, "") && coreCommandBefore(invoke, 6) {
 		return path.JoinBefore26(paths, goos)
 	}
 	return path.JoinForOS(paths, goos)
