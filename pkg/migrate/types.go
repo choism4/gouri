@@ -222,12 +222,14 @@ type RustCommand struct {
 
 // RustParam represents a parameter of a #[tauri::command] function.
 type RustParam struct {
-	tupleExpr string // tuple element names after resolving module imports
-	Channel   bool   `json:"channel,omitempty"`
-	RustName  string `json:"rustName"`
-	GoName    string `json:"goName"`
-	JSONName  string `json:"jsonName"`
-	RustType  string `json:"rustType"`
-	GoType    string `json:"goType"`
-	Optional  bool   `json:"optional,omitempty"`
+	injectedKind string // resolved Tauri handle, including type aliases
+	beforeArg    int    // number of payload parameters preceding an injected handle
+	tupleExpr    string // tuple element names after resolving module imports
+	Channel      bool   `json:"channel,omitempty"`
+	RustName     string `json:"rustName"`
+	GoName       string `json:"goName"`
+	JSONName     string `json:"jsonName"`
+	RustType     string `json:"rustType"`
+	GoType       string `json:"goType"`
+	Optional     bool   `json:"optional,omitempty"`
 }

@@ -1,6 +1,6 @@
 # Linux child webviews
 
-The two JSON files record 22 replies each from the same page and Tauri
+The two JSON files record 30 replies each from the same page and Tauri
 configuration on Linux with WebKitGTK. Both builds enable the Cargo
 feature `unstable`. Tauri 2.12.7 stacks its views in a box. Tauri 2.13.1
 keeps the primary view at the window size and places the child at the
@@ -10,7 +10,10 @@ enables and disables proportional resizing and moves it between windows.
 Each layout reply contains the window's inner size, the main and child
 webview rectangles, then each document's viewport size. Both documents
 use the same origin. They share their measurements through localStorage.
-The test runs each app with private directories.
+Eight records each exercise eight commands from one document. They check
+the injected window and webview labels, whether a WebviewWindow argument
+is available and which error wins when a number is missing or out of
+range. The test runs each app with private directories.
 
 To record the replies in an isolated Linux desktop at scale 1, copy
 `e2e/parity/app/src-tauri/icons/32x32.png` from the repository to

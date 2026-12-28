@@ -405,7 +405,7 @@ func (idx *moduleTypes) resolveIPCAliases(raw *rawRustScan) {
 		base, _, generic := strings.Cut(stripRustRefAndLifetime(a.RustTarget), "<")
 		base = strings.TrimSpace(base)
 		switch {
-		case injectedParam(a.RustTarget, raw.injectedTypes, false):
+		case injectedParamKind(a.RustTarget, raw.injectedTypes, false) != "":
 			a.kind = "CommandArg"
 		case idx.lookup(a.scope, base) != nil:
 			return ""
@@ -485,14 +485,12 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 			p.declared = idx.lookup(rc.scope, base) != nil
 			if kind := idx.ipcTypes.lookup(rc.scope, base); kind != nil && !p.declared {
 				switch *kind {
-				case "Request":
-					p.request = true
 				case "Channel":
 					p.channel = true
 				case "":
 					p.declared = true
-				case "AppHandle", "State", "Window", "Webview", "WebviewWindow", "CommandArg":
-					p.handle = true
+				case "AppHandle", "State", "Window", "Webview", "WebviewWindow", "CommandArg", "Request":
+					p.injectedKind = *kind
 				}
 			}
 		}

@@ -113,15 +113,14 @@ type rawRustCommand struct {
 }
 
 type rawCommandParam struct {
-	declared bool
-	handle   bool
-	request  bool
-	channel  bool
-	rustName string
-	goName   string
-	jsonName string
-	rustType string
-	resolved string
+	declared     bool
+	injectedKind string
+	channel      bool
+	rustName     string
+	goName       string
+	jsonName     string
+	rustType     string
+	resolved     string
 }
 
 type rawRustScan struct {
@@ -1420,17 +1419,23 @@ func finishRustScan(raw rawRustScan, forBackend bool) RustScanResult {
 			if rp.declared {
 				known = raw.injectedTypes
 			}
-			if rp.request || rp.handle || injectedParam(rp.rustType, known, !rp.declared) {
+			kind := rp.injectedKind
+			if kind == "" {
+				kind = injectedParamKind(rp.rustType, known, !rp.declared)
+			}
+			if kind != "" {
 				var typ string
-				if rp.request {
+				if kind == "Request" {
 					typ = "tauricmd.Request"
 				}
 				cmd.InjectedParams = append(cmd.InjectedParams, RustParam{
-					GoType:   typ,
-					RustName: rp.rustName,
-					GoName:   rp.goName,
-					JSONName: rp.rustName,
-					RustType: rp.rustType,
+					injectedKind: kind,
+					beforeArg:    len(cmd.Params),
+					GoType:       typ,
+					RustName:     rp.rustName,
+					GoName:       rp.goName,
+					JSONName:     rp.rustName,
+					RustType:     rp.rustType,
 				})
 				continue
 			}
@@ -1500,14 +1505,10 @@ func isCommandChannel(t string) bool {
 }
 
 func isInjectedTauriParam(rustType string) bool {
-	return isInjectedTypeExpr(rustType, nil)
+	return injectedParamKind(rustType, nil, true) != ""
 }
 
-func isInjectedTypeExpr(rustType string, injectedTypes map[string]bool) bool {
-	return injectedParam(rustType, injectedTypes, true)
-}
-
-func injectedParam(rustType string, injectedTypes map[string]bool, allowBuiltin bool) bool {
+func injectedParamKind(rustType string, injectedTypes map[string]bool, allowBuiltin bool) string {
 	base := stripRustRefAndLifetime(collapseSpaces(rustType))
 	hadAngle := strings.ContainsRune(base, '<')
 	if idx := strings.IndexByte(base, '<'); idx >= 0 {
@@ -1521,20 +1522,23 @@ func injectedParam(rustType string, injectedTypes map[string]bool, allowBuiltin 
 
 	if injectedTypes != nil {
 		if injectedTypes[base] || injectedTypes[shortBase] || injectedTypes[rustIdentToGoPascal(shortBase)] {
-			return true
+			return "CommandArg"
 		}
 	}
 
 	// A type defined by the application can have the same final name
 	// as a framework handle. Honor an explicit CommandArg impl above.
 	if !allowBuiltin {
-		return false
+		return ""
 	}
 	switch shortBase {
 	case "State", "Window", "AppHandle", "WebviewWindow", "Webview":
-		return true
+		return shortBase
 	}
-	return isRequestParam(base, hadAngle)
+	if isRequestParam(base, hadAngle) {
+		return "Request"
+	}
+	return ""
 }
 
 func isRequestParam(base string, hadAngle bool) bool {

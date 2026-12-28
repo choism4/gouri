@@ -476,6 +476,11 @@ were outside that run.
   `pane[1-3]`. A reparented webview retains its label and takes on its
   new window's grants. In a command, use `ipc.NativeWindowLabelFromContext(ctx)`
   and `ipc.NativeWebviewLabelFromContext(ctx)` to read the two labels.
+  A generated command with a `tauri::WebviewWindow` parameter rejects
+  calls while the window hosts a view with a different label. This
+  includes calls from the primary view. The [child view comparison](../pkg/migrate/testdata/childviews/README.md)
+  checks this before and after reparenting and verifies argument errors
+  in the order that Rust extracts the parameters.
   Invalid platform or permission names can still go unreported at build time.
 - Custom protocols registered by the application are not part of its own
   content automatically; name them with `runtime.WithLocalOrigins`.

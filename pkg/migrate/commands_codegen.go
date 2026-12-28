@@ -34,6 +34,17 @@ func (p RustParam) isChannel() bool {
 	return p.GoType == "string" && (p.Channel || isCommandChannel(p.RustType))
 }
 
+// Tauri extracts arguments left to right. A failed handle lookup must not
+// mask a decoding error for an earlier argument, or vice versa.
+func (c RustCommand) webviewWindowIndex() int {
+	for _, p := range c.InjectedParams {
+		if p.injectedKind == "WebviewWindow" {
+			return p.beforeArg
+		}
+	}
+	return -1
+}
+
 func (c RustCommand) takesRequest() bool {
 	for _, p := range c.InjectedParams {
 		base, _, generic := strings.Cut(stripRustRefAndLifetime(p.RustType), "<")
@@ -67,6 +78,8 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 		}
 		fmt.Fprintf(buf, "target.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any,error) {\n", cmd.Name)
 		args := "ctx"
+		checkAt := cmd.webviewWindowIndex()
+		const checkWindow = "if err:=tauricmd.RequireWebviewWindow(ctx);err!=nil{return nil,err}\n"
 		takesRequest := cmd.takesRequest()
 		if len(cmd.Params) > 0 || takesRequest {
 			fmt.Fprintf(buf, "request:=tauricmd.NewRequest(ctx,%q,payload)", cmd.Name)
@@ -87,7 +100,10 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			if hasCommandChannels([]RustCommand{cmd}) {
 				buf.WriteString("if backend.trackChannels { var finishChannels func(); ctx,finishChannels=in.TrackChannels(ctx);defer finishChannels() }\n")
 			}
-			for _, p := range cmd.Params {
+			for i, p := range cmd.Params {
+				if i == checkAt {
+					buf.WriteString(checkWindow)
+				}
 				if p.isChannel() {
 					fmt.Fprintf(buf, "if err:=in.DecodeChannel(%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, p.GoName)
 					continue
@@ -95,6 +111,9 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 				fmt.Fprintf(buf, "if err:=in.Decode(%q,%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, plan.scalarHint(p.RustType, p.GoType), p.GoName)
 			}
 			args += ",args"
+		}
+		if checkAt == len(cmd.Params) {
+			buf.WriteString(checkWindow)
 		}
 		call := "backend." + cmd.GoMethodName + "(" + args + ")"
 		switch {

@@ -143,6 +143,44 @@ func TestCommandHandleImports(t *testing.T) {
 	}
 }
 
+func TestWebviewWindowPosition(t *testing.T) {
+	for _, tc := range []struct {
+		params string
+		index  int
+	}{
+		{"frame:Host", 0},
+		{"view:tauri::Webview, arg:u8, frame:Whole, name:String", 1},
+		{"arg:u8, frame:tauri::webview::WebviewWindow", 1},
+		{"window:tauri::Window, page:tauri::Webview", -1},
+		{"input:WebviewWindow", -1},
+	} {
+		t.Run(tc.params, func(t *testing.T) {
+			structs, cmds := ParseRustSource("main.rs", `
+use tauri::WebviewWindow as Whole;
+type Host=Whole;
+#[derive(serde::Deserialize)]
+struct WebviewWindow { title:String }
+#[tauri::command]
+fn check(`+tc.params+`){}
+`)
+			if len(cmds) != 1 || cmds[0].webviewWindowIndex() != tc.index {
+				t.Fatal(cmds)
+			}
+			if tc.index < 0 {
+				return
+			}
+			src, _, err := generateBackendGoWithFallback("main", structs, nil, nil, cmds, false, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, after, ok := strings.Cut(string(src), "tauricmd.RequireWebviewWindow(ctx)")
+			if !ok || !strings.Contains(before, `"github.com/choism4/gouri/pkg/ipc/tauricmd"`) || strings.Count(before, "in.Decode(") != tc.index || strings.Count(after, "in.Decode(") != len(cmds[0].Params)-tc.index || !strings.Contains(after, "backend.Check(") {
+				t.Fatalf("incorrect WebviewWindow argument order:\n%s", src)
+			}
+		})
+	}
+}
+
 func TestApplicationTypeNames(t *testing.T) {
 	_, cmds := ParseRustSource("main.rs", `
 	mod application {

@@ -5,9 +5,25 @@
 async function main() {
   const invoke = window.__TAURI_INTERNALS__.invoke
   const {app} = window.__TAURI__
+  const caller = async () => {
+    const results = []
+    for (const [name,args] of [
+      ["calling_view",{}], ["need_whole",{}],
+      ["need_before",{number:4}], ["need_after",{number:4}],
+      ["need_before",{number:256}], ["need_after",{number:256}],
+      ["need_before",{}], ["need_after",{}]
+    ]) {
+      try { results.push({ok:await invoke(name,args)}) }
+      catch(e) { results.push({err:String(e)}) }
+    }
+    return results
+  }
   if (window.__TAURI_INTERNALS__.metadata.currentWebview.label !== "main") {
     const record=()=>{localStorage.setItem("area",JSON.stringify([innerWidth,innerHeight]))}
     window.addEventListener("resize",record)
+    window.addEventListener("storage",async e=>{
+      if (e.key==="ask") localStorage.setItem(e.newValue,JSON.stringify(await caller()))
+    })
     record()
     return
   }
@@ -43,8 +59,24 @@ async function main() {
     })
   }
   await sleep(240)
+  const callers = async (stage,child) => {
+    await test(stage+" main",null,caller)
+    if(!child)return
+    await test(stage+" child",null,async()=>{
+      localStorage.setItem("ask",stage)
+      for(let n=0;n<100;n++){
+        const answer=localStorage.getItem(stage)
+        if(answer)return JSON.parse(answer)
+        await sleep(20)
+      }
+      throw new Error("child did not respond")
+    })
+  }
+  await callers("initial",false)
+
   await test("plugin:webview|create_webview",{windowLabel:"main",options:{label:"second",url:"index.html",x:30,y:40,width:180,height:150}})
   await views("created")
+  await callers("multiple",true)
   const label = "second"
   await test("plugin:webview|set_webview_position",{label,value:{Logical:{x:60,y:100}}})
   await views("moved")
@@ -60,12 +92,15 @@ async function main() {
   await sleep(320)
   await test("plugin:webview|reparent",{label,window:"other"})
   await views("moved to other")
+  await callers("moved",true)
   await test("plugin:webview|set_webview_position",{label,value:{Logical:{x:20,y:10}}})
   await views("new position")
   await test("plugin:webview|reparent",{label,window:"main"})
   await views("moved back")
+  await callers("returned",true)
   await test("plugin:webview|webview_close",{label})
   await sleep(270)
+  await callers("closed",false)
   await test("plugin:webview|webview_size",{label:"main"})
   await invoke("finish",{text:JSON.stringify(replies)})
 }

@@ -765,7 +765,7 @@ func generateBackendGoWithFallback(
 	for _, cmd := range plan.commands {
 		if appCommands {
 			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS")
-			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.ReturnsIPCResponse
+			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.ReturnsIPCResponse
 			continue
 		}
 		if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
@@ -947,13 +947,20 @@ func generateBackendGoWithFallback(
 		if len(cmd.InjectedParams) > 0 {
 			var skipped []string
 			for _, ip := range cmd.InjectedParams {
-				base, _, _ := strings.Cut(stripRustRefAndLifetime(ip.RustType), "<")
-				if appCommands && ip.GoType == "tauricmd.Request" {
-					continue
-				}
-				if appCommands && (base == "AppHandle" || strings.HasSuffix(base, "::AppHandle")) {
-					fmt.Fprintf(&buf, "\t// Use b.app for the injected AppHandle %s.\n", ip.RustName)
-					continue
+				if appCommands {
+					switch ip.injectedKind {
+					case "Request":
+						continue
+					case "AppHandle":
+						fmt.Fprintf(&buf, "\t// Use b.app for the injected AppHandle %s.\n", ip.RustName)
+						continue
+					case "Window", "WebviewWindow":
+						fmt.Fprintf(&buf, "\t// Read the label of %s with ipc.NativeWindowLabelFromContext(ctx).\n", ip.RustName)
+						continue
+					case "Webview":
+						fmt.Fprintf(&buf, "\t// Read the label of %s with ipc.NativeWebviewLabelFromContext(ctx).\n", ip.RustName)
+						continue
+					}
 				}
 				skipped = append(skipped, fmt.Sprintf("%s (%s)", ip.RustName, ip.RustType))
 			}

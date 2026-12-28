@@ -199,7 +199,11 @@ func TestMigratedChildWebviews(t *testing.T) {
 	for _, version := range []string{"2.12.7", "2.13.1"} {
 		t.Run(version, func(t *testing.T) {
 			compareMigratedWebview(t, "childviews", version, "path/filepath", map[string]string{
-				"ExeDir": `exe,err:=os.Executable();return filepath.Dir(exe),err`,
+				"CallingView": `return ipc.NativeWindowLabelFromContext(ctx)+"/"+ipc.NativeWebviewLabelFromContext(ctx),nil`,
+				"NeedWhole":   `return ipc.NativeWindowLabelFromContext(ctx),nil`,
+				"NeedBefore":  `return fmt.Sprintf("%s:%d",ipc.NativeWindowLabelFromContext(ctx),args.Number),nil`,
+				"NeedAfter":   `return fmt.Sprintf("%s:%d",ipc.NativeWindowLabelFromContext(ctx),args.Number),nil`,
+				"ExeDir":      `exe,err:=os.Executable();return filepath.Dir(exe),err`,
 			})
 		})
 	}
@@ -262,6 +266,9 @@ version = "`+version+`"
 	// Only fill in the generated stubs. Keep registration, decoding, error
 	// transport and response encoding identical to a new migration.
 	code := string(read(filepath.Join(dir, "backend_migrated.go")))
+	if fixture == "childviews" && !strings.Contains(code, `"github.com/choism4/gouri/pkg/ipc"`) {
+		code = strings.Replace(code, "import (", "import (\n\"github.com/choism4/gouri/pkg/ipc\"\n", 1)
+	}
 	code = strings.Replace(code, "import (", "import (\n\"os\"\n\""+extraImport+"\"\n", 1)
 	bodies["Finish"] = `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
