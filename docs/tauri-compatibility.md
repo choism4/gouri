@@ -424,7 +424,21 @@ calls to a new `main.go`. Configuration indices refer to the active
 platform's `app.windows` at startup. New windows take a literal label
 and an app path or `WebviewUrl::default()`. Common setters such as
 `title`, `position`, `inner_size`, `center` and `visible` keep their
-source order. If a call depends on runtime data, an unsupported method or
+source order. Literal `initialization_script` and
+`initialization_script_for_all_frames` calls keep that order too. The
+latter also runs in child frames. Only use it for code suitable for every
+frame. The [startup example](../pkg/migrate/testdata/setupwindows)
+checks both scopes with the same page on two Tauri versions.
+
+A literal `theme(Some(Theme::Dark))` becomes `Theme(gourirt.ThemeDark)`.
+Use `Theme(gourirt.ThemeSystem)` for `theme(None)`. The builder also
+accepts four RGBA bytes in `BackgroundColor`, a background throttling
+policy and a native scroll bar style. These settings have the same
+platform limits as the native webview. For example, the Fluent overlay
+style only changes WebView2. `DisableJavaScript()` also disables page
+calls to the application.
+
+If a call depends on runtime data, an unsupported method or
 other setup work, port the callback together with its conditions. Review
 any existing `main.go` that migration kept. Without a startup window or
 a setup hook the process can run without opening a window.

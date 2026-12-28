@@ -1,0 +1,45 @@
+[
+  {
+    "name": "main scripts",
+    "ok": [
+      "main",
+      "object",
+      "loading",
+      "ready, (2)"
+    ]
+  },
+  {
+    "name": "frame scripts",
+    "ok": [
+      "frame",
+      "ready, (2)"
+    ]
+  },
+  {
+    "name": "windows",
+    "ok": [
+      "editor",
+      "preview"
+    ]
+  },
+  {
+    "name": "current",
+    "ok": "editor"
+  },
+  {
+    "name": "title",
+    "ok": "Editor"
+  },
+  {
+    "name": "resizable",
+    "ok": false
+  },
+  {
+    "name": "theme",
+    "ok": "dark"
+  },
+  {
+    "name": "preview visible",
+    "ok": false
+  }
+]

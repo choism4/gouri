@@ -1,0 +1,23 @@
+{
+  "productName": "Window setup",
+  "version": "0.1.0",
+  "identifier": "org.example.wireexample",
+  "build": { "frontendDist": "../web" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      { "label": "untouched", "create": false },
+      { "label": "editor", "create": false, "title": "Default", "resizable": false }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "editor",
+          "windows": ["editor"],
+          "permissions": ["core:default"]
+        }
+      ]
+    }
+  },
+  "bundle": { "active": false, "icon": ["icon.png"] }
+}

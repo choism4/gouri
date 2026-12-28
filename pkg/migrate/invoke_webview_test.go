@@ -246,6 +246,17 @@ func TestMigratedChildWebviews(t *testing.T) {
 	}
 }
 
+func TestMigratedWindowSetup(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Tauri GTK window references")
+	}
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		t.Run(version, func(t *testing.T) {
+			compareMigratedWebview(t, "setupwindows", version, "", map[string]string{})
+		})
+	}
+}
+
 func compareMigratedWebview(t *testing.T, fixture, version, extraImport string, bodies map[string]string) {
 	t.Helper()
 	if isWindowsSession0() {
@@ -271,12 +282,21 @@ func compareMigratedWebview(t *testing.T, fixture, version, extraImport string, 
 		}
 	}
 	replies := "replies.json"
+	if fixture == "setupwindows" {
+		// With no window manager (the CI Xvfb session), GTK still reports a
+		// resizable window at this point. Select the reference by display,
+		// independently of the application's replies.
+		wm, _ := exec.Command("xprop", "-root", "_NET_SUPPORTING_WM_CHECK").Output()
+		if !bytes.Contains(wm, []byte("window id #")) {
+			replies = "replies-xvfb.json"
+		}
+	}
 	if fixture == "childviews" {
 		replies = "replies-" + version + ".json"
-		if version == "2.12.7" {
-			cargo := string(read(filepath.Join(root, "src-tauri/Cargo.toml")))
-			write("src-tauri/Cargo.toml", []byte(strings.NewReplacer("=2.13.1", "=2.12.7", "=2.8.1", "=2.7.6").Replace(cargo)))
-		}
+	}
+	if (fixture == "childviews" || fixture == "setupwindows") && version == "2.12.7" {
+		cargo := string(read(filepath.Join(root, "src-tauri/Cargo.toml")))
+		write("src-tauri/Cargo.toml", []byte(strings.NewReplacer("=2.13.1", "=2.12.7", "=2.8.1", "=2.7.6").Replace(cargo)))
 	}
 	write("src-tauri/icon.png", read("../../e2e/parity/app/src-tauri/icons/32x32.png"))
 	// The Go-only fixture needs just the dependency edge recorded by Cargo
@@ -306,7 +326,11 @@ version = "`+version+`"
 	if fixture == "childviews" && !strings.Contains(code, `"github.com/choism4/gouri/pkg/ipc"`) {
 		code = strings.Replace(code, "import (", "import (\n\"github.com/choism4/gouri/pkg/ipc\"\n", 1)
 	}
-	code = strings.Replace(code, "import (", "import (\n\"os\"\n\""+extraImport+"\"\n", 1)
+	imports := "import (\n\"os\"\n"
+	if extraImport != "" {
+		imports += "\"" + extraImport + "\"\n"
+	}
+	code = strings.Replace(code, "import (", imports, 1)
 	bodies["Finish"] = `fmt.Println("__WIRE__"+args.Text)
             os.Exit(0)
             return nil`
