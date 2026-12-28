@@ -21,6 +21,11 @@ import (
 // start builds an application with the plugin and its settings.
 func start(t *testing.T, d *DeepLink, settings string, args ...string) (*tauri.App, *tauri.Plugin, error) {
 	t.Helper()
+	return startVersion(t, d, "", settings, args...)
+}
+
+func startVersion(t *testing.T, d *DeepLink, version, settings string, args ...string) (*tauri.App, *tauri.Plugin, error) {
+	t.Helper()
 	runtime.LockOSThread()
 	t.Cleanup(runtime.UnlockOSThread)
 	p := d.plugin(append([]string{"app"}, args...))
@@ -33,7 +38,7 @@ func start(t *testing.T, d *DeepLink, settings string, args ...string) (*tauri.A
 	if settings != "" {
 		config.Plugins = tauriutils.PluginConfig{"deep-link": json.RawMessage(settings)}
 	}
-	app, err := b.Build(&tauri.Context{Config: config})
+	app, err := b.Build(&tauri.Context{Config: config, TauriPluginVersions: map[string]string{"deep-link": version}})
 	if err == nil {
 		t.Cleanup(app.Close)
 	}

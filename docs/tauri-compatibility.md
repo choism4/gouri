@@ -195,6 +195,15 @@ The plugin version in `Cargo.lock` determines registration errors. The
 updated it in 2.2.1. On X11, F13 to F24 need plugin 2.3.2 or later and a
 keyboard layout that maps those keys.
 
+The `tauri-plugin-deep-link` version also affects the operating system's
+handler registration. On Windows, versions before 2.2.1 query the current
+user's registry and report a missing registration as an error. On Linux,
+versions before 2.4.7 leave executable paths unquoted, so paths with spaces
+may fail to launch. Before 2.5, unregistering can leave a handler in the
+desktop database. Starting in 2.6.2, removing an association preserves
+other handlers and comments in `mimeapps.list` and checks command status.
+Version 2.6.3 tolerates a missing `update-desktop-database`.
+
 For `tauri-plugin-window-state`, migration recognizes a single builder with
 static state flags, file name, excluded windows and labels whose initial
 restore is skipped. It resolves simple constants and target-specific flags

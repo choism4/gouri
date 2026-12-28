@@ -20,6 +20,7 @@ import (
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -35,8 +36,23 @@ const newURL = "deep-link://new-url"
 // ErrUnsupportedPlatform is Error::UnsupportedPlatform: a scheme of an application for macOS is in its Info.plist.
 var ErrUnsupportedPlatform = errors.New("unsupported platform")
 
+// Version comes from the resolved Cargo dependency. A native Gouri
+// application without a lock uses the current plugin.
+type linkAPI struct{ version semver.Version }
+
+func apiForVersion(version string) linkAPI {
+	v, _ := semver.ParseVersion(version)
+	return linkAPI{version: v}
+}
+
+func (a linkAPI) before(minor, patch uint64) bool {
+	v := a.version
+	return v.Major == 2 && (v.Minor < minor || v.Minor == minor && v.Patch < patch)
+}
+
 // DeepLink is DeepLink. It is the state that the plugin leaves with the application.
 type DeepLink struct {
+	linkAPI
 	app    *tauri.AppHandle
 	config *config
 	goos   string
@@ -66,6 +82,7 @@ func (d *DeepLink) plugin(args []string) *tauri.Plugin {
 				return fmt.Errorf("Error deserializing 'plugins.deep-link' within your Tauri configuration: %w", err) //nolint:staticcheck // the text of Tauri
 			}
 			d.app = app
+			d.linkAPI = apiForVersion(app.PluginVersion("deep-link"))
 			d.HandleCLIArguments(args)
 			tauri.Manage(app, d)
 			return nil
