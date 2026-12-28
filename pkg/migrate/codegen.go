@@ -405,7 +405,7 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 				cp.Fields[i].GoType = "any"
 			}
 			f := cp.Fields[i]
-			if f.SkipSerializingIf != "" && f.JSONName != "-" && !omitSerdeField(f) {
+			if f.SkipSerializingIf != "" && !f.Skipped && !omitSerdeField(f) {
 				warnings = append(warnings, fmt.Sprintf("struct %s.%s needs manual serialization for skip_serializing_if = %q", s.Name, f.GoName, f.SkipSerializingIf))
 			}
 		}
@@ -842,7 +842,7 @@ func generateBackendGoWithFallback(
 				goType = "any"
 			}
 			tag := f.JSONName
-			if f.SkipSerializing || f.Flatten || f.platform != "" {
+			if f.Skipped || f.SkipSerializing || f.Flatten || f.platform != "" || f.explicitKey() {
 				tag = "-"
 			} else if omitSerdeField(f) {
 				tag += ",omitempty"
@@ -899,7 +899,7 @@ func generateBackendGoWithFallback(
 					goType = "any"
 				}
 				tag := p.JSONName
-				if shouldOmitEmpty(p.Optional, goType, p.RustType, tag) {
+				if tag != "" && tag != "-" && omitOption(p.Optional, goType, p.RustType) {
 					tag += ",omitempty"
 				}
 				fmt.Fprintf(&buf, "\t%s %s `json:%q`%s\n", p.GoName, goType, tag, comment)
@@ -1058,13 +1058,13 @@ func emitStructCommands(buf *bytes.Buffer, plan normalizedCodegenPlan, aliasedCo
 // None is serialized as JSON null by default. Unlike optional command
 // arguments, fields are omitted only when the Rust serializer says so.
 func omitSerdeField(f RustField) bool {
-	if f.JSONName == "" || f.JSONName == "-" {
+	if f.Skipped {
 		return false
 	}
 	pred := strings.TrimPrefix(f.SkipSerializingIf, "::")
 	switch pred {
 	case "Option::is_none", "std::option::Option::is_none", "core::option::Option::is_none":
-		return shouldOmitEmpty(f.Optional, f.GoType, f.RustType, f.JSONName)
+		return omitOption(f.Optional, f.GoType, f.RustType)
 	case "String::is_empty", "std::string::String::is_empty", "str::is_empty":
 		return f.GoType == "string"
 	case "std::ops::Not::not", "core::ops::Not::not":
@@ -1081,8 +1081,8 @@ func omitSerdeField(f RustField) bool {
 	return false
 }
 
-func shouldOmitEmpty(optional bool, goType, rustType, jsonTag string) bool {
-	if !optional || jsonTag == "-" || jsonTag == "" {
+func omitOption(optional bool, goType, rustType string) bool {
+	if !optional {
 		return false
 	}
 	// Only Option<...> pointer fields (*T) may carry ,omitempty; non-optional

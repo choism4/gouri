@@ -4,7 +4,7 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 722 observations include integers and byte vectors inside structs, options,
+The 761 observations include integers and byte vectors inside structs, options,
 sequences and maps. The fixed-size arrays include a type alias, nested arrays,
 optional colors, and errors in elements before a length mismatch. Tuples
 cover different element types, optional slots, nesting and singletons.
@@ -16,7 +16,9 @@ tags. They distinguish a missing payload from an explicit null.
 Untagged inputs cover overlapping alternatives, rejections, and legacy
 fallbacks that must see the complete original object after a tag fails.
 Directional names cover separate input and output keys, aliases, field
-case rules and a variant that overrides just one direction.
+case rules and a variant that overrides just one direction. Literal keys
+include a dash, an empty name, commas, quotes, Unicode, a backslash and
+a backtick, including flattened maps and conditional omission.
 The calls also cover original request headers, empty buffers,
 typed array views with an offset, raw responses and rejection of named
 arguments on a binary input. A regular array at the top level of a request

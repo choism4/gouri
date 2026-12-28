@@ -92,3 +92,46 @@ func TestCustomSkipPredicateWarns(t *testing.T) {
 		t.Fatalf("custom serializer must be flagged for the port: %v %v", warnings, err)
 	}
 }
+
+func TestStandaloneLiteralKeys(t *testing.T) {
+	structs, commands := ParseRustSource("src/lib.rs", `
+     #[derive(Serialize, Deserialize)]
+     struct Doc {
+         #[serde(rename="a,b")]
+         author: String,
+         #[serde(rename="-",skip_serializing_if="Option::is_none")]
+         code: Option<String>,
+         #[serde(rename="")]
+         visible: bool,
+         #[serde(flatten)]
+         rest: std::collections::HashMap<String,String>,
+     }
+ `)
+	generated, err := GenerateBackendGo("plain", structs, commands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "plain.go")
+	check := filepath.Join(dir, "plain_test.go")
+	if err := os.WriteFile(file, generated, 0644); err != nil {
+		t.Fatal(err)
+	}
+	const source = `package plain
+import ("encoding/json"; "testing")
+func TestDoc(t *testing.T){
+ var v Doc
+ if err:=json.Unmarshal([]byte("{\"a,b\":\"a\",\"\":true,\"more\":\"v\"}"),&v);err!=nil{ t.Fatal(err) }
+ if v.Author!="a" || !v.Visible || len(v.Rest)!=1 || v.Rest["more"]!="v" {t.Fatalf("%+v",v)}
+ out,err:=json.Marshal(v)
+ if err!=nil || string(out)!="{\"\":true,\"a,b\":\"a\",\"more\":\"v\"}"{t.Fatal(string(out),err)}
+}`
+	if err := os.WriteFile(check, []byte(source), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "test", file, check)
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}

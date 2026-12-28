@@ -293,6 +293,53 @@ fn echo_service_mode(value: ServiceMode) -> ServiceMode { value }
 #[tauri::command]
 fn echo_document_action(value: DocumentAction) -> DocumentAction { value }
 
+#[derive(serde::Serialize,serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Labels {
+    #[serde(rename="a,b")]
+    pair: String,
+    #[serde(rename="-",skip_serializing_if="Option::is_none")]
+    dash: Option<u16>,
+    #[serde(rename="")]
+    blank: bool,
+    #[serde(rename="👋")]
+    greeting: Option<String>,
+    #[serde(rename="say\"hi")]
+    quoted: Option<i8>,
+    #[serde(rename="a\\b")]
+    slashed: Option<u8>,
+    #[serde(rename="x`x")]
+    ticks: Option<u8>,
+    #[serde(rename="한 글")]
+    label: Option<String>,
+}
+#[derive(serde::Serialize,serde::Deserialize)]
+struct Directive {
+    #[serde(rename(serialize="events,omitempty",deserialize="updates"))]
+    changes: Vec<u16>,
+    #[serde(rename="path,name",alias="path",skip_serializing_if="String::is_empty")]
+    file: String,
+    #[serde(rename(serialize="🗓",deserialize=""))]
+    day: i16,
+    #[serde(rename="attrs!",flatten)]
+    properties: std::collections::BTreeMap<String,String>,
+}
+#[derive(serde::Serialize,serde::Deserialize)]
+struct Score {
+    #[serde(rename="top,score")]
+    points: u16,
+    #[serde(rename="-")]
+    level: u8,
+    #[serde(rename="😃",skip_serializing_if="Option::is_none")]
+    note: Option<String>,
+}
+#[tauri::command]
+fn echo_labels(value: Labels) -> Labels { value }
+#[tauri::command]
+fn echo_directive(value: Directive) -> Directive { value }
+#[tauri::command]
+fn echo_score(value: Score) -> Score { value }
+
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -796,6 +843,9 @@ fn main() {
             echo_metadata,
             echo_service_mode,
             echo_document_action,
+            echo_labels,
+            echo_directive,
+            echo_score,
             echo_view,
             echo_record,
             list_bytes,

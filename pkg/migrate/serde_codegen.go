@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 // The Go json tag has no direction. Keep input-only fields off the output
@@ -16,13 +17,31 @@ type serdePlan struct {
 	decode, encode, marshalIPC bool
 }
 
+// Serde can use any string for a key. A Go json tag reserves "-" and
+// commas, ignores empty and unsupported names, and lives in a raw literal.
+// Emit the affected keys directly instead of changing their spelling.
+func (f RustField) explicitKey() bool {
+	if f.Skipped || f.Flatten {
+		return false
+	}
+	if f.JSONName == "" || f.JSONName == "-" {
+		return true
+	}
+	for _, r := range f.JSONName {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", r) {
+			return true
+		}
+	}
+	return false
+}
+
 func serdeMethods(s RustStruct) (decode, encode bool) {
 	for _, f := range s.Fields {
 		if f.Skipped {
 			continue
 		}
-		decode = decode || f.SkipSerializing != f.SkipDeserializing || (f.Flatten && !f.SkipDeserializing)
-		encode = encode || ((f.Flatten || f.platform != "") && !f.SkipSerializing)
+		decode = decode || f.SkipSerializing != f.SkipDeserializing || ((f.Flatten || f.explicitKey()) && !f.SkipDeserializing)
+		encode = encode || ((f.Flatten || f.platform != "" || f.explicitKey()) && !f.SkipSerializing)
 	}
 	return
 }
@@ -105,7 +124,7 @@ func (p serdePlan) needsFieldDecoder(s RustStruct) bool {
 		return true
 	}
 	for _, f := range s.Fields {
-		if !f.Skipped && !f.SkipDeserializing && (f.platform != "" || (f.Flatten && p.childHasPlatform(f)) || (!f.Flatten && (f.InputName != nil || len(f.Aliases) > 0 || f.Default))) {
+		if !f.Skipped && !f.SkipDeserializing && (f.platform != "" || (f.Flatten && p.childHasPlatform(f)) || (!f.Flatten && (f.explicitKey() || f.InputName != nil || len(f.Aliases) > 0 || f.Default))) {
 			return true
 		}
 	}
@@ -179,7 +198,7 @@ func (p serdePlan) fieldDecoder(b *bytes.Buffer, s RustStruct) {
 func (p serdePlan) unmarshal(b *bytes.Buffer, s RustStruct) {
 	fmt.Fprintf(b, "func (dst *%s) UnmarshalJSON(data []byte) error {\n type plain %s\n base := plain(*dst)\n", s.Name, s.Name)
 	b.WriteString("input := struct{ *plain\n")
-	var extra []RustField
+	var extra, explicit []RustField
 	for _, f := range s.Fields {
 		if f.Skipped {
 			continue
@@ -187,6 +206,12 @@ func (p serdePlan) unmarshal(b *bytes.Buffer, s RustStruct) {
 		if f.Flatten {
 			if !f.SkipDeserializing {
 				extra = append(extra, f)
+			}
+			continue
+		}
+		if f.explicitKey() {
+			if !f.SkipDeserializing {
+				explicit = append(explicit, f)
 			}
 			continue
 		}
@@ -201,19 +226,24 @@ func (p serdePlan) unmarshal(b *bytes.Buffer, s RustStruct) {
 	}
 	b.WriteString("}{plain:&base}\n")
 	for _, f := range s.Fields {
-		if !f.Skipped && f.SkipSerializing && !f.SkipDeserializing && !f.Flatten {
+		if !f.Skipped && f.SkipSerializing && !f.SkipDeserializing && !f.Flatten && !f.explicitKey() {
 			fmt.Fprintf(b, "input.%s = base.%s\n", f.GoName, f.GoName)
 		}
 	}
 	b.WriteString("if err:=json.Unmarshal(data,&input);err!=nil{return err}\n")
 	for _, f := range s.Fields {
-		if !f.Skipped && f.SkipSerializing && !f.SkipDeserializing && !f.Flatten {
+		if !f.Skipped && f.SkipSerializing && !f.SkipDeserializing && !f.Flatten && !f.explicitKey() {
 			fmt.Fprintf(b, "base.%s = input.%s\n", f.GoName, f.GoName)
 		}
 	}
-	if len(extra) > 0 {
+	if len(explicit)+len(extra) > 0 {
 		b.WriteString("var rest map[string]json.RawMessage\nif err:=json.Unmarshal(data,&rest);err!=nil{return err}\n")
-		removeKeys(b, s)
+		for _, f := range explicit {
+			fmt.Fprintf(b, "if raw,ok:=rest[%q];ok{ if err:=json.Unmarshal(raw,&base.%s);err!=nil{return err} }\n", f.inputName(), f.GoName)
+		}
+		if len(extra) > 0 {
+			removeKeys(b, s)
+		}
 		// A flattened struct consumes its own keys. Map fields receive
 		// the remaining properties, including arbitrary nested values.
 		for _, f := range extra {
@@ -229,7 +259,7 @@ func (p serdePlan) unmarshal(b *bytes.Buffer, s RustStruct) {
 func removeKeys(b *bytes.Buffer, s RustStruct) {
 	for _, f := range s.Fields {
 		if !f.Skipped && !f.Flatten {
-			fmt.Fprintf(b, "delete(rest,%q)\n", f.JSONName)
+			fmt.Fprintf(b, "delete(rest,%q)\n", f.inputName())
 		}
 	}
 }
@@ -247,7 +277,8 @@ func (p serdePlan) marshal(b *bytes.Buffer, s RustStruct) {
 		if f.Skipped || f.SkipSerializing {
 			continue
 		}
-		if guard := outputGuard(f); guard != "" {
+		guard := outputGuard(f)
+		if guard != "" {
 			fmt.Fprintf(b, "if %s {\n", guard)
 		}
 		if f.Flatten {
@@ -259,12 +290,12 @@ func (p serdePlan) marshal(b *bytes.Buffer, s RustStruct) {
                 for k,v:=range entries {object[k]=v}
             }
 `, f.GoName)
-		} else if f.platform != "" {
-			fmt.Fprintf(b, "raw,err:=ipc.MarshalTauriJSON(src.%s);if err!=nil{return nil,err}\nobject[%q]=raw\n", f.GoName, f.JSONName)
+		} else if f.platform != "" || f.explicitKey() {
+			fmt.Fprintf(b, "{raw,err:=ipc.MarshalTauriJSON(src.%s);if err!=nil{return nil,err}\nobject[%q]=raw}\n", f.GoName, f.JSONName)
 		} else {
 			fmt.Fprintf(b, "if v,ok:=direct[%q];ok{object[%q]=v}\n", f.JSONName, f.JSONName)
 		}
-		if f.platform != "" {
+		if guard != "" {
 			b.WriteString("}\n")
 		}
 	}

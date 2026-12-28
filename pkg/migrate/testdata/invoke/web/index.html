@@ -282,6 +282,23 @@ async function main(){
     null,"VIEW",{}, {action:"CLEAR_LIST"}, {action:"clearList"},{action:"VIEW","file-name":"f"},{action:"SHOW","file-name":"x","read-only":true},
     {action:"VIEW",fileName:"x"},{action:"open","file-name":"f"},{action:"ADD_PAGE",PAGE_ID:1},{action:"ADD_PAGE",pageId:2},{action:"ADD_PAGE","page-id":3}
   ]) await test("echo_document_action",{value})
+  const labels={"a,b":"x","":true}
+  const fullLabels={...labels,"-":0,"👋":"hi",'say"hi':-2,"a\\b":4,"x`x":88,"한 글":"표시"}
+  for (const value of [
+    labels,fullLabels,{},{...labels,a:"x"},{"a,b":"pair"},{"":true},{"-":"dash",...labels},
+    {...fullLabels,"a\\b":256},{...labels,"👋":false},{...fullLabels,extra:"x"},null,
+    ["plain",4,false,"x",2,1,8,"a"],["plain",4,false],true
+  ]) await test("echo_labels",{value})
+  const directive={updates:[3,6,65535],path:"docs","":24,author:"guest"}
+  for (const value of [
+    directive,{...directive,path:"",updates:[]},{...directive,"path,name":"docs"},{...directive,author:6},
+    {updates:[],"path,name":"read","":0},{...directive,updates:123},{updates:[]},{"":3},[],null,{}
+  ]) await test("echo_directive",{value})
+  const score={"top,score":100,"-":3}
+  for (const value of [
+    score,{...score,"😃":"yes"},{...score,"😃":null},{...score,"😃":1},{top:10,"-":4},
+    {"top,score":5},{...score,"-":256},[1,2,"x"],[1,2],[1],[],null,{},false
+  ]) await test("echo_score",{value})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
