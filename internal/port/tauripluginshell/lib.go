@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sync"
 
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginshell/program"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
@@ -26,6 +27,8 @@ const initIIFE = `!function(){"use strict";async function e(e,t={},n){return win
 
 // Shell mirrors crate::Shell.
 type Shell struct {
+	before25  bool // no processGroup option and kill is synchronous
+	syncOpen  bool // before 2.0.2
 	mu        sync.Mutex
 	openScope *OpenScope
 	children  map[uint32]*CommandChild
@@ -50,6 +53,13 @@ func openScopeFromConfig(openCfg ShellAllowlistOpen) *OpenScope {
 	}
 }
 
+func (s *Shell) setVersion(version string) {
+	v, err := semver.ParseVersion(version)
+	known := err == nil && v.Major == 2
+	s.before25 = known && v.Minor < 5
+	s.syncOpen = known && v.Minor == 0 && v.Patch < 2
+}
+
 // Init mirrors tauri_plugin_shell::init.
 func Init() *tauri.Plugin {
 	return (&Shell{
@@ -63,12 +73,15 @@ func (s *Shell) plugin() *tauri.Plugin {
 		Name:                 "shell",
 		GlobalAPI:            globalAPI,
 		InitializationScript: &rt.InitializationScript{Script: initIIFE, ForMainFrameOnly: true},
-		Initialize: func(_ *tauri.AppHandle, raw json.RawMessage) error {
+		Initialize: func(app *tauri.AppHandle, raw json.RawMessage) error {
 			var cfg Config
 			if len(raw) > 0 && string(raw) != "null" {
 				if err := json.Unmarshal(raw, &cfg); err != nil {
 					return err
 				}
+			}
+			if app != nil {
+				s.setVersion(app.PluginVersion("shell"))
 			}
 			s.openScope = openScopeFromConfig(cfg.Open)
 			return nil

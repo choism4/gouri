@@ -7,14 +7,16 @@
 package tauripluginshell
 
 import (
-	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
 	"regexp"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/scope"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
@@ -49,22 +51,23 @@ func (a ExecuteArgs) IsEmpty() bool {
 }
 
 func (a *ExecuteArgs) UnmarshalJSON(data []byte) error {
-	trimmed := bytes.TrimSpace(data)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	switch x := v.(type) {
+	case nil:
 		*a = ExecuteArgs{Kind: ArgsNone}
-		return nil
+	case string:
+		*a = ExecuteArgs{Kind: ArgsSingle, Single: x}
+	default:
+		var values []string
+		if ipc.DecodeValue(v, &values) != nil {
+			return errors.New("data did not match any variant of untagged enum ExecuteArgs")
+		}
+		*a = ExecuteArgs{Kind: ArgsList, List: values}
 	}
-	var s string
-	if err := json.Unmarshal(trimmed, &s); err == nil {
-		*a = ExecuteArgs{Kind: ArgsSingle, Single: s}
-		return nil
-	}
-	var list []string
-	if err := json.Unmarshal(trimmed, &list); err == nil {
-		*a = ExecuteArgs{Kind: ArgsList, List: list}
-		return nil
-	}
-	return fmt.Errorf("invalid execute args: %s", string(trimmed))
+	return nil
 }
 
 // ScopeAllowedArg mirrors scope::ScopeAllowedArg.
