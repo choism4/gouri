@@ -95,7 +95,7 @@ func (w *devWatcher) scanFolder(root string, additional bool, stamps map[string]
 		}
 		if d.IsDir() {
 			if name == ".git" || name == "node_modules" || strings.HasPrefix(name, ".gouri-dist-sync-") ||
-				w.ignore[filepath.Clean(path)] || (!additional && (name == "build" || strings.HasSuffix(name, ".app"))) ||
+				w.ignore[filepath.Clean(path)] || (!additional && (path == w.servedDist || name == "build" || strings.HasSuffix(name, ".app"))) ||
 				(additional && path != root && (name == "target" || name == "gen")) {
 				return filepath.SkipDir
 			}

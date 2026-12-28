@@ -573,6 +573,16 @@ were outside that run.
 - `beforeDevCommand` / `beforeBuildCommand` and `devUrl` waiting are
   honored by `gouri dev` / `gouri build`; `--config` merge patches are
   supported.
+- For a migrated Tauri 2 project with a local `frontendDist` directory and no
+  `devUrl`, `gouri dev` starts the static server on loopback. It tries ports
+  starting at 1430. Select a port with `--port` or `TAURI_CLI_PORT`, or use
+  `--no-dev-server` to load embedded assets. Smoke tests still use embedded
+  assets unless you provide `--dev-url`.
+- The server watches subdirectories and reloads the webview without restarting
+  Go. As in Tauri CLI 2.12.6 it checks the first event of each one-second
+  batch. On Linux a direct overwrite can start with an open event and skip
+  reload. A save that replaces the file triggers reload. Folders you also
+  list in `additionalWatchFolders` still trigger a backend rebuild.
 
 ## Known incompatibilities (read before migrating)
 

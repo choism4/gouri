@@ -11,11 +11,13 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/tauricli"
 	"github.com/choism4/gouri/internal/proctree"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -32,8 +34,21 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	smokeTest := fs.Bool("smoke-test", false, "Build and run the app in --smoke-test mode, exiting 0 on pass")
 	timeout := fs.Duration("timeout", 5*time.Second, "Timeout for --smoke-test execution")
 	devURL := fs.String("dev-url", "", "Optional frontend dev server URL passed to the running app (overrides build.devUrl)")
-	noDevServerWait := fs.Bool("no-dev-server-wait", false, "Do not wait for the dev server (build.devUrl) to accept connections before launching the app")
-	noWatch := fs.Bool("no-watch", false, "Run once without watching for changes")
+	waitEnv := os.Getenv("TAURI_CLI_NO_DEV_SERVER_WAIT")
+	noDevServerWait := fs.Bool("no-dev-server-wait", waitEnv != "" && waitEnv != "false" && waitEnv != "0", "Do not wait for the dev server (build.devUrl) to accept connections before launching the app")
+	noDevServer := fs.Bool("no-dev-server", false, "Disable the built-in server for a migrated static frontend")
+	var port *uint16
+	setPort := func(s string) error {
+		v, err := strconv.ParseUint(s, 10, 16)
+		if err != nil {
+			return err
+		}
+		p := uint16(v)
+		port = &p
+		return nil
+	}
+	fs.Func("port", "Port for the built-in server (defaults to the first free port starting at 1430)", setPort)
+	noWatch := fs.Bool("no-watch", false, "Run once without rebuilding the backend on file changes")
 	var folders []string
 	fs.Func("additional-watch-folders", "Additional directory to watch, relative to --dir or absolute (repeatable, replaces build.additionalWatchFolders)", func(path string) error {
 		folders = append(folders, path)
@@ -44,7 +59,7 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--runner <command>] [--smoke-test] [--timeout 5s] [--dev-url <url>] [--no-dev-server-wait] [--no-watch] [--additional-watch-folders <path>] [--config <json|file>]")
+		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--runner <command>] [--smoke-test] [--timeout 5s] [--dev-url <url>] [--no-dev-server-wait] [--no-dev-server] [--port <port>] [--no-watch] [--additional-watch-folders <path>] [--config <json|file>]")
 		fs.PrintDefaults()
 	}
 
@@ -53,6 +68,7 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 		"dir":                      true,
 		"timeout":                  true,
 		"dev-url":                  true,
+		"port":                     true,
 		"additional-watch-folders": true,
 		"config":                   true,
 	})
@@ -66,6 +82,11 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("unexpected extra arguments: %s", strings.Join(fs.Args(), " "))
 	}
 
+	if env := os.Getenv("TAURI_CLI_PORT"); port == nil && env != "" {
+		if err := setPort(env); err != nil {
+			return fmt.Errorf("invalid TAURI_CLI_PORT %q: %w", env, err)
+		}
+	}
 	absDir, err := filepath.Abs(*dir)
 	if err != nil {
 		return fmt.Errorf("resolve project dir: %w", err)
@@ -75,7 +96,7 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	proj := devProject{dir: absDir, runnerOverride: *runner, overrides: overrides, tidying: new(sync.WaitGroup)}
+	proj := devProject{dir: absDir, noDevServer: *noDevServer, devPort: port, runnerOverride: *runner, overrides: overrides, tidying: new(sync.WaitGroup)}
 	defer proj.tidying.Wait()
 
 	// Handle Ctrl-C / SIGTERM for the whole session, including the beforeDevCommand run and
@@ -108,7 +129,12 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	if session.isolationDir != "" {
 		proj.watchFolders = append(proj.watchFolders, session.isolationDir)
 	}
-	return runDevWatch(ctx, proj, *devURL, stdout, stderr)
+	launchURL := *devURL
+	if session.builtin != nil {
+		launchURL = session.devURL
+		proj.servedDist = session.servedDist
+	}
+	return runDevWatch(ctx, proj, launchURL, stdout, stderr)
 }
 
 // devProject is the app being run by `gouri dev`.
@@ -121,6 +147,9 @@ type devProject struct {
 	// requireDist is false while a dev server serves the frontend (frontendDist need not
 	// be built yet, as in tauri dev).
 	requireDist  bool
+	noDevServer  bool
+	devPort      *uint16
+	servedDist   string
 	noWatch      bool
 	watchFolders []string
 	// tidying is the removal of replaced copies that runs beside the application.
@@ -242,11 +271,16 @@ type devFrontendSession struct {
 	isolationDir string
 	watchFolders []string
 	hook         *backgroundHook
+	builtin      *tauricli.BuiltinDevServer
+	servedDist   string
 	devURL       string
 }
 
 func (s *devFrontendSession) stop() {
 	if s != nil {
+		if s.builtin != nil {
+			_ = s.builtin.Close()
+		}
 		s.hook.stop()
 	}
 }
@@ -289,6 +323,15 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 			}
 		}
 	}
+	// tauri dev serves a directory only when there is no other dev server.
+	static := cfg.Build.FrontendDist != "" && len(cfg.Build.FrontendDistFiles) == 0 && cfg.Build.FrontendURL() == ""
+	external := session.devURL != "" || strings.TrimSpace(os.Getenv("GOURI_DEV_URL")) != ""
+	if cfg.App.TauriWindowDefaults && !proj.noDevServer && static && !external {
+		if err := session.serveDir(absDir, cfg.Build.FrontendDist, proj.devPort); err != nil {
+			session.stop()
+			return nil, err
+		}
+	}
 	if session.devURL != "" && waitForServer {
 		if err := waitForDevServer(ctx, session.devURL, session.hook, stdout); err != nil {
 			session.stop()
@@ -296,6 +339,43 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 		}
 	}
 	return session, nil
+}
+
+func (s *devFrontendSession) serveDir(appDir, dist string, port *uint16) error {
+	if !filepath.IsAbs(dist) {
+		dist = filepath.Join(appDir, dist)
+	}
+	info, err := os.Stat(dist)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return nil
+	}
+	if err := checkFrontendDistIsolated(dist); err != nil {
+		return err
+	}
+	// Do not open a listener on the Go source tree before staging rejects it.
+	dir, err := filepath.EvalSymlinks(dist)
+	if err != nil {
+		return err
+	}
+	app, err := filepath.EvalSymlinks(appDir)
+	if err != nil {
+		return err
+	}
+	if rel, err := filepath.Rel(dir, app); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("frontendDist %q contains application directory %q", dist, appDir)
+	}
+	srv, err := tauricli.StartBuiltinDevServer(dir, nil, port)
+	if err != nil {
+		return fmt.Errorf("failed to start builtin dev server: %w", err)
+	}
+	s.builtin, s.devURL, s.servedDist = srv, srv.URL(), filepath.Clean(dist)
+	return nil
 }
 
 func (p devProject) launchCommand(bin string, env []string, args ...string) (*exec.Cmd, func(), error) {
@@ -365,7 +445,7 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 	// Taken before the first build, so that a change made while it runs is not missed.
 	var watch *devWatcher
 	if !proj.noWatch {
-		watch, err = newDevWatcher(absDir, resolveWatchFolders(absDir, proj.watchFolders, stderr)...)
+		watch, err = newSourceWatcher(absDir, proj.servedDist, resolveWatchFolders(absDir, proj.watchFolders, stderr)...)
 		if err != nil {
 			return fmt.Errorf("scan watch files: %w", err)
 		}
@@ -509,13 +589,20 @@ type fileStamp struct {
 // its own output: otherwise every rebuild re-stages them and triggers the next one.
 type devWatcher struct {
 	root       string
+	servedDist string
 	additional []string
 	ignore     map[string]bool
 	prev       map[string]fileStamp
 }
 
 func newDevWatcher(root string, additional ...string) (*devWatcher, error) {
-	w := &devWatcher{root: root, additional: additional, ignore: map[string]bool{}}
+	return newSourceWatcher(root, "", additional...)
+}
+
+// A frontend save reloads the webview without restarting Go. An explicit
+// additional watch folder still takes precedence for the backend.
+func newSourceWatcher(root, servedDist string, additional ...string) (*devWatcher, error) {
+	w := &devWatcher{root: root, servedDist: servedDist, additional: additional, ignore: map[string]bool{}}
 	var err error
 	w.prev, err = w.snapshot()
 	return w, err
