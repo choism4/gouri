@@ -113,6 +113,31 @@ func TestBuildRuntimeAuthorityFromCapabilities(t *testing.T) {
 	}
 }
 
+func TestAuthorityChecksPatternsOnlyForResolvedCommands(t *testing.T) {
+	cfg := core.Config{}
+	cfg.App.TauriWindowDefaults = true
+	cfg.Build.TauriFeatures = &core.TauriFeatures{}
+	for _, rule := range []string{
+		`{"identifier":"empty","windows":["["],"permissions":[]}`,
+		`{"identifier":"empty","remote":{"urls":["not a url"]},"permissions":[]}`,
+		`{"identifier":"empty","webviews":["["],"permissions":["core:default"],"local":false}`,
+	} {
+		files := fstest.MapFS{"capabilities/empty.json": {Data: []byte(rule)}}
+		policy, err := ipc.LoadProjectCapabilitiesForTarget(files, "capabilities", cfg, "linux", "arm64")
+		if err != nil {
+			t.Fatal(err)
+		}
+		auth, err := BuildRuntimeAuthority(policy, "linux")
+		if err != nil {
+			t.Errorf("%s: %v", rule, err)
+			continue
+		}
+		if auth.ResolveAccess("plugin:app|name", "main", "main", port.LocalOrigin()) != nil {
+			t.Error("an empty capability granted a command")
+		}
+	}
+}
+
 func TestBuildRuntimeAuthorityFailClosed(t *testing.T) {
 	for _, tc := range []struct {
 		name string

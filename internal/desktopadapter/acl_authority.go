@@ -204,6 +204,30 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 			capID = "default"
 		}
 
+		for plugin, gscope := range rule.GlobalScopes {
+			if gscope == nil {
+				continue
+			}
+			allow, err := decodeACLValues(gscope.Allow)
+			if err != nil {
+				return nil, fmt.Errorf("capability %q global scope %q allow: %w", capID, plugin, err)
+			}
+			deny, err := decodeACLValues(gscope.Deny)
+			if err != nil {
+				return nil, fmt.Errorf("capability %q global scope %q deny: %w", capID, plugin, err)
+			}
+			cur := resolved.GlobalScope[plugin]
+			cur.Allow = append(cur.Allow, allow...)
+			cur.Deny = append(cur.Deny, deny...)
+			resolved.GlobalScope[plugin] = cur
+		}
+
+		// The source resolver compiles contexts and label patterns per
+		// command. A scope-only permission still contributes global scope.
+		if len(rule.AllowedCommands) == 0 && len(rule.DeniedCommands) == 0 {
+			continue
+		}
+
 		compile := func(kind string, patterns []string) ([]acl.GlobPattern, error) {
 			var out []acl.GlobPattern
 			for _, pat := range patterns {
@@ -238,24 +262,6 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 				return nil, fmt.Errorf("capability %q remote origin %q: %w", capID, rawOrigin, err)
 			}
 			contexts = append(contexts, acl.RemoteContext(pat))
-		}
-
-		for plugin, gscope := range rule.GlobalScopes {
-			if gscope == nil {
-				continue
-			}
-			allow, err := decodeACLValues(gscope.Allow)
-			if err != nil {
-				return nil, fmt.Errorf("capability %q global scope %q allow: %w", capID, plugin, err)
-			}
-			deny, err := decodeACLValues(gscope.Deny)
-			if err != nil {
-				return nil, fmt.Errorf("capability %q global scope %q deny: %w", capID, plugin, err)
-			}
-			cur := resolved.GlobalScope[plugin]
-			cur.Allow = append(cur.Allow, allow...)
-			cur.Deny = append(cur.Deny, deny...)
-			resolved.GlobalScope[plugin] = cur
 		}
 
 		cmdScopes := make(map[string]acl.ResolvedScope)
