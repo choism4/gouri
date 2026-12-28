@@ -131,27 +131,9 @@ type clientConfig struct {
 	url             address
 	headers         [][2]string
 	connectTimeout  *uint64
-	maxRedirections *uint64
+	maxRedirections *uint
 	proxy           *proxy
 	danger          *dangerousSettings
-}
-
-func (c *clientConfig) UnmarshalJSON(data []byte) error {
-	return c.decode(data, nil, true)
-}
-
-func (c *clientConfig) decode(data []byte, body **[]byte, danger bool) error {
-	fields := []plugincommand.Field{plugincommand.Required("method", &c.method), plugincommand.Required("url", &c.url),
-		plugincommand.Required("headers", &c.headers)}
-	if body != nil {
-		fields = append(fields, plugincommand.Option("data", body))
-	}
-	fields = append(fields, plugincommand.Option("connectTimeout", &c.connectTimeout),
-		plugincommand.Option("maxRedirections", &c.maxRedirections), plugincommand.Option("proxy", &c.proxy))
-	if danger {
-		fields = append(fields, plugincommand.Option("danger", &c.danger))
-	}
-	return plugincommand.DecodeStruct(data, "ClientConfig", fields...)
 }
 
 // Until 2.9 both text and binary requests arrive in clientConfig.
@@ -160,14 +142,25 @@ type jsonConfig struct {
 	data *[]byte
 }
 
+func (c *jsonConfig) decode(data []byte, danger bool) error {
+	fields := []plugincommand.Field{plugincommand.Required("method", &c.method), plugincommand.Required("url", &c.url),
+		plugincommand.Required("headers", &c.headers), plugincommand.Option("data", &c.data),
+		plugincommand.Option("connectTimeout", &c.connectTimeout), plugincommand.Option("maxRedirections", &c.maxRedirections),
+		plugincommand.Option("proxy", &c.proxy)}
+	if danger {
+		fields = append(fields, plugincommand.Option("danger", &c.danger))
+	}
+	return plugincommand.DecodeStruct(data, "ClientConfig", fields...)
+}
+
 func (c *jsonConfig) UnmarshalJSON(data []byte) error {
-	return c.decode(data, &c.data, true)
+	return c.decode(data, true)
 }
 
 type originalConfig jsonConfig
 
 func (c *originalConfig) UnmarshalJSON(data []byte) error {
-	return c.decode(data, &c.data, false)
+	return (*jsonConfig)(c).decode(data, false)
 }
 
 // address is Url.
@@ -273,12 +266,8 @@ func readClientConfig(headers nethttp.Header) (c clientConfig, err error) {
 	if len(header) == 0 {
 		return c, errors.New("missing client-config header")
 	}
-	if err := c.UnmarshalJSON(url.PercentDecodeStr(header[0])); err != nil {
-		// serde_json says where in the whole text the error is, which is not known here.
-		text, _, _ := strings.Cut(err.Error(), " at line ")
-		return c, errors.New(text)
-	}
-	return c, nil
+	_, err = serdejson.ParseSelected(url.PercentDecodeStr(header[0]), c.headerSelection())
+	return c, err
 }
 
 // readBody is a raw body, or an array of numbers from a page that cannot send one.

@@ -70,6 +70,17 @@ type Selection struct {
 	Fields  []Field
 	Member  func(string) *Selection
 	Element func(int) *Selection
+
+	// Visit checks a typed value before reading the next member or element.
+	// With Visit set, Member or Fields admits a map and Element admits a
+	// sequence. Other containers are reported to Visit as empty, at the
+	// opening delimiter, as in peek_invalid_type.
+	Visit func(any) error
+	// An untagged enum buffers its input first and returns errors without
+	// a position. The enclosing visitor supplies their position.
+	Untagged bool
+	// A positive limit ends a fixed tuple or positional struct visitor.
+	MaxElements int
 }
 
 // ParseSelected preserves IgnoredAny semantics inside typed containers.
@@ -149,6 +160,46 @@ func (p *strictJSONParser) skipWS() {
 }
 
 func (p *strictJSONParser) parseValue(selection *Selection) (any, error) {
+	return p.selectedValue(selection, 0)
+}
+
+func (p *strictJSONParser) selectedValue(s *Selection, end byte) (any, error) {
+	if s == nil || s.Visit == nil {
+		return p.value(s)
+	}
+	if !s.Untagged && p.pos < len(p.data) {
+		var unexpected any
+		switch b := p.data[p.pos]; {
+		case b == '{' && s.Member == nil && s.Fields == nil:
+			unexpected = &Object{}
+		case b == '[' && s.Element == nil:
+			unexpected = []any{}
+		}
+		if unexpected != nil {
+			if err := s.Visit(unexpected); err != nil {
+				return nil, p.consumed(err.Error())
+			}
+			return nil, p.consumed("unexpected container for typed value")
+		}
+	}
+	v, err := p.value(s)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Visit(v); err != nil {
+		if s.Untagged && end != 0 {
+			// end_map or end_seq still runs when an element failed.
+			p.skipWS()
+			if !p.consume(end) && end == ']' && p.consume(',') {
+				p.skipWS()
+			}
+		}
+		return nil, p.consumed(err.Error())
+	}
+	return v, nil
+}
+
+func (p *strictJSONParser) value(selection *Selection) (any, error) {
 	if p.pos >= len(p.data) {
 		return nil, p.errf("EOF while parsing a value")
 	}
@@ -255,7 +306,7 @@ func (p *strictJSONParser) parseObject(selection *Selection) (*Object, error) {
 				}
 				child = selection.Member(canonical)
 			}
-			v, err := p.parseValue(child)
+			v, err := p.selectedValue(child, '}')
 			if err != nil {
 				return nil, err
 			}
@@ -309,7 +360,7 @@ func (p *strictJSONParser) parseArray(selection *Selection) ([]any, error) {
 		if selection != nil && selection.Element != nil {
 			child = selection.Element(len(arr))
 		}
-		v, err := p.parseValue(child)
+		v, err := p.selectedValue(child, ']')
 		if err != nil {
 			return nil, err
 		}
@@ -319,6 +370,15 @@ func (p *strictJSONParser) parseArray(selection *Selection) ([]any, error) {
 		p.skipWS()
 		if p.pos >= len(p.data) {
 			return nil, p.errf("EOF while parsing a list")
+		}
+		if selection != nil && selection.MaxElements > 0 && len(arr) == selection.MaxElements && p.data[p.pos] != ']' {
+			if p.consume(',') {
+				p.skipWS()
+				if p.pos < len(p.data) && p.data[p.pos] == ']' {
+					return nil, p.errf("trailing comma")
+				}
+			}
+			return nil, p.errf("trailing characters")
 		}
 		switch p.data[p.pos] {
 		case ',':

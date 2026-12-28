@@ -5,6 +5,7 @@ package serdejson
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"reflect"
 	"strings"
@@ -482,5 +483,38 @@ func TestBufferPrecisionContent(t *testing.T) {
 			checkText(t, got, tc.want)
 		}
 		checkText(t, v, tc.input)
+	}
+}
+
+func TestSelectedVisit(t *testing.T) {
+	var order []string
+	item := &Selection{Visit: func(v any) error {
+		if text, ok := v.(string); ok {
+			order = append(order, text)
+			return nil
+		}
+		return errors.New("expected string")
+	}}
+	pair := &Selection{
+		Element: func(i int) *Selection {
+			if i >= 2 {
+				t.Fatal("read past tuple")
+			}
+			return item
+		},
+		MaxElements: 2, Visit: func(any) error { order = append(order, "pair"); return nil },
+	}
+	if _, err := ParseSelected([]byte(`["a","b"]`), pair); err != nil || strings.Join(order, ",") != "a,b,pair" {
+		t.Fatalf("visits %v, error %v", order, err)
+	}
+	for text, want := range map[string]string{
+		`["a","b",bad]`: "trailing characters at line 1 column 10",
+		`["a","b", ]`:   "trailing comma at line 1 column 11",
+		`["a", {bad]`:   "expected string at line 1 column 6",
+		`["a",7,bad]`:   "expected string at line 1 column 6",
+	} {
+		if _, err := ParseSelected([]byte(text), pair); err == nil || err.Error() != want {
+			t.Errorf("%s: %v, want %s", text, err, want)
+		}
 	}
 }

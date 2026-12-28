@@ -285,14 +285,14 @@ func TestFetch(t *testing.T) {
 		{map[string]any{"url": "ftp://a"}, "scheme ftp not supported"},
 		{map[string]any{"url": "data:text/plain"}, "failed to process data url"},
 		{map[string]any{"url": "data:;base64,a"}, "failed to decode data url into bytes"},
-		{map[string]any{"url": "/show"}, `invalid value: string "/show", expected relative URL without a base`},
-		{map[string]any{"url": 1}, "invalid type: integer `1`, expected a string representing an URL"},
+		{map[string]any{"url": "/show"}, `relative URL without a base: "/show" at line 1 column 42`},
+		{map[string]any{"url": 1}, "invalid type: integer `1`, expected a string representing an URL at line 1 column 36"},
 		{map[string]any{"method": "a b"}, "invalid HTTP method"},
 		{map[string]any{"headers": [][2]string{{"a b", ""}}}, "invalid HTTP header name"},
 		{map[string]any{"headers": [][2]string{{"a", "b\n"}}}, "failed to parse header value"},
 		{map[string]any{"danger": map[string]bool{"acceptInvalidCerts": false, "acceptInvalidHostnames": false}}, "dangerous settings used but are not enabled"},
-		{map[string]any{"danger": map[string]bool{"acceptInvalidCerts": false}}, "missing field `acceptInvalidHostnames`"},
-		{map[string]any{"proxy": map[string]any{"all": 1}}, "data did not match any variant of untagged enum UrlOrConfig"},
+		{map[string]any{"danger": map[string]bool{"acceptInvalidCerts": false}}, "missing field `acceptInvalidHostnames` at line 1 column 38"},
+		{map[string]any{"proxy": map[string]any{"all": 1}}, "data did not match any variant of untagged enum UrlOrConfig at line 1 column 46"},
 		{map[string]any{"proxy": map[string]any{"all": "http://["}}, "builder error"},
 		{map[string]any{"connectTimeout": 0}, "error sending request for url (" + s.URL + "/show)"},
 	} {
@@ -881,5 +881,55 @@ func TestFetchTruncatedResponse(t *testing.T) {
 				t.Fatalf("decode error: %q", fail)
 			}
 		})
+	}
+}
+
+// These are the strings returned by fetch with percent-encoded client-config
+// in the 2.9 and 2.10 plugins. Columns count bytes of the decoded header.
+func TestClientConfigHeader(t *testing.T) {
+	read := func(text string) (clientConfig, error) {
+		h := make(nethttp.Header)
+		h.Set("client-config", url.PathEscape(text))
+		return readClientConfig(h)
+	}
+	for input, want := range map[string]string{
+		`{} trailing`:                                "missing field `method` at line 1 column 2",
+		`{"url":"bad","headers":false}`:              `relative URL without a base: "bad" at line 1 column 12`,
+		`{"method":1,broken}`:                        "invalid type: integer `1`, expected a string at line 1 column 11",
+		`{"method":"GET","method"  :1}`:              "duplicate field `method` at line 1 column 26",
+		`{"url":"/path/한국"}`:                         `relative URL without a base: "/path/한국" at line 1 column 21`,
+		"{\"method\":  \n[]}":                        "invalid type: sequence, expected a string at line 2 column 0",
+		`{"headers":[["a",12]]}`:                     "invalid type: integer `12`, expected a string at line 1 column 19",
+		`{"headers":[["a","b",   1]]}`:               "trailing characters at line 1 column 25",
+		`{"headers":[["a","b",   ]]}`:                "trailing comma at line 1 column 25",
+		`{"proxy":{"all":9 , "http":0}}`:             "data did not match any variant of untagged enum UrlOrConfig at line 1 column 18",
+		`{"proxy":[true  , 5]}`:                      "data did not match any variant of untagged enum UrlOrConfig at line 1 column 18",
+		`{"danger":{"acceptInvalidHostnames":null}}`: "invalid type: null, expected a boolean at line 1 column 40",
+		`["GET"]`:                "invalid length 1, expected struct ClientConfig with 7 elements at line 1 column 7",
+		`{"maxRedirections":-1}`: "invalid value: integer `-1`, expected usize at line 1 column 21",
+	} {
+		if _, err := read(input); err == nil || err.Error() != want {
+			t.Errorf("%q: %v, want %s", input, err, want)
+		}
+	}
+	for _, text := range []string{
+		`{"method":"POST","url":"https://example.com/a+b","headers":[["x","1"],["x","2"]],"connectTimeout":7,"maxRedirections":3,"proxy":{"http":{"url":"http://localhost","noProxy":"a"}},"danger":{"acceptInvalidCerts":false,"acceptInvalidHostnames":false},"ignored":1e400}`,
+		`["POST","https://example.com/a+b",[["x","1"],["x","2"]],7,3,[null,["http://localhost",null,"a"],null],[false,false]]`,
+	} {
+		got, err := read(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.method != "POST" || got.url.String() != "https://example.com/a+b" || !slices.Equal(got.headers, [][2]string{{"x", "1"}, {"x", "2"}}) ||
+			got.connectTimeout == nil || *got.connectTimeout != 7 || got.maxRedirections == nil || *got.maxRedirections != 3 ||
+			got.proxy == nil || got.proxy.http == nil || got.proxy.http.url != "http://localhost" || got.proxy.http.noProxy != "a" ||
+			got.danger == nil || *got.danger != (dangerousSettings{}) {
+			t.Errorf("bad config for %s: %+v", text, got)
+		}
+	}
+	// The older clientConfig argument is already a Value with sorted keys.
+	var old jsonConfig
+	if err := old.UnmarshalJSON([]byte(`{"url":"bad","headers":false}`)); err == nil || err.Error() != "invalid type: boolean `false`, expected a sequence" {
+		t.Errorf("buffered argument: %v", err)
 	}
 }

@@ -129,6 +129,10 @@ The [legacy PNG encoder](../internal/port/arboard/legacy_png.go) follows
 different compression. Automatic log locations can include WebKit's
 script number and line, which depend on how scripts were injected.
 
+The HTTP plugin reads the percent-encoded `client-config` header starting
+in 2.9. Invalid options report a line number and byte column in the
+decoded JSON. Earlier versions receive a buffered `clientConfig` argument.
+
 Direct HTTP/1 streams keep the server's chunk boundaries when the transport
 can observe them. Socket timing can split a chunk further. A direct HTTP/1.0
 response with `Transfer-Encoding` fails before following a redirect or
