@@ -36,3 +36,27 @@ func TestParseAndWrite(t *testing.T) {
 		}
 	}
 }
+
+func TestDesktopDefaultOptions(t *testing.T) {
+	text := "[Desktop Entry]\nExec=\"/usr/bin/Reading App\" %u\nName=' A '" + `\x0042\nC\\D` + "\n"
+	file, err := ParseDefault(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := file.Escaped(), "[Desktop Entry]\nExec=/usr/bin/Reading App %u\nName= A B\\nC\\\\D\n"; got != want {
+		t.Fatalf("write_to_file %q, want %q", got, want)
+	}
+	plain, err := Parse(text)
+	if err != nil || plain.String() != text {
+		t.Fatalf("literal file %q, %v", plain, err)
+	}
+	for in, want := range map[string]string{
+		"A='unclosed": `1:12 expecting "[Some('\'')]" but found EOF.`,
+		`A=hello\x1`:  `1:11 expecting "[Some('\n'), Some('\r'), None]" but found EOF.`,
+		`A=\xdfff`:    `1:9 unknown character in \xHH form`,
+	} {
+		if _, err := ParseDefault(in); err == nil || err.Error() != want {
+			t.Errorf("%q: %v, want %q", in, err, want)
+		}
+	}
+}

@@ -21,15 +21,17 @@
 //
 // Translated from rust-ini 0.21.3, src/lib.rs.
 
-// Package ini translates what tauri-plugin-deep-link uses of rust-ini 0.21.3: quotes and backslashes in a value stay as
-// they are, and nothing is escaped when it is written. Comments are lost, as upstream.
+// Package ini translates the rust-ini 0.21 desktop file operations used by
+// tauri-plugin-deep-link. Its load and write options changed in 2.6.2.
 package ini
 
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Ini is Ini: the sections in their order. The first one has no name and is always there.
@@ -75,7 +77,31 @@ func (s *Section) Remove(key string) {
 }
 
 // String is what write_to writes with EscapePolicy::Nothing.
-func (i *Ini) String() string {
+func (i *Ini) String() string { return i.render(func(s string) string { return s }) }
+
+// Escaped is write_to_file with the default EscapePolicy::Basics.
+func (i *Ini) Escaped() string { return i.render(escapeBasic) }
+
+var basicEscape = map[rune]byte{
+	'\\': '\\', 0: '0', '\a': 'a', '\b': 'b', '\t': 't', '\n': 'n', '\v': 'v', '\f': 'f', '\r': 'r',
+}
+
+func escapeBasic(s string) string {
+	var out strings.Builder
+	for _, r := range s {
+		if code, ok := basicEscape[r]; ok {
+			out.WriteByte('\\')
+			out.WriteByte(code)
+		} else if r < 0x20 || r == 0x7f {
+			fmt.Fprintf(&out, "\\x%04x", r)
+		} else {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
+}
+
+func (i *Ini) render(escape func(string) string) string {
 	var out strings.Builder
 	first := true
 	for _, s := range i.sections {
@@ -86,10 +112,10 @@ func (i *Ini) String() string {
 			first = false
 		}
 		if s.name != nil {
-			out.WriteString("[" + *s.name + "]\n")
+			out.WriteString("[" + escape(*s.name) + "]\n")
 		}
 		for _, e := range s.entries {
-			out.WriteString(e.key + "=" + e.value + "\n")
+			out.WriteString(escape(e.key) + "=" + escape(e.value) + "\n")
 		}
 	}
 	return out.String()
@@ -106,6 +132,7 @@ func (e *ParseError) Error() string { return fmt.Sprintf("%d:%d %s", e.Line, e.C
 const eof = -1
 
 type parser struct {
+	defaults  bool
 	text      []rune
 	ch        rune // or eof
 	line, col int
@@ -128,8 +155,13 @@ func (p *parser) bump() {
 func (p *parser) err(msg string) error { return &ParseError{p.line + 1, p.col + 1, msg} }
 
 // Parse is load_from_str_opt with enabled_quote and enabled_escape off. text is valid UTF-8.
-func Parse(text string) (*Ini, error) {
-	p := &parser{text: []rune(text)}
+func Parse(text string) (*Ini, error) { return parse(text, false) }
+
+// ParseDefault is load_from_str with enabled_quote and enabled_escape.
+func ParseDefault(text string) (*Ini, error) { return parse(text, true) }
+
+func parse(text string, defaults bool) (*Ini, error) {
+	p := &parser{text: []rune(text), defaults: defaults}
 	p.bump()
 	section := &Section{}
 	result := &Ini{sections: []*Section{section}}
@@ -161,7 +193,11 @@ func Parse(text string) (*Ini, error) {
 			if key == "" {
 				return nil, p.err("missing key")
 			}
-			section.entries = append(section.entries, entry{key, p.value()})
+			value, err := p.value()
+			if err != nil {
+				return nil, err
+			}
+			section.entries = append(section.entries, entry{key, value})
 			key = ""
 		case ' ', '\t':
 			for p.ch == ' ' || p.ch == '\t' {
@@ -223,18 +259,28 @@ func (p *parser) comment() {
 
 // until is parse_str_until, with the end of the text as an error.
 func (p *parser) until(ends string) (string, error) {
-	s := p.read(ends)
+	s, err := p.read(ends)
+	if err != nil {
+		return "", err
+	}
 	if p.ch == eof {
-		var list []string
-		for _, c := range ends {
-			list = append(list, "Some('"+string(c)+"')")
-		}
-		return "", p.err(`expecting "[` + strings.Join(list, ", ") + `]" but found EOF.`)
+		return "", p.unexpectedEOF(ends)
 	}
 	return s, nil
 }
 
-func (p *parser) read(ends string) string {
+func (p *parser) unexpectedEOF(ends string) error {
+	var list []string
+	for _, c := range ends {
+		list = append(list, "Some("+strconv.QuoteRune(c)+")")
+	}
+	if ends == "\n\r" {
+		list = append(list, "None")
+	}
+	return p.err(`expecting "[` + strings.Join(list, ", ") + `]" but found EOF.`)
+}
+
+func (p *parser) read(ends string) (string, error) {
 	var out strings.Builder
 	for p.ch != eof && !strings.ContainsRune(ends, p.ch) {
 		if p.ch != '\\' {
@@ -247,18 +293,61 @@ func (p *parser) read(ends string) string {
 			out.WriteByte('\\')
 			break
 		}
-		if p.ch != '\n' { // which continues the line
-			out.WriteString(`\` + string(p.ch))
+		switch {
+		case p.ch == '\n': // line continuation
+		case !p.defaults:
+			out.WriteByte('\\')
+			out.WriteRune(p.ch)
+		case p.ch == 'x':
+			var code [4]rune
+			for i := range code {
+				p.bump()
+				if p.ch == eof {
+					return "", p.unexpectedEOF(ends)
+				}
+				code[i] = p.ch
+			}
+			v, err := strconv.ParseUint(string(code[:]), 16, 16)
+			if err != nil || !utf8.ValidRune(rune(v)) {
+				return "", p.err(`unknown character in \xHH form`)
+			}
+			out.WriteRune(rune(v))
+		default:
+			if i := strings.IndexRune("0abtrn", p.ch); i >= 0 {
+				out.WriteByte("\x00\a\b\t\r\n"[i])
+			} else {
+				out.WriteRune(p.ch)
+			}
 		}
 		p.bump()
 	}
-	return out.String()
+	return out.String(), nil
 }
 
-func (p *parser) value() string {
+func (p *parser) value() (string, error) {
 	p.bump()
 	for p.ch != eof && p.ch != '\n' && p.ch != '\r' && unicode.IsSpace(p.ch) {
 		p.bump()
 	}
-	return strings.TrimSpace(p.read("\n\r"))
+	var quoted strings.Builder
+	first := true
+	for p.defaults && (p.ch == '"' || p.ch == '\'') {
+		quote := p.ch
+		p.bump()
+		part, err := p.until(string(quote))
+		if err != nil {
+			return "", err
+		}
+		quoted.WriteString(part)
+		p.bump()
+		first = false
+	}
+	rest, err := p.read("\n\r")
+	if err != nil {
+		return "", err
+	}
+	if first {
+		return strings.TrimSpace(rest), nil
+	}
+	return quoted.String() + strings.TrimRightFunc(rest, unicode.IsSpace), nil
 }
