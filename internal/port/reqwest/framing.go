@@ -66,22 +66,23 @@ type headState uint8
 const (
 	readStatus headState = iota
 	skipInterim
-	readHTTP10
+	readFields
+	headSkipped
 	headDone
 )
 
-// net/http discards Transfer-Encoding on HTTP/1.0 responses. Observe
-// only that field, stopping at the end of the header. The common HTTP/1.1
-// case stops after the status line. net/http still parses the response
-// and enforces its header limits.
+// Keep the few fields net/http consumes or synthesizes. They are
+// observable in a plugin's fetch result. net/http remains responsible
+// for validating the response, decoding its body and reading trailers.
 type responseHead struct {
-	state    headState
-	partial  []byte
-	transfer []string
+	state                         headState
+	partial                       []byte
+	transfer, connection, trailer []string
+	cacheControl                  bool
 }
 
 func (h *responseHead) observe(block []byte) {
-	for h.state != headDone && len(block) > 0 {
+	for h.state != headDone && h.state != headSkipped && len(block) > 0 {
 		line, rest, ok := bytes.Cut(block, []byte{'\n'})
 		if !ok {
 			h.partial = append(h.partial, line...)
@@ -101,25 +102,52 @@ func (h *responseHead) observe(block []byte) {
 			switch {
 			case len(status) >= 3 && status[0] == '1' && string(status[:3]) != "101":
 				h.state = skipInterim
-			case string(version) == "HTTP/1.0":
-				h.state = readHTTP10
+			case string(version) == "HTTP/1.0" || string(version) == "HTTP/1.1":
+				h.state = readFields
 			default:
-				h.state = headDone
+				h.state = headSkipped
 			}
 		case skipInterim:
 			if len(line) == 0 {
 				h.state = readStatus
 			}
-		case readHTTP10:
+		case readFields:
 			if len(line) == 0 {
 				h.state = headDone
 				return
 			}
 			k, v, ok := bytes.Cut(line, []byte{':'})
-			if ok && bytes.EqualFold(k, []byte("transfer-encoding")) {
+			if !ok {
+				continue
+			}
+			switch {
+			case bytes.EqualFold(k, []byte("Cache-Control")):
+				h.cacheControl = true
+			case bytes.EqualFold(k, []byte("Connection")):
+				h.connection = append(h.connection, string(bytes.Trim(v, " \t")))
+			case bytes.EqualFold(k, []byte("Trailer")):
+				h.trailer = append(h.trailer, string(bytes.Trim(v, " \t")))
+			case bytes.EqualFold(k, []byte("Transfer-Encoding")):
 				h.transfer = append(h.transfer, string(bytes.Trim(v, " \t")))
 			}
 		}
+	}
+}
+
+// Do not infer any missing fields from a partial observation. In particular
+// preserve an explicit Cache-Control even if its value is "no-cache".
+func (h *responseHead) restore(fields http.Header) {
+	if h.state != headDone {
+		return
+	}
+	if !h.cacheControl && fields.Get("Pragma") == "no-cache" && fields.Get("Cache-Control") == "no-cache" {
+		fields.Del("Cache-Control")
+	}
+	if len(h.connection) > 0 && fields["Connection"] == nil {
+		fields["Connection"] = h.connection
+	}
+	if len(h.trailer) > 0 && fields["Trailer"] == nil {
+		fields["Trailer"] = h.trailer
 	}
 }
 
@@ -173,6 +201,7 @@ func (t *observedTransport) RoundTrip(request *http.Request) (*http.Response, er
 		}
 		r.Header["Transfer-Encoding"] = watch.header.transfer
 	}
+	watch.header.restore(r.Header)
 	t.chunks = watch.chunks(conn, r)
 	return r, nil
 }
