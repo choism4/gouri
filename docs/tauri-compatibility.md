@@ -834,6 +834,15 @@ were outside that run.
    A `WindowEffectsConfig` uses the locked tauri-utils color parser. Before
    tauri-utils 2.10 the generated type is `ClassicWindowEffectsConfig`,
    which has no `interactive` field.
+
+   A `tauri::utils::config::WindowConfig` argument becomes
+   `tauricmd.WindowConfig`. It uses the same field names, aliases and
+   defaults as window creation. A handler can set `options.Title` and
+   return `options`. The response retains the original tauri-utils
+   schema. For example, 2.11 includes `browserAcceleratorKeys` and
+   `onNewWindow` even when both have their default values. To construct
+   a fresh record, pass the tauri-utils version from Cargo.lock to
+   `tauricmd.DefaultWindowConfig`. Decoding a record does not open a window.
 5. **Binary values have several wire types.** For original Tauri calls,
    `Vec<u8>` results are JSON arrays. A raw `tauri::ipc::Response` arrives
    as an `ArrayBuffer`. Verify empty input and views with nonzero offsets.

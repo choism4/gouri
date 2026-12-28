@@ -387,7 +387,7 @@ func (schema WindowSchema) decodeWindowEffectsConfig(v any) (WindowEffectsConfig
 	return out, nil
 }
 
-func (c WindowEffectsConfig) writeJSON(j *jsonBuf) {
+func (c WindowEffectsConfig) writeJSON(j *jsonBuf, interactive bool) {
 	j.writeByte('{')
 	first := true
 	j.writeFieldPrefix(&first, "effects")
@@ -408,8 +408,10 @@ func (c WindowEffectsConfig) writeJSON(j *jsonBuf) {
 		j.writeFieldPrefix(&first, "color")
 		c.Color.writeJSON(j)
 	}
-	j.writeFieldPrefix(&first, "interactive")
-	j.writeBool(c.Interactive)
+	if interactive {
+		j.writeFieldPrefix(&first, "interactive")
+		j.writeBool(c.Interactive)
+	}
 	j.writeByte('}')
 }
 
@@ -1099,7 +1101,19 @@ func (schema WindowSchema) decodeWindowConfig(v any) (WindowConfig, error) {
 	return out, nil
 }
 
-func (c WindowConfig) writeJSON(j *jsonBuf) {
+func (c WindowConfig) writeJSON(j *jsonBuf) { c.writeForSchema(j, nil) }
+
+// MarshalWindowConfig preserves the fields and defaults of a command's
+// resolved tauri-utils release. Untargeted config files retain their
+// existing compatibility defaults.
+func (s WindowSchema) MarshalWindowConfig(c WindowConfig) ([]byte, error) {
+	var j jsonBuf
+	c.writeForSchema(&j, &s)
+	return j.b.Bytes(), nil
+}
+
+func (c WindowConfig) writeForSchema(j *jsonBuf, s *WindowSchema) {
+	has := func(field string) bool { return s == nil || s.HasField(field) }
 	j.writeByte('{')
 	first := true
 	j.writeFieldPrefix(&first, "label")
@@ -1123,7 +1137,7 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeOptF64(&first, "minHeight", c.MinHeight, true)
 	j.writeOptF64(&first, "maxWidth", c.MaxWidth, true)
 	j.writeOptF64(&first, "maxHeight", c.MaxHeight, true)
-	if c.PreventOverflow != nil {
+	if c.PreventOverflow != nil && has("preventOverflow") {
 		j.writeFieldPrefix(&first, "preventOverflow")
 		c.PreventOverflow.writeJSON(j)
 	}
@@ -1141,8 +1155,10 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeBool(c.Fullscreen)
 	j.writeFieldPrefix(&first, "focus")
 	j.writeBool(c.Focus)
-	j.writeFieldPrefix(&first, "focusable")
-	j.writeBool(c.Focusable)
+	if has("focusable") {
+		j.writeFieldPrefix(&first, "focusable")
+		j.writeBool(c.Focusable)
+	}
 	j.writeFieldPrefix(&first, "transparent")
 	j.writeBool(c.Transparent)
 	j.writeFieldPrefix(&first, "maximized")
@@ -1161,16 +1177,20 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeBool(c.ContentProtected)
 	j.writeFieldPrefix(&first, "skipTaskbar")
 	j.writeBool(c.SkipTaskbar)
-	j.writeOptString(&first, "windowClassname", c.WindowClassname, true)
-	j.writeFieldPrefix(&first, "noRedirectionBitmap")
-	j.writeBool(c.NoRedirectionBitmap)
+	if has("windowClassname") {
+		j.writeOptString(&first, "windowClassname", c.WindowClassname, true)
+	}
+	if has("noRedirectionBitmap") {
+		j.writeFieldPrefix(&first, "noRedirectionBitmap")
+		j.writeBool(c.NoRedirectionBitmap)
+	}
 	if c.Theme != nil {
 		j.writeFieldPrefix(&first, "theme")
 		j.writeString(c.Theme.String())
 	}
 	j.writeFieldPrefix(&first, "titleBarStyle")
 	j.writeString(c.TitleBarStyle.String())
-	if c.TrafficLightPosition != nil {
+	if c.TrafficLightPosition != nil && has("trafficLightPosition") {
 		j.writeFieldPrefix(&first, "trafficLightPosition")
 		c.TrafficLightPosition.writeJSON(j)
 	}
@@ -1184,7 +1204,7 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeBool(c.Shadow)
 	if c.WindowEffects != nil {
 		j.writeFieldPrefix(&first, "windowEffects")
-		c.WindowEffects.writeJSON(j)
+		c.WindowEffects.writeJSON(j, s == nil || s.Minor >= 10)
 	}
 	j.writeFieldPrefix(&first, "incognito")
 	j.writeBool(c.Incognito)
@@ -1195,28 +1215,40 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeFieldPrefix(&first, "browserExtensionsEnabled")
 	j.writeBool(c.BrowserExtensionsEnabled)
 	// Preserve the 2.12 serialization when the 2.13 option is at its default.
-	if !c.BrowserAcceleratorKeys {
+	if (s == nil && !c.BrowserAcceleratorKeys) || (s != nil && s.HasField("browserAcceleratorKeys")) {
 		j.writeFieldPrefix(&first, "browserAcceleratorKeys")
-		j.writeBool(false)
+		j.writeBool(c.BrowserAcceleratorKeys)
 	}
-	j.writeFieldPrefix(&first, "useHttpsScheme")
-	j.writeBool(c.UseHTTPSScheme)
-	j.writeOptBool(&first, "devtools", c.Devtools, true)
-	if c.BackgroundColor != nil {
+	if has("useHttpsScheme") {
+		j.writeFieldPrefix(&first, "useHttpsScheme")
+		j.writeBool(c.UseHTTPSScheme)
+	}
+	if has("devtools") {
+		j.writeOptBool(&first, "devtools", c.Devtools, true)
+	}
+	if c.BackgroundColor != nil && has("backgroundColor") {
 		j.writeFieldPrefix(&first, "backgroundColor")
 		c.BackgroundColor.writeJSON(j)
 	}
-	if c.BackgroundThrottling != nil {
+	if c.BackgroundThrottling != nil && has("backgroundThrottling") {
 		j.writeFieldPrefix(&first, "backgroundThrottling")
 		j.writeString(string(*c.BackgroundThrottling))
 	}
-	j.writeFieldPrefix(&first, "javascriptDisabled")
-	j.writeBool(c.JavaScriptDisabled)
-	j.writeFieldPrefix(&first, "allowLinkPreview")
-	j.writeBool(c.AllowLinkPreview)
-	j.writeFieldPrefix(&first, "disableInputAccessoryView")
-	j.writeBool(c.DisableInputAccessoryView)
-	j.writeOptString(&first, "dataDirectory", c.DataDirectory, true)
+	if has("javascriptDisabled") {
+		j.writeFieldPrefix(&first, "javascriptDisabled")
+		j.writeBool(c.JavaScriptDisabled)
+	}
+	if has("allowLinkPreview") {
+		j.writeFieldPrefix(&first, "allowLinkPreview")
+		j.writeBool(c.AllowLinkPreview)
+	}
+	if has("disableInputAccessoryView") {
+		j.writeFieldPrefix(&first, "disableInputAccessoryView")
+		j.writeBool(c.DisableInputAccessoryView)
+	}
+	if has("dataDirectory") {
+		j.writeOptString(&first, "dataDirectory", c.DataDirectory, true)
+	}
 	writeID := func(name string, id *[16]byte) {
 		if id == nil {
 			return
@@ -1231,18 +1263,34 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 		}
 		j.writeByte(']')
 	}
-	writeID("dataStoreIdentifier", c.DataStoreIdentifier)
-	writeID("profileIdentifier", c.ProfileIdentifier)
-	j.writeFieldPrefix(&first, "scrollBarStyle")
-	j.writeString(string(c.ScrollBarStyle))
-	j.writeFieldPrefix(&first, "limitNavigationsToAppBoundDomains")
-	j.writeBool(c.LimitNavigationsToAppBoundDomain)
-	j.writeOptString(&first, "activityName", c.ActivityName, true)
-	j.writeOptString(&first, "createdByActivityName", c.CreatedByActivityName, true)
-	j.writeOptString(&first, "requestedBySceneIdentifier", c.RequestedBySceneIdentifier, true)
-	j.writeFieldPrefix(&first, "generalAutofillEnabled")
-	j.writeBool(c.GeneralAutofillEnabled)
-	if c.OnNewWindow.Action != "" && c.OnNewWindow.Action != NewWindowDeny {
+	if has("dataStoreIdentifier") {
+		writeID("dataStoreIdentifier", c.DataStoreIdentifier)
+	}
+	if has("profileIdentifier") {
+		writeID("profileIdentifier", c.ProfileIdentifier)
+	}
+	if has("scrollBarStyle") {
+		j.writeFieldPrefix(&first, "scrollBarStyle")
+		j.writeString(string(c.ScrollBarStyle))
+	}
+	if has("limitNavigationsToAppBoundDomains") {
+		j.writeFieldPrefix(&first, "limitNavigationsToAppBoundDomains")
+		j.writeBool(c.LimitNavigationsToAppBoundDomain)
+	}
+	if has("activityName") {
+		j.writeOptString(&first, "activityName", c.ActivityName, true)
+	}
+	if has("createdByActivityName") {
+		j.writeOptString(&first, "createdByActivityName", c.CreatedByActivityName, true)
+	}
+	if has("requestedBySceneIdentifier") {
+		j.writeOptString(&first, "requestedBySceneIdentifier", c.RequestedBySceneIdentifier, true)
+	}
+	if has("generalAutofillEnabled") {
+		j.writeFieldPrefix(&first, "generalAutofillEnabled")
+		j.writeBool(c.GeneralAutofillEnabled)
+	}
+	if (s == nil && c.OnNewWindow.Action != "" && c.OnNewWindow.Action != NewWindowDeny) || (s != nil && s.HasField("onNewWindow")) {
 		j.writeFieldPrefix(&first, "onNewWindow")
 		c.OnNewWindow.writeJSON(j)
 	}

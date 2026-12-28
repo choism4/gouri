@@ -154,3 +154,40 @@ func TestVisualCommandBindings(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionedWindowConfigArgument(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+        mod api { pub use tauri::utils::config::WindowConfig as Options; }
+        use api::Options;
+        #[tauri::command] fn open(options: Options) -> Options { options }
+        #[derive(serde::Deserialize,serde::Serialize)]
+        struct OptionsList { entries: Vec<api::Options> }
+    `, false)
+	if len(scan.Commands) != 1 {
+		t.Fatal(scan.Warnings)
+	}
+	for _, tc := range []struct{ utils, core, version string }{
+		{"2.9.2", "2.11.2", "2.9.2"},
+		{"2.10.3", "2.12.7", "2.10.3"},
+		{"2.11.1", "2.13.1", "2.11.1"},
+		{"", "2.13.1", "2.11.0"},
+		{"", "2.12.7", ""},
+	} {
+		version := windowVisitorVersion(tc.utils, tc.core)
+		if version != tc.version {
+			t.Errorf("%v: %q", tc, version)
+		}
+		scan.Commands[0].windowVersion = version
+		src, _, err := generateBackendGoWithFallback("main", scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, false, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(src)
+		if !strings.Contains(s, "Options tauricmd.WindowConfig") || !strings.Contains(s, "[]tauricmd.WindowConfig") || !strings.Contains(s, `in.Decode("options", "`+tc.version+`", &args.Options)`) {
+			t.Fatalf("missing binding %q: %s", tc.version, s)
+		}
+		if tc.version != "" && strings.Count(s, `tauriInt:"`+tc.version+`"`) != 2 {
+			t.Fatalf("lost argument or record hint for %v", tc)
+		}
+	}
+}

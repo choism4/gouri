@@ -318,9 +318,7 @@ func windowSchemaFor(ctx *Context) tauriutils.WindowSchema {
 
 // Window creation, webview windows and current child views share the
 // version of WindowConfig selected by Cargo.
-func decodeWindowOptions(inv ipc.Invoke) (*tauriutils.WindowConfig, error) {
-	ctx := windowContext(inv)
-	schema := windowSchemaFor(ctx)
+func windowOptionsShape(schema tauriutils.WindowSchema) shape {
 	validate := windowConfigShape
 	switch {
 	case schema.Minor >= 11:
@@ -328,6 +326,22 @@ func decodeWindowOptions(inv ipc.Invoke) (*tauriutils.WindowConfig, error) {
 	case schema.Minor < 10 || schema.Color != tauriutils.CurrentColor:
 		validate = windowConfigShapeFor(schema)
 	}
+	return validate
+}
+
+// DecodeWindowConfigArgument visits the same fields as create. A command
+// may only return the record, so no window or navigation policy is built.
+func DecodeWindowConfigArgument(v any, schema tauriutils.WindowSchema) (tauriutils.WindowConfig, error) {
+	value, err := windowOptionsShape(schema)(v)
+	if err != nil {
+		return tauriutils.WindowConfig{}, err
+	}
+	return configWith("", value)
+}
+
+func decodeWindowOptions(inv ipc.Invoke) (*tauriutils.WindowConfig, error) {
+	ctx := windowContext(inv)
+	validate := windowOptionsShape(windowSchemaFor(ctx))
 	return decodeArgument(inv, "options", false, func(v any) (tauriutils.WindowConfig, error) {
 		return decodeWindowConfigWith(v, validate, ctx != nil && ctx.URLPattern)
 	})

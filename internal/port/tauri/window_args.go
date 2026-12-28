@@ -297,13 +297,13 @@ func effectsShapeFor(s tauriutils.WindowSchema) shape {
 
 func colorShape(format tauriutils.ColorFormat) shape {
 	return func(v any) (any, error) {
-		c, err := format.Decode(v)
-		if err != nil {
+		var c ipc.Color
+		if err := ipc.DecodeColor(v, &c, format); err != nil {
 			return nil, err
 		}
 		// Normalize here so the shared config reader does not parse
 		// valid legacy strings again under the current rules.
-		return []any{uint64(c.R), uint64(c.G), uint64(c.B), uint64(c.A)}, nil
+		return []any{uint64(c[0]), uint64(c[1]), uint64(c[2]), uint64(c[3])}, nil
 	}
 }
 

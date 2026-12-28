@@ -14,6 +14,17 @@ func decodeColor(v any, dst *Color, hint string) error {
 	format := tauriutils.CurrentColor
 	switch hint {
 	case "ColorTuple":
+		format = tauriutils.TupleColor
+	case "ColorRadix":
+		format = tauriutils.RadixColor
+	}
+	return DecodeColor(v, dst, format)
+}
+
+// DecodeColor is shared by native window commands and generated
+// arguments. Serde buffers an untagged color before visiting its bytes.
+func DecodeColor(v any, dst *Color, format tauriutils.ColorFormat) error {
+	if format == tauriutils.TupleColor {
 		// The original tuple reads u8 values without first buffering
 		// their content. This also keeps legacy float diagnostics.
 		items, ok := v.([]any)
@@ -34,8 +45,6 @@ func decodeColor(v any, dst *Color, hint string) error {
 		}
 		*dst = next
 		return nil
-	case "ColorRadix":
-		format = tauriutils.RadixColor
 	}
 	// InnerColor is untagged. Its variants visit Serde's buffered Content.
 	raw, err := serdejson.BufferContent(v)

@@ -10,6 +10,8 @@ import (
 // without changing what an application sees for missing fields.
 func commandTestSample(b *bytes.Buffer, dst, typ, hint string) {
 	switch typ {
+	case "tauricmd.WindowConfig":
+		fmt.Fprintf(b, "%s=tauricmd.DefaultWindowConfig(%q)\n", dst, hint)
 	case "tauricmd.Size":
 		fmt.Fprintf(b, "%s.Physical=new(tauricmd.PhysicalSize[uint32])\n", dst)
 	case "tauricmd.Position":
@@ -89,9 +91,7 @@ func commandTestInputs(p *normalizedCodegenPlan) testInputs {
 		}
 		s := RustStruct{Name: p.argsStructMap[cmd.GoMethodName]}
 		for _, f := range cmd.Params {
-			// The outer argument record is decoded as Go fields. Only a
-			// nested Serde record needs its directional Rust visitor here.
-			s.Fields = append(s.Fields, RustField{JSONName: f.JSONName, GoName: f.GoName, GoType: f.GoType})
+			s.Fields = append(s.Fields, RustField{JSONName: f.JSONName, GoName: f.GoName, GoType: f.GoType, RustType: f.RustType})
 		}
 		types[s.Name] = s
 	}

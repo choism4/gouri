@@ -489,6 +489,9 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 			}
 			break
 		}
+		if tauriWindowName(rust) == "WindowConfig" && len(p.commands) > 0 {
+			return withKeys(p.commands[0].windowVersion)
+		}
 		if kind := tauriWindowName(rust); (kind == "Color" || kind == "WindowEffectsConfig") && len(p.commands) > 0 {
 			return withKeys(p.commands[0].colorHint)
 		}

@@ -193,11 +193,13 @@ func Run(opts Options) (Report, error) {
 	ryu := serdejson.UsesRyu(serdeVersion)
 	uuidHint := uuidVisitor(member.versions["uuid"])
 	colorHint, classicEffects := windowVisitors(member.versions["tauri/tauri-utils"])
+	windowVersion := windowVisitorVersion(member.versions["tauri/tauri-utils"], member.versions["tauri"])
 	for i := range scanRes.Commands {
 		cmd := &scanRes.Commands[i]
 		cmd.uuidHint = uuidHint
 		cmd.colorHint = colorHint
 		cmd.classicEffects = classicEffects
+		cmd.windowVersion = windowVersion
 		if len(cmd.Params) > 0 || cmd.takesRequest() {
 			cmd.preserveOrder = order
 			cmd.floatRoundtrip = roundtrip
@@ -852,6 +854,17 @@ func generateBackendGoWithFallback(
 		fmt.Fprintf(&buf, "type %s = any\n\n", ident)
 	}
 
+	// Reflective decoding of the argument record must use the same
+	// scalar and version hints as the live command and nested structs.
+	writeField := func(name, goType, rustType, tag, comment string) {
+		extra := ""
+		if appCommands {
+			if hint := plan.scalarHint(rustType, goType); hint != "" {
+				extra = fmt.Sprintf(" tauriInt:%q", hint)
+			}
+		}
+		fmt.Fprintf(&buf, "\t%s %s `json:%q%s`%s\n", name, goType, tag, extra, comment)
+	}
 	for _, s := range plan.structs {
 		if s.tuple {
 			plan.emitTuple(&buf, s)
@@ -876,13 +889,7 @@ func generateBackendGoWithFallback(
 			} else if omitSerdeField(f) {
 				tag += ",omitempty"
 			}
-			extra := ""
-			if appCommands {
-				if hint := plan.scalarHint(f.RustType, goType); hint != "" {
-					extra = fmt.Sprintf(" tauriInt:%q", hint)
-				}
-			}
-			fmt.Fprintf(&buf, "\t%s %s `json:%q%s`%s\n", f.GoName, goType, tag, extra, comment)
+			writeField(f.GoName, goType, f.RustType, tag, comment)
 		}
 		buf.WriteString("}\n\n")
 		serde.methods(&buf, s)
@@ -931,7 +938,7 @@ func generateBackendGoWithFallback(
 				if tag != "" && tag != "-" && omitOption(p.Optional, goType, p.RustType) {
 					tag += ",omitempty"
 				}
-				fmt.Fprintf(&buf, "\t%s %s `json:%q`%s\n", p.GoName, goType, tag, comment)
+				writeField(p.GoName, goType, p.RustType, tag, comment)
 			}
 			buf.WriteString("}\n\n")
 		}

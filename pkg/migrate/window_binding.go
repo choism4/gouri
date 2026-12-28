@@ -3,6 +3,7 @@ package migrate
 import (
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
@@ -11,6 +12,8 @@ import (
 func tauriWindowName(path string) string {
 	path = strings.TrimPrefix(path, "::")
 	switch path {
+	case "tauri::utils::config::WindowConfig", "tauri_utils::config::WindowConfig":
+		return "WindowConfig"
 	case "tauri::utils::config::WindowEffectsConfig", "tauri_utils::config::WindowEffectsConfig":
 		return "WindowEffectsConfig"
 	case "tauri::image::JsImage":
@@ -70,7 +73,7 @@ func windowBinding(rust string, resolve func(string) string) string {
 		return "uint"
 	case "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return "string"
-	case "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
+	case "WindowConfig", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
 		return "tauricmd." + name
 	}
 	if !generic || !strings.HasSuffix(arg, ">") {
@@ -109,4 +112,14 @@ func windowVisitors(version string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+func windowVisitorVersion(utils, core string) string {
+	if _, ok := tauriutils.WindowSchemaForVersion(utils); ok {
+		return utils
+	}
+	if v, err := semver.ParseVersion(core); err == nil && v.Major == 2 && v.Minor >= 13 {
+		return "2.11.0"
+	}
+	return ""
 }
