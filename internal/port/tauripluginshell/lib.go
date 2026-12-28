@@ -25,6 +25,19 @@ var globalAPI string
 
 const initIIFE = `!function(){"use strict";async function e(e,t={},n){return window.__TAURI_INTERNALS__.invoke(e,t,n)}function t(){document.querySelector("body")?.addEventListener("click",function(t){let n=t.target;for(;n;){if(n.matches("a")){const r=n;""!==r.href&&["http://","https://","mailto:","tel:"].some(e=>r.href.startsWith(e))&&"_blank"===r.target&&(e("plugin:shell|open",{path:r.href}),t.preventDefault());break}n=n.parentElement}})}"function"==typeof SuppressedError&&SuppressedError,"complete"===document.readyState||"interactive"===document.readyState?t():window.addEventListener("DOMContentLoaded",t,!0)}();`
 
+// From tauri-plugin-shell through 2.3.5, src/init-iife.js.
+//
+//go:embed init-before-2.3.6.js
+var earlyInitIIFE string
+
+func clickScript(version string) string {
+	v, err := semver.ParseVersion(version)
+	if err == nil && v.Major == 2 && (v.Minor < 3 || v.Minor == 3 && v.Patch < 6) {
+		return earlyInitIIFE
+	}
+	return initIIFE
+}
+
 // Shell mirrors crate::Shell.
 type Shell struct {
 	lookup    EncodingLookup
@@ -78,9 +91,10 @@ func InitWithDecoder(lookup EncodingLookup) *tauri.Plugin {
 
 func (s *Shell) plugin() *tauri.Plugin {
 	return &tauri.Plugin{
-		Name:                 "shell",
-		GlobalAPI:            globalAPI,
-		InitializationScript: &rt.InitializationScript{Script: initIIFE, ForMainFrameOnly: true},
+		Name:                           "shell",
+		GlobalAPI:                      globalAPI,
+		InitializationScript:           &rt.InitializationScript{Script: initIIFE, ForMainFrameOnly: true},
+		InitializationScriptForVersion: clickScript,
 		Initialize: func(app *tauri.AppHandle, raw json.RawMessage) error {
 			var cfg Config
 			if len(raw) > 0 && string(raw) != "null" {

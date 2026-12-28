@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
@@ -100,5 +101,25 @@ func TestOpenerPathScopeAndDotfiles(t *testing.T) {
 	}
 	if ok, err := sc.IsPathAllowed(nil, filepath.Join(allowed, "readme.txt"), strPtr("/bin/sh")); err != nil || ok {
 		t.Fatalf("expected custom `with` on path to be refused, got ok=%v err=%v", ok, err)
+	}
+}
+
+func TestOpenerClickScript(t *testing.T) {
+	p := Init()
+	for _, tc := range []struct {
+		v                 string
+		skipSame, inherit bool
+	}{
+		{"2.0.0", true, false}, {"2.5.0", true, false}, {"2.5.1", false, false}, {"2.5.4", false, false},
+		{"2.7.2", false, false}, {"2.7.3", false, true}, {"", false, true},
+	} {
+		script := p.InitializationScriptForVersion(tc.v)
+		if !strings.Contains(script, "plugin:opener|open_url") || strings.Contains(script, "window.location.origin") != tc.skipSame || strings.Contains(script, "base[target]") != tc.inherit {
+			t.Errorf("wrong click listener for %q", tc.v)
+		}
+	}
+	disabled := NewBuilder().OpenJSLinksOnClick(false).Build()
+	if disabled.InitializationScript != nil || disabled.InitializationScriptForVersion != nil {
+		t.Fatal("click listener enabled for opted-out opener")
 	}
 }

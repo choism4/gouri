@@ -9,6 +9,10 @@ import (
 )
 
 func TestShellCommandVersions(t *testing.T) {
+	p := Init()
+	if p.InitializationScriptForVersion("2.3.5") != earlyInitIIFE || p.InitializationScriptForVersion("2.3.6") != initIIFE || p.InitializationScriptForVersion("") != initIIFE {
+		t.Fatal("unexpected shell link listener")
+	}
 	var s Shell
 	for _, x := range []struct {
 		v                  string
