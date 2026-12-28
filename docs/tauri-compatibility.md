@@ -417,9 +417,11 @@ the application's scripts to `script-src`, and a nonce for each `<style>` to
 nonce or a hash: put the directive on the list, such as `["style-src"]`, if the
 pages need it.
 
-A command that the capabilities do not allow is refused with
-`ERR_PERMISSION_DENIED: …` and the permission that is missing, where Tauri says
-`Command … not allowed by ACL`.
+On the Tauri bridge, a release build rejects commands denied by the
+capability rules with `Command … not allowed by ACL`. Development builds
+can include the matching permission and window or webview context. For
+example, a denied `plugin:fs|read_file` can name `fs:allow-read-file`.
+The Gouri router has its own `ERR_PERMISSION_DENIED` error code.
 
 Go code uses the same plugins with functions of `pkg/tauriplugin`, once the
 application is built (after its first `CreateWindow`, or while it runs):
