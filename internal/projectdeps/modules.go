@@ -10,7 +10,7 @@ import (
 )
 
 // Read returns the Go version and required modules. Only include optional
-// dependencies for drivers that the generated entry point imports.
+// dependencies for drivers and encodings that the generated entry point imports.
 func Read(repoPath string, drivers ...string) (goVersion string, indirectRequires []string) {
 	if repoPath == "" {
 		return "", nil

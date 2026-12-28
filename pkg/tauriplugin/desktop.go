@@ -173,8 +173,18 @@ func PositionerWithoutTray() Plugin { return plugin(tauripluginpositioner.InitWi
 // Process is tauri-plugin-process: a page can end or restart the application.
 func Process() Plugin { return plugin(tauripluginprocess.Init()) }
 
-// Shell is tauri-plugin-shell: a page can run the programs that the capabilities name.
+// Shell is tauri-plugin-shell with strict UTF-8, labeled UTF-8 and raw output.
+// Use ShellWithDecoder(shellencoding.Lookup) for other encodings. A page
+// can run the programs that the capabilities name.
 func Shell() Plugin { return plugin(tauripluginshell.Init()) }
+
+// ShellWithDecoder adds text encodings for the stdout and stderr of commands.
+// Migrated projects use ShellWithDecoder(shellencoding.Lookup). A lookup
+// returns nil for an unknown encoding. Raw bytes and the strict UTF-8 default
+// do not use the lookup.
+func ShellWithDecoder(lookup func(string) func([]byte) (string, error)) Plugin {
+	return plugin(tauripluginshell.InitWithDecoder(lookup))
+}
 
 // SingleInstance is tauri-plugin-single-instance. When the application is started again, the second process gives its
 // arguments and folder to started of the first one and ends. As in Tauri, add it before the other plugins. started does

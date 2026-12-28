@@ -205,6 +205,9 @@ func (p translatedPlugin) registration(c crate, setup pluginSetup, locked string
 	if setup.call != "" {
 		source = setup.call
 	}
+	if p.name == "shell" {
+		return "tauriplugin.ShellWithDecoder(shellencoding.Lookup)", []string{"shellencoding"}
+	}
 	if p.name == "positioner" && !c.has("tray-icon") {
 		return "tauriplugin.PositionerWithoutTray()", nil
 	}

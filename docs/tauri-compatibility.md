@@ -105,6 +105,7 @@ packages. For example, the following choices affect existing applications.
 | [Updater](../internal/port/tauripluginupdater/commands.go) | Before 2.7 an empty check returns metadata with `available: false`. From 2.7 it returns `null`. Versions 2.8 through 2.11 read `allowDowngrades` from the check request. From 2.12 the setting belongs to the plugin configuration. |
 | [HTTP](../internal/port/tauripluginhttp/lib.go) | Through 2.3 the guest receives a complete response. Versions 2.4.0 through 2.5.4 use channels with different end markers. From 2.5.5 the guest pulls chunks. In 2.10 cancellation can interrupt a pending body read. |
 | [Upload](../internal/port/tauripluginupload/lib.go) | Progress adds `transferSpeed` in 2.1 and `progressTotal` in 2.2. Upload `total` counts bytes read so far through 2.3.0. Newer versions report the file length. |
+| [Shell](../internal/port/tauripluginshell/commands.go) | `processGroup` joins the command options in 2.5. Earlier versions ignore it. `kill` becomes asynchronous in 2.5 and `open` in 2.0.2. |
 | [SQL](../internal/port/tauripluginsql/lib.go) | Versions before 2.6 ignore load options, including `autoCreate`. |
 | [Window state](../internal/port/tauripluginwindowstate/lib.go) | Saving and restoring require `flags` before 2.4. From 2.5.1 the monitor check uses the pre-maximize position and macOS stores the restorable content size. |
 
@@ -387,6 +388,15 @@ for the default format. Put named callbacks in the `Serialize` and
 `Deserialize` maps under the names passed by the original page in
 `serializeFnName` and `deserializeFnName`. For a single file opened from Go,
 pass `StoreSerialize(fn)` or `StoreDeserialize(fn)` to `OpenStore`.
+
+Migrated shell calls use `tauriplugin.ShellWithDecoder(shellencoding.Lookup)`.
+That [optional package](../pkg/tauriplugin/shellencoding/lookup.go) uses
+`golang.org/x/text` for the character tables. An unlabeled stream requires
+valid UTF-8. An explicit text label strips a matching Unicode BOM and
+replaces malformed input. `raw` returns numbers. Use `tauriplugin.Shell()`
+for UTF-8 and raw output alone. In versions before 2.4.1 the Rust child
+could signal termination before its last output. Gouri waits for both
+output readers, as the current plugin does.
 
 Known differences of the translated plugins: on Windows `opener` and `shell`
 pass the target to the chosen program as one quoted argument, and on Linux

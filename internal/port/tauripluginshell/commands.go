@@ -68,17 +68,46 @@ type JSCommandEvent struct {
 }
 
 type encodingWrapper struct {
-	raw bool
+	raw    bool
+	decode func([]byte) (string, error)
 }
 
 func decodeEventBuffer(line []byte, enc encodingWrapper) (Buffer, error) {
 	if enc.raw {
 		return Buffer{IsRaw: true, Raw: line}, nil
 	}
+	if enc.decode != nil {
+		s, err := enc.decode(line)
+		return Buffer{Text: s}, err
+	}
 	if !utf8.Valid(line) {
-		return Buffer{}, fmt.Errorf("invalid utf-8 sequence")
+		return Buffer{}, rustio.CheckUTF8(line)
 	}
 	return Buffer{IsRaw: false, Text: string(line)}, nil
+}
+
+// An explicit UTF-8 label strips a leading BOM and replaces each malformed
+// subsequence. With no label, Rust expects a valid String and reports errors.
+func decodeUTF8(data []byte) (string, error) {
+	if len(data) >= 3 && string(data[:3]) == "\xef\xbb\xbf" {
+		data = data[3:]
+	}
+	if utf8.Valid(data) {
+		return string(data), nil
+	}
+	var b strings.Builder
+	for len(data) > 0 {
+		r, n := utf8.DecodeRune(data)
+		if r == utf8.RuneError && n == 1 {
+			// Consume only the longest prefix of one malformed sequence.
+			for n < len(data) && !utf8.FullRune(data[:n+1]) {
+				n++
+			}
+		}
+		b.WriteRune(r)
+		data = data[n:]
+	}
+	return b.String(), nil
 }
 
 func newJSCommandEvent(ev CommandEvent, enc encodingWrapper) JSCommandEvent {
@@ -231,6 +260,7 @@ func prepareCmd(
 	args ExecuteArgs,
 	options CommandOptions,
 	scope ShellScope,
+	lookup EncodingLookup,
 ) (*Command, encodingWrapper, error) {
 	var command *Command
 	if options.Sidecar {
@@ -276,14 +306,22 @@ func prepareCmd(
 	}
 	enc := encodingWrapper{}
 	if options.Encoding != nil {
-		switch strings.ToLower(*options.Encoding) {
-		case "raw":
+		label := *options.Encoding
+		if label == "raw" {
 			command = command.SetRawOut(true)
 			enc.raw = true
-		case "utf-8", "utf8":
-			// Supported directly as UTF-8.
-		default:
-			return nil, encodingWrapper{}, errUnknownEncoding(*options.Encoding)
+		} else {
+			if lookup != nil {
+				enc.decode = lookup(label)
+			} else {
+				switch strings.ToLower(strings.Trim(label, " \t\n\r\f")) {
+				case "utf-8", "utf8", "unicode-1-1-utf-8", "unicode11utf8", "unicode20utf8", "x-unicode20utf8":
+					enc.decode = decodeUTF8
+				}
+			}
+			if enc.decode == nil {
+				return nil, encodingWrapper{}, errUnknownEncoding(label)
+			}
 		}
 	}
 	return command, enc, nil
@@ -378,7 +416,7 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 		if err != nil {
 			return fail(err)
 		}
-		command, enc, err := prepareCmd(app, program, args, options, scope)
+		command, enc, err := prepareCmd(app, program, args, options, scope, s.lookup)
 		if err != nil {
 			return fail(err)
 		}
@@ -386,19 +424,13 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 		if err != nil {
 			return fail(err)
 		}
-		var stdout, stderr any
-		if enc.raw {
-			stdout = Buffer{IsRaw: true, Raw: stdoutBytes}
-			stderr = Buffer{IsRaw: true, Raw: stderrBytes}
-		} else {
-			if !utf8.Valid(stdoutBytes) {
-				return fail(fmt.Errorf("invalid utf-8 sequence"))
-			}
-			if !utf8.Valid(stderrBytes) {
-				return fail(fmt.Errorf("invalid utf-8 sequence"))
-			}
-			stdout = string(stdoutBytes)
-			stderr = string(stderrBytes)
+		stdout, err := decodeEventBuffer(stdoutBytes, enc)
+		if err != nil {
+			return fail(err)
+		}
+		stderr, err := decodeEventBuffer(stderrBytes, enc)
+		if err != nil {
+			return fail(err)
 		}
 		return okBody(ChildProcessReturn{Code: code, Signal: signal, Stdout: stdout, Stderr: stderr})
 
@@ -424,7 +456,7 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 		if err != nil {
 			return fail(err)
 		}
-		command, enc, err := prepareCmd(app, program, args, options, scope)
+		command, enc, err := prepareCmd(app, program, args, options, scope, s.lookup)
 		if err != nil {
 			return fail(err)
 		}

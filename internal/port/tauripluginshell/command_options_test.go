@@ -92,3 +92,30 @@ func TestUntaggedShellArguments(t *testing.T) {
 		t.Errorf("ExecuteArgs: %+v %v", args, err)
 	}
 }
+
+func TestShellOutputEncoding(t *testing.T) {
+	for _, tc := range []struct{ raw, want, problem string }{
+		{"\xef\xbb\xbfhello", "hello", ""},
+		{"a\xe2\x82!", "a�!", "invalid utf-8 sequence of 2 bytes from index 1"},
+		{"\xff\xfe", "��", "invalid utf-8 sequence of 1 bytes from index 0"},
+		{"\xf0\x90\x80", "�", "incomplete utf-8 byte sequence from index 0"},
+	} {
+		data := []byte(tc.raw)
+		got, err := decodeEventBuffer(data, encodingWrapper{decode: decodeUTF8})
+		if err != nil || got.IsRaw || got.Text != tc.want {
+			t.Errorf("labeled %x -> %+v, %v", data, got, err)
+		}
+		got, err = decodeEventBuffer(data, encodingWrapper{})
+		if tc.problem == "" {
+			if err != nil || got.Text != tc.raw {
+				t.Errorf("strict %x: %+v %v", data, got, err)
+			}
+		} else if err == nil || err.Error() != tc.problem {
+			t.Errorf("strict %x: %v", data, err)
+		}
+		got, err = decodeEventBuffer(data, encodingWrapper{raw: true})
+		if err != nil || !got.IsRaw || string(got.Raw) != tc.raw {
+			t.Errorf("raw %x: %+v %v", data, got, err)
+		}
+	}
+}

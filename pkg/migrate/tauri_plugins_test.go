@@ -101,7 +101,7 @@ tauri-plugin-single-instance = "2"
 		t.Errorf("%q", report.Plugins)
 	}
 	last := -1
-	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", `tauriplugin.WindowState(tauriplugin.WithoutWindows("x"))`, "tauriplugin.Autostart()", "tauriplugin.Dialog()", "tauriplugin.FSWithOptions(tauriplugin.FSOptions{})", "tauriplugin.PersistedScope(tauriplugin.PersistedAssetScope())", "tauriplugin.Shell()", "tauriplugin.GlobalShortcut()", "tauriplugin.Log()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
+	for _, call := range []string{"gourirt.WithTauriPlugins(", "tauriplugin.SingleInstance(", `tauriplugin.WindowState(tauriplugin.WithoutWindows("x"))`, "tauriplugin.Autostart()", "tauriplugin.Dialog()", "tauriplugin.FSWithOptions(tauriplugin.FSOptions{})", "tauriplugin.PersistedScope(tauriplugin.PersistedAssetScope())", "tauriplugin.ShellWithDecoder(shellencoding.Lookup)", "tauriplugin.GlobalShortcut()", "tauriplugin.Log()", "tauriplugin.OS()", "tauriplugin.Store()", "tauriplugin.Updater()"} {
 		at := strings.Index(main, call)
 		if at <= last {
 			t.Errorf("%s is missing or in the wrong place", call)
@@ -310,6 +310,22 @@ tauri-plugin-store="2"
 	}
 }
 
+func TestShellEncodingDependency(t *testing.T) {
+	for _, plugin := range []string{"shell", "store"} {
+		t.Run(plugin, func(t *testing.T) {
+			report, main := pluginApp(t, `{"identifier":"org.example.app","productName":"App"}`, "[dependencies]\ntauri-plugin-"+plugin+"=\"2\"\n", "")
+			mod, err := os.ReadFile(filepath.Join(report.OutputDir, "go.mod"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := plugin == "shell"
+			if strings.Contains(string(mod), "golang.org/x/text ") != want || strings.Contains(main, "pkg/tauriplugin/shellencoding") != want || strings.Contains(main, "tauriplugin.ShellWithDecoder(shellencoding.Lookup)") != want {
+				t.Errorf("decoder import and dependencies do not match plugin %s", plugin)
+			}
+		})
+	}
+}
+
 func TestSQLFeatureMatrix(t *testing.T) {
 	for mask := 0; mask < 8; mask++ {
 		var features []string
@@ -375,7 +391,7 @@ tauri-plugin-process="2"`, "")
 	for _, fragment := range []string{
 		`if runtime.GOOS == "windows" {`, `if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {`,
 		`tauriplugin.SQLDrivers(tauriplugin.SQLite(), sqlpostgres.Driver())`,
-		`tauriplugin.SQLDrivers(sqlpostgres.Driver())`, `tauriplugin.Shell()`, `tauriplugin.Process()`,
+		`tauriplugin.SQLDrivers(sqlpostgres.Driver())`, `tauriplugin.ShellWithDecoder(shellencoding.Lookup)`, `tauriplugin.Process()`,
 	} {
 		if !strings.Contains(main, fragment) {
 			t.Errorf("missing %q in generated main", fragment)

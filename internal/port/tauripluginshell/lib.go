@@ -27,6 +27,7 @@ const initIIFE = `!function(){"use strict";async function e(e,t={},n){return win
 
 // Shell mirrors crate::Shell.
 type Shell struct {
+	lookup    EncodingLookup
 	before25  bool // no processGroup option and kill is synchronous
 	syncOpen  bool // before 2.0.2
 	mu        sync.Mutex
@@ -61,8 +62,15 @@ func (s *Shell) setVersion(version string) {
 }
 
 // Init mirrors tauri_plugin_shell::init.
-func Init() *tauri.Plugin {
+func Init() *tauri.Plugin { return InitWithDecoder(nil) }
+
+// EncodingLookup looks up a requested text encoding. Nil means unknown.
+type EncodingLookup func(string) func([]byte) (string, error)
+
+// InitWithDecoder adds the optional character sets to the shell plugin.
+func InitWithDecoder(lookup EncodingLookup) *tauri.Plugin {
 	return (&Shell{
+		lookup:    lookup,
 		openScope: openScopeFromConfig(ShellAllowlistOpen{Kind: OpenUnset}),
 		children:  map[uint32]*CommandChild{},
 	}).plugin()
