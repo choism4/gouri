@@ -19,31 +19,55 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-// DecodeConfigArgument applies the struct visitors first. This preserves
-// positional fields, aliases and the error from the first invalid member.
-func DecodeConfigArgument(input any, s tauriutils.ConfigSchema, uuidHint string) (tauriutils.Config, error) {
+// DecodeConfigArgument applies the same struct visitors to a whole Config
+// and to sections passed as standalone command arguments. Keep the target
+// untouched until all field validation and release-specific defaults pass.
+func DecodeConfigArgument(input any, s tauriutils.ConfigSchema, uuidHint string, dst any) error {
 	if uuidHint == "" {
 		uuidHint = "Uuid"
 	}
 	visitor := configVisitor{ConfigSchema: s, uuidHint: uuidHint}
 	reader := configReader.Load()
 	if reader == nil || reader.visitor != visitor {
-		reader = &configArgumentReader{visitor: visitor, read: visitor.config()}
+		reader = visitor.reader()
 		configReader.Store(reader)
 	}
-	raw, err := reader.read(input)
-	if err != nil {
-		return tauriutils.Config{}, err
+	switch dst := dst.(type) {
+	case *tauriutils.Config:
+		return readConfig(input, reader.config, s.DecodeCommandConfig, dst)
+	case *tauriutils.AppConfig:
+		return readConfig(input, reader.app, tauriutils.DecodeAppConfig, dst)
+	case *tauriutils.SecurityConfig:
+		return readConfig(input, reader.security, tauriutils.DecodeSecurityConfig, dst)
+	case *tauriutils.BuildConfig:
+		return readConfig(input, reader.build, tauriutils.DecodeBuildConfig, dst)
+	case *tauriutils.BundleConfig:
+		return readConfig(input, reader.bundle, s.DecodeCommandBundle, dst)
+	case *tauriutils.PluginConfig:
+		return readConfig(input, configPlugins, tauriutils.DecodeCommandPlugins, dst)
+	default:
+		return fmt.Errorf("unsupported Tauri configuration type %T", dst)
 	}
-	return s.DecodeCommandConfig(raw)
+}
+
+func readConfig[T any](input any, visit shape, decode func(any) (T, error), dst *T) error {
+	raw, err := visit(input)
+	if err != nil {
+		return err
+	}
+	out, err := decode(raw)
+	if err == nil {
+		*dst = out
+	}
+	return err
 }
 
 // A generated app normally has one locked release. Reuse its immutable
 // field descriptions, never any values from the previous command. Holding
 // one reader bounds memory even when several applications share a process.
 type configArgumentReader struct {
-	visitor configVisitor
-	read    shape
+	visitor                              configVisitor
+	config, app, security, build, bundle shape
 }
 
 var configReader atomic.Pointer[configArgumentReader]
@@ -358,24 +382,27 @@ func (c configVisitor) leftClick() shape {
 	return scalar[bool]
 }
 
-func (c configVisitor) config() shape {
-	return configRecord("Config",
+func (c configVisitor) reader() *configArgumentReader {
+	r := &configArgumentReader{visitor: c, security: c.securityConfig(), build: c.buildConfig(), bundle: c.bundleConfig()}
+	r.app = c.appConfig(r.security)
+	r.config = configRecord("Config",
 		shapeField{[]string{"$schema"}, optional(scalar[string]), isOption},
 		shapeField{[]string{"productName", "product-name"}, optional(scalar[string]), isOption},
 		shapeField{[]string{"mainBinaryName", "main-binary-name"}, optional(scalar[string]), isOption},
 		shapeField{[]string{"version"}, optional(c.version), hasDefault},
 		shapeField{[]string{"identifier"}, scalar[string], required},
-		shapeField{[]string{"app"}, c.appConfig(), hasDefault},
-		shapeField{[]string{"build"}, c.buildConfig(), hasDefault},
-		shapeField{[]string{"bundle"}, c.bundleConfig(), hasDefault},
+		shapeField{[]string{"app"}, r.app, hasDefault},
+		shapeField{[]string{"build"}, r.build, hasDefault},
+		shapeField{[]string{"bundle"}, r.bundle, hasDefault},
 		shapeField{[]string{"plugins"}, configPlugins, hasDefault},
 	)
+	return r
 }
 
-func (c configVisitor) appConfig() shape {
+func (c configVisitor) appConfig(security shape) shape {
 	return configRecord("AppConfig",
 		shapeField{[]string{"windows"}, c.windowConfigs(), hasDefault},
-		shapeField{[]string{"security"}, c.securityConfig(), hasDefault},
+		shapeField{[]string{"security"}, security, hasDefault},
 		shapeField{[]string{"trayIcon", "tray-icon"}, optional(c.trayIconConfig()), isOption},
 		shapeField{[]string{"macOSPrivateApi", "macos-private-api"}, scalar[bool], hasDefault},
 		shapeField{[]string{"withGlobalTauri", "with-global-tauri"}, scalar[bool], hasDefault},

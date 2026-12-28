@@ -4,7 +4,7 @@ The Rust app runs the same calls as the generated desktop backend in
 `TestMigratedInvokeWebview`. The page records the value or the rejection
 from each promise, including an absent argument, explicit null, unsigned
 and signed overflow, unexpected keys, a renamed command and byte vectors.
-The 1475 observations check which global APIs a project without plugins
+The 1496 observations check which global APIs a project without plugins
 exposes, including the binding for the core bundle. They include integers
 and byte vectors inside structs, options,
 sequences and maps. An ordered set checks nonzero values, element widths,
@@ -135,6 +135,9 @@ paths, startup flags, capabilities and build and bundle defaults.
 The `echo_config` command takes settings as data. Cases include the
 positional form, a duplicate alias, a deferred window, a runner, and
 nested errors from the pattern, file associations and installer options.
+The five section commands use AppConfig, BuildConfig, BundleConfig,
+SecurityConfig and PluginConfig as independent arguments and results.
+`read_security` returns the compiled security configuration alone.
 
 `replies.json` records Tauri 2.12.7 with tauri-macros 2.7.6 and
 serde_json 1.0.157, on Linux arm64 with WebKitGTK. The Go test checks the

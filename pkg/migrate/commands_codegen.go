@@ -489,10 +489,10 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 			}
 			break
 		}
-		if kind := tauriWindowName(rust); (kind == "Config" || kind == "WindowConfig") && len(p.commands) > 0 {
+		if kind := tauriWindowName(rust); configRecordType(kind) && len(p.commands) > 0 {
 			cmd := &p.commands[0]
 			version := cmd.windowVersion
-			if kind == "Config" && cmd.configUUIDHint != "" && cmd.configUUIDHint != "Uuid" {
+			if (kind == "Config" || kind == "BundleConfig") && cmd.configUUIDHint != "" && cmd.configUUIDHint != "Uuid" {
 				version += "|" + cmd.configUUIDHint
 			}
 			return withKeys(version)

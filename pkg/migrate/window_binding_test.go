@@ -294,3 +294,26 @@ func TestVersionedWindowConfigArgument(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigSectionBindings(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+	mod types {pub use tauri::utils::config::{AppConfig as Application,BuildConfig,BundleConfig,SecurityConfig};}
+	use types::{Application,BuildConfig,BundleConfig,SecurityConfig};
+	#[derive(serde::Deserialize,serde::Serialize)] struct AppConfig { name: String }
+	#[tauri::command] fn sections(app: Application, build: BuildConfig, bundle: Option<BundleConfig>, security: SecurityConfig, extras: Vec<tauri_utils::config::PluginConfig>, local: AppConfig) -> BuildConfig { build }
+	`, false)
+	if len(scan.Commands) != 1 {
+		t.Fatal(scan.Warnings)
+	}
+	scan.Commands[0].windowVersion = "2.9.2"
+	scan.Commands[0].configUUIDHint = "UuidBefore120"
+	src, _, err := generateBackendGoWithFallback("main", scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"tauricmd.AppConfig", "tauricmd.BuildConfig", "*tauricmd.BundleConfig", "tauricmd.SecurityConfig", "[]tauricmd.PluginConfig", `in.Decode("bundle", "2.9.2|UuidBefore120"`, `in.Decode("app", "2.9.2"`, `in.Decode("local", ""`} {
+		if !strings.Contains(string(src), s) {
+			t.Errorf("missing %s in binding:\n%s", s, src)
+		}
+	}
+}

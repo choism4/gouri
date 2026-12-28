@@ -187,3 +187,101 @@ func BenchmarkConfigArgument(b *testing.B) {
 		}
 	}
 }
+
+func TestConfigSections(t *testing.T) {
+	for _, v := range []string{"2.0.2", "2.8.2", "2.10.4", "2.11.1"} {
+		c := DefaultConfig(v)
+		c.Identifier = "reader"
+		parts := []struct {
+			key  string
+			part json.Marshaler
+			dst  json.Marshaler
+		}{
+			{"app", c.AppConfig(), new(AppConfig)},
+			{"build", c.BuildConfig(), new(BuildConfig)},
+			{"bundle", c.BundleConfig(), new(BundleConfig)},
+			{"security", c.SecurityConfig(), new(SecurityConfig)},
+			{"plugins", c.PluginConfig(), new(PluginConfig)},
+		}
+		full, err := c.MarshalJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var values map[string]json.RawMessage
+		if err := json.Unmarshal(full, &values); err != nil {
+			t.Fatal(err)
+		}
+		var app map[string]json.RawMessage
+		if err := json.Unmarshal(values["app"], &app); err != nil {
+			t.Fatal(err)
+		}
+		values["security"] = app["security"]
+		for _, part := range parts {
+			input, err := part.part.MarshalJSON()
+			if err != nil || string(input) != string(values[part.key]) {
+				t.Fatalf("%s/%s: extracted section %s, expected %s (%v)", v, part.key, input, values[part.key], err)
+			}
+			req := scalarArgs(string(input))
+			if err := req.Decode("input", v, part.dst); err != nil {
+				t.Fatalf("%s/%s: %v", v, part.key, err)
+			}
+			out, err := part.dst.MarshalJSON()
+			if err != nil || string(out) != string(input) {
+				t.Fatalf("%s/%s: %s != %s (%v)", v, part.key, out, input, err)
+			}
+		}
+	}
+}
+
+func TestConfigSectionErrors(t *testing.T) {
+	var b BundleConfig
+	req := scalarArgs(`{"windows":{"wix":{"upgradeCode":2}}}`)
+	for version, want := range map[string]string{"2.9.2": "expected a formatted UUID string", "2.9.2|UuidBefore120": "expected a UUID string"} {
+		if err := req.Decode("input", version, &b); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %s", version, err, want)
+		}
+	}
+	cfg := DefaultConfig("2.8.1").BuildConfig()
+	cfg.Features = &[]string{"keep"}
+	if err := json.Unmarshal([]byte(`{"features":false}`), &cfg); err == nil {
+		t.Fatal("bad features accepted")
+	}
+	if cfg.Features == nil || (*cfg.Features)[0] != "keep" || cfg.schema.Minor != 8 {
+		t.Fatal("failed decode changed the earlier result")
+	}
+}
+
+func TestConfigPluginOrder(t *testing.T) {
+	const input = `{"z":{"last":[{"x":3,"a":1}],"first":true},"a":1}`
+	for _, tc := range []struct {
+		preserve bool
+		want     string
+	}{
+		{false, `{"a":1,"z":{"first":true,"last":[{"a":1,"x":3}]}}`},
+		{true, `{"a":1,"z":{"last":[{"x":3,"a":1}],"first":true}}`},
+	} {
+		section := scalarArgs(input).WithPreserveOrder(tc.preserve)
+		var p PluginConfig
+		if err := section.Decode("input", "2.10.4", &p); err != nil {
+			t.Fatal(err)
+		}
+		whole := scalarArgs(`{"identifier":"reader","plugins":` + input + "}").WithPreserveOrder(tc.preserve)
+		var cfg Config
+		if err := whole.Decode("input", "2.10.4", &cfg); err != nil {
+			t.Fatal(err)
+		}
+		for _, src := range []PluginConfig{p, cfg.PluginConfig()} {
+			out, err := src.MarshalJSON()
+			if err != nil || string(out) != tc.want {
+				t.Fatalf("preserve=%v: %s, want %s (%v)", tc.preserve, out, tc.want, err)
+			}
+			if _, ok := src["z"].(json.RawMessage); !ok {
+				t.Fatalf("expected plugin data, got %T", src["z"])
+			}
+		}
+		raw, err := cfg.MarshalJSON()
+		if err != nil || !strings.Contains(string(raw), `"plugins":`+tc.want) {
+			t.Fatalf("preserve=%v: %s (%v)", tc.preserve, raw, err)
+		}
+	}
+}

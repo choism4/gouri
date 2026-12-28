@@ -379,7 +379,8 @@ var buildKeys = map[string]string{
 	"windows":                      "windows",
 }
 
-func decodeBuildConfig(v any) (BuildConfig, error) {
+// DecodeBuildConfig reads a BuildConfig from a parsed configuration value.
+func DecodeBuildConfig(v any) (BuildConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return BuildConfig{}, err
@@ -606,10 +607,10 @@ var configKeys = map[string]string{
 
 // DecodeConfigValue decodes a generic JSON value into Config matching serde's rules.
 func DecodeConfigValue(v any) (Config, error) {
-	return decodeConfigValue(v, decodeVersionString)
+	return decodeConfigValue(v, decodeVersionString, decodePluginConfig)
 }
 
-func decodeConfigValue(v any, version func(any) (*string, error)) (Config, error) {
+func decodeConfigValue(v any, version func(any) (*string, error), plugins func(any) (PluginConfig, error)) (Config, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return Config{}, err
@@ -649,12 +650,12 @@ func decodeConfigValue(v any, version func(any) (*string, error)) (Config, error
 		}
 	}
 	if val, ok := fm["app"]; ok {
-		if out.App, err = decodeAppConfig(val); err != nil {
+		if out.App, err = DecodeAppConfig(val); err != nil {
 			return Config{}, err
 		}
 	}
 	if val, ok := fm["build"]; ok {
-		if out.Build, err = decodeBuildConfig(val); err != nil {
+		if out.Build, err = DecodeBuildConfig(val); err != nil {
 			return Config{}, err
 		}
 	}
@@ -664,7 +665,7 @@ func decodeConfigValue(v any, version func(any) (*string, error)) (Config, error
 		}
 	}
 	if val, ok := fm["plugins"]; ok {
-		if out.Plugins, err = decodePluginConfig(val); err != nil {
+		if out.Plugins, err = plugins(val); err != nil {
 			return Config{}, err
 		}
 	}

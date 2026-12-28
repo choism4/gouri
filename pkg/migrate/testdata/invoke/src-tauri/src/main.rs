@@ -670,6 +670,39 @@ fn echo_config(value: tauri::Config) -> tauri::Config {
     value
 }
 
+use tauri::utils::config::{AppConfig, BuildConfig, BundleConfig, PluginConfig, SecurityConfig};
+
+#[tauri::command]
+fn echo_app_config(value: AppConfig) -> AppConfig {
+    value
+}
+
+#[tauri::command]
+fn echo_build_config(value: BuildConfig) -> BuildConfig {
+    value
+}
+
+#[tauri::command]
+fn echo_bundle_config(value: BundleConfig) -> BundleConfig {
+    value
+}
+
+#[tauri::command]
+fn echo_security_config(value: SecurityConfig) -> SecurityConfig {
+    value
+}
+
+#[tauri::command]
+fn echo_plugin_config(value: PluginConfig) -> PluginConfig {
+    value
+}
+
+#[tauri::command]
+fn read_security(app: tauri::AppHandle) -> SecurityConfig {
+    use tauri::Manager;
+    app.config().app.security.clone()
+}
+
 #[tauri::command]
 fn read_config(app: tauri::AppHandle) -> tauri::Config {
     use tauri::Manager;
@@ -1311,6 +1344,12 @@ fn main() {
             icon_input,
             read_icon,
             echo_config,
+            echo_app_config,
+            echo_build_config,
+            echo_bundle_config,
+            echo_security_config,
+            echo_plugin_config,
+            read_security,
             read_config,
             current_screen,
             primary_screen,

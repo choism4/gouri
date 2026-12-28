@@ -7,12 +7,25 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
+func configRecordType(name string) bool {
+	switch name {
+	case "Config", "AppConfig", "BuildConfig", "BundleConfig", "SecurityConfig", "PluginConfig", "WindowConfig":
+		return true
+	}
+	return false
+}
+
 // Resolve only paths owned by Tauri and dpi. A local Size or Position
 // should continue to use the application's own struct.
 func tauriWindowName(path string) string {
 	path = strings.TrimPrefix(path, "::")
+	for _, prefix := range []string{"tauri::utils::config::", "tauri_utils::config::"} {
+		if name, ok := strings.CutPrefix(path, prefix); ok && configRecordType(name) {
+			return name
+		}
+	}
 	switch path {
-	case "tauri::Config", "tauri::utils::config::Config", "tauri_utils::config::Config":
+	case "tauri::Config":
 		return "Config"
 	case "tauri::Monitor", "tauri::window::Monitor":
 		return "Monitor"
@@ -22,8 +35,6 @@ func tauriWindowName(path string) string {
 		return "PhysicalRect"
 	case "tauri::LogicalRect", "tauri_runtime::dpi::LogicalRect":
 		return "LogicalRect"
-	case "tauri::utils::config::WindowConfig", "tauri_utils::config::WindowConfig":
-		return "WindowConfig"
 	case "tauri::utils::config::WindowEffectsConfig", "tauri_utils::config::WindowEffectsConfig":
 		return "WindowEffectsConfig"
 	case "tauri::image::JsImage":
@@ -78,12 +89,15 @@ func windowBinding(rust string, resolve func(string) string) string {
 	if name == "" {
 		return ""
 	}
+	if configRecordType(name) {
+		return "tauricmd." + name
+	}
 	switch name {
 	case "u32":
 		return "uint"
 	case "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return "string"
-	case "Config", "Monitor", "Rect", "WindowConfig", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
+	case "Monitor", "Rect", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
 		return "tauricmd." + name
 	}
 	if !generic || !strings.HasSuffix(arg, ">") {

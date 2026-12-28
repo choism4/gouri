@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 
 	"github.com/choism4/gouri/internal/port/semver"
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 // ContextSource retains values that migration rebases or replaces. Only
@@ -196,7 +197,7 @@ func (s ConfigSchema) DecodeCommandConfig(v any) (Config, error) {
 			return nil, err
 		}
 		return literalVersion(text)
-	})
+	}, DecodeCommandPlugins)
 	if err != nil {
 		return Config{}, err
 	}
@@ -204,10 +205,41 @@ func (s ConfigSchema) DecodeCommandConfig(v any) (Config, error) {
 	return c, nil
 }
 
+// DecodeCommandPlugins keeps each plugin's serde_json::Value intact.
+// PluginConfig orders the plugin names, while nested objects retain the
+// order selected by the application's serde_json features. The project
+// loader still uses generic Go values for native plugin initialization.
+func DecodeCommandPlugins(v any) (PluginConfig, error) {
+	obj, err := serdeExpectObject(v)
+	if err != nil {
+		return nil, err
+	}
+	out := make(PluginConfig, len(obj.Pairs))
+	for _, p := range obj.Pairs {
+		value, err := serdejson.Marshal(p.Val)
+		if err != nil {
+			return nil, err
+		}
+		out[p.Key] = json.RawMessage(value)
+	}
+	return out, nil
+}
+
+// DecodeCommandBundle also applies the defaults specific to this release
+// when the command takes BundleConfig without its parent Config.
+func (s ConfigSchema) DecodeCommandBundle(v any) (BundleConfig, error) {
+	c, err := decodeBundleConfig(v)
+	if err != nil {
+		return BundleConfig{}, err
+	}
+	s.applyBundleDefaults(&c, v)
+	return c, nil
+}
+
 // MarshalConfig retains build settings provided as ordinary command data.
 // Only generate_context! resets these fields for a compiled application.
-func (s ConfigSchema) MarshalConfig(c Config) ([]byte, error) {
-	j := jsonBuf{context: &s}
+func (s *ConfigSchema) MarshalConfig(c interface{ writeJSON(*jsonBuf) }) ([]byte, error) {
+	j := jsonBuf{context: s}
 	c.writeJSON(&j)
 	return j.b.Bytes(), nil
 }

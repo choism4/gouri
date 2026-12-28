@@ -847,6 +847,15 @@ were outside that run.
    can read a version from a file. On older releases the order of object
    keys in plugin settings or a CSP map can change between Rust launches.
 
+   Commands can also take or return `AppConfig`, `BuildConfig`,
+   `BundleConfig`, `SecurityConfig` and `PluginConfig` from
+   `tauri::utils::config`. To return one section with its release-specific
+   field names, use the corresponding method on `tauricmd.Config`.
+   For example, `cfg.SecurityConfig()` retains the source schema when
+   `cfg` came from `tauricmd.CurrentConfig(ctx)`. Plugin values arrive
+   as `json.RawMessage`. Their nested objects follow the command's
+   `serde_json` key order and number representation.
+
    For a `tauri::Monitor` result, a Go command can call
    `tauricmd.CurrentMonitor(ctx)`, `PrimaryMonitor(ctx)`,
    `MonitorFromPoint(ctx, x, y)` or `AvailableMonitors(ctx)` in the

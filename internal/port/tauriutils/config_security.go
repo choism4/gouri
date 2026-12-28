@@ -1062,7 +1062,8 @@ var securityKeys = map[string]string{
 	"headers":        "headers",
 }
 
-func decodeSecurityConfig(v any) (SecurityConfig, error) {
+// DecodeSecurityConfig reads a SecurityConfig from a parsed configuration value.
+func DecodeSecurityConfig(v any) (SecurityConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return SecurityConfig{}, err
@@ -1508,7 +1509,8 @@ var appKeys = map[string]string{
 	"app-directories-override":        "appDirectoriesOverride",
 }
 
-func decodeAppConfig(v any) (AppConfig, error) {
+// DecodeAppConfig reads an AppConfig from a parsed configuration value.
+func DecodeAppConfig(v any) (AppConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return AppConfig{}, err
@@ -1534,7 +1536,7 @@ func decodeAppConfig(v any) (AppConfig, error) {
 		out.Windows = wins
 	}
 	if val, ok := fm["security"]; ok {
-		if out.Security, err = decodeSecurityConfig(val); err != nil {
+		if out.Security, err = DecodeSecurityConfig(val); err != nil {
 			return AppConfig{}, err
 		}
 	}

@@ -516,6 +516,30 @@ async function main(){
       linux:{rpm:{compression:{type:"zstd",level:-2}}}}},
     {identifier:settingsID,bundle:{fileAssociations:[{ext:["pdf"],role:"reader"}]}}
   ]) await test("echo_config",{value})
+  for(const [name,values] of [
+    ["echo_app_config", [
+      {windows:[{title:"Inbox",width:640,create:false}],"with-global-tauri":true},
+      {windows:[{width:0,label:4}]}, {trayIcon:{}}, []
+    ]],
+    ["echo_build_config", [
+      {runner:"cargo",features:["reader"],"additional-watch-directories":["ui"]},
+      {"frontend-dist":"../web",beforeDevCommand:{script:"dev",wait:true}},
+      {features:false}, {devUrl:"relative"}
+    ]],
+    ["echo_bundle_config", [
+      {targets:["deb","rpm"],windows:{wix:{upgradeCode:"67e5504410b1426f9247bb680e5fe0c8"}}},
+      {windows:{wix:{upgradeCode:false}}}, {fileAssociations:[{role:"Editor"}]},
+      {targets:"pacman"}
+    ]],
+    ["echo_security_config", [
+      {assetProtocol:{enable:true,scope:["$HOME/Books/**"]}},
+      {pattern:{use:"brownfield"},capabilities:["main"]}, {csp:true}, {headers:4}
+    ]],
+    ["echo_plugin_config", [
+      {books:{theme:"dark",page:1}}, {}, [], null
+    ]]
+  ]) for(const value of values) await test(name,{value})
+  await test("read_security",{})
   result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
   await invoke("finish",{text:JSON.stringify(replies)})
 }
