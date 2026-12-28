@@ -74,12 +74,52 @@ func TestTaggedVariantsAndUnsupportedLayouts(t *testing.T) {
 		t.Fatalf("%+v", s.Enums)
 	}
 	for _, e := range s.Enums {
-		if (e.Name == "Tab") != (e.Tagged != nil) {
+		if (e.Name == "Tab" || e.Name == "Unmarked") != (e.Tagged != nil) {
 			t.Errorf("%s tagged = %+v", e.Name, e.Tagged)
 		}
 	}
 	src, _, err := generateBackendGoWithFallback("main", s.Structs, s.Enums, nil, nil, false, true)
-	if err != nil || !strings.Contains(string(src), "tauricmd.Enum{") || strings.Contains(string(src), "switch value :=") {
+	if err != nil || !strings.Contains(string(src), "tauricmd.Enum{") || !strings.Contains(string(src), ".Untagged(data)") {
 		t.Errorf("%v\n%s", err, src)
+	}
+}
+
+func TestUntaggedVariantOrderAndDefaults(t *testing.T) {
+	scan := ParseRustSourceWithOptions("lib.rs", `
+	    #[derive(Deserialize,Default)] #[serde(untagged,rename="Wire")]
+	    enum Draft { Named {text:String}, Value(String), #[default] None }
+	    #[derive(Deserialize)] #[serde(tag="event")]
+	    enum Action { Save {name:String}, #[serde(untagged)] Legacy(String), #[serde(untagged)] Missing }
+	    #[derive(Deserialize)] struct Page { #[serde(default)] draft:Draft }
+	    #[tauri::command] fn save(page:Page,action:Action){}
+	`, false)
+	if len(scan.Enums) != 2 || len(scan.Structs) != 1 || scan.Structs[0].Fields[0].DefaultJSON != "null" {
+		t.Fatalf("missing unit default: %+v", scan.Structs)
+	}
+	for _, e := range scan.Enums {
+		if e.Tagged == nil || len(e.Tagged.Variants) != 3 {
+			t.Fatalf("%+v", e)
+		}
+		for i, v := range e.Tagged.Variants {
+			if v.Untagged != (i > 0 || e.Name == "Draft") {
+				t.Errorf("%s.%s untagged=%v", e.Name, v.RustName, v.Untagged)
+			}
+		}
+	}
+	src, _, err := generateBackendGoWithFallback("main", scan.Structs, scan.Enums, nil, scan.Commands, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, order := range [][]string{
+		{"var next DraftNamed", "var next DraftValue", "var next DraftNone", "data did not match any variant of untagged enum Draft"},
+		{"dst.decodeTagged(data)", "var next ActionLegacy", "var next ActionMissing"},
+	} {
+		rest := string(src)
+		for _, marker := range order {
+			var ok bool
+			if _, rest, ok = strings.Cut(rest, marker); !ok {
+				t.Fatalf("missing or out of order: %q", marker)
+			}
+		}
 	}
 }

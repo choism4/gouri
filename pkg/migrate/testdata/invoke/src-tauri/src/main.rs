@@ -179,6 +179,66 @@ enum StrictReply {
 fn echo_display_action(value: DisplayAction) -> DisplayAction { value }
 #[tauri::command]
 fn echo_strict_reply(value: StrictReply) -> StrictReply { value }
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged, rename="Item")]
+enum IncomingItem {
+    Missing,
+    Legacy(u8),
+    Id(DocumentId),
+    Text(DisplayName),
+    Position(i8, Option<i8>),
+    Link { url: String, #[serde(default)] auto_open: bool },
+    File { path: String },
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+enum Search {
+    Id { id:u8, #[serde(default)] count: u8 },
+    Query { term: String, #[serde(default)] page: u16 },
+    Flags(Vec<bool>),
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all="camelCase")]
+enum Fallback {
+    Enabled,
+    Item(u8),
+    #[serde(untagged)]
+    Legacy(String),
+}
+#[tauri::command]
+fn echo_input(value: IncomingItem) -> IncomingItem { value }
+#[tauri::command]
+fn echo_search(value: Search) -> Search { value }
+#[tauri::command]
+fn echo_fallback(value: Fallback) -> Fallback { value }
+
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Content {
+    Record { key: String, #[serde(default)] enabled: bool },
+    Empty(),
+    Missing,
+    Args(Option<String>, #[serde(default)] bool),
+    Fallback { #[serde(alias="q")] query: String },
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag="kind",rename_all="camelCase")]
+enum Source {
+    File { path: String },
+    Empty,
+    #[serde(untagged)]
+    Old { path: String, #[serde(default)] hidden: bool },
+    #[serde(untagged)]
+    Missing,
+}
+#[tauri::command]
+fn echo_content(value: Content) -> Content { value }
+#[tauri::command]
+fn echo_source(value: Source) -> Source { value }
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -672,6 +732,11 @@ fn main() {
             echo_reply,
             echo_display_action,
             echo_strict_reply,
+            echo_input,
+            echo_search,
+            echo_fallback,
+            echo_content,
+            echo_source,
             echo_view,
             echo_record,
             list_bytes,

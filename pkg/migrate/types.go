@@ -90,7 +90,7 @@ type MigratedMenuItem struct {
 
 // RustEnum represents a Rust enum declaration extracted from Rust source.
 type RustEnum struct {
-	// Tagged is set for payload variants or an explicit tag layout.
+	// Tagged describes payload variants and non-default tag layouts.
 	Tagged *RustTaggedEnum `json:"tagged,omitempty"`
 	// Variants is set only for supported externally tagged unit enums.
 	Variants   []RustVariant `json:"variants,omitempty"`
@@ -100,8 +100,8 @@ type RustEnum struct {
 	Line       int           `json:"line"`
 }
 
-// RustTaggedEnum keeps the layout of a Serde sum type. Empty Tag means
-// an externally tagged value, even if some variants carry data.
+// RustTaggedEnum keeps the layout of a Serde sum type. A variant
+// without a tag may also follow the tagged cases as a fallback.
 type RustTaggedEnum struct {
 	Tag               string        `json:"tag,omitempty"`
 	Content           string        `json:"content,omitempty"`
@@ -111,6 +111,7 @@ type RustTaggedEnum struct {
 
 // RustVariant is a variant in source order. Unit variants have no payload.
 type RustVariant struct {
+	Untagged bool        `json:"untagged,omitempty"`
 	Payload  *RustStruct `json:"payload,omitempty"`
 	goName   string
 	RustName string   `json:"rustName"`

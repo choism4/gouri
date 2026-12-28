@@ -245,6 +245,22 @@ async function main(){
   for (const value of [null,{type:"ready",a:1},{type:"ready",z:2},{type:"ready",data:"a"},{type:"count",data:-1,zz:0},{type:"count",data:3,z:0},{type:"upload",data:{key:true}},{type:"upload",data:["a"]},{type:{ready:null}},{type:{ready:0}},{data:{},type:"missing"},["unknown"],["count",-1,3],["upload",["filename"]],["ready",1]]) await test("echo_strict_reply",{value})
   for (const value of [["ready",0],["move_to"],["move_to",1],["move_to",1,2,3],["resize",3],["unknown",1],{kind:{}},{kind:[]},{kind:241}]) await test("echo_action",{value})
   for (const value of [["done",1],["setSize"],["point",[]],{kind:"move",value:"a"}, {kind:"point",value:3}, {kind:"point"}, {kind:{label:null}}, {kind:[]}, {kind:"move",value: [1,true,2]}]) await test("echo_reply",{value})
+  for (const value of [
+    null, 1, 255, 256, 65535, -1, 65536, 3.25, "legacy", {}, true, [], [1], [0,null], [1,2], [1,2,3],
+    ["link",true], [true,false], {path:"a"},{path:"b",url:"link"},{url:"x",auto_open:true},{url:null,path:"p"},{url:"a",junk:false}
+  ]) await test("echo_input",{value})
+  for (const value of [
+    null,0,true,"a",{},[],[1],["x"],["x",1],[true],[false,true],{id:1},{id:234,term:"fallback"},{id:256,term:"fallback"},
+    {term:"Tauri"},{term:"app",page:0,filter:true},{count:1}
+  ]) await test("echo_search",{value})
+  for (const value of [null,false,"enabled","old","item",{enabled:null},{item:1},{item:-1},{unknown:true},[]]) await test("echo_fallback",{value})
+
+  for (const value of [
+    null, 0, true, [], [null], [null,false], ["x"], ["x",true], ["x",true,4], {}, {key:"k"}, {key:"k",extra:1}, {q:"q"}, {query:"q",q:"x"},{query:"q",enabled:true}
+  ]) await test("echo_content",{value})
+  for (const value of [
+    null, [], false, "file", {}, {kind:"file"}, {kind:"file",path:"p"}, {kind:"empty",path:"p"}, {kind:"old",path:"p"}, {path:"p"}, {hidden:true,path:"p"}, {kind:"unknown",path:"p"},["file","p"]
+  ]) await test("echo_source",{value})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

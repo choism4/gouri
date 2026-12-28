@@ -53,42 +53,81 @@ func (p serdePlan) taggedEnum(b *bytes.Buffer, e RustEnum) {
 		}
 		fmt.Fprintf(b, "func (%s) is%s() {}\n\n", v.goName, e.Name)
 	}
-	fmt.Fprintf(b, "func(dst *%s) UnmarshalJSON(data []byte)error{\nvariant,err:= (%s{}).wire().Decode(data,\n", e.Name, e.Name)
-	emitVariantNames(b, l.Variants)
-	b.WriteString(")\nif err!=nil{return err}\nswitch variant.Name{\n")
-	for _, v := range l.Variants {
-		fmt.Fprintf(b, "case %q:\nvar next %s\n", v.JSONName, v.goName)
-		if v.Payload == nil {
-			fmt.Fprintf(b, "err=variant.Unit(%q)\n", v.RustName)
-		} else {
-			s := p.types[v.goName]
-			switch s.Shape {
-			case "newtype":
-				b.WriteString("err=variant.Newtype(")
-				p.field(b, s.Fields[0], "next")
-				b.WriteString("})\n")
-			case "tuple":
-				p.readFields(b, s.Fields, "next")
-				fmt.Fprintf(b, "err=variant.Tuple(%q,fields...)\n", v.RustName)
-			default:
-				p.readFields(b, s.Fields, "next")
-				fmt.Fprintf(b, "err=variant.Struct(%q,fields...)\n", v.RustName)
-			}
-		}
-		b.WriteString("if err==nil{dst.Variant=next}\n")
+	split := slices.IndexFunc(l.Variants, func(v RustVariant) bool { return v.Untagged })
+	if split == -1 {
+		split = len(l.Variants)
 	}
-	b.WriteString("}\nreturn err\n}\n\n")
+	if split > 0 {
+		method := "UnmarshalJSON"
+		if split < len(l.Variants) {
+			method = "decodeTagged"
+		}
+		fmt.Fprintf(b, "func(dst *%s) %s(data []byte)error{\nvariant,err:= (%s{}).wire().Decode(data,\n", e.Name, method, e.Name)
+		emitVariantNames(b, l.Variants[:split])
+		b.WriteString(")\nif err!=nil{return err}\nswitch variant.Name{\n")
+		for _, v := range l.Variants[:split] {
+			fmt.Fprintf(b, "case %q:\n", v.JSONName)
+			p.decodeVariant(b, v)
+			b.WriteString("if err==nil{dst.Variant=next}\n")
+		}
+		b.WriteString("}\nreturn err\n}\n\n")
+	}
+	if split < len(l.Variants) {
+		fmt.Fprintf(b, "func(dst *%s) UnmarshalJSON(data []byte)error{\n", e.Name)
+		if split > 0 {
+			b.WriteString("if err:=dst.decodeTagged(data);err==nil{return nil}\n")
+		}
+		// Serde tries each untagged case on the original value. Never let
+		// fields written by a failed attempt reach another alternative.
+		fmt.Fprintf(b, "variant,err:=(%s{}).wire().Untagged(data)\nif err!=nil{return err}\n", e.Name)
+		for _, v := range l.Variants[split:] {
+			b.WriteString("{\n")
+			p.decodeVariant(b, v)
+			b.WriteString("if err==nil{dst.Variant=next;return nil}\n}\n")
+		}
+		fmt.Fprintf(b, "return fmt.Errorf(%q)\n}\n\n", "data did not match any variant of untagged enum "+e.RustName)
+	}
 	fmt.Fprintf(b, "func(src %s) MarshalJSON()([]byte,error){\nswitch ", e.Name)
 	if withPayload {
 		b.WriteString("value:=")
 	}
 	b.WriteString("src.Variant.(type){\n")
 	for _, v := range l.Variants {
-		fmt.Fprintf(b, "case %s,*%s:\nreturn src.wire().Marshal(%q", v.goName, v.goName, v.JSONName)
+		fmt.Fprintf(b, "case %s,*%s:\n", v.goName, v.goName)
+		if v.Untagged {
+			if v.Payload == nil {
+				b.WriteString("return []byte(\"null\"),nil\n")
+			} else {
+				b.WriteString("return ipc.MarshalTauriJSON(value)\n")
+			}
+			continue
+		}
+		fmt.Fprintf(b, "return src.wire().Marshal(%q", v.JSONName)
 		if v.Payload != nil {
 			b.WriteString(",value")
 		}
 		b.WriteString(")\n")
 	}
 	fmt.Fprintf(b, "}\nreturn nil,fmt.Errorf(%q)\n}\n\n", e.Name+" needs a variant")
+}
+
+func (p serdePlan) decodeVariant(b *bytes.Buffer, v RustVariant) {
+	fmt.Fprintf(b, "var next %s\n", v.goName)
+	if v.Payload == nil {
+		fmt.Fprintf(b, "err=variant.Unit(%q)\n", v.RustName)
+	} else {
+		s := p.types[v.goName]
+		switch s.Shape {
+		case "newtype":
+			b.WriteString("err=variant.Newtype(")
+			p.field(b, s.Fields[0], "next")
+			b.WriteString("})\n")
+		case "tuple":
+			p.readFields(b, s.Fields, "next")
+			fmt.Fprintf(b, "err=variant.Tuple(%q,fields...)\n", v.RustName)
+		default:
+			p.readFields(b, s.Fields, "next")
+			fmt.Fprintf(b, "err=variant.Struct(%q,fields...)\n", v.RustName)
+		}
+	}
 }

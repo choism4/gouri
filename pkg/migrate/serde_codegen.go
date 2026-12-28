@@ -29,6 +29,17 @@ func serdeMethods(s RustStruct) (decode, encode bool) {
 
 func planSerde(plan *normalizedCodegenPlan, app bool) serdePlan {
 	p := serdePlan{types: make(map[string]RustStruct, len(plan.structs)), plan: plan, app: app}
+	if app {
+		for _, e := range plan.enums {
+			if e.Tagged != nil {
+				for _, v := range e.Tagged.Variants {
+					if v.Untagged && v.Payload != nil {
+						p.marshalIPC = true
+					}
+				}
+			}
+		}
+	}
 	for _, s := range plan.structs {
 		p.types[s.Name] = s
 	}

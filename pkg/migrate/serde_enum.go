@@ -13,7 +13,7 @@ import (
 func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVariant {
 	var layout RustTaggedEnum
 	var fieldRule string
-	var hasPayload bool
+	var hasPayload, untagged bool
 	body := strings.TrimSpace(decl)
 	if !strings.HasPrefix(body, "{") || !strings.HasSuffix(body, "}") {
 		return nil
@@ -50,6 +50,8 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 				case "content":
 					layout.Content = value
 				}
+			case "untagged":
+				untagged = true
 			case "deny_unknown_fields":
 				layout.DenyUnknownFields = true
 			case "rename", "bound", "crate", "":
@@ -64,7 +66,7 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 		if item == "" {
 			continue
 		}
-		var v RustVariant
+		v := RustVariant{Untagged: untagged}
 		fieldsRule := fieldRule
 		renamed := false
 		for strings.HasPrefix(item, "#[") {
@@ -104,6 +106,8 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 						return nil
 					}
 					v.Aliases = append(v.Aliases, name)
+				case "untagged":
+					v.Untagged = true
 				case "other":
 					v.Other = true
 				case "":
@@ -139,9 +143,13 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 		if !renamed {
 			v.JSONName = serdeVariantName(v.RustName, rule)
 		}
+		if !v.Untagged && len(variants) > 0 && variants[len(variants)-1].Untagged {
+			// Serde allows untagged alternatives only as a final group.
+			return nil
+		}
 		variants = append(variants, v)
 	}
-	if len(variants) > 0 && (layout.Tag != "" || hasPayload) {
+	if len(variants) > 0 && (layout.Tag != "" || hasPayload || variants[len(variants)-1].Untagged) {
 		layout.Variants = variants
 		e.Tagged = &layout
 		return nil
@@ -199,7 +207,9 @@ func (m *rustModule) recordVariants(e RustEnum) {
 			continue
 		}
 		var value any = v.JSONName
-		if e.Tagged != nil && e.Tagged.Tag != "" {
+		if v.Untagged {
+			value = nil
+		} else if e.Tagged != nil && e.Tagged.Tag != "" {
 			value = map[string]string{e.Tagged.Tag: v.JSONName}
 		}
 		js, _ := json.Marshal(value)
