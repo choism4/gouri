@@ -106,6 +106,10 @@ type Config struct {
 }
 
 func (c *Config) UnmarshalJSON(data []byte) error {
+	return c.decode(data, updaterAPI{})
+}
+
+func (c *Config) decode(data []byte, api updaterAPI) error {
 	v, err := serdejson.Parse(data)
 	if err != nil {
 		return err
@@ -114,16 +118,19 @@ func (c *Config) UnmarshalJSON(data []byte) error {
 	flag := func(name, alias string) serdejson.Field {
 		return serdejson.Field{Name: name, Aliases: []string{alias}, Default: true}
 	}
-	if err := decodeStruct(v, "Config",
-		field{flag("dangerousInsecureTransportProtocol", "dangerous-insecure-transport-protocol"), &c.DangerousInsecureTransportProtocol},
-		field{flag("dangerousAcceptInvalidCerts", "dangerous-accept-invalid-certs"), &c.DangerousAcceptInvalidCerts},
-		field{flag("dangerousAcceptInvalidHostnames", "dangerous-accept-invalid-hostnames"), &c.DangerousAcceptInvalidHostnames},
-		field{serdejson.Field{Name: "endpoints", Default: true}, func(v any) error { return decodeURLs(v, &c.Endpoints) }},
-		field{serdejson.Field{Name: "pubkey"}, &c.Pubkey},
-		field{flag("requireSignedVersion", "require-signed-version"), &c.RequireSignedVersion},
-		field{flag("allowDowngrades", "allow-downgrades"), &c.AllowDowngrades},
-		field{serdejson.Field{Name: "windows", Optional: true}, &c.Windows},
-	); err != nil {
+	fields := []field{
+		{flag("dangerousInsecureTransportProtocol", "dangerous-insecure-transport-protocol"), &c.DangerousInsecureTransportProtocol},
+		{flag("dangerousAcceptInvalidCerts", "dangerous-accept-invalid-certs"), &c.DangerousAcceptInvalidCerts},
+		{flag("dangerousAcceptInvalidHostnames", "dangerous-accept-invalid-hostnames"), &c.DangerousAcceptInvalidHostnames},
+		{serdejson.Field{Name: "endpoints", Default: true}, func(v any) error { return decodeURLs(v, &c.Endpoints) }},
+		{serdejson.Field{Name: "pubkey"}, &c.Pubkey},
+		{flag("requireSignedVersion", "require-signed-version"), &c.RequireSignedVersion},
+	}
+	if !api.before(12) {
+		fields = append(fields, field{flag("allowDowngrades", "allow-downgrades"), &c.AllowDowngrades})
+	}
+	fields = append(fields, field{serdejson.Field{Name: "windows", Optional: true}, &c.Windows})
+	if err := decodeStruct(v, "Config", fields...); err != nil {
 		return err
 	}
 	return validateEndpoints(c.Endpoints, c.DangerousInsecureTransportProtocol)

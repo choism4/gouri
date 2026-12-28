@@ -8,14 +8,16 @@ package tauripluginupdater
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 )
 
-type header = [2]string
+type header = plugincommand.StringPair
 
 // downloadEvent is DownloadEvent.
 type downloadEvent struct {
@@ -80,8 +82,40 @@ func check(b *UpdaterBuilder, table *resources.ResourceTable, headers *[]header,
 		return nil, err
 	}
 	update, err := updater.Check(context.Background())
-	if err != nil || update == nil {
+	if err != nil {
 		return nil, err
+	}
+	return checkMetadata(b.context.api, table, update), nil
+}
+
+// Until 2.7 the guest tested the available flag even for an empty
+// response. From 2.7 it tests for null and expects RFC 3339 dates.
+func checkMetadata(api updaterAPI, table *resources.ResourceTable, update *Update) any {
+	if api.before(7) {
+		m := map[string]any{"available": update != nil, "rid": nil, "currentVersion": "", "version": "", "date": nil, "body": nil}
+		if !api.before(4) {
+			m["rawJson"] = nil
+		}
+		if update != nil {
+			m["rid"] = table.Add(update)
+			m["currentVersion"], m["version"], m["body"] = update.CurrentVersion, update.Version, update.Body
+			if !api.before(4) {
+				m["rawJson"] = update.RawJSON
+			}
+			if date := update.Date; date != nil {
+				// time::OffsetDateTime's Display includes an unpadded hour,
+				// at least one decimal digit and offset seconds.
+				frac := date.Format(".999999999")
+				if frac == "" {
+					frac = ".0"
+				}
+				m["date"] = fmt.Sprintf("%s %d:%s%s %s", date.Format("2006-01-02"), date.Hour(), date.Format("04:05"), frac, date.Format("-07:00:00"))
+			}
+		}
+		return m
+	}
+	if update == nil {
+		return nil
 	}
 	m := metadata{CurrentVersion: update.CurrentVersion, Version: update.Version, Body: update.Body, RawJSON: update.RawJSON}
 	if update.Date != nil {
@@ -89,7 +123,7 @@ func check(b *UpdaterBuilder, table *resources.ResourceTable, headers *[]header,
 		m.Date = &date
 	}
 	m.RID = table.Add(update)
-	return m, nil
+	return m
 }
 
 // request gives the update of a page with what one command asks for instead.
@@ -204,17 +238,24 @@ func (a *arguments) channel(key string) (c ipc.Channel) {
 }
 
 // extendAPI is tauri::generate_handler![check, download, install, download_and_install].
-func extendAPI(builder func() (*UpdaterBuilder, error), i ipc.Invoke) bool {
+func extendAPI(api updaterAPI, builder func() (*UpdaterBuilder, error), i ipc.Invoke) bool {
 	var run func(a *arguments, table *resources.ResourceTable) func() (any, error)
 	switch i.Message.Command() {
 	case "check":
 		run = func(a *arguments, table *resources.ResourceTable) func() (any, error) {
 			headers, timeout := argument[*[]header](a, "headers"), argument[*uint64](a, "timeout")
 			proxy, target := argument[*string](a, "proxy"), argument[*string](a, "target")
+			var allow *bool
+			if !api.before(8) && api.before(12) {
+				allow = argument[*bool](a, "allowDowngrades")
+			}
 			return func() (any, error) {
 				b, err := builder()
 				if err != nil {
 					return nil, err
+				}
+				if allow != nil && *allow {
+					b.VersionComparator(func(current Version, release *RemoteRelease) bool { return release.Version != current })
 				}
 				return check(b, table, headers, timeout, proxy, target)
 			}
@@ -231,14 +272,20 @@ func extendAPI(builder func() (*UpdaterBuilder, error), i ipc.Invoke) bool {
 	case "install":
 		run = func(a *arguments, table *resources.ResourceTable) func() (any, error) {
 			update, bytes := argument[resources.ResourceId](a, "updateRid"), argument[resources.ResourceId](a, "bytesRid")
-			restart := argument[*bool](a, "restartAfterInstall")
+			var restart *bool
+			if !api.before(11) {
+				restart = argument[*bool](a, "restartAfterInstall")
+			}
 			return func() (any, error) { return install(table, update, bytes, restart) }
 		}
 	case "download_and_install":
 		run = func(a *arguments, table *resources.ResourceTable) func() (any, error) {
 			rid, onEvent := argument[resources.ResourceId](a, "rid"), a.channel("onEvent")
 			headers, timeout := argument[*[]header](a, "headers"), argument[*uint64](a, "timeout")
-			restart := argument[*bool](a, "restartAfterInstall")
+			var restart *bool
+			if !api.before(11) {
+				restart = argument[*bool](a, "restartAfterInstall")
+			}
 			return func() (any, error) {
 				defer onEvent.Close()
 				return downloadAndInstall(table, rid, onEvent, headers, timeout, restart)

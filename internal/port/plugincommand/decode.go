@@ -201,3 +201,30 @@ func DecodeUnit(data []byte, dst *string, known ...string) error {
 	*dst = name
 	return nil
 }
+
+// StringPair decodes a Rust (String, String) tuple. Serde reports different
+// length errors for tuples and fixed arrays.
+type StringPair [2]string
+
+func (p *StringPair) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return ipc.InvalidType(v, "a tuple of size 2")
+	}
+	for i := range p {
+		if i == len(list) {
+			return fmt.Errorf("invalid length %d, expected a tuple of size 2", i)
+		}
+		if err := ipc.DecodeValue(list[i], &p[i]); err != nil {
+			return err
+		}
+	}
+	if len(list) > 2 {
+		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(list))
+	}
+	return nil
+}

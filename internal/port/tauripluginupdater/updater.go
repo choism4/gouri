@@ -153,6 +153,7 @@ func (r *RemoteRelease) platform(target string) (ReleaseManifestPlatform, error)
 // updaterContext is UpdaterContext, without what a Go program cannot reach. The last fields are read by the
 // installers for macOS and Windows.
 type updaterContext struct {
+	api    updaterAPI
 	config Config
 
 	runOnMainThread     func(func()) error
@@ -319,9 +320,11 @@ func (u *Updater) Check(ctx context.Context) (*Update, error) {
 	var lastError error
 	for _, endpoint := range u.context.config.Endpoints {
 		// replace {{current_version}}, {{target}}, {{arch}} and {{bundle_type}} in the provided URL
-		address, err := url.Parse(substitute(endpoint.String(), [][2]string{
-			{"current_version", version}, {"target", target}, {"arch", u.arch}, {"bundle_type", installer},
-		}))
+		vars := [][2]string{{"current_version", version}, {"target", target}, {"arch", u.arch}}
+		if !u.context.api.before(10) {
+			vars = append(vars, [2]string{"bundle_type", installer})
+		}
+		address, err := url.Parse(substitute(endpoint.String(), vars))
 		if err != nil {
 			return nil, err
 		}
@@ -341,14 +344,19 @@ func (u *Updater) Check(ctx context.Context) (*Update, error) {
 			response.Body.Close()
 			continue
 		}
+		errorURL := response.URL
+		if u.context.api.before(10) {
+			// reqwest 0.12 did not attach the URL to decode errors.
+			errorURL = ""
+		}
 		body, err := io.ReadAll(response.Body)
 		response.Body.Close()
 		if err != nil {
-			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: response.URL, Cause: err}
+			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: errorURL, Cause: err}
 		}
 		value, err := serdejson.Parse(body)
 		if err != nil {
-			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: response.URL, Cause: err}
+			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: errorURL, Cause: err}
 		}
 		rawJSON = jsonValue(value)
 		if release, lastError = decodeRemoteRelease(rawJSON); lastError == nil {
@@ -461,6 +469,17 @@ func (u *Updater) updateFromRelease(release *RemoteRelease, rawJSON any, target 
 
 // getURLs is get_urls.
 func (u *Updater) getURLs(release *RemoteRelease, installer string) (ReleaseManifestPlatform, error) {
+	if u.context.api.before(10) {
+		name := updaterOS(runtime.GOOS) + "-" + u.arch
+		if u.target != nil {
+			name = *u.target
+		}
+		p, err := release.platform(name)
+		if err != nil {
+			return p, fmt.Errorf("the platform `%s` was not found on the response `platforms` object", name)
+		}
+		return p, nil
+	}
 	// Use the user provided target
 	if u.target != nil {
 		return release.platform(*u.target)
@@ -589,7 +608,11 @@ func (r request) send(ctx context.Context) (*reqwest.Response, error) {
 		client.TLS = &tls.Config{InsecureSkipVerify: true, VerifyConnection: verifyAnyHostname}
 	}
 	headers := r.headers.Clone()
-	setDefault(headers, "User-Agent", updaterUserAgent)
+	userAgent := updaterUserAgent
+	if v := r.context.api.version; v != "" {
+		userAgent = "tauri-plugin-updater/" + v
+	}
+	setDefault(headers, "User-Agent", userAgent)
 	return client.Do(ctx, reqwest.Request{Method: http.MethodGet, URL: r.url, Header: headers})
 }
 

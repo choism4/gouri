@@ -23,8 +23,28 @@ import (
 //go:embed api-iife.js
 var globalAPI string
 
+// updaterAPI records the guest contract of the locked updater. A missing
+// or unrecognized version uses the built-in plugin.
+type updaterAPI struct {
+	version string
+	minor   uint64
+}
+
+func apiForVersion(version string) updaterAPI {
+	v, err := ParseVersion(version)
+	if err != nil || v.Major != 2 {
+		return updaterAPI{}
+	}
+	return updaterAPI{version: version, minor: v.Minor}
+}
+
+func (a updaterAPI) before(minor uint64) bool {
+	return a.version != "" && a.minor < minor
+}
+
 // State is UpdaterState, which the plugin leaves with the application.
 type State struct {
+	api       updaterAPI
 	config    Config
 	configure func(*UpdaterBuilder) error
 }
@@ -33,12 +53,14 @@ type State struct {
 // each check, and it can give everything else too. An error of it stops the start of the application.
 func Init(configure func(*UpdaterBuilder) error) *tauri.Plugin {
 	var app *tauri.AppHandle
+	var api updaterAPI
 	return &tauri.Plugin{
 		Name:      "updater",
 		GlobalAPI: globalAPI,
 		Initialize: func(handle *tauri.AppHandle, raw json.RawMessage) error {
-			state := State{configure: configure}
-			if err := state.config.UnmarshalJSON(raw); err != nil {
+			api = apiForVersion(handle.PluginVersion("updater"))
+			state := State{api: api, configure: configure}
+			if err := state.config.decode(raw, api); err != nil {
 				return fmt.Errorf("Error deserializing 'plugins.updater' within your Tauri configuration: %w", err)
 			}
 			app = handle
@@ -47,7 +69,7 @@ func Init(configure func(*UpdaterBuilder) error) *tauri.Plugin {
 			return err
 		},
 		ExtendAPI: func(i ipc.Invoke) bool {
-			return extendAPI(func() (*UpdaterBuilder, error) { return NewUpdaterBuilder(app) }, i)
+			return extendAPI(api, func() (*UpdaterBuilder, error) { return NewUpdaterBuilder(app) }, i)
 		},
 	}
 }
@@ -60,6 +82,7 @@ func NewUpdaterBuilder(app *tauri.AppHandle) (*UpdaterBuilder, error) {
 		currentVersion: app.PackageInfo().Version,
 		headers:        http.Header{},
 		context: updaterContext{
+			api:                 state.api,
 			config:              config,
 			runOnMainThread:     app.RunOnMainThread,
 			appName:             app.PackageInfo().Name,

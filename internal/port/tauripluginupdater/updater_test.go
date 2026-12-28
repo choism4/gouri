@@ -51,6 +51,7 @@ func ownTarget() string { return updaterOS(runtime.GOOS) + "-" + updaterArch(run
 
 // page is a webview that calls the commands of the plugin.
 type page struct {
+	api     updaterAPI
 	t       *testing.T
 	builder func() (*UpdaterBuilder, error)
 	table   *resources.ResourceTable
@@ -77,11 +78,19 @@ var _ interface {
 
 func buildApp(t *testing.T, config map[string]any) (*tauri.App, error) {
 	t.Helper()
+	return buildAppVersion(t, config, "")
+}
+
+func buildAppVersion(t *testing.T, config map[string]any, version string) (*tauri.App, error) {
+	t.Helper()
 	builder, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(Init(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "the app", Version: "1.0.0"}}
+	if version != "" {
+		ctx.TauriPluginVersions = map[string]string{"updater": version}
+	}
 	if config != nil {
 		ctx.Config.Plugins = tauriutils.PluginConfig{"updater": config}
 	}
@@ -94,12 +103,17 @@ func buildApp(t *testing.T, config map[string]any) (*tauri.App, error) {
 
 func newPage(t *testing.T, config map[string]any) *page {
 	t.Helper()
-	app, err := buildApp(t, config)
+	return newPageVersion(t, config, "")
+}
+
+func newPageVersion(t *testing.T, config map[string]any, version string) *page {
+	t.Helper()
+	app, err := buildAppVersion(t, config, version)
 	if err != nil {
 		t.Fatal(err)
 	}
 	executable := filepath.Join(t.TempDir(), "app")
-	return &page{t: t, table: resources.NewTable(), builder: func() (*UpdaterBuilder, error) {
+	return &page{t: t, api: tauri.ManagedState[State](app.Handle()).Get().api, table: resources.NewTable(), builder: func() (*UpdaterBuilder, error) {
 		b, err := NewUpdaterBuilder(app.Handle())
 		if err != nil {
 			return nil, err
@@ -213,7 +227,7 @@ func (p *page) invoke(cmd, args string) string {
 	p.t.Helper()
 	got := make(chan ipc.InvokeResponse, 1)
 	resolver := ipc.NewInvokeResolver(nil, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) { got <- r }, cmd, 1, 2)
-	if !extendAPI(p.builder, ipc.Invoke{Message: ipc.NewInvokeMessage(p, cmd, ipc.NewInvokeBodyJSON(json.RawMessage(args)), nil), Resolver: resolver}) {
+	if !extendAPI(p.api, p.builder, ipc.Invoke{Message: ipc.NewInvokeMessage(p, cmd, ipc.NewInvokeBodyJSON(json.RawMessage(args)), nil), Resolver: resolver}) {
 		return "no command"
 	}
 	r := <-got
@@ -326,6 +340,65 @@ func TestCheckAndDownload(t *testing.T) {
 	}
 }
 
+func TestCheckByVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version                                     string
+		available, raw, requestOption, configOption bool
+	}{
+		{"2.0.0", true, false, false, false},
+		{"2.4.0", true, true, false, false},
+		{"2.6.1", true, true, false, false},
+		{"2.7.0", false, true, false, false},
+		{"2.8.0", false, true, true, false},
+		{"2.11.0", false, true, true, false},
+		{"2.12.0", false, true, false, true},
+		{"2.14.1", false, true, false, true},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			s := newServer(t)
+			p := newPageVersion(t, s.config(), tc.version)
+			info := decode(t, p.invoke("check", `{}`))
+			_, raw := info["rawJson"]
+			available, hasFlag := info["available"]
+			if info["rid"] == nil || info["currentVersion"] != "1.0.0" || info["version"] != "2.0.0" || raw != tc.raw || hasFlag != tc.available || (hasFlag && available != true) {
+				t.Errorf("available: %v", info)
+			}
+			date := "2025-01-01T00:00:00Z"
+			if tc.available {
+				date = "2025-01-01 0:00:00.0 +00:00:00"
+			}
+			if info["date"] != date {
+				t.Errorf("date: got %v want %q", info["date"], date)
+			}
+			if got := s.requests[0].UserAgent(); got != "tauri-plugin-updater/"+tc.version {
+				t.Errorf("agent %q", got)
+			}
+			s.release = s.manifest("0.9.0", signature)
+			empty := decode(t, p.invoke("check", `{}`))
+			if tc.available {
+				value, raw := empty["rawJson"]
+				if empty["available"] != false || empty["currentVersion"] != "" || empty["version"] != "" || empty["rid"] != nil || raw != tc.raw || value != nil {
+					t.Errorf("empty: %v", empty)
+				}
+			} else if empty != nil {
+				t.Errorf("expected null, got %v", empty)
+			}
+			req := decode(t, p.invoke("check", `{"allowDowngrades":true}`))
+			if (req["version"] == "0.9.0") != tc.requestOption {
+				t.Errorf("per-request option: %v", req)
+			}
+			if got := p.invoke("check", `{"allowDowngrades":"yes"}`); strings.Contains(got, "expected a boolean") != tc.requestOption {
+				t.Errorf("option type: %s", got)
+			}
+			p = newPageVersion(t, s.config("allowDowngrades", true), tc.version)
+			cfg := decode(t, p.invoke("check", `{}`))
+			if (cfg["version"] == "0.9.0") != tc.configOption {
+				t.Errorf("config option: %v", cfg)
+			}
+		})
+	}
+}
+
 func TestCheckAnswers(t *testing.T) {
 	s := newServer(t)
 	none := "None of the fallback platforms `[\"" + ownTarget() + "\"]` were found in the response `platforms` object"
@@ -340,6 +413,7 @@ func TestCheckAnswers(t *testing.T) {
 		want    string
 	}{
 		{"no content", 204, "", `{}`, "null"},
+		{"short header", 204, "", `{"headers":[["x"]]}`, "error invalid args `headers` for command `check`: invalid length 1, expected a tuple of size 2"},
 		{"server error", 500, "failed", `{}`, "error Could not fetch a valid release JSON from the remote"},
 		{"the same version", 200, s.manifest("1.0.0", signature), `{}`, "null"},
 		{"an old version for others", 200, `{"version":"0.9.0","platforms":{}}`, `{}`, "null"},
