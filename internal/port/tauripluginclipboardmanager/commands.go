@@ -9,6 +9,7 @@ package tauripluginclipboardmanager
 import (
 	"errors"
 
+	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -33,14 +34,14 @@ func (c *Clipboard) invoke(i ipc.Invoke) bool {
 	switch name {
 	case "write_text", "write_secret":
 		run = func(arg func(string, any), _ *resources.ResourceTable) func() (any, error) {
-			var text string
+			var text plugincommand.BorrowedStr
 			arg("text", &text)
 			if name == "write_secret" {
-				return func() (any, error) { return none(c.WriteSecret(text)) }
+				return func() (any, error) { return none(c.WriteSecret(string(text))) }
 			}
 			var label *string // only for Android
 			arg("label", &label)
-			return func() (any, error) { return none(c.WriteText(text)) }
+			return func() (any, error) { return none(c.WriteText(string(text))) }
 		}
 	case "read_text":
 		run = func(func(string, any), *resources.ResourceTable) func() (any, error) {
@@ -70,11 +71,11 @@ func (c *Clipboard) invoke(i ipc.Invoke) bool {
 		}
 	case "write_html":
 		run = func(arg func(string, any), _ *resources.ResourceTable) func() (any, error) {
-			var html string
+			var html plugincommand.BorrowedStr
 			arg("html", &html)
-			var alt *string
+			var alt *plugincommand.BorrowedStr
 			arg("altText", &alt)
-			return func() (any, error) { return none(c.WriteHTML(html, alt)) }
+			return func() (any, error) { return none(c.WriteHTML(string(html), (*string)(alt))) }
 		}
 	case "clear":
 		run = func(func(string, any), *resources.ResourceTable) func() (any, error) {

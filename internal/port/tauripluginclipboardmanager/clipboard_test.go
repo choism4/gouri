@@ -1,6 +1,7 @@
 package tauripluginclipboardmanager
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -123,6 +124,23 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+func TestBorrowedTextArguments(t *testing.T) {
+	f := &fake{}
+	p := plugin(t, f, nil)
+	for cmd, raw := range map[string]string{
+		"write_text":   `{"text":false}`,
+		"write_secret": `{"text":null}`,
+		"write_html":   `{"html":"text","altText":1}`,
+	} {
+		if got := call(t, p, cmd, raw); !strings.Contains(got, "expected a borrowed string") {
+			t.Errorf("%s: %s", cmd, got)
+		}
+	}
+	if len(f.calls) > 0 {
+		t.Errorf("unexpected writes: %v", f.calls)
+	}
+}
+
 func TestWithoutClipboard(t *testing.T) {
 	p := plugin(t, nil, errors.New("no display"))
 	for range 2 {
@@ -147,6 +165,24 @@ func TestEnd(t *testing.T) {
 	}
 	if !reflect.DeepEqual(f.calls, []string{"Close"}) {
 		t.Error(f.calls)
+	}
+}
+
+func TestReadImageByVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		png     bool
+	}{
+		{"2.0.0", true}, {"2.0.1", true}, {"2.0.2", false}, {"2.5.0", false}, {"", false},
+	} {
+		c := &Clipboard{system: &fake{}, pngImages: legacyPNG(tc.version)}
+		img, err := c.ReadImage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if img.Width() != 1 || img.Height() != 2 || bytes.HasPrefix(img.RGBA(), []byte("\x89PNG")) != tc.png {
+			t.Errorf("%q: %dx%d %x", tc.version, img.Width(), img.Height(), img.RGBA())
+		}
 	}
 }
 

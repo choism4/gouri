@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/arboard"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
@@ -39,14 +40,20 @@ var newSystem = func() (system, error) { return arboard.New() } // for tests
 // Clipboard gives access to the clipboard. A read must not happen on the main thread: on Linux the text can come from a
 // page of the same application, and that needs the main thread.
 type Clipboard struct {
-	mu     sync.Mutex
-	system system // nil before the plugin is set up and after the application has ended
-	err    error  // why there is none
+	mu        sync.Mutex
+	system    system // nil before the plugin is set up and after the application has ended
+	err       error  // why there is none
+	pngImages bool   // 2.0.0 and 2.0.1 returned PNG in the image resource
 }
 
 var errEnded = errors.New("the application has ended")
 
-func (c *Clipboard) open() {
+func legacyPNG(version string) bool {
+	v, err := semver.ParseVersion(version)
+	return err == nil && v.Major == 2 && v.Minor == 0 && v.Patch < 2
+}
+
+func (c *Clipboard) open(version string) {
 	s, err := newSystem()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -55,6 +62,7 @@ func (c *Clipboard) open() {
 		return
 	}
 	c.system = s
+	c.pngImages = legacyPNG(version)
 }
 
 // cleanup is for the end of the application. On Linux the content goes to the program that manages the clipboard.
@@ -112,15 +120,25 @@ func (c *Clipboard) ReadText() (text string, err error) {
 
 // ReadImage reads an image.
 func (c *Clipboard) ReadImage() (*image.Image, error) {
-	var img image.Image
+	var data arboard.ImageData
+	var png bool
 	err := c.with(func(s system) error {
-		i, err := s.Image()
-		img = image.NewOwned(i.Bytes, uint32(i.Width), uint32(i.Height))
+		var err error
+		data, err = s.Image()
+		png = c.pngImages
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	pixels := data.Bytes
+	if png {
+		pixels, err = data.ResourcePNG()
+		if err != nil {
+			return nil, err
+		}
+	}
+	img := image.NewOwned(pixels, uint32(data.Width), uint32(data.Height))
 	return &img, nil
 }
 
@@ -134,8 +152,12 @@ func Init() *tauri.Plugin {
 		Name:      "clipboard-manager",
 		GlobalAPI: globalAPI,
 		// Without a clipboard the application starts all the same, and each command gives the error.
-		Initialize: func(*tauri.AppHandle, json.RawMessage) error {
-			c.open()
+		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
+			var version string
+			if app != nil {
+				version = app.PluginVersion("clipboard-manager")
+			}
+			c.open(version)
 			return nil
 		},
 		ExtendAPI: c.invoke,
