@@ -52,6 +52,11 @@ func TestInstallAppimage(t *testing.T) {
 		if err := os.WriteFile(path, []byte(installed), 0o755); err != nil {
 			t.Fatal(err)
 		}
+		// Set the installed application's mode independently of the test
+		// process's umask before checking that the installer preserves it.
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := (&Update{extractPath: path}).installInner(tc.data); err != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, err, tc.want)
 		}
