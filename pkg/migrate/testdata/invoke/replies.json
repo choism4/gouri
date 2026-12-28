@@ -788,5 +788,18 @@
   {"name": "echo_label", "args": {"value": {}}, "err": "invalid args `value` for command `echo_label`: invalid type: map, expected a string"},
   {"name": "echo_future", "args": {"value": {}}, "err": "Command echo_future not found"},
   {"name": "echo_label", "args": {"value": []}, "err": "invalid args `value` for command `echo_label`: invalid type: sequence, expected a string"},
-  {"name": "echo_future", "args": {"value": []}, "err": "Command echo_future not found"}
+  {"name": "echo_future", "args": {"value": []}, "err": "Command echo_future not found"},
+  {"name": "echo_conditional_page", "args": {"value": {}}, "err": "invalid args `value` for command `echo_conditional_page`: missing field `title`"},
+  {"name": "echo_conditional_page", "args": {"value": {"title": "Hi"}}, "err": "invalid args `value` for command `echo_conditional_page`: missing field `visible`"},
+  {"name": "echo_conditional_page", "args": {"value": {"title": "Hi", "visible": false}}, "err": "invalid args `value` for command `echo_conditional_page`: missing field `current`"},
+  {"name": "echo_conditional_page", "args": {"value": {"title": "Hi", "current": 3}}, "err": "invalid args `value` for command `echo_conditional_page`: missing field `visible`"},
+  {"name": "echo_conditional_page", "args": {"value": {"title": "Hi", "current": 0, "visible": false}}, "ok": {"title": "Hi", "visible": false, "current": 0}},
+  {"name": "echo_conditional_page", "args": {"value": {"title": "Hi", "previous": 255, "current": 5, "visible": true}}, "ok": {"title": "Hi", "visible": true, "current": 5}},
+  {"name": "echo_conditional_page", "args": {"value": {"title": "x", "previous": 256, "current": 5, "visible": true}}, "ok": {"title": "x", "visible": true, "current": 5}},
+  {"name": "echo_conditional_page", "args": {"value": {"title": "x", "previous": null, "current": 5, "visible": true}}, "ok": {"title": "x", "visible": true, "current": 5}},
+  {"name": "echo_conditional_page", "args": {"value": {"title": "y", "previous": 1, "visible": false}}, "err": "invalid args `value` for command `echo_conditional_page`: missing field `current`"},
+  {"name": "echo_conditional_page", "args": {"value": {"title": "z", "previous": 2, "current": null, "visible": false}}, "err": "invalid args `value` for command `echo_conditional_page`: invalid type: null, expected u16"},
+  {"name": "echo_conditional_page", "args": {"value": ["notes", false, 3]}, "ok": {"title": "notes", "visible": false, "current": 3}},
+  {"name": "echo_conditional_page", "args": {"value": ["notes", 0, true]}, "err": "invalid args `value` for command `echo_conditional_page`: invalid type: integer `0`, expected a boolean"},
+  {"name": "echo_conditional_page", "args": {"value": ["notes", null, true, 1]}, "err": "invalid args `value` for command `echo_conditional_page`: invalid type: null, expected a boolean"}
 ]

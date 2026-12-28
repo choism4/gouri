@@ -12,34 +12,6 @@ type moduleDeclaration struct {
 	testOnly bool
 }
 
-// A cfg_attr can introduce several attributes, including another cfg_attr.
-// Keep the original Rust predicate so target overlap and emitted Go guards
-// use the same feature and platform decisions.
-func visitRustAttr(raw, when string, visit func(when, attr string)) {
-	name, args, ok := strings.Cut(raw, "(")
-	if !ok || strings.TrimSpace(name) != "cfg_attr" {
-		visit(when, strings.TrimSpace(raw))
-		return
-	}
-	args, ok = strings.CutSuffix(strings.TrimSpace(args), ")")
-	if !ok {
-		return
-	}
-	parts := splitTopLevel(args, ',')
-	if len(parts) < 2 {
-		return
-	}
-	pred := strings.TrimSpace(parts[0])
-	if when != "" {
-		pred = "all(" + when + "," + pred + ")"
-	}
-	for _, part := range parts[1:] {
-		if part = strings.TrimSpace(part); part != "" {
-			visitRustAttr(part, pred, visit)
-		}
-	}
-}
-
 // A conditional path replaces Rust's default module lookup only while its
 // predicate holds. Resolve both choices even on a different migration host.
 func (m *rustModule) externalModules(name string, attrs []rustAttr) []moduleDeclaration {

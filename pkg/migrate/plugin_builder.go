@@ -231,12 +231,19 @@ func (features rustFeatures) builderCondition(text string) (condition, rest stri
 	if end < 3 || rest[end-1] != ']' {
 		return "", "", false
 	}
-	name, arg, found := strings.Cut(strings.TrimSpace(rest[2:end-1]), "(")
-	if !found || strings.TrimSpace(name) != "cfg" || !strings.HasSuffix(arg, ")") {
+	preds := cfgPredicates(rest[2 : end-1])
+	if len(preds) == 0 {
 		return "", "", false
 	}
-	condition, ok = features.platformExpr(arg[:len(arg)-1])
-	return condition, strings.TrimSpace(rest[end:]), ok
+	var terms []string
+	for _, pred := range preds {
+		term, ok := features.platformExpr(pred)
+		if !ok {
+			return "", "", false
+		}
+		terms = append(terms, term)
+	}
+	return combineCfg(terms, false), strings.TrimSpace(rest[end:]), true
 }
 
 func (b *pluginBuilder) source() pluginSetup {

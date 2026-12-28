@@ -363,6 +363,20 @@ fn echo_label(value: String) -> String { value }
 #[tauri::command]
 fn echo_future(value: u8) -> u8 { value }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ConditionalPage {
+    title: String,
+    #[cfg_attr(feature="labels", cfg(feature="history"))]
+    previous: u8,
+    #[cfg_attr(not(feature="history"), cfg_attr(feature="labels", cfg(feature="preview")))]
+    visible: bool,
+    #[cfg_attr(feature="history", cfg(test))]
+    current: u16,
+}
+
+#[tauri::command]
+fn echo_conditional_page(value: ConditionalPage) -> ConditionalPage { value }
+
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -874,6 +888,7 @@ fn main() {
             echo_label,
             #[cfg(feature="history")]
             echo_future,
+            echo_conditional_page,
             echo_view,
             echo_record,
             list_bytes,

@@ -254,24 +254,17 @@ type commandTarget struct {
 
 func (t commandTarget) restrict(attrs []rustAttr) commandTarget {
 	for _, attr := range attrs {
-		name, body, ok := strings.Cut(attr.content, "(")
-		if strings.TrimSpace(name) != "cfg" {
-			if strings.TrimSpace(name) == "cfg_attr" && cfgAttribute.MatchString(body) {
+		for _, expr := range cfgPredicates(attr.content) {
+			guard, known := t.features.platformExpr(expr)
+			if !known {
 				t.unknown = true
+				continue
 			}
-			continue
+			if guard != "true" {
+				t.guard = bothTargets(t.guard, guard)
+				t.predicates = append(slices.Clip(t.predicates), expr)
+			}
 		}
-		expr, close := strings.CutSuffix(strings.TrimSpace(body), ")")
-		guard, known := t.features.platformExpr(expr)
-		if !ok || !close || !known {
-			t.unknown = true
-			continue
-		}
-		if guard == "true" {
-			continue
-		}
-		t.guard = bothTargets(t.guard, guard)
-		t.predicates = append(slices.Clip(t.predicates), expr)
 	}
 	return t
 }

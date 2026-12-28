@@ -7,6 +7,55 @@ import (
 	"strings"
 )
 
+// A cfg_attr can introduce several attributes, including another cfg_attr.
+// Keep the original Rust predicate so target overlap and emitted Go guards
+// use the same feature and platform decisions.
+func visitRustAttr(raw, when string, visit func(when, attr string)) {
+	name, args, ok := strings.Cut(raw, "(")
+	if !ok || strings.TrimSpace(name) != "cfg_attr" {
+		visit(when, strings.TrimSpace(raw))
+		return
+	}
+	args, ok = strings.CutSuffix(strings.TrimSpace(args), ")")
+	if !ok {
+		return
+	}
+	parts := splitTopLevel(args, ',')
+	if len(parts) < 2 {
+		return
+	}
+	pred := strings.TrimSpace(parts[0])
+	if when != "" {
+		pred = "all(" + when + "," + pred + ")"
+	}
+	for _, part := range parts[1:] {
+		if part = strings.TrimSpace(part); part != "" {
+			visitRustAttr(part, pred, visit)
+		}
+	}
+}
+
+// cfg_attr(P, cfg(Q)) removes its item only when P holds and Q does
+// not. Keep the implication in Rust syntax for Cargo and Go evaluation.
+func cfgPredicates(raw string) []string {
+	var predicates []string
+	visitRustAttr(raw, "", func(when, attr string) {
+		name, args, found := strings.Cut(attr, "(")
+		if strings.TrimSpace(name) != "cfg" {
+			return
+		}
+		pred, ok := strings.CutSuffix(strings.TrimSpace(args), ")")
+		if !found || !ok || strings.TrimSpace(pred) == "" {
+			// Preserve the diagnostic for an unrecognized condition.
+			pred = attr
+		} else if when != "" {
+			pred = "any(not(" + when + ")," + pred + ")"
+		}
+		predicates = append(predicates, strings.TrimSpace(pred))
+	})
+	return predicates
+}
+
 // Rust chooses cfg fields at compile time. The user may build the generated
 // project on a different OS from the machine that ran migrate. Keep one Go
 // struct and select its wire fields at the target, in both directions.

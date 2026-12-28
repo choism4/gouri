@@ -59,6 +59,9 @@ func TestMigratedInvokeWebview(t *testing.T) {
 		"EchoFilter":         `value:=args.Value;value.Cached=value.Query=="cached";return value,nil`,
 		"EchoDisplay":        `return args.Value,nil`,
 		"Ping":               `return "ready",nil`,
+
+		"EchoConditionalPage": `return args.Value,nil`,
+
 		"OpenRecord": `note:=""
             if args.Note!=nil{note=*args.Note}
             return fmt.Sprintf("%d-%s",args.ItemID,note),nil`,

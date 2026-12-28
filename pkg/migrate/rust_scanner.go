@@ -749,11 +749,8 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 				always = true
 				continue
 			}
+			cfg = append(cfg, cfgPredicates(fa)...)
 			attr, params, ok := strings.Cut(fa, "(")
-			if ok && strings.TrimSpace(attr) == "cfg" {
-				cfg = append(cfg, strings.TrimSpace(strings.TrimSuffix(params, ")")))
-				continue
-			}
 			if !ok || strings.TrimSpace(attr) != "serde" {
 				continue
 			}

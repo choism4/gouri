@@ -309,6 +309,12 @@ async function main(){
     await test("echo_label",{value})
     await test("echo_future",{value})
   }
+  for (const value of [
+    {}, {title:"Hi"}, {title:"Hi",visible:false}, {title:"Hi",current:3}, {title:"Hi",current:0,visible:false},
+    {title:"Hi",previous:255,current:5,visible:true}, {title:"x",previous:256,current:5,visible:true},
+    {title:"x",previous:null,current:5,visible:true}, {title:"y",previous:1,visible:false},
+    {title:"z",previous:2,current:null,visible:false}, ["notes",false,3], ["notes",0,true], ["notes",null,true,1]
+  ]) await test("echo_conditional_page",{value})
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))
