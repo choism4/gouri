@@ -130,9 +130,12 @@ different compression. Automatic log locations can include WebKit's
 script number and line, which depend on how scripts were injected.
 
 Direct HTTP/1 streams keep the server's chunk boundaries when the transport
-can observe them. Socket timing can split a chunk further. TLS, proxies and
-custom dialers use the Go transport's decoded reads. Exact progress timing
-and packet sizes can vary between runs.
+can observe them. Socket timing can split a chunk further. A direct HTTP/1.0
+response with `Transfer-Encoding` fails before following a redirect or
+saving cookies. For `HEAD`, `204` and `304` the field is metadata and the
+response has no body. TLS, proxies and custom dialers use the Go transport's
+decoded reads and header handling. Exact progress timing and packet sizes
+can vary between runs.
 
 Permission checks for a plugin recorded by a migrated Tauri 2 project use
 the original command spelling. Some older notification scripts call

@@ -132,8 +132,8 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		c.Transport(transport)
 	}
 	end := func() { transport.CloseIdleConnections(); cancel() }
-	ctx, frames := watchHTTP1(ctx, transport)
-	response, last, err := c.follow(ctx, transport, proxies, r, uri, header)
+	observed := watchHTTP1(transport)
+	response, last, err := c.follow(ctx, observed, proxies, r, uri, header)
 	if err != nil {
 		end()
 		failed, ok := err.(*Error)
@@ -145,7 +145,7 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		}
 		return nil, failed
 	}
-	chunks := frames(response)
+	chunks := observed.chunks
 	response.Body = &body{response.Body, end}
 	return &Response{Response: response, URL: last.String(), chunks: chunks}, nil
 }
@@ -184,7 +184,7 @@ func setDefault(h nethttp.Header, name, value string) {
 }
 
 // follow is FollowRedirect with the policy of reqwest.
-func (c *Client) follow(ctx context.Context, transport *nethttp.Transport, proxies matchers, r Request, uri http.URI, header nethttp.Header) (*nethttp.Response, http.URI, error) {
+func (c *Client) follow(ctx context.Context, transport *observedTransport, proxies matchers, r Request, uri http.URI, header nethttp.Header) (*nethttp.Response, http.URI, error) {
 	method, hops := r.Method, 0
 	content := func() (io.Reader, int64) { return bytes.NewReader(r.Body), int64(len(r.Body)) }
 	if r.Stream != nil {
@@ -274,7 +274,7 @@ func makeReferer(next, previous *url.URL) string {
 }
 
 // exchange is CookieService: one request with the cookies for its address.
-func (c *Client) exchange(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
+func (c *Client) exchange(ctx context.Context, transport *observedTransport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
 	if c.Cookies == nil {
 		return c.connected(ctx, transport, proxy, method, uri, header, content)
 	}
@@ -297,7 +297,7 @@ func (c *Client) exchange(ctx context.Context, transport *nethttp.Transport, pro
 var errConnectTimeout = errors.New("operation timed out")
 
 // connected ends a request that has no connection when the time for that is over.
-func (c *Client) connected(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
+func (c *Client) connected(ctx context.Context, transport *observedTransport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
 	if c.ConnectTimeout == nil {
 		return send(ctx, transport, proxy, method, uri, header, content)
 	}
@@ -351,7 +351,7 @@ func resolve(header nethttp.Header, base http.URI) (http.URI, bool) {
 
 // send does one request with net/http. Its net/url refuses addresses that Rust sends, so the target of the request goes
 // past it.
-func send(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
+func send(ctx context.Context, transport *observedTransport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
 	transport.Proxy = func(*nethttp.Request) (*neturl.URL, error) { return proxy, nil }
 	scheme, _ := uri.SchemeStr()
 	authority, _ := uri.Authority()

@@ -3,6 +3,7 @@ package reqwest
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -23,7 +24,8 @@ type readConn struct {
 }
 
 type readWatch struct {
-	last atomic.Pointer[firstRead]
+	header responseHead
+	last   atomic.Pointer[firstRead]
 }
 
 type firstRead struct {
@@ -39,6 +41,7 @@ func (c *readConn) Read(b []byte) (int, error) {
 	// A transport can start waiting for a response before GotConn.
 	// Save only the bytes following the head in the last buffered read.
 	if w := c.watch.Load(); n > 0 && w != nil && len(b) <= initialRead {
+		w.header.observe(b[:n])
 		var first *firstRead
 		// An informational response can share a read with the final head.
 		block := b[:n]
@@ -58,50 +61,141 @@ func (c *readConn) Read(b []byte) (int, error) {
 	return n, err
 }
 
-func watchHTTP1(ctx context.Context, t *http.Transport) (context.Context, func(*http.Response) chunkReader) {
-	if t.Dial != nil || t.DialContext != nil || t.ReadBufferSize != initialRead {
-		return ctx, func(*http.Response) chunkReader { return chunkReader{} }
-	}
-	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		c, err := new(net.Dialer).DialContext(ctx, network, addr)
-		if err != nil || ctx.Value(directHTTP{}) == nil {
-			return c, err
+type headState uint8
+
+const (
+	readStatus headState = iota
+	skipInterim
+	readHTTP10
+	headDone
+)
+
+// net/http discards Transfer-Encoding on HTTP/1.0 responses. Observe
+// only that field, stopping at the end of the header. The common HTTP/1.1
+// case stops after the status line. net/http still parses the response
+// and enforces its header limits.
+type responseHead struct {
+	state    headState
+	partial  []byte
+	transfer []string
+}
+
+func (h *responseHead) observe(block []byte) {
+	for h.state != headDone && len(block) > 0 {
+		line, rest, ok := bytes.Cut(block, []byte{'\n'})
+		if !ok {
+			h.partial = append(h.partial, line...)
+			return
 		}
-		return &readConn{Conn: c}, nil
+		block = rest
+		if h.partial != nil {
+			line = append(h.partial, line...)
+			h.partial = nil
+		}
+		line = bytes.TrimSuffix(line, []byte{'\r'})
+		switch h.state {
+		case readStatus:
+			// A 1xx (except 101) is followed by another status line.
+			version, status, _ := bytes.Cut(line, []byte{' '})
+			status = bytes.TrimLeft(status, " ")
+			switch {
+			case len(status) >= 3 && status[0] == '1' && string(status[:3]) != "101":
+				h.state = skipInterim
+			case string(version) == "HTTP/1.0":
+				h.state = readHTTP10
+			default:
+				h.state = headDone
+			}
+		case skipInterim:
+			if len(line) == 0 {
+				h.state = readStatus
+			}
+		case readHTTP10:
+			if len(line) == 0 {
+				h.state = headDone
+				return
+			}
+			k, v, ok := bytes.Cut(line, []byte{':'})
+			if ok && bytes.EqualFold(k, []byte("transfer-encoding")) {
+				h.transfer = append(h.transfer, string(bytes.Trim(v, " \t")))
+			}
+		}
 	}
+}
+
+// Each request has its own transport and can follow redirects. Validate a
+// response before accepting cookies or following its Location header.
+type observedTransport struct {
+	*http.Transport
+	chunks chunkReader
+}
+
+func watchHTTP1(t *http.Transport) *observedTransport {
+	if t.Dial == nil && t.DialContext == nil && t.ReadBufferSize == initialRead {
+		t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := new(net.Dialer).DialContext(ctx, network, addr)
+			if err != nil || ctx.Value(directHTTP{}) == nil {
+				return c, err
+			}
+			return &readConn{Conn: c}, nil
+		}
+	}
+	return &observedTransport{Transport: t}
+}
+
+func (t *observedTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	var conn *readConn
 	var watch *readWatch
-	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+	ctx := httptrace.WithClientTrace(request.Context(), &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
 		conn, _ = info.Conn.(*readConn)
 		if conn != nil {
 			watch = new(readWatch)
 			conn.watch.Store(watch)
 		}
 	}})
-	return ctx, func(r *http.Response) chunkReader {
-		var c chunkReader
-		if conn == nil {
-			return c
+	t.chunks = chunkReader{}
+	r, err := t.Transport.RoundTrip(request.WithContext(ctx))
+	if conn == nil {
+		return r, err
+	}
+	conn.watch.Store(nil)
+	if err != nil {
+		return nil, err
+	}
+	if r.ProtoMajor == 1 && r.ProtoMinor == 0 && len(watch.header.transfer) > 0 {
+		// hyper 1.13.1, proto/h1/role.rs, Client::decoder. HEAD and responses
+		// that cannot carry a body retain the field as metadata.
+		status := r.StatusCode
+		if request.Method != http.MethodHead && status >= 200 && status != http.StatusNoContent && status != http.StatusNotModified &&
+			!(request.Method == http.MethodConnect && status < 300) {
+			r.Body.Close()
+			return nil, errors.New("unexpected transfer-encoding on HTTP/1.0 response")
 		}
-		conn.watch.Store(nil)
-		h := watch.last.Swap(nil)
-		if r.ProtoMajor != 1 || r.Body == http.NoBody || h == nil || bytes.HasPrefix(h.body, []byte("HTTP/")) {
-			return c
-		}
-		if len(r.TransferEncoding) == 1 && r.TransferEncoding[0] == "chunked" {
-			s := &framing{conn: conn, size: readSize{next: initialRead}}
-			s.size.record(h.n)
-			s.observe(h.body)
-			c.stream = s
-		} else if len(h.body) == 0 {
-			// A separate header read doesn't use any of the first body buffer.
-			c.next = initialRead
-			c.record(h.n)
-		} else {
-			c.head = h.n - len(h.body)
-		}
+		r.Header["Transfer-Encoding"] = watch.header.transfer
+	}
+	t.chunks = watch.chunks(conn, r)
+	return r, nil
+}
+
+func (watch *readWatch) chunks(conn *readConn, r *http.Response) chunkReader {
+	var c chunkReader
+	h := watch.last.Swap(nil)
+	if r.ProtoMajor != 1 || r.Body == http.NoBody || h == nil || bytes.HasPrefix(h.body, []byte("HTTP/")) {
 		return c
 	}
+	if len(r.TransferEncoding) == 1 && r.TransferEncoding[0] == "chunked" {
+		s := &framing{conn: conn, size: readSize{next: initialRead}}
+		s.size.record(h.n)
+		s.observe(h.body)
+		c.stream = s
+	} else if len(h.body) == 0 {
+		// A separate header read doesn't use any of the first body buffer.
+		c.next = initialRead
+		c.record(h.n)
+	} else {
+		c.head = h.n - len(h.body)
+	}
+	return c
 }
 
 // framing remembers the lengths, never an alternate representation of
