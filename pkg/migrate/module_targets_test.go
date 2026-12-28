@@ -75,3 +75,66 @@ lab=[]
 		}
 	}
 }
+
+func TestPathModulesAndExternalTestCode(t *testing.T) {
+	const root = `
+     #[cfg(windows)] #[path="backends/win.rs"] mod mode;
+     #[cfg(unix)] #[path=r#"backends/other/mod.rs"#] mod mode;
+     #[cfg(test)] mod fixtures;
+     #[tauri::command] fn internal(){}
+     fn run(){ app.invoke_handler(tauri::generate_handler![mode::lookup]); }
+ `
+	dir := t.TempDir()
+	for file, source := range map[string]string{
+		"main.rs":               root,
+		"backends/win.rs":       `#[tauri::command] pub fn lookup(id:u32){}`,
+		"backends/other/mod.rs": `#[tauri::command] pub fn lookup(key:String){}`,
+		"fixtures.rs":           `mod extra; fn run(){app.invoke_handler(tauri::generate_handler![extra::hidden]);}`,
+		"fixtures/extra.rs":     `#[tauri::command] pub fn hidden(id:u8){} fn test(){app.invoke_handler(make_handler!());}`,
+	} {
+		writeFile(t, filepath.Join(dir, "src", file), source)
+	}
+	scan, err := scanRustProject(dir, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scan.Commands) != 2 || strings.Contains(strings.Join(scan.Warnings, " "), "invoke_handler:") || strings.Contains(strings.Join(scan.Warnings, " "), "hidden") {
+		t.Fatalf("%+v %v", scan.Commands, scan.Warnings)
+	}
+	for _, c := range scan.Commands {
+		if c.Name != "lookup" || len(c.Params) != 1 {
+			t.Fatalf("%+v", c)
+		}
+		want := map[string]string{"id": `runtime.GOOS == "windows"`, "key": `runtime.GOOS != "windows"`}[c.Params[0].JSONName]
+		if want == "" || !strings.Contains(c.platform, want) {
+			t.Errorf("guard for %s: %s", c.SourceFile, c.platform)
+		}
+	}
+}
+
+func TestExternalDeclarationOrder(t *testing.T) {
+	const parent = `
+     #[cfg(windows)] mod reader;
+     #[cfg(target_os="macos")] mod reader;
+     mod features{#[cfg(target_arch="aarch64")] pub mod navigation;}
+ `
+	files := []rustSourceFile{
+		{"src/features/navigation.rs", `#[tauri::command] fn open(){}`},
+		{"src/reader.rs", `#[tauri::command] fn read(){}`},
+		{"src/lib.rs", parent},
+	}
+	out := scanModuleFiles(files, nil, false, true)
+	for _, tc := range []struct {
+		platform, arch     string
+		navigation, reader bool
+	}{
+		{"windows", "amd64", false, true}, {"macos", "arm64", true, true}, {"linux", "arm64", true, false}, {"linux", "amd64", false, false},
+	} {
+		target := cargoTarget{platform: tc.platform, arch: tc.arch}
+		for i, want := range []bool{tc.navigation, tc.reader} {
+			if len(out[i].commands) != 1 || out[i].commands[0].target.active(target) != want {
+				t.Errorf("wrong %s registration on %+v", files[i].relPath, target)
+			}
+		}
+	}
+}

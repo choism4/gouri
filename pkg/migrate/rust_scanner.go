@@ -158,10 +158,10 @@ func ParseRustSourceWithOptions(relFile, src string, includeTests bool) RustScan
 }
 
 func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
-	return commandTarget{}.parseRustSource(relFile, src, includeTests)
+	return commandTarget{}.parseRustSource(relFile, src, sourceModule(relFile), includeTests)
 }
 
-func (target commandTarget) parseRustSource(relFile, src string, includeTests bool) rawRustScan {
+func (target commandTarget) parseRustSource(relFile, src, moduleName string, includeTests bool) rawRustScan {
 	cleaned := stripRustCommentsPreserveLines(src)
 	out := rawRustScan{
 		injectedTypes: make(map[string]bool),
@@ -174,7 +174,7 @@ func (target commandTarget) parseRustSource(relFile, src string, includeTests bo
 		scope     *rustModule
 	}
 	var candidates []candidate
-	scopes := []*rustModule{newRustModule(sourceModule(relFile))}
+	scopes := []*rustModule{newRustModule(moduleName)}
 	scopes[0].commandTarget = target
 	scopes[0].conditional = target.unknown || target.guard != ""
 	out.modules = append(out.modules, scopes[0])
@@ -295,6 +295,13 @@ func (target commandTarget) parseRustSource(relFile, src string, includeTests bo
 			// unless IncludeTests is enabled.
 			if !includeTests && hasCfgTest(pendingAttrs) {
 				var endIdx, addedLines int
+				if word == "mod" {
+					name, end := readIdent(cleaned, skipSpacesAndNewlines(cleaned, wordEnd))
+					end = skipSpacesAndNewlines(cleaned, end)
+					if name != "" && end < n && cleaned[end] == ';' {
+						out.external = append(out.external, scopes[len(scopes)-1].externalModule(name, pendingAttrs))
+					}
+				}
 				if word == "use" || word == "type" || word == "static" {
 					endIdx, addedLines = skipRustSemicolonItem(cleaned, wordEnd)
 				} else {
@@ -429,7 +436,7 @@ func (target commandTarget) parseRustSource(relFile, src string, includeTests bo
 				parent := scopes[len(scopes)-1]
 				modulePath := parent.path + "::" + name
 				if p < n && cleaned[p] == ';' {
-					out.external = append(out.external, moduleDeclaration{modulePath, parent.commandTarget.restrict(pendingAttrs)})
+					out.external = append(out.external, parent.externalModule(name, pendingAttrs))
 					p++
 				} else if p < n && cleaned[p] == '{' {
 					module := newRustModule(modulePath)
