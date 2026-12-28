@@ -35,6 +35,35 @@
     "cargoPackageName": "parity-app",
     "cargoTrayIcon": true,
     "frontendDist": "dist",
+    "tauriAcl": {
+      "buildVersion": "2.7.6",
+      "plugins": [
+        "autostart",
+        "cli",
+        "clipboard-manager",
+        "deep-link",
+        "dialog",
+        "fs",
+        "global-shortcut",
+        "http",
+        "localhost",
+        "log",
+        "notification",
+        "opener",
+        "os",
+        "persisted-scope",
+        "positioner",
+        "process",
+        "shell",
+        "single-instance",
+        "sql",
+        "store",
+        "updater",
+        "upload",
+        "websocket",
+        "window-state"
+      ]
+    },
     "tauriCrateVersion": "2.12.7",
     "tauriFeatures": {
       "imagePng": true

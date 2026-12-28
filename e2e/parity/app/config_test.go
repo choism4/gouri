@@ -58,7 +58,11 @@ func TestConfigIsTheTranslatedTauriConfig(t *testing.T) {
 }
 
 func TestCapabilitiesParse(t *testing.T) {
-	policy, err := ipc.ParseTauriCapabilitiesFS(embeddedCapabilities, "src-tauri/capabilities")
+	cfg, err := core.ParseConfig(embeddedConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := ipc.LoadProjectCapabilities(embeddedCapabilities, "src-tauri/capabilities", cfg)
 	if err != nil || policy == nil {
 		t.Fatalf("policy %v, err %v", policy, err)
 	}
