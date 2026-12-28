@@ -377,3 +377,55 @@ func TestEarlierLoginItems(t *testing.T) {
 		t.Error(enabled, err)
 	}
 }
+
+func TestPerUserLoginItems(t *testing.T) {
+	for _, v := range []Version{V05, V05IgnoreMissing} {
+		for _, noManager := range []bool{false, true} {
+			m := &memory{values: map[string]string{}, noManage: noManager}
+			a := &AutoLaunch{Version: v, Name: "Reader", Path: `C:\Reader.exe`, Args: []string{"--open", "a b"}, sys: system{goos: "windows", registry: m}}
+			if err := m.setString(localMachine, runKey, a.Name, "machine"); err != nil {
+				t.Fatal(err)
+			}
+			if on, err := a.IsEnabled(); on || err != nil {
+				t.Errorf("only registered on the machine: %v %v", on, err)
+			}
+			if err := a.Disable(); v == V05 && !errors.Is(err, errNotFound) || v == V05IgnoreMissing && err != nil {
+				t.Fatalf("version %d: missing entry: %v", v, err)
+			}
+			if err := a.Enable(); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := m.bytes(currentUser, runKey, a.Name); err != nil || got != `C:\Reader.exe --open a b` {
+				t.Errorf("user: %q, %v", got, err)
+			}
+			if on, err := a.IsEnabled(); !on || err != nil {
+				t.Errorf("registered: %v %v", on, err)
+			}
+			if !noManager {
+				if err := m.setBytes(currentUser, taskManagerKey, a.Name, "disabled"); err != nil {
+					t.Fatal(err)
+				}
+				if on, err := a.IsEnabled(); on || err != nil {
+					t.Errorf("disabled: %v %v", on, err)
+				}
+			}
+			if err := a.Disable(); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := m.bytes(localMachine, runKey, a.Name); err != nil || got != "machine" {
+				t.Errorf("machine: %q, %v", got, err)
+			}
+		}
+	}
+}
+
+func TestAutoLaunch060(t *testing.T) {
+	m := &memory{values: map[string]string{}}
+	a := &AutoLaunch{Version: V060, Name: "Reader", Path: `C:\My Documents\Reader.exe`, Args: []string{"--open", "a b"}, sys: system{goos: "windows", registry: m}}
+	if err := a.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := m.bytes(localMachine, runKey, a.Name); err != nil || got != `"C:\My Documents\Reader.exe" --open a b` {
+		t.Errorf("machine: %q, %v", got, err)
+	}
+}

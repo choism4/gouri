@@ -177,7 +177,15 @@ Migration carries over static opener link handling and autostart arguments,
 the app name and the macOS launcher when a single builder sets them.
 It also reads the launcher and literal arguments passed to
 `tauri_plugin_autostart::init`. This leaves the current login startup
-setting unchanged. For `tauri-plugin-log`, it preserves simple
+setting unchanged. The source `Cargo.lock` determines the `auto-launch`
+file format. Linux versions before 0.6.1 join arguments literally, so check
+paths and arguments that contain spaces. Version 0.5 checks only the
+current user's Run key on Windows. Before plugin 2.6, disabling an absent
+Windows entry returns an error. Gouri keeps Windows executable paths
+with spaces quoted, escapes XML text on macOS and keeps multiline values
+on a single Linux `Exec` line even for these older releases.
+
+For `tauri-plugin-log`, migration preserves simple
 target lists and appends in order, literal file paths and names, levels,
 time zones, rotation, size limits and startup behavior. Application-specific
 filters, formatters and paths computed at runtime require Go code. A warning

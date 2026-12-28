@@ -47,7 +47,7 @@ type system struct {
 
 func (a *AutoLaunch) system() system {
 	if a.sys.goos == "" {
-		return system{runtime.GOOS, osascript, nativeRegistry()}
+		return system{runtime.GOOS, osascript, nativeRegistry(a.Version)}
 	}
 	return a.sys
 }
@@ -67,7 +67,7 @@ func (a *AutoLaunch) Enable() error {
 	return errUnsupported
 }
 
-// Disable undoes Enable. It is no error if the program did not start at login.
+// Disable undoes Enable. Windows plugins before 2.6 report missing entries.
 func (a *AutoLaunch) Disable() error {
 	switch s := a.system(); s.goos {
 	case "darwin":
