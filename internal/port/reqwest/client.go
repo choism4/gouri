@@ -81,8 +81,7 @@ type Response struct {
 // maxRedirects is Policy::default.
 const maxRedirects = 10
 
-// Do is Client::execute. The caller closes the body. A POST, PUT or PATCH without content says Content-Length: 0, which
-// net/http adds and reqwest does not.
+// Do is Client::execute. The caller closes the body.
 func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 	var proxies matchers
 	if c.Proxy != nil && !c.NoProxy {
@@ -374,6 +373,14 @@ func send(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, 
 	}
 	if reader, length := content(); reader != nil && length != 0 {
 		request.Body, request.ContentLength = io.NopCloser(reader), length
+	} else if method == nethttp.MethodPatch {
+		// For an empty PATCH reqwest omits Content-Length. net/http
+		// otherwise supplies 0 like POST and PUT. An empty reader with
+		// unknown length and identity framing sends neither a length
+		// nor chunk markers. This applies only when there are no bytes.
+		request.Body = io.NopCloser(bytes.NewReader(nil))
+		request.ContentLength = -1
+		request.TransferEncoding = []string{"identity"}
 	}
 	return transport.RoundTrip(request)
 }
