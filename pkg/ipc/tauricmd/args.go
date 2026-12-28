@@ -13,6 +13,9 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/taurierr"
 )
 
+// BTreeSet carries ordered, unique scalar values in migrated app commands.
+type BTreeSet[T port.SetScalar] = port.BTreeSet[T]
+
 // Args holds the original JSON message for one call. The diagnostic name
 // comes from the command macro and can include a quoted rename literal.
 type Args struct {

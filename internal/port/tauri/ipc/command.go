@@ -26,11 +26,13 @@ package ipc
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -374,6 +376,11 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 				return err
 			}
 		}
+		// Keep the ordinary element decoder (and its Rust width hints)
+		// before BTreeSet discards duplicates and orders the values.
+		if set, ok := out.Addr().Interface().(interface{ sortUnique() }); ok {
+			set.sortUnique()
+		}
 	case reflect.Map:
 		obj, ok := v.(*serdejson.Object)
 		if !ok {
@@ -451,6 +458,63 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		return fmt.Errorf("unsupported argument type %s", typ)
 	}
 	return nil
+}
+
+// SetScalar lists the Go scalars used by generated BTreeSet bindings.
+// Named Rust aliases are Go aliases of these types.
+type SetScalar interface {
+	bool | byte | int | uint | int64 | uint64 | string
+}
+
+type BTreeSet[T SetScalar] []T
+
+func compactOrdered[T cmp.Ordered](values []T) int {
+	slices.Sort(values)
+	return len(slices.Compact(values))
+}
+
+func (s *BTreeSet[T]) sortUnique() {
+	if len(*s) < 2 {
+		return
+	}
+	var n int
+	switch values := any([]T(*s)).(type) {
+	case []bool:
+		low, high := slices.Contains(values, false), slices.Contains(values, true)
+		values = values[:0]
+		if low {
+			values = append(values, false)
+		}
+		if high {
+			values = append(values, true)
+		}
+		n = len(values)
+	case []byte:
+		n = compactOrdered(values)
+	case []int:
+		n = compactOrdered(values)
+	case []uint:
+		n = compactOrdered(values)
+	case []int64:
+		n = compactOrdered(values)
+	case []uint64:
+		n = compactOrdered(values)
+	case []string:
+		n = compactOrdered(values)
+	}
+	*s = (*s)[:n]
+}
+
+// A Go implementation can build a result from an unsorted slice. Do not
+// reorder the caller's backing array or encode a set of u8 as base64.
+func (s BTreeSet[T]) MarshalJSON() ([]byte, error) {
+	if len(s) == 0 {
+		return []byte("[]"), nil
+	}
+	values := slices.Clone(s)
+	values.sortUnique()
+	text, err := serdejson.Marshal([]T(values))
+	return []byte(text), err
 }
 
 func decodeMapKey(text string, key reflect.Value, hint string) error {

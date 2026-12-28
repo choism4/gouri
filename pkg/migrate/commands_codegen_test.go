@@ -2,6 +2,38 @@ package migrate
 
 import "testing"
 
+func TestBTreeSetBindings(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+		use std::collections::BTreeSet as Items;
+		type Id = u16;
+		#[tauri::command] fn ids(value: Items<Id>)->Items<Id> {value}
+		#[tauri::command] fn lists(value: Vec<Items<u8>>)->Vec<Items<u8>> {value}
+	`, false)
+	if len(scan.Commands) != 2 || len(scan.TypeAliases) != 1 {
+		t.Fatal(scan.Commands, scan.TypeAliases, scan.Warnings)
+	}
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	if !plan.useSequenceTypes() {
+		t.Fatal("missing tauricmd import")
+	}
+	for _, cmd := range plan.commands {
+		want := map[string]string{"ids": "tauricmd.BTreeSet[Id]", "lists": "[]tauricmd.BTreeSet[byte]"}[cmd.Name]
+		if cmd.GoReturn != want || cmd.Params[0].GoType != want {
+			t.Errorf("%s: %s -> %s, want %s", cmd.Name, cmd.Params[0].GoType, cmd.GoReturn, want)
+		}
+		p := cmd.Params[0]
+		if cmd.Name == "ids" && plan.scalarHint(p.RustType, p.GoType) != "u16" {
+			t.Fatal(p)
+		}
+	}
+	if got := plan.appWireType("BTreeSet<std::time::Duration>", "[]int64"); got != "[]tauricmd.Duration" {
+		t.Error(got)
+	}
+	if got := plan.appWireType("BTreeSet<Row>", "[]Row"); got != "[]Row" {
+		t.Error(got)
+	}
+}
+
 func TestTimeBindings(t *testing.T) {
 	scan := ParseRustSourceWithOptions("src/lib.rs", `
 		use std::time::{Duration as Span, SystemTime as Timestamp};
@@ -140,7 +172,7 @@ func TestAppArrayType(t *testing.T) {
 		{"[u8; 2+2]", "[]byte", "[]byte"},
 		{"[i8; 4]", "any", "any"},
 	} {
-		if got := appArrayType(tc.rust, tc.typ); got != tc.want {
+		if got := (&normalizedCodegenPlan{}).appWireType(tc.rust, tc.typ); got != tc.want {
 			t.Errorf("%s: got %s, want %s", tc.rust, got, tc.want)
 		}
 	}

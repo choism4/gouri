@@ -135,9 +135,9 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 // Keep fixed lengths and Serde wire types in generated app bindings.
 // Refine the scanner's public mapping without rebuilding names chosen for
 // imported, renamed or generic types.
-func appArrayType(rust, goType string) string {
+func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 	if (!strings.Contains(rust, ";") || !strings.Contains(goType, "[]")) &&
-		!strings.Contains(rust, "Duration") && !strings.Contains(rust, "SystemTime") {
+		!strings.Contains(rust, "Duration") && !strings.Contains(rust, "SystemTime") && !strings.Contains(rust, "BTreeSet") {
 		return goType
 	}
 	rust = stripRustRefAndLifetime(rust)
@@ -167,30 +167,60 @@ func appArrayType(rust, goType string) string {
 				size = strconv.Itoa(int(n))
 			}
 		}
-		return "[" + size + "]" + appArrayType(parts[0], goType[2:])
+		return "[" + size + "]" + p.appWireType(parts[0], goType[2:])
 	}
 	if option, ok := unwrapGenericType(rust, "Option"); ok && strings.HasPrefix(goType, "*") {
-		return "*" + appArrayType(option, goType[1:])
+		return "*" + p.appWireType(option, goType[1:])
 	}
-	if elem, ok := unwrapGenericType(rust, "Vec", "VecDeque", "BTreeSet", "HashSet", "IndexSet", "ThinVec", "SmallVec"); ok && strings.HasPrefix(goType, "[]") {
+	if elem, ok := unwrapGenericType(rust, "BTreeSet"); ok && strings.HasPrefix(goType, "[]") {
+		item := p.appWireType(elem, goType[2:])
+		if p.setScalar(item) {
+			return "tauricmd.BTreeSet[" + item + "]"
+		}
+		return "[]" + item
+	}
+	if elem, ok := unwrapGenericType(rust, "Vec", "VecDeque", "HashSet", "IndexSet", "ThinVec", "SmallVec"); ok && strings.HasPrefix(goType, "[]") {
 		if _, small := unwrapGenericType(rust, "SmallVec", "ThinVec"); small && len(elem) > 2 && strings.HasPrefix(elem, "[") && strings.HasSuffix(elem, "]") {
 			// Inline storage capacity does not restrict a vector's length.
 			elem = splitTopLevel(elem[1:len(elem)-1], ';')[0]
 		}
-		return "[]" + appArrayType(elem, goType[2:])
+		return "[]" + p.appWireType(elem, goType[2:])
 	}
 	if inner, ok := unwrapGenericType(rust, "HashMap", "BTreeMap", "IndexMap", "FxHashMap", "AHashMap"); ok && strings.HasPrefix(goType, "map[") {
 		if parts := splitTopLevel(inner, ','); len(parts) >= 2 {
 			if key, value, ok := strings.Cut(goType, "]"); ok {
-				return key + "]" + appArrayType(parts[1], value)
+				return key + "]" + p.appWireType(parts[1], value)
 			}
 		}
 	}
 	if inner, ok := unwrapGenericType(rust, "Box", "Arc", "Rc", "Mutex", "RwLock", "Pin", "Cell", "RefCell", "Cow"); ok && inner != "" {
 		parts := splitTopLevel(inner, ',')
-		return appArrayType(parts[len(parts)-1], goType)
+		return p.appWireType(parts[len(parts)-1], goType)
 	}
 	return goType
+}
+
+// A user-defined Ord implementation cannot be inferred from the Go shape.
+// Only choose a scalar set when its element order is known.
+func (p *normalizedCodegenPlan) setScalar(typ string) bool {
+	for i := 0; i <= len(p.typeAliases); i++ {
+		switch typ {
+		case "int", "int64", "uint", "uint64", "byte", "string", "bool":
+			return true
+		}
+		found := false
+		for _, alias := range p.typeAliases {
+			if alias.Name == typ {
+				typ = alias.GoTarget
+				found = true
+				break
+			}
+		}
+		if !found {
+			break
+		}
+	}
+	return false
 }
 
 func isJSONValueType(rust string) bool {
@@ -229,7 +259,7 @@ func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 		ordered = ordered || cmd.preserveOrder != ""
 	}
 	convert := func(rust string, typ *string) {
-		*typ = appArrayType(rust, *typ)
+		*typ = p.appWireType(rust, *typ)
 		used = used || strings.Contains(*typ, "tauricmd.")
 		// A map[string]any loses insertion order. Keep the JSON bytes of
 		// a Value in a preserve_order project, also inside collections.
@@ -307,6 +337,9 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 				return withKeys("")
 			}
 			return withKeys(rust)
+		}
+		if _, elem, ok := strings.Cut(goType, "tauricmd.BTreeSet["); ok {
+			goType = strings.TrimSuffix(elem, "]")
 		}
 		if j := strings.LastIndexAny(goType, "]*"); j >= 0 {
 			goType = goType[j+1:]

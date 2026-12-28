@@ -367,7 +367,7 @@ func (idx *moduleTypes) qualify(m *rustModule, expr string, params map[string]bo
 		}
 		path := m.importedPath(p)
 		switch path {
-		case "std::time::Duration", "core::time::Duration", "std::time::SystemTime":
+		case "std::time::Duration", "core::time::Duration", "std::time::SystemTime", "std::collections::BTreeSet", "alloc::collections::BTreeSet":
 			return path
 		}
 		if strings.HasPrefix(path, "std::num::NonZero") || strings.HasPrefix(path, "core::num::NonZero") {

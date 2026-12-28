@@ -119,7 +119,7 @@ func TestGenericDefaultsAndConstLengths(t *testing.T) {
 			}
 		default:
 			want := map[string]string{"small": "[3]byte", "large": "[4]uint"}[c.Name]
-			if len(s.Fields) != 1 || appArrayType(s.Fields[0].RustType, s.Fields[0].GoType) != want {
+			if len(s.Fields) != 1 || (&normalizedCodegenPlan{}).appWireType(s.Fields[0].RustType, s.Fields[0].GoType) != want {
 				t.Errorf("%s: %+v, want %s", c.Name, s.Fields, want)
 			}
 		}

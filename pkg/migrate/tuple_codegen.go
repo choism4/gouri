@@ -10,7 +10,7 @@ import (
 // types of tuple items and imported scalars with extra validation.
 func resolvedBindingExpr(expr string) string {
 	if (strings.Contains(expr, "(") && strings.Contains(expr, ",")) ||
-		strings.Contains(expr, "NonZero") || strings.Contains(expr, "Duration") || strings.Contains(expr, "SystemTime") {
+		strings.Contains(expr, "NonZero") || strings.Contains(expr, "Duration") || strings.Contains(expr, "SystemTime") || strings.Contains(expr, "BTreeSet") {
 		return expr
 	}
 	return ""

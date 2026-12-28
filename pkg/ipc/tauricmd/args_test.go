@@ -2,6 +2,7 @@ package tauricmd
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -64,6 +65,52 @@ func TestIntegerWidth(t *testing.T) {
 			t.Errorf("%s: %v", tc.kind, err)
 		}
 		check()
+	}
+}
+
+func TestBTreeSet(t *testing.T) {
+	args := NewArgs("update", json.RawMessage(`{"items":[3,-1,3,10,-1],"bad":[1,128],"tags":["가","z","a","가"],"plain":[3,3,1],"flags":[true,true,false]}`))
+	var items BTreeSet[int]
+	if err := args.Decode("items", "i8", &items); err != nil || !slices.Equal(items, []int{-1, 3, 10}) {
+		t.Fatal(items, err)
+	}
+	if err := args.Decode("bad", "i8", &items); err == nil || !strings.HasSuffix(err.Error(), "expected i8") || !slices.Equal(items, []int{-1, 3, 10}) {
+		t.Fatal(items, err)
+	}
+	var tags BTreeSet[string]
+	if err := args.Decode("tags", "char", &tags); err != nil || !slices.Equal(tags, []string{"a", "z", "가"}) {
+		t.Fatal(tags, err)
+	}
+	var flags BTreeSet[bool]
+	if err := args.Decode("flags", "", &flags); err != nil || !slices.Equal(flags, []bool{false, true}) {
+		t.Fatal(flags, err)
+	}
+	var plain []int
+	if err := args.Decode("plain", "i8", &plain); err != nil || !slices.Equal(plain, []int{3, 3, 1}) {
+		t.Fatal(plain, err)
+	}
+}
+
+func TestBTreeSetReply(t *testing.T) {
+	data := BTreeSet[byte]{255, 1, 255, 3}
+	for _, tc := range []struct {
+		value any
+		want  string
+	}{
+		{data, "[1,3,255]"},
+		{BTreeSet[uint](nil), "[]"},
+		{BTreeSet[uint]{8, 8, 1}, "[1,8]"},
+		{BTreeSet[int64]{3, -1, 3}, "[-1,3]"},
+		{BTreeSet[uint64]{10, 1, 7, 10}, "[1,7,10]"},
+		{BTreeSet[bool]{true, true}, "[true]"},
+		{BTreeSet[bool]{false, false}, "[false]"},
+	} {
+		if b, err := json.Marshal(tc.value); err != nil || string(b) != tc.want {
+			t.Errorf("%T: %s, want %s: %v", tc.value, b, tc.want, err)
+		}
+	}
+	if !slices.Equal(data, []byte{255, 1, 255, 3}) {
+		t.Errorf("mutated reply: %v", data)
 	}
 }
 
