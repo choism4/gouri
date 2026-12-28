@@ -29,5 +29,6 @@
 // positions for unknown and duplicate keys.
 // DecodeStruct skips unknown top-level values but
 // buffers each known value, including nested fields. Parse uses Value
-// numbers. Typed i128, u128 and direct f32 rounding need the original token.
+// numbers. Enable ArbitraryPrecision to retain tokens for typed i128, u128
+// and direct f32 rounding. Map keys carry the original text in either mode.
 package serdejson

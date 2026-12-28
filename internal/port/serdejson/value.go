@@ -160,16 +160,16 @@ func (n Number) content() (any, error) {
 	s := n.String()
 	if !strings.ContainsAny(s, ".e") {
 		digits, negative := strings.CutPrefix(s, "-")
-		limit, kind := "340282366920938463463374607431768211455", "u128"
+		kind := "u128"
 		if negative {
 			if i, err := strconv.ParseInt(s, 10, 64); err == nil {
 				return i, nil
 			}
-			limit, kind = "170141183460469231731687303715884105728", "i128"
+			kind = "i128"
 		} else if u, err := strconv.ParseUint(s, 10, 64); err == nil {
 			return u, nil
 		}
-		if len(digits) < len(limit) || len(digits) == len(limit) && digits <= limit {
+		if fits128(digits, negative, negative) {
 			return nil, fmt.Errorf("invalid type: integer `%s` as %s, expected any value", s, kind)
 		}
 	}

@@ -10,6 +10,7 @@ package serdejson
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -506,13 +507,14 @@ func (p *strictJSONParser) parseString() (string, error) {
 	}
 }
 
+var errNumericKey = errors.New("invalid value: expected key to be a number in quotes")
+
 // VisitNumericKey follows serde_json's MapKeyDeserializer for a Value.
 // It deserializes a single number inside the key, retaining the inner
 // column on a range/type error. Whitespace is not consumed on either side.
 func VisitNumericKey(key string, visit func(any) error) error {
-	const expected = "invalid value: expected key to be a number in quotes"
 	if len(key) == 0 || (key[0] != '-' && (key[0] < '0' || key[0] > '9')) {
-		return fmt.Errorf(expected)
+		return errNumericKey
 	}
 	p := newParser([]byte(key))
 	v, err := p.parseNumber()
@@ -523,7 +525,7 @@ func VisitNumericKey(key string, visit func(any) error) error {
 		return p.consumed(err.Error())
 	}
 	if p.pos != len(key) {
-		return fmt.Errorf(expected)
+		return errNumericKey
 	}
 	return nil
 }

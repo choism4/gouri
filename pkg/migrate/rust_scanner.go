@@ -1745,11 +1745,11 @@ func (m rustTypeMapper) mapType(rustType string) (goType string, isOptional bool
 		return "bool", false
 	case "i8", "i16", "i32", "isize", "NonZeroI8", "NonZeroI16", "NonZeroI32", "NonZeroIsize", "AtomicI32", "AtomicIsize":
 		return "int", false
-	case "i64", "i128", "Duration", "NonZeroI64", "AtomicI64":
+	case "i64", "i128", "Duration", "NonZeroI64", "NonZeroI128", "AtomicI64":
 		return "int64", false
 	case "u8", "u16", "u32", "usize", "NonZeroU8", "NonZeroU16", "NonZeroU32", "NonZeroUsize", "AtomicU32", "AtomicUsize":
 		return "uint", false
-	case "u64", "u128", "NonZeroU64", "AtomicU64":
+	case "u64", "u128", "NonZeroU64", "NonZeroU128", "AtomicU64":
 		return "uint64", false
 	case "f32":
 		return "float32", false
@@ -1857,8 +1857,8 @@ func nonZeroHint(t string) string {
 		t = "NonZero" + strings.ToUpper(arg[:1]) + arg[1:]
 	}
 	switch t {
-	case "NonZeroI8", "NonZeroI16", "NonZeroI32", "NonZeroI64", "NonZeroIsize",
-		"NonZeroU8", "NonZeroU16", "NonZeroU32", "NonZeroU64", "NonZeroUsize":
+	case "NonZeroI8", "NonZeroI16", "NonZeroI32", "NonZeroI64", "NonZeroI128", "NonZeroIsize",
+		"NonZeroU8", "NonZeroU16", "NonZeroU32", "NonZeroU64", "NonZeroU128", "NonZeroUsize":
 		return t
 	}
 	return ""

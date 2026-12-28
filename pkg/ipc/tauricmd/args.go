@@ -13,6 +13,18 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/taurierr"
 )
 
+// Int128 and Uint128 are the exact decimal types for Rust i128 and u128.
+// Their zero values denote 0. They marshal as JSON numbers and may be
+// used as map keys. String returns the original integer in base ten.
+type Int128 = serdejson.Int128
+type Uint128 = serdejson.Uint128
+
+// ParseInt128 checks a signed decimal integer in JSON notation.
+func ParseInt128(text string) (Int128, error) { return serdejson.ParseInt128(text) }
+
+// ParseUint128 checks an unsigned decimal integer in JSON notation.
+func ParseUint128(text string) (Uint128, error) { return serdejson.ParseUint128(text) }
+
 // BTreeSet carries ordered, unique scalar values in migrated app commands.
 type BTreeSet[T port.SetScalar] = port.BTreeSet[T]
 
@@ -64,6 +76,9 @@ func objectArgs(name string, obj *serdejson.Object) Args {
 func (a *Args) Decode(key, integer string, dst any) error {
 	invalid := func(err error) error {
 		return &taurierr.Error{Kind: taurierr.ErrKindInvalidArgs, Arg0: a.name, Arg1: key, Cause: err}
+	}
+	if err := port.CommandArgTypeError(dst); err != nil {
+		return invalid(err)
 	}
 	if a.raw {
 		return invalid(fmt.Errorf("command %s expected a value for key %s but the IPC call used a bytes payload", a.name, key))

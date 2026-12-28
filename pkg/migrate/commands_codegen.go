@@ -146,11 +146,23 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 // imported, renamed or generic types.
 func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 	if (!strings.Contains(rust, ";") || !strings.Contains(goType, "[]")) &&
-		!strings.Contains(rust, "Duration") && !strings.Contains(rust, "SystemTime") && !strings.Contains(rust, "BTreeSet") {
+		!strings.Contains(rust, "128") && !strings.Contains(rust, "Duration") && !strings.Contains(rust, "SystemTime") && !strings.Contains(rust, "BTreeSet") {
 		return goType
 	}
 	rust = stripRustRefAndLifetime(rust)
-	switch strings.TrimPrefix(rust, "::") {
+	name := strings.TrimPrefix(rust, "::")
+	if nz := nonZeroHint(name); nz != "" {
+		name = nz
+	}
+	switch name {
+	case "i128", "std::primitive::i128", "core::primitive::i128", "NonZeroI128":
+		if goType == "int64" {
+			return "tauricmd.Int128"
+		}
+	case "u128", "std::primitive::u128", "core::primitive::u128", "NonZeroU128":
+		if goType == "uint64" {
+			return "tauricmd.Uint128"
+		}
 	case "std::time::Duration", "core::time::Duration", "Duration":
 		if goType == "int64" {
 			return "tauricmd.Duration"
@@ -198,7 +210,7 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 	if inner, ok := unwrapGenericType(rust, "HashMap", "BTreeMap", "IndexMap", "FxHashMap", "AHashMap"); ok && strings.HasPrefix(goType, "map[") {
 		if parts := splitTopLevel(inner, ','); len(parts) >= 2 {
 			if key, value, ok := strings.Cut(goType, "]"); ok {
-				return key + "]" + p.appWireType(parts[1], value)
+				return "map[" + p.appWireType(parts[0], strings.TrimPrefix(key, "map[")) + "]" + p.appWireType(parts[1], value)
 			}
 		}
 	}
@@ -214,7 +226,7 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 func (p *normalizedCodegenPlan) setScalar(typ string) bool {
 	for i := 0; i <= len(p.typeAliases); i++ {
 		switch typ {
-		case "int", "int64", "uint", "uint64", "byte", "string", "bool":
+		case "int", "int64", "uint", "uint64", "byte", "string", "bool", "tauricmd.Int128", "tauricmd.Uint128":
 			return true
 		}
 		found := false

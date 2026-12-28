@@ -783,6 +783,16 @@ were outside that run.
    into `1e-6` (through 1.0.154). This cannot recover digits a JavaScript
    `Number` lost before invoking the command. A custom Go JSON decoder
    controls the precision of any values it parses itself.
+
+   Generated application bindings use `tauricmd.Int128` and
+   `tauricmd.Uint128` for Rust `i128` and `u128`. Use
+   `tauricmd.ParseInt128` or `tauricmd.ParseUint128` with a decimal
+   string to construct a value. Results serialize as JSON numbers.
+   Tauri's `CommandItem` rejects a direct `i128` or `u128` parameter
+   even for zero. Values within an `Option`, struct or collection are
+   handled by `serde_json`. An integer outside the range of `i64` and
+   `u64` needs `arbitrary_precision` in the source for those value
+   arguments. Numeric map keys keep their decimal digits in both modes.
 5. **Binary values have several wire types.** For original Tauri calls,
    `Vec<u8>` results are JSON arrays. A raw `tauri::ipc::Response` arrives
    as an `ArrayBuffer`. Verify empty input and views with nonzero offsets.

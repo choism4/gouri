@@ -17,7 +17,7 @@
 //   - Primitive visitors use serde_json type descriptions. Struct and custom
 //     enum errors may differ in wording, including Rust debug escaping of
 //     characters with different Unicode versions.
-//   - Go integers stop at 64 bits.
+//   - Rust i128 and u128 use comparable decimal-backed values.
 //     * The Rust-only autoref specialization module `private` (command.rs:195-332)
 //       is a compile-time macro dispatch aid with no runtime representation in Go.
 //       It is represented here as comment-documented ledger entries.
@@ -160,6 +160,20 @@ func (c CommandItem) lookupJSONObjectKey(obj *serdejson.Object) (any, bool, erro
 // of nested object members. Ordinary interface{} arguments use Go maps.
 type JSONValue struct{ Value any }
 
+// CommandArgTypeError checks the entry point before looking up the key.
+// Tauri's CommandItem does not override Serde's deserialize_i128 or
+// deserialize_u128. A nested value (including Some) is deserialized by
+// serde_json::Value instead and supports both methods.
+func CommandArgTypeError(dst any) error {
+	switch dst.(type) {
+	case *serdejson.Int128:
+		return errors.New("i128 is not supported")
+	case *serdejson.Uint128:
+		return errors.New("u128 is not supported")
+	}
+	return nil
+}
+
 // CommandArgFromJSON mirrors impl<D: Deserialize> CommandArg for D.
 // Pointer destinations represent Option. Decode into fresh storage so a bad
 // nested field cannot partially overwrite the caller's previous argument.
@@ -167,6 +181,10 @@ func CommandArgFromJSON(c CommandItem, dst any) *InvokeError {
 	out := reflect.ValueOf(dst)
 	if out.Kind() != reflect.Pointer || out.IsNil() {
 		e := invalidArgsError(c.Name, c.Key, fmt.Errorf("expected a destination pointer"))
+		return &e
+	}
+	if err := CommandArgTypeError(dst); err != nil {
+		e := invalidArgsError(c.Name, c.Key, err)
 		return &e
 	}
 	next := reflect.New(out.Elem().Type()).Elem()
@@ -297,6 +315,12 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 	if value, ok := out.Addr().Interface().(*JSONValue); ok {
 		value.Value = serdejson.RevisitValue(v)
 		return nil
+	}
+	if out.Kind() == reflect.Struct {
+		switch out.Addr().Interface().(type) {
+		case *serdejson.Int128, *serdejson.Uint128:
+			return decodeInteger128(v, out, integer)
+		}
 	}
 	if decoder, ok := out.Addr().Interface().(interface{ UnmarshalTauriValue(JSONValue) error }); ok {
 		return decoder.UnmarshalTauriValue(JSONValue{Value: v})
@@ -476,6 +500,48 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 	return nil
 }
 
+// A default Value supplies only i64, u64 or f64. Even if a float
+// represents an exact integer, Serde does not coerce it to i128/u128.
+func decodeInteger128(v any, out reflect.Value, hint string) error {
+	signed := out.Type() == reflect.TypeFor[serdejson.Int128]()
+	expected := "u128"
+	if signed {
+		expected = "i128"
+	}
+	if strings.HasPrefix(hint, "NonZero") {
+		expected = "a nonzero " + expected
+	}
+	var token string
+	switch n := v.(type) {
+	case int64:
+		if n < 0 && !signed {
+			return fmt.Errorf("invalid value: integer `%d`, expected %s", n, expected)
+		}
+		token = strconv.FormatInt(n, 10)
+	case uint64:
+		token = strconv.FormatUint(n, 10)
+	case serdejson.Number:
+		token = n.String()
+	default:
+		return InvalidType(v, expected)
+	}
+	return setInteger128(out, token, hint)
+}
+
+func setInteger128(out reflect.Value, token, hint string) error {
+	var err error
+	switch dst := out.Addr().Interface().(type) {
+	case *serdejson.Int128:
+		*dst, err = serdejson.ParseInt128(token)
+	case *serdejson.Uint128:
+		*dst, err = serdejson.ParseUint128(token)
+	}
+	if err == nil && strings.HasPrefix(hint, "NonZero") && out.IsZero() {
+		return fmt.Errorf("invalid value: integer `0`, expected a nonzero %s", strings.ToLower(strings.TrimPrefix(hint, "NonZero")))
+	}
+	return err
+}
+
 // With arbitrary_precision, serde_json::Number deserializes directly to
 // the requested Rust type. A parse error carries no copy of the number.
 func decodeNumber(token string, out reflect.Value, integer string) (bool, error) {
@@ -519,7 +585,7 @@ func decodeNumber(token string, out reflect.Value, integer string) (bool, error)
 // SetScalar lists the Go scalars used by generated BTreeSet bindings.
 // Named Rust aliases are Go aliases of these types.
 type SetScalar interface {
-	bool | byte | int | uint | int64 | uint64 | string
+	bool | byte | int | uint | int64 | uint64 | string | serdejson.Int128 | serdejson.Uint128
 }
 
 type BTreeSet[T SetScalar] []T
@@ -557,6 +623,12 @@ func (s *BTreeSet[T]) sortUnique() {
 		n = compactOrdered(values)
 	case []string:
 		n = compactOrdered(values)
+	case []serdejson.Int128:
+		slices.SortFunc(values, serdejson.Int128.Cmp)
+		n = len(slices.Compact(values))
+	case []serdejson.Uint128:
+		slices.SortFunc(values, serdejson.Uint128.Cmp)
+		n = len(slices.Compact(values))
 	}
 	*s = (*s)[:n]
 }
@@ -574,6 +646,11 @@ func (s BTreeSet[T]) MarshalJSON() ([]byte, error) {
 }
 
 func decodeMapKey(text string, key reflect.Value, hint string) error {
+	if key.Type() == reflect.TypeFor[serdejson.Int128]() || key.Type() == reflect.TypeFor[serdejson.Uint128]() {
+		return serdejson.VisitInteger128Key(text, key.Type() == reflect.TypeFor[serdejson.Int128](), func(token string) error {
+			return setInteger128(key, token, hint)
+		})
+	}
 	switch key.Kind() {
 	case reflect.String:
 		if hint == "char" {

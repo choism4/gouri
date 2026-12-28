@@ -34,6 +34,38 @@ func TestBTreeSetBindings(t *testing.T) {
 	}
 }
 
+func TestInteger128Bindings(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+   use std::collections::{BTreeMap,BTreeSet};
+   type Stamp = u128;
+   #[tauri::command] fn stamp(value:Stamp)->Stamp {value}
+   #[tauri::command] fn offsets(value: BTreeSet<i128>)->BTreeSet<i128> {value}
+   #[tauri::command] fn counts(value: BTreeMap<i128,Vec<Option<u128>>>)->Result<BTreeMap<i128,Vec<Option<u128>>>, String> {Ok(value)}
+   #[tauri::command] fn ids(value: std::num::NonZeroU128)->std::num::NonZeroU128 {value}
+   #[tauri::command] fn large(value: std::num::NonZero<i128>)->std::num::NonZero<i128> {value}
+   #[tauri::command] fn raw(value: [std::primitive::u128;2])->[std::primitive::u128;2] {value}
+ `, false)
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	if !plan.useSequenceTypes() || len(plan.commands) != 6 || len(plan.typeAliases) != 1 || plan.typeAliases[0].GoTarget != "tauricmd.Uint128" {
+		t.Fatal(plan.commands, plan.typeAliases, scan.Warnings)
+	}
+	for _, cmd := range plan.commands {
+		want := map[string]string{
+			"stamp": "Stamp", "offsets": "tauricmd.BTreeSet[tauricmd.Int128]",
+			"counts": "map[tauricmd.Int128][]*tauricmd.Uint128",
+			"ids":    "tauricmd.Uint128", "large": "tauricmd.Int128", "raw": "[2]tauricmd.Uint128",
+		}[cmd.Name]
+		p := cmd.Params[0]
+		if p.GoType != want || cmd.GoReturn != want {
+			t.Errorf("%s: %s -> %s, want %s", cmd.Name, p.GoType, cmd.GoReturn, want)
+		}
+		hint := map[string]string{"ids": "NonZeroU128", "large": "NonZeroI128"}[cmd.Name]
+		if got := plan.scalarHint(p.RustType, p.GoType); got != hint {
+			t.Errorf("%s: hint %q, want %q", cmd.Name, got, hint)
+		}
+	}
+}
+
 func TestTimeBindings(t *testing.T) {
 	scan := ParseRustSourceWithOptions("src/lib.rs", `
 		use std::time::{Duration as Span, SystemTime as Timestamp};

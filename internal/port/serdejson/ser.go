@@ -197,6 +197,11 @@ func (e *encoder) write(v reflect.Value) error {
 		return e.object(x)
 	case Object:
 		return e.object(&x)
+	case Int128, Uint128, *Int128, *Uint128:
+		// serde_json serializes typed integers directly. Re-parsing a
+		// MarshalJSON result into a Value here would narrow it to f64.
+		e.WriteString(x.(fmt.Stringer).String())
+		return nil
 	case Number:
 		e.WriteString(x.String())
 		return nil
@@ -296,7 +301,14 @@ func (e *encoder) mapping(v reflect.Value) error {
 	case reflect.Bool:
 		less = func(i, j int) bool { return !keys[i].Bool() && keys[j].Bool() }
 	default:
-		return fmt.Errorf("unsupported map key type %s", v.Type().Key())
+		switch v.Type().Key() {
+		case reflect.TypeFor[Int128]():
+			less = func(i, j int) bool { return keys[i].Interface().(Int128).Cmp(keys[j].Interface().(Int128)) < 0 }
+		case reflect.TypeFor[Uint128]():
+			less = func(i, j int) bool { return keys[i].Interface().(Uint128).Cmp(keys[j].Interface().(Uint128)) < 0 }
+		default:
+			return fmt.Errorf("unsupported map key type %s", v.Type().Key())
+		}
 	}
 	sort.Slice(keys, less)
 	e.WriteByte('{')
@@ -304,6 +316,8 @@ func (e *encoder) mapping(v reflect.Value) error {
 		// Converting through fmt.Sprint would call any String method on the key.
 		name := k.String()
 		switch k.Kind() {
+		case reflect.Struct:
+			name = k.Interface().(fmt.Stringer).String()
 		case reflect.Bool:
 			name = strconv.FormatBool(k.Bool())
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
