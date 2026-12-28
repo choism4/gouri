@@ -132,6 +132,7 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		c.Transport(transport)
 	}
 	end := func() { transport.CloseIdleConnections(); cancel() }
+	ctx, frames := watchHTTP1(ctx, transport)
 	response, last, err := c.follow(ctx, transport, proxies, r, uri, header)
 	if err != nil {
 		end()
@@ -144,8 +145,9 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		}
 		return nil, failed
 	}
+	chunks := frames(response)
 	response.Body = &body{response.Body, end}
-	return &Response{Response: response, URL: last.String()}, nil
+	return &Response{Response: response, URL: last.String(), chunks: chunks}, nil
 }
 
 // body ends the client with the answer.
@@ -385,6 +387,9 @@ func send(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, 
 		request.Body = io.NopCloser(bytes.NewReader(nil))
 		request.ContentLength = -1
 		request.TransferEncoding = []string{"identity"}
+	}
+	if scheme == "http" && proxy == nil {
+		request = request.WithContext(context.WithValue(request.Context(), directHTTP{}, true))
 	}
 	return transport.RoundTrip(request)
 }

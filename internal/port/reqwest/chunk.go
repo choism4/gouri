@@ -13,13 +13,35 @@ const (
 	maxRead     = initialRead + 4096*100
 )
 
-type chunkReader struct {
-	next     int
-	decrease bool
-	pending  error
+type readSize struct {
+	next             int
+	decrease         bool
+	capacity, offset int
 }
 
-func (c *chunkReader) record(n int) {
+// Hyper reserves next bytes on a BytesMut, then reads into all its
+// available space. After a partial read it can reclaim the consumed
+// prefix of the buffer. For example a full 8 KiB followed by only 10
+// of 16 KiB leaves a reusable 24 KiB allocation.
+func (c *readSize) room() int {
+	if c.capacity == 0 {
+		return c.next
+	}
+	return c.capacity - c.offset
+}
+
+type chunkReader struct {
+	readSize
+	head    int
+	pending error
+	stream  *framing
+}
+
+func (c *readSize) record(n int) {
+	if c.capacity == 0 {
+		c.capacity = c.next
+	}
+	c.offset += n
 	previous := 1 << (bits.Len(uint(c.next)) - 2)
 	switch {
 	case n >= c.next:
@@ -33,15 +55,30 @@ func (c *chunkReader) record(n int) {
 	default:
 		c.decrease = true
 	}
+	if c.capacity-c.offset < c.next {
+		if c.capacity >= c.next {
+			c.offset = 0
+		} else {
+			c.capacity = max(2*c.capacity, c.offset+c.next)
+		}
+	}
 }
 
 // ReadChunk returns one body chunk or io.EOF. Callers that have finished
 // with the previous chunk may pass it back to reuse its storage. As with
-// Body.Read only one goroutine can be reading the response.
+// Body.Read only one goroutine can be reading the response. Use this\n// throughout the response or read Body directly, without mixing the two.
 func (r *Response) ReadChunk(reuse []byte) ([]byte, error) {
 	c := &r.chunks
 	if c.pending != nil {
 		return nil, c.pending
+	}
+	if c.stream != nil && (!c.stream.stop || len(c.stream.parts) > 0) {
+		b, err := c.stream.chunk(r.Body, reuse)
+		if err != nil && len(b) > 0 {
+			c.pending = err
+			err = nil
+		}
+		return b, err
 	}
 	first := c.next == 0
 	if first {
@@ -50,12 +87,13 @@ func (r *Response) ReadChunk(reuse []byte) ([]byte, error) {
 			c.next = initialRead
 		}
 	}
-	if cap(reuse) <= c.next {
+	room := c.room()
+	if cap(reuse) <= room {
 		// The HTTP plugin appends a one-byte stream marker.
-		reuse = make([]byte, c.next+1)
+		reuse = make([]byte, room+1)
 	}
 	for {
-		n, err := r.Body.Read(reuse[:c.next])
+		n, err := r.Body.Read(reuse[:room])
 		if n == 0 {
 			if err != nil {
 				return nil, err
@@ -68,7 +106,11 @@ func (r *Response) ReadChunk(reuse []byte) ([]byte, error) {
 		if r.ProtoMajor == 1 {
 			read := n
 			if first && n < initialRead {
-				read += r.headSize()
+				if c.head != 0 {
+					read += c.head
+				} else if n+r.headSize() == initialRead {
+					read = initialRead
+				}
 			}
 			c.record(read)
 		}

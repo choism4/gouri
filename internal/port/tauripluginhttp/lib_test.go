@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
@@ -857,5 +858,28 @@ func TestHTTP1BodyChunks(t *testing.T) {
 		if err != nil || len(b) != want || (b == nil) != (want == 0) {
 			t.Fatalf("chunk %d: %d bytes, %v, want %d bytes", i, len(b), err, want)
 		}
+	}
+}
+
+func TestFetchTruncatedResponse(t *testing.T) {
+	for _, version := range []string{"2.3.0", "2.6.0", "2.10.0"} {
+		t.Run(version, func(t *testing.T) {
+			c := newPage(t, Features{}, nil, nil)
+			c.p.api = apiForVersion(version)
+			body := io.MultiReader(strings.NewReader("abc"), iotest.ErrReader(io.ErrUnexpectedEOF))
+			rid := fmt.Sprint(c.table.Add(&response{Response: &reqwest.Response{
+				URL:      "http://localhost/incomplete",
+				Response: &nethttp.Response{ProtoMajor: 1, Body: io.NopCloser(body)},
+			}}))
+			if version != "2.3.0" {
+				part, fail := c.ask("fetch_read_body", rid)
+				if fail != "" || string(part.Raw) != "abc\x00" {
+					t.Fatalf("partial body %q: %s", part.Raw, fail)
+				}
+			}
+			if _, fail := c.ask("fetch_read_body", rid); fail != "error decoding response body" {
+				t.Fatalf("decode error: %q", fail)
+			}
+		})
 	}
 }

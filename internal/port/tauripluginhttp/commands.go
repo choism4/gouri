@@ -120,7 +120,7 @@ func (r *response) chunk() ([]byte, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, &reqwest.Error{Kind: reqwest.Decode, URL: r.URL, Cause: err}
+		return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
 	}
 	return data, nil
 }
@@ -704,7 +704,7 @@ func (p *plugin) fetchReadBody(c *plugincommand.Call) (any, error) {
 		}
 		data, err := io.ReadAll(res.Body)
 		if err != nil {
-			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: res.URL, Cause: err}
+			return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
 		}
 		return raw(data), nil
 	}
