@@ -603,6 +603,7 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 	}
 
 	genericParams := make(map[string]bool)
+	var parameters []string
 
 	// Find the field list or the semicolon of a unit struct.
 	for p < len(src) {
@@ -614,7 +615,7 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 		}
 		if ch == '<' {
 			endIdx, nl2 := matchBalanced(src, p, '<', '>')
-			collectGenericTypeParams(src[p+1:endIdx-1], genericParams)
+			parameters = collectGenericTypeParams(src[p+1:endIdx-1], genericParams)
 			p = endIdx
 			addedLines += nl2
 			continue
@@ -650,7 +651,7 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 			goName := sanitizeGoIdent(rustIdentToGoPascal(strings.TrimPrefix(name, "r#")), "MigratedStruct")
 			return moduleStruct{
 				rustName: name,
-				generics: genericParams,
+				generics: genericParams, parameters: parameters,
 				RustStruct: RustStruct{
 					Shape:      shape,
 					Name:       goName,
@@ -668,10 +669,16 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 	return moduleStruct{}, p, addedLines, false
 }
 
-func collectGenericTypeParams(genericList string, out map[string]bool) {
+func collectGenericTypeParams(genericList string, out map[string]bool) []string {
+	var order []string
+	hasConst := false
 	for _, part := range splitTopLevel(genericList, ',') {
 		item := strings.TrimSpace(part)
-		if item == "" || strings.HasPrefix(item, "'") || strings.HasPrefix(item, "const ") {
+		if strings.HasPrefix(item, "const ") {
+			hasConst = true
+			continue
+		}
+		if item == "" || strings.HasPrefix(item, "'") {
 			continue
 		}
 		if colon := strings.IndexByte(item, ':'); colon >= 0 {
@@ -681,9 +688,15 @@ func collectGenericTypeParams(genericList string, out map[string]bool) {
 			item = strings.TrimSpace(item[:eq])
 		}
 		if ident, _ := readIdent(item, 0); ident != "" {
-			out[strings.TrimPrefix(ident, "r#")] = true
+			key := strings.TrimPrefix(ident, "r#")
+			out[key] = true
+			order = append(order, key)
 		}
 	}
+	if hasConst {
+		return nil
+	}
+	return order
 }
 
 func parseStructFields(body string, structRenameAll serdeRename, skipNone, positional bool) []RustField {

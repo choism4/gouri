@@ -26,11 +26,12 @@ type rustModule struct {
 type moduleStruct struct {
 	defaultFunc string
 	RustStruct
-	scope    *rustModule
-	rustName string
-	generics map[string]bool
-	goName   string
-	used     bool
+	scope      *rustModule
+	rustName   string
+	generics   map[string]bool
+	parameters []string
+	goName     string
+	used       bool
 }
 
 type moduleAlias struct {
@@ -145,6 +146,7 @@ type moduleTypes struct {
 	rustSymbols[moduleStruct]
 	ipcTypes   rustSymbols[string]
 	duplicates map[string]bool
+	instances  structInstances
 	warnings   []string
 }
 
@@ -200,6 +202,14 @@ func indexModuleTypes(raw *rawRustScan) *moduleTypes {
 		}
 		reserved[name] = true
 		s.goName = name
+	}
+	idx.instances.reserved = reserved
+	idx.instances.templates = map[string]*moduleStruct{}
+	for i := range structs {
+		s := &structs[i]
+		if len(s.parameters) > 0 && s.goName != "" {
+			idx.instances.templates[s.goName] = s
+		}
 	}
 	return idx
 }
@@ -281,7 +291,7 @@ func (idx *rustSymbols[T]) lookup(m *rustModule, p string) *T {
 	return found
 }
 
-func (idx *moduleTypes) expression(m *rustModule, expr string, params map[string]bool) string {
+func (idx *moduleTypes) qualify(m *rustModule, expr string, params map[string]bool) string {
 	return rustTypePath.ReplaceAllStringFunc(pathSeparator.ReplaceAllString(expr, "::"), func(p string) string {
 		if params[p] {
 			return p
@@ -382,11 +392,7 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 		for j := range s.Fields {
 			f := &s.Fields[j]
 			expr := idx.expression(s.scope, f.RustType, s.generics)
-			f.tupleExpr = resolvedTupleExpr(expr)
-			f.GoType, f.Optional = mapRustTypeWithGenerics(expr, s.generics)
-			if f.GoType == "" || !IsValidGoType(f.GoType) {
-				f.GoType = "any"
-			}
+			resolveFieldType(f, expr, s.generics)
 		}
 	}
 	for i := range raw.typeAliases {
@@ -432,6 +438,7 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 			s.Name = s.goName
 		}
 	}
+	raw.structs = append(raw.structs, idx.instances.records...)
 	sort.SliceStable(raw.structs, func(i, j int) bool { return raw.structs[i].Name < raw.structs[j].Name })
 	raw.warnings = append(raw.warnings, idx.warnings...)
 }

@@ -120,7 +120,7 @@ func (p serdePlan) needsFieldDecoder(s RustStruct) bool {
 	if !p.app {
 		return false
 	}
-	if s.DenyUnknownFields || s.Default {
+	if s.DenyUnknownFields || s.Default || (s.SerdeName != "" && s.SerdeName != s.Name) {
 		return true
 	}
 	for _, f := range s.Fields {

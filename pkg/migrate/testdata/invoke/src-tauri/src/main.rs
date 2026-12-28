@@ -399,6 +399,76 @@ fn echo_letter(value: Letter) -> Letter { value }
 #[tauri::command]
 fn echo_glyph_map(value: std::collections::BTreeMap<Glyph, char>) -> std::collections::BTreeMap<Glyph, char> { value }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PlainOrder {
+    zebra: String,
+    mango: String,
+    apple: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckedOrder {
+    zebra: String,
+    mango: String,
+    apple: String,
+}
+
+#[tauri::command]
+fn echo_plain_order(value: PlainOrder) -> PlainOrder { value }
+
+#[tauri::command]
+fn echo_checked_order(value: CheckedOrder) -> CheckedOrder { value }
+
+#[tauri::command]
+fn echo_map_order(value: std::collections::BTreeMap<String,String>) -> std::collections::BTreeMap<String,String> { value }
+
+#[tauri::command]
+fn echo_json_order(value: serde_json::Value) -> serde_json::Value { value }
+
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Envelope<T> {
+    value: T,
+    #[serde(default)]
+    note: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct RecordPair<Left, Right> {
+    first: Left,
+    second: Right,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct BadgeRow {
+    name: String,
+    index: u8,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Ticket<T>(T);
+
+type RowList = Envelope<Vec<BadgeRow>>;
+
+#[tauri::command]
+fn echo_counted(value: Envelope<u8>) -> Envelope<u8> { value }
+
+#[tauri::command]
+fn echo_named(value: Envelope<String>) -> Envelope<String> { value }
+
+#[tauri::command]
+fn echo_row_list(value: RowList) -> RowList { value }
+
+#[tauri::command]
+fn echo_row_pair(value: RecordPair<BadgeRow, Option<char>>) -> RecordPair<BadgeRow, Option<char>> { value }
+
+#[tauri::command]
+fn echo_nested_row(value: Vec<Envelope<RecordPair<u16, String>>>) -> Vec<Envelope<RecordPair<u16, String>>> { value }
+
+#[tauri::command]
+fn echo_ticket(value: Ticket<Envelope<Option<u8>>>) -> Ticket<Envelope<Option<u8>>> { value }
+
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -915,6 +985,16 @@ fn main() {
             echo_letters,
             echo_letter,
             echo_glyph_map,
+            echo_plain_order,
+            echo_checked_order,
+            echo_map_order,
+            echo_json_order,
+            echo_counted,
+            echo_named,
+            echo_row_list,
+            echo_row_pair,
+            echo_nested_row,
+            echo_ticket,
             echo_view,
             echo_record,
             list_bytes,
