@@ -419,6 +419,9 @@ func (c *creation) newNSView(given ID) (_ *InnerWebView, err error) {
 
 	w.nsView = sys.Retain(c.nsView)
 
+	if globals := attributes.Extension.WebKitGlobals; globals != "" && !sharesController {
+		w.init(globals, true)
+	}
 	if w.ipcHandlerDelegate != 0 {
 		// Initialize scripts
 		w.init(

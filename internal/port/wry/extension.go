@@ -9,6 +9,9 @@ package wry
 type Extension struct {
 	// Wry058 selects the window ownership rules used by Tauri 2.13 (wry 0.58.2).
 	Wry058 bool
+	// WebKitGlobals holds the origin-checked, main-frame-only declarations of
+	// the imported app. WebKit enumerates global variables before window.ipc.
+	WebKitGlobals string
 	// Navigating has the details of the navigation that NavigationHandler or NewWindowReqHandler is
 	// asked about next.
 	Navigating func(Navigation)

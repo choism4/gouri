@@ -60,9 +60,9 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 			validated = append(validated, origin)
 		}
 		o.LocalOrigins = validated
-		var sourceGlobals []string
+		var sourceGlobals *tauriGlobals
 		if app.Config.App.WithGlobalTauri && (app.features.source || app.TauriCrateVersion != "") {
-			sourceGlobals = tauriGlobalScripts(app.TauriCrateVersion, o.GlobalAPIs)
+			sourceGlobals = tauriGlobalScripts(app.TauriCrateVersion, o.GlobalAPIs, app.effectiveGOOS())
 		}
 		slot := new(policySlot)
 		slot.current.Store(&documentPolicy{
@@ -86,7 +86,7 @@ type documentPolicy struct {
 	IPCOptions
 	disabled       map[string]bool
 	global         bool
-	sourceGlobals  []string
+	sourceGlobals  *tauriGlobals
 	crateVersion   string
 	useTauriOrigin bool
 	goos           string
@@ -346,7 +346,11 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 	}
 	if enabled {
 		label, _ := json.Marshal(window)
-		addBridge(rt.InitializationScript{Script: "window.__GOURI_WINDOW_LABEL__ = " + string(label) + ";"})
+		first := "window.__GOURI_WINDOW_LABEL__ = " + string(label) + ";"
+		if d.sourceGlobals != nil && d.sourceGlobals.declarations != "" {
+			addBridge(rt.InitializationScript{Script: d.sourceGlobals.declarations, GlobalDeclarations: true})
+		}
+		addBridge(rt.InitializationScript{Script: first})
 		for _, s := range generated {
 			addBridge(s)
 		}
@@ -357,7 +361,7 @@ func (d *documentPolicy) Scripts(window, view string, generated, user []rt.Initi
 		if d.sourceGlobals != nil {
 			// Only Cargo-linked guest APIs belong to the original page. A
 			// registered backend is not required for their JavaScript to exist.
-			for _, script := range d.sourceGlobals {
+			for _, script := range d.sourceGlobals.scripts {
 				addBridge(rt.InitializationScript{Script: script})
 			}
 		} else if d.global {

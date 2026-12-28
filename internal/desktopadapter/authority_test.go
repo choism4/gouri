@@ -369,7 +369,7 @@ func TestAdapterRecordedAuthority(t *testing.T) {
 func TestTauriGlobalBindings(t *testing.T) {
 	plugin := func(id string) string { return `if("__TAURI__"in window){var __TAURI_PLUGIN_` + id + `__={}}` }
 	cli, clipboard := plugin("CLI"), plugin("CLIPBOARD_MANAGER")
-	app := Application{UseTauriOrigin: true, TauriCrateVersion: "2.13.1"}
+	app := Application{GOOS: "linux", UseTauriOrigin: true, TauriCrateVersion: "2.13.1"}
 	get := func(enabled bool, plugins ...string) []rt.InitializationScript {
 		t.Helper()
 		app.Config.App.WithGlobalTauri = enabled
@@ -380,22 +380,35 @@ func TestTauriGlobalBindings(t *testing.T) {
 		return c.DocumentPolicy.Scripts("main", "main", nil, nil)
 	}
 	with := get(true, cli, clipboard)
-	if len(with) != 5 || !strings.Contains(with[1].Script, tauri.GlobalTauriScriptForVersion("2.13.1")) || !strings.Contains(with[2].Script, clipboard) || !strings.Contains(with[3].Script, cli) {
+	if len(with) != 6 || !with[0].GlobalDeclarations || !strings.Contains(with[2].Script, tauri.GlobalTauriScriptForVersion("2.13.1")) || !strings.Contains(with[3].Script, clipboard) || !strings.Contains(with[4].Script, cli) {
 		t.Fatal("expected the source bundle and two plugin scripts in Cargo order")
 	}
 	for i, name := range []string{"__TAURI_IIFE__", "__TAURI_PLUGIN_CLIPBOARD_MANAGER__", "__TAURI_PLUGIN_CLI__"} {
-		s := with[i+1]
-		binding := strings.Index(s.Script, "Object.defineProperty(window, '"+name+"'")
-		guard := strings.Index(s.Script, "if (!__ok)")
-		if !s.ForMainFrameOnly || guard < 0 || binding < guard || strings.Contains(s.Script, ipc.GlobalTauriScript()) {
-			t.Errorf("binding outside the checked main frame for %s", name)
+		for _, s := range []rt.InitializationScript{with[0], with[i+2]} {
+			guard := strings.Index(s.Script, "if (!__ok)")
+			if !s.ForMainFrameOnly || guard < 0 || strings.Index(s.Script, name) < guard || strings.Contains(s.Script, ipc.GlobalTauriScript()) {
+				t.Errorf("binding outside the checked main frame for %s", name)
+			}
+		}
+		if !strings.Contains(with[0].Script, "Object.defineProperty(window, '"+name+"'") || !strings.Contains(with[i+2].Script, "window."+name+" = "+name+";") {
+			t.Errorf("missing declaration or assignment for %s", name)
 		}
 	}
-	if scripts := get(true); len(scripts) != 3 || strings.Contains(scripts[1].Script, ipc.GlobalTauriScript()) {
+	if scripts := get(true); len(scripts) != 4 || strings.Contains(scripts[2].Script, ipc.GlobalTauriScript()) {
 		t.Fatal("unexpected guest API in a project without plugins")
 	}
-	if scripts := get(false, cli); len(scripts) != 2 {
+	if scripts := get(false, cli); len(scripts) != 2 || strings.Contains(scripts[0].Script, "__TAURI_IIFE__") {
 		t.Fatal("global APIs installed while disabled")
+	}
+	app.GOOS = "windows"
+	win := get(true, cli)
+	for i, name := range []string{"__TAURI_IIFE__", "__TAURI_PLUGIN_CLI__"} {
+		s := win[i+1].Script
+		guard := strings.Index(s, "if (!__ok)")
+		binding := strings.Index(s, "Object.defineProperty(window, '"+name+"'")
+		if strings.Contains(win[0].Script, name) || guard < 0 || binding < guard || binding > strings.Index(s, "var "+name+"=") {
+			t.Errorf("expected %s in the corresponding WebView2 script", name)
+		}
 	}
 	app.TauriCrateVersion = ""
 	if scripts := get(true); len(scripts) != 4 || !strings.Contains(scripts[2].Script, ipc.GlobalTauriScript()) {

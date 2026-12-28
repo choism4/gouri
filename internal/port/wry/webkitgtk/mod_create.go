@@ -257,6 +257,11 @@ func newGTK(container ID, attributes *wry.WebViewAttributes, plAttrs *wry.Platfo
 	}
 	webviewIDs[webview] = w.id
 
+	if globals := attributes.Extension.WebKitGlobals; globals != "" {
+		if err := w.init(globals, true); err != nil {
+			return nil, err
+		}
+	}
 	// Initialize message handler
 	if attributes.IPCHandler != nil {
 		if err := w.init(ipcScript, true); err != nil {

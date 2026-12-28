@@ -116,6 +116,21 @@ func TestCreateOrderOfAChild(t *testing.T) {
 	)
 }
 
+func TestWebKitGlobalDeclarations(t *testing.T) {
+	f := newFake(t)
+	v, _ := f.webview(func(o *options) {
+		o.Extension.WebKitGlobals = "globals"
+		o.IPCHandler = func(wry.Request[string]) {}
+		o.InitializationScripts = []wry.InitializationScript{{Script: "app", ForMainFrameOnly: true}}
+	})
+	scripts := f.o(v.manager).scripts
+	if len(scripts) != 3 || scripts[0] != (userScript{"globals", true}) ||
+		!strings.Contains(scripts[1].source, "messageHandlers.ipc") ||
+		scripts[2] != (userScript{"app", true}) {
+		t.Errorf("WebKit initialization order: %v", scripts)
+	}
+}
+
 func TestCreateOrder(t *testing.T) {
 	f := newFake(t)
 	v, w := f.webview(func(o *options) {

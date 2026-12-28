@@ -117,12 +117,13 @@ func TestNewGTK(t *testing.T) {
 			a.ProxyConfig = wry.ProxyConfigSocks5{Endpoint: wry.ProxyEndpoint{Host: "h", Port: "1"}}
 			a.InitializationScripts = []wry.InitializationScript{{Script: "a", ForMainFrameOnly: true}, {Script: "b"}}
 			a.IPCHandler = func(wry.Request[string]) {}
+			a.Extension.WebKitGlobals = "globals"
 			a.HTML = ptr("<p>")
 		}, []string{
 			"automation false", "proxy socks5://h:1", "new false false false", "color 1 0 0.2 1", "preedit",
 			"scrollbars false", "webgl true", "webaudio true", "gestures true", "clipboard true", "page cache true",
 			"agent agent/1", "developer true", "javascript false", "events 288", "message handler ipc", "add",
-			"script true " + ipcScript, "script true a", "script false b", "html <p>",
+			"script true globals", "script true " + ipcScript, "script true a", "script false b", "html <p>",
 		}},
 		{"GtkFixed", "fixed", func(a *wry.WebViewAttributes) {
 			a.Transparent, a.BackgroundColor = true, &wry.RGBA{R: 9}

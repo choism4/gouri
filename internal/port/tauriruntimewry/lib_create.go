@@ -315,7 +315,6 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 	if handler := pending.DocumentTitleChangedHandler; handler != nil {
 		builder.WithDocumentTitleChangedHandler(handler)
 	}
-	builder.WithExtension(pending.Extension)
 	if handler := pending.PermissionRequestHandler; handler != nil {
 		builder.WithPermissionHandler(func(kind wry.PermissionKind) wry.PermissionResponse {
 			return ToWryPermissionResponse(handler(FromWryPermissionKind(kind)))
@@ -441,9 +440,15 @@ func createWebview(kind webviewKind, window *sharedWindow, windowID *windowIDCel
 		}
 		handler(tauriruntime.DetachedWebview{Label: label, Dispatcher: WryWebviewDispatcher{windowID, id, c}}, request)
 	})
+	extension := pending.Extension
 	for _, script := range attributes.InitializationScripts {
+		if script.GlobalDeclarations && script.ForMainFrameOnly && (system == OSLinux || system == OSMacOS) {
+			extension.WebKitGlobals = script.Script
+			continue
+		}
 		builder.WithInitializationScriptForMainOnly(script.Script, script.ForMainFrameOnly)
 	}
+	builder.WithExtension(extension)
 	for scheme, protocol := range pending.UriSchemeProtocols {
 		if system == OSLinux {
 			// A context takes a scheme only once there.

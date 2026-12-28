@@ -621,6 +621,9 @@ type InitializationScript struct {
 	// InvokeKeyScript identifies the transport script whose installation
 	// in the top frame is required when the native frame is unknown.
 	InvokeKeyScript bool
+	// GlobalDeclarations reserves window properties before WebKit installs
+	// window.ipc. The app's code and the invoke key always come later.
+	GlobalDeclarations bool
 }
 
 func clonePtr[T any](p *T) *T {
