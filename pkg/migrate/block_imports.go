@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -81,4 +82,53 @@ func (m *rustModule) withImports(items []string) *rustModule {
 		local.recordUse(item)
 	}
 	return &local
+}
+
+// Locate an immutable local's initializer at its first use. Use byte
+// offsets so callers can recover string literals in cfg! and macro bodies.
+// Skip closed sibling blocks. Multiple possible definitions (including
+// cfg-gated alternatives) and intervening uses require runtime context.
+func localInitializer(prefix, name string) (int, int, bool) {
+	id := regexp.QuoteMeta(name)
+	decl := regexp.MustCompile(`\blet\s+` + id + `\b`)
+	var start, end int
+	for _, match := range decl.FindAllStringIndex(prefix, -1) {
+		_, eq, ok := parseLetBindingPrefix(prefix, match[0]+len("let"))
+		if !ok {
+			continue
+		}
+		stop, _ := skipRustSemicolonItem(prefix, eq+1)
+		if stop <= eq+1 || prefix[stop-1] != ';' {
+			continue
+		}
+		depth := 0
+		for _, c := range prefix[stop:] {
+			switch c {
+			case '{':
+				depth++
+			case '}':
+				depth--
+			}
+			if depth < 0 {
+				break
+			}
+		}
+		if depth < 0 {
+			continue
+		}
+		if start != 0 {
+			return 0, 0, false
+		}
+		start, end = eq+1, stop-1
+	}
+	if start == 0 {
+		return 0, 0, false
+	}
+	tail := prefix[end+1:]
+	for _, use := range regexp.MustCompile(`\b`+id+`\b`).FindAllStringIndex(tail, -1) {
+		if !strings.HasSuffix(strings.TrimSpace(tail[:use[0]]), ".") {
+			return 0, 0, false
+		}
+	}
+	return start, end, true
 }

@@ -72,40 +72,6 @@ func hasAppBuilder(modules []*rustModule) bool {
 	return false
 }
 
-// Trace an immutable plugin or builder to its first use. Reject shadowed
-// values, helper calls and bindings from a block that has already ended.
-func localPluginValue(prefix, name string) (string, int) {
-	id := regexp.QuoteMeta(name)
-	decl := regexp.MustCompile(`\blet\s+`+id+`\s*=`).FindAllStringIndex(prefix, 2)
-	if len(decl) != 1 {
-		return "", 0
-	}
-	start := decl[0][1]
-	end, _ := skipRustSemicolonItem(prefix, start)
-	if end <= start || prefix[end-1] != ';' {
-		return "", 0
-	}
-	tail := prefix[end:]
-	depth := 0
-	for _, c := range tail {
-		switch c {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth < 0 {
-				return "", 0
-			}
-		}
-	}
-	for _, use := range regexp.MustCompile(`\b`+id+`\b`).FindAllStringIndex(tail, -1) {
-		if !strings.HasSuffix(strings.TrimSpace(tail[:use[0]]), ".") {
-			return "", 0
-		}
-	}
-	return strings.TrimSpace(prefix[start : end-1]), start
-}
-
 // A linked plugin can supply api-iife.js without a runtime registration.
 // Resolve plugin(value), plugin(builder.build()) and plugin_boxed(Box::new(...))
 // as well as direct calls. Unknown factories retain dependency discovery.
@@ -120,7 +86,11 @@ func pluginFactoryPath(prefix, arg string, boxed bool) (string, int) {
 		arg = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(arg[wrap[1]:len(arg)-1]), ","))
 	}
 	if binding := namedPlugin.FindStringSubmatch(arg); binding != nil {
-		arg, pos = localPluginValue(prefix, binding[1])
+		start, end, ok := localInitializer(prefix, binding[1])
+		if !ok {
+			return "", 0
+		}
+		arg, pos = strings.TrimSpace(prefix[start:end]), start
 	}
 	if call := pluginFactory.FindStringSubmatch(arg); call != nil {
 		return call[1], pos

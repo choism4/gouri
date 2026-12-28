@@ -42,9 +42,10 @@ func findInvokeHandlers(body string, scope *rustModule, file string, line int, a
 			continue
 		}
 		target := base.atRegistration(body, masked[:i])
-		call := invokeHandler{target: target, scope: scope, imports: imports.at(i), file: file, line: line + strings.Count(body[:i], "\n")}
+		call := invokeHandler{target: target, scope: scope, file: file, line: line + strings.Count(body[:i], "\n")}
 		if !target.unknown && stop > j+1 && stop <= len(body) && body[stop-1] == ')' {
-			call.argument = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[j+1:stop-1]), ","))
+			arg, pos := handlerExpression(body, masked, j+1, stop-1)
+			call.argument, call.imports = arg, imports.at(pos)
 		}
 		// Two successive calls on the same expression set the same slot.
 		if n := len(spans); n > 0 && strings.TrimSpace(masked[spans[n-1].end:i]) == "" {
@@ -63,6 +64,44 @@ func findInvokeHandlers(body string, scope *rustModule, file string, line int, a
 }
 
 type handlerSpan struct{ start, end int }
+
+// A handler can be a direct macro, the tail expression of a block with
+// imports, or a typed local. Resolve paths where the macro was expanded.
+func handlerExpression(body, masked string, start, end int) (string, int) {
+	for start < end {
+		start = skipSpacesAndNewlines(body, start)
+		if start >= end {
+			break
+		}
+		arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[start:end]), ","))
+		end = start + len(arg)
+		if matchesOuterDelim(arg, '(', ')') {
+			start++
+			end--
+			continue
+		}
+		if matchesOuterDelim(arg, '{', '}') {
+			start++
+			end--
+			for start < end {
+				word, next := readIdent(masked, skipSpacesAndNewlines(masked, start))
+				if word != "use" {
+					break
+				}
+				start, _ = skipRustSemicolonItem(masked, next)
+			}
+			continue
+		}
+		if isCleanRustIdent(arg) {
+			if first, last, ok := localInitializer(masked[:start], arg); ok {
+				start, end = first, last
+				continue
+			}
+		}
+		return arg, start
+	}
+	return "", start
+}
 
 // Tauri's Builder::invoke_handler replaces the previous closure. Follow
 // adjacent let b = b.invoke_handler(...) statements and remove an earlier
