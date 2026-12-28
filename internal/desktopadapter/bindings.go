@@ -245,6 +245,14 @@ type channelDocument struct {
 	doc document
 }
 
+// CheckWebviewWindow resolves the injected handle against the live registry.
+// Even a call from the primary view fails while a sibling shares its window.
+func (v channelDocument) CheckWebviewWindow() error {
+	message := port.NewInvokeMessage(v.Webview, v.doc.command, port.InvokeBody{}, nil)
+	_, err := tauri.WebviewWindowFromCommand(port.CommandItem{Message: &message})
+	return err
+}
+
 func (v channelDocument) Eval(js string) error { return v.doc.Eval(js) }
 func (v channelDocument) IsRegistered() bool   { return v.doc.live() }
 

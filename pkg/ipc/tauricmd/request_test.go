@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -11,6 +12,37 @@ import (
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/ipc"
 )
+
+type commandDocument struct {
+	ipc.ChannelSender
+	err error
+}
+
+func (d *commandDocument) CheckWebviewWindow() error { return d.err }
+
+func TestRequireWebviewWindow(t *testing.T) {
+	guard := ipc.RuntimeGuard{Origins: []string{"tauri://localhost"}}
+	ctx := func(view string) context.Context {
+		return guard.Context(context.Background(), ipc.PageCall{Origin: "tauri://localhost", Window: "main", Webview: view, ExactLabels: true})
+	}
+	if err := RequireWebviewWindow(ctx("main")); err != nil {
+		t.Fatal(err)
+	}
+	for _, view := range []string{"child", ""} {
+		if err := RequireWebviewWindow(ctx(view)); err == nil || err.Error() != "current webview is not a WebviewWindow" {
+			t.Errorf("view %q got %v", view, err)
+		}
+	}
+	d := &commandDocument{err: errors.New("sibling view")}
+	primary := ipc.WithChannelSender(ctx("main"), d)
+	if err := RequireWebviewWindow(primary); err != d.err {
+		t.Fatal(err)
+	}
+	d.err = nil
+	if err := RequireWebviewWindow(primary); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestPreparedCommandArguments(t *testing.T) {
 	src := json.RawMessage(`{"a":1,"a":2,"nested":[true]}`)

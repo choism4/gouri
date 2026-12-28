@@ -3,11 +3,25 @@ package tauricmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/ipc"
 )
+
+// RequireWebviewWindow checks a tauri::WebviewWindow parameter at its
+// position in the command signature. Desktop documents can inspect sibling
+// views. Standalone routers only have the native window and view labels.
+func RequireWebviewWindow(ctx context.Context) error {
+	if doc, ok := ipc.ChannelSenderFromContext(ctx).(interface{ CheckWebviewWindow() error }); ok {
+		return doc.CheckWebviewWindow()
+	}
+	if ipc.NativeWebviewLabelFromContext(ctx) != ipc.NativeWindowLabelFromContext(ctx) {
+		return errors.New("current webview is not a WebviewWindow")
+	}
+	return nil
+}
 
 // Request is the body of a tauri::ipc::Request. When Raw is false Body
 // contains JSON. When Raw is true it holds the original bytes, which may
