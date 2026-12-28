@@ -1,6 +1,8 @@
 package migrate
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -217,5 +219,87 @@ func TestGenericEnumArguments(t *testing.T) {
 				t.Errorf("%v want %v", got, want)
 			}
 		})
+	}
+}
+
+func TestScopedEnumAndAliasTypes(t *testing.T) {
+	scan := ParseRustSourceWithOptions("lib.rs", `
+        mod one{
+            pub type Code=u8;
+            #[derive(Deserialize)] pub enum State {Idle,Active}
+            #[derive(Deserialize)] pub struct Row{ code:Code, state:State }
+        }
+        mod two{
+            pub type Code=i16;
+            #[derive(Deserialize)] pub enum State {Waiting(Code)}
+            #[derive(Deserialize)] pub struct Row{ code:Code, state:State }
+        }
+        mod kinds {
+            pub use super::one::Code as Left;
+            pub use super::two::{Code as Right,State as Progress};
+        }
+        use kinds::*;
+        #[tauri::command] fn left(value:Left)->one::Code{value}
+        #[tauri::command] fn right(value:Right)->two::Code{value}
+        #[tauri::command] fn state(value:Progress)->two::State{value}
+        #[tauri::command] fn rows(value:two::Row)->two::Row{value}
+    `, false)
+	if len(scan.Commands) != 4 || len(scan.Enums) != 2 || len(scan.TypeAliases) != 2 {
+		t.Fatal(scan.Commands, scan.Enums, scan.TypeAliases, scan.Warnings)
+	}
+	cmds := map[string]string{}
+	for _, c := range scan.Commands {
+		if len(c.Params) != 1 || c.GoReturn != c.Params[0].GoType {
+			t.Fatalf("%+v", c)
+		}
+		cmds[c.Name] = c.GoReturn
+	}
+	aliases := map[string]string{}
+	for _, a := range scan.TypeAliases {
+		aliases[a.Name] = a.RustTarget
+	}
+	if aliases[cmds["left"]] != "u8" || aliases[cmds["right"]] != "i16" {
+		t.Fatal(cmds, aliases)
+	}
+	for _, e := range scan.Enums {
+		if e.Name == cmds["state"] && (e.Tagged == nil || e.Tagged.Variants[0].Payload.Fields[0].GoType != cmds["right"]) {
+			t.Fatalf("%+v", e)
+		}
+	}
+	for _, s := range scan.Structs {
+		if s.Name == cmds["rows"] && (s.Fields[0].GoType != cmds["right"] || s.Fields[1].GoType != cmds["state"]) {
+			t.Fatalf("%+v", s.Fields)
+		}
+	}
+}
+
+func TestOnlyConcreteGenericsInBackend(t *testing.T) {
+	_, _, warnings, out := migrated(t, map[string]string{
+		"src-tauri/tauri.conf.json": conf2(""),
+		"src-tauri/src/main.rs": `
+        #[derive(Deserialize,Serialize)] struct Envelope<T> { body:T }
+        #[derive(Deserialize,Serialize)] enum Reply<T> { One(T), All(Vec<T>) }
+        type Batch<T>=Vec<Envelope<T>>;
+        type Fallible<T>=Result<T,String>;
+        #[tauri::command] fn read(value:Reply<Batch<u16>>)->Fallible<Batch<u16>>{todo!()}
+        fn main(){tauri::Builder::default().invoke_handler(tauri::generate_handler![read]);}`,
+	})
+	b, err := os.ReadFile(filepath.Join(out, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := string(b)
+	for _, s := range []string{"type T = any", "type Result = any", "type Batch =", "type Envelope struct", "type Reply struct"} {
+		if strings.Contains(code, s) {
+			t.Errorf("unexpected %s", s)
+		}
+	}
+	for _, s := range []string{"type EnvelopeU16 struct", "type BatchU16 = []EnvelopeU16", "type ReplyBatchU16 struct"} {
+		if !strings.Contains(code, s) {
+			t.Errorf("missing %s", s)
+		}
+	}
+	if strings.Contains(warnings, "unresolved Rust type") {
+		t.Error(warnings)
 	}
 }

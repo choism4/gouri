@@ -392,6 +392,15 @@ async function main(){
   for(const value of ["한","abc","",0,null,[],["😀","a"],["a",""],["a",3],{}]) await test("echo_many",{value})
   for(const value of [{Leaf:1},{Leaf:128},{Leaf:-128},{Branch:[{Leaf:0},{Branch:[{Leaf:2}]}]},{Branch:[{Leaf:128}]},
     {Branch:[]},{Leaf:"x"}, {Unknown:1}, {}, null, "Leaf",true]) await test("echo_tree",{value})
+  for(const value of ["in_progress","InProgress","done", "idle", {status:"idle"}, {status:"waiting",level:32767},
+    {status:"waiting",level:32768}, {status:"waiting",level:-1}, {status:"waiting",level:"x"}, {status:"waiting"}, {}, [], null, 3]) {
+    for(const name of ["echo_left_phase","echo_right_phase"]) await test(name,{value})
+  }
+  for(const value of [-32769,-32768,-1,0,1,127,255,256,32767,32768,"0",[],null]) {
+    for(const name of ["echo_left_code","echo_right_code"]) await test(name,{value})
+    await test("echo_left_row",{value:{code:value,phase:"done"}})
+    await test("echo_right_row",{value:{code:value,phase:{status:"waiting",level:value}}})
+  }
   await invoke("finish",{text:JSON.stringify(replies)})
 }
 main().catch(e=>document.getElementById("result").textContent+=String(e))

@@ -424,19 +424,27 @@ func (idx *moduleTypes) resolveIPCAliases(raw *rawRustScan) {
 		}
 		return a.kind
 	}
+	seen := map[string]bool{}
+	for _, s := range raw.structs {
+		seen[s.goName] = true
+	}
+	for _, e := range raw.enums {
+		seen[e.goName] = true
+	}
 	for i := range raw.typeAliases {
 		a := &raw.typeAliases[i]
 		if visit(a) != "" {
 			continue
 		}
+		g := &idx.instances
+		if seen[a.Name] {
+			prefix := rustIdentToGoPascal(lastRustName(a.scope.path))
+			a.Name = g.reserve(prefix + a.Name)
+		}
+		seen[a.Name] = true
 		a.goName = a.Name
 		if len(a.parameters) == 0 {
 			continue
-		}
-		g := &idx.instances
-		if g.templates[a.Name] != nil {
-			prefix := rustIdentToGoPascal(lastRustName(a.scope.path))
-			a.goName = g.reserve(prefix + a.Name)
 		}
 		g.templates[a.goName] = &genericTemplate{scope: a.scope, goName: a.goName, parameters: a.parameters, generics: a.generics, alias: a}
 	}

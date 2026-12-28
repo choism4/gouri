@@ -572,6 +572,43 @@ fn echo_many(value: SingleOrMany<char>) -> SingleOrMany<char> { value }
 #[tauri::command]
 fn echo_tree(value: generic::Node<i8>) -> generic::Node<i8> { value }
 
+mod left {
+    #[derive(serde::Serialize,serde::Deserialize)]
+    #[serde(rename_all="snake_case")]
+    pub enum Phase { InProgress, Done }
+    pub type Code = u8;
+    #[derive(serde::Serialize,serde::Deserialize)]
+    pub struct Row { pub code: Code, pub phase: Phase }
+}
+
+mod right {
+    #[derive(serde::Serialize,serde::Deserialize)]
+    #[serde(tag="status",rename_all="lowercase")]
+    pub enum Phase { Idle, Waiting { level: Code } }
+    pub type Code = i16;
+    #[derive(serde::Serialize,serde::Deserialize)]
+    pub struct Row { pub code: Code, pub phase: Phase }
+}
+
+mod kinds {
+    pub use super::left::{Phase as LeftPhase,Code as LeftCode};
+    pub use super::right::{Phase as RightPhase,Code as RightCode};
+}
+use kinds::*;
+
+#[tauri::command]
+fn echo_left_phase(value: LeftPhase) -> left::Phase { value }
+#[tauri::command]
+fn echo_right_phase(value: RightPhase) -> right::Phase { value }
+#[tauri::command]
+fn echo_left_code(value: LeftCode) -> left::Code { value }
+#[tauri::command]
+fn echo_right_code(value: RightCode) -> right::Code { value }
+#[tauri::command]
+fn echo_left_row(value: left::Row) -> left::Row { value }
+#[tauri::command]
+fn echo_right_row(value: right::Row) -> right::Row { value }
+
 #[tauri::command]
 fn echo_view(value: PlatformView) -> PlatformView {
     value
@@ -1113,6 +1150,12 @@ fn main() {
             echo_fault_code,
             echo_many,
             echo_tree,
+            echo_left_phase,
+            echo_right_phase,
+            echo_left_code,
+            echo_right_code,
+            echo_left_row,
+            echo_right_row,
             echo_view,
             echo_record,
             list_bytes,

@@ -80,7 +80,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 			}
 		}
 	}
-	res := finalizeRustScan(combined)
+	res := finishRustScan(combined, forBackend)
 	res.pluginBuilders = builders
 	res.Menus = scanRustMenusInFiles(files, includeTests)
 	return res, nil
@@ -1260,6 +1260,10 @@ func parseRawCommandParams(body, renameAll string) []rawCommandParam {
 }
 
 func finalizeRustScan(raw rawRustScan) RustScanResult {
+	return finishRustScan(raw, false)
+}
+
+func finishRustScan(raw rawRustScan, forBackend bool) RustScanResult {
 	injected := make(map[string]bool, len(raw.injectedTypes))
 	for k, v := range raw.injectedTypes {
 		if v {
@@ -1285,7 +1289,13 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 		"MigratedCommandTarget": true,
 	}
 	var structs []RustStruct
+	// Scans describe the source declarations. An app backend only needs
+	// their concrete bindings. Emitting the open forms too would invent
+	// external Go types for parameters such as T and E.
 	for _, s := range sortedStructs {
+		if forBackend && len(s.parameters) > 0 {
+			continue
+		}
 		if declaredTypes[s.Name] {
 			warnings = append(warnings, fmt.Sprintf("duplicate struct %q at %s:%d skipped", s.Name, s.SourceFile, s.Line))
 			continue
@@ -1297,6 +1307,9 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 	// Deduplicate enums deterministically.
 	sortedEnums := make([]RustEnum, 0, len(raw.enums))
 	for _, e := range raw.enums {
+		if forBackend && len(e.parameters) > 0 {
+			continue
+		}
 		sortedEnums = append(sortedEnums, e.RustEnum)
 	}
 	sort.Slice(sortedEnums, func(i, j int) bool {
@@ -1338,6 +1351,9 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 	var typeAliases []RustTypeAlias
 	aliasTargetMap := make(map[string]string)
 	for _, a := range sortedAliases {
+		if forBackend && len(a.parameters) > 0 {
+			continue
+		}
 		if a.kind != "" || raw.injectedTypes[a.RustName] || raw.injectedTypes[a.Name] {
 			continue
 		}
