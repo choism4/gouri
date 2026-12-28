@@ -34,10 +34,10 @@ func ScanRustProject(srcTauriDir string, includeTests bool) (RustScanResult, err
 }
 
 func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustScanResult, error) {
-	return scanRustProjectWithFeatures(srcTauriDir, includeTests, forBackend, nil)
+	return scanRustProjectWithCargo(srcTauriDir, includeTests, forBackend, cargoMember{}, nil)
 }
 
-func scanRustProjectWithFeatures(srcTauriDir string, includeTests, forBackend bool, features rustFeatures) (RustScanResult, error) {
+func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool, member cargoMember, features rustFeatures) (RustScanResult, error) {
 	files, readWarnings, err := readRustSourceFiles(srcTauriDir, includeTests)
 	if err != nil {
 		return RustScanResult{}, err
@@ -67,6 +67,10 @@ func scanRustProjectWithFeatures(srcTauriDir string, includeTests, forBackend bo
 	var builders pluginSetups
 	if forBackend && !includeTests && len(readWarnings) == 0 {
 		selectRegisteredCommands(&combined)
+		aliases := member.pluginAliases()
+		for _, m := range combined.modules {
+			m.pluginAliases = aliases
+		}
 		builders = resolvePluginSetups(combined.modules, srcTauriDir)
 	}
 	for _, s := range combined.records() {
@@ -401,7 +405,7 @@ func (features rustFeatures) parseRustSource(relFile, src string, includeTests b
 				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
 				scope.recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, false)
 				if body := cleaned[wordEnd:endIdx]; (strings.Contains(body, "build") && strings.Contains(body, "::")) || strings.Contains(body, "plugin") {
-					scope.pluginFunctions = append(scope.pluginFunctions, pluginFunction{body: body, file: relFile, conditional: scope.conditional || conditionalPlugin(pendingAttrs)})
+					scope.pluginFunctions = append(scope.pluginFunctions, pluginFunction{body: body, file: relFile, target: scope.commandTarget.restrict(pendingAttrs), conditional: scope.conditional || conditionalPlugin(pendingAttrs)})
 				}
 				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "invoke_handler") {
 					out.handlers = append(out.handlers, findInvokeHandlers(body, scope, relFile, line, pendingAttrs)...)

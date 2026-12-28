@@ -191,6 +191,7 @@ type pluginCode struct {
 // A plugin can be absent, have different options or use different SQL
 // drivers on different targets of the same project.
 type pluginVariant struct {
+	before  string
 	source  string
 	targets []cargoTarget
 }
@@ -243,13 +244,21 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 					warnings = append(warnings, note)
 					continue
 				}
-				call, drivers := p.registration(dep, builders[p.name], member.versions["tauri-plugin-"+p.name])
-				code.drivers = append(code.drivers, drivers...)
+				setup := builders[p.name]
+				var call, before string
+				if setup.active(target) {
+					var drivers []string
+					call, drivers = p.registration(dep, setup, member.versions["tauri-plugin-"+p.name])
+					before = setup.before
+					code.drivers = append(code.drivers, drivers...)
+				} else {
+					call = "tauriplugin.GuestOnly(" + p.source + ")"
+				}
 				list := variants[p.name]
 				i := slices.IndexFunc(list, func(v pluginVariant) bool { return v.source == call })
 				if i < 0 {
 					i = len(list)
-					list = append(list, pluginVariant{source: call})
+					list = append(list, pluginVariant{source: call, before: before})
 				}
 				list[i].targets = append(list[i].targets, target)
 				variants[p.name] = list
@@ -289,7 +298,7 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 				flush()
 				guard = condition
 			}
-			setup.WriteString(builders[p.name].before)
+			setup.WriteString(v.before)
 			calls.WriteString("\t\t" + v.source + ",\n")
 		}
 	}

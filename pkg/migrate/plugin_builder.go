@@ -11,6 +11,7 @@ import (
 // A plugin with no constructor in the scanned functions keeps its default
 // registration. An unresolved constructor also needs a migration warning.
 type pluginSetup struct {
+	registrations   []commandTarget
 	before, call    string
 	unresolved      bool
 	shortcutHandler bool
@@ -56,12 +57,17 @@ func (m *rustModule) pluginPath(s string) string {
 	path := pathSeparator.ReplaceAllString(s, "::")
 	name, _, _ := strings.Cut(path, "::")
 	if target, ok := m.imports[name]; ok {
-		return strings.TrimPrefix(target, m.path+"::") + path[len(name):]
+		path = strings.TrimPrefix(target, m.path+"::") + path[len(name):]
+		name, _, _ = strings.Cut(path, "::")
+	}
+	if real, ok := m.pluginAliases[name]; ok {
+		path = real + path[len(name):]
 	}
 	return path
 }
 
 type pluginFunction struct {
+	target      commandTarget
 	file        string
 	body        string
 	conditional bool
@@ -93,6 +99,7 @@ type builderOption struct{ condition, value string }
 
 func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 	result := pluginSetups{}
+	registrations := map[string][]commandTarget{}
 	known := map[string]translatedPlugin{}
 	for _, p := range translatedPlugins {
 		if p.builder && p.name != "single-instance" {
@@ -104,6 +111,7 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 		for _, fn := range scope.pluginFunctions {
 			body := fn.body
 			masked := maskRustLiterals(body)
+			scope.pluginRegistrations(registrations, fn, masked)
 			binding := pluginBuilder{scope: scope, plugin: known["tauri_plugin_autostart::Builder"], symbols: items}
 			binding.autostartInit(fn, masked, result)
 			for _, match := range rustConstructor.FindAllStringSubmatchIndex(masked, -1) {
@@ -123,6 +131,11 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 				}
 			}
 		}
+	}
+	for name, targets := range registrations {
+		s := result[name]
+		s.registrations = targets
+		result[name] = s
 	}
 	return result
 }

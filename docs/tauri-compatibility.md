@@ -78,8 +78,18 @@ Pages then use the original npm packages, such as `@tauri-apps/plugin-dialog`.
 Permissions and scopes come from the capabilities, and settings from `plugins`
 in `gouri.conf.json`, both with Tauri's names. The plugins of
 `pkg/plugin` in the table below stay as they are: they answer calls that come
-over `@gouri-apps/*` or `window.__GOURI__`, and all calls when the
-translated plugin has not been added.
+over `@gouri-apps/*` or `window.__GOURI__`. A plugin registered through
+`WithTauriPlugins` handles only its compiled commands on the Tauri bridge.
+
+Tauri can include a plugin's global JavaScript even when `#[cfg]` removes
+its `.plugin(...)` call. For direct registrations with `init` or `Builder`,
+the generated backend follows the target and feature conditions on the
+statement, enclosing blocks and function. On a target without a registration
+it uses `tauriplugin.GuestOnly`. With `withGlobalTauri` the page can still
+find the compiled API, but invoking an authorized command returns the same
+missing-plugin error as Tauri. Check indirect or computed registrations by
+hand. If no direct registration is recognized, migration still assumes that
+the enabled dependency is installed.
 
 `gouri migrate` adds the ones that it finds in `Cargo.toml` to the new
 `main.go` and prints which npm packages have to keep their original name. The

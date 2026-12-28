@@ -10,6 +10,7 @@ import (
 // Scopes stay private to the scanner. Reports retain the original Rust
 // expressions, even when different paths require distinct Go type names.
 type rustModule struct {
+	pluginAliases   map[string]string
 	pluginFunctions []pluginFunction
 	conditional     bool
 	commandTarget   commandTarget
