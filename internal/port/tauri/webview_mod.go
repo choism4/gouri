@@ -44,16 +44,17 @@ func (NewWindowDeny) webviewResponse()   {}
 func (NewWindowCreate) webviewResponse() {}
 
 type webviewOptions struct {
-	label               string
-	attrs               rt.WebviewAttributes
-	navigation          rt.NavigationHandler
-	resource            rt.WebResourceRequestHandler
-	newWindow           func(*url.URL, rt.NewWindowFeatures) NewWindowResponse
-	configuredNewWindow tauriutils.OnNewWindow
-	title               func(*Webview, string)
-	download            func(*Webview, rt.DownloadEvent) bool
-	page                func(*Webview, PageLoadPayload)
-	permission          func(*Webview, rt.PermissionKind) rt.PermissionResponse
+	label                   string
+	attrs                   rt.WebviewAttributes
+	navigation              rt.NavigationHandler
+	resource                rt.WebResourceRequestHandler
+	newWindow               func(*url.URL, rt.NewWindowFeatures) NewWindowResponse
+	configuredNewWindow     tauriutils.OnNewWindow
+	configuredDataDirectory bool
+	title                   func(*Webview, string)
+	download                func(*Webview, rt.DownloadEvent) bool
+	page                    func(*Webview, PageLoadPayload)
+	permission              func(*Webview, rt.PermissionKind) rt.PermissionResponse
 }
 
 // Each setter moves the state into a new owner. Copies share the same claim.
@@ -73,8 +74,8 @@ func WebviewBuilderFromConfig(config *tauriutils.WindowConfig) (*WebviewBuilder,
 	if config == nil {
 		return nil, rt.InvalidArgumentError{What: "the window config is nil"}
 	}
-	// The pinned runtime conversion currently ignores DataDirectory. Keep
-	// the upstream path preparation separate from its attribute mapping.
+	// Resolve the path now. The manager's Tauri version is available only
+	// when this builder is consumed by a window or a child webview.
 	// Unlike upstream's oversight (leaving an invalid path in place when
 	// resolve_data_dir_res is None), clear DataDirectory so an unsafe or
 	// absolute config value is ignored as logged.
@@ -102,7 +103,10 @@ func WebviewBuilderFromConfig(config *tauriutils.WindowConfig) (*WebviewBuilder,
 		return nil, e
 	}
 	a.DataDirectory = c.DataDirectory
-	return ownWebview(&webviewOptions{label: c.Label, attrs: a, configuredNewWindow: c.OnNewWindow}), nil
+	return ownWebview(&webviewOptions{
+		label: c.Label, attrs: a, configuredNewWindow: c.OnNewWindow,
+		configuredDataDirectory: c.DataDirectory != nil,
+	}), nil
 }
 func (b *WebviewBuilder) take() *webviewOptions {
 	if b == nil || b.state == nil {
@@ -145,7 +149,10 @@ func (b *WebviewBuilder) InitializationScriptForAllFrames(script string) *Webvie
 	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithInitializationScriptOnAllFrames(script) })
 }
 func (b *WebviewBuilder) DataDirectory(dataDirectory string) *WebviewBuilder {
-	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithDataDirectory(dataDirectory) })
+	return b.change(func(o *webviewOptions) {
+		o.configuredDataDirectory = false
+		o.attrs = o.attrs.WithDataDirectory(dataDirectory)
+	})
 }
 func (b *WebviewBuilder) DisableDragDropHandler() *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.DisableDragDropHandler() })
@@ -262,6 +269,15 @@ func (b *WebviewBuilder) pendingFor(m Manager, identity *viewIdentity) (*rt.Pend
 	o := b.take()
 	if o == nil {
 		return nil, errors.New("webview builder already consumed")
+	}
+	// Before 2.13 the Rust WindowConfig conversion omitted data_directory.
+	// Selecting a different profile here would hide existing web storage.
+	// An explicit builder override takes effect on both versions. Keep the
+	// configured profile for native Gouri apps without a pinned Tauri version.
+	if o.configuredDataDirectory {
+		if ctx := m.manager().context; ctx != nil && ctx.TauriCrateVersion != "" && !coreAtLeast13(ctx.TauriCrateVersion) {
+			o.attrs.DataDirectory = nil
+		}
 	}
 	p, e := rt.NewPendingWebview(o.attrs, o.label)
 	if e != nil {

@@ -470,6 +470,58 @@ func TestWebviewWindowBuildFailure(t *testing.T) {
 		t.Fatal(b.closed, releases)
 	}
 }
+func TestConfiguredDataDirectoryByVersion(t *testing.T) {
+	guitest.Headless(t, "Only constructs pending webviews with an in-memory dispatcher.")
+	h, _, _ := recordingApp(t)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	base, err := path.NewPathResolver("", "").LocalDataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := tauriutils.DefaultWindowConfig()
+	cfg.Label = "documents"
+	rel := "profiles/reader"
+	cfg.DataDirectory = &rel
+	explicit := t.TempDir()
+	resolved := filepath.Join(base, cfg.Label, rel)
+	for _, tc := range []struct {
+		version  string
+		override bool
+		want     string
+	}{
+		{"2.12.7", false, ""},
+		{"2.13.0", false, resolved},
+		{"2.13.1", false, resolved},
+		{"", false, resolved},
+		{"2.12.7", true, explicit},
+		{"2.13.1", true, explicit},
+	} {
+		h.manager().context.TauriCrateVersion = tc.version
+		b, err := WebviewBuilderFromConfig(&cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.override {
+			b = b.DataDirectory(explicit)
+		}
+		p, err := b.pending(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := p.WebviewAttributes.DataDirectory
+		if tc.want == "" && got != nil {
+			t.Errorf("%s should reuse the default app data directory, got %q", tc.version, *got)
+		}
+		if tc.want != "" && (got == nil || *got != tc.want) {
+			t.Errorf("%s override=%v got %v, want %q", tc.version, tc.override, got, tc.want)
+		}
+		p.Close()
+	}
+	if *cfg.DataDirectory != "profiles/reader" {
+		t.Error("changed source config")
+	}
+}
+
 func TestWebviewConfiguredWindow(t *testing.T) {
 	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	h, b, r := recordingApp(t)
