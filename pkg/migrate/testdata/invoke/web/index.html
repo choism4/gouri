@@ -458,6 +458,23 @@ async function main(){
   for(const task of [{},["paused",120],{status:"Normal"},{progress:-1},null]) {
     await test("icon_input",{value:5,task})
   }
+  await observe("image.readInCommand",async()=>{
+    const image=await api.image.Image.new(new Uint8Array([15,20,251,33,4,5,6,7]),1,2)
+    const rid=image.rid
+    const result=await invoke("read_icon",{value:rid})
+    await image.close()
+    try {
+      await invoke("read_icon",{value:rid})
+      return [result,"still open"]
+    } catch(e) {
+      if(!Number.isInteger(rid)||String(e)!=="The resource id "+rid+" is invalid.")throw e
+      return [result,"rejected the closed resource by ID"]
+    }
+  })
+  // A 2x1 RGBA PNG, with alpha values that would reveal premultiplication.
+  const encoded=Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP478D0m5GJmQUADsgCRyAYy6EAAAAASUVORK5CYII="),c=>c.charCodeAt(0))
+  for(const value of [encoded,{width:1,height:1,rgba:[4,5,200,6]},{width:1,height:2,rgba:[1]},
+    "disabled.png",[],[1,2,3],{height:1,width:1,rgba:null}]) await test("read_icon",{value})
   result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
   await invoke("finish",{text:JSON.stringify(replies)})
 }

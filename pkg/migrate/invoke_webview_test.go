@@ -93,6 +93,10 @@ func TestMigratedInvokeWebview(t *testing.T) {
 		"WindowRequest":      `return args.Value.Signal+"/"+args.Direct,nil`,
 		"EchoWindowConfig":   `return args.Value,nil`,
 		"EchoEffects":        `return args.Value,nil`,
+		"ReadIcon": `if args.Value.Kind==tauricmd.JSImagePath{return IconPixels{},fmt.Errorf("paths disabled")}
+    img,err:=args.Value.Resolve(ctx)
+    if err!=nil{return IconPixels{},err}
+    return IconPixels{Width:uint(img.Width),Height:uint(img.Height),Rgba:img.RGBA},nil`,
 		"IconInput": `kind:="other"
     switch args.Value.Kind {
     case tauricmd.JSImagePath:kind="path"

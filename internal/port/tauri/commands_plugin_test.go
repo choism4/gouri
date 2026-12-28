@@ -1206,7 +1206,7 @@ func TestImageCommandFeatures(t *testing.T) {
 			{Kind: image.JsImageRGBA, RGBA: []byte{4, 3, 2, 1}, Width: 1, Height: 1},
 			{Kind: image.JsImageBytes, Bytes: testPNG1x1Red},
 		} {
-			img, err := h.webview.decodeImage(js)
+			img, err := h.webview.ResolveImage(js)
 			if d == image.NoFormats && js.Kind == image.JsImageBytes {
 				if err == nil || err.Error() != "expected RGBA image data, found raw bytes" {
 					t.Fatalf("raw bytes: %v", err)

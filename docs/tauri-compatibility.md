@@ -830,6 +830,12 @@ were outside that run.
    `tauri::image::JsImage` becomes `tauricmd.JSImage`. Check `Kind` to
    distinguish a path, encoded bytes, a resource ID and raw RGBA pixels.
    Receiving the argument does not open the path or resolve the image.
+   A Go command can call `img.Resolve(ctx)` to get an independent RGBA
+   snapshot. Pass the command context so IDs use the calling webview's
+   resource table and decoding uses the app's image features. For
+   `tauricmd.JSImagePath`, apply the app's file access rules before
+   calling `Resolve`. With a decoder enabled it reads the local file.
+
    `tauricmd.ProgressBarState` preserves an absent status or progress.
    A `WindowEffectsConfig` uses the locked tauri-utils color parser. Before
    tauri-utils 2.10 the generated type is `ClassicWindowEffectsConfig`,

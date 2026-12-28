@@ -84,7 +84,8 @@ func (s *wireBorrowedStr) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (w *Webview) decodeImage(value image.JsImage) (*image.Image, error) {
+// ResolveImage applies the app's Cargo image features and this view's resources.
+func (w *Webview) ResolveImage(value image.JsImage) (*image.Image, error) {
 	decoder := image.AllFormats
 	if ctx := w.manager().context; ctx != nil {
 		decoder = ctx.ImageDecoder

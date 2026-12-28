@@ -195,7 +195,7 @@ func (i *jsImage) into(w *Webview) (*image.Image, error) {
 	if i == nil {
 		return nil, nil
 	}
-	img, err := w.decodeImage(i.JsImage)
+	img, err := w.ResolveImage(i.JsImage)
 	if err != nil {
 		return nil, ioError(err)
 	}

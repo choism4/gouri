@@ -665,6 +665,24 @@ fn echo_effects(value: Vec<tauri::utils::config::WindowEffectsConfig>) -> Vec<ta
     value
 }
 
+#[derive(serde::Serialize)]
+struct IconPixels {
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+}
+
+#[tauri::command]
+fn read_icon(webview: tauri::Webview, value: tauri::image::JsImage) -> Result<IconPixels, String> {
+    use tauri::Manager;
+    if matches!(value, tauri::image::JsImage::Path { .. }) {
+        return Err("paths disabled".into());
+    }
+    let table = webview.resources_table();
+    let image = value.into_img(&table).map_err(|e| e.to_string())?;
+    Ok(IconPixels { width: image.width(), height: image.height(), rgba: image.rgba().to_vec() })
+}
+
 #[tauri::command]
 fn icon_input(value: tauri::image::JsImage, task: tauri::window::ProgressBarState) -> String {
     use tauri::image::JsImage;
@@ -1252,6 +1270,7 @@ fn main() {
             echo_window_config,
             echo_effects,
             icon_input,
+            read_icon,
             echo_view,
             echo_record,
             list_bytes,

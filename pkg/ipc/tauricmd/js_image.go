@@ -1,8 +1,10 @@
 package tauricmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -62,4 +64,43 @@ func (i JSImage) MarshalJSON() ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("unknown JsImage variant %d", i.Kind)
 	}
+}
+
+// Image contains a snapshot of the decoded, row-major RGBA pixels.
+// A command can edit or retain the bytes without modifying an image
+// that the page or another command still owns.
+type Image struct {
+	RGBA   Bytes  `json:"rgba"`
+	Width  uint32 `json:"width"`
+	Height uint32 `json:"height"`
+}
+
+// Resolve mirrors JsImage::into_img for the invoking webview. A path
+// reads a local file when a decoder is enabled. Check paths against the
+// application's own policy before calling Resolve on JSImagePath.
+func (i JSImage) Resolve(ctx context.Context) (Image, error) {
+	if err := ctx.Err(); err != nil {
+		return Image{}, err
+	}
+	var img *image.Image
+	var err error
+	if doc, ok := ipc.ChannelSenderFromContext(ctx).(interface {
+		ResolveCommandImage(image.JsImage) (*image.Image, error)
+	}); ok {
+		img, err = doc.ResolveCommandImage(image.JsImage(i))
+	} else {
+		// An independent router has neither enabled Cargo decoders
+		// nor a webview resource table. Raw pixels need neither.
+		img, err = image.NoFormats.IntoImg(image.JsImage(i), nil)
+	}
+	if err != nil {
+		return Image{}, err
+	}
+	pixels := img.RGBA()
+	// A decoder allocates a new buffer. Only resource IDs and raw
+	// pixels refer to bytes still owned by a caller.
+	if i.Kind == JSImageResource || i.Kind == JSImageRGBA {
+		pixels = slices.Clone(pixels)
+	}
+	return Image{RGBA: pixels, Width: img.Width(), Height: img.Height()}, nil
 }

@@ -473,7 +473,7 @@ func iconSetter(isOptional bool, set func(*Window, *image.Image) error) windowCo
 			if value == nil {
 				return nil, set(w, nil)
 			}
-			img, err := inv.Message.Webview().(*Webview).decodeImage(*value)
+			img, err := inv.Message.Webview().(*Webview).ResolveImage(*value)
 			if err != nil {
 				return nil, err
 			}

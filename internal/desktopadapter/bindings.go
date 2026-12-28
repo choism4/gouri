@@ -19,6 +19,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/image"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
@@ -251,6 +252,20 @@ func (v channelDocument) CheckWebviewWindow() error {
 	message := port.NewInvokeMessage(v.Webview, v.doc.command, port.InvokeBody{}, nil)
 	_, err := tauri.WebviewWindowFromCommand(port.CommandItem{Message: &message})
 	return err
+}
+
+// ResolveCommandImage uses the resource table of the invoking document.
+// A label could already belong to a replacement view.
+func (v channelDocument) ResolveCommandImage(input image.JsImage) (*image.Image, error) {
+	if !v.doc.live() {
+		return nil, ErrWindowClosed
+	}
+	message := port.NewInvokeMessage(v.Webview, v.doc.command, port.InvokeBody{}, nil)
+	w, err := tauri.WebviewFromCommand(port.CommandItem{Message: &message})
+	if err != nil {
+		return nil, err
+	}
+	return w.ResolveImage(input)
 }
 
 func (v channelDocument) Eval(js string) error { return v.doc.Eval(js) }

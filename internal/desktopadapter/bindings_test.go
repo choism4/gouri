@@ -12,11 +12,21 @@ import (
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/image"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
+
+func TestResolveImageAfterNavigation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	v := channelDocument{doc: document{ctx: ctx}}
+	if _, err := v.ResolveCommandImage(image.JsImage{Kind: image.JsImageResource, Resource: 7}); !errors.Is(err, ErrWindowClosed) {
+		t.Fatalf("image on a retired document: %v", err)
+	}
+}
 
 type boundView struct {
 	*policyView
