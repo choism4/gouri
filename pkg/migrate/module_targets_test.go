@@ -138,3 +138,40 @@ func TestExternalDeclarationOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestConditionalPathAndDefaultModule(t *testing.T) {
+	for _, tc := range []struct{ name, decl, path string }{
+		{"default", `#[cfg_attr(windows, path = "win.rs")]`, "mode.rs"},
+		{"alternatives", `#[cfg_attr(windows, path = "win.rs", allow(unused))]
+		          #[cfg_attr(unix, path = r#"other/mod.rs"#)]`, "other/mod.rs"},
+		{"nested", `#[cfg_attr(windows, cfg_attr(not(test), path = "win.rs"))]`, "mode.rs"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for file, source := range map[string]string{
+				"main.rs": tc.decl + ` mod mode;
+					#[tauri::command] fn internal() {}
+					fn main(){ app.invoke_handler(tauri::generate_handler![mode::lookup]); }`,
+				"win.rs": `#[tauri::command] pub fn lookup(id:u32){}`,
+				tc.path:  `#[tauri::command] pub fn lookup(key:String){}`,
+			} {
+				writeFile(t, filepath.Join(dir, "src", file), source)
+			}
+			scan, err := scanRustProject(dir, false, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(scan.Commands) != 2 || strings.Contains(strings.Join(scan.Warnings, " "), "invoke_handler:") {
+				t.Fatalf("%+v %v", scan.Commands, scan.Warnings)
+			}
+			for _, c := range scan.Commands {
+				if c.Name != "lookup" || len(c.Params) != 1 || c.platform == "" {
+					t.Fatalf("%+v", c)
+				}
+				if c.Params[0].JSONName == "id" && !strings.Contains(c.platform, `runtime.GOOS == "windows"`) {
+					t.Fatalf("wrong target for %s: %s", c.SourceFile, c.platform)
+				}
+			}
+		})
+	}
+}

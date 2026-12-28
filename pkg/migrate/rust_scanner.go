@@ -299,7 +299,7 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 					name, end := readIdent(cleaned, skipSpacesAndNewlines(cleaned, wordEnd))
 					end = skipSpacesAndNewlines(cleaned, end)
 					if name != "" && end < n && cleaned[end] == ';' {
-						out.external = append(out.external, scopes[len(scopes)-1].externalModule(name, pendingAttrs))
+						out.external = append(out.external, scopes[len(scopes)-1].externalModules(name, pendingAttrs)...)
 					}
 				}
 				if word == "use" || word == "type" || word == "static" {
@@ -436,7 +436,7 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 				parent := scopes[len(scopes)-1]
 				modulePath := parent.path + "::" + name
 				if p < n && cleaned[p] == ';' {
-					out.external = append(out.external, parent.externalModule(name, pendingAttrs))
+					out.external = append(out.external, parent.externalModules(name, pendingAttrs)...)
 					p++
 				} else if p < n && cleaned[p] == '{' {
 					module := newRustModule(modulePath)

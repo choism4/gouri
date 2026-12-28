@@ -12,17 +12,62 @@ type moduleDeclaration struct {
 	testOnly bool
 }
 
-func (m *rustModule) externalModule(name string, attrs []rustAttr) moduleDeclaration {
-	sub := moduleDeclaration{name: m.path + "::" + name, target: m.commandTarget.restrict(attrs), testOnly: hasCfgTest(attrs)}
-	for _, a := range attrs {
-		key, raw, ok := strings.Cut(a.content, "=")
-		if ok && strings.TrimSpace(key) == "path" {
-			if source, ok := extractRustStringLiteral(raw); ok {
-				sub.source = source
-			}
+// A cfg_attr can introduce several attributes, including another cfg_attr.
+// Keep the original Rust predicate so target overlap and emitted Go guards
+// use the same feature and platform decisions.
+func visitRustAttr(raw, when string, visit func(when, attr string)) {
+	name, args, ok := strings.Cut(raw, "(")
+	if !ok || strings.TrimSpace(name) != "cfg_attr" {
+		visit(when, strings.TrimSpace(raw))
+		return
+	}
+	args, ok = strings.CutSuffix(strings.TrimSpace(args), ")")
+	if !ok {
+		return
+	}
+	parts := splitTopLevel(args, ',')
+	if len(parts) < 2 {
+		return
+	}
+	pred := strings.TrimSpace(parts[0])
+	if when != "" {
+		pred = "all(" + when + "," + pred + ")"
+	}
+	for _, part := range parts[1:] {
+		if part = strings.TrimSpace(part); part != "" {
+			visitRustAttr(part, pred, visit)
 		}
 	}
-	return sub
+}
+
+// A conditional path replaces Rust's default module lookup only while its
+// predicate holds. Resolve both choices even on a different migration host.
+func (m *rustModule) externalModules(name string, attrs []rustAttr) []moduleDeclaration {
+	base := moduleDeclaration{name: m.path + "::" + name, target: m.commandTarget.restrict(attrs), testOnly: hasCfgTest(attrs)}
+	fallback := base
+	var choices []moduleDeclaration
+	for _, a := range attrs {
+		visitRustAttr(a.content, "", func(when, attr string) {
+			key, raw, ok := strings.Cut(attr, "=")
+			if !ok || strings.TrimSpace(key) != "path" {
+				return
+			}
+			source, ok := extractRustStringLiteral(raw)
+			if !ok || source == "" {
+				return
+			}
+			if when == "" {
+				fallback.source = source
+				return
+			}
+			sub := base
+			sub.source = source
+			sub.target = sub.target.restrict([]rustAttr{{content: "cfg(" + when + ")"}})
+			choices = append(choices, sub)
+			fallback.target = fallback.target.restrict([]rustAttr{{content: "cfg(not(" + when + "))"}})
+		})
+	}
+	return append(choices, fallback)
 }
 
 // Resolve against files the caller already scanned. A path attribute
