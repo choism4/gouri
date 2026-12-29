@@ -63,6 +63,13 @@ func (b *pluginBuilder) sizeLimit(arg string) string {
 // Preserve the unit of a size or position. On GTK, for example, rounding
 // before setting the scale factor gives different results on a 2x display.
 func (b *pluginBuilder) setupGeometry(arg, kind string) string {
+	return b.geometryLiteral(arg, kind, false)
+}
+
+// A Rect keeps the explicit unit of each field. The Webview API uses
+// tauricmd's tagged position and size, just like an IPC argument.
+func (b *pluginBuilder) geometryLiteral(arg, kind string, tagged bool) string {
+	arg = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(arg), ".into()"))
 	name, pair, ok := b.call(arg)
 	if !ok {
 		return ""
@@ -110,7 +117,18 @@ func (b *pluginBuilder) setupGeometry(arg, kind string) string {
 	if kind == "Position" {
 		x, y = "X", "Y"
 	}
-	return "gourirt." + unit + kind + "{" + x + ":" + parts[0] + "," + y + ":" + parts[1] + "}"
+	fields := "{" + x + ":" + parts[0] + "," + y + ":" + parts[1] + "}"
+	if !tagged {
+		return "gourirt." + unit + kind + fields
+	}
+	pixel := "float64"
+	if unit == "Physical" {
+		pixel = "int32"
+		if kind == "Size" {
+			pixel = "uint32"
+		}
+	}
+	return "tauricmd." + kind + "{" + unit + ":&tauricmd." + unit + kind + "[" + pixel + "]" + fields + "}"
 }
 
 func setupPixel(token string, signed bool) string {
@@ -136,4 +154,43 @@ func setupPixel(token string, signed bool) string {
 		}
 	}
 	return ""
+}
+
+func (b *pluginBuilder) setupWebviewBounds(arg string) string {
+	if name, params, ok := b.call(arg); ok && params == "" {
+		switch name {
+		case "tauri::Rect::default", "tauri_runtime::dpi::Rect::default", "Default::default", "std::default::Default::default":
+			return "tauricmd.DefaultRect()"
+		}
+	}
+	open := strings.IndexByte(arg, '{')
+	if open < 1 || tauriWindowName(b.scope.pluginPath(strings.TrimSpace(arg[:open]))) != "Rect" {
+		return ""
+	}
+	if end, _ := matchBalanced(arg, open, '{', '}'); end != len(arg) || arg[end-1] != '}' {
+		return ""
+	}
+	fields := menuArgs(arg[open+1 : len(arg)-1])
+	if len(fields) != 2 {
+		return ""
+	}
+	var pos, size string
+	for _, field := range fields {
+		key, raw, ok := strings.Cut(field, ":")
+		if !ok {
+			return ""
+		}
+		switch strings.TrimSpace(key) {
+		case "position":
+			pos = b.geometryLiteral(raw, "Position", true)
+		case "size":
+			size = b.geometryLiteral(raw, "Size", true)
+		default:
+			return ""
+		}
+	}
+	if pos == "" || size == "" {
+		return ""
+	}
+	return "tauricmd.Rect{Position:" + pos + ",Size:" + size + "}"
 }

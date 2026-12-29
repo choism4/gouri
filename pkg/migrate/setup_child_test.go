@@ -88,3 +88,59 @@ original.show()?;
 		})
 	}
 }
+
+func TestChildWebviewLayout(t *testing.T) {
+	const conf = `{"identifier":"org.example.layout"}`
+	const cargo = `[package]
+name="layout"
+version="0.1.0"
+[dependencies]
+tauri={version="2",features=["unstable"]}
+`
+	const prefix = `use tauri::{Manager, WebviewUrl, window::WindowBuilder, webview::WebviewBuilder, LogicalPosition as Point, PhysicalSize as Pixels, Size, Rect as BoxRect};
+fn main(){tauri::Builder::default().setup(|app|{
+ let frame=WindowBuilder::new(app,"frame").build()?;
+ let dest=WindowBuilder::new(app,"docs").build()?;
+ let alias=dest.clone();
+ let pane=frame.add_child(WebviewBuilder::new("panel", WebviewUrl::default()),Point::new(0.,0.),Pixels::new(40,30))?;
+`
+	const body = `pane.reparent(&alias)?;
+ pane.set_bounds(BoxRect{position:Point::new(-0.5,8.25).into(),size:Size::Physical(Pixels::new(180,120))})?;
+ pane.set_auto_resize(true)?;
+ let current=app.get_webview("panel").unwrap();
+ current.set_auto_resize(false).ok();
+ current.set_bounds(tauri::Rect{size:tauri::LogicalSize::new(10.25,64.).into(),position:tauri::PhysicalPosition::new(-2,0).into(),}).unwrap();
+ current.set_bounds(BoxRect::default())?;
+`
+	const end = `Ok(())}).run(tauri::generate_context!()).unwrap();}`
+	report, main := pluginApp(t, conf, cargo, prefix+body+end)
+	for _, want := range []string{
+		`"github.com/choism4/gouri/pkg/ipc/tauricmd"`,
+		`.Reparent(window2)`,
+		`.SetBounds(tauricmd.Rect{Position: tauricmd.Position{Logical: &tauricmd.LogicalPosition[float64]{X: -0.5, Y: 8.25}}, Size: tauricmd.Size{Physical: &tauricmd.PhysicalSize[uint32]{Width: 180, Height: 120}}})`,
+		`.SetAutoResize(true)`,
+		`.SetAutoResize(false)`,
+		`.SetBounds(tauricmd.Rect{Position: tauricmd.Position{Physical: &tauricmd.PhysicalPosition[int32]{X: -2, Y: 0}}, Size: tauricmd.Size{Logical: &tauricmd.LogicalSize[float64]{Width: 10.25, Height: 64}}})`,
+		`.SetBounds(tauricmd.DefaultRect())`,
+	} {
+		if !strings.Contains(main, want) {
+			t.Errorf("missing %s, warnings %v", want, report.Warnings)
+		}
+	}
+	for _, bad := range []string{
+		`pane.reparent(&pane)?;`, `pane.reparent(destination())?;`, `frame.reparent(&dest)?;`, `pane.reparent(&missing)?;`, `pane.reparent(&dest).or_else(f)?;`,
+		`frame.set_auto_resize(true)?;`, `pane.set_auto_resize(grow())?;`, `frame.set_bounds(BoxRect::default())?;`,
+		`pane.set_bounds(other::Rect::default())?;`, `pane.set_bounds(BoxRect{size:Pixels::new(1,2).into()})?;`,
+		`pane.set_bounds(BoxRect{position:Point::new(0.,1.).into(),size:Pixels::new(-1,2).into()})?;`,
+		`pane.set_bounds(BoxRect{position:Point::new(0.,1.).into(),position:Point::new(2.,3.).into()})?;`,
+		`pane.set_bounds(BoxRect{position:Point::new(0.,y).into(),size:Pixels::new(1,2).into()})?;`,
+		`pane.set_bounds(BoxRect{position:Point::new(0.,1.).into(),size:Size::Logical(Pixels::new(1,2))})?;`,
+	} {
+		t.Run(bad, func(t *testing.T) {
+			report, main := pluginApp(t, conf, cargo, prefix+bad+end)
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+				t.Fatalf("partial layout or missing warning: %v", report.Warnings)
+			}
+		})
+	}
+}

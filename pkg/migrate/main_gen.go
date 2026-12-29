@@ -132,7 +132,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	if pluginBlock.desktop.runReturn {
 		run = "_,err := gourirt.RunReturn(app)"
 	}
-	for _, v := range pluginBlock.desktop.managedValues() {
+	for _, v := range append(pluginBlock.desktop.managedValues(), desktopOptions) {
 		if strings.Contains(maskRustLiterals(v), "tauricmd.") {
 			channelImport = "\n\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\""
 			break

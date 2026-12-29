@@ -136,7 +136,11 @@ func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menu
 			if bound {
 				return true, false
 			}
-			step.call, step.discard = s.nativeWindowAction(target.nativeView, method[1], tail, s.app)
+			if target.nativeView && method[1] == "reparent" {
+				step.call, step.discard = s.reparent(tail)
+			} else {
+				step.call, step.discard = s.nativeWindowAction(target.nativeView, method[1], tail, s.app)
+			}
 			step.handle = target.use()
 			return true, step.call != ""
 		}
@@ -346,6 +350,22 @@ func (s childSetup) nativeEdit(method, arg string) string {
 	return s.windowEdit(method, arg)
 }
 
+// Resolve the actual captured Window, including a clone of one. A
+// WebviewWindow or another child is not a native Window argument.
+func (s childSetup) reparent(tail string) (string, bool) {
+	_, arg, end := setupNextMethod(tail, 0)
+	name, borrowed := strings.CutPrefix(arg, "&")
+	parent := s.handles[strings.TrimSpace(name)]
+	if end == 0 || !borrowed || parent == nil || parent.nativeView {
+		return "", false
+	}
+	rest, discard, ok := setupResult(tail, end)
+	if !ok || rest != "" {
+		return "", false
+	}
+	return "Reparent(" + parent.use() + ")", discard
+}
+
 func (s *pluginBuilder) nativeAction(view bool, method, tail string) (string, bool) {
 	return s.nativeWindowAction(view, method, tail, "")
 }
@@ -353,6 +373,26 @@ func (s *pluginBuilder) nativeAction(view bool, method, tail string) (string, bo
 func (s *pluginBuilder) nativeWindowAction(view bool, method, tail, app string) (string, bool) {
 	if view {
 		switch method {
+		case "set_auto_resize", "set_bounds":
+			_, arg, end := setupNextMethod(tail, 0)
+			if end == 0 {
+				return "", false
+			}
+			rest, discard, ok := setupResult(tail, end)
+			if !ok || rest != "" {
+				return "", false
+			}
+			if method == "set_auto_resize" {
+				if arg != "true" && arg != "false" {
+					return "", false
+				}
+				return "SetAutoResize(" + arg + ")", discard
+			}
+			rect := s.setupWebviewBounds(arg)
+			if rect == "" {
+				return "", false
+			}
+			return "SetBounds(" + rect + ")", discard
 		case "show", "hide", "set_focus", "close", "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "set_size", "set_position", "set_background_color":
 		default:
 			return "", false

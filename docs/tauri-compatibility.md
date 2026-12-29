@@ -845,6 +845,10 @@ The Go equivalents are `WindowBuilderFromConfig(app, index)` and
 the parent and `GetWebview(app, "document")` for the child. A child
 can change parents, so use `view.Window()` in a callback to find its
 current window. `WebviewsForWindow(frame)` returns its current children.
+During setup, a named child can move to another native window with
+`reparent(&destination)`. Migration keeps literal `set_auto_resize` and
+`set_bounds` calls in order. The `Rect` position and size can independently
+use logical or physical units, including fractional logical coordinates.
 Keep the version from Cargo.lock for the Linux webview layout. GTK
 uses a vertical box in the 2.12.7 comparison and honors individual
 bounds in the 2.13.1 comparison.
