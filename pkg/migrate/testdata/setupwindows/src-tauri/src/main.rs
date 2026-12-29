@@ -1,5 +1,5 @@
 use tauri::{
-    webview::ScrollBarStyle, window::Color, Manager, Theme, WebviewUrl, WebviewWindowBuilder,
+    webview::ScrollBarStyle, window::Color, Emitter, Manager, Theme, WebviewUrl, WebviewWindowBuilder,
 };
 
 const BOOT: &str = include_str!("frame.js");
@@ -13,9 +13,16 @@ fn finish(text: String) {
 fn main() {
     tauri::Builder::default()
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "preview" {
-                    api.prevent_close();
+            if window.label() == "preview" {
+                match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        let _ = window.emit_to("editor", "preview-close", window.label());
+                    }
+                    tauri::WindowEvent::Resized(size) => {
+                        let _ = window.emit("preview-size", size);
+                    }
+                    _ => {}
                 }
             }
         })

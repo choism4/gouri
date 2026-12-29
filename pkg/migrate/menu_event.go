@@ -15,6 +15,8 @@ type desktopListener struct {
 	window     bool
 	tray, icon bool
 	native     bool
+	boundValue func(string) string
+	boundLabel string
 }
 
 func (b *pluginBuilder) menuHandler(expr string, window bool) string {
@@ -240,6 +242,14 @@ func (h desktopListener) statements(body, window string) string {
 	return b.String()
 }
 
+func (h desktopListener) isBoundLabel(expr string) bool {
+	if h.boundLabel == "" {
+		return false
+	}
+	s := strings.TrimSuffix(strings.TrimSuffix(strings.Join(strings.Fields(expr), ""), ".to_string()"), ".to_owned()")
+	return s == h.app+".label()"
+}
+
 func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 	m := setupMethod.FindStringSubmatch(expr)
 	if m == nil {
@@ -269,6 +279,9 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 				return "", false
 			}
 			target = h.eventTarget(a[0])
+			if h.isBoundLabel(a[0]) {
+				target = h.boundLabel
+			}
 			if target == "" {
 				return "", false
 			}
@@ -283,7 +296,15 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 			return "", false
 		}
 		payload := a[1]
+		var value string
+		if h.boundValue != nil {
+			value = h.boundValue(payload)
+		}
 		switch {
+		case h.isBoundLabel(payload):
+			payload = h.boundLabel
+		case value != "":
+			payload = value
 		case h.native:
 			payload = h.nativePayload(payload, raw)
 		case h.tray && h.event != "_" && (payload == h.event || payload == "&"+h.event || payload == h.event+".clone()"):

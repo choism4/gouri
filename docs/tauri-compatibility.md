@@ -789,11 +789,14 @@ listener can capture a handle obtained with `let copy = window.clone();`.
 Reusing the variable name later does not change the captured handle.
 
 Migration recognizes a direct `on_window_event` with an `if let` or a
-single `CloseRequested` match arm and an empty fallback. The branch can
-check the window label, call `api.prevent_close()` and apply literal
-changes to the event's window. Port other conditions and additional
-event cases together in Go. Unresolved builder handlers produce a
-warning and are left together so their order can be preserved.
+`match` with block bodies and an empty fallback. A handler can combine
+`CloseRequested`, `Resized`, `Moved`, `Focused`, `ScaleFactorChanged`,
+`ThemeChanged`, `DragDrop` and `Destroyed`. It can check the window label,
+prevent a close, apply literal window changes or use `emit` and `emit_to`
+to forward labels and bound values such as the physical size.
+If any arm needs custom logic, port the complete handler in Go. Unresolved
+builder handlers of the same kind produce a warning and are left together
+so their registration order can be preserved.
 
 A window whose URL is `index.html` opens at the application root, or at
 the configured development URL. For apps that save their position from
@@ -1183,9 +1186,13 @@ setup as a unit, keeping its original conditions and handlers.
 native started or finished event. A second registration replaces the
 first. It runs before plugin hooks and `WebviewWindowBuilder.OnPageLoad`.
 The separate portable `WithOnPageLoad` observer can also report failures.
-Use `WithOnWebviewEvent` for drag-and-drop events delivered to child
-webviews. Drag and drop on the content of a whole window goes to the
-window event handlers.
+Drag and drop on window content goes to the window handlers. With the
+`unstable` feature, check the webview delivery path even for a window
+with a single view. Migration preserves direct `on_webview_event` handlers
+for `DragDrop` with `Enter`, `Over`, `Drop` and `Leave` patterns. A handler
+can forward the paths, cursor position or current label to the page,
+or call a supported method on the webview or its parent. For custom
+handling use `WithOnWebviewEvent` on the builder.
 
 `WebviewWindowBuilder.OnNavigation` takes a function of the parsed
 `gourirt.NavigationURL`. Return false to cancel. `OnDocumentTitleChanged`

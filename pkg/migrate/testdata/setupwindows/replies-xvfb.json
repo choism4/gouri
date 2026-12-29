@@ -41,5 +41,13 @@
   {
     "name": "preview visible",
     "ok": false
+  },
+  {
+    "name": "close request from",
+    "ok": "preview"
+  },
+  {
+    "name": "preview still open",
+    "ok": "Preview"
   }
 ]

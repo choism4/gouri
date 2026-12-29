@@ -159,3 +159,108 @@ func TestWindowEventMigrationPreservesEditedMain(t *testing.T) {
 		t.Fatalf("edited handler not preserved or missing notice: %v, %v", err, next.Warnings)
 	}
 }
+
+func TestMigrateWindowEventMatch(t *testing.T) {
+	src := withWindowEvents(`.on_window_event(|w,e|{
+	if w.label()=="main"{
+		match e{
+			Event::Focused(true)=>{w.set_title("Active").unwrap();}
+			Event::Focused(focused)=>{let _=w.emit("focus",*focused);}
+			Event::Moved(pos)=>{let _=w.emit("position",pos);}
+			Event::Resized(size)=>{let _=w.emit_to(w.label(),"size",&size);}
+			Event::ScaleFactorChanged{scale_factor:factor,new_inner_size,..}=>{
+				let _=w.emit("scale",factor);
+				let _=w.emit("inner",new_inner_size);
+			}
+			Event::ThemeChanged(theme)=>{let _=w.emit("theme",theme);}
+			Event::Destroyed=>{let _=w.emit("closed",w.label());}
+			Event::CloseRequested{api,..}=>{
+				api.prevent_close();
+				w.emit_to("main","asked",w.label()).unwrap();
+			}
+			_=>{}
+		}
+	}
+	})`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+	for _, want := range []string{
+		`WithOnWindowEvent(`, `window.Label() == "main"`, `request.Focused == true`,
+		`window.SetTitle("Active")`, `events.Emit("focus", request.Focused)`,
+		`events.Emit("position", request.Position)`, `gourirt.EmitTo(events, window.Label(), "size", request.Size)`,
+		`events.Emit("scale", request.ScaleFactor)`, `events.Emit("inner", request.NewInnerSize)`,
+		`events.Emit("theme", request.Theme)`, `events.Emit("closed", window.Label())`,
+		`request.PreventClose()`, `gourirt.EmitTo(events, "main", "asked", window.Label())`,
+	} {
+		var found bool
+		_, main, found = strings.Cut(main, want)
+		if !found {
+			t.Fatalf("missing %q in %s, %v", want, main, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestMigrateDropHandlers(t *testing.T) {
+	src := `use tauri::{DragDropEvent as Drag, WebviewEvent as ViewEvent, Emitter};` +
+		withWindowEvents(`.on_window_event(|w,e|if let Event::DragDrop(Drag::Drop{paths,..})=e{
+		w.emit("window-drop",paths).unwrap();
+	})
+	.on_webview_event(|v,e|match e {
+		ViewEvent::DragDrop(Drag::Enter{paths,..})=>{let _=v.emit("enter",paths);}
+		ViewEvent::DragDrop(Drag::Over{position,..})=>{let _=v.emit("over",position);}
+		ViewEvent::DragDrop(Drag::Drop{paths:files,position:point,..})=>{
+			let _=v.emit_to(v.label(),"drop",files.clone());
+			let _=v.emit("at",point);
+			v.window().set_title("Dropped").unwrap();
+		}
+		ViewEvent::DragDrop(Drag::Leave)=>{let _=v.emit("left",());}
+		_=>{}
+	})
+	.on_webview_event(|v,e| if let ViewEvent::DragDrop(_)=e {let _=v.emit("any",v.label());})`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+	if strings.Contains(strings.Join(r.Warnings, " "), "webview callbacks") || strings.Count(main, "WithOnWebviewEvent(") != 2 {
+		t.Fatal(r.Warnings, main)
+	}
+	for _, want := range []string{
+		`event.(gourirt.WebviewEventDragDrop)`, `request.Event.(gourirt.DragDropEventEnter)`,
+		`events.Emit("enter", drop.Paths)`, `events.Emit("over", drop.Position)`,
+		`gourirt.EmitTo(events, window.Label(), "drop", drop.Paths)`, `events.Emit("at", drop.Position)`,
+		`window.Window().SetTitle("Dropped")`, `events.Emit("left", nil)`, `events.Emit("any", window.Label())`,
+		`event.(gourirt.WindowEventDragDrop)`, `events.Emit("window-drop", drop.Paths)`,
+	} {
+		if !strings.Contains(main, want) {
+			t.Fatalf("missing %q in %s, %v", want, main, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestMigrateEventPartialMatchStaysManual(t *testing.T) {
+	for _, arm := range []string{
+		`Event::Focused(active) if *active => { w.hide().unwrap(); }`,
+		`Event::Moved(pos) => { custom(pos); }`,
+		`Event::Resized(size) => { w.emit("resize", size.width + 1).unwrap(); }`,
+		`Event::Resized(w) => { w.emit("shadow", w).unwrap(); }`,
+		`app::Event::Destroyed => { w.emit("closed",true).unwrap(); }`,
+		`Event::ScaleFactorChanged{scale_factor:0.5,..} => { w.hide().unwrap(); }`,
+		`Event::DragDrop(other::DragDropEvent::Drop{..}) => { w.show().unwrap(); }`,
+		`Event::DragDrop(tauri::DragDropEvent::Drop{paths,..}) => { w.emit("drop",unknown).unwrap(); }`,
+	} {
+		src := withWindowEvents(`.on_window_event(|w,e|match e {
+			Event::CloseRequested{api,..}=>{api.prevent_close();}
+			` + arm + `
+			_=>{}
+		})`)
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+		if strings.Contains(main, "WithOnWindowEvent(") || !strings.Contains(strings.Join(r.Warnings, " "), "on_window_event") {
+			t.Fatal(arm, main, r.Warnings)
+		}
+	}
+	src := withWindowEvents(`.on_webview_event(|v,e|if let tauri::WebviewEvent::DragDrop(_)=e{let _=v.emit("any",());})
+	.on_webview_event(|v,e|custom(v,e))
+	.on_window_event(|w,e|if let Event::Focused(false)=e{let _=w.hide();})`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+	if strings.Contains(main, "WithOnWebviewEvent(") || !strings.Contains(main, "WithOnWindowEvent(") || !strings.Contains(strings.Join(r.Warnings, " "), "webview callbacks") {
+		t.Fatal(r.Warnings, main)
+	}
+}

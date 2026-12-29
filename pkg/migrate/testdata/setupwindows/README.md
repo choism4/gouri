@@ -17,6 +17,9 @@ new frame. The main document sees all scripts in order, including the
 Tauri global at document start. The frame sees only scripts registered
 for every frame. The same page checks window labels, the title override,
 the configured resizable flag, the dark theme and the hidden preview.
+It then subscribes to the editor's targeted event and closes the preview
+again. The close arm shares a match with the resize arm. It must deliver
+the original label and leave the preview open with its title intact.
 
 In an isolated Linux desktop, copy the repository's
 `e2e/parity/app/src-tauri/icons/32x32.png` to `src-tauri/icon.png` in
@@ -30,6 +33,5 @@ With Openbox, the editor reports `isResizable() == false` at startup
 On a managed X11 desktop install `xprop` to identify the window manager.
 
 `TestMigratedWindowSetup` migrates each version and replaces just the
-generated finish stub. It compares all eight records with the reference
-for the display. The page, configuration and expected replies are the
-same as when setup hid the preview directly.
+generated finish stub. It compares all ten records with the reference
+for the display.

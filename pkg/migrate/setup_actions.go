@@ -735,6 +735,9 @@ func (s desktopSetup) option() string {
 	for _, handler := range s.menuEvents {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnMenuEvent(%s))\n", handler)
 	}
+	for _, handler := range s.viewEvents {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnWebviewEvent(%s))\n", handler)
+	}
 	for _, handler := range s.events {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnWindowEvent(%s))\n", handler)
 	}
