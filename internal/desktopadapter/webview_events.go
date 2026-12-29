@@ -9,7 +9,8 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 )
 
-func nativePageEvent(label string, p tauri.PageLoadPayload) core.PageLoadEvent {
+// NativePageEvent converts a Tauri notification without filtering load phases.
+func NativePageEvent(label string, p tauri.PageLoadPayload) core.PageLoadEvent {
 	e := core.PageLoadEvent{WindowLabel: label, Event: core.PageLoadStarted}
 	if p.URL != nil {
 		e.URL = p.URL.String()
@@ -27,7 +28,7 @@ func (a *App) connectWebviewEvents(b *tauri.Builder) (*tauri.Builder, error) {
 	hooks := a.opts.Hooks.get()
 	if fn := hooks.OnWebviewPageLoad; fn != nil {
 		b, err = b.OnPageLoad(func(v *tauri.Webview, p tauri.PageLoadPayload) {
-			a.tell("on_webview_page_load_panic", func() { fn(v, nativePageEvent(v.WindowLabel(), p)) })
+			a.tell("on_webview_page_load_panic", func() { fn(v, NativePageEvent(v.WindowLabel(), p)) })
 		})
 		if err != nil {
 			return nil, err
@@ -44,9 +45,10 @@ func (a *App) connectWebviewEvents(b *tauri.Builder) (*tauri.Builder, error) {
 	return b, nil
 }
 
+// GuardViewCallback recovers a failed observer at the native boundary.
 // The callbacks run on a native boundary. A failed navigation policy
 // must not grant permission for the attempted navigation.
-func guardViewCallback(name string) {
+func GuardViewCallback(name string) {
 	if r := recover(); r != nil {
 		slog.Error(name, "panic", r)
 	}
@@ -68,6 +70,18 @@ type NavigationURL interface {
 	Fragment() (string, bool)
 }
 
+// NavigationPolicy passes a snapshot of the parsed target to the application.
+func NavigationPolicy(fn func(NavigationURL) bool) rt.NavigationHandler {
+	return func(u *url.URL) bool {
+		defer GuardViewCallback("on_window_navigation_panic")
+		if u == nil {
+			return false
+		}
+		snapshot := *u
+		return fn(&snapshot)
+	}
+}
+
 // OnNavigation sets this webview's navigation policy. The URL has already
 // been parsed by Tauri. Returning false cancels the navigation.
 func (b *WebviewWindowBuilder) OnNavigation(fn func(NavigationURL) bool) *WebviewWindowBuilder {
@@ -75,14 +89,7 @@ func (b *WebviewWindowBuilder) OnNavigation(fn func(NavigationURL) bool) *Webvie
 		return b
 	}
 	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
-		return w.OnNavigation(func(u *url.URL) bool {
-			defer guardViewCallback("on_window_navigation_panic")
-			if u == nil {
-				return false
-			}
-			snapshot := *u
-			return fn(&snapshot)
-		})
+		return w.OnNavigation(NavigationPolicy(fn))
 	})
 }
 
@@ -93,8 +100,8 @@ func (b *WebviewWindowBuilder) OnPageLoad(fn func(*ManagedWebviewWindow, core.Pa
 	}
 	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
 		return w.OnPageLoad(func(pair *tauri.WebviewWindow, p tauri.PageLoadPayload) {
-			defer guardViewCallback("on_window_page_load_panic")
-			fn(&ManagedWebviewWindow{pair}, nativePageEvent(pair.Window.Label(), p))
+			defer GuardViewCallback("on_window_page_load_panic")
+			fn(&ManagedWebviewWindow{pair}, NativePageEvent(pair.Window.Label(), p))
 		})
 	})
 }
@@ -107,7 +114,7 @@ func (b *WebviewWindowBuilder) OnDocumentTitleChanged(fn func(*ManagedWebviewWin
 	}
 	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
 		return w.OnDocumentTitleChanged(func(pair *tauri.WebviewWindow, title string) {
-			defer guardViewCallback("on_window_document_title_panic")
+			defer GuardViewCallback("on_window_document_title_panic")
 			fn(&ManagedWebviewWindow{pair}, title)
 		})
 	})
