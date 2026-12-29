@@ -11,7 +11,7 @@ import (
 // Keep edits to the in-memory window declarations and the metadata hook
 // together. If either is unresolved, neither part is safe to emit.
 type contextEdits struct {
-	windows, metadata string
+	windows, metadata, icon string
 }
 
 func (e contextEdits) empty() bool { return e == contextEdits{} }

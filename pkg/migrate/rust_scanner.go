@@ -90,7 +90,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 	var builders pluginSetups
 	var startup desktopSetup
 	if ready {
-		linkAppContexts(combined.modules)
+		linkAppContexts(combined.modules, srcTauriDir)
 		linkSetupCallbacks(combined.modules)
 		resolveSourcePlugins(&combined, srcTauriDir)
 		selectRegisteredCommands(&combined)

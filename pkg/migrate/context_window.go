@@ -18,6 +18,8 @@ var (
 func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits, int, bool) {
 	paths := map[string]string{name: ""}
 	var code, metadata strings.Builder
+	var icon string
+	icons := map[string]string{}
 	pos := 0
 	for pos < len(masked) {
 		end := setupTerminator(masked[pos:])
@@ -25,6 +27,15 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 			break
 		}
 		end += pos
+		stmt := strings.TrimSpace(body[pos:end])
+		if setter := contextIconSetter.FindStringSubmatch(stmt); setter != nil && setter[1] == name {
+			icon = b.contextIcon(stmt, len(setter[0])-1, icons)
+			if icon == "" {
+				return contextEdits{}, 0, false
+			}
+			pos = end + 1
+			continue
+		}
 		left, right, assign := strings.Cut(body[pos:end], "=")
 		if !assign {
 			break
@@ -37,6 +48,16 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 		id, off := readIdent(left, 0)
 		base, ok := paths[id]
 		if !ok {
+			if alias != "" && alias != "_" && icons[alias] == "" && strings.Contains(masked[end:], "set_default_window_icon") {
+				if value := b.contextImage(strings.TrimSpace(right)); value != "" {
+					if _, defined := paths[alias]; defined {
+						return contextEdits{}, 0, false
+					}
+					icons[alias] = value
+					pos = end + 1
+					continue
+				}
+			}
 			break
 		}
 		path := base + left[off:]
@@ -69,12 +90,15 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 		}
 		pos = end + 1
 	}
+	if len(icons) != 0 {
+		return contextEdits{}, 0, false
+	}
 	for key := range paths {
 		if regexp.MustCompile(`\b` + regexp.QuoteMeta(key) + `\b`).MatchString(masked[pos:]) {
 			return contextEdits{}, 0, false
 		}
 	}
-	return contextEdits{windows: code.String(), metadata: metadata.String()}, pos, true
+	return contextEdits{windows: code.String(), metadata: metadata.String(), icon: icon}, pos, true
 }
 
 func (b *pluginBuilder) contextWindowField(field, expr string) string {

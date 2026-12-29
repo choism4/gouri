@@ -12,7 +12,7 @@ var (
 
 // Resolve a generated context before classifying the builder, its plugin
 // registrations, setup and run callbacks. All four must see the same call.
-func linkAppContexts(modules []*rustModule) {
+func linkAppContexts(modules []*rustModule, project string) {
 	for _, m := range modules {
 		if m.path != "crate" || m.dependency != nil {
 			continue
@@ -20,13 +20,13 @@ func linkAppContexts(modules []*rustModule) {
 		for i := range m.pluginFunctions {
 			fn := &m.pluginFunctions[i]
 			if entryFunction.MatchString(fn.body) {
-				fn.bindAppContext(m, modules)
+				fn.bindAppContext(m, modules, project)
 			}
 		}
 	}
 }
 
-func (fn *pluginFunction) bindAppContext(m *rustModule, modules []*rustModule) {
+func (fn *pluginFunction) bindAppContext(m *rustModule, modules []*rustModule, project string) {
 	masked := maskRustLiterals(fn.body)
 	start := setupEntry.FindStringIndex(masked)
 	if start == nil || appContext.MatchString(masked) {
@@ -54,7 +54,7 @@ func (fn *pluginFunction) bindAppContext(m *rustModule, modules []*rustModule) {
 				if init := contextInitializer.FindStringSubmatch(expr); init != nil {
 					path := m.withImports(imports.at(eq)).pluginPath(init[1])
 					if path == "tauri::generate_context" || (path == "generate_context" && init[1] == path) {
-						b := pluginBuilder{scope: m.withImports(imports.at(eq)), symbols: defaultSymbols(modules)}
+						b := pluginBuilder{file: fn.file, project: project, scope: m.withImports(imports.at(eq)), symbols: defaultSymbols(modules)}
 						fn.consumeAppContext(&b, masked, stop+1, name, calls)
 						return
 					}
@@ -69,6 +69,18 @@ func (fn *pluginFunction) consumeAppContext(b *pluginBuilder, masked string, aft
 	for _, call := range calls {
 		if call[0] < after || masked[call[2]:call[3]] != name {
 			continue
+		}
+		// Keep local use items visible to subsequent builder registrations.
+		for after < call[0] {
+			pos := skipSpacesAndNewlines(masked, after)
+			if id, _ := readIdent(masked, pos); id != "use" {
+				break
+			}
+			end := setupTerminator(masked[pos:call[0]])
+			if end < 0 {
+				return
+			}
+			after = pos + end + 1
 		}
 		code, n, ok := b.contextChanges(name, fn.body[after:call[0]], masked[after:call[0]])
 		if !ok {

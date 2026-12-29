@@ -1012,6 +1012,9 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 
 func (s desktopSetup) option() string {
 	var code strings.Builder
+	if s.contextCode.icon != "" {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithDefaultWindowIcon(%s))\n", s.contextCode.icon)
+	}
 	if s.contextCode.metadata != "" {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithAppMetadata(func(meta *gourirt.AppMetadata){\n%s}))\n", s.contextCode.metadata)
 	}

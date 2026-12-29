@@ -3,19 +3,46 @@
 package desktopapp
 
 import (
+	"slices"
+
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/image"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
 // Startup contains application builder settings applied before the first
 // window exists. A nil field retains the builder's original default.
 type Startup struct {
+	defaultIcon                *image.Image
+	overrideIcon               bool
 	AnyThread                  bool
 	InvokeSystem               *string
 	InvokeInitializationScript string
 	DeviceEventFilter          *rt.DeviceEventFilter
 	MacOSDefaultMenu           *bool
 	ActivateIgnoringOtherApps  *bool
+}
+
+// SetDefaultWindowIcon distinguishes clearing the icon from retaining the
+// one supplied by the generated context or Windows application resource.
+func (s *Startup) SetDefaultWindowIcon(icon *image.Image) {
+	s.defaultIcon = nil
+	s.overrideIcon = true
+	if icon != nil {
+		owned := icon.ToOwned()
+		s.defaultIcon = &owned
+	}
+}
+
+func (s Startup) applyWindowIcon(ctx *tauri.Context) {
+	if !s.overrideIcon {
+		return
+	}
+	ctx.DefaultIcon = nil
+	if s.defaultIcon != nil {
+		i := s.defaultIcon
+		ctx.DefaultIcon = &rt.Icon{RGBA: slices.Clone(i.RGBA()), Width: i.Width(), Height: i.Height()}
+	}
 }
 
 // WithStartup configures the native builder, including the initialization

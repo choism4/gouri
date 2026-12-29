@@ -1661,6 +1661,17 @@ app, window and webview resources. Avoid further calls into the desktop
 runtime. Starting with Tauri 2.13, every table is detached before any
 of the registrations are dropped. Normal shutdown already runs cleanup.
 
+### Default icon before window creation
+
+Apply `WithDefaultWindowIcon(img)` when the original backend calls
+`Context::set_default_window_icon`. Passing `nil` clears the default.
+Omitting the option retains the bundled image. Migration recognizes
+fixed RGBA images, including a local binding, and static image files
+inside the Rust project. `tauri::include_image!("icons/icon.png")`
+resolves from the Cargo manifest. In `Image::from_bytes(include_bytes!(
+"../icons/icon.png")).unwrap()` the path starts at the Rust source file.
+The frontend still needs permission to read the default icon.
+
 ### Images shared with a webview
 
 Use `gourirt.ResourcesFor(view)` on the invoking webview. A page can pass

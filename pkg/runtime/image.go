@@ -19,6 +19,19 @@ func NewImage(rgba []byte, width, height uint32) *Image {
 	return &Image{image.NewOwned(slices.Clone(rgba), width, height)}
 }
 
+// WithDefaultWindowIcon replaces the application context's default window
+// icon before creating windows and starting plugins. Passing nil removes it.
+// Omitting the option retains the bundled icon.
+func WithDefaultWindowIcon(icon *Image) AppOption {
+	return func(o *AppOptions) {
+		if icon == nil {
+			o.Startup.SetDefaultWindowIcon(nil)
+			return
+		}
+		o.Startup.SetDefaultWindowIcon(&icon.native)
+	}
+}
+
 // RGBA returns a copy. The native pixels can also be in use by another
 // command, the window or the webview that created the image.
 func (i *Image) RGBA() []byte         { return slices.Clone(i.native.RGBA()) }
