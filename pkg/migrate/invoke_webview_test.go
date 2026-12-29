@@ -246,6 +246,17 @@ func TestMigratedChildWebviews(t *testing.T) {
 	}
 }
 
+func TestMigratedAppMenu(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Tauri GTK menu references")
+	}
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		t.Run(version, func(t *testing.T) {
+			compareMigratedWebview(t, "appmenu", version, "", map[string]string{})
+		})
+	}
+}
+
 func TestMigratedWindowSetup(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("Tauri GTK window references")
@@ -294,7 +305,7 @@ func compareMigratedWebview(t *testing.T, fixture, version, extraImport string, 
 	if fixture == "childviews" {
 		replies = "replies-" + version + ".json"
 	}
-	if (fixture == "childviews" || fixture == "setupwindows") && version == "2.12.7" {
+	if (fixture == "childviews" || fixture == "setupwindows" || fixture == "appmenu") && version == "2.12.7" {
 		cargo := string(read(filepath.Join(root, "src-tauri/Cargo.toml")))
 		write("src-tauri/Cargo.toml", []byte(strings.NewReplacer("=2.13.1", "=2.12.7", "=2.8.1", "=2.7.6").Replace(cargo)))
 	}
@@ -317,6 +328,12 @@ version = "`+version+`"
 	dir := filepath.Join(root, "backend")
 	if _, err = Run(Options{SourcePath: root, OutputDir: dir, NoCompat: true, GouriRepoReplace: repo}); err != nil {
 		t.Fatal(err)
+	}
+	if fixture == "appmenu" {
+		main := string(read(filepath.Join(dir, "main.go")))
+		if !strings.Contains(main, "gourirt.WithAppMenu(") || !strings.Contains(main, "gourirt.WithOnMenuEvent(") {
+			t.Fatal("missing menu or event handler")
+		}
 	}
 	write("backend/dist/index.html", read(filepath.Join(root, "web/index.html")))
 

@@ -1,0 +1,74 @@
+[
+  {
+    "name": "native id",
+    "ok": "bar"
+  },
+  {
+    "name": "submenus",
+    "ok": [
+      [
+        "Submenu",
+        "file"
+      ],
+      [
+        "Submenu",
+        "edit"
+      ]
+    ]
+  },
+  {
+    "name": "file title",
+    "ok": "&File"
+  },
+  {
+    "name": "file items",
+    "ok": [
+      "MenuItem",
+      "Predefined",
+      "Submenu"
+    ]
+  },
+  {
+    "name": "save",
+    "ok": [
+      "save",
+      "Save",
+      false
+    ]
+  },
+  {
+    "name": "guides",
+    "ok": [
+      "guides",
+      "눈금자",
+      false
+    ]
+  },
+  {
+    "name": "edit",
+    "ok": [
+      "Edit",
+      false
+    ]
+  },
+  {
+    "name": "actions",
+    "ok": [
+      "Copy",
+      "Paste"
+    ]
+  },
+  {
+    "name": "previous id",
+    "ok": "probe"
+  },
+  {
+    "name": "restored",
+    "ok": [
+      "bar",
+      "Save as…",
+      true,
+      true
+    ]
+  }
+]

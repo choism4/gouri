@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>App menu</title>
+<body><script>
+async function inspect() {
+  const { Menu } = window.__TAURI__.menu
+  const results = []
+  const log = (name, ok) => results.push({name, ok})
+  const probe = await Menu.new({id: "probe"})
+  const bar = await probe.setAsAppMenu()
+  log("native id", bar.id)
+  const entries = await bar.items()
+  log("submenus", entries.map(item => [item.kind, item.id]))
+  const file = await bar.get("file")
+  log("file title", await file.text())
+  log("file items", (await file.items()).map(item => item.kind))
+  const save = await file.get("save")
+  log("save", [save.id, await save.text(), await save.isEnabled()])
+  const view = await file.get("view")
+  const guides = await view.get("guides")
+  log("guides", [guides.id, await guides.text(), await guides.isChecked()])
+  await guides.setChecked(true)
+  await save.setEnabled(true)
+  await save.setText("Save as…")
+  const edit = await bar.get("edit")
+  log("edit", [await edit.text(), await edit.isEnabled()])
+  log("actions", await Promise.all((await edit.items()).map(item => item.text())))
+  log("previous id", (await bar.setAsAppMenu()).id)
+  const restored = await probe.setAsAppMenu()
+  const parent = await restored.get("file")
+  const item = await parent.get("save")
+  const nested = await (await parent.get("view")).get("guides")
+  log("restored", [restored.id, await item.text(), await item.isEnabled(), await nested.isChecked()])
+  return results
+}
+
+inspect()
+  .catch(error => [{name: "error", err: String(error)}])
+  .then(results => window.__TAURI__.core.invoke("finish", {text: JSON.stringify(results)}))
+</script></body>
