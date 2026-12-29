@@ -121,8 +121,8 @@ type functions struct {
 	dateTimeUnix  func(ID) int64
 	dateTimeUnref func(ID)
 	// GIO
-	memoryStream func(bytes ID) ID
-	streamRead   func(stream ID, p unsafe.Pointer, n uintptr, cancellable uintptr, e **gError) int
+	memoryStream  func(bytes ID) ID
+	streamReadAll gobject.Symbol
 	// GTK
 	mainIteration                              func() int32
 	containerType, appWindowType               func() uintptr
@@ -313,7 +313,7 @@ func (f *functions) libraries() []library {
 		}},
 		{"libgio-2.0.so.0", "GIO", map[string]any{
 			"g_memory_input_stream_new_from_bytes": &f.memoryStream,
-			"g_input_stream_read":                  &f.streamRead,
+			"g_input_stream_read_all":              &f.streamReadAll,
 		}},
 		{"libgtk-3.so.0", "GTK 3", map[string]any{
 			"gtk_main_iteration":              &f.mainIteration,

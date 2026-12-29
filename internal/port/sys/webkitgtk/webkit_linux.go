@@ -244,17 +244,17 @@ func (r schemeBodyReader) Read(b []byte) (int, error) {
 	if len(b) == 0 {
 		return 0, nil
 	}
-	var e *gError
-	n := r.api.streamRead(r.stream, unsafe.Pointer(&b[0]), uintptr(len(b)), 0, &e)
-	if e != nil {
-		r.api.errorFree(e)
+	// g_input_stream_read_all fills the block or reports a short read at
+	// EOF or the first error. GIO always sets bytes_read, including on
+	// failure. As in wry, retain that prefix and discard the native error.
+	var n uintptr
+	purego.SyscallN(uintptr(r.api.streamReadAll), r.stream,
+		uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), uintptr(unsafe.Pointer(&n)), 0, 0)
+	runtime.KeepAlive(b)
+	if n < uintptr(len(b)) {
+		return int(n), io.EOF
 	}
-	// As in wry, the first read error terminates the body. Bytes already
-	// read are retained and the native error does not reach the page.
-	if n <= 0 {
-		return 0, io.EOF
-	}
-	return n, nil
+	return len(b), nil
 }
 
 // SchemeRequestFinishURIError answers with G_URI_ERROR_FAILED.

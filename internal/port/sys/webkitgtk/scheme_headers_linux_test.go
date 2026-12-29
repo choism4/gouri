@@ -12,9 +12,9 @@ import (
 	"testing"
 )
 
-// Use real SoupMessageHeaders, without a display or an application loop.
-// Only the accessor that would need a WebKitURISchemeRequest is replaced.
-func schemeHeaderAPI(t testing.TB) *API {
+// Use native streams and headers without a display or application loop.
+// The request itself is a stand-in for the stream or headers it supplies.
+func schemeTestAPI(t testing.TB) *API {
 	t.Helper()
 	loaded, err := load()
 	if err != nil {
@@ -24,12 +24,13 @@ func schemeHeaderAPI(t testing.TB) *API {
 		t.Fatal(err)
 	}
 	a := *loaded
+	a.schemeBody = func(request ID) ID { return request }
 	a.schemeHeaders = func(request ID) ID { return request }
 	return &a
 }
 
 func TestNativeSchemeRequestHeaders(t *testing.T) {
-	a := schemeHeaderAPI(t)
+	a := schemeTestAPI(t)
 	var got [][2]string
 	visit := func(k, v string) { got = append(got, [2]string{k, v}) }
 	a.SchemeRequestHeaders(0, visit)
@@ -48,7 +49,7 @@ func TestNativeSchemeRequestHeaders(t *testing.T) {
 }
 
 func BenchmarkNativeSchemeRequestHeaders(b *testing.B) {
-	a := schemeHeaderAPI(b)
+	a := schemeTestAPI(b)
 	for _, n := range []int{0, 4, 12, 32} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
 			h := a.headersNew(0)
@@ -70,7 +71,7 @@ func BenchmarkNativeSchemeRequestHeaders(b *testing.B) {
 }
 
 func TestNativeSchemeResponseHeaders(t *testing.T) {
-	a := schemeHeaderAPI(t)
+	a := schemeTestAPI(t)
 	h := a.headersNew(1)
 	defer a.headersUnref(h)
 	a.appendHeaders(h, nil)
@@ -84,7 +85,7 @@ func TestNativeSchemeResponseHeaders(t *testing.T) {
 }
 
 func BenchmarkNativeSchemeResponseHeaders(b *testing.B) {
-	a := schemeHeaderAPI(b)
+	a := schemeTestAPI(b)
 	for _, n := range []int{0, 4, 12, 32} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
 			headers := make([][2]string, n)
