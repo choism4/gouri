@@ -2,6 +2,11 @@
 
 package runtime
 
+// Webview and WebviewEvent keep callback signatures portable. Desktop
+// applications receive native handles from the desktop runtime.
+type Webview interface{ desktopWebview() }
+type WebviewEvent interface{ webviewEvent() }
+
 // StateRegistration keeps AppOptions portable outside desktop builds.
 type StateRegistration struct{}
 

@@ -16,7 +16,11 @@ func (a *App) connectEvents(b *tauri.Builder) (*tauri.Builder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return b.OnWindowEvent(a.windowEvent)
+	b, err = b.OnWindowEvent(a.windowEvent)
+	if err != nil {
+		return nil, err
+	}
+	return a.connectWebviewEvents(b)
 }
 
 // watchLiveResize connects OnLiveResize. Linux has nothing that tells it.

@@ -14,6 +14,13 @@ import (
 // positions are logical pixels. Build creates the window on the event loop.
 type WebviewWindowBuilder = desktopadapter.WebviewWindowBuilder
 
+// NavigationURL is the parsed target of a per-webview navigation policy.
+type NavigationURL = desktopadapter.NavigationURL
+
+// ManagedWebviewWindow is the native pair received by per-window page
+// load and document title callbacks. It implements WebviewWindow.
+type ManagedWebviewWindow = desktopadapter.ManagedWebviewWindow
+
 // NewWebviewWindowBuilder starts with the native defaults of Tauri's
 // WebviewWindowBuilder::new. Use "index.html" for WebviewUrl::default().
 func NewWebviewWindowBuilder(app core.App, label, url string) *WebviewWindowBuilder {

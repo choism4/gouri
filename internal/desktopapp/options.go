@@ -219,6 +219,22 @@ func WithOnWindowEvent(fn func(*tauri.Window, tauri.WindowEvent)) Option {
 	}
 }
 
+// WithOnWebviewPageLoad sets the Tauri application-level load callback.
+func WithOnWebviewPageLoad(fn func(*tauri.Webview, core.PageLoadEvent)) Option {
+	return func(a *App) {
+		a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnWebviewPageLoad = fn })
+	}
+}
+
+// WithOnWebviewEvent registers a native handler for all webviews.
+func WithOnWebviewEvent(fn func(*tauri.Webview, tauri.WebviewEvent)) Option {
+	return func(a *App) {
+		if fn != nil {
+			a.hooks.Change(func(c *desktopadapter.Callbacks) { c.WebviewEvents = append(c.WebviewEvents, fn) })
+		}
+	}
+}
+
 // WithOnWindowCloseRequested sets the function that decides whether a window may close when the user asks for it.
 func WithOnWindowCloseRequested(fn func(label string) bool) Option {
 	return func(a *App) { a.SetOnWindowCloseRequested(fn) }

@@ -108,6 +108,8 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		MenuEvents:                   []MenuEventHandler{func(MenuApp, string) {}},
 		TrayIconEvents:               []TrayIconEventHandler{func(TrayApp, TrayIconEvent) {}},
 		WindowEvents:                 []WindowEventHandler{func(EventWindow, WindowEvent) {}},
+		WebviewEvents:                []WebviewEventHandler{func(Webview, WebviewEvent) {}},
+		OnWebviewPageLoad:            func(Webview, PageLoadEvent) {},
 		OnWindowCloseRequested:       func(string) bool { return true },
 		OnExitRequested:              func() bool { return true },
 		OnOpenURLs:                   func([]string) {},

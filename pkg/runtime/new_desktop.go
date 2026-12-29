@@ -100,6 +100,14 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 			out = append(out, desktopapp.WithOnWindowEvent(func(w *tauri.Window, e tauri.WindowEvent) { fn(w, e) }))
 		}
 	}
+	if fn := opts.OnWebviewPageLoad; fn != nil {
+		out = append(out, desktopapp.WithOnWebviewPageLoad(func(v *tauri.Webview, e core.PageLoadEvent) { fn(commandWebview{v}, e) }))
+	}
+	for _, fn := range opts.WebviewEvents {
+		if fn != nil {
+			out = append(out, desktopapp.WithOnWebviewEvent(func(v *tauri.Webview, e tauri.WebviewEvent) { fn(commandWebview{v}, e) }))
+		}
+	}
 	if opts.OnWindowCloseRequested != nil {
 		out = append(out, desktopapp.WithOnWindowCloseRequested(opts.OnWindowCloseRequested))
 	}

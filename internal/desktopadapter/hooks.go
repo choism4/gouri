@@ -13,6 +13,8 @@ import (
 type Callbacks struct {
 	core.WindowLifecycleHooks
 	WindowEvents                 []func(*tauri.Window, tauri.WindowEvent)
+	WebviewEvents                []func(*tauri.Webview, tauri.WebviewEvent)
+	OnWebviewPageLoad            func(*tauri.Webview, core.PageLoadEvent)
 	OnOpenURLs                   func(urls []string)
 	OnNavigation                 core.NavigationHandler
 	OnPageLoad                   core.PageLoadHandler
