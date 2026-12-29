@@ -52,11 +52,15 @@ func CurrentConfig(ctx context.Context) (Config, error) {
 // ConfigFromHandle reads the same snapshot outside of an invocation.
 // The application must have completed its native build.
 func ConfigFromHandle(source interface{ TauriHandle() any }) (Config, error) {
+	return snapshotConfig(nativeApp(source))
+}
+
+func nativeApp(source interface{ TauriHandle() any }) *tauri.AppHandle {
 	var app *tauri.AppHandle
 	if source != nil {
 		app, _ = source.TauriHandle().(*tauri.AppHandle)
 	}
-	return snapshotConfig(app)
+	return app
 }
 
 func snapshotConfig(app *tauri.AppHandle) (Config, error) {

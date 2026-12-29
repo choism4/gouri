@@ -9,12 +9,12 @@ import (
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
-	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
 
 // Monitor describes one display in physical coordinates.
-type Monitor = rt.Monitor
+// Before Tauri 2.6 WorkArea is nil and omitted from the command response.
+type Monitor = tauricmd.Monitor
 
 // PhysicalPositionF64 is a point in physical pixels, including fractional offsets.
 type PhysicalPositionF64 = dpi.PhysicalPositionF64
@@ -74,6 +74,12 @@ func AppHandleFromContext(ctx context.Context) (AppHandle, error) {
 	}
 	return AppHandleFor(v)
 }
+
+func (a appHandle) PrimaryMonitor() (*Monitor, error) { return tauricmd.PrimaryMonitorFor(a) }
+func (a appHandle) MonitorFromPoint(x, y float64) (*Monitor, error) {
+	return tauricmd.MonitorFromPointFor(a, x, y)
+}
+func (a appHandle) AvailableMonitors() ([]Monitor, error) { return tauricmd.AvailableMonitorsFor(a) }
 
 // Keep the adapter usable with state, tray and event helpers.
 func (a appHandle) TauriHandle() any { return a.AppHandle }

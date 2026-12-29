@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/choism4/gouri/internal/port/tauri"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -56,6 +57,54 @@ func monitorResult(m tauri.Monitor, workArea bool) Monitor {
 		}
 	}
 	return out
+}
+
+// The application dispatcher returns runtime monitors. Use the same wire
+// type as commands that query a window. A lookup may have no result.
+func appMonitor(app *tauri.AppHandle, m *rt.Monitor, err error) (*Monitor, error) {
+	if err != nil || m == nil {
+		return nil, err
+	}
+	result := monitorResult(tauri.MonitorFromRuntime(*m), !app.CoreBefore(6))
+	return &result, nil
+}
+
+// PrimaryMonitorFor queries an application without requiring an active window.
+func PrimaryMonitorFor(source interface{ TauriHandle() any }) (*Monitor, error) {
+	app := nativeApp(source)
+	if app == nil {
+		return nil, errors.New("monitor: no running app")
+	}
+	m, err := app.PrimaryMonitor()
+	return appMonitor(app, m, err)
+}
+
+// MonitorFromPointFor queries a point in physical screen coordinates.
+func MonitorFromPointFor(source interface{ TauriHandle() any }, x, y float64) (*Monitor, error) {
+	app := nativeApp(source)
+	if app == nil {
+		return nil, errors.New("monitor: no running app")
+	}
+	m, err := app.MonitorFromPoint(x, y)
+	return appMonitor(app, m, err)
+}
+
+// AvailableMonitorsFor preserves the native order, including an empty list.
+func AvailableMonitorsFor(source interface{ TauriHandle() any }) ([]Monitor, error) {
+	app := nativeApp(source)
+	if app == nil {
+		return nil, errors.New("monitor: no running app")
+	}
+	displays, err := app.AvailableMonitors()
+	if err != nil {
+		return nil, err
+	}
+	workArea := !app.CoreBefore(6)
+	out := make([]Monitor, len(displays))
+	for i, m := range displays {
+		out[i] = monitorResult(tauri.MonitorFromRuntime(m), workArea)
+	}
+	return out, nil
 }
 
 func commandWindow(ctx context.Context) (*tauri.Window, error) {

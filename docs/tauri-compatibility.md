@@ -1022,6 +1022,12 @@ Use its `GetWindow`, `GetWebview` and `GetWebviewWindow` methods to look
 up another label. `Windows()`, `Webviews()` and `WebviewWindows()` return
 independent maps. The values still operate on the original native objects.
 
+`app.PrimaryMonitor()`, `app.MonitorFromPoint(x, y)` and
+`app.AvailableMonitors()` return the same `tauricmd.Monitor` values as
+the window command helpers. This also works without an open window.
+Positions use physical coordinates. `WorkArea` is a pointer and is
+omitted on the wire for projects locked to Tauri before 2.6.
+
 For the invoking document itself use `WindowFromContext(ctx)`,
 `WebviewFromContext(ctx)` or `WebviewWindowFromContext(ctx)`. For example,
 a command invoked by a child webview can evaluate a script on just that
