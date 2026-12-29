@@ -10,6 +10,7 @@ import (
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
 
 // Monitor describes one display in physical coordinates.
@@ -24,6 +25,10 @@ type PhysicalPositionF64 = dpi.PhysicalPositionF64
 // the application. The handles in it refer to the original native objects.
 type AppHandle interface {
 	Events
+	Path() PathResolver
+	PackageInfo() PackageInfo
+	// Config returns an independent snapshot in the source Tauri schema.
+	Config() (tauricmd.Config, error)
 	GetWindow(label string) (Window, bool)
 	GetFocusedWindow() (Window, bool)
 	GetWebview(label string) (Webview, bool)

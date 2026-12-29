@@ -914,6 +914,21 @@ view. After `view.Reparent(other)` the same handle reports its new parent
 through `view.Window()`. Labels in the command payload do not affect
 resolution of the invoking document.
 
+### Finding existing data from a Go command
+
+Use `app.Path().AppDataDir()`, `app.Path().AppConfigDir()` and the other
+directory methods on a desktop `runtime.AppHandle` to locate the same files
+as `app.path()` in Rust. `runtime.PathFor(window)` and `runtime.PathFor(webview)`
+return the same resolver. `Resolve` takes the path followed by a
+`runtime.BaseDirectory`, and `Parse` expands Tauri path variables. The resolver
+uses the running application's identifier, directory overrides and resource
+location. Handle errors for directories unavailable on the current platform.
+
+`app.PackageInfo()` returns the package metadata. `app.Config()` returns an
+independent snapshot in the Tauri schema, as does `tauricmd.CurrentConfig(ctx)`
+during an invocation. Editing nested objects in a snapshot has no effect on
+the application's settings.
+
 ### Resources owned by Go commands
 
 Use `gourirt.ResourcesFor(owner)` with an app, a native window, a

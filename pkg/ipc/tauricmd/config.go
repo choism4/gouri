@@ -3,6 +3,7 @@ package tauricmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -45,7 +46,24 @@ func CurrentConfig(ctx context.Context) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	c, s, err := w.CommandConfig()
+	return snapshotConfig(w.AppHandle())
+}
+
+// ConfigFromHandle reads the same snapshot outside of an invocation.
+// The application must have completed its native build.
+func ConfigFromHandle(source interface{ TauriHandle() any }) (Config, error) {
+	var app *tauri.AppHandle
+	if source != nil {
+		app, _ = source.TauriHandle().(*tauri.AppHandle)
+	}
+	return snapshotConfig(app)
+}
+
+func snapshotConfig(app *tauri.AppHandle) (Config, error) {
+	if app == nil {
+		return Config{}, errors.New("config: no running app")
+	}
+	c, s, err := app.CommandConfig()
 	if err != nil {
 		return Config{}, err
 	}
