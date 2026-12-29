@@ -191,3 +191,58 @@ func TestSourcePluginIndependentHandlers(t *testing.T) {
 		t.Fatalf("commands %v, warnings %v", raw.commands, raw.warnings)
 	}
 }
+
+func TestSourcePluginObservers(t *testing.T) {
+	report, main := pluginApp(t, conf2(""), `[package]
+name="app"
+version="1.0.0"
+[dependencies]
+tauri = "2"`, `
+use tauri::webview::PageLoadEvent as Phase;
+fn main(){
+ use tauri::Builder as Host;
+ let plugin=tauri::plugin::Builder::new("page")
+    .on_page_load(|v,p|{ let _=v.eval("old()"); })
+    .on_window_ready(|w|{ if w.label()=="main"{let _=w.set_title("Ready");}})
+    .on_webview_ready(|v|{ let _=v.window().set_title("Document"); })
+    .on_navigation(|_,url| !url.path().starts_with("/private") && url.host_str()==Some("localhost"))
+    .on_page_load(|v,p|{if let Phase::Finished=p.event(){let _=v.eval("page()");}})
+    .build();
+ Host::default()
+    .plugin_boxed(Box::new(plugin))
+    .on_page_load(|v,p|{if let Phase::Started=p.event(){let _=v.eval("application()");}})
+    .run(tauri::generate_context!()).unwrap();
+}`)
+	if !strings.Contains(main, `view.Eval("application()")`) || strings.Contains(main, `view.Eval("page()")`) {
+		t.Fatalf("application handler missing or crossed plugin boundary, %v", report.Warnings)
+	}
+	data, err := os.ReadFile(filepath.Join(report.OutputDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(data)
+	for _, want := range []string{`target.OnPageLoad(`, `page.Event == gourirt.PageLoadFinished`, `view.Eval("page()")`, `view.Label() == "main"`, `target.OnWindowReady(`, `view.SetTitle("Ready")`, `target.OnWebviewReady(`, `view.Window().SetTitle("Document")`, `target.OnNavigation(`, `strings.HasPrefix(u.Path(), "/private")`, `u.HostStr() == "localhost"`} {
+		if !strings.Contains(src, want) {
+			t.Errorf("missing %q, warnings %v", want, report.Warnings)
+		}
+	}
+	if strings.Contains(src, "old()") || strings.Contains(src, "application()") {
+		t.Fatal("wrong observer")
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
+func TestSourcePluginObserversNeedCompleteConditions(t *testing.T) {
+	raw := parseRustSourceRaw("src/main.rs", `
+ fn main(){
+  tauri::Builder::default()
+    .plugin(tauri::plugin::Builder::new("page")
+      .on_navigation(|v,url| url.scheme()=="tauri" && custom(v))
+      .on_window_ready(|w|{w.show().unwrap();do_stuff(w);})
+      .build()).run(tauri::generate_context!()).unwrap();
+ }`, false)
+	resolveSourcePlugins(&raw, t.TempDir())
+	if len(raw.sourcePlugins) != 1 || len(raw.sourcePlugins[0].callbacks) != 0 || len(raw.sourcePlugins[0].hooks) != 2 {
+		t.Fatalf("partial plugin hook, warnings %v", raw.warnings)
+	}
+}

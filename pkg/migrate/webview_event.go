@@ -44,6 +44,28 @@ func (b *pluginBuilder) pageHandler(expr string, window, title bool) string {
 	if title {
 		payload = "title string"
 	}
+	return b.viewObserver(receiver, arg, body, typ, ","+payload, window, title)
+}
+
+// The plugin ready callbacks have no payload. A native Window has a
+// different set of actions from a Webview or a combined WebviewWindow.
+func (b *pluginBuilder) readyHandler(expr string, window bool) string {
+	m := eventClosure.FindStringSubmatch(expr)
+	if m == nil || m[1] == "_" || m[2] != "" {
+		return ""
+	}
+	body := strings.TrimSpace(expr[len(m[0]):])
+	if matchesOuterDelim(body, '{', '}') {
+		body = strings.TrimSpace(body[1 : len(body)-1])
+	}
+	typ := "gourirt.Webview"
+	if window {
+		typ = "gourirt.Window"
+	}
+	return b.viewObserver(m[1], "_", body, typ, "", window, false)
+}
+
+func (b *pluginBuilder) viewObserver(receiver, arg, body, typ, payload string, window, title bool) string {
 	var guards []string
 	for {
 		if label, inner, ok := b.labelCondition(body, func(name string) string {
@@ -58,7 +80,7 @@ func (b *pluginBuilder) pageHandler(expr string, window, title bool) string {
 			body = inner
 			continue
 		}
-		if title {
+		if title || payload == "" {
 			break
 		}
 		var variant, source string
@@ -153,6 +175,10 @@ func (b *pluginBuilder) pageHandler(expr string, window, title bool) string {
 				listener := desktopListener{pluginBuilder: b, event: "_", window: window}
 				action, discard = listener.receiverCall("view", call)
 			}
+		case payload == "":
+			if method, drop := b.nativeAction(!window, m[1], call); method != "" {
+				action, discard = "view."+method, drop
+			}
 		case m[1] == "eval" || window && m[1] != "on_window_event":
 			if method, drop := b.setupAction(call, nil); method != "" {
 				action, discard = "view."+method, drop
@@ -174,20 +200,31 @@ func (b *pluginBuilder) pageHandler(expr string, window, title bool) string {
 	if len(guards) > 0 {
 		result = "if " + strings.Join(guards, "&&") + "{\n" + result + "}\n"
 	}
-	return "func(view " + typ + "," + payload + "){\n" + result + "}"
+	return "func(view " + typ + payload + "){\n" + result + "}"
 }
 
 func (b *pluginBuilder) navigationHandler(expr string) string {
+	return b.navigationCallback(expr, false)
+}
+
+func (b *pluginBuilder) navigationCallback(expr string, plugin bool) string {
 	m := eventClosure.FindStringSubmatch(expr)
-	if m == nil || m[2] != "" {
+	if m == nil || plugin != (m[2] != "") {
 		return ""
+	}
+	name, args := m[1], "u gourirt.NavigationURL"
+	if plugin {
+		if m[1] == m[2] && m[1] != "_" {
+			return ""
+		}
+		name, args = m[2], "_ gourirt.Webview,"+args
 	}
 	body := strings.TrimSpace(expr[len(m[0]):])
 	if matchesOuterDelim(body, '{', '}') {
 		body = strings.TrimSpace(body[1 : len(body)-1])
 	}
-	if condition := b.navigationCondition(m[1], body); condition != "" {
-		return "func(u gourirt.NavigationURL)bool{return " + condition + "}"
+	if condition := b.navigationCondition(name, body); condition != "" {
+		return "func(" + args + ")bool{return " + condition + "}"
 	}
 	return ""
 }

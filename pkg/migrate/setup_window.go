@@ -169,7 +169,26 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 	pos := start[1]
 	if builderStart != 0 {
 		pos = builderStart
+	} else {
+		// Local plugin bindings and use statements often precede a direct
+		// app builder. Retain the setup on that builder, without walking
+		// into conditionals or closures.
+		for pos < len(masked) {
+			id, _ := readIdent(masked, pos)
+			if id != "let" && id != "use" {
+				break
+			}
+			stop := setupTerminator(masked[pos:])
+			if stop < 0 {
+				return desktopSetup{}
+			}
+			pos = skipSpacesAndNewlines(masked, pos+stop+1)
+		}
 	}
+	local := *b
+	m = m.withImports(scanBlockImports(masked).at(pos))
+	local.scope = m
+	b = &local
 	builder := rustConstructor.FindStringSubmatch(masked[pos:])
 	if builder == nil || !strings.HasPrefix(masked[pos:], builder[0]) || m.pluginPath(builder[1]) != "tauri::Builder" {
 		return desktopSetup{}
@@ -274,7 +293,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
 				plan.managed = append(plan.managed, v)
 			}
-		case "invoke_handler", "plugin", "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
+		case "invoke_handler", "plugin", "plugin_boxed", "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
 			// These builder methods preserve the setup callback.
 		default:
 			return desktopSetup{}

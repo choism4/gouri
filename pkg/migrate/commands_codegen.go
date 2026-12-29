@@ -93,6 +93,9 @@ func MigratedPlugins(backend *MigratedBackend) []gourirt.TauriPlugin {
 			}
 			fmt.Fprintf(buf, "target.%s(%s)\n", method, p.script)
 		}
+		for _, call := range p.callbacks {
+			fmt.Fprintf(buf, "target.%s\n", call)
+		}
 		if len(p.hooks) > 0 {
 			fmt.Fprintf(buf, "// TODO(gouri-migrate): port %s on this plugin builder.\n", strings.Join(p.hooks, ", "))
 		}

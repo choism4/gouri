@@ -12,15 +12,17 @@ import (
 // whose registration is not known, so their commands never become public
 // application commands on the strength of a #[tauri::command] alone.
 type sourcePlugin struct {
-	start, end, line, handler int
-	file                      string
-	built, replaced           bool
-	nameExpr, scriptExpr      string
-	name, script              string
-	allFrames, registered     bool
-	hooks                     []string
-	scope                     *rustModule
-	order                     int
+	pageExpr, navigationExpr, windowExpr, viewExpr string
+	callbacks                                      []string
+	start, end, line, handler                      int
+	file                                           string
+	built, replaced                                bool
+	nameExpr, scriptExpr                           string
+	name, script                                   string
+	allFrames, registered                          bool
+	hooks                                          []string
+	scope                                          *rustModule
+	order                                          int
 }
 
 var sourcePluginConstructor = regexp.MustCompile(`\b([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(?:<|new\s*\()`)
@@ -70,6 +72,14 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 				break
 			}
 			switch method[1] {
+			case "on_page_load":
+				p.pageExpr = arg
+			case "on_navigation":
+				p.navigationExpr = arg
+			case "on_window_ready":
+				p.windowExpr = arg
+			case "on_webview_ready":
+				p.viewExpr = arg
 			case "invoke_handler":
 				p.handler = dot
 				out[dot] = p
@@ -139,6 +149,30 @@ func (raw *rawRustScan) registerSourcePlugin(p *sourcePlugin) {
 	raw.sourcePlugins = append(raw.sourcePlugins, p)
 }
 
+// All four setters replace a previous closure. Translate only complete
+// callbacks. An incomplete navigation condition can change which URLs load.
+func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
+	add := func(method, goName, call string) {
+		if call == "" {
+			p.hooks = append(p.hooks, method)
+			return
+		}
+		p.callbacks = append(p.callbacks, goName+"("+call+")")
+	}
+	if p.windowExpr != "" {
+		add("on_window_ready", "OnWindowReady", b.readyHandler(p.windowExpr, true))
+	}
+	if p.viewExpr != "" {
+		add("on_webview_ready", "OnWebviewReady", b.readyHandler(p.viewExpr, false))
+	}
+	if p.pageExpr != "" {
+		add("on_page_load", "OnPageLoad", b.pageHandler(p.pageExpr, false, false))
+	}
+	if p.navigationExpr != "" {
+		add("on_navigation", "OnNavigation", b.navigationCallback(p.navigationExpr, true))
+	}
+}
+
 func resolveSourcePlugins(raw *rawRustScan, project string) {
 	symbols := defaultSymbols(raw.modules)
 	factories := newRustSymbols[sourcePlugin](raw.modules)
@@ -149,6 +183,7 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 				builders = append(builders, p)
 				b := pluginBuilder{scope: p.scope, symbols: symbols, project: project, file: p.file}
 				p.name, _ = strconv.Unquote(b.label(p.nameExpr))
+				p.resolveCallbacks(b)
 				if p.scriptExpr != "" {
 					p.script = b.script(p.scriptExpr, ".js", ".mjs")
 					if p.script == "" {
