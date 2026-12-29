@@ -870,7 +870,12 @@ own ID mapping and additional notifications.
 
 Migration handles direct callbacks that emit a literal value or the
 incoming ID, select a literal action by ID, exit with a fixed code, or
-operate on a window found with `if let Some`. Check the warnings for
+operate on a window found with `if let Some`. Menu and tray callbacks
+can branch on that window's `is_visible()`, including a negation and
+an optional `else` block. The generated code reads the live state on
+each click. A literal `unwrap_or(true)`, `unwrap_or(false)` or
+`unwrap_or_default()` supplies the fallback on error. An unsupported
+branch leaves the whole callback for a manual port. Check the warnings for
 unresolved closures. Port dynamic items, shared handles, custom icons and
 other backend logic in Go. Preserve the whole group of handlers if one
 of them needs a manual port. A menu found in a helper function or a tray

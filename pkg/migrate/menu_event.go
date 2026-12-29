@@ -32,6 +32,8 @@ func (b *pluginBuilder) menuHandler(expr string, window bool) string {
 	switch {
 	case strings.HasPrefix(body, "match "):
 		code = h.switchID(body[len("match "):])
+	case window && visibilityTest.MatchString(body):
+		code = h.actions(body)
 	case strings.HasPrefix(body, "if ") && !setupIfLet.MatchString(body):
 		code = h.ifID(body[len("if "):])
 	default:
@@ -133,7 +135,7 @@ func (h desktopListener) switchID(expr string) string {
 
 func (h desktopListener) actions(body string) string {
 	if h.window {
-		return h.statements(body, h.app)
+		return h.windowActions(body, h.app)
 	}
 	if m := setupIfLet.FindStringSubmatch(body); m != nil {
 		if m[1] != "Some" || m[2] == "_" {
@@ -154,7 +156,7 @@ func (h desktopListener) actions(body string) string {
 		if label == "" || !ok || tail != "" {
 			return ""
 		}
-		code := h.statements(block, m[2])
+		code := h.windowActions(block, m[2])
 		if code == "" {
 			return ""
 		}
