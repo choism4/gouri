@@ -46,7 +46,15 @@ func startupRegistration(masked string, start, end int) bool {
 			return false
 		}
 	}
-	if !pluginEnd.MatchString(tail) || cfgAttribute.MatchString(desktopAttribute.ReplaceAllString(prefix, "")) {
+	call := registration.FindStringIndex(prefix)
+	if !pluginEnd.MatchString(tail) || call == nil {
+		return false
+	}
+	return startupSite(prefix, call[0])
+}
+
+func startupSite(prefix string, call int) bool {
+	if !entryFunction.MatchString(prefix) || cfgAttribute.MatchString(desktopAttribute.ReplaceAllString(prefix, "")) {
 		return false
 	}
 	var scopes []int
@@ -69,8 +77,7 @@ func startupRegistration(masked string, start, end int) bool {
 			return false
 		}
 	}
-	call := registration.FindStringIndex(prefix)
-	return call != nil && startupExpression(prefix[scopes[len(scopes)-1]+1:call[0]])
+	return startupExpression(prefix[scopes[len(scopes)-1]+1 : call])
 }
 
 // Look back only through this statement, past any completed method calls.

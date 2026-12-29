@@ -75,27 +75,38 @@ func hasAppBuilder(modules []*rustModule) bool {
 // A linked plugin can supply api-iife.js without a runtime registration.
 // Resolve plugin(value), plugin(builder.build()) and plugin_boxed(Box::new(...))
 // as well as direct calls. Unknown factories retain dependency discovery.
-func pluginFactoryPath(prefix, arg string, boxed bool) (string, int) {
-	pos := len(prefix)
-	arg = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(arg), ","))
-	if boxed {
-		wrap := boxedPlugin.FindStringIndex(arg)
-		if wrap == nil || !matchesOuterDelim(arg[wrap[1]-1:], '(', ')') {
-			return "", 0
-		}
-		arg = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(arg[wrap[1]:len(arg)-1]), ","))
+// Return the range of the actual installed expression. Preserve source
+// positions for local bindings, block imports and literal arguments.
+func pluginValue(masked string, match []int, allowBuild bool) (int, int, bool) {
+	end, _ := matchBalanced(masked, match[1]-1, '(', ')')
+	if end <= match[1] || end > len(masked) || masked[end-1] != ')' {
+		return 0, 0, false
 	}
-	if binding := namedPlugin.FindStringSubmatch(arg); binding != nil {
-		start, end, ok := localInitializer(prefix, binding[1])
+	start, end := match[1], end-1
+	trim := func() {
+		start = skipSpacesAndNewlines(masked[:end], start)
+		body := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(masked[start:end]), ","))
+		end = start + len(body)
+	}
+	trim()
+	if match[2] >= 0 {
+		wrap := boxedPlugin.FindStringIndex(masked[start:end])
+		if wrap == nil || !matchesOuterDelim(masked[start+wrap[1]-1:end], '(', ')') {
+			return 0, 0, false
+		}
+		start += wrap[1]
+		end--
+		trim()
+	}
+	if id := namedPlugin.FindStringSubmatch(masked[start:end]); id != nil && (allowBuild || id[0] == id[1]) {
+		i, j, ok := localInitializer(masked[:match[0]], id[1])
 		if !ok {
-			return "", 0
+			return 0, 0, false
 		}
-		arg, pos = strings.TrimSpace(prefix[start:end]), start
+		start, end = i, j
+		trim()
 	}
-	if call := pluginFactory.FindStringSubmatch(arg); call != nil {
-		return call[1], pos
-	}
-	return "", 0
+	return start, end, start < end
 }
 
 // Return false if any registration could install another dependency.
@@ -104,13 +115,16 @@ func (m *rustModule) pluginRegistrations(out map[string][]commandTarget, fn plug
 	calls := pluginCall.FindAllStringSubmatchIndex(masked, -1)
 	remaining := len(calls)
 	for _, match := range calls {
-		stop, _ := matchBalanced(masked, match[1]-1, '(', ')')
-		if masked[stop-1] != ')' {
+		pos, end, ok := pluginValue(masked, match, true)
+		if !ok {
 			continue
 		}
-		factory, pos := pluginFactoryPath(masked[:match[0]], masked[match[1]:stop-1], match[2] >= 0)
+		factory := pluginFactory.FindStringSubmatch(masked[pos:end])
+		if factory == nil {
+			continue
+		}
 		local := m.withImports(imports.at(pos))
-		path := local.pluginPath(factory)
+		path := local.pluginPath(factory[1])
 		name, constructor, ok := strings.Cut(path, "::")
 		if !ok || !strings.HasPrefix(name, "tauri_plugin_") {
 			continue

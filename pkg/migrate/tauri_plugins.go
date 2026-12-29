@@ -215,9 +215,10 @@ func TranslatedPluginModules(names []string) []string {
 }
 
 type pluginCode struct {
-	desktop desktopSetup
-	calls   string
-	drivers []string
+	sourcePlugins bool
+	desktop       desktopSetup
+	calls         string
+	drivers       []string
 }
 
 // A plugin can be absent, have different options or use different SQL

@@ -219,11 +219,13 @@ over `@gouri-apps/*` or `window.__GOURI__`. A plugin registered through
 **Application-defined Tauri plugins**
 
 For an inlined plugin, keep the original `tauri_build::InlinedPlugin`
-permissions, capabilities, settings and JS calls. For a direct
-`tauri::plugin::Builder` in the app builder with a static name and
-`generate_handler!` list, `gouri migrate` writes the command bindings in
-`MigratedPlugins`. It also carries over a literal initialization script or
-a local JS file from `include_str!`. A plugin command can share a name
+permissions, capabilities, settings and JS calls. For a `tauri::plugin::Builder`
+with a static name and `generate_handler!` list, `gouri migrate` writes
+bindings in `MigratedPlugins`. It follows direct startup registrations,
+immutable locals, `plugin_boxed(Box::new(…))` and no-argument factories
+returning the builder chain. The last registration of a name wins.
+Initialization scripts, including local `include_str!` files, keep their
+order even on plugins without commands. A plugin command can share a name
 with an application command. The plugin only sees its own name after
 the pipe. Port the handler bodies and any callback code marked for
 manual migration. For example, this provides `plugin:reader|title`:

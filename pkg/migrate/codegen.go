@@ -226,7 +226,7 @@ func Run(opts Options) (Report, error) {
 		scanRes.Enums,
 		scanRes.TypeAliases,
 		scanRes.Commands,
-		true, shouldEmitMain,
+		true, shouldEmitMain, scanRes.sourcePlugins...,
 	)
 	warnings = append(warnings, backendWarnings...)
 	if err != nil {
@@ -278,6 +278,7 @@ func Run(opts Options) (Report, error) {
 	var pluginBlock pluginCode
 	if shouldEmitMain {
 		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders, conditions.http)
+		pluginBlock.sourcePlugins = len(scanRes.sourcePlugins) > 0
 		if cfg.App.TauriWindowDefaults {
 			pluginBlock.desktop = scanRes.desktop
 		}
@@ -448,6 +449,7 @@ func GenerateBackendGoWithTypes(pkgName string, structs []RustStruct, enums []Ru
 }
 
 type normalizedCodegenPlan struct {
+	plugins       []*sourcePlugin
 	storage       []RustStruct
 	states        []managedType
 	structs       []RustStruct
@@ -832,9 +834,14 @@ func generateBackendGoWithFallback(
 	typeAliases []RustTypeAlias,
 	commands []RustCommand,
 	allowUnformattedFallback, appCommands bool,
+	plugins ...*sourcePlugin,
 ) ([]byte, []string, error) {
 	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands, appCommands)
 	if appCommands {
+		plan.plugins = plugins
+		if len(plan.plugins) == 0 {
+			plan.plugins = commandPlugins(plan.commands)
+		}
 		plan.platformFields()
 	}
 	var buf bytes.Buffer
@@ -870,7 +877,7 @@ func generateBackendGoWithFallback(
 	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
 
 	buf.WriteString("import (\n")
-	if needsProfile || (appCommands && len(commandPlugins(plan.commands)) != 0) {
+	if needsProfile || (appCommands && len(plan.plugins) != 0) {
 		buf.WriteString("\tgourirt \"github.com/choism4/gouri/pkg/runtime\"\n")
 	}
 	if needsRuntime {

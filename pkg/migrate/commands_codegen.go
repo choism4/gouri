@@ -75,7 +75,7 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 `)
 	emitCommandGroup(buf, plan, nil)
 	buf.WriteString("return nil\n}\n\n")
-	plugins := commandPlugins(plan.commands)
+	plugins := plan.plugins
 	if len(plugins) == 0 {
 		return
 	}

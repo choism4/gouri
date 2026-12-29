@@ -122,7 +122,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 		pluginImport += "\n\t\"github.com/choism4/gouri/pkg/tauriplugin/" + driver + "\""
 	}
 	desktopOptions := pluginBlock.desktop.option()
-	if len(commandPlugins(commands)) != 0 {
+	if pluginBlock.sourcePlugins || len(commandPlugins(commands)) != 0 {
 		desktopOptions = "\nopts=append(opts,gourirt.WithTauriPlugins(MigratedPlugins(backend)...))\n" + desktopOptions
 	}
 	run := "err := app.Run()"

@@ -85,3 +85,109 @@ func TestSourcePluginUnknownRegistration(t *testing.T) {
 		}
 	}
 }
+
+func TestSourcePluginFactoryOrder(t *testing.T) {
+	report, main := pluginApp(t, conf2(""), `[package]
+name="app"
+version="1.0.0"
+[dependencies]
+tauri = "2"`, `
+mod records{
+ use tauri::plugin::{Builder,TauriPlugin};
+ #[tauri::command] pub async fn read(file_id:u32)->u32{file_id}
+ pub fn init<R:tauri::Runtime>()->TauriPlugin<R>{
+    Builder::<R,()>::new("records").invoke_handler(tauri::generate_handler![read]).build()
+ }
+}
+fn start<R:tauri::Runtime>()->tauri::plugin::TauriPlugin<R>{
+ use tauri::plugin::Builder as Plugin;
+ return Plugin::new("start").js_init_script_on_all_frames("window.start=true").build();
+}
+fn main(){
+ use records::init as activate;
+ let local=activate();
+ let tail=tauri::plugin::Builder::new("tail").js_init_script("window.tail=true").build();
+ tauri::Builder::default().plugin(start::<tauri::Wry>())
+ .plugin_boxed(Box::new(local)).plugin(tail).run(tauri::generate_context!()).unwrap();
+}`)
+	if len(report.Commands) != 1 || report.Commands[0].Name != "plugin:records|read" ||
+		!strings.Contains(main, "WithTauriPlugins(MigratedPlugins(backend)...") {
+		t.Fatalf("factory missing: %v %v", report.Commands, report.Warnings)
+	}
+	data, err := os.ReadFile(filepath.Join(report.OutputDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rest := string(data)
+	for _, s := range []string{`NewPluginBuilder("start")`, `JSInitScriptOnAllFrames("window.start=true")`, `NewPluginBuilder("records")`, `BindAsync("read"`, `NewPluginBuilder("tail")`, `JSInitScript("window.tail=true")`} {
+		var ok bool
+		if _, rest, ok = strings.Cut(rest, s); !ok {
+			t.Fatalf("missing %s in plugin registration order, warnings %v", s, report.Warnings)
+		}
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
+func TestSourcePluginScriptOnlyAndReplacement(t *testing.T) {
+	report, main := pluginApp(t, conf2(""), `[package]
+name="app"
+version="1.0.0"
+[dependencies]
+tauri = "2"`, `
+#[tauri::command] fn obsolete(){}
+fn run(){
+ tauri::Builder::default()
+ .plugin(tauri::plugin::Builder::new("one").invoke_handler(tauri::generate_handler![obsolete]).build())
+ .plugin(tauri::plugin::Builder::new("two").js_init_script("window.two=2").build())
+ .plugin(tauri::plugin::Builder::new("one").js_init_script("window.one=1").build())
+ .run(tauri::generate_context!()).unwrap();
+}`)
+	if len(report.Commands) != 0 || !strings.Contains(main, "WithTauriPlugins(MigratedPlugins(backend)...") {
+		t.Fatalf("unexpected commands %v %v", report.Commands, report.Warnings)
+	}
+	data, err := os.ReadFile(filepath.Join(report.OutputDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(data)
+	if strings.Count(s, "NewPluginBuilder(") != 2 || strings.Contains(s, `Bind("obsolete"`) ||
+		!strings.Contains(s, "window.two=2") || strings.Index(s, "window.two=2") >= strings.Index(s, "window.one=1") {
+		t.Fatalf("unexpected replacement, warnings %v", report.Warnings)
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
+func TestSourcePluginFactoryUnderConditions(t *testing.T) {
+	for _, src := range []string{`if enabled {app.plugin(reader());}`, `let unused=reader();`, `lazy(||app.plugin(reader()));`, `app.plugin_boxed(Box::new(reader(42)));`} {
+		raw := parseRustSourceRaw("src/main.rs", `#[tauri::command] fn secret(){}
+ fn reader()->tauri::plugin::TauriPlugin<tauri::Wry>{
+ tauri::plugin::Builder::new("records").invoke_handler(tauri::generate_handler![secret]).build()}
+ fn main(){`+src+`}`, false)
+		resolveSourcePlugins(&raw, t.TempDir())
+		selectRegisteredCommands(&raw)
+		if len(raw.commands) != 0 || len(raw.sourcePlugins) != 0 || len(raw.warnings) == 0 {
+			t.Errorf("registered conditional plugin %s", src)
+		}
+	}
+}
+
+func TestSourcePluginIndependentHandlers(t *testing.T) {
+	raw := parseRustSourceRaw("src/main.rs", `
+ #[tauri::command] fn earlier(){}
+ #[tauri::command] fn active(){}
+ #[tauri::command] fn private(){}
+ fn main(){
+ tauri::Builder::default()
+ .plugin(tauri::plugin::Builder::new("demo")
+   .invoke_handler(tauri::generate_handler![earlier])
+   .js_init_script("window.ready=true")
+   .invoke_handler(tauri::generate_handler![active]).build())
+ .invoke_handler(choose_handler())
+ .run(tauri::generate_context!()).unwrap();
+ }`, false)
+	resolveSourcePlugins(&raw, t.TempDir())
+	selectRegisteredCommands(&raw)
+	if len(raw.commands) != 1 || raw.commands[0].cmd.Name != "plugin:demo|active" || len(raw.warnings) == 0 {
+		t.Fatalf("commands %v, warnings %v", raw.commands, raw.warnings)
+	}
+}

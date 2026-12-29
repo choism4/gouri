@@ -88,6 +88,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 	}
 	res := finishRustScan(combined, forBackend)
 	res.pluginBuilders = builders
+	res.sourcePlugins = combined.sourcePlugins
 	res.desktop = startup
 	res.Menus = scanRustMenusInFiles(files, includeTests)
 	return res, nil
@@ -132,6 +133,7 @@ type rawCommandParam struct {
 }
 
 type rawRustScan struct {
+	sourcePlugins []*sourcePlugin
 	external      []moduleDeclaration
 	modules       []*rustModule
 	structs       []moduleStruct
@@ -428,11 +430,15 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 				}
 				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
 				scope.recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, false, relFile)
-				if body := cleaned[wordEnd:endIdx]; (strings.Contains(body, "build") && strings.Contains(body, "::")) || strings.Contains(body, "plugin") || strings.Contains(body, "generate_context") {
-					scope.pluginFunctions = append(scope.pluginFunctions, pluginFunction{body: body, file: relFile, target: scope.commandTarget.restrict(pendingAttrs), conditional: scope.conditional || conditionalPlugin(pendingAttrs)})
-				}
-				if body := cleaned[wordEnd:endIdx]; strings.Contains(body, "invoke_handler") {
-					out.handlers = append(out.handlers, findInvokeHandlers(body, scope, relFile, line, pendingAttrs)...)
+				body := cleaned[wordEnd:endIdx]
+				handler := strings.Contains(body, "invoke_handler")
+				builder := strings.Contains(body, "build") && strings.Contains(body, "::")
+				if handler || builder || strings.Contains(body, "plugin") || strings.Contains(body, "generate_context") {
+					fn := pluginFunction{body: body, file: relFile, target: scope.commandTarget.restrict(pendingAttrs), conditional: scope.conditional || conditionalPlugin(pendingAttrs)}
+					if handler || builder {
+						out.handlers = append(out.handlers, findInvokeHandlers(&fn, scope, line)...)
+					}
+					scope.pluginFunctions = append(scope.pluginFunctions, fn)
 				}
 				i = endIdx
 				line += addedLines

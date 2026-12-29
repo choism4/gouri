@@ -21,13 +21,14 @@ type invokeHandler struct {
 
 // A direct builder call is the common unambiguous form. An expression that
 // cannot be read as a static list must not turn into an empty handler.
-func findInvokeHandlers(body string, scope *rustModule, file string, line int, attrs []rustAttr) []invokeHandler {
+func findInvokeHandlers(fn *pluginFunction, scope *rustModule, line int) []invokeHandler {
+	body, file := fn.body, fn.file
 	var out []invokeHandler
 	var spans []handlerSpan
-	base := scope.commandTarget.restrict(attrs)
+	base := fn.target
 	masked := maskRustLiterals(body)
 	imports := scanBlockImports(masked)
-	plugins := sourcePluginHandlers(body, masked, scope, imports)
+	plugins := fn.sourcePluginHandlers(masked, scope, imports, line)
 	for i := 0; i < len(body); i++ {
 		if masked[i] != '.' {
 			continue
@@ -40,6 +41,12 @@ func findInvokeHandlers(body string, scope *rustModule, file string, line int, a
 		stop, _ := matchBalanced(body, j, '(', ')')
 		if stop > j+1 && strings.TrimSpace(body[j+1:stop-1]) == "" {
 			// Some generators supply a getter with this name.
+			i = stop - 1
+			continue
+		}
+		// A second invoke_handler on the same plugin builder replaces
+		// the first, including across intervening method calls.
+		if p := plugins[i]; p != nil && p.handler != i {
 			i = stop - 1
 			continue
 		}
@@ -303,12 +310,10 @@ func selectRegisteredCommands(raw *rawRustScan) {
 	hasPlugins := slices.ContainsFunc(raw.handlers, func(h invokeHandler) bool { return h.plugin != nil })
 	// Falling back to every annotated function when a plugin is present
 	// could publish that plugin's commands under unqualified names.
-	ambiguous := func(reason string) {
-		warn(reason)
-		if hasPlugins {
-			raw.commands = nil
-		}
-	}
+	// Resolve each namespace independently. A computed application
+	// handler cannot change an explicitly installed plugin's bindings.
+	unresolved := map[*sourcePlugin]bool{}
+handlers:
 	for i, h := range raw.handlers {
 		// A disabled module need not contain a resolvable handler.
 		if h.target.guard != "" && !h.target.overlaps(h.target) {
@@ -318,22 +323,23 @@ func selectRegisteredCommands(raw *rawRustScan) {
 			continue
 		}
 		for _, prev := range raw.handlers[:i] {
-			if (prev.plugin == nil) != (h.plugin == nil) || h.plugin != nil && (!prev.plugin.registered || prev.plugin.name != h.plugin.name) {
-				continue
-			}
-			if h.target.overlaps(prev.target) {
-				ambiguous("multiple registrations on the same target")
-				return
+			if prev.plugin == h.plugin && h.target.overlaps(prev.target) {
+				warn("multiple registrations on the same target")
+				if !hasPlugins {
+					return
+				}
+				unresolved[h.plugin] = true
+				continue handlers
 			}
 		}
 		resolved, err := h.resolve(symbols)
 		if err != nil {
-			if h.plugin != nil {
-				warn(err.Error())
-				continue
+			warn(err.Error())
+			if !hasPlugins {
+				return
 			}
-			ambiguous(err.Error())
-			return
+			unresolved[h.plugin] = true
+			continue
 		}
 		copies := make(map[*rawRustCommand]*rawRustCommand)
 		for _, arm := range resolved {
@@ -360,6 +366,9 @@ func selectRegisteredCommands(raw *rawRustScan) {
 	}
 	registered := make(map[*rawRustCommand]string, len(listed))
 	for _, arms := range byName {
+		if unresolved[arms[0].command.cmd.plugin] {
+			continue
+		}
 		var covered string
 		for i, arm := range arms {
 			guard := arm.guard
@@ -390,7 +399,7 @@ func selectRegisteredCommands(raw *rawRustScan) {
 		if guard, ok := registered[c]; ok {
 			c.cmd.platform = guard
 			selected = append(selected, *c)
-		} else if len(pluginBindings[c]) != 0 {
+		} else if unresolved[nil] || len(pluginBindings[c]) != 0 {
 			continue
 		} else if listed[c] {
 			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: command %q shadowed by an earlier handler for the same name", c.cmd.SourceFile, c.cmd.Line, c.cmd.Name))

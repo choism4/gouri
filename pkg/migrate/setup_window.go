@@ -76,7 +76,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			if !entryFunction.MatchString(fn.body) {
 				continue
 			}
-			masked := maskRustLiterals(fn.body)
+			masked := fn.applicationMask()
 			if !appContext.MatchString(masked) {
 				continue
 			}

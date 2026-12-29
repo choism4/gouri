@@ -135,6 +135,7 @@ type RustTypeAlias struct {
 
 // RustScanResult captures the full parsed output from scanning a Rust source tree or file.
 type RustScanResult struct {
+	sourcePlugins  []*sourcePlugin
 	pluginBuilders pluginSetups
 	desktop        desktopSetup
 	Structs        []RustStruct

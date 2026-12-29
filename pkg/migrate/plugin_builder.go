@@ -67,6 +67,7 @@ func (m *rustModule) pluginPath(s string) string {
 }
 
 type pluginFunction struct {
+	plugins     []*sourcePlugin
 	target      commandTarget
 	file        string
 	body        string
