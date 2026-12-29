@@ -895,9 +895,13 @@ func generateBackendGoWithFallback(
 	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
 
 	buf.WriteString("import (\n")
-	if slices.ContainsFunc(plan.plugins, func(p *sourcePlugin) bool {
-		return strings.Contains(maskRustLiterals(strings.Join(p.callbacks, "\n")), "strings.")
-	}) {
+	needsStrings := false
+	for _, p := range plan.plugins {
+		callbacks := maskRustLiterals(strings.Join(p.callbacks, "\n"))
+		needsRuntime = needsRuntime || strings.Contains(callbacks, "runtime.GOOS") || strings.Contains(callbacks, "runtime.GOARCH")
+		needsStrings = needsStrings || strings.Contains(callbacks, "strings.")
+	}
+	if needsStrings {
 		buf.WriteString("\t\"strings\"\n")
 	}
 	if needsProfile || (appCommands && len(plan.plugins) != 0) {

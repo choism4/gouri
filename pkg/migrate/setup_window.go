@@ -119,7 +119,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			}
 			trayEvents := trayEventCall.MatchString(ops)
 			setMenu := hasSetupCall && menuChange.MatchString(ops)
-			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || deepLinkSetupCall.MatchString(ops))
+			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || deepLinkSetupCall.MatchString(ops) || removePluginCall.MatchString(ops))
 			native := hasSetupCall && mentionsSetupListener(ops)
 			listeners := windowListener.MatchString(ops)
 			menu, menuEvents := appMenuCall.MatchString(ops), appMenuListener.MatchString(ops)

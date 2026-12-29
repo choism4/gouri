@@ -13,6 +13,7 @@ import (
 // application commands on the strength of a #[tauri::command] alone.
 type sourcePlugin struct {
 	pageExpr, navigationExpr, windowExpr, viewExpr string
+	eventExpr, dropExpr                            string
 	callbacks                                      []string
 	start, end, line, handler                      int
 	file                                           string
@@ -72,6 +73,10 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 				break
 			}
 			switch method[1] {
+			case "on_event":
+				p.eventExpr = arg
+			case "on_drop":
+				p.dropExpr = arg
 			case "on_page_load":
 				p.pageExpr = arg
 			case "on_navigation":
@@ -151,7 +156,7 @@ func (raw *rawRustScan) registerSourcePlugin(p *sourcePlugin) {
 	raw.sourcePlugins = append(raw.sourcePlugins, p)
 }
 
-// All four setters replace a previous closure. Translate only complete
+// Each setter replaces a previous closure. Translate only complete
 // callbacks. An incomplete navigation condition can change which URLs load.
 func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
 	add := func(method, goName, call string) {
@@ -160,6 +165,18 @@ func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
 			return
 		}
 		p.callbacks = append(p.callbacks, goName+"("+call+")")
+	}
+	if p.eventExpr != "" {
+		// Every plugin runs its callback before the app's run handler.
+		// A final empty closure clears any previous callback.
+		if code, ok := b.runHandler(p.eventExpr); !ok || code != "" {
+			add("on_event", "OnEvent", code)
+		}
+	}
+	if p.dropExpr != "" {
+		if code, ok := b.pluginDropHandler(p.dropExpr); !ok || code != "" {
+			add("on_drop", "OnDrop", code)
+		}
 	}
 	if p.windowExpr != "" {
 		add("on_window_ready", "OnWindowReady", b.readyHandler(p.windowExpr, true))
@@ -173,6 +190,25 @@ func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
 	if p.navigationExpr != "" {
 		add("on_navigation", "OnNavigation", b.navigationCallback(p.navigationExpr, true))
 	}
+}
+
+func (b *pluginBuilder) pluginDropHandler(expr string) (string, bool) {
+	closure := eventClosure.FindStringSubmatch(expr)
+	if closure == nil || closure[2] != "" {
+		return "", false
+	}
+	body := strings.TrimSpace(expr[len(closure[0]):])
+	if inside, tail, ok := eventBlock(body); ok && tail == "" {
+		if inside == "" {
+			return "", true
+		}
+		body = inside
+	}
+	actions := b.runActions(body, runPattern{app: closure[1]})
+	if actions == "" {
+		return "", false
+	}
+	return "func(app gourirt.AppHandle){" + actions + "}", true
 }
 
 func resolveSourcePlugins(raw *rawRustScan, project string) {

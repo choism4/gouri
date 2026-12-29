@@ -414,3 +414,73 @@ fn main(){
 		}
 	}
 }
+
+func TestSourcePluginLifecycle(t *testing.T) {
+	const cargo = `[package]
+name="reader"
+version="1.0.0"
+[dependencies]
+tauri="2"`
+	const config = `{"identifier":"org.example.host","app":{"windows":[{"label":"main"}]}}`
+	const src = `use tauri::{Manager,RunEvent as Event};
+fn main(){
+ tauri::Builder::default()
+ .plugin(tauri::plugin::Builder::<tauri::Wry>::new("reader")
+   .on_event(|_,_|unknown())
+   .on_event(move |app,event| match event{
+    #[cfg(target_os="linux")]
+    Event::Ready => { if let Some(win)=app.get_webview_window("main"){let _=win.set_title("reader");} },
+    _=>{}
+   })
+   .on_drop(|_|unknown())
+   .on_drop(|app|{
+    if let Some(win)=app.get_webview_window("main"){win.set_title("finished").unwrap();}
+   }).build())
+ .setup(|app|{app.handle().remove_plugin("reader");Ok(())})
+ .run(tauri::generate_context!()).unwrap()
+}`
+	check := func(source string) (Report, string, string) {
+		t.Helper()
+		r, main := pluginApp(t, config, cargo, source)
+		data, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, main, string(data)
+	}
+	report, main, plugins := check(src)
+	if !strings.Contains(main, `gourirt.RemovePlugin(app, "reader")`) || strings.Contains(main, "WithRunEvent") || strings.Contains(main, `"finished"`) {
+		t.Fatalf("missing removal-only setup or misplaced plugin: %v", report.Warnings)
+	}
+	for _, want := range []string{`"runtime"`, "target.OnEvent(func(app gourirt.AppHandle, event gourirt.RunEvent)", "gourirt.RunEventReady", `runtime.GOOS == "linux"`, `SetTitle("reader")`, "target.OnDrop(func(app gourirt.AppHandle)", `SetTitle("finished")`} {
+		if !strings.Contains(plugins, want) {
+			t.Errorf("missing %s, warnings %v", want, report.Warnings)
+		}
+	}
+	if strings.Contains(plugins, "unknown") || strings.Contains(strings.Join(report.Warnings, "\n"), "callbacks") {
+		t.Error(report.Warnings)
+	}
+	vetGenerated(t, report.OutputDir)
+
+	for _, tc := range []struct {
+		tail, method string
+		empty        bool
+	}{
+		{".on_event(|_,_|{})", "OnEvent", true},
+		{".on_drop(|_|{})", "OnDrop", true},
+		{`.on_event(|app,e| match e { Event::Ready=>{ extra(); }, _=>{} })`, "OnEvent", false},
+		{`.on_drop(|app| { extra(); if let Some(win)=app.get_webview_window("main"){let _=win.hide();} })`, "OnDrop", false},
+	} {
+		r, _, backend := check(strings.Replace(src, ".build())", tc.tail+".build())", 1))
+		warned := strings.Contains(strings.Join(r.Warnings, "\n"), "callbacks")
+		if strings.Contains(backend, "target."+tc.method+"(") || warned == tc.empty {
+			t.Errorf("invalid final hook %s: %v", tc.tail, r.Warnings)
+		}
+	}
+	for _, bad := range []string{"app.handle().remove_plugin(dynamic())", "other.handle().remove_plugin(\"reader\")", "let removed=app.handle().remove_plugin(\"reader\")"} {
+		r, main, _ := check(strings.Replace(src, `app.handle().remove_plugin("reader")`, bad, 1))
+		if strings.Contains(main, "WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+			t.Errorf("unresolved removal-only setup %q: %v", bad, r.Warnings)
+		}
+	}
+}

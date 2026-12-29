@@ -249,7 +249,7 @@ options and drivers selected for the target.
 
 For a statically named `app.handle().remove_plugin("reader")` with an
 ignored result, the Go setup removes the plugin before creating the next
-window. It can call the same Rust plugin factory again or replace a simple
+window. It can recreate the plugin from the same factory or replace a simple
 inline plugin with a different initialization script. Previously loaded
 documents keep their scripts. Port conditional registrations, distinct
 command implementations under the same name and unknown hooks manually.
@@ -257,7 +257,10 @@ command implementations under the same name and unknown hooks manually.
 Initialization scripts, including local `include_str!` files, keep their
 order even on plugins without commands. For `on_window_ready`,
 `on_webview_ready`, `on_page_load` and `on_navigation`, the generator
-can translate simple native calls and URL conditions. A callback it
+can translate simple native calls and URL conditions. A plugin's `on_event`
+can also handle the same supported `RunEvent` branches as the app. It runs
+before the app callback. A translated `on_drop` can look up a window and
+update it when the plugin is removed or replaced. A callback it
 cannot translate in full is marked for manual migration. Check navigation
 restrictions before loading any external page.
 
