@@ -2,6 +2,9 @@
 
 package runtime
 
+// DesktopStartup applies only to desktop webviews.
+type DesktopStartup struct{}
+
 // Webview and WebviewEvent keep callback signatures portable. Desktop
 // applications receive native handles from the desktop runtime.
 type Webview interface{ desktopWebview() }

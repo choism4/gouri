@@ -560,6 +560,21 @@ reassignments and shadowing, including a local import of `tauri::Builder`.
 If a branch, helper or unrelated statement breaks that chain, review
 the setup and run callbacks.
 
+`WithInvokeInitializationScript` appends to the native invoke script
+before Tauri installs the public JavaScript API. Like
+`append_invoke_initialization_script`, it joins the fragments verbatim.
+Migration supports string literals, a single immutable local binding,
+string constants and project-local `include_str!` scripts. Use
+`WithInitScript` for ordinary document initialization.
+
+`WithDeviceEventFilter` sets the initial filter. `WithMacOSDefaultMenu`
+and `WithActivateIgnoringOtherApps` control the default menu and initial
+activation on Mac. Both default to enabled. A macOS-only reassignment
+of the same builder can include these two options. Review any other
+conditional builder code before porting it. The [desktop startup
+example](../pkg/migrate/testdata/desktop-startup) covers initialization
+in two windows and responses from two URI handlers.
+
 For `Builder::setup`, migration follows a direct closure, a named function
 taking `&mut tauri::App`, or a closure forwarding its argument and result
 to such a function. The named function can live in another project module.

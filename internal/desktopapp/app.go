@@ -51,6 +51,7 @@ var _ core.App = (*App)(nil)
 
 // settings are the options that nothing changes after New.
 type settings struct {
+	startup     Startup
 	uriSchemes  map[string]tauri.AsyncProtocol
 	states      []func(*tauri.Builder) (*tauri.Builder, error)
 	setup       func() error
@@ -235,6 +236,11 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		Connect: []func(*tauri.Builder, *tauri.Context, desktopadapter.Application) (*tauri.Builder, error){
 			func(b *tauri.Builder, c *tauri.Context, app desktopadapter.Application) (*tauri.Builder, error) {
 				converted = app
+				configured, err := a.set.startup.apply(b)
+				if err != nil {
+					return nil, err
+				}
+				b = configured
 				for _, register := range a.set.states {
 					var err error
 					b, err = register(b)

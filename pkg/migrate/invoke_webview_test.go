@@ -315,6 +315,17 @@ return uint(table.Add(image)), nil`,
 	}
 }
 
+func TestMigratedDesktopStartup(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Tauri GTK startup and URI references")
+	}
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		t.Run(version, func(t *testing.T) {
+			compareMigratedWebview(t, "desktop-startup", version, "", map[string]string{})
+		})
+	}
+}
+
 func TestMigratedWindowSetup(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("Tauri GTK window references")
@@ -370,7 +381,7 @@ func compareMigratedWebview(t *testing.T, fixture, version, extraImport string, 
 	if fixture == "childviews" {
 		replies = "replies-" + version + ".json"
 	}
-	if (fixture == "childviews" || fixture == "setupwindows" || fixture == "appmenu" || fixture == "traysetup" || fixture == "listeners") && version == "2.12.7" {
+	if (fixture == "childviews" || fixture == "desktop-startup" || fixture == "setupwindows" || fixture == "appmenu" || fixture == "traysetup" || fixture == "listeners") && version == "2.12.7" {
 		cargo := string(read(filepath.Join(root, "src-tauri/Cargo.toml")))
 		write("src-tauri/Cargo.toml", []byte(strings.NewReplacer("=2.13.1", "=2.12.7", "=2.8.1", "=2.7.6").Replace(cargo)))
 	}
@@ -418,6 +429,9 @@ version = "`+version+`"
 		}
 	}
 	write("backend/dist/index.html", read(filepath.Join(root, "web/index.html")))
+	if fixture == "desktop-startup" {
+		write("backend/dist/reader.html", read(filepath.Join(root, "web/reader.html")))
+	}
 
 	// Only fill in the generated stubs. Keep registration, decoding, error
 	// transport and response encoding identical to a new migration.

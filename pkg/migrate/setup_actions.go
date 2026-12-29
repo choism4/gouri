@@ -812,6 +812,9 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 
 func (s desktopSetup) option() string {
 	var code strings.Builder
+	for _, startup := range s.startupOptions {
+		code.WriteString(startup)
+	}
 	for _, registration := range s.protocols {
 		code.WriteString(registration)
 	}

@@ -11,6 +11,8 @@ import (
 type desktopSetup struct {
 	uriProtocols     bool
 	protocols        []string
+	startupOptions   []string
+	manualStartup    bool
 	resourceRequests bool
 	setupResources   int
 	runHandler       string
@@ -75,7 +77,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	managed := 0
 	var pages int
 	var needsRun bool
-	var uriProtocols int
+	var uriProtocols, startupMethods int
 	var resourceRequests int
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
@@ -97,6 +99,8 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			ops := fn.setupOperations(masked)
 			registrations := len(uriRegistration.FindAllStringIndex(masked, -1))
 			uriProtocols += registrations
+			options := len(startupOption.FindAllStringIndex(masked, -1))
+			startupMethods += options
 			resourceRequests += len(resourceRequest.FindAllStringIndex(ops, -1))
 			fn.conditional = !allDesktops
 			builders++
@@ -117,7 +121,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			pages += hooks
 			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
 			needsRun = needsRun || run
-			if registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			if options == 0 && registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -147,6 +151,10 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	}
 	if builders > 1 {
 		plan = desktopSetup{manualRun: needsRun}
+	}
+	plan.manualStartup = startupMethods != len(plan.startupOptions)
+	if plan.manualStartup {
+		plan.startupOptions = nil
 	}
 	plan.uriProtocols = uriProtocols != len(plan.protocols)
 	if plan.uriProtocols {
@@ -225,6 +233,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 		return desktopSetup{}
 	}
 	ops := fn.setupOperations(masked)
+	entryPrefix := fn.body[:pos]
 	var plan desktopSetup
 	var setup, menu bool
 	pendingPages := len(pageCallback.FindAllStringIndex(ops, -1))
@@ -336,6 +345,10 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 		case "manage":
 			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
 				plan.managed = append(plan.managed, v)
+			}
+		case "append_invoke_initialization_script", "device_event_filter", "enable_macos_default_menu", "activate_ignoring_other_apps":
+			if opt := b.startupOption(method[1], fn.body[open+1:end-1], entryPrefix); opt != "" {
+				plan.startupOptions = append(plan.startupOptions, opt)
 			}
 		case "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
 			b.prefix = masked[:pos]

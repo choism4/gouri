@@ -83,11 +83,15 @@ func joinBuilderStatements(fn pluginFunction, masked string, first, start, pos i
 			imports = append(imports, [2]int{pos, pos + stop + 1})
 			pos = skipSpacesAndNewlines(masked, pos+stop+1)
 		}
-		// This branch runs on every supported desktop. A platform or
-		// feature predicate can select a different builder, so leave it.
+		// Other platform or feature predicates can select a different builder.
+		macOnly := false
 		if strings.HasPrefix(masked[pos:], "#") {
 			match := desktopAttribute.FindStringIndex(masked[pos:])
 			if match == nil || match[0] != 0 {
+				match = macBuilderGuard.FindStringIndex(fn.body[pos:])
+				macOnly = true
+			}
+			if match == nil {
 				break
 			}
 			pos = skipSpacesAndNewlines(masked, pos+match[1])
@@ -107,7 +111,7 @@ func joinBuilderStatements(fn pluginFunction, masked string, first, start, pos i
 			}
 		}
 		name, end := readIdent(masked, pos)
-		if name != binding {
+		if name != binding || macOnly && (target != binding || !macBuilderOptions(fn.body, end)) {
 			break
 		}
 		binding = target

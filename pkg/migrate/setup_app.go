@@ -45,13 +45,11 @@ func (p *setupParser) appControl(stmt string) string {
 		if len(args) != 1 {
 			return ""
 		}
-		path := strings.TrimPrefix(p.scope.pluginPath(args[0]), "::")
-		switch path {
-		case "tauri::DeviceEventFilter::Always", "tauri::DeviceEventFilter::Unfocused", "tauri::DeviceEventFilter::Never":
-			call = "handle.SetDeviceEventFilter(gourirt.DeviceEventFilter" + strings.TrimPrefix(path, "tauri::DeviceEventFilter::") + ")"
-		default:
+		filter := p.deviceFilter(args[0])
+		if filter == "" {
 			return ""
 		}
+		call = "handle.SetDeviceEventFilter(" + filter + ")"
 	case "set_activation_policy":
 		if len(args) != 1 {
 			return ""

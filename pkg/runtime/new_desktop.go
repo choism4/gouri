@@ -36,6 +36,9 @@ func windowByLabel(app core.App, label string) core.Window {
 
 func platformOptions(opts AppOptions) []desktopapp.Option {
 	var out []desktopapp.Option
+	if opts.Startup != (DesktopStartup{}) {
+		out = append(out, desktopapp.WithStartup(opts.Startup))
+	}
 	for _, registration := range opts.States {
 		if registration.option != nil {
 			out = append(out, registration.option)
