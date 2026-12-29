@@ -1,7 +1,10 @@
 # Desktop setup and document-start scripts
 
 The reference starts without an automatic window. Setup opens a splash
-screen and a preview, finds the preview by label and hides it. It builds
+screen and a preview, finds the preview by label and asks it to close.
+An application handler prevents only the preview from closing. A local
+handler uses a cloned handle to hide it. Without the first handler the
+window disappears, and without the second it stays visible. Setup builds
 a visible editor from a deferred configuration, applies the Linux-only
 dark theme on a local builder, updates the editor title
 and closes the splash screen. The window list keeps the hidden preview
@@ -27,4 +30,6 @@ With Openbox, the editor reports `isResizable() == false` at startup
 On a managed X11 desktop install `xprop` to identify the window manager.
 
 `TestMigratedWindowSetup` migrates each version and replaces just the
-generated finish stub. It compares all eight records with the reference for the display.
+generated finish stub. It compares all eight records with the reference
+for the display. The page, configuration and expected replies are the
+same as when setup hid the preview directly.

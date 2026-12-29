@@ -12,6 +12,13 @@ fn finish(text: String) {
 
 fn main() {
     tauri::Builder::default()
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "preview" {
+                    api.prevent_close();
+                }
+            }
+        })
         .setup(|app| {
             let splash = WebviewWindowBuilder::new(app, "splash", WebviewUrl::default())
                 .disable_javascript()
@@ -23,7 +30,13 @@ fn main() {
                 .build()?;
 
             let preview = app.get_webview_window("preview").unwrap();
-            preview.hide()?;
+            let copy = preview.clone();
+            preview.on_window_event(move |event| {
+                if let tauri::WindowEvent::CloseRequested { .. } = event {
+                    let _ = copy.hide();
+                }
+            });
+            preview.close()?;
 
             let editor =
                 WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[1])?
