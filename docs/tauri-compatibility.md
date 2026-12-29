@@ -1047,6 +1047,14 @@ view. After `view.Reparent(other)` the same handle reports its new parent
 through `view.Window()`. Labels in the command payload do not affect
 resolution of the invoking document.
 
+`gourirt.WindowWebviews(owner)` lists just the views attached to the
+given window. `view.Bounds()` and `view.SetBounds(rect)` use
+`tauricmd.Rect`. The position and size can use different units.
+The native layout may override a requested rectangle. Query `Bounds`
+after layout to read the result. `view.ConvertFileSrc(path, nil)`
+uses the asset protocol and encodes the path in the same way as Tauri.
+Pass a protocol name by pointer to select a custom scheme.
+
 ### Finding existing data from a Go command
 
 Use `app.Path().AppDataDir()`, `app.Path().AppConfigDir()` and the other

@@ -10,6 +10,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
 
 // Window is the native parent of one or more webviews. It has its own
@@ -61,6 +62,10 @@ type Webview interface {
 	RunOnMainThread(func()) error
 	OnWebviewEvent(func(WebviewEvent))
 	URL() (string, error)
+	ConvertFileSrc(path string, protocol *string) (string, error)
+	CursorPosition() (PhysicalPositionF64, error)
+	Bounds() (tauricmd.Rect, error)
+	SetBounds(tauricmd.Rect) error
 	Position() (PhysicalPosition, error)
 	Size() (PhysicalSize, error)
 	SetPosition(WindowPosition) error
@@ -78,6 +83,22 @@ type Webview interface {
 	EvalWithCallback(string, func(string)) error
 	ClearAllBrowsingData() error
 	Close() error
+}
+
+func desktopWindow(owner any) *tauri.Window {
+	switch w := desktopManager(owner).(type) {
+	case *tauri.Window:
+		return w
+	case *tauri.WebviewWindow:
+		return w.Window
+	case *desktopadapter.ManagedWebviewWindow:
+		return w.WebviewWindow.Window
+	case *tauri.Webview:
+		return w.Window()
+	case commandWebview:
+		return w.Webview.Window()
+	}
+	return nil
 }
 
 type commandWebview struct{ *tauri.Webview }

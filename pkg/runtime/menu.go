@@ -103,25 +103,9 @@ func ShowAppMenu(owner any) error {
 	return m.AppHandle().ShowMenu()
 }
 
-func menuWindow(owner any) *tauri.Window {
-	switch w := desktopManager(owner).(type) {
-	case *tauri.Window:
-		return w
-	case *tauri.WebviewWindow:
-		return w.Window
-	case *desktopadapter.ManagedWebviewWindow:
-		return w.WebviewWindow.Window
-	case *tauri.Webview:
-		return w.Window()
-	case commandWebview:
-		return w.Webview.Window()
-	}
-	return nil
-}
-
 // GetWindowMenu retains the window menu. It can differ from the app menu.
 func GetWindowMenu(owner any) (*Menu, bool) {
-	if w := menuWindow(owner); w != nil {
+	if w := desktopWindow(owner); w != nil {
 		menu := w.Menu()
 		return menu, menu != nil
 	}
@@ -131,7 +115,7 @@ func GetWindowMenu(owner any) (*Menu, bool) {
 // SetWindowMenu installs an existing native menu on a window and returns
 // the previous menu. A nil menu removes the current one.
 func SetWindowMenu(owner any, menu *Menu) (*Menu, error) {
-	w := menuWindow(owner)
+	w := desktopWindow(owner)
 	if w == nil {
 		return nil, errors.New("menu: expected a desktop window")
 	}
@@ -147,7 +131,7 @@ func SetWindowMenu(owner any, menu *Menu) (*Menu, error) {
 // PopupMenu displays an existing Menu or Submenu in the given window.
 // A nil position selects the cursor. A webview uses its current parent.
 func PopupMenu(owner any, menu ContextMenu, at WindowPosition) error {
-	w := menuWindow(owner)
+	w := desktopWindow(owner)
 	if w == nil {
 		return errors.New("menu: expected a desktop window")
 	}

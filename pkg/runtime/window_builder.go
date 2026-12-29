@@ -110,6 +110,8 @@ type WebviewWindow interface {
 	ShowMenu() error
 	IsMenuVisible() (bool, error)
 	Label() string
+	ConvertFileSrc(path string, protocol *string) (string, error)
+	CursorPosition() (PhysicalPositionF64, error)
 	Title() (string, error)
 	Theme() (WindowTheme, error)
 	ScaleFactor() (float64, error)
