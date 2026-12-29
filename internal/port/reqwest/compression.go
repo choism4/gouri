@@ -184,13 +184,13 @@ func (b *decodedBody) start() error {
 			src = bytes.NewBuffer(prefix)
 			break
 		}
-		// Brotli already returns data from a partial input block.
-		if b.encoding == "br" {
+		// These decoders return data from a partial input block.
+		if b.encoding == "br" || b.encoding == "zstd" {
 			break
 		}
 		b.work += len(prefix)
 		buf, err := b.fragment(prefix)
-		if err != io.ErrUnexpectedEOF && !(b.encoding == "zstd" && err == io.EOF) && err != nil {
+		if err != io.ErrUnexpectedEOF && err != nil {
 			// A complete gzip or deflate member, or an invalid stream.
 			break
 		}

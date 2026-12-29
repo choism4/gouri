@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -322,5 +323,51 @@ func TestDecodedChunkRemainder(t *testing.T) {
 		if _, err := r.ReadChunk(buf); err != io.EOF {
 			t.Errorf("end: %v", err)
 		}
+	}
+}
+
+// Permit the next wire fragment only after the caller has received
+// the preceding bytes, even beyond a decoder or output buffer boundary.
+func TestDecodedAcrossBuffers(t *testing.T) {
+	data := make([]byte, 12633)
+	_, _ = rand.New(rand.NewSource(73)).Read(data)
+	for _, encoding := range []string{"zstd", "br"} {
+		t.Run(encoding, func(t *testing.T) {
+			wire := encodeForTest(t, encoding, data)
+			for _, size := range []int{decodedChunk, 8192} {
+				for _, length := range []int{-1, len(wire)} {
+					src := &gatedReader{data: wire}
+					res := decodedForTest(t, encoding, io.NopCloser(src), length)
+					defer res.Body.Close()
+					res.chunks.next = size
+					var got []byte
+					prev := 0
+					for _, end := range []int{1307, 2651, 4088, 5325, 7121, 9704, len(wire)} {
+						src.limit += end - prev
+						prev = end
+						for len(got) < end-48 {
+							chunk, err := res.ReadChunk(nil)
+							if err != nil {
+								t.Fatalf("capacity %d, wire %d: read %d before %v", size, end, len(got), err)
+							}
+							got = append(got, chunk...)
+						}
+					}
+					for {
+						chunk, err := res.ReadChunk(nil)
+						if err == io.EOF {
+							break
+						}
+						if err != nil {
+							t.Fatal(err)
+						}
+						got = append(got, chunk...)
+					}
+					if !bytes.Equal(got, data) {
+						t.Fatalf("incorrect response after %d bytes", len(got))
+					}
+				}
+			}
+		})
 	}
 }
