@@ -1052,16 +1052,13 @@ func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 	if strings.Contains(mainSrc, `WithProtocolHandler("asset"`) || strings.Contains(mainSrc, "protocol.NewAssetHandler(") {
 		t.Fatal("generated main must not shadow the desktop runtime's dynamic asset scope")
 	}
-	if strings.Contains(mainSrc, `runtime.GOOS != "windows"`) {
-		t.Errorf("generated main.go adds the default menu on Linux")
+	if strings.Contains(mainSrc, "core.DefaultMenu(") {
+		t.Errorf("generated main.go replaces the native Tauri menu and its reserved submenu IDs")
 	}
 	for _, want := range []string{
 		"gourirt.WithDirectIPCHandler(router.DirectIPCHandler())",
 		`proto !== "tauri:"`, // else the smoke test waits for a page with the address of Tauri
 		"plugin.WithWindowController(windowController)",
-		"gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))",
-		// Tauri parity: the default menu is macOS-only (none on Linux or Windows).
-		`if runtime.GOOS == "darwin" {`,
 		`gourirt.WithProtocolHandler("gouri",`,
 	} {
 		if !strings.Contains(mainSrc, want) {
@@ -1438,6 +1435,9 @@ mod tests {
 		t.Fatalf("read generated main.go: %v", err)
 	}
 	mainSrc := string(mainBytes)
+	if strings.Contains(mainSrc, "core.DefaultMenu(") {
+		t.Error("menu suggestions must leave the built-in menu alone")
+	}
 	for _, want := range []string{
 		`gourirt.WithMenu(...)`,
 		`Submenu "File"`,
@@ -1446,7 +1446,6 @@ mod tests {
 		`Submenu "Edit" [id="edit_menu"]`,
 		`"Find" (id: "edit.find", accelerator: "CmdOrCtrl+F")`,
 		`plugin.WithWindowController(windowController)`,
-		`gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))`,
 	} {
 		if !strings.Contains(mainSrc, want) {
 			t.Errorf("generated main.go missing %q\n%s", want, mainSrc)

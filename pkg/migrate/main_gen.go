@@ -350,11 +350,6 @@ func main() {
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
 	}` + targetOptions + pluginBlock.calls + pluginBlock.windows.option() + menuComment + `
-	// Tauri adds its default menu only on macOS (the app menu every Mac app
-	// has); Linux and Windows windows get a menu bar only when the app sets one.
-	if runtime.GOOS == "darwin" {
-		opts = append(opts, gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)))
-	}
 	if smokeMode {
 		opts = append(opts, gourirt.WithSmokeTest(timeout))
 		opts = append(opts, gourirt.WithInitScript(smokeProbeScript))

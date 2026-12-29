@@ -133,9 +133,6 @@ func run(logger *slog.Logger) error {
 			return true
 		}),
 	}
-	if runtime.GOOS == "darwin" {
-		opts = append(opts, gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)))
-	}
 
 	app, err := gourirt.NewApp(opts...)
 	if err != nil {
