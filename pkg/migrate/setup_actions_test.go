@@ -67,6 +67,9 @@ func TestSetupWindowActionRequiresCompleteSource(t *testing.T) {
 		`w.close().unwrap_or_else(fallback);`, `w.destroy(condition)?;`,
 		`let saved = w.hide();`, `let _ = w.show().or_else(report);`,
 		`let other = View::new(state,"later",tauri::WebviewUrl::default()).build();`,
+		`View::new(state,"t",tauri::WebviewUrl::default()).build().ok().map(|w| w.hide());`,
+		`let result = View::new(state,"t",tauri::WebviewUrl::default()).build()?.hide();`,
+		`View::new(state,"t",tauri::WebviewUrl::default()).build()?.set_title(dynamic())?;`,
 		`let _ = w.set_title(dynamic()).ok();`, `w.hide().ok().map(done);`,
 		`let w = state.get_webview_window(chosen()).unwrap();`,
 		`let w = state.get_webview_window("panel").unwrap_or_else(replace);`,
@@ -235,6 +238,29 @@ func TestSetupWindowCloseAndScripts(t *testing.T) {
 		`_ = window1.Eval("window.status = 'ready; complete'")`,
 		`if err := window1.Reload(); err != nil {`,
 		`_ = window6.Destroy()`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v\n%s", want, r.Warnings, main)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSetupWindowMethodAfterBuild(t *testing.T) {
+	source := desktopSetupSource(`View::new(state, "splash", tauri::WebviewUrl::default()).build()?.hide()?;
+ let _ = View::from_config(state, &state.config().app.windows[1])?.visible(false).build().expect("built").show();
+ View::new(state, "temporary", tauri::WebviewUrl::default()).build().unwrap().destroy().ok();`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	for _, want := range []string{
+		`window1Created, err := gourirt.NewWebviewWindowBuilder(app, "splash", "index.html").Build()`,
+		`window1, ok := gourirt.GetWebviewWindow(app, window1Created.ID())`,
+		`if err := window1.Hide(); err != nil {`,
+		`window2Created, err := gourirt.WebviewWindowBuilderFromConfig(app, cfg.App.Windows[1]).Visible(false).Build()`,
+		`_ = window2.Show()`,
+		`window3Created, err := gourirt.NewWebviewWindowBuilder(app, "temporary", "index.html").Build()`,
+		`_ = window3.Destroy()`,
 	} {
 		var ok bool
 		_, main, ok = strings.Cut(main, want)

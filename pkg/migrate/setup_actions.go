@@ -166,11 +166,14 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			if w == nil {
 				return nil, false
 			}
+			// build()?.show() has two independent results. The build must
+			// succeed even when the caller discards the action's result.
 			var ok bool
-			w.discard, ok = setupResult(stmt, end)
+			tail, w.discard, ok = setupResult(stmt, end)
 			if !ok || w.discard && binding != "" && binding != "_" {
 				return nil, false
 			}
+			receiver = step
 			step.build = w
 			steps = append(steps, step)
 		} else {
@@ -208,14 +211,18 @@ func (p *setupParser) braced(body string, pos int, bindings map[string]*setupSte
 }
 
 // A bare Result statement and let _ = ... both discard the result.
-// A trailing ? or unwrap still runs before a wildcard binding.
-func setupResult(expr string, end int) (discard, ok bool) {
-	tail := strings.TrimSpace(expr[end:])
+// A trailing ? or unwrap still runs before a wildcard binding. Only a
+// successful build can supply the receiver of a following method call.
+func setupResult(expr string, end int) (tail string, discard, ok bool) {
+	tail = strings.TrimSpace(expr[end:])
 	if m := setupOK.FindStringIndex(tail); tail == "" || m != nil && m[1] == len(tail) {
-		return true, true
+		return "", true, true
 	}
 	stop, ok := consumeBuilderResult(expr, end)
-	return false, ok && stop == len(expr)
+	if !ok {
+		return "", false, false
+	}
+	return strings.TrimSpace(expr[stop:]), false, true
 }
 
 func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
@@ -228,8 +235,8 @@ func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
 	if end <= open+1 || expr[end-1] != ')' {
 		return "", false
 	}
-	discard, ok := setupResult(expr, end)
-	if !ok {
+	tail, discard, ok := setupResult(expr, end)
+	if !ok || tail != "" {
 		return "", false
 	}
 	arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ","))
