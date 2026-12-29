@@ -650,7 +650,7 @@ On Linux and macOS migration embeds a PNG from `bundle.icon` or the default
 an image resource ID or null. Windows uses the executable resource.
 The generated configuration also embeds the configured tray image. Re-run
 migration after changing the source image. Check migration warnings for
-unreadable images and implement tray event handlers and menus in Go.
+unreadable images and implement tray menus and tray event handlers in Go.
 Development builds use `app.security.devCsp` when present. Production
 builds continue to use `app.security.csp`.
 
@@ -809,6 +809,52 @@ reason before calling the native prompt because the platform raises an
 exception for it. The tests check option handling and simulate replies.
 Check an actual prompt, cancellation and success on a Mac with Touch ID.
 
+### Desktop app menus
+
+The desktop builder creates Tauri's built-in menu on macOS, including the
+reserved Window and Help IDs. Without an app menu, Windows and Linux start
+without a menu bar. An explicit empty menu stays empty.
+
+For a direct Rust `Builder::menu` closure, migration follows the returned
+tree. It carries over literal IDs, text, enablement, check state, accelerators,
+predefined roles and nested submenus. A page can retrieve the previous menu
+with `Menu.setAsAppMenu()` and update it through the guest API. The same
+option can be used from a Go backend.
+
+```go
+checked := true
+opts = append(opts, gourirt.WithAppMenu(gourirt.AppMenu{
+    ID: "bar",
+    Items: []core.MenuItem{{
+        ID: "view", Label: "View",
+        Submenu: []core.MenuItem{{
+            ID: "guides", Label: "Guides", Checked: &checked,
+            Accelerator: "CmdOrCtrl+Shift+K",
+        }},
+    }},
+}), gourirt.WithOnMenuEvent(func(app gourirt.MenuApp, id string) {
+    if id == "guides" {
+        _ = app.Emit("picked", id)
+    }
+}))
+```
+
+The event loop runs `WithOnMenuEvent` handlers in registration order.
+A migrated app receives its native item callbacks and explicit backend
+events. The Go menu API (`WithMenu` and `WithMenuHandler`) retains its
+own ID mapping and additional notifications.
+
+Migration handles direct callbacks that emit a literal value or the
+incoming ID, select a literal action by ID, exit with a fixed code, or
+operate on a window found with `if let Some`. Check the warnings for
+unresolved closures. Port dynamic items, shared handles, custom icons and
+other backend logic in Go. Preserve the whole group of handlers if one
+of them needs a manual port. A menu found in a helper function or a tray
+definition is never installed as an app menu based on discovery alone.
+
+The [menu example](../pkg/migrate/testdata/appmenu) records the guest API
+results before and after replacing a native menu.
+
 ### File watching
 
 `gouri migrate` enables `watch` and `watchImmediate` only on targets where
@@ -856,7 +902,7 @@ were outside that run.
   `Tauri.toml` and per-platform overlays and generates
   `gouri.conf.json`, Go bindings, and a bootable backend.
 - On Windows a focused WebView2 page keeps the keys of a Tauri menu.
-  A menu bar installed through Gouri's public Go menu API handles its
+  A menu bar installed through Gouri's `WithMenu` option handles its
   own shortcuts. A tray or popup menu alone leaves page keys alone.
 - Tauri 2.13 window creation uses the same option names and defaults for
   configured windows and calls from the frontend. On Windows,

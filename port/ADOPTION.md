@@ -85,6 +85,7 @@ has a WithOn… option.
 | Scheme, AssetProvider, ProtocolHandler, ExtraProtocolHandlers | Register the selected scheme and each extra handler on the builder before creating views. Reject conflicting reserved handlers. Preserve status, headers, body and completion once. |
 | SmokeTest, SmokeTimeout | Public watchdog and real webview boot, default 10 seconds. No mock substitution. |
 | MenuItems (WithMenu), MenuHandler | Port Menu and MenuEvent. Map MenuItem.ID, Label, Accelerator, Role, Enabled (nil means enabled), Checked and recursive Submenu. Preserve ID callbacks and clone retained handles. |
+| WithAppMenu / WithOnMenuEvent | Install the native menu before windows are created. Preserve item IDs, check marks, predefined roles and the item channel. Register Tauri menu listeners in order. |
 | WithOnWindowEvent / WebviewWindow.OnWindowEvent | Builder handlers follow the manager's page dispatch. Window listeners stay on their original dispatcher. PreventClose uses the current request's sender. |
 | OnWindowCloseRequested / OnCloseRequested | CloseRequested for that label. False prevents close. Combine with the port JS listener veto before destruction. |
 | OnExitRequested | ExitRequested. False prevents normal exit. Check last-window and explicit Quit separately. |
