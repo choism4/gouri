@@ -78,3 +78,63 @@ func TestBuilderMenuNeedsCompleteSource(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupMenuOrder(t *testing.T) {
+	source := `use tauri::menu::*;
+` + desktopSetupSource(`
+let main=state.get_webview_window("main").unwrap();
+main.set_title("before")?;
+let root=Menu::with_id(state.handle(),"start")?;
+let file=Submenu::with_id(state,"file","File",true)?;
+let add=MenuItem::with_id(state,"add","Add",false,Some("CmdOrCtrl+A"))?;
+file.append(&add)?;
+file.append_items(&[&PredefinedMenuItem::separator(state)?,&PredefinedMenuItem::quit(state,None)?])?;
+root.append(&file)?;
+state.handle().set_menu(root)?;
+main.set_title("after")?;
+let root=MenuBuilder::with_id(state,"finish")
+ .item(&SubmenuBuilder::new(state,"Colors").check("on","Red").build()?).build()?;
+state.set_menu(root).expect("menu");
+#[cfg(target_os="macos")]{
+ state.set_menu(Menu::default(state.handle())?)?;
+}`)
+	source = strings.Replace(source, ".setup(", `.menu(|app|Menu::with_id(app,"early")).setup(`, 1)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	if strings.Contains(strings.Join(r.Warnings, " "), "WithSetup") || strings.Contains(main, "Add gourirt.WithMenu(") {
+		t.Fatalf("complete setup %v", r.Warnings)
+	}
+	for _, want := range []string{
+		"gourirt.WithAppMenu(", `ID: "early"`,
+		"gourirt.WithSetup(", `.SetTitle("before")`,
+		"gourirt.SetAppMenu(app,", `ID: "start"`, `ID: "file"`, `ID: "add"`, `Accelerator: "CmdOrCtrl+A"`, `Role: "Separator"`, `Role: "Quit"`,
+		`.SetTitle("after")`, "gourirt.SetAppMenu(app,", `ID: "finish"`, `Label: "Colors"`, `ID: "on"`, `Checked:`,
+		`if runtime.GOOS == "darwin"`, "gourirt.SetAppMenu(app,", "Default: true",
+	} {
+		_, rest, ok := strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v", want, r.Warnings)
+		}
+		main = rest
+	}
+}
+
+func TestSetupMenuNeedsCompleteTree(t *testing.T) {
+	for _, fail := range []string{
+		`let f=Submenu::new(state,"File",true)?; f.append(&f)?;state.set_menu(Menu::with_items(state,&[&f])?)?;`,
+		`let bar=Menu::new(state)?;bar.append(&unknown)?;state.set_menu(bar)?;`,
+		`let x=Submenu::new(state,"X",true)?;state.set_menu(Menu::with_items(state,&[&x,&x])?)?;`,
+		`let bar=Menu::new(state)?;main.hide()?;state.set_menu(bar)?;`,
+		`let bar=Menu::new(state)?;foreign.set_menu(bar)?;`,
+		`let bar=Menu::new(state)?;main.set_menu(bar)?;`,
+		`state.set_menu(Menu::with_id(state,read_id())?)?;`,
+		`let old=state.set_menu(Menu::new(state)?)?;`,
+		`state.set_menu(Menu::new(state)?)?;record_state();`,
+	} {
+		source := `use tauri::menu::*;
+` + desktopSetupSource(`let main=state.get_webview_window("main").unwrap();main.set_title("start")?;`+fail)
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+		if strings.Contains(main, "gourirt.SetAppMenu(") || strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "SetAppMenu") {
+			t.Errorf("incomplete setup %s %v", fail, r.Warnings)
+		}
+	}
+}

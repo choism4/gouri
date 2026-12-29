@@ -119,7 +119,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 		pluginImport += "\n\t\"github.com/choism4/gouri/pkg/tauriplugin/" + driver + "\""
 	}
 	menuComment := ""
-	if pluginBlock.desktop.menu == "" {
+	if pluginBlock.desktop.menu == "" && (!pluginBlock.desktop.setMenu || len(pluginBlock.desktop.steps) == 0) {
 		menuComment = formatMenuGuidanceComments(menus)
 	}
 	windowControllerComment := ""

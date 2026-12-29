@@ -14,6 +14,7 @@ type desktopSetup struct {
 	events           []string
 	manualEvents     bool
 	menu             string
+	setMenu          bool
 	manualMenu       bool
 	manualMenuEvents bool
 	menuEvents       []string
@@ -44,7 +45,7 @@ var (
 func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 	var plan desktopSetup
 	builders := 0
-	var hasSetup, hasEvents, hasMenu, hasMenuEvents bool
+	var hasSetup, hasEvents, hasMenu, hasMenuEvents, hasSetMenu bool
 	for _, m := range modules {
 		if m.path != "crate" {
 			continue
@@ -58,12 +59,15 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 				continue
 			}
 			builders++
-			startup := strings.Contains(masked, "setup") && mentionsSetupWindow(m, masked)
+			hasSetupCall := strings.Contains(masked, "setup")
+			setMenu := hasSetupCall && appSetMenu.MatchString(masked)
+			startup := hasSetupCall && mentionsSetupWindow(m, masked)
 			listeners := windowListener.MatchString(masked)
 			menu, menuEvents := appMenuCall.MatchString(masked), appMenuListener.MatchString(masked)
-			if !startup && !listeners && !menu && !menuEvents {
+			if !startup && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
+			hasSetMenu = hasSetMenu || setMenu
 			hasMenu = hasMenu || menu
 			hasMenuEvents = hasMenuEvents || menuEvents
 			hasSetup = hasSetup || startup
@@ -75,6 +79,7 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 	if builders > 1 {
 		plan = desktopSetup{}
 	}
+	plan.setMenu = hasSetMenu
 	plan.manualMenu = hasMenu && plan.menu == ""
 	plan.manualMenuEvents = hasMenuEvents && len(plan.menuEvents) == 0
 	plan.manual = hasSetup && len(plan.steps) == 0

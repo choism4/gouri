@@ -8,12 +8,13 @@ import (
 	"strings"
 )
 
-// A step creates, looks up or changes one window. A conditional lookup or
-// creation has separate steps for success and failure.
+// A step acts on a menu or window. A conditional window lookup or creation
+// has separate steps for success and failure.
 type setupStep struct {
 	id                int
 	optional, discard bool
 	present, absent   []*setupStep
+	menu              *menuNode
 	build             *setupWindow
 	label             string
 	handle            string
@@ -151,17 +152,22 @@ func setupTerminator(masked string) int {
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	var steps []*setupStep
 	var pending *localBuilder
+	menus := menuParser{pluginBuilder: p.pluginBuilder, app: p.app, locals: map[string]*menuNode{}}
 	body = strings.TrimSpace(body)
 	masked := maskRustLiterals(body)
 	for pos := 0; ; {
 		pos = skipSpacesAndNewlines(body, pos)
 		if pos == len(body) {
-			return steps, pending == nil
+			return steps, pending == nil && len(menus.locals) == 0
 		}
 		p.next++
 		step := &setupStep{id: p.next}
 		condition, rest, ok := p.scope.commandTarget.features.builderCondition(body[pos:])
 		if !ok || rest == "" {
+			return nil, false
+		}
+		// Do not move menu construction across a conditional boundary.
+		if len(menus.locals) > 0 && (condition != "" || setupIfLet.MatchString(rest)) {
 			return nil, false
 		}
 		// Both body and rest are trimmed at the end.
@@ -242,6 +248,23 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 			steps = append(steps, step)
 			continue
+		}
+		if pending == nil {
+			if root := menus.setMenu(stmt); root != nil {
+				step.menu = root
+				steps = append(steps, step)
+				clear(menus.locals)
+				continue
+			}
+			if menus.declare(stmt) {
+				if m := setupLet.FindStringSubmatch(stmt); m != nil {
+					delete(bindings, m[1])
+				}
+				continue
+			}
+			if len(menus.locals) > 0 {
+				return nil, false
+			}
 		}
 		binding := ""
 		reassigned := false
@@ -488,6 +511,12 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 		if step.guard != "" {
 			fmt.Fprintf(code, "if %s {\n", step.guard)
 			writeSetupBranches(code, step)
+			continue
+		}
+		if step.menu != nil {
+			prefix, menu := step.menu.expression()
+			// Scope the temporary bool helper to one installation.
+			fmt.Fprintf(code, "{%sif err:=gourirt.SetAppMenu(app,%s);err!=nil{return fmt.Errorf(\"set app menu in setup: %%w\",err)}\n}\n", prefix, menu)
 			continue
 		}
 		if step.call != "" {

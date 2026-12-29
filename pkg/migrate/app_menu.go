@@ -8,6 +8,7 @@ import (
 
 var (
 	appMenuCall     = regexp.MustCompile(`\.\s*menu\s*\(`)
+	appSetMenu      = regexp.MustCompile(`\.\s*set_menu\s*\(`)
 	appMenuListener = regexp.MustCompile(`\.\s*on_menu_event\s*\(`)
 	menuConstructor = regexp.MustCompile(`^([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(\w+)\s*\(`)
 	menuClosure     = regexp.MustCompile(`^\s*(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*\|\s*`)
@@ -42,16 +43,9 @@ func (b *pluginBuilder) applicationMenu(expr string) string {
 		return ""
 	}
 	for _, stmt := range stmts[:len(stmts)-1] {
-		stmt = strings.TrimSpace(stmt)
-		m := setupLet.FindStringSubmatch(stmt)
-		if m == nil || m[1] == p.app || m[1] == "_" || p.locals[m[1]] != nil {
+		if !p.declare(strings.TrimSpace(stmt)) {
 			return ""
 		}
-		n := p.parse(strings.TrimSpace(stmt[len(m[0]):]), true)
-		if n == nil {
-			return ""
-		}
-		p.locals[m[1]] = n
 	}
 	last := strings.TrimSpace(stmts[len(stmts)-1])
 	var root *menuNode
@@ -60,15 +54,93 @@ func (b *pluginBuilder) applicationMenu(expr string) string {
 	} else {
 		root = p.parse(last, false)
 	}
-	if root == nil || (root.kind != "Menu" && root.kind != "Default") {
+	if !p.complete(root) {
 		return ""
+	}
+	prefix, menu := root.expression()
+	return prefix + "opts=append(opts,gourirt.WithAppMenu(" + menu + "))\n"
+}
+
+func (p *menuParser) complete(root *menuNode) bool {
+	if root == nil || (root.kind != "Menu" && root.kind != "Default") {
+		return false
 	}
 	for _, n := range p.locals {
 		if !n.used {
-			return ""
+			return false
 		}
 	}
-	return root.option()
+	return true
+}
+
+// Keep each tree local to its construction. A borrowed item is consumed
+// once, so sharing, cycles and edits after attachment need a manual port.
+func (p *menuParser) declare(stmt string) bool {
+	if m := setupLet.FindStringSubmatch(stmt); m != nil {
+		if m[1] == p.app || m[1] == "_" || p.locals[m[1]] != nil {
+			return false
+		}
+		n := p.parse(strings.TrimSpace(stmt[len(m[0]):]), true)
+		if n == nil {
+			return false
+		}
+		p.locals[m[1]] = n
+		return true
+	}
+	name, pos := readIdent(stmt, 0)
+	n := p.locals[name]
+	if n == nil || n.used || (n.kind != "Menu" && n.kind != "Submenu") {
+		return false
+	}
+	method := setupMethod.FindStringSubmatch(stmt[pos:])
+	if method == nil || (method[1] != "append" && method[1] != "append_items") {
+		return false
+	}
+	open := pos + len(method[0]) - 1
+	end, _ := matchBalanced(stmt, open, '(', ')')
+	if end <= open+1 || stmt[end-1] != ')' {
+		return false
+	}
+	stop, ok := consumeBuilderResult(stmt, end)
+	if !ok || strings.TrimSpace(stmt[stop:]) != "" {
+		return false
+	}
+	args := menuArgs(stmt[open+1 : end-1])
+	return len(args) == 1 && p.items(n, args[0], method[1] == "append_items") && !n.used
+}
+
+func (p *menuParser) appRef(expr string) bool {
+	return expr == p.app || strings.Join(strings.Fields(expr), "") == p.app+".handle()"
+}
+
+// A setup call consumes the complete tree here. Do not move it earlier:
+// the builder menu may already be installed and windows can exist.
+func (p *menuParser) setMenu(stmt string) *menuNode {
+	if m := setupLet.FindStringSubmatch(stmt); m != nil && m[1] == "_" {
+		stmt = strings.TrimSpace(stmt[len(m[0]):])
+	}
+	match := appSetMenu.FindStringIndex(stmt)
+	if match == nil || !p.appRef(strings.TrimSpace(stmt[:match[0]])) {
+		return nil
+	}
+	open := match[1] - 1
+	end, _ := matchBalanced(stmt, open, '(', ')')
+	if end <= open+1 || stmt[end-1] != ')' {
+		return nil
+	}
+	stop, ok := consumeBuilderResult(stmt, end)
+	if !ok || strings.TrimSpace(stmt[stop:]) != "" {
+		return nil
+	}
+	args := menuArgs(stmt[open+1 : end-1])
+	if len(args) != 1 {
+		return nil
+	}
+	root := p.value(args[0])
+	if !p.complete(root) {
+		return nil
+	}
+	return root
 }
 
 func menuArgs(expr string) []string {
@@ -147,7 +219,7 @@ func (p *menuParser) parse(s string, unwrap bool) *menuNode {
 				if len(a) != 0 {
 					return nil
 				}
-			} else if len(a) != 1 || a[0] != p.app {
+			} else if len(a) != 1 || !p.appRef(a[0]) {
 				return nil
 			}
 			break
@@ -191,7 +263,7 @@ func (p *menuParser) optionalText(expr string) (string, bool) {
 func (p *menuParser) init(n *menuNode, builder bool, method string, a []string) bool {
 	container := n.kind == "Menu" || n.kind == "Submenu"
 	if !builder || container {
-		if len(a) == 0 || a[0] != p.app {
+		if len(a) == 0 || !p.appRef(a[0]) {
 			return false
 		}
 		a = a[1:]
@@ -353,7 +425,7 @@ func (p *menuParser) predefined(n *menuNode, method string, a []string, builder 
 	return ok
 }
 
-func (n *menuNode) option() string {
+func (n *menuNode) expression() (string, string) {
 	var code strings.Builder
 	boolPtr := false
 	var write func(*menuNode)
@@ -402,5 +474,5 @@ func (n *menuNode) option() string {
 	if boolPtr {
 		prefix += "menuBool:=func(v bool)*bool{return &v}\n"
 	}
-	return prefix + "opts=append(opts,gourirt.WithAppMenu(gourirt.AppMenu" + code.String() + "))\n"
+	return prefix, "gourirt.AppMenu" + code.String()
 }
