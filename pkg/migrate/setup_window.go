@@ -34,7 +34,7 @@ var (
 // A setup callback can delay creation or choose windows at runtime.
 // Only transfer a complete, direct setup on a single app builder. Never
 // transfer just one call from a callback with other work or conditions.
-func resolveWindowSetup(modules []*rustModule) windowSetup {
+func resolveWindowSetup(modules []*rustModule, project string) windowSetup {
 	var plan windowSetup
 	builders := 0
 	for _, m := range modules {
@@ -53,7 +53,8 @@ func resolveWindowSetup(modules []*rustModule) windowSetup {
 			if !strings.Contains(masked, "setup") || !mentionsWindowBuilder(m, masked) {
 				continue
 			}
-			plan.creations = directWindowSetup(m, fn, masked)
+			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file}
+			plan.creations = b.directWindowSetup(fn, masked)
 			plan.manual = len(plan.creations) == 0
 		}
 	}
@@ -75,7 +76,8 @@ func mentionsWindowBuilder(m *rustModule, masked string) bool {
 	return false
 }
 
-func directWindowSetup(m *rustModule, fn pluginFunction, masked string) []setupWindow {
+func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []setupWindow {
+	m := b.scope
 	start := setupEntry.FindStringIndex(masked)
 	if start == nil || fn.conditional {
 		return nil
@@ -102,7 +104,7 @@ func directWindowSetup(m *rustModule, fn pluginFunction, masked string) []setupW
 			if len(order) != 0 {
 				return nil
 			}
-			order = setupWindowCalls(m, fn.body[open+1:end-1])
+			order = b.setupWindowCalls(fn.body[open+1 : end-1])
 			if len(order) == 0 {
 				return nil
 			}
@@ -120,13 +122,13 @@ func directWindowSetup(m *rustModule, fn pluginFunction, masked string) []setupW
 	}
 }
 
-func setupWindowCalls(m *rustModule, body string) []setupWindow {
+func (b *pluginBuilder) setupWindowCalls(body string) []setupWindow {
 	prefix := setupClosure.FindStringSubmatch(body)
 	if prefix == nil {
 		return nil
 	}
 	pos := len(prefix[0])
-	b := pluginBuilder{scope: m}
+	m := b.scope
 	var windows []setupWindow
 	for !setupReturn.MatchString(body[pos:]) {
 		call := setupConstructor.FindStringSubmatch(body[pos:])
@@ -301,7 +303,12 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		default:
 			return ""
 		}
-	case "title", "user_agent", "initialization_script", "initialization_script_for_all_frames":
+	case "initialization_script", "initialization_script_for_all_frames":
+		arg = b.script(arg, ".js", ".mjs", ".cjs")
+		if arg == "" {
+			return ""
+		}
+	case "title", "user_agent":
 		arg = b.label(arg)
 		if arg == "" {
 			return ""

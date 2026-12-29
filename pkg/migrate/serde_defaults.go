@@ -44,12 +44,13 @@ func collectSerdeStructOptions(s *moduleStruct, attrs []rustAttr) {
 // and conditional definitions in the index so another definition cannot
 // silently supply a value for them.
 type defaultItem struct {
-	flags     string // body of a zero-argument window state flags function
-	scope     *rustModule
-	name      string
-	constant  bool
-	literal   string
-	reference string
+	file, include string // source and include_str! expression for an embedded script
+	flags         string // body of a zero-argument window state flags function
+	scope         *rustModule
+	name          string
+	constant      bool
+	literal       string
+	reference     string
 }
 
 var (
@@ -59,7 +60,7 @@ var (
 	integerDefaultType = regexp.MustCompile(`^[iu](?:8|16|32|64|size)$`)
 )
 
-func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool) {
+func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool, file string) {
 	re := literalFunction
 	if constant {
 		re = literalConstant
@@ -117,6 +118,8 @@ func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool)
 		if value, ok := decodeRustString(expr); ok {
 			js, _ := json.Marshal(value)
 			d.literal = string(js)
+		} else if constant && typ == "&str" && strings.HasPrefix(expr, "include_str!") {
+			d.file, d.include = file, expr
 		}
 	}
 	if d.literal == "" && expr != "" && rustTypePath.FindString(expr) == expr {

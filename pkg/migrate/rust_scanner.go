@@ -73,7 +73,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 			m.pluginAliases = aliases
 		}
 		builders = resolvePluginSetups(combined.modules, srcTauriDir)
-		startup = resolveWindowSetup(combined.modules)
+		startup = resolveWindowSetup(combined.modules, srcTauriDir)
 	}
 	for _, s := range combined.records() {
 		for i, f := range s.Fields {
@@ -260,7 +260,7 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 				}
 				// Constants used by field defaults can be defined in another module.
 				endIdx, addedLines := skipRustSemicolonItem(cleaned, wordEnd)
-				scopes[len(scopes)-1].recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, true)
+				scopes[len(scopes)-1].recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, true, relFile)
 				i = endIdx
 				line += addedLines
 				pendingAttrs = nil
@@ -416,7 +416,7 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 					candidates = append(candidates, candidate{line, wordEnd, pendingAttrs, scope})
 				}
 				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
-				scope.recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, false)
+				scope.recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, false, relFile)
 				if body := cleaned[wordEnd:endIdx]; (strings.Contains(body, "build") && strings.Contains(body, "::")) || strings.Contains(body, "plugin") || strings.Contains(body, "generate_context") {
 					scope.pluginFunctions = append(scope.pluginFunctions, pluginFunction{body: body, file: relFile, target: scope.commandTarget.restrict(pendingAttrs), conditional: scope.conditional || conditionalPlugin(pendingAttrs)})
 				}

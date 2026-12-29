@@ -430,6 +430,14 @@ latter also runs in child frames. Only use it for code suitable for every
 frame. The [startup example](../pkg/migrate/testdata/setupwindows)
 checks both scopes with the same page on two Tauri versions.
 
+String literals follow Rust's escape rules, including `\u{1f4ac}` and
+continued lines. Labels, app paths, titles and scripts can also refer to
+string constants. A startup script can use `include_str!("init.js")`
+directly or through a `const`. Migration reads a UTF-8 `.js`, `.mjs` or
+`.cjs` file inside `src-tauri` relative to the Rust file containing the
+macro. The generated Go code embeds the original bytes. If the script
+changes, update the generated setup as well.
+
 A literal `theme(Some(Theme::Dark))` becomes `Theme(gourirt.ThemeDark)`.
 Use `Theme(gourirt.ThemeSystem)` for `theme(None)`. The builder also
 accepts four RGBA bytes in `BackgroundColor`, a background throttling

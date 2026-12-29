@@ -2,12 +2,9 @@ package migrate
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 var (
@@ -78,38 +75,6 @@ func (b *pluginBuilder) migrationBinding(name string) string {
 	return strings.TrimSpace(b.prefix[indices[0][1] : indices[0][1]+i])
 }
 
-// include_str! uses paths relative to the Rust file and preserves the
-// original UTF-8 bytes, including CRLF and an optional byte order mark.
-func (b *pluginBuilder) sqlScript(expr string) string {
-	text, include := strings.CutPrefix(expr, "include_str!")
-	if !include {
-		return b.label(expr)
-	}
-	text = strings.TrimSpace(text)
-	if !strings.HasPrefix(text, "(") || !strings.HasSuffix(text, ")") {
-		return ""
-	}
-	name, ok := extractRustStringLiteral(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(text[1:len(text)-1]), ",")))
-	if !ok || filepath.IsAbs(name) || filepath.VolumeName(name) != "" || !strings.EqualFold(filepath.Ext(name), ".sql") {
-		return ""
-	}
-	root, err := os.OpenRoot(b.project)
-	if err != nil {
-		return ""
-	}
-	defer root.Close()
-	script := filepath.Dir(filepath.FromSlash(b.file)) + string(filepath.Separator) + filepath.FromSlash(name)
-	info, err := root.Stat(script)
-	if err != nil || !info.Mode().IsRegular() {
-		return ""
-	}
-	data, err := root.ReadFile(script)
-	if err != nil || !utf8.Valid(data) {
-		return ""
-	}
-	return strconv.Quote(string(data))
-}
-
 func (b *pluginBuilder) sqlStep(expr string) string {
 	name, fields, ok := strings.Cut(expr, "{")
 	if !ok || b.scope.pluginPath(strings.TrimSpace(name)) != "tauri_plugin_sql::Migration" || !strings.HasSuffix(fields, "}") {
@@ -132,7 +97,7 @@ func (b *pluginBuilder) sqlStep(expr string) string {
 		return ""
 	}
 	version, err := strconv.ParseInt(strings.ReplaceAll(value, "_", ""), 10, 64)
-	desc, sql := b.label(values["description"]), b.sqlScript(values["sql"])
+	desc, sql := b.label(values["description"]), b.script(values["sql"], ".sql")
 	if err != nil || desc == "" || sql == "" {
 		return ""
 	}
