@@ -26,6 +26,8 @@ type PhysicalPositionF64 = dpi.PhysicalPositionF64
 type AppHandle interface {
 	Events
 	Path() PathResolver
+	AssetResolver() AssetResolver
+	SupportsMultipleWindows() bool
 	PackageInfo() PackageInfo
 	// Config returns an independent snapshot in the source Tauri schema.
 	Config() (tauricmd.Config, error)

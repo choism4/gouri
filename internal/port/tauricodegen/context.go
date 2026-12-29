@@ -383,7 +383,7 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 	if data.Compress {
 		return nil, &EmbeddedAssetsError{
 			Kind:    ErrCompression,
-			Message: "compressed asset codegen is disabled for now (assets stay uncompressed; no pure-Go brotli encoder in go.mod)",
+			Message: "this context generator does not support compressed assets",
 		}
 	}
 	var embedded *EmbeddedAssets

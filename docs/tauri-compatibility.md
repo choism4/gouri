@@ -1197,6 +1197,34 @@ after layout to read the result. `view.ConvertFileSrc(path, nil)`
 uses the asset protocol and encodes the path in the same way as Tauri.
 Pass a protocol name by pointer to select a custom scheme.
 
+### Reading the application's frontend assets
+
+`app.SupportsMultipleWindows()` reports the desktop runtime's window support.
+Use `app.AssetResolver()` from an app handle in a command or setup. For
+example, a command can reuse a file that the frontend already ships.
+
+```go
+asset := app.AssetResolver().Get("help/index.html")
+if asset == nil {
+    return nil, errors.New("help is unavailable")
+}
+return asset.Bytes, nil
+```
+
+`Get` and `GetForScheme(path, useHTTPS)` return independent bytes, a
+`MimeType` and an optional `CSPHeader`. Packaged apps apply Tauri's HTML
+and index fallbacks. With a dev server and a frontend directory, lookup
+reads the requested file from that directory.
+
+`Iter()` returns the stored keys and bytes in unspecified order. Migration
+looks for a Rust asset resolver and iterator call, then checks the selected
+Cargo features for each target. When compression is enabled it registers
+`gourirt.WithAssetEncoder(assetbrotli.Encode)` using
+`github.com/choism4/gouri/pkg/tauriplugin/assetbrotli`. If the iterator
+is hidden in an external dependency or added later in Go, register that
+option when you need compressed entries. Encoding uses Brotli quality 2
+in development and 9 in a production build. Use `Get` for decoded contents.
+
 ### Finding existing data from a Go command
 
 Use `app.Path().AppDataDir()`, `app.Path().AppConfigDir()` and the other

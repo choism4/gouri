@@ -114,7 +114,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 }
 `
 	}
-	desktopOptions := pluginBlock.desktop.option()
+	desktopOptions := pluginBlock.assetOptions + pluginBlock.desktop.option()
 	pluginImport := ""
 	if pluginBlock.calls != "" || strings.Contains(maskRustLiterals(desktopOptions), "tauriplugin.") {
 		pluginImport = "\n\t\"github.com/choism4/gouri/pkg/tauriplugin\""
