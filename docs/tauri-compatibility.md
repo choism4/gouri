@@ -597,11 +597,26 @@ frame. The [startup example](../pkg/migrate/testdata/setupwindows)
 checks both scopes with the same page on two Tauri versions.
 
 The builder accepts a literal 16-byte array for `data_store_identifier`
-and `profile_identifier`, including repeats such as `[0x34; 16]`. A data
+and `profile_identifier`, including repeats such as `[0x34; 16]`. A Rust
+`const` declared as `[u8; 16]` can also supply that array, including
+through a module import or an alias. Review conditional definitions. A data
 store ID alone selects a store on macOS 14 and later. A profile ID takes
 precedence there and also selects a WebView2 profile on Windows.
 `browser_accelerator_keys(false)` disables WebView2 browser shortcuts.
 These settings do not select a different data store on Linux.
+
+In Go commands, `AppHandle.FetchProfileIdentifiers` and `RemoveProfile`
+use the application's native profiles on macOS and Windows. Pass a
+completion callback. Check both the returned dispatch error and the
+error passed to the callback. The callback can run immediately or on
+the main thread later. Do not wait for it from a UI callback. A
+successful empty list encodes as `[]`. Close all views that use a
+profile before removing it. On Windows the profile may remain in use
+until WebView2 has released its files. The older
+`FetchDataStoreIdentifiers` and `RemoveDataStore` methods refer only to
+macOS WebKit stores. On unsupported systems the native methods report
+an error. The JavaScript plugin keeps Tauri's portable empty result or
+no-op behavior on those systems.
 
 In Linux WebKitGTK comparisons with Tauri 2.12.7 and 2.13.1, an
 incognito window opened first ran the app page. When opened after a

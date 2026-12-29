@@ -261,9 +261,6 @@ func appPluginForOS(goos string) (*Plugin, error) {
 						fetch = app.FetchProfileIdentifiers
 					}
 					if err := fetch(func(ids [][16]byte, err error) {
-						if ids == nil {
-							ids = [][16]byte{}
-						}
 						ch <- result{ids: ids, err: err}
 					}); err != nil {
 						return nil, invokeErrPtr(err)

@@ -957,8 +957,18 @@ func (h *AppHandle) FetchProfileIdentifiers(done func([][16]byte, error)) error 
 }
 
 func (h *AppHandle) fetchIdentifiers(fetch func(func([][16]byte)) error, done func([][16]byte, error)) error {
+	if done == nil {
+		return rt.InvalidArgumentError{What: "the callback is nil"}
+	}
 	var once sync.Once
-	send := func(ids [][16]byte, e error) { once.Do(func() { done(ids, e) }) }
+	send := func(ids [][16]byte, e error) {
+		once.Do(func() {
+			if ids == nil && e == nil {
+				ids = [][16]byte{}
+			}
+			done(ids, e)
+		})
+	}
 	return h.startProfileOperation(func() error {
 		return fetch(func(ids [][16]byte) { send(ids, nil) })
 	}, func(err error) { send(nil, err) })
@@ -974,6 +984,9 @@ func (h *AppHandle) RemoveProfile(id [16]byte, done func(error)) error {
 }
 
 func (h *AppHandle) removeIdentifier(remove func(func(error)) error, done func(error)) error {
+	if done == nil {
+		return rt.InvalidArgumentError{What: "the callback is nil"}
+	}
 	var once sync.Once
 	send := func(e error) { once.Do(func() { done(e) }) }
 	return h.startProfileOperation(func() error { return remove(send) }, send)

@@ -48,6 +48,7 @@ func collectSerdeStructOptions(s *moduleStruct, attrs []rustAttr) {
 type defaultItem struct {
 	file, include string // source and include_str! expression for an embedded script
 	flags         string // body of a zero-argument window state flags function
+	byteArray     string // expression of a named [u8; 16] profile identifier
 	scope         *rustModule
 	name          string
 	constant      bool
@@ -57,7 +58,7 @@ type defaultItem struct {
 
 var (
 	literalFunction    = regexp.MustCompile(`(?s)^\s*([a-zA-Z_]\w*)\s*\(\s*\)\s*->\s*([\w:]+)\s*\{(.*)\}\s*$`)
-	literalConstant    = regexp.MustCompile(`(?s)^\s*([a-zA-Z_]\w*)\s*:\s*((?:&\s*(?:'static\s+)?)?[\w:]+)\s*=\s*(.*);\s*$`)
+	literalConstant    = regexp.MustCompile(`(?s)^\s*([a-zA-Z_]\w*)\s*:\s*((?:&\s*(?:'static\s+)?)?[\w:]+|\[\s*u8\s*;\s*16(?:usize)?\s*\])\s*=\s*(.*);\s*$`)
 	decimalDefault     = regexp.MustCompile(`^-?[0-9]+(?:_[0-9]+)*$`)
 	integerDefaultType = regexp.MustCompile(`^[iu](?:8|16|32|64|size)$`)
 )
@@ -86,6 +87,8 @@ func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool,
 		expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(expr, "return "), ";"))
 	}
 	switch {
+	case constant && strings.HasPrefix(typ, "["):
+		d.byteArray = expr
 	case !constant && lastRustName(typ) == "StateFlags":
 		d.flags = expr
 	case typ == "bool" && (expr == "true" || expr == "false"):

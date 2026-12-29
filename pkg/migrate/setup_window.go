@@ -599,7 +599,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 			return ""
 		}
 	case "profile_identifier", "data_store_identifier":
-		arg = setupProfile(arg)
+		arg = b.setupProfile(arg)
 		if arg == "" {
 			return ""
 		}
@@ -754,7 +754,25 @@ func (b *pluginBuilder) setupColor(arg string) []string {
 
 // setupProfile requires a complete literal [u8; 16]. Implicitly filling
 // missing bytes with zero could silently open a different store.
-func setupProfile(arg string) string {
+func (b *pluginBuilder) setupProfile(arg string) string {
+	// Resolve re-exports and aliases in the module that declares the
+	// constant. Conditional or ambiguous IDs must never select a profile.
+	if arg != "" && rustTypePath.FindString(arg) == arg {
+		seen := map[*defaultItem]bool{}
+		scope := b.scope
+		for {
+			item := b.symbols.lookup(scope, arg)
+			if item == nil || !item.constant || item.byteArray == "" || item.scope.conditional || seen[item] {
+				return ""
+			}
+			if item.reference == "" {
+				arg = item.byteArray
+				break
+			}
+			seen[item] = true
+			scope, arg = item.scope, item.reference
+		}
+	}
 	if len(arg) < 2 || arg[0] != '[' || arg[len(arg)-1] != ']' {
 		return ""
 	}
