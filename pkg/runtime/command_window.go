@@ -15,39 +15,9 @@ import (
 // Window is the native parent of one or more webviews. It has its own
 // event target even if a webview shares its label.
 type Window interface {
-	EventWindow
-	RunOnMainThread(func()) error
-	OnWindowEvent(func(WindowEvent)) uint32
-	Events
-	ScaleFactor() (float64, error)
-	InnerPosition() (PhysicalPosition, error)
-	OuterPosition() (PhysicalPosition, error)
-	InnerSize() (PhysicalSize, error)
-	OuterSize() (PhysicalSize, error)
-	IsFocused() (bool, error)
-	IsEnabled() (bool, error)
-	IsResizable() (bool, error)
-	IsMaximized() (bool, error)
-	IsMinimized() (bool, error)
-	IsDecorated() (bool, error)
-	IsMaximizable() (bool, error)
-	IsMinimizable() (bool, error)
-	IsClosable() (bool, error)
-	IsAlwaysOnTop() (bool, error)
-	IsFullscreen() (bool, error)
-	SetSize(WindowSize) error
-	SetMinSize(WindowSize) error
-	SetMaxSize(WindowSize) error
-	SetPosition(WindowPosition) error
-	SetBackgroundColor(*WindowColor) error
-	Theme() (WindowTheme, error)
+	WindowControls
 	SetTheme(*WindowTheme) error
-	SetTitleBarStyle(TitleBarStyle) error
-	SetSimpleFullscreen(bool) error
-	SetCursorGrab(bool) error
-	StartDragging() error
-	SetBadgeCount(*int64) error
-	SetBadgeLabel(*string) error
+	StartResizeDragging(ResizeDirection) error
 }
 
 // Webview targets one document host, including a child of a window with

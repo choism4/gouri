@@ -645,6 +645,28 @@ JavaScript string includes the JSON quotes. For objects, decode the JSON
 before reading properties since the engine may vary the key order.
 `Print` and `ClearAllBrowsingData` also use the attached webview.
 
+Use `gourirt.WindowControls` for operations common to a `Window` and a
+`WebviewWindow`. For example, a backend can set a minimum width in logical
+units and an independent height limit in physical pixels.
+
+```go
+limits := gourirt.WindowSizeConstraints{
+    MinWidth:  gourirt.LogicalUnit(320),
+    MaxHeight: gourirt.PhysicalUnit(1080),
+}
+if err := w.SetSizeConstraints(limits); err != nil {
+    return err
+}
+return w.SetCursorIcon(gourirt.CursorIconCrosshair)
+```
+
+`CursorPosition` reports screen coordinates. `SetCursorPosition` accepts
+a position relative to the window. Use `gourirt.SetWindowIcon(w, image)`
+with a backend image. Pass nil to `gourirt.SetWindowOverlayIcon` to remove
+a Windows taskbar overlay. Badge counts, badge labels, attention requests,
+effects and progress bars follow the native platform restrictions. A
+successful call can have no visible effect on an unsupported desktop.
+
 A statement such as `let _ = view.hide();`, `view.hide();` or
 `view.hide().ok();` runs the call and discards its result. A trailing
 `?`, `.expect(...)` or `.unwrap()` still checks for an error, including

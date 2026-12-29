@@ -93,12 +93,8 @@ type WindowParent = desktopadapter.WindowParent
 // GetWebviewWindow does not match a window that also hosts a child webview.
 type WebviewWindow interface {
 	WindowParent
-	Events
-	RunOnMainThread(func()) error
+	WindowControls
 	OnWebviewEvent(func(WebviewEvent))
-	// OnWindowEvent listens on this window only. The native dispatcher
-	// owns the callback until the window is destroyed.
-	OnWindowEvent(func(WindowEvent)) uint32
 	// OnMenuEvent replaces the menu listener for this label. It runs
 	// after the app listeners and can also receive app-wide menu events.
 	OnMenuEvent(func(MenuWindow, string))
@@ -109,60 +105,8 @@ type WebviewWindow interface {
 	HideMenu() error
 	ShowMenu() error
 	IsMenuVisible() (bool, error)
-	Label() string
 	ConvertFileSrc(path string, protocol *string) (string, error)
-	CursorPosition() (PhysicalPositionF64, error)
-	Title() (string, error)
-	Theme() (WindowTheme, error)
-	ScaleFactor() (float64, error)
-	InnerSize() (PhysicalSize, error)
-	OuterSize() (PhysicalSize, error)
-	InnerPosition() (PhysicalPosition, error)
-	OuterPosition() (PhysicalPosition, error)
-	IsMaximizable() (bool, error)
-	IsMinimizable() (bool, error)
-	IsClosable() (bool, error)
-	IsVisible() (bool, error)
-	IsFocused() (bool, error)
-	IsEnabled() (bool, error)
-	IsResizable() (bool, error)
-	IsDecorated() (bool, error)
-	IsMaximized() (bool, error)
-	IsMinimized() (bool, error)
-	IsFullscreen() (bool, error)
-	IsAlwaysOnTop() (bool, error)
-	SetTitle(string) error
 	SetTheme(WindowTheme) error
-	SetTitleBarStyle(TitleBarStyle) error
-	SetBackgroundColor(*WindowColor) error
-	SetSize(WindowSize) error
-	SetMinSize(WindowSize) error
-	SetMaxSize(WindowSize) error
-	SetPosition(WindowPosition) error
-	Show() error
-	Hide() error
-	Center() error
-	SetFocus() error
-	Minimize() error
-	Unminimize() error
-	Maximize() error
-	Unmaximize() error
-	SetResizable(bool) error
-	SetEnabled(bool) error
-	SetDecorations(bool) error
-	SetMaximizable(bool) error
-	SetMinimizable(bool) error
-	SetClosable(bool) error
-	SetShadow(bool) error
-	SetAlwaysOnTop(bool) error
-	SetAlwaysOnBottom(bool) error
-	SetVisibleOnAllWorkspaces(bool) error
-	SetFullscreen(bool) error
-	SetSkipTaskbar(bool) error
-	SetContentProtected(bool) error
-	SetFocusable(bool) error
-	SetIgnoreCursorEvents(bool) error
-	SetCursorVisible(bool) error
 	SetZoom(float64) error
 	URL() (string, error)
 	// Navigate accepts an absolute URL, including custom app schemes.
@@ -173,8 +117,6 @@ type WebviewWindow interface {
 	// EvalWithCallback passes the native webview's serialized result to the callback.
 	EvalWithCallback(string, func(string)) error
 	ClearAllBrowsingData() error
-	Close() error
-	Destroy() error
 }
 
 // GetWebviewWindow corresponds to Manager::get_webview_window. Use WindowByLabel

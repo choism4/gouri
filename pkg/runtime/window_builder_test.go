@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -75,5 +76,78 @@ func TestWebviewWindowDocument(t *testing.T) {
 	}
 	if got, err := w.URL(); err == nil || got != "" {
 		t.Fatalf("closed webview returned %q, %v", got, err)
+	}
+}
+
+func TestWindowControls(t *testing.T) {
+	fake := &runtimetest.Fake{}
+	app, err := tauri.AdapterBuilderForTest(fake).Build(&tauri.Context{HostCreatesWindows: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	_, err = tauri.NewWebviewWindowBuilder(app.Handle(), "editor", tauriutils.DefaultWebviewUrl()).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle := appHandle{app.Handle()}
+	win, ok := handle.GetWindow("editor")
+	if !ok {
+		t.Fatal("missing parent")
+	}
+	pair, ok := handle.GetWebviewWindow("editor")
+	if !ok {
+		t.Fatal("missing webview window")
+	}
+	v, ok := handle.GetWebview("editor")
+	if !ok {
+		t.Fatal("missing webview")
+	}
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	limits := WindowSizeConstraints{MinWidth: LogicalUnit(16.5), MaxHeight: PhysicalUnit(100)}
+	if a, err := limits.MinWidth.ToPhysicalI32(2); err != nil || a.Value != 33 {
+		t.Fatal(a, err)
+	}
+	if b, err := limits.MaxHeight.ToPhysicalI32(2); err != nil || b.Value != 100 {
+		t.Fatal(b, err)
+	}
+	icon := NewImage([]byte{1, 2, 3, 255}, 1, 1)
+	if SetWindowIcon(win, nil) == nil || SetWindowIcon(nil, icon) == nil || SetWindowOverlayIcon(nil, nil) == nil || SetWindowIcon(win, NewImage(nil, 1, 1)) == nil {
+		t.Fatal("expected icon or owner error")
+	}
+	check(SetWindowIcon(v, icon))
+	for _, w := range []WindowControls{win, pair} {
+		check(w.SetSizeConstraints(limits))
+		check(w.SetSimpleFullscreen(true))
+		if full, err := win.IsFullscreen(); err != nil || !full {
+			t.Fatal("parent", full, err)
+		}
+		check(w.SetSimpleFullscreen(false))
+		if full, err := pair.IsFullscreen(); err != nil || full {
+			t.Fatal("webview window", full, err)
+		}
+		check(SetWindowIcon(w, icon))
+		fake.TakeLog()
+		attention := UserAttentionTypeInformational
+		count := int64(9)
+		status := ProgressBarStatusIndeterminate
+		check(w.SetCursorIcon(ParseCursorIcon("Crosshair")))
+		check(w.SetCursorGrab(false))
+		check(w.RequestUserAttention(&attention))
+		check(w.RequestUserAttention(nil))
+		check(w.SetBadgeCount(&count))
+		check(w.SetBadgeCount(nil))
+		check(w.SetProgressBar(ProgressBarState{Status: &status}))
+		check(SetWindowOverlayIcon(w, icon))
+		check(SetWindowOverlayIcon(w, nil))
+		want := []string{"editor: set cursor icon 1", "editor: set cursor grab false", "editor: request user attention 1", "editor: request no user attention", "editor: set badge count 9", "editor: set no badge count", "editor: set progress bar", "editor: set overlay icon true", "editor: set overlay icon false"}
+		if got := fake.TakeLog(); !slices.Equal(got, want) {
+			t.Fatalf("%T controls: got %q, want %q", w, got, want)
+		}
 	}
 }
