@@ -67,11 +67,12 @@ func (m *rustModule) pluginPath(s string) string {
 }
 
 type pluginFunction struct {
-	plugins     []*sourcePlugin
-	target      commandTarget
-	file        string
-	body        string
-	conditional bool
+	setupPlugins map[string]*sourcePlugin
+	plugins      []*sourcePlugin
+	target       commandTarget
+	file         string
+	body         string
+	conditional  bool
 }
 
 var cfgAttribute = regexp.MustCompile(`\bcfg\s*\(`)

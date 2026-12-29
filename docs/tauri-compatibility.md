@@ -223,7 +223,12 @@ permissions, capabilities, settings and JS calls. For a `tauri::plugin::Builder`
 with a static name and `generate_handler!` list, `gouri migrate` writes
 bindings in `MigratedPlugins`. It follows direct startup registrations,
 immutable locals, `plugin_boxed(Box::new(…))` and no-argument factories
-returning the builder chain. The last registration of a name wins.
+returning the builder chain. The last builder registration of a name wins.
+When a complete `setup` callback registers a plugin on the app handle,
+the Go setup calls `RegisterPlugin` at the same point. Existing windows
+retain their original initialization scripts. Subsequent windows receive
+the new script as well. Port replacements during setup and conditional
+registrations manually.
 Initialization scripts, including local `include_str!` files, keep their
 order even on plugins without commands. For `on_window_ready`,
 `on_webview_ready`, `on_page_load` and `on_navigation`, the generator

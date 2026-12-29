@@ -246,3 +246,59 @@ func TestSourcePluginObserversNeedCompleteConditions(t *testing.T) {
 		t.Fatalf("partial plugin hook, warnings %v", raw.warnings)
 	}
 }
+
+func TestSourcePluginSetupOrder(t *testing.T) {
+	const cargo = `[package]
+name="app"
+version="1.0.0"
+[dependencies]
+tauri="2"`
+	const src = `
+ #[tauri::command] fn open_item(){}
+ fn reader()->tauri::plugin::TauriPlugin<tauri::Wry>{
+   tauri::plugin::Builder::new("reader").js_init_script("window.ready=true")
+       .invoke_handler(tauri::generate_handler![open_item]).build()
+ }
+ fn main(){
+  tauri::Builder::default()
+   .setup(move |app|{
+    tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[1])?.build()?;
+    app.handle().plugin_boxed(Box::new(reader()))?;
+    tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[2])?.build()?;
+    let _ = app.plugin(tauri::plugin::Builder::new("end").js_init_script("window.end=1").build());
+    Ok(())
+   })
+   .plugin(tauri::plugin::Builder::new("early").js_init_script("window.early=true").build())
+   .run(tauri::generate_context!()).unwrap();
+ }`
+	const conf = `{"identifier":"org.example.host","app":{"windows":[{"label":"auto"},{"label":"before","create":false},{"label":"after","create":false}]}}`
+	report, main := pluginApp(t, conf, cargo, src)
+	if len(report.Commands) != 1 || report.Commands[0].Name != "plugin:reader|open_item" {
+		t.Fatal(report.Commands, report.Warnings)
+	}
+	rest := main
+	for _, s := range []string{"WithTauriPlugins(MigratedPlugins(backend)...", "WithSetup(", "cfg.App.Windows[1]", "if err := gourirt.RegisterPlugin(app, migratedSetupPlugin2(backend)); err != nil", "cfg.App.Windows[2]", "_ = gourirt.RegisterPlugin(app, migratedSetupPlugin3(backend))"} {
+		var ok bool
+		_, rest, ok = strings.Cut(rest, s)
+		if !ok {
+			t.Fatalf("missing %s, warnings %v", s, report.Warnings)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(report.OutputDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	early, late, ok := strings.Cut(string(data), "func migratedSetupPlugin2(")
+	if !ok || !strings.Contains(early, `NewPluginBuilder("early")`) || strings.Contains(early, `NewPluginBuilder("reader")`) || !strings.Contains(late, `target.Bind("open_item"`) || !strings.Contains(late, `NewPluginBuilder("end")`) {
+		t.Fatal("plugin setup moved to builder")
+	}
+	vetGenerated(t, report.OutputDir)
+
+	for _, stmt := range []string{"other.plugin(reader())?;", "app.plugin(reader())?;custom()?;"} {
+		changed := strings.Replace(src, "app.handle().plugin_boxed(Box::new(reader()))?;", stmt, 1)
+		r, main := pluginApp(t, conf, cargo, changed)
+		if strings.Contains(main, "gourirt.RegisterPlugin(") || strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), `registration of plugin "reader"`) {
+			t.Fatal(stmt, r.Warnings)
+		}
+	}
+}

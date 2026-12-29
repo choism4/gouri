@@ -11,6 +11,7 @@ import (
 // A step acts on a window, menu, tray or listener. Conditional window
 // lookups and creations have separate success and failure steps.
 type setupStep struct {
+	plugin            *sourcePlugin
 	native            string
 	nativeGet         bool
 	managed           string
@@ -47,12 +48,13 @@ var (
 // A Rust binding is local to its block. A reference from a nested block must
 // still cause the original lookup or creation to keep its handle in Go.
 type setupParser struct {
+	plugins map[string]*sourcePlugin
 	*pluginBuilder
 	app  string
 	next int
 }
 
-func (b *pluginBuilder) setupWindowCalls(body string) []*setupStep {
+func (b *pluginBuilder) setupWindowCalls(body string, plugins map[string]*sourcePlugin) []*setupStep {
 	prefix := setupClosure.FindStringSubmatch(body)
 	if prefix == nil {
 		return nil
@@ -62,7 +64,7 @@ func (b *pluginBuilder) setupWindowCalls(body string) []*setupStep {
 	if end == nil {
 		return nil
 	}
-	p := setupParser{pluginBuilder: b, app: prefix[1]}
+	p := setupParser{pluginBuilder: b, app: prefix[1], plugins: plugins}
 	steps, ok := p.block(rest[:end[0]], map[string]*setupStep{})
 	if !ok {
 		return nil
@@ -258,6 +260,10 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			continue
 		}
 		if pending == nil && len(menus.locals) == 0 {
+			if p.pluginStatement(stmt, step) {
+				steps = append(steps, step)
+				continue
+			}
 			if value := p.managedStatement(stmt); value != "" {
 				step.managed = value
 				steps = append(steps, step)
@@ -575,6 +581,15 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 		if step.guard != "" {
 			fmt.Fprintf(code, "if %s {\n", step.guard)
 			writeSetupBranches(code, step)
+			continue
+		}
+		if step.plugin != nil {
+			call := fmt.Sprintf("gourirt.RegisterPlugin(app,%s(backend))", step.plugin.setupFactory())
+			if step.discard {
+				fmt.Fprintf(code, "_=%s\n", call)
+			} else {
+				fmt.Fprintf(code, "if err:=%s;err!=nil{return err}\n", call)
+			}
 			continue
 		}
 		if step.managed != "" {

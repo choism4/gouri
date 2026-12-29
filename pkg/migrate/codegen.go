@@ -311,6 +311,11 @@ func Run(opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
+		for _, p := range scanRes.sourcePlugins {
+			if p.inSetup && (len(mainWritten) == 0 || !hasSetupPlugin(pluginBlock.desktop.steps, p)) {
+				warnings = append(warnings, fmt.Sprintf("port the registration of plugin %q in main.go with gourirt.RegisterPlugin(app, %s(backend)) at its original point in setup", p.name, p.setupFactory()))
+			}
+		}
 		if pluginBlock.desktop.uriProtocols {
 			warnings = append(warnings, "port the custom URI callbacks in main.go with gourirt.WithURISchemeProtocol or gourirt.WithAsynchronousURISchemeProtocol, using the original scheme names, webview labels and response headers")
 		}

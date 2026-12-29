@@ -16,7 +16,7 @@ type sourcePlugin struct {
 	callbacks                                      []string
 	start, end, line, handler                      int
 	file                                           string
-	built, replaced                                bool
+	built, replaced, inSetup                       bool
 	nameExpr, scriptExpr                           string
 	name, script                                   string
 	allFrames, registered                          bool
@@ -210,8 +210,10 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 	if len(builders) == 0 {
 		return
 	}
+	var deferred []*sourcePlugin
 	for _, m := range raw.modules {
-		for _, fn := range m.pluginFunctions {
+		for i := range m.pluginFunctions {
+			fn := &m.pluginFunctions[i]
 			if m.dependency != nil || !entryFunction.MatchString(fn.body) {
 				continue
 			}
@@ -221,26 +223,53 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 			masked := maskRustLiterals(fn.body)
 			imports := scanBlockImports(masked)
 			for _, match := range pluginCall.FindAllStringSubmatchIndex(masked, -1) {
-				if !startupSite(masked[:match[0]], match[0]) {
+				phase := startupPhase(masked[:match[0]], match[0])
+				if phase == unknownPhase {
 					continue
 				}
 				start, end, ok := pluginValue(masked, match, false)
 				if !ok {
 					continue
 				}
+				var plugin *sourcePlugin
 				if call := factoryCall.FindStringSubmatch(fn.body[start:end]); call != nil {
 					scope := m.withImports(imports.at(start))
-					raw.registerSourcePlugin(factories.lookup(scope, pathSeparator.ReplaceAllString(call[1], "::")))
-					continue
-				}
-				for _, p := range fn.plugins {
-					if p.start == start && p.end == end {
-						raw.registerSourcePlugin(p)
-						break
+					plugin = factories.lookup(scope, pathSeparator.ReplaceAllString(call[1], "::"))
+				} else {
+					for _, p := range fn.plugins {
+						if p.start == start && p.end == end {
+							plugin = p
+							break
+						}
 					}
 				}
+				if plugin == nil {
+					continue
+				}
+				if phase == builderPhase {
+					raw.registerSourcePlugin(plugin)
+					continue
+				}
+				// Keep the call site, not the possibly remote factory body.
+				// Only the setup parser can establish its receiver and order.
+				stop, _ := matchBalanced(masked, match[1]-1, '(', ')')
+				if fn.setupPlugins == nil {
+					fn.setupPlugins = make(map[string]*sourcePlugin)
+				}
+				fn.setupPlugins[fn.body[match[0]:stop]] = plugin
+				deferred = append(deferred, plugin)
 			}
 		}
+	}
+	for _, p := range deferred {
+		// A replacement in setup can use a different handler, state and
+		// drop callback. Keep the original builder active in this case.
+		if slices.ContainsFunc(raw.sourcePlugins, func(old *sourcePlugin) bool { return old.name == p.name }) {
+			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: port the replacement of plugin %q during setup with gourirt.RegisterPlugin", p.file, p.line, p.name))
+			continue
+		}
+		p.inSetup = true
+		raw.registerSourcePlugin(p)
 	}
 	for _, p := range builders {
 		if !p.registered && !p.replaced {

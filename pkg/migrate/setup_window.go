@@ -102,7 +102,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			pages += hooks
 			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
 			needsRun = needsRun || run
-			if !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			if len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -220,7 +220,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			// A menu supplied to a tray or window inside setup must not
 			// trigger advice to install that menu on the whole application.
 			plan.setupMenu = appMenuCall.MatchString(body)
-			plan.steps = b.setupWindowCalls(fn.body[open+1 : end-1])
+			plan.steps = b.setupWindowCalls(fn.body[open+1:end-1], fn.setupPlugins)
 			if len(plan.steps) > 0 {
 				pendingPages -= len(pageCallback.FindAllStringIndex(body, -1))
 				remaining -= len(windowListener.FindAllStringIndex(body, -1))

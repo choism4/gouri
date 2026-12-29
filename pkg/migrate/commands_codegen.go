@@ -85,24 +85,38 @@ func MigratedPlugins(backend *MigratedBackend) []gourirt.TauriPlugin {
     var plugins []gourirt.TauriPlugin
 `)
 	for _, p := range plugins {
-		fmt.Fprintf(buf, "{\ntarget:=gourirt.NewPluginBuilder(%q)\n", p.name)
-		if p.script != "" {
-			method := "JSInitScript"
-			if p.allFrames {
-				method = "JSInitScriptOnAllFrames"
-			}
-			fmt.Fprintf(buf, "target.%s(%s)\n", method, p.script)
+		if !p.inSetup {
+			buf.WriteString("{\n")
+			emitSourcePlugin(buf, plan, p)
+			buf.WriteString("plugins=append(plugins,target.Build())\n}\n")
 		}
-		for _, call := range p.callbacks {
-			fmt.Fprintf(buf, "target.%s\n", call)
-		}
-		if len(p.hooks) > 0 {
-			fmt.Fprintf(buf, "// TODO(gouri-migrate): port %s on this plugin builder.\n", strings.Join(p.hooks, ", "))
-		}
-		emitCommandGroup(buf, plan, p)
-		buf.WriteString("plugins=append(plugins,target.Build())\n}\n")
 	}
 	buf.WriteString("return plugins\n}\n\n")
+	for _, p := range plugins {
+		if p.inSetup {
+			fmt.Fprintf(buf, "// Install %q inside setup, after configured windows are created.\nfunc %s(backend *MigratedBackend) gourirt.TauriPlugin {\n", p.name, p.setupFactory())
+			emitSourcePlugin(buf, plan, p)
+			buf.WriteString("return target.Build()\n}\n\n")
+		}
+	}
+}
+
+func emitSourcePlugin(buf *bytes.Buffer, plan normalizedCodegenPlan, p *sourcePlugin) {
+	fmt.Fprintf(buf, "target:=gourirt.NewPluginBuilder(%q)\n", p.name)
+	if p.script != "" {
+		method := "JSInitScript"
+		if p.allFrames {
+			method = "JSInitScriptOnAllFrames"
+		}
+		fmt.Fprintf(buf, "target.%s(%s)\n", method, p.script)
+	}
+	for _, call := range p.callbacks {
+		fmt.Fprintf(buf, "target.%s\n", call)
+	}
+	if len(p.hooks) > 0 {
+		fmt.Fprintf(buf, "// TODO(gouri-migrate): port %s on this plugin builder.\n", strings.Join(p.hooks, ", "))
+	}
+	emitCommandGroup(buf, plan, p)
 }
 
 func commandPlugins(commands []RustCommand) []*sourcePlugin {

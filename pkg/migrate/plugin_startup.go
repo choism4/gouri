@@ -54,8 +54,23 @@ func startupRegistration(masked string, start, end int) bool {
 }
 
 func startupSite(prefix string, call int) bool {
+	return startupPhase(prefix, call) != unknownPhase
+}
+
+type pluginPhase uint8
+
+const (
+	unknownPhase pluginPhase = iota
+	builderPhase
+	setupPhase
+)
+
+// Plugins installed inside setup run after the configured windows exist.
+// Registration on the outer builder always precedes window creation, even
+// if its .plugin call follows .setup in source order.
+func startupPhase(prefix string, call int) pluginPhase {
 	if !entryFunction.MatchString(prefix) || cfgAttribute.MatchString(desktopAttribute.ReplaceAllString(prefix, "")) {
-		return false
+		return unknownPhase
 	}
 	var scopes []int
 	for i, c := range prefix {
@@ -64,20 +79,26 @@ func startupSite(prefix string, call int) bool {
 			scopes = append(scopes, i)
 		case '}':
 			if len(scopes) == 0 {
-				return false
+				return unknownPhase
 			}
 			scopes = scopes[:len(scopes)-1]
 		}
 	}
 	if len(scopes) == 0 {
-		return false
+		return unknownPhase
 	}
+	phase := builderPhase
 	for _, at := range scopes[1:] {
-		if !appSetup.MatchString(prefix[:at]) && !desktopBlock.MatchString(prefix[:at]) {
-			return false
+		if appSetup.MatchString(prefix[:at]) && phase == builderPhase {
+			phase = setupPhase
+		} else if !desktopBlock.MatchString(prefix[:at]) {
+			return unknownPhase
 		}
 	}
-	return startupExpression(prefix[scopes[len(scopes)-1]+1 : call])
+	if !startupExpression(prefix[scopes[len(scopes)-1]+1 : call]) {
+		return unknownPhase
+	}
+	return phase
 }
 
 // Look back only through this statement, past any completed method calls.
