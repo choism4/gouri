@@ -96,6 +96,9 @@ func TestMigrateLogUnresolved(t *testing.T) {
 		`.target(Target::new(TargetKind::Folder {path: compute(), file_name:None}))`,
 		`.target(Target::new(TargetKind::LogDir { file_name: Some("first".to_string() + suffix + "last") }))`,
 		`.level(if cfg!(debug_assertions) {log::LevelFilter::Trace} else {log::LevelFilter::Warn})`,
+		`.filter(|m| m.level() == log::Level::Info && custom(m))`,
+		`.target(Target::new(TargetKind::Webview).filter(|m| m.module_path().is_some()))`,
+		`.targets([Target::new(TargetKind::Stdout), Target::new(TargetKind::Stderr).filter(test)])`,
 		`.format(my_format)`, `.max_file_size(settings.max)`,
 	} {
 		report, main := migratedLog(t, `use tauri_plugin_log::{Target,TargetKind};
@@ -104,6 +107,35 @@ func TestMigrateLogUnresolved(t *testing.T) {
 			t.Errorf("did not flag %s", arg)
 		}
 	}
+}
+
+func TestMigrateLogFilters(t *testing.T) {
+	report, main := migratedLog(t, `
+	use tauri_plugin_log::{Target, TargetKind};
+	use log::Level as Severity;
+	fn run(){
+		b.plugin(tauri_plugin_log::Builder::new()
+			.targets([
+				Target::new(TargetKind::Webview)
+					.filter(|m| m.level() <= Severity::Warn)
+					.filter(|m| !m.target().contains("private")),
+				Target::new(TargetKind::Stderr)
+					.filter(|m| m.level() > Severity::Warn || m.target() == "system"),
+			])
+			.filter(move |md| { md.target().starts_with("webview") && md.level() >= Severity::Error })
+			.build());
+	}`)
+	for _, part := range []string{
+		"tauriplugin.LogWebview().Filter(", "tauriplugin.LogStderr().Filter(",
+		"tauriplugin.LogFilter(", "level >= slog.LevelWarn", "level < slog.LevelWarn",
+		"level <= slog.LevelError", `target == "system"`,
+		`strings.HasPrefix(target, "webview")`, `strings.Contains(target, "private")`,
+	} {
+		if !strings.Contains(main, part) {
+			t.Fatalf("missing %s in generated log options, warnings %q", part, report.Warnings)
+		}
+	}
+	vetGenerated(t, report.OutputDir)
 }
 
 func TestLogLiteralLimits(t *testing.T) {

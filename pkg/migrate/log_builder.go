@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"math/big"
+	"regexp"
 	"strings"
 )
 
@@ -21,8 +22,12 @@ func (b *pluginBuilder) logOption(method, arg string) (string, bool) {
 				option = "KeepDefaultLogger()"
 			}
 		}
+	case "filter":
+		if f := b.logFilter(arg); f != "" {
+			option = "LogFilter(" + f + ")"
+		}
 	case "target":
-		if target := b.logTarget(arg); target != "" {
+		if target, rest := b.logTarget(arg); target != "" && rest == "" {
 			option = "AddLogTarget(" + target + ")"
 		}
 	case "targets":
@@ -31,15 +36,21 @@ func (b *pluginBuilder) logOption(method, arg string) (string, bool) {
 			return "", false
 		}
 		var targets []string
-		for _, entry := range splitTopLevel(list[1:len(list)-1], ',') {
-			if entry = strings.TrimSpace(entry); entry == "" {
-				continue
-			}
-			target := b.logTarget(entry)
+		// A level comparison inside filter can contain < or >. Consume
+		// whole target calls so those operators cannot hide a separator.
+		for list = strings.TrimSpace(list[1 : len(list)-1]); list != ""; {
+			target, rest := b.logTarget(list)
 			if target == "" {
 				return "", false
 			}
 			targets = append(targets, target)
+			if rest == "" {
+				break
+			}
+			if rest[0] != ',' {
+				return "", false
+			}
+			list = strings.TrimSpace(rest[1:])
 		}
 		option = "LogTargets(" + strings.Join(targets, ", ") + ")"
 	case "level":
@@ -127,7 +138,94 @@ func (b *pluginBuilder) logLevel(s string) string {
 	return ""
 }
 
-func (b *pluginBuilder) logTarget(expr string) string {
+// logTarget consumes a destination and the options that belong to it.
+// A filter here must not apply to other destinations in the dispatch.
+func (b *pluginBuilder) logTarget(expr string) (string, string) {
+	open := strings.IndexByte(expr, '(')
+	if open < 1 {
+		return "", ""
+	}
+	end, _ := matchBalanced(expr, open, '(', ')')
+	if end <= open+1 || expr[end-1] != ')' {
+		return "", ""
+	}
+	target := b.logDestination(expr[:end])
+	if target == "" {
+		return "", ""
+	}
+	for {
+		m := setupMethod.FindStringSubmatch(expr[end:])
+		if m == nil {
+			return target, strings.TrimSpace(expr[end:])
+		}
+		open = end + len(m[0]) - 1
+		end, _ = matchBalanced(expr, open, '(', ')')
+		if end <= open+1 || expr[end-1] != ')' {
+			return "", ""
+		}
+		raw := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ","))
+		switch m[1] {
+		case "filter":
+			f := b.logFilter(raw)
+			if f == "" {
+				return "", ""
+			}
+			target += ".Filter(" + f + ")"
+		default:
+			return "", ""
+		}
+	}
+}
+
+var logMetadata = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(target|level)\s*\(\s*\)\s*`)
+
+func (b *pluginBuilder) logFilter(expr string) string {
+	m := eventClosure.FindStringSubmatch(expr)
+	if m == nil || m[2] != "" {
+		return ""
+	}
+	body := strings.TrimSpace(expr[len(m[0]):])
+	if matchesOuterDelim(body, '{', '}') {
+		body = strings.TrimSpace(body[1 : len(body)-1])
+	}
+	condition := predicateExpression(m[1], body, b.logTerm)
+	if condition == "" {
+		return ""
+	}
+	return "func(level slog.Level,target string)bool{return " + condition + "}"
+}
+
+func (b *pluginBuilder) logTerm(name, expr string) string {
+	m := logMetadata.FindStringSubmatch(expr)
+	if m == nil || m[1] != name {
+		return ""
+	}
+	tail := expr[len(m[0]):]
+	if m[2] == "target" {
+		if strings.HasPrefix(tail, "==") || strings.HasPrefix(tail, "!=") {
+			if value := b.label(tail[2:]); value != "" {
+				return "target" + tail[:2] + value
+			}
+		}
+		if method, ok := strings.CutPrefix(tail, "."); ok {
+			return b.stringPredicate("target", method)
+		}
+		return ""
+	}
+	// log::Level starts with Error, whereas slog starts with Trace.
+	for _, op := range [][2]string{{"==", "=="}, {"!=", "!="}, {"<=", ">="}, {">=", "<="}, {"<", ">"}, {">", "<"}} {
+		if right, ok := strings.CutPrefix(tail, op[0]); ok {
+			value := b.logLevel(right)
+			if value == "" {
+				return ""
+			}
+			return "level" + op[1] + value
+		}
+	}
+	return ""
+}
+
+func (b *pluginBuilder) logDestination(expr string) string {
 	fn, kind, ok := b.call(expr)
 	if !ok || fn != logCrate+"Target::new" {
 		return ""

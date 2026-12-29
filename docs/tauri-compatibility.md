@@ -396,8 +396,10 @@ time zones, rotation, size limits and startup behavior. `clear_format()`
 maps to `tauriplugin.LogClearFormat()` and sends the original message.
 A subsequent `timezone_strategy` restores the time, level and target.
 In a webview location, `::` separates module names. A slash in a URL
-or file path does not select a parent module's log level. Application-specific
-filters, formatters and paths computed at runtime require Go code. A warning
+or file path does not select a parent module's log level. Builder and target
+filters can combine level comparisons and literal target checks with `&&`,
+`||` and `!`. This includes `starts_with`, `ends_with` and `contains`.
+Other filters, formatters and paths computed at runtime require Go code. A warning
 means the builder was left at its defaults, including its log destinations.
 Check these before running with production data.
 
