@@ -26,7 +26,7 @@ func WithState[T any](value T) AppOption {
 	}
 }
 
-func stateManager(source any) tauri.Manager {
+func desktopManager(source any) tauri.Manager {
 	if source == nil || (reflect.ValueOf(source).Kind() == reflect.Pointer && reflect.ValueOf(source).IsNil()) {
 		return nil
 	}
@@ -44,13 +44,13 @@ func stateManager(source any) tauri.Manager {
 // Manage registers a value on a running app or a native window or webview
 // handle. It returns false for a missing handle or an already managed type.
 func Manage[T any](source any, value T) bool {
-	m := stateManager(source)
+	m := desktopManager(source)
 	return m != nil && tauri.Manage(m, value)
 }
 
 // TryState returns the same reference as a command's State argument.
 func TryState[T any](source any) (State[T], bool) {
-	if m := stateManager(source); m != nil {
+	if m := desktopManager(source); m != nil {
 		return tauri.TryState[T](m)
 	}
 	return State[T]{}, false
@@ -59,7 +59,7 @@ func TryState[T any](source any) (State[T], bool) {
 // Unmanage removes a registration. Existing State handles still refer to
 // the old value, including if the application later registers a new one.
 func Unmanage[T any](source any) (*T, bool) {
-	if m := stateManager(source); m != nil {
+	if m := desktopManager(source); m != nil {
 		return tauri.Unmanage[T](m)
 	}
 	return nil, false

@@ -37,6 +37,7 @@ func TestCommandContextRequiresLiveDocument(t *testing.T) {
 				t.Fatalf("resolved %T, error %v, want no handle and error %v", handle, err, tc.want)
 			}
 		}
+		check(gourirt.AppHandleFromContext(tc.ctx))
 		check(gourirt.WindowFromContext(tc.ctx))
 		check(gourirt.WebviewFromContext(tc.ctx))
 		check(gourirt.WebviewWindowFromContext(tc.ctx))

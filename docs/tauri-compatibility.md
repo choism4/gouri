@@ -830,6 +830,33 @@ reason before calling the native prompt because the platform raises an
 exception for it. The tests check option handling and simulate replies.
 Check an actual prompt, cancellation and success on a Mac with Touch ID.
 
+### Desktop handles in Go commands
+
+`gourirt.AppHandleFromContext(ctx)` resolves the running application of a
+command. `gourirt.AppHandleFor(app)` returns the same handle from setup.
+Use its `GetWindow`, `GetWebview` and `GetWebviewWindow` methods to look
+up another label. `Windows()`, `Webviews()` and `WebviewWindows()` return
+independent maps. The values still operate on the original native objects.
+
+For the invoking document itself use `WindowFromContext(ctx)`,
+`WebviewFromContext(ctx)` or `WebviewWindowFromContext(ctx)`. For example,
+a command invoked by a child webview can evaluate a script on just that
+child. The window can also host other documents.
+
+```go
+view, err := gourirt.WebviewFromContext(ctx)
+if err != nil {
+    return err
+}
+return view.Eval("window.dispatchEvent(new Event('project-updated'))")
+```
+
+A group of webviews has a parent `Window` and separate `Webview` handles.
+Tauri only provides a `WebviewWindow` for a window with a single matching
+view. After `view.Reparent(other)` the same handle reports its new parent
+through `view.Window()`. Labels in the command payload do not affect
+resolution of the invoking document.
+
 ### Shared application state
 
 Use `gourirt.WithState(value)` for Tauri's `Builder::manage`. The value

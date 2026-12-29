@@ -240,7 +240,14 @@ func TestMigratedChildWebviews(t *testing.T) {
     if err!=nil{return "",err}
     view,err:=gourirt.WebviewFromContext(ctx)
     if err!=nil{return "",err}
-    if view.WindowLabel()!=window.Label(){return "",fmt.Errorf("wrong webview parent")}
+    app,err:=gourirt.AppHandleFromContext(ctx)
+    if err!=nil{return "",err}
+    parent,ok:=app.GetWindow(view.WindowLabel())
+    if !ok||parent!=window||view.Window()!=window{return "",fmt.Errorf("wrong webview parent")}
+    current,ok:=app.GetWebview(view.Label())
+    if !ok||current!=view||app.Webviews()[view.Label()]!=view||app.Windows()[window.Label()]!=window{return "",fmt.Errorf("wrong manager")}
+    _,pair:=app.GetWebviewWindow(view.Label())
+    if pair!=(app.WebviewWindows()[view.Label()]!=nil){return "",fmt.Errorf("wrong webview window")}
     if err:=view.Eval("window.__commandHits = (window.__commandHits || 0) + 1");err!=nil{return "",err}
     return window.Label()+"/"+view.Label(),nil`,
 				"NeedWhole": `window,err:=gourirt.WebviewWindowFromContext(ctx)

@@ -4,6 +4,12 @@ package runtime
 
 import rt "github.com/choism4/gouri/internal/port/tauriruntime"
 
+// WebviewEvent reports events on a single view, including drag and drop.
+type (
+	WebviewEvent         = rt.WebviewEvent
+	WebviewEventDragDrop = rt.WebviewEventDragDrop
+)
+
 // WindowEvent is a Tauri window event. Switch on its concrete type in the
 // callback. Only a WindowEventCloseRequested can prevent a close, and only
 // while the request is being delivered.

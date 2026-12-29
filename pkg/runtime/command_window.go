@@ -16,6 +16,8 @@ import (
 // event target even if a webview shares its label.
 type Window interface {
 	EventWindow
+	RunOnMainThread(func()) error
+	OnWindowEvent(func(WindowEvent)) uint32
 	Events
 	ScaleFactor() (float64, error)
 	InnerPosition() (PhysicalPosition, error)
@@ -54,6 +56,10 @@ type Webview interface {
 	Events
 	Label() string
 	WindowLabel() string
+	Window() Window
+	Reparent(Window) error
+	RunOnMainThread(func()) error
+	OnWebviewEvent(func(WebviewEvent))
 	URL() (string, error)
 	Position() (PhysicalPosition, error)
 	Size() (PhysicalSize, error)
@@ -75,6 +81,19 @@ type Webview interface {
 }
 
 type commandWebview struct{ *tauri.Webview }
+
+func (v commandWebview) Window() Window { return v.Webview.Window() }
+
+func (v commandWebview) Reparent(window Window) error {
+	target, ok := window.(*tauri.Window)
+	if !ok || target == nil || v.Webview.AppHandle() != target.AppHandle() || v.GetWindow(target.Label()) != target {
+		return errors.New("reparent: expected a live window of the same application")
+	}
+	if v.GetWebview(v.Label()) != v.Webview {
+		return errors.New("reparent: webview is closed")
+	}
+	return v.Webview.Reparent(target)
+}
 
 func (v commandWebview) URL() (string, error) {
 	u, err := v.Webview.URL()
