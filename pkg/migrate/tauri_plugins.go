@@ -224,6 +224,7 @@ type pluginCode struct {
 // A plugin can be absent, have different options or use different SQL
 // drivers on different targets of the same project.
 type pluginVariant struct {
+	inSetup bool
 	profile string
 	before  string
 	source  string
@@ -336,7 +337,7 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 					i := slices.IndexFunc(list, func(v pluginVariant) bool { return v.source == call && v.profile == mode.guard })
 					if i < 0 {
 						i = len(list)
-						list = append(list, pluginVariant{source: call, before: before, profile: mode.guard})
+						list = append(list, pluginVariant{source: call, before: before, profile: mode.guard, inSetup: mode.active && setup.inSetup})
 					}
 					list[i].targets = append(list[i].targets, target)
 					variants[p.name] = list
@@ -379,7 +380,15 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 				guard = condition
 			}
 			setup.WriteString(v.before)
-			calls.WriteString("\t\t" + v.source + ",\n")
+			if v.inSetup {
+				// Cargo still contributes its guest script to the configured
+				// windows. Register the native plugin only at the setup step.
+				value := fmt.Sprintf("setupPlugins[%q]", p.name)
+				fmt.Fprintf(&setup, "\n%s = %s\n", value, v.source)
+				calls.WriteString("\t\ttauriplugin.GuestOnly(" + value + "),\n")
+			} else {
+				calls.WriteString("\t\t" + v.source + ",\n")
+			}
 		}
 	}
 	flush()

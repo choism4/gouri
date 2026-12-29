@@ -6,6 +6,11 @@ import (
 	"strings"
 )
 
+type setupRegistration struct {
+	source *sourcePlugin
+	crate  string
+}
+
 // A plugin is bound to the manager only when the application registers
 // it. Injecting its JS into an already configured webview changes the
 // page's startup state.
@@ -31,7 +36,7 @@ func (p *setupParser) pluginStatement(stmt string, step *setupStep) bool {
 		return false
 	}
 	plugin := p.plugins[method[:end]]
-	if plugin == nil || !plugin.registered || !plugin.inSetup {
+	if plugin.crate == "" && (plugin.source == nil || !plugin.source.registered || !plugin.source.inSetup) {
 		return false
 	}
 	tail, discard, ok := setupResult(method, end)
@@ -44,9 +49,28 @@ func (p *setupParser) pluginStatement(stmt string, step *setupStep) bool {
 
 func hasSetupPlugin(steps []*setupStep, p *sourcePlugin) bool {
 	for _, step := range steps {
-		if step.plugin == p || hasSetupPlugin(step.present, p) || hasSetupPlugin(step.absent, p) {
+		if step.plugin.source == p || hasSetupPlugin(step.present, p) || hasSetupPlugin(step.absent, p) {
 			return true
 		}
 	}
 	return false
+}
+
+// Return the Cargo plugins from a completely translated setup block.
+// Platform selection happens during plugin generation, before this
+// callback runs. Only an active variant will have an entry in the map.
+func (s desktopSetup) setupCrates() []string {
+	var out []string
+	var collect func([]*setupStep)
+	collect = func(steps []*setupStep) {
+		for _, step := range steps {
+			if step.plugin.crate != "" {
+				out = append(out, step.plugin.crate)
+			}
+			collect(step.present)
+			collect(step.absent)
+		}
+	}
+	collect(s.steps)
+	return out
 }

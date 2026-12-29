@@ -254,9 +254,9 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 				// Only the setup parser can establish its receiver and order.
 				stop, _ := matchBalanced(masked, match[1]-1, '(', ')')
 				if fn.setupPlugins == nil {
-					fn.setupPlugins = make(map[string]*sourcePlugin)
+					fn.setupPlugins = make(map[string]setupRegistration)
 				}
-				fn.setupPlugins[fn.body[match[0]:stop]] = plugin
+				fn.setupPlugins[fn.body[match[0]:stop]] = setupRegistration{source: plugin}
 				deferred = append(deferred, plugin)
 			}
 		}

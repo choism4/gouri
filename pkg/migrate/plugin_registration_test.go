@@ -180,3 +180,46 @@ tauri-plugin-os="2"
 		}
 	}
 }
+
+func TestCargoPluginSetupWithWindows(t *testing.T) {
+	const cargo = `[package]
+name="reader"
+version="1.0.0"
+[dependencies]
+tauri="2"
+files={package="tauri-plugin-fs",version="2.7.1"}
+tauri-plugin-store="2"
+`
+	const cfg = `{"identifier":"org.example.host","app":{"windows":[{"label":"a"},{"label":"b","create":false},{"label":"c","create":false}]}}`
+	const src = `use files::init as install;
+fn main() {
+ tauri::Builder::default()
+  .setup(move |app|{
+   app.handle().plugin(install())?;
+   tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[1])?.build()?;
+   app.handle().plugin_boxed(Box::new(tauri_plugin_store::Builder::new().build())).expect("store");
+   tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[2])?.build()?;
+   Ok(())
+  })
+  .run(tauri::generate_context!()).unwrap();
+}`
+	report, main := pluginApp(t, cfg, cargo, src)
+	rest := main
+	for _, text := range []string{`setupPlugins["fs"] = tauriplugin.FSWithOptions(`, `setupPlugins["store"] = tauriplugin.Store()`, `tauriplugin.GuestOnly(setupPlugins["fs"])`, `tauriplugin.GuestOnly(setupPlugins["store"])`, `WithSetup(`, `setupPlugins["fs"]`, `gourirt.RegisterPlugin(app, plugin)`, `cfg.App.Windows[1]`, `setupPlugins["store"]`, `gourirt.RegisterPlugin(app, plugin)`, `cfg.App.Windows[2]`} {
+		var ok bool
+		_, rest, ok = strings.Cut(rest, text)
+		if !ok {
+			t.Fatalf("missing %s in setup, warnings %v", text, report.Warnings)
+		}
+	}
+	if strings.Count(main, "tauriplugin.Store()") != 1 {
+		t.Fatal("constructed duplicate store")
+	}
+	vetGenerated(t, report.OutputDir)
+	for _, stmt := range []string{"other.plugin(install())?;", "app.plugin(install())?;app.plugin(install())?;", "if enabled {app.plugin(install())?;}"} {
+		_, main = pluginApp(t, cfg, cargo, strings.Replace(src, "app.handle().plugin(install())?;", stmt, 1))
+		if strings.Contains(main, "gourirt.WithSetup(") || strings.Contains(main, "setupPlugins[") {
+			t.Fatal("incomplete setup transferred", stmt)
+		}
+	}
+}

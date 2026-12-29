@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -111,7 +112,7 @@ func pluginValue(masked string, match []int, allowBuild bool) (int, int, bool) {
 
 // Return false if any registration could install another dependency.
 // Still collect all resolved calls and their individual target conditions.
-func (m *rustModule) pluginRegistrations(out map[string][]commandTarget, fn pluginFunction, masked string, imports blockImports) bool {
+func (m *rustModule) pluginRegistrations(out map[string][]commandTarget, fn *pluginFunction, masked string, imports blockImports) bool {
 	calls := pluginCall.FindAllStringSubmatchIndex(masked, -1)
 	remaining := len(calls)
 	for _, match := range calls {
@@ -138,6 +139,16 @@ func (m *rustModule) pluginRegistrations(out map[string][]commandTarget, fn plug
 		t := fn.target.atRegistration(fn.body, masked[:match[0]])
 		out[plugin] = append(out[plugin], t)
 		remaining--
+		if startupPhase(masked[:match[0]], match[0]) == setupPhase && slices.ContainsFunc(translatedPlugins, func(p translatedPlugin) bool { return p.name == plugin }) {
+			stop, _ := matchBalanced(masked, match[1]-1, '(', ')')
+			if fn.setupPlugins == nil {
+				fn.setupPlugins = make(map[string]setupRegistration)
+			}
+			key := fn.body[match[0]:stop]
+			if _, local := fn.setupPlugins[key]; !local {
+				fn.setupPlugins[key] = setupRegistration{crate: plugin}
+			}
+		}
 	}
 	return remaining == 0
 }

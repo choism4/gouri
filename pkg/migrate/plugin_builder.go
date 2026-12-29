@@ -12,6 +12,7 @@ import (
 // can contribute its guest API even when no constructor is registered.
 type pluginSetup struct {
 	guestOnly       bool
+	inSetup         bool
 	registrations   []commandTarget
 	before, call    string
 	unresolved      bool
@@ -67,7 +68,7 @@ func (m *rustModule) pluginPath(s string) string {
 }
 
 type pluginFunction struct {
-	setupPlugins map[string]*sourcePlugin
+	setupPlugins map[string]setupRegistration
 	plugins      []*sourcePlugin
 	target       commandTarget
 	file         string
@@ -138,7 +139,8 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 		if scope.dependency != nil {
 			continue
 		}
-		for _, fn := range scope.pluginFunctions {
+		for i := range scope.pluginFunctions {
+			fn := &scope.pluginFunctions[i]
 			body := fn.body
 			masked := maskRustLiterals(body)
 			imports := scanBlockImports(masked)
@@ -193,6 +195,17 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 		for _, p := range translatedPlugins {
 			if len(registrations[p.name]) == 0 {
 				result[p.name] = pluginSetup{guestOnly: true}
+			}
+		}
+	}
+	// Each official crate must have one unambiguous constructor. Do
+	// not reuse the same native instance for multiple installations.
+	for _, scope := range modules {
+		for _, fn := range scope.pluginFunctions {
+			for key, plugin := range fn.setupPlugins {
+				if plugin.crate != "" && len(registrations[plugin.crate]) != 1 {
+					delete(fn.setupPlugins, key)
+				}
 			}
 		}
 	}

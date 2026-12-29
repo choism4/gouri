@@ -227,8 +227,11 @@ returning the builder chain. The last builder registration of a name wins.
 When a complete `setup` callback registers a plugin on the app handle,
 the Go setup calls `RegisterPlugin` at the same point. Existing windows
 retain their original initialization scripts. Subsequent windows receive
-the new script as well. Port replacements during setup and conditional
-registrations manually.
+the new script as well. For a single direct installation of an official
+plugin, the compiled guest API remains available on all windows. Setup
+registers the native plugin in order with window creation, using the
+options and drivers selected for the target. Port replacements during
+setup and conditional registrations manually.
 Initialization scripts, including local `include_str!` files, keep their
 order even on plugins without commands. For `on_window_ready`,
 `on_webview_ready`, `on_page_load` and `on_navigation`, the generator

@@ -277,6 +277,13 @@ func Run(opts Options) (Report, error) {
 	var tauriPlugins, pluginWarnings []string
 	var pluginBlock pluginCode
 	if shouldEmitMain {
+		if cfg.App.TauriWindowDefaults {
+			for _, name := range scanRes.desktop.setupCrates() {
+				builder := scanRes.pluginBuilders[name]
+				builder.inSetup = true
+				scanRes.pluginBuilders[name] = builder
+			}
+		}
 		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders, conditions.http, scanRes.sourcePlugins...)
 		pluginBlock.sourcePlugins = len(scanRes.sourcePlugins) > 0
 		if cfg.App.TauriWindowDefaults {

@@ -11,7 +11,7 @@ import (
 // A step acts on a window, menu, tray or listener. Conditional window
 // lookups and creations have separate success and failure steps.
 type setupStep struct {
-	plugin            *sourcePlugin
+	plugin            setupRegistration
 	native            string
 	nativeGet         bool
 	managed           string
@@ -48,13 +48,13 @@ var (
 // A Rust binding is local to its block. A reference from a nested block must
 // still cause the original lookup or creation to keep its handle in Go.
 type setupParser struct {
-	plugins map[string]*sourcePlugin
+	plugins map[string]setupRegistration
 	*pluginBuilder
 	app  string
 	next int
 }
 
-func (b *pluginBuilder) setupWindowCalls(body string, plugins map[string]*sourcePlugin) []*setupStep {
+func (b *pluginBuilder) setupWindowCalls(body string, plugins map[string]setupRegistration) []*setupStep {
 	prefix := setupClosure.FindStringSubmatch(body)
 	if prefix == nil {
 		return nil
@@ -583,12 +583,22 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			writeSetupBranches(code, step)
 			continue
 		}
-		if step.plugin != nil {
-			call := fmt.Sprintf("gourirt.RegisterPlugin(app,%s(backend))", step.plugin.setupFactory())
+		if step.plugin.source != nil || step.plugin.crate != "" {
+			var factory string
+			if step.plugin.crate != "" {
+				fmt.Fprintf(code, "if plugin,ok:=setupPlugins[%q];ok{\n", step.plugin.crate)
+				factory = "plugin"
+			} else {
+				factory = step.plugin.source.setupFactory() + "(backend)"
+			}
+			call := "gourirt.RegisterPlugin(app," + factory + ")"
 			if step.discard {
 				fmt.Fprintf(code, "_=%s\n", call)
 			} else {
 				fmt.Fprintf(code, "if err:=%s;err!=nil{return err}\n", call)
+			}
+			if step.plugin.crate != "" {
+				code.WriteString("}\n")
 			}
 			continue
 		}
