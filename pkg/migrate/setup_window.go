@@ -287,6 +287,11 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		if arg == "" {
 			return ""
 		}
+	case "profile_identifier", "data_store_identifier":
+		arg = setupProfile(arg)
+		if arg == "" {
+			return ""
+		}
 	case "title_bar_style":
 		arg = b.setupTitleBarStyle(arg)
 		if arg == "" {
@@ -345,7 +350,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		"maximized", "maximizable", "minimizable", "decorations", "always_on_top", "always_on_bottom",
 		"visible_on_all_workspaces", "skip_taskbar", "shadow", "transparent", "hidden_title",
 		"accept_first_mouse", "content_protected", "incognito", "zoom_hotkeys_enabled",
-		"browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview",
+		"browser_accelerator_keys", "browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview",
 		"drag_and_drop", "no_redirection_bitmap", "use_https_scheme":
 		if arg != "true" && arg != "false" {
 			return ""
@@ -393,6 +398,37 @@ func (b *pluginBuilder) setupColor(arg string) []string {
 		channels[i] = v
 	}
 	return channels
+}
+
+// setupProfile requires a complete literal [u8; 16]. Implicitly filling
+// missing bytes with zero could silently open a different store.
+func setupProfile(arg string) string {
+	if len(arg) < 2 || arg[0] != '[' || arg[len(arg)-1] != ']' {
+		return ""
+	}
+	inner := strings.TrimSpace(arg[1 : len(arg)-1])
+	var bytes []string
+	if item, count, repeated := strings.Cut(inner, ";"); repeated {
+		if strings.TrimSpace(count) != "16" && strings.TrimSpace(count) != "16usize" {
+			return ""
+		}
+		for range 16 {
+			bytes = append(bytes, item)
+		}
+	} else {
+		bytes = strings.Split(strings.TrimSuffix(inner, ","), ",")
+	}
+	if len(bytes) != 16 {
+		return ""
+	}
+	for i, item := range bytes {
+		v, ok := setupByte(strings.TrimSpace(item))
+		if !ok {
+			return ""
+		}
+		bytes[i] = v
+	}
+	return "[16]byte{" + strings.Join(bytes, ", ") + "}"
 }
 
 // setupByte reads Rust u8 literals. Unlike Go, a leading zero alone

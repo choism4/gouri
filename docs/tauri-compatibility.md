@@ -448,6 +448,19 @@ latter also runs in child frames. Only use it for code suitable for every
 frame. The [startup example](../pkg/migrate/testdata/setupwindows)
 checks both scopes with the same page on two Tauri versions.
 
+The builder accepts a literal 16-byte array for `data_store_identifier`
+and `profile_identifier`, including repeats such as `[0x34; 16]`. A data
+store ID alone selects a store on macOS 14 and later. A profile ID takes
+precedence there and also selects a WebView2 profile on Windows.
+`browser_accelerator_keys(false)` disables WebView2 browser shortcuts.
+These settings do not select a different data store on Linux.
+
+In Linux WebKitGTK comparisons with Tauri 2.12.7 and 2.13.1, an
+incognito window opened first ran the app page. When opened after a
+regular window with the same data directory, it appeared in
+`getAllWindows()` but its page did not respond during the check in either
+runtime. Verify that the page itself loads if you use this arrangement.
+
 String literals follow Rust's escape rules, including `\u{1f4ac}` and
 continued lines. Labels, app paths, titles and scripts can also refer to
 string constants. A startup script can use `include_str!("init.js")`

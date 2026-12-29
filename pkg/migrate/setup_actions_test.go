@@ -497,3 +497,52 @@ func TestSetupPlatformBlocksRejectPartialWork(t *testing.T) {
 		})
 	}
 }
+
+func TestSetupWebviewProfiles(t *testing.T) {
+	source := desktopSetupSource(`let mut b=View::from_config(state,&state.config().app.windows[1])?
+.data_store_identifier([0x24u8;16]).browser_accelerator_keys(false);
+#[cfg(windows)] {
+ b=b.profile_identifier([0x11,023,0b1100,0o22,18u8,15,6,7,8,9,10,011,12,13,14,255,]);
+}
+b.build()?;
+View::new(state,"two",tauri::WebviewUrl::default()).profile_identifier([12u8; 16usize]).build()?;`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	for _, want := range []string{
+		`.DataStoreIdentifier([16]byte{36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36}).BrowserAcceleratorKeys(false)`,
+		`if runtime.GOOS == "windows" {`,
+		`.ProfileIdentifier([16]byte{17, 23, 12, 18, 18, 15, 6, 7, 8, 9, 10, 11, 12, 13, 14, 255})`,
+		`.Build()`,
+		`.ProfileIdentifier([16]byte{12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12}).Build()`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v\n%s", want, r.Warnings, main)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSetupRejectsInvalidProfile(t *testing.T) {
+	for _, opt := range []string{
+		`profile_identifier(profile)`,
+		`profile_identifier([1,2])`,
+		`profile_identifier([1;15])`,
+		`profile_identifier([1;17])`,
+		`profile_identifier([256;16])`,
+		`profile_identifier([value;16])`,
+		`profile_identifier([0;len])`,
+		`profile_identifier([0;16]; other())`,
+		`data_store_identifier([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,999])`,
+		`data_store_identifier([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17])`,
+		`browser_accelerator_keys(allowed)`,
+	} {
+		t.Run(opt, func(t *testing.T) {
+			source := desktopSetupSource(`View::new(state,"tools",tauri::WebviewUrl::default()).` + opt + `.build()?;`)
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+				t.Fatalf("invalid profile or no warning: %v", r.Warnings)
+			}
+		})
+	}
+}

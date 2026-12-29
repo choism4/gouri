@@ -125,6 +125,28 @@ func (w *setupWindow) guardEdits(first int, condition string) {
 	}
 }
 
+// Rust array repeats such as [0; 16] contain a semicolon inside a call.
+// The caller masks strings and character literals before looking for the end.
+func setupTerminator(masked string) int {
+	depth := 0
+	for i, ch := range masked {
+		switch ch {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+			if depth < 0 {
+				return -1
+			}
+		case ';':
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	var steps []*setupStep
 	var pending *localBuilder
@@ -197,7 +219,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			steps = append(steps, step)
 			continue
 		}
-		n := strings.IndexByte(masked[pos:], ';')
+		n := setupTerminator(masked[pos:])
 		if n < 0 {
 			return nil, false
 		}

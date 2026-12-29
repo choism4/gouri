@@ -1435,3 +1435,23 @@ func TestApplicationCommandHostFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestWebviewWindowProfileOptions(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
+	h, _, r := recordingApp(t)
+	data := [16]byte{0: 34, 15: 255}
+	profile := [16]byte{1: 18, 14: 203}
+	w, err := NewWebviewWindowBuilder(h, "reader", tauriutils.DefaultWebviewUrl()).
+		DataDirectory(t.TempDir()).
+		DataStoreIdentifier(data).
+		BrowserAcceleratorKeys(false).
+		ProfileIdentifier(profile).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Destroy()
+	if r.attrs.DataStoreIdentifier == nil || *r.attrs.DataStoreIdentifier != data ||
+		r.attrs.ProfileIdentifier == nil || *r.attrs.ProfileIdentifier != profile || r.attrs.BrowserAcceleratorKeys {
+		t.Fatalf("data store %v, profile %v, accelerators %v", r.attrs.DataStoreIdentifier, r.attrs.ProfileIdentifier, r.attrs.BrowserAcceleratorKeys)
+	}
+}

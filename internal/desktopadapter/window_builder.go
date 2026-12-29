@@ -282,6 +282,24 @@ func (b *WebviewWindowBuilder) InitializationScriptForAllFrames(script string) *
 	})
 }
 
+// BrowserAcceleratorKeys enables or disables the browser shortcuts in WebView2.
+func (b *WebviewWindowBuilder) BrowserAcceleratorKeys(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.BrowserAcceleratorKeys(enabled)
+	})
+}
+
+// DataStoreIdentifier selects an Apple website data store on macOS 14 or later.
+// It has no effect on Windows. ProfileIdentifier takes precedence on macOS.
+func (b *WebviewWindowBuilder) DataStoreIdentifier(id [16]byte) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.DataStoreIdentifier(id) })
+}
+
+// ProfileIdentifier selects a WebView2 profile or a macOS 14+ website data store.
+func (b *WebviewWindowBuilder) ProfileIdentifier(id [16]byte) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ProfileIdentifier(id) })
+}
+
 func (b *WebviewWindowBuilder) BrowserExtensionsEnabled(enabled bool) *WebviewWindowBuilder {
 	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
 		return w.BrowserExtensionsEnabled(enabled)
