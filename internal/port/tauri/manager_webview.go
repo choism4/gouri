@@ -94,16 +94,21 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string, 
 		"__RAW_core_script__", script("core", "__TEMPLATE_os_name__", osValue, "__TEMPLATE_protocol_scheme__", templateValue(scheme)),
 		"__RAW_event_initialization_script__", event.EventInitializationScript(m.listeners.FunctionName(), m.listeners.ListenersObjectName()),
 	)
-	keyScript := mainScript(strings.Replace(m.hooks.script, documentMarker, documents.Prefix(), 1))
-	keyScript.InvokeKeyScript = true
-	// In isolation mode all invokes go through Tauri's iframe. Do not
-	// install the separate Gouri direct bridge or its scheme handler.
-	if host := m.context.DesktopIPC; host != nil && m.context.Pattern.Kind != PatternIsolation {
-		keyScript.Script, e = host.KeyScript(keyScript.Script, a.UseHTTPSScheme)
-		if e != nil {
-			return e
+	// Only adapt the built-in invoke script. A replacement belongs to the
+	// app, and an appended fragment may contain the same words as the
+	// built-in transport. Join the suffix verbatim after adaptation.
+	invoke := m.hooks.script
+	if !m.hooks.customInvoke {
+		invoke = strings.Replace(invoke, documentMarker, documents.Prefix(), 1)
+		if host := m.context.DesktopIPC; host != nil && m.context.Pattern.Kind != PatternIsolation {
+			invoke, e = host.KeyScript(invoke, a.UseHTTPSScheme)
+			if e != nil {
+				return e
+			}
 		}
 	}
+	keyScript := mainScript(invoke + m.hooks.scriptSuffix)
+	keyScript.InvokeKeyScript = true
 	out := []rt.InitializationScript{mainScript(marker), keyScript, mainScript(fmt.Sprintf(metadata, serdejson.Quote(window), serdejson.Quote(p.Label))), mainScript(init)}
 	out = append(out, m.plugins.scripts()...)
 	if origin != "" {
@@ -479,7 +484,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		return nil
 	}
 	tauriMode := false
-	if host := m.context.DesktopIPC; host != nil && m.context.Pattern.Kind != PatternIsolation {
+	if host := m.context.DesktopIPC; host != nil && !m.hooks.customInvoke && m.context.Pattern.Kind != PatternIsolation {
 		if t, ok := host.(interface{ UseTauriOrigin() bool }); ok && t.UseTauriOrigin() {
 			tauriMode = true
 		} else {

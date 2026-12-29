@@ -576,6 +576,13 @@ reassignments and shadowing, including a local import of `tauri::Builder`.
 If a branch, helper or unrelated statement breaks that chain, review
 the setup and run callbacks.
 
+Use `gourirt.WithInvokeSystem(source)` to port `Builder::invoke_system`.
+Each call replaces the transport script and discards earlier appends.
+Even an empty string replaces the default. Keep the app's message handler
+and any custom protocol it uses together. Gouri does not inject its direct
+bridge into a replacement. For a custom protocol or application-specific
+message handling, check the migration report for any Go code still needed.
+
 `WithInvokeInitializationScript` appends to the native invoke script
 before Tauri installs the public JavaScript API. Like
 `append_invoke_initialization_script`, it joins the fragments verbatim.

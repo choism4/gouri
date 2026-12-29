@@ -141,3 +141,51 @@ func TestAnyThreadConditionalScope(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrateInvokeSystem(t *testing.T) {
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, `
+ const END:&str=r#"joined');"#;
+ fn main(){
+  let code=r#"window.calls=[];"#;
+  tauri::Builder::default()
+   .append_invoke_initialization_script("before();")
+   .invoke_system("")
+   .append_invoke_initialization_script("other();")
+   .invoke_system(code)
+   .append_invoke_initialization_script("calls.push('")
+   .append_invoke_initialization_script(END)
+   .run(tauri::generate_context!()).unwrap()
+ }`)
+	if strings.Contains(strings.Join(r.Warnings, " "), "WithInvokeSystem") {
+		t.Fatal(r.Warnings)
+	}
+	for _, want := range []string{
+		`gourirt.WithInvokeInitializationScript("before();")`,
+		`gourirt.WithInvokeSystem("")`,
+		`gourirt.WithInvokeInitializationScript("other();")`,
+		`gourirt.WithInvokeSystem("window.calls=[];")`,
+		`gourirt.WithInvokeInitializationScript("calls.push('")`,
+		`gourirt.WithInvokeInitializationScript("joined');")`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %s, warnings %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestUnresolvedInvokeSystem(t *testing.T) {
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, `
+ fn main(){
+  tauri::Builder::default()
+   .invoke_system("old();")
+   .invoke_system(choose())
+   .append_invoke_initialization_script("final();")
+   .run(tauri::generate_context!()).unwrap()
+ }`)
+	if !strings.Contains(strings.Join(r.Warnings, " "), "WithInvokeSystem") || strings.Contains(main, "WithInvokeSystem(") || strings.Contains(main, "WithInvokeInitializationScript(") {
+		t.Fatal(r.Warnings)
+	}
+}

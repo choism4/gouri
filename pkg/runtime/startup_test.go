@@ -17,3 +17,11 @@ func TestDesktopStartupOptions(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestInvokeSystemStartupOrder(t *testing.T) {
+	opts := collectOptions(WithInvokeInitializationScript("before();"), WithInvokeSystem("old();"), WithInvokeInitializationScript("lost();"), WithInitScript("page();"), WithInvokeSystem(""), WithInvokeInitializationScript("new"), WithInvokeInitializationScript("();"))
+	startup := opts.Startup
+	if startup.InvokeSystem == nil || *startup.InvokeSystem != "" || startup.InvokeInitializationScript != "new();" || len(opts.InitScripts) != 1 || opts.InitScripts[0] != "page();" {
+		t.Fatal("replacement did not reset the transport only")
+	}
+}

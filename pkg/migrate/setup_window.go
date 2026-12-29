@@ -378,7 +378,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 				}
 				plan.startupOptions = append(plan.startupOptions, opt)
 			}
-		case "append_invoke_initialization_script", "device_event_filter", "enable_macos_default_menu", "activate_ignoring_other_apps":
+		case "invoke_system", "append_invoke_initialization_script", "device_event_filter", "enable_macos_default_menu", "activate_ignoring_other_apps":
 			if opt := b.startupOption(method[1], fn.body[open+1:end-1], entryPrefix); opt != "" {
 				plan.startupOptions = append(plan.startupOptions, opt)
 			}

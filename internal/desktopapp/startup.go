@@ -11,6 +11,7 @@ import (
 // window exists. A nil field retains the builder's original default.
 type Startup struct {
 	AnyThread                  bool
+	InvokeSystem               *string
 	InvokeInitializationScript string
 	DeviceEventFilter          *rt.DeviceEventFilter
 	MacOSDefaultMenu           *bool
@@ -25,7 +26,10 @@ func WithStartup(settings Startup) Option {
 
 func (s Startup) apply(b *tauri.Builder) (*tauri.Builder, error) {
 	var err error
-	if s.InvokeInitializationScript != "" {
+	if s.InvokeSystem != nil {
+		b, err = b.InvokeSystem(*s.InvokeSystem)
+	}
+	if err == nil && s.InvokeInitializationScript != "" {
 		b, err = b.AppendInvokeInitializationScript(s.InvokeInitializationScript)
 	}
 	if err == nil && s.DeviceEventFilter != nil {

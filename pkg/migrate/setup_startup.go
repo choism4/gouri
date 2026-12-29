@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-var startupOption = regexp.MustCompile(`\.\s*(?:any_thread|append_invoke_initialization_script|device_event_filter|enable_macos_default_menu|activate_ignoring_other_apps)\s*\(`)
+var startupOption = regexp.MustCompile(`\.\s*(?:any_thread|invoke_system|append_invoke_initialization_script|device_event_filter|enable_macos_default_menu|activate_ignoring_other_apps)\s*\(`)
 
 func (b *pluginBuilder) deviceFilter(arg string) string {
 	path := strings.TrimPrefix(b.scope.pluginPath(arg), "::")
@@ -20,6 +20,9 @@ func (b *pluginBuilder) startupOption(method, raw, prefix string) string {
 	arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(raw), ","))
 	var call string
 	switch method {
+	case "invoke_system":
+		call = "WithInvokeSystem"
+		arg = b.initialScript(arg, prefix)
 	case "append_invoke_initialization_script":
 		call = "WithInvokeInitializationScript"
 		arg = b.initialScript(arg, prefix)

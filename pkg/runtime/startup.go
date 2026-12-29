@@ -7,6 +7,17 @@ import "github.com/choism4/gouri/internal/desktopapp"
 // DesktopStartup collects native Tauri builder options applied before setup.
 type DesktopStartup = desktopapp.Startup
 
+// WithInvokeSystem replaces Tauri's invoke initialization script, including
+// earlier appends. A custom transport supplies its own message handler.
+// An empty string is an explicit replacement. Use WithInvokeInitializationScript
+// to keep Tauri's default message handler.
+func WithInvokeSystem(source string) AppOption {
+	return func(o *AppOptions) {
+		o.Startup.InvokeSystem = &source
+		o.Startup.InvokeInitializationScript = ""
+	}
+}
+
 // WithInvokeInitializationScript appends to Tauri's invoke initialization
 // script. Calls concatenate verbatim, without separators. Use WithInitScript
 // for code that needs the initialized public API.

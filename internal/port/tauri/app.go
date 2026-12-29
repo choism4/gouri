@@ -94,19 +94,21 @@ type applicationOptions struct {
 
 type appHooks struct {
 	extensionHooks
-	async       map[string]AsyncProtocol
-	invokeKey   string
-	menu        []func(*AppHandle, MenuEvent)
-	tray        []func(*AppHandle, TrayIconEvent)
-	page        func(*Webview, PageLoadPayload)
-	permission  func(*Webview, rt.PermissionKind) rt.PermissionResponse
-	terminated  func(*Webview)
-	windows     []func(*Window, WindowEvent)
-	views       []func(*Webview, WebviewEvent)
-	protocols   map[string]rt.UriSchemeProtocolHandler
-	invoke      InvokeHandler
-	interceptor ipc.ChannelInterceptorFn
-	script      string
+	async        map[string]AsyncProtocol
+	invokeKey    string
+	menu         []func(*AppHandle, MenuEvent)
+	tray         []func(*AppHandle, TrayIconEvent)
+	page         func(*Webview, PageLoadPayload)
+	permission   func(*Webview, rt.PermissionKind) rt.PermissionResponse
+	terminated   func(*Webview)
+	windows      []func(*Window, WindowEvent)
+	views        []func(*Webview, WebviewEvent)
+	protocols    map[string]rt.UriSchemeProtocolHandler
+	invoke       InvokeHandler
+	interceptor  ipc.ChannelInterceptorFn
+	script       string
+	scriptSuffix string
+	customInvoke bool
 }
 
 type Builder struct {
@@ -701,12 +703,14 @@ func (a *App) Run(cb RunCallback) error {
 
 func (b *Builder) InvokeSystem(script string) (*Builder, error) {
 	return b.with(func(o *applicationOptions) {
+		o.hooks.customInvoke = true
+		o.hooks.scriptSuffix = ""
 		o.hooks.script = strings.ReplaceAll(script, "__INVOKE_KEY__", `"`+o.hooks.invokeKey+`"`)
 	})
 }
 
 func (b *Builder) AppendInvokeInitializationScript(script string) (*Builder, error) {
-	return b.with(func(o *applicationOptions) { o.hooks.script += script })
+	return b.with(func(o *applicationOptions) { o.hooks.scriptSuffix += script })
 }
 
 func (b *Builder) ChannelInterceptor(f ipc.ChannelInterceptorFn) (*Builder, error) {
