@@ -1,11 +1,12 @@
 # Desktop setup and document-start scripts
 
 The reference starts without an automatic window. A setup callback creates
-a hidden preview and a visible editor from a deferred configuration. The
-other configuration stays deferred. Only the editor is allowed to invoke
+a preview, finds it by label and hides it. It builds a visible editor from
+a deferred configuration and updates the title on that handle. The other
+configuration stays deferred. Only the editor is allowed to invoke
 the command that records the result.
 
-The page reads the main document's initialization log and the log of a
+An embedded script sets up both logs. The page reads the main document's log and the log of a
 new frame. The main document sees all scripts in order, including the
 Tauri global at document start. The frame sees only scripts registered
 for every frame. The same page checks window labels, the title override,

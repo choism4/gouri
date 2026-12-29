@@ -1,7 +1,6 @@
 package migrate
 
 import (
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -10,8 +9,8 @@ import (
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
 type windowSetup struct {
-	creations []setupWindow
-	manual    bool
+	steps  []setupStep
+	manual bool
 }
 
 type setupWindow struct {
@@ -26,7 +25,7 @@ var (
 	setupMethod      = regexp.MustCompile(`^\s*\.\s*(\w+)\s*\(`)
 	setupClosure     = regexp.MustCompile(`^\s*(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*\|\s*\{`)
 	setupReturn      = regexp.MustCompile(`^\s*Ok\s*\(\s*\(\s*\)\s*\)\s*\}\s*,?\s*$`)
-	setupConstructor = regexp.MustCompile(`^\s*(?:let\s+\w+\s*=\s*)?([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(from_config|new)\s*\(`)
+	setupConstructor = regexp.MustCompile(`^\s*([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(from_config|new)\s*\(`)
 	setupNumber      = regexp.MustCompile(`^-?[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9][0-9_]*)?(?:f64)?$`)
 	setupIndex       = regexp.MustCompile(`^(\w+)(?:\.handle\(\))?,&(\w+)\.config\(\)\.app\.windows\[([0-9]+)\],?$`)
 )
@@ -50,22 +49,22 @@ func resolveWindowSetup(modules []*rustModule, project string) windowSetup {
 				continue
 			}
 			builders++
-			if !strings.Contains(masked, "setup") || !mentionsWindowBuilder(m, masked) {
+			if !strings.Contains(masked, "setup") || !mentionsSetupWindow(m, masked) {
 				continue
 			}
 			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file}
-			plan.creations = b.directWindowSetup(fn, masked)
-			plan.manual = len(plan.creations) == 0
+			plan.steps = b.directWindowSetup(fn, masked)
+			plan.manual = len(plan.steps) == 0
 		}
 	}
-	if builders > 1 && len(plan.creations) > 0 {
+	if builders > 1 && len(plan.steps) > 0 {
 		return windowSetup{manual: true}
 	}
 	return plan
 }
 
-func mentionsWindowBuilder(m *rustModule, masked string) bool {
-	if strings.Contains(masked, "WebviewWindowBuilder") || strings.Contains(masked, "from_config") {
+func mentionsSetupWindow(m *rustModule, masked string) bool {
+	if strings.Contains(masked, "WebviewWindowBuilder") || strings.Contains(masked, "from_config") || strings.Contains(masked, "get_webview_window") {
 		return true
 	}
 	for _, call := range rustPluginCall.FindAllStringSubmatch(masked, -1) {
@@ -76,7 +75,7 @@ func mentionsWindowBuilder(m *rustModule, masked string) bool {
 	return false
 }
 
-func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []setupWindow {
+func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []setupStep {
 	m := b.scope
 	start := setupEntry.FindStringIndex(masked)
 	if start == nil || fn.conditional {
@@ -88,7 +87,7 @@ func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []se
 		return nil
 	}
 	pos += len(builder[0])
-	var order []setupWindow
+	var order []setupStep
 	for {
 		method := setupMethod.FindStringSubmatch(masked[pos:])
 		if method == nil {
@@ -122,68 +121,49 @@ func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []se
 	}
 }
 
-func (b *pluginBuilder) setupWindowCalls(body string) []setupWindow {
-	prefix := setupClosure.FindStringSubmatch(body)
-	if prefix == nil {
-		return nil
+func (b *pluginBuilder) creation(app, body string, call []string) (*setupWindow, bool) {
+	if b.scope.pluginPath(call[1]) != "tauri::WebviewWindowBuilder" {
+		return nil, false
 	}
-	pos := len(prefix[0])
-	m := b.scope
-	var windows []setupWindow
-	for !setupReturn.MatchString(body[pos:]) {
-		call := setupConstructor.FindStringSubmatch(body[pos:])
-		if call == nil || m.pluginPath(call[1]) != "tauri::WebviewWindowBuilder" {
-			return nil
+	open := len(call[0]) - 1
+	end, _ := matchBalanced(body, open, '(', ')')
+	if end <= open+1 || body[end-1] != ')' {
+		return nil, false
+	}
+	window, ok := b.setupWindow(app, call[2], body[open+1:end-1])
+	if !ok {
+		return nil, false
+	}
+	pos := end
+	if window.index >= 0 {
+		pos, ok = consumeBuilderResult(body, pos)
+		if !ok {
+			return nil, false
 		}
-		open := pos + len(call[0]) - 1
-		end, _ := matchBalanced(body, open, '(', ')')
+	}
+	for {
+		method := setupMethod.FindStringSubmatch(body[pos:])
+		if method == nil {
+			return nil, false
+		}
+		open = pos + len(method[0]) - 1
+		end, _ = matchBalanced(body, open, '(', ')')
 		if end <= open+1 || body[end-1] != ')' {
-			return nil
+			return nil, false
 		}
-		window, ok := b.setupWindow(prefix[1], call[2], body[open+1:end-1])
-		if !ok {
-			return nil
-		}
+		arg := strings.TrimSpace(body[open+1 : end-1])
 		pos = end
-		if window.index >= 0 {
-			pos, ok = consumeBuilderResult(body, pos)
-			if !ok {
-				return nil
-			}
+		if method[1] == "build" && arg == "" {
+			break
 		}
-		for {
-			method := setupMethod.FindStringSubmatch(body[pos:])
-			if method == nil {
-				return nil
-			}
-			open = pos + len(method[0]) - 1
-			end, _ = matchBalanced(body, open, '(', ')')
-			if end <= open+1 || body[end-1] != ')' {
-				return nil
-			}
-			arg := strings.TrimSpace(body[open+1 : end-1])
-			pos = end
-			if method[1] == "build" && arg == "" {
-				break
-			}
-			option := b.windowEdit(method[1], arg)
-			if option == "" {
-				return nil
-			}
-			window.edits = append(window.edits, option)
+		option := b.windowEdit(method[1], arg)
+		if option == "" {
+			return nil, false
 		}
-		tail, ok := consumeBuilderResult(body, pos)
-		if !ok {
-			return nil
-		}
-		tail = skipSpacesAndNewlines(body, tail)
-		if tail >= len(body) || body[tail] != ';' {
-			return nil
-		}
-		windows = append(windows, window)
-		pos = tail + 1
+		window.edits = append(window.edits, option)
 	}
-	return windows
+	tail, ok := consumeBuilderResult(body, pos)
+	return &window, ok && tail == len(body)
 }
 
 func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow, bool) {
@@ -358,26 +338,4 @@ func setupByte(s string) (string, bool) {
 	}
 	n, err := strconv.ParseUint(s, base, 8)
 	return strconv.FormatUint(n, 10), err == nil
-}
-
-func (s windowSetup) option() string {
-	if len(s.creations) == 0 {
-		return ""
-	}
-	var code strings.Builder
-	code.WriteString(`
- opts=append(opts,gourirt.WithSetup(func(app core.App)error{
-`)
-	for _, w := range s.creations {
-		var init string
-		if w.index >= 0 {
-			fmt.Fprintf(&code, "if %d>=len(cfg.App.Windows){return fmt.Errorf(\"missing app.windows[%d] in setup\")}\n", w.index, w.index)
-			init = fmt.Sprintf("gourirt.WebviewWindowBuilderFromConfig(app,cfg.App.Windows[%d])", w.index)
-		} else {
-			init = fmt.Sprintf("gourirt.NewWebviewWindowBuilder(app,%s,%s)", w.label, w.url)
-		}
-		fmt.Fprintf(&code, "if _,err:=%s%s.Build();err!=nil{return fmt.Errorf(\"create window in setup: %%w\",err)}\n", init, strings.Join(w.edits, ""))
-	}
-	code.WriteString("return nil\n}))\n")
-	return code.String()
 }

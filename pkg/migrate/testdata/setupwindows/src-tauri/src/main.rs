@@ -2,6 +2,8 @@ use tauri::{
     webview::ScrollBarStyle, window::Color, Manager, Theme, WebviewUrl, WebviewWindowBuilder,
 };
 
+const BOOT: &str = include_str!("frame.js");
+
 #[tauri::command]
 fn finish(text: String) {
     println!("__WIRE__{}", text);
@@ -13,27 +15,29 @@ fn main() {
         .setup(|app| {
             WebviewWindowBuilder::new(app, "preview", WebviewUrl::default())
                 .title("Preview")
-                .visible(false)
                 .disable_javascript()
                 .build()?;
 
-            WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[1])?
-                .title("Editor")
-                .theme(Some(Theme::Dark))
-                .background_color(Color(0x12, 34, 56, 255))
-                .focused(false)
-                .focused(true)
-                .auto_resize()
-                .devtools(false)
-                .scroll_bar_style(ScrollBarStyle::Default)
-                .initialization_script_for_all_frames(
-                    r#"window.log = [window === window.top ? "main" : "frame"];"#,
-                )
-                .initialization_script(
-                    "window.log.push(typeof window.__TAURI__, document.readyState)",
-                )
-                .initialization_script_for_all_frames("window.log.push('ready, (2)')")
-                .build()?;
+            let preview = app.get_webview_window("preview").unwrap();
+            preview.hide()?;
+
+            let editor =
+                WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[1])?
+                    .title("Opening")
+                    .theme(Some(Theme::Dark))
+                    .background_color(Color(0x12, 34, 56, 255))
+                    .focused(false)
+                    .focused(true)
+                    .auto_resize()
+                    .devtools(false)
+                    .scroll_bar_style(ScrollBarStyle::Default)
+                    .initialization_script_for_all_frames(BOOT)
+                    .initialization_script(
+                        "window.log.push(typeof window.__TAURI__, document.readyState)",
+                    )
+                    .initialization_script_for_all_frames("window.log.push('ready, (2)')")
+                    .build()?;
+            editor.set_title("\u{45}ditor")?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![finish])

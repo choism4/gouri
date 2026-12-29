@@ -438,6 +438,31 @@ directly or through a `const`. Migration reads a UTF-8 `.js`, `.mjs` or
 macro. The generated Go code embeds the original bytes. If the script
 changes, update the generated setup as well.
 
+The same callback can look up an existing window with
+`app.get_webview_window("main").unwrap()` or `.expect("main")`. The Go
+callback uses `runtime.GetWebviewWindow(app, "main")` and returns an error
+if lookup fails. This call requires a single matching webview. Adding a
+child webview prevents that lookup until the child closes.
+
+Use the result of a lookup or `.build()?` for later calls. Migration keeps
+the order of operations such as `hide`, `set_title`, `center`, `show` and
+`set_focus`. An unsupported call or a runtime condition leaves the entire
+callback for a manual port. For example, a Go setup hook can reveal a
+window that started with `visible: false`.
+
+```go
+gourirt.WithSetup(func(app core.App) error {
+    editor, ok := gourirt.GetWebviewWindow(app, "editor")
+    if !ok {
+        return fmt.Errorf("editor is missing")
+    }
+    if err := editor.SetTitle("Ready"); err != nil {
+        return err
+    }
+    return editor.Show()
+})
+```
+
 A literal `theme(Some(Theme::Dark))` becomes `Theme(gourirt.ThemeDark)`.
 Use `Theme(gourirt.ThemeSystem)` for `theme(None)`. The builder also
 accepts four RGBA bytes in `BackgroundColor`, a background throttling
