@@ -9,6 +9,9 @@ import (
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
 type desktopSetup struct {
+	runHandler       string
+	runReturn        bool
+	manualRun        bool
 	pageLoad         string
 	pageCallbacks    bool
 	manualPage       bool
@@ -59,6 +62,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	builders := 0
 	managed := 0
 	var pages int
+	var needsRun bool
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
 		if m.path != "crate" {
@@ -90,7 +94,9 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			managed += count
 			hooks := len(pageCallback.FindAllStringIndex(masked, -1))
 			pages += hooks
-			if hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
+			needsRun = needsRun || run
+			if !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -102,11 +108,20 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
 			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records}
-			plan = b.directDesktopSetup(fn, masked)
+			args, returning, builderStart := b.runCall(fn, masked)
+			plan = b.directDesktopSetup(fn, masked, builderStart)
+			if run {
+				plan.runReturn = returning
+				valid := builderStart != 0
+				if valid {
+					plan.runHandler, valid = b.runHandler(args)
+				}
+				plan.manualRun = !valid
+			}
 		}
 	}
 	if builders > 1 {
-		plan = desktopSetup{}
+		plan = desktopSetup{manualRun: needsRun}
 	}
 	plan.pageCallbacks = pages > 0
 	plan.manualPage = plan.manualPage || pages > 0 && plan.pageLoad == "" && len(plan.steps) == 0
@@ -137,13 +152,16 @@ func mentionsSetupWindow(m *rustModule, masked string) bool {
 	return false
 }
 
-func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) desktopSetup {
+func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, builderStart int) desktopSetup {
 	m := b.scope
 	start := setupEntry.FindStringIndex(masked)
 	if start == nil || fn.conditional {
 		return desktopSetup{}
 	}
 	pos := start[1]
+	if builderStart != 0 {
+		pos = builderStart
+	}
 	builder := rustConstructor.FindStringSubmatch(masked[pos:])
 	if builder == nil || !strings.HasPrefix(masked[pos:], builder[0]) || m.pluginPath(builder[1]) != "tauri::Builder" {
 		return desktopSetup{}
@@ -215,7 +233,10 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 				plan.events = append(plan.events, handler)
 				remaining--
 			}
-		case "run":
+		case "run", "build":
+			if method[1] == "build" && builderStart == 0 {
+				return desktopSetup{}
+			}
 			if match := appContext.FindStringIndex(masked[pos:end]); match == nil || strings.TrimSpace(masked[pos:pos+match[0]]) != "" {
 				return desktopSetup{}
 			}

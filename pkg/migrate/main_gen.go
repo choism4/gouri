@@ -119,6 +119,10 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 		pluginImport += "\n\t\"github.com/choism4/gouri/pkg/tauriplugin/" + driver + "\""
 	}
 	desktopOptions := pluginBlock.desktop.option()
+	run := "err := app.Run()"
+	if pluginBlock.desktop.runReturn {
+		run = "_,err := gourirt.RunReturn(app)"
+	}
 	for _, v := range pluginBlock.desktop.managedValues() {
 		if strings.Contains(maskRustLiterals(v), "tauricmd.") {
 			channelImport = "\n\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\""
@@ -428,7 +432,7 @@ const smokeProbeScript = ` + "`" + `(function () {
 		})
 	}
 
-	if err := app.Run(); err != nil {
+	if ` + run + `; err != nil {
 		logger.Error("app_run_failed", "error", err.Error())
 		os.Exit(1)
 	}

@@ -332,6 +332,9 @@ func Run(opts Options) (Report, error) {
 		if pluginBlock.desktop.manualMenuEvents || len(mainWritten) == 0 && (len(pluginBlock.desktop.menuEvents) > 0 || pluginBlock.desktop.setupMenuEvents) {
 			warnings = append(warnings, "port Rust on_menu_event handlers in registration order with gourirt.WithOnMenuEvent for the builder and gourirt.OnMenuEvent for setup, or OnMenuEvent on a specific window, preserving the original IDs and actions")
 		}
+		if pluginBlock.desktop.manualRun || len(mainWritten) == 0 && (pluginBlock.desktop.runHandler != "" || pluginBlock.desktop.runReturn) {
+			warnings = append(warnings, "port the entire Rust App::run or App::run_return callback with gourirt.WithRunEvent, preserving exit conditions and the returned status with gourirt.RunReturn when needed")
+		}
 		if pluginBlock.desktop.manualEvents || len(mainWritten) == 0 && len(pluginBlock.desktop.events) > 0 {
 			warnings = append(warnings, "port Rust on_window_event handlers in registration order with gourirt.WithOnWindowEvent or WebviewWindow.OnWindowEvent, including any calls to prevent_close")
 		}

@@ -674,6 +674,13 @@ opts = append(opts, gourirt.WithRunEvent(func(app gourirt.AppHandle, event gouri
 }))
 ```
 
+Migration recognizes a direct `.build(…).expect(…).run(…)` chain
+and a built app bound to a local variable before `run` or `run_return`.
+A single `ExitRequested` branch can test `code.is_none()`,
+`code.is_some()` or a supported `cfg!` predicate, prevent the request
+and request a literal exit code. More complex callback bodies produce
+a warning. Port the whole callback to preserve the order of its actions.
+
 Call `PreventExit` during the callback. A restart request always
 continues. `RunEventExit` runs before final cleanup. Use
 `code, err := gourirt.RunReturn(app)` in place of `app.Run()` when
