@@ -311,6 +311,9 @@ func Run(opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
+		if pluginBlock.windows.manualEvents || len(mainWritten) == 0 && len(pluginBlock.windows.events) > 0 {
+			warnings = append(warnings, "port Rust on_window_event handlers in registration order with gourirt.WithOnWindowEvent or WebviewWindow.OnWindowEvent, including any calls to prevent_close")
+		}
 		if pluginBlock.windows.manual || len(mainWritten) == 0 && len(pluginBlock.windows.steps) > 0 {
 			warnings = append(warnings, "port the window operations in Rust setup to gourirt.WithSetup in main.go, preserving the original conditions and order")
 		}

@@ -369,6 +369,15 @@ func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
 	}
 	arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ","))
 	switch match[1] {
+	case "on_window_event":
+		if strings.TrimSpace(expr[end:]) != "" {
+			return "", false
+		}
+		handler := b.windowHandler(arg, false)
+		if handler == "" {
+			return "", false
+		}
+		return "OnWindowEvent(" + handler + ")", true
 	case "show", "hide", "center", "set_focus", "maximize", "unmaximize", "minimize", "unminimize",
 		"close", "destroy", "reload":
 		if arg != "" {
@@ -526,10 +535,13 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 }
 
 func (s windowSetup) option() string {
-	if len(s.steps) == 0 {
-		return ""
-	}
 	var code strings.Builder
+	for _, handler := range s.events {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnWindowEvent(%s))\n", handler)
+	}
+	if len(s.steps) == 0 {
+		return code.String()
+	}
 	code.WriteString(`
  opts=append(opts,gourirt.WithSetup(func(app core.App)error{
 `)

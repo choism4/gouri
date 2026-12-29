@@ -9,8 +9,10 @@ import (
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
 type windowSetup struct {
-	steps  []*setupStep
-	manual bool
+	steps        []*setupStep
+	manual       bool
+	events       []string
+	manualEvents bool
 }
 
 type setupWindow struct {
@@ -38,6 +40,7 @@ var (
 func resolveWindowSetup(modules []*rustModule, project string) windowSetup {
 	var plan windowSetup
 	builders := 0
+	var hasSetup, hasEvents bool
 	for _, m := range modules {
 		if m.path != "crate" {
 			continue
@@ -51,16 +54,23 @@ func resolveWindowSetup(modules []*rustModule, project string) windowSetup {
 				continue
 			}
 			builders++
-			if !strings.Contains(masked, "setup") || !mentionsSetupWindow(m, masked) {
+			startup := strings.Contains(masked, "setup") && mentionsSetupWindow(m, masked)
+			listeners := windowListener.MatchString(masked)
+			if !startup && !listeners {
 				continue
 			}
+			hasSetup = hasSetup || startup
+			hasEvents = hasEvents || listeners
 			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file}
-			plan.steps = b.directWindowSetup(fn, masked)
-			plan.manual = len(plan.steps) == 0
+			plan = b.directWindowSetup(fn, masked)
 		}
 	}
-	if builders > 1 && len(plan.steps) > 0 {
-		return windowSetup{manual: true}
+	if builders > 1 {
+		return windowSetup{manual: hasSetup, manualEvents: hasEvents}
+	}
+	plan.manual = hasSetup && len(plan.steps) == 0
+	if hasEvents && len(plan.events) == 0 && len(plan.steps) == 0 {
+		plan.manualEvents = true
 	}
 	return plan
 }
@@ -77,47 +87,61 @@ func mentionsSetupWindow(m *rustModule, masked string) bool {
 	return false
 }
 
-func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []*setupStep {
+func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) windowSetup {
 	m := b.scope
 	start := setupEntry.FindStringIndex(masked)
 	if start == nil || fn.conditional {
-		return nil
+		return windowSetup{}
 	}
 	pos := start[1]
 	builder := rustConstructor.FindStringSubmatch(masked[pos:])
 	if builder == nil || !strings.HasPrefix(masked[pos:], builder[0]) || m.pluginPath(builder[1]) != "tauri::Builder" {
-		return nil
+		return windowSetup{}
 	}
 	pos += len(builder[0])
-	var order []*setupStep
+	var plan windowSetup
+	var setup bool
+	remaining := len(windowListener.FindAllStringIndex(masked, -1))
 	for {
 		method := setupMethod.FindStringSubmatch(masked[pos:])
 		if method == nil {
-			return nil
+			return windowSetup{}
 		}
 		open := pos + len(method[0]) - 1
 		end, _ := matchBalanced(masked, open, '(', ')')
 		if end <= open+1 || masked[end-1] != ')' {
-			return nil
+			return windowSetup{}
 		}
 		switch method[1] {
 		case "setup":
-			if len(order) != 0 {
-				return nil
+			if setup {
+				return windowSetup{}
 			}
-			order = b.setupWindowCalls(fn.body[open+1 : end-1])
-			if len(order) == 0 {
-				return nil
+			setup = true
+			plan.steps = b.setupWindowCalls(fn.body[open+1 : end-1])
+			if len(plan.steps) > 0 {
+				remaining -= len(windowListener.FindAllStringIndex(masked[open+1:end-1], -1))
+			}
+		case "on_window_event":
+			if handler := b.windowHandler(fn.body[open+1:end-1], true); handler != "" {
+				plan.events = append(plan.events, handler)
+				remaining--
 			}
 		case "run":
 			if match := appContext.FindStringIndex(masked[pos:end]); match == nil || strings.TrimSpace(masked[pos:pos+match[0]]) != "" {
-				return nil
+				return windowSetup{}
 			}
-			return order
-		case "invoke_handler", "plugin", "manage", "menu", "on_window_event", "on_page_load", "on_menu_event":
+			// Builder handlers share one registration order. Leave the whole
+			// group to the caller if any registration cannot be resolved.
+			if remaining != 0 {
+				plan.manualEvents = true
+				plan.events = nil
+			}
+			return plan
+		case "invoke_handler", "plugin", "manage", "menu", "on_page_load", "on_menu_event":
 			// These builder methods preserve the setup callback.
 		default:
-			return nil
+			return windowSetup{}
 		}
 		pos = end
 	}

@@ -610,6 +610,33 @@ You can still pass an unmodified entry to `app.CreateWindow`.
 The last setup option wins. Returning an error stops startup and wraps
 the error in the result of `app.Run()`.
 
+Register a close handler on the application to keep a window alive in
+the background. For example, this handler applies only to the editor.
+
+```go
+opts = append(opts, gourirt.WithOnWindowEvent(func(w gourirt.EventWindow, event gourirt.WindowEvent) {
+    if request, ok := event.(gourirt.WindowEventCloseRequested); ok && w.Label() == "editor" {
+        if err := request.PreventClose(); err == nil {
+            _ = w.Hide()
+        }
+    }
+}))
+```
+
+The manager dispatches `tauri://close-requested` before these handlers.
+Each handler runs synchronously on the event loop in registration order.
+Call `PreventClose` before returning. A later call cannot change the
+decision. `Destroy` skips the request. An event carries its original
+window even when the label is reused. A handler registered on a single
+`WebviewWindow` receives events only for that window.
+
+Migration recognizes a direct `on_window_event` with an `if let` or a
+single `CloseRequested` match arm and an empty fallback. The branch can
+check the window label, call `api.prevent_close()` and apply literal
+changes to the event's window. Port other conditions and additional
+event cases together in Go. Unresolved builder handlers produce a
+warning and are left together so their order can be preserved.
+
 A window whose URL is `index.html` opens at the application root, or at
 the configured development URL. For apps that save their position from
 Rust window events, use `runtime.WithOnWindowMoved` to receive the window
