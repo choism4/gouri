@@ -13,6 +13,115 @@ import (
 var storeSetupCall = regexp.MustCompile(`\.\s*(?:store|store_builder|get_store)\s*\(|\bStoreBuilder\b`)
 var storeNumber = regexp.MustCompile(`^(-?[0-9][0-9_]*(?:\.[0-9_]+)?(?:[eE][+-]?[0-9_]+)?)(?:[ui](?:8|16|32|64|size)|f64)?$`)
 
+func (p *setupParser) storeBinding(name string) bool {
+	return p.stores[name] != "" || p.storeValues[name] != ""
+}
+
+func (s *setupStep) storeValueName() string {
+	return "storeValue" + strconv.Itoa(s.id)
+}
+
+// A value obtained by Store::get is an owned snapshot. Keep the JSON
+// bytes even if the source key is changed or deleted within the branch.
+// A present null must still enter the Some arm.
+func (p *setupParser) readStoreValue(expr string, step *setupStep) int {
+	name, pos := readIdent(expr, 0)
+	handle := p.stores[name]
+	if handle == "" {
+		return 0
+	}
+	method, arg, end := setupNextMethod(expr, pos)
+	if method != "get" {
+		return 0
+	}
+	key := p.label(arg)
+	if key == "" {
+		return 0
+	}
+	step.storeRead = handle + ".Get(" + key + ",&" + step.storeValueName() + ")"
+	step.guard = "found"
+	return end
+}
+
+var storeLengthComparison = regexp.MustCompile(`^(==|!=|>=|<=|>|<)\s*([0-9][0-9_]*(?:usize)?)$`)
+var storeAsBool = regexp.MustCompile(`^\|\s*(\w+)\s*\|\s*(\w+)\s*\.\s*as_bool\s*\(\s*\)$`)
+
+// Evaluate preferences at startup, after all preceding writes. Only
+// accept complete predicates on known store handles.
+func (p *setupParser) storeCondition(expr string, step *setupStep) bool {
+	expr = strings.TrimSpace(expr)
+	expr, negate := strings.CutPrefix(expr, "!")
+	expr = strings.TrimSpace(expr)
+	name, pos := readIdent(expr, 0)
+	handle := p.stores[name]
+	if handle == "" {
+		return false
+	}
+	method, arg, end := setupNextMethod(expr, pos)
+	switch method {
+	case "has":
+		if key := p.label(arg); key != "" && end == len(expr) {
+			step.guard = handle + ".Has(" + key + ")"
+		}
+	case "is_empty":
+		if arg == "" && end == len(expr) {
+			step.guard = handle + ".IsEmpty()"
+		}
+	case "length":
+		if negate || arg != "" {
+			return false
+		}
+		if cmp := storeLengthComparison.FindStringSubmatch(strings.TrimSpace(expr[end:])); cmp != nil {
+			// Length returns int. Keep the literal valid on 32-bit hosts.
+			count := strings.ReplaceAll(strings.TrimSuffix(cmp[2], "usize"), "_", "")
+			if n, err := strconv.ParseUint(count, 10, 31); err == nil {
+				step.guard = handle + ".Length()" + cmp[1] + strconv.FormatUint(n, 10)
+			}
+		}
+	case "get":
+		key := p.label(arg)
+		if key == "" {
+			return false
+		}
+		next, fn, stop := setupNextMethod(expr, end)
+		switch next {
+		case "is_some", "is_none":
+			if fn == "" && stop == len(expr) {
+				step.guard = handle + ".Has(" + key + ")"
+				negate = negate != (next == "is_none")
+			}
+		case "and_then":
+			m := storeAsBool.FindStringSubmatch(fn)
+			last, fallback, final := setupNextMethod(expr, stop)
+			if m == nil || m[1] != m[2] || final != len(expr) {
+				return false
+			}
+			if last == "unwrap_or_default" && fallback == "" {
+				fallback = "false"
+			} else if last != "unwrap_or" || !menuBool(fallback) {
+				return false
+			}
+			if p.readStoreValue(expr, step) == 0 {
+				return false
+			}
+			// A non-boolean, including null, takes the same fallback as a
+			// missing key. A JSON string "true" is not a boolean.
+			if fallback == "true" {
+				step.guard = `!found || string(` + step.storeValueName() + `)!="false"`
+			} else {
+				step.guard = `found && string(` + step.storeValueName() + `)=="true"`
+			}
+		}
+	}
+	if step.guard == "" {
+		return false
+	}
+	if negate {
+		step.guard = "!(" + step.guard + ")"
+	}
+	return true
+}
+
 // A store opened by native setup is also the store returned to the
 // frontend by load and get_store. Keep that handle registered even
 // after the Rust local goes out of scope.
@@ -169,7 +278,14 @@ func (p *setupParser) storeChange(handle, stmt string) string {
 		if end != len(stmt) || len(a) != 2 {
 			return ""
 		}
-		key, value := p.label(a[0]), p.storeValue(a[1])
+		name := a[1]
+		if m := setupClone.FindStringSubmatch(name); m != nil {
+			name = m[1]
+		}
+		key, value := p.label(a[0]), p.storeValues[name]
+		if value == "" {
+			value = p.storeValue(a[1])
+		}
 		if key == "" || value == "" {
 			return ""
 		}

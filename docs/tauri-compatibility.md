@@ -1268,8 +1268,14 @@ path sees the original handle and startup values. `get_store` only looks
 up an existing store. Supported setup code includes `if let Some` and
 `if let Ok`, literal defaults, auto-save delays, `create_new`,
 `override_defaults`, writes of literal JSON, delete, clear, reset, save
-and reload. Check the migration report for dynamic values and custom
-serialization callbacks before opening existing files.
+and reload. Startup branches can check `has`, `is_empty`, `length`
+against a literal count and `get(key).is_some()` or `is_none()`. A
+successful `if let Some(value) = store.get(key)` keeps a snapshot that
+can be written under another key, even after deleting the original.
+For a boolean preference, `get(key).and_then(|v| v.as_bool()).unwrap_or(false)`
+uses the fallback for missing, null and non-boolean values. Check the
+migration report for dynamic expressions and custom serialization
+callbacks before opening existing files.
 
 Go writes, defaults and deserializers use the source app's `serde_json`
 settings. To retain nested key order or a decimal token, pass a

@@ -84,6 +84,49 @@ func TestSetupStoreLookup(t *testing.T) {
 	vetGenerated(t, r.OutputDir)
 }
 
+func TestSetupStoreConditions(t *testing.T) {
+	r, main := pluginApp(t, setupActionsConfig, setupStoreCargo, storeSource(`
+ let prefs = app.store(FILE)?;
+ if !prefs.has("theme") { prefs.set("theme", "light"); }
+ if prefs.get("active").is_some() {
+     if prefs.length() >= 0_2usize { prefs.set("multiple",true); }
+ } else {
+     if !prefs.is_empty() { prefs.set("seen",true); }
+ }
+ if let Some(old) = prefs.get("active") {
+     prefs.delete("active");
+     prefs.set("before",old.clone());
+     if let Some(v)=prefs.get("other") { prefs.set("copy",v); }
+     prefs.set("after",old);
+ }
+ if let Some(w)=app.get_webview_window("main"){
+    if prefs.get("pinned").and_then(|v| v.as_bool()).unwrap_or(false){
+        w.set_title("Pinned")?;
+    }else{
+        w.set_title("Normal")?;
+    }
+ }
+ if prefs.get("missing").is_none() { prefs.set("added",true); }
+ if !prefs.get("active").and_then(|x| x.as_bool()).unwrap_or(true) {
+    prefs.delete("added");
+ }
+ if prefs.get("quiet").and_then(|flag|flag.as_bool()).unwrap_or_default(){ prefs.save()?; }
+ `))
+	for _, match := range []string{
+		`store1.Has("theme")`, `if store1.Has("active")`,
+		`store1.Length() >= 2`, `store1.IsEmpty()`, `store1.Get("active", &storeValue`,
+		`store1.Delete("active")`, `store1.Set("before", storeValue`,
+		`store1.Set("copy", storeValue`, `store1.Set("after", storeValue`,
+		`.SetTitle("Pinned")`, `.SetTitle("Normal")`, `store1.Has("missing")`,
+		`) == "true"`, `) != "false"`, `store1.Get("quiet",`,
+	} {
+		if !strings.Contains(main, match) {
+			t.Fatalf("missing %s: %v\n%s", match, r.Warnings, main)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
 func TestSetupStoreNeedsOriginalFormat(t *testing.T) {
 	src := strings.Replace(storeSource(`let s=app.store(FILE)?;s.set("theme","light");s.save()?;`), "Builder::new().build()", "Builder::new().default_deserialize_fn(decode).build()", 1)
 	r, main := pluginApp(t, setupActionsConfig, setupStoreCargo, src)
@@ -104,6 +147,17 @@ func TestSetupStoreUnsupported(t *testing.T) {
 		`store.set("x",json!({"value": dynamic()}));`, `store.set(key(),true);`,
 		`let store=other.clone();store.reset();`, `other.set("x","y");`, `if let Some(s)=other.get_store(FILE){s.clear();}`,
 		`if let Some(s)=app.get_store(FILE){s.clear();}s.set("x",true);`,
+		`if store.has(dynamic()) {store.clear();}`,
+		`if store.has("x") && other() {store.clear();}`,
+		`if store.length() < limit() {store.clear();}`,
+		`if store.length() > 2_147_483_648usize {store.clear();}`,
+		`if store.is_empty(){store.clear();}else{other();}`,
+		`if other.has("x"){store.clear();}`,
+		`if let Some(x)=store.get("x"){store.clear();}else{store.set("new",x);}`,
+		`if let Some(x)=store.get("x"){let x=app.store(FILE)?;x.clear();}`,
+		`if let Some(x)=store.get("x"){store.set("new",x);}store.set("later",x);`,
+		`if store.get("x").and_then(|x|other.as_bool()).unwrap_or(false){store.clear();}`,
+		`if store.get("x").and_then(|x|x.as_bool()).unwrap_or(fallback()){store.clear();}`,
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupStoreCargo, storeSource(`let store=app.store(FILE)?;store.set("theme","light");`+bad))
 		if strings.Contains(main, "tauriplugin.OpenStore(") || !strings.Contains(strings.Join(r.Warnings, " "), "port the Rust setup callback") {

@@ -17,6 +17,7 @@ type setupStep struct {
 	nativeView        bool
 	openedURLs        bool
 	storeCall         string
+	storeRead         string
 	managed           string
 	id                int
 	optional, discard bool
@@ -52,8 +53,9 @@ var (
 // A Rust binding is local to its block. A reference from a nested block must
 // still cause the original lookup or creation to keep its handle in Go.
 type setupParser struct {
-	plugins map[string]setupRegistration
-	stores  map[string]string
+	plugins     map[string]setupRegistration
+	stores      map[string]string
+	storeValues map[string]string
 	*pluginBuilder
 	app  string
 	next int
@@ -103,6 +105,11 @@ func (p *setupParser) lookup(expr string) (label string, end int) {
 // to Option by .ok(). Do not strip ? from a preceding from_config call.
 func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map[string]*setupStep, pending *localBuilder) int {
 	if p.hasStore && pending == nil {
+		if kind == "Some" {
+			if end := p.readStoreValue(expr, step); end != 0 {
+				return end
+			}
+		}
 		if call, end := p.storeCall(expr, kind); end != 0 {
 			step.storeCall = call
 			return end
@@ -234,7 +241,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			return nil, false
 		}
 		// Do not move menu construction across a conditional boundary.
-		if len(menus.locals) > 0 && (condition != "" || setupIfLet.MatchString(rest)) {
+		if len(menus.locals) > 0 && condition != "" {
 			return nil, false
 		}
 		// Both body and rest are trimmed at the end.
@@ -260,33 +267,51 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			steps = append(steps, step)
 			continue
 		}
-		if guard := setupIfLet.FindStringSubmatch(body[pos:]); guard != nil {
-			if condition != "" && pending != nil {
+		if keyword, start := readIdent(body, pos); keyword == "if" {
+			if len(menus.locals) > 0 || condition != "" && pending != nil {
 				return nil, false
 			}
-			kind, name := guard[1], guard[2]
-			pos += len(guard[0])
-			n := p.condition(body[pos:], kind, step, bindings, pending)
-			pending = nil
-			if name == p.app || p.stores[name] != "" || n == 0 {
-				return nil, false
-			}
-			step.optional = true
 			child := maps.Clone(bindings)
-			if name != "_" {
-				if step.storeCall != "" {
-					if eventHandle(name) != nil {
+			var name string
+			if guard := setupIfLet.FindStringSubmatch(body[pos:]); guard != nil {
+				name = guard[2]
+				pos += len(guard[0])
+				n := p.condition(body[pos:], guard[1], step, bindings, pending)
+				pending = nil
+				if name == p.app || p.storeBinding(name) || n == 0 {
+					return nil, false
+				}
+				pos += n
+				step.optional = true
+				if name != "_" {
+					if (step.storeCall != "" || step.storeRead != "") && eventHandle(name) != nil {
 						return nil, false
 					}
-					p.stores[name] = "store" + strconv.Itoa(step.id)
-				} else {
-					child[name] = step
+					switch {
+					case step.storeCall != "":
+						p.stores[name] = "store" + strconv.Itoa(step.id)
+					case step.storeRead != "":
+						if p.storeValues == nil {
+							p.storeValues = map[string]string{}
+						}
+						p.storeValues[name] = step.storeValueName()
+					default:
+						child[name] = step
+					}
 				}
+			} else {
+				open := strings.IndexByte(masked[start:], '{')
+				if pending != nil || open < 0 || !p.storeCondition(body[start:start+open], step) {
+					return nil, false
+				}
+				pos = start + open
 			}
-			var ok bool
-			step.present, pos, ok = p.braced(body, pos+n, child)
+			step.present, pos, ok = p.braced(body, pos, child)
 			if step.storeCall != "" {
 				delete(p.stores, name)
+			}
+			if step.storeRead != "" && name != "" {
+				delete(p.storeValues, name)
 			}
 			// A Vec<Url> cannot also be used as a window handle.
 			if !ok || step.openedURLs && step.handle != "" {
@@ -331,7 +356,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			continue
 		}
 		if p.hasStore {
-			if m := setupLet.FindStringSubmatch(stmt); m != nil && (p.stores[m[1]] != "" || m[1] != "_" && eventHandle(m[1]) != nil && storeSetupCall.MatchString(stmt)) {
+			if m := setupLet.FindStringSubmatch(stmt); m != nil && (p.storeBinding(m[1]) || m[1] != "_" && eventHandle(m[1]) != nil && storeSetupCall.MatchString(stmt)) {
 				return nil, false
 			}
 			if pending == nil && len(menus.locals) == 0 {
@@ -756,6 +781,9 @@ func writeDiscardedCall(code *strings.Builder, call string) {
 
 func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 	for _, step := range steps {
+		if step.storeRead != "" {
+			fmt.Fprintf(code, "var %s json.RawMessage\nif found,err:=%s;err!=nil{return err}else ", step.storeValueName(), step.storeRead)
+		}
 		if step.guard != "" {
 			fmt.Fprintf(code, "if %s {\n", step.guard)
 			writeSetupBranches(code, step)
