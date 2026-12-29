@@ -153,6 +153,14 @@ func Run(opts Options) (Report, error) {
 		return Report{}, fmt.Errorf("create output dir %q: %w", outDir, err)
 	}
 
+	configs, err := configByPlatform(confRes)
+	if err != nil {
+		return Report{}, fmt.Errorf("read translated configuration: %w", err)
+	}
+	if err := checkLinkedOutput(outDir, projectRoot, srcTauriDir, confRes, configs); err != nil {
+		return Report{}, err
+	}
+
 	// Emit gouri.conf.json immediately so config output is never lost if later steps warn.
 	confOutPath := filepath.Join(outDir, "gouri.conf.json")
 	if err := os.WriteFile(confOutPath, confBytes, 0o644); err != nil {
@@ -172,10 +180,6 @@ func Run(opts Options) (Report, error) {
 		filesWritten = append(filesWritten, overlayPath)
 	}
 
-	configs, err := configByPlatform(confRes)
-	if err != nil {
-		return Report{}, fmt.Errorf("read translated configuration: %w", err)
-	}
 	caps, capWarnings, err := scanCapabilities(srcTauriDir, cfg.App.Security, configs)
 	if err != nil {
 		return Report{}, err

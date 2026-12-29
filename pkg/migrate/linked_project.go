@@ -160,15 +160,48 @@ func LoadLinkedProject(dir, goos string, overrides [][]byte) (*LinkedProject, er
 	if cli != nil {
 		configs[core.PlatformConfigFileName(goos)] = cli.effective
 	}
+	p, err := link.resolveFiles(dir, res, configs, false)
+	if err != nil {
+		return nil, err
+	}
+	if cli != nil {
+		p.CLIOverride = cli.delta
+		p.TauriConfig = cli.config.source
+	}
+	return p, nil
+}
+
+// Check the same three versions as build before touching any migration
+// output. A build can use a local edit in memory. Regenerating the copies
+// would erase that edit and turn it into a different permissions baseline.
+func checkLinkedOutput(dir, root, src string, res ProjectConfigResult, configs map[string]core.Config) error {
+	link, err := readProjectLink(dir)
+	if err != nil || link == nil {
+		return err
+	}
+	if !sameDirectory(link.Root, root) || !sameDirectory(link.Source, src) {
+		return fmt.Errorf("%s links to a different Tauri project, choose an empty --out directory", filepath.Join(dir, ProjectLinkName))
+	}
+	_, err = link.resolveFiles(dir, res, configs, true)
+	return err
+}
+
+func sameDirectory(a, b string) bool {
+	if a == b {
+		return true
+	}
+	first, err1 := os.Stat(a)
+	second, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(first, second)
+}
+
+func (link *projectLink) resolveFiles(dir string, res ProjectConfigResult, configs map[string]core.Config, writing bool) (*LinkedProject, error) {
+	src := link.Source
 	caps, _, err := sourceCapabilityFiles(src, needsJSON5Capabilities(src, configs))
 	if err != nil {
 		return nil, err
 	}
 	p := &LinkedProject{Files: map[string][]byte{core.ConfigFileName: res.ConfigJSON}}
-	if cli != nil {
-		p.CLIOverride = cli.delta
-		p.TauriConfig = cli.config.source
-	}
 	for name, data := range res.PlatformOverlays {
 		p.Files[name] = data
 	}
@@ -226,13 +259,16 @@ func LoadLinkedProject(dir, goos string, overrides [][]byte) (*LinkedProject, er
 			// The local copy agrees or only the original changed.
 			continue
 		case srcHash == generated:
+			if writing {
+				return nil, fmt.Errorf("%s has local changes in the Go backend, reconcile them or migrate to an empty --out directory", name)
+			}
 			if err == nil {
 				p.Files[name] = b
 			} else {
 				delete(p.Files, name)
 			}
 		default:
-			return nil, fmt.Errorf("%s changed both in the Go backend and in %s; reconcile the edits before building", name, src)
+			return nil, fmt.Errorf("%s changed both in the Go backend and in %s; reconcile the edits before building or migrating", name, src)
 		}
 	}
 	if _, ok := p.Files[core.ConfigFileName]; !ok {

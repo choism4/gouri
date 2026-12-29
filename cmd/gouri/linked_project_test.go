@@ -35,6 +35,60 @@ func linkedBackend(t *testing.T) (string, string) {
 	return src, report.OutputDir
 }
 
+func TestLinkedProjectRepeatMigration(t *testing.T) {
+	src, dir := linkedBackend(t)
+	initMod := false
+	run := func() error {
+		_, err := migrate.Run(migrate.Options{SourcePath: src, OutputDir: dir, NoCompat: true, InitMod: &initMod})
+		return err
+	}
+	read := func(p string) string {
+		t.Helper()
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	config := filepath.Join(dir, core.ConfigFileName)
+	original := read(config)
+	link := filepath.Join(dir, migrate.ProjectLinkName)
+	base := read(link)
+	grant := filepath.Join(dir, "capabilities", "old", "grants.json")
+	source := filepath.Join(src, "capabilities", "old", "grants.json")
+	initial := read(grant)
+	local := strings.Replace(initial, "allow-old", "allow-new", 1)
+	writeTestFile(t, grant, local)
+	writeTestFile(t, filepath.Join(src, "tauri.conf.json"), `{"identifier":"org.example.notes","productName":"New"}`)
+	if err := run(); err == nil || !strings.Contains(err.Error(), "grants.json") {
+		t.Fatalf("local permission: %v", err)
+	}
+	if read(config) != original || read(link) != base || read(grant) != local {
+		t.Fatal("migration overwrote the existing files before checking permissions")
+	}
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err == nil || !strings.Contains(err.Error(), "changed both") {
+		t.Fatalf("permission conflict: %v", err)
+	}
+	if read(grant) != local {
+		t.Fatal("local change lost after a conflicting revocation")
+	}
+	writeTestFile(t, grant, initial)
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(grant); !os.IsNotExist(err) || !strings.Contains(read(config), "New") {
+		t.Fatal("did not propagate source-only updates")
+	}
+	changed := strings.Replace(read(config), "New", "Local", 1)
+	writeTestFile(t, config, changed)
+	if err := run(); err == nil || !strings.Contains(err.Error(), core.ConfigFileName) || read(config) != changed {
+		t.Fatalf("local configuration lost: %v", err)
+	}
+}
+
 func TestLinkedProjectEmbed(t *testing.T) {
 	src, dir := linkedBackend(t)
 	writeTestFile(t, filepath.Join(dir, "go.mod"), "module example.org/notes\n\ngo 1.25\n")
