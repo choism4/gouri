@@ -259,6 +259,11 @@
    {"step": "outside-scope", "facts": {"asset.status": 403, "asset.contentType": null, "asset.contentLength": null, "asset.acceptRanges": null, "asset.contentRange": null, "asset.bodyLen": 0}, "darwin": {"facts": {"asset.contentLength": "0"}}},
    {"step": "unicode-spaces", "facts": {"asset.status": 200, "asset.acceptRanges": null, "asset.contentRange": null}}
   ],
+  "file-picker": [
+   {"step": "place"},
+   {"step": "activate"},
+   {"step": "cancel", "facts": {"file.cancel": true, "page.main.dom.hasFocus": true}, "events": ["runtime:main.picker.click", "runtime:main.picker.cancel"], "inputs": ["click 0", "press Escape"]}
+  ],
   "dialog": [
    {"step": "place"},
    {"step": "activate"},

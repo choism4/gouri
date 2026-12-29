@@ -317,6 +317,7 @@ func stage6Scenarios() []scenario {
 		{name: "window-state", title: "Window state save, restore, and cross-runtime handoff", do: windowStateScenario},
 		{name: "single-instance", title: "Single-instance callback and second-process exit code", do: singleInstanceScenario},
 		{name: "asset-protocol", title: "Asset protocol convertFileSrc, ranges, scope, and Unicode", do: assetProtocolScenario},
+		{name: "file-picker", title: "Dismiss the native HTML file chooser with one Escape", do: filePicker},
 		{name: "dialog", title: "Native dialogs (message, ask, confirm, open, save)", do: dialogScenario},
 		{name: "shell-opener", title: "Shell spawn/kill/scope and opener URL refusal", do: shellOpenerScenario},
 		{name: "clipboard", title: "Clipboard text, HTML, secret and images, with other programs", do: clipboardScenario},
@@ -635,6 +636,32 @@ func (a *app) waitDialogResult(tag string, timeout time.Duration) map[string]any
 			return nil
 		}
 	}
+}
+
+// Match the single-key cancellation in Gate 4 on the same HTML control.
+// Keep the chooser, page events, focus and all native observations in the trace.
+func filePicker(r *run) {
+	r.activate()
+	r.step("cancel", func() error {
+		if err := r.click("main", "#picker")(); err != nil {
+			return err
+		}
+		if err := r.app.waitPage("main", "picker.click", 5*time.Second); err != nil {
+			return err
+		}
+		if err := r.app.waitForPicker(); err != nil {
+			return err
+		}
+		time.Sleep(700 * time.Millisecond)
+		if err := r.in.Press(osinput.KeyEscape, 0); err != nil {
+			return err
+		}
+		if err := r.app.waitPage("main", "picker.cancel", 10*time.Second); err != nil {
+			return err
+		}
+		r.putFact("file.cancel", true)
+		return nil
+	})
 }
 
 func dialogScenario(r *run) {

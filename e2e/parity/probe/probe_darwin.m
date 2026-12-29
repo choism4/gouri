@@ -246,6 +246,9 @@ static NSDictionary *snapshot(void) {
   NSApplication *app = NSApp;
   if (!app) return @{ @"error": @"no NSApplication yet" };
   NSMutableDictionary *out = [NSMutableDictionary dictionary];
+  NSWindow *key = app.keyWindow;
+  out[@"fileChooserReady"] = @(app.isActive && [key isKindOfClass:NSOpenPanel.class] &&
+                              key.isKeyWindow && key.isVisible && key.firstResponder != nil);
   out[@"app"] = @{
     @"class": className(app), @"systemClass": systemName(app),
     @"active": @(app.isActive), @"hidden": @(app.isHidden), @"running": @(app.isRunning),

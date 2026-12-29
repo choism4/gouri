@@ -197,6 +197,12 @@
       w.once("tauri://error", function (e) { reject(e.payload); });
     });
   }
+  ["click", "cancel", "change"].forEach(function (kind) {
+    var picker = $("#picker");
+    picker.addEventListener(kind, function (e) {
+      obs("picker." + kind, { files: picker.files.length, trusted: e.isTrusted });
+    });
+  });
   function onClick(id, fn) { $("#" + id).addEventListener("click", fn); }
   onClick("btn-maximize", function () { call("toggleMaximize", function () { return self.toggleMaximize(); }); });
   onClick("btn-minimize", function () { call("minimize", function () { return self.minimize(); }); });
