@@ -331,7 +331,7 @@ func TestDecodedChunkRemainder(t *testing.T) {
 func TestDecodedAcrossBuffers(t *testing.T) {
 	data := make([]byte, 12633)
 	_, _ = rand.New(rand.NewSource(73)).Read(data)
-	for _, encoding := range []string{"zstd", "br"} {
+	for _, encoding := range []string{"zstd", "br", "deflate", "gzip"} {
 		t.Run(encoding, func(t *testing.T) {
 			wire := encodeForTest(t, encoding, data)
 			for _, size := range []int{decodedChunk, 8192} {

@@ -142,8 +142,16 @@ The `reqwest` version in `Cargo.lock` selects the header order and the
 decoded read size. Versions 0.12.15 through 0.12.24 read up to 8 KiB
 and leave zero-length responses alone. Starting in 0.12.25 the client
 uses tower-http, which reads up to 4 KiB and checks only the first
-`Content-Encoding` field. A large partial compressed block can delay
-a read in Go. Check applications that rely on the timing of each chunk.
+`Content-Encoding` field. A short read leaves the remaining capacity
+for the next read. For example, a 1 KiB fragment in a 4 KiB buffer
+leaves up to 3 KiB for the next call.
+
+Streaming gzip and deflate can deliver bytes from the middle of a block
+while waiting for the next packet. Zstandard can also deliver part of a
+raw block at the beginning of a frame. A compressed Zstandard block or
+a raw block after a compressed one can require more input. Packet timing
+and the last bytes delivered before a decoding error can still vary.
+Always check for read errors, including after receiving data.
 
 The HTTP plugin reads the percent-encoded `client-config` header starting
 in 2.9. Invalid options report a line number and byte column in the
