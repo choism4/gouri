@@ -22,7 +22,7 @@ with `macos_arm64=true`. Both the Tauri build and the drivers will use that
 runner type. Windows still runs alongside it. For example:
 
 ```sh
-gh workflow run parity.yml --ref "$(git branch --show-current)" -f macos_arm64=true -f only='^(drag-command|drag-region|tray)$' -f runs=8
+gh workflow run parity.yml --ref "$(git branch --show-current)" -f macos_arm64=true -f only='^(drag-command|drag-region|tray|tray-setup)$' -f runs=8
 ```
 
 To check whether the first launch on a fresh desktop affects the result,
@@ -197,6 +197,17 @@ In particular:
 * the sample app enables the Tauri features `tray-icon` and `image-png`, and
   links serde and serde_json itself. A default Tauri app can be built with other
   features of the shared crates.
+
+### Tray callbacks
+
+`tray` creates the icon and menu from JavaScript. `tray-setup` registers
+an equivalent icon and menu in the backend during setup. Both use the same
+PNG and the same physical clicks. For the setup case, the host stream
+records the button, state and icon ID at the global and per-icon listeners,
+in delivery order, and the menu item ID selected with the keyboard.
+The check for a clickable status item runs in a separate Tauri process
+with the same startup options. A host without a clickable tray cannot
+provide evidence for either runtime.
 
 ## Not covered
 

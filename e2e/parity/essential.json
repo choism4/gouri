@@ -150,6 +150,15 @@
    {"step": "escape", "inputs": ["press Escape"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
    {"step": "quit", "events": ["host.destroyed"]}
   ],
+  "tray-setup": [
+   {"step": "place"},
+   {"step": "activate"},
+   {"step": "left-click", "events": ["host.tray-global", "host.tray-local"], "inputs": ["click 0"], "windows": {"facts": {"native.otherVisibleWindows.#32768": 1}}, "darwin": {"events": ["native.NSMenuDidBeginTracking"]}},
+   {"step": "choose-first", "events": ["host.tray-menu"], "inputs": ["press Down", "press Return"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
+   {"step": "right-click", "events": ["host.tray-global", "host.tray-local"], "inputs": ["click 1"], "windows": {"facts": {"native.otherVisibleWindows.#32768": 1}}, "darwin": {"events": ["native.NSMenuDidBeginTracking"]}},
+   {"step": "escape", "inputs": ["press Escape"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
+   {"step": "quit", "events": ["host.destroyed"]}
+  ],
   "dpi": [
    {"step": "place"},
    {"step": "activate"},

@@ -134,6 +134,9 @@ func run(logger *slog.Logger) error {
 		}),
 	}
 
+	if os.Getenv("PARITY_SETUP_TRAY") == "1" {
+		opts = append(opts, gourirt.WithOnTrayIconEvent(trayClick("tray-global")), gourirt.WithSetup(setupTray))
+	}
 	app, err := gourirt.NewApp(opts...)
 	if err != nil {
 		return fmt.Errorf("new app: %w", err)
@@ -268,6 +271,35 @@ func withWindows(config []byte, windows string) ([]byte, error) {
 	}
 	app["windows"] = list
 	return json.Marshal(doc)
+}
+
+// setupTray and setup_tray in the Tauri app use the same bytes, items and
+// listeners. Report physical button transitions through the host pipe.
+func setupTray(app core.App) error {
+	icon, err := embeddedDist.ReadFile("dist/tray.png")
+	if err != nil {
+		return err
+	}
+	id, tooltip, left := "parity-tray", "Parity tray", true
+	return gourirt.AddTrayIcon(app, gourirt.TrayIconOptions{
+		ID: &id, IconData: icon, Tooltip: &tooltip, ShowMenuOnLeftClick: &left,
+		Menu: &gourirt.AppMenu{Items: []core.MenuItem{
+			{ID: "first", Label: "First item"},
+			{ID: "second", Label: "Second item"},
+		}},
+		OnTrayIconEvent: trayClick("tray-local"),
+		OnMenuEvent: func(_ gourirt.MenuApp, id string) {
+			host("tray-menu", map[string]any{"id": id})
+		},
+	})
+}
+
+func trayClick(listener string) gourirt.TrayIconEventHandler {
+	return func(_ gourirt.TrayApp, e gourirt.TrayIconEvent) {
+		if e.Type == gourirt.TrayIconEventClick {
+			host(listener, map[string]any{"id": e.ID, "button": e.Button.String(), "state": e.ButtonState.String()})
+		}
+	}
 }
 
 // registerTray adds the tray and menu commands, which Tauri has built in and

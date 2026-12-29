@@ -339,6 +339,10 @@ func scenarios() []scenario {
 			r.step("press-again", r.chord('k', osinput.Ctrl|osinput.Shift))
 		}})
 	}
+	list = append(list, scenario{name: "tray-setup", title: "Tray icon created in setup, click listeners and menu", blocked: checkTrayPoint, do: func(r *run) {
+		r.activate()
+		driveTray(r)
+	}})
 	return list
 }
 
@@ -470,6 +474,10 @@ func noTray(r *run) error {
 	if _, err := r.app.ask("main", "tray", map[string]any{"menuOnLeft": true}, 10*time.Second); err != nil {
 		return fmt.Errorf("creating the tray icon failed on Tauri: %w", err)
 	}
+	return checkTrayPoint(r)
+}
+
+func checkTrayPoint(r *run) error {
 	time.Sleep(time.Second)
 	_, err := r.app.trayPoint()
 	// Quit through the app, so its icon goes away with it.
@@ -484,6 +492,10 @@ func noTray(r *run) error {
 func tray(r *run) {
 	r.activate()
 	r.step("create", r.page("main", "tray", map[string]any{"menuOnLeft": true}))
+	driveTray(r)
+}
+
+func driveTray(r *run) {
 	click := func(b osinput.Button) func() error {
 		return func() error {
 			p, err := r.revealTray()

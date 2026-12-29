@@ -267,6 +267,9 @@ func prepare(o options, in *hands, s scenario, u *undo, bin, sentinel string) (a
 			return nil, err
 		}
 	}
+	if s.name == "tray-setup" {
+		o.extraEnv = append(o.extraEnv, "PARITY_SETUP_TRAY=1")
+	}
 	o.args = s.args
 	return startApp(o, bin, s.config(), sentinel)
 }
