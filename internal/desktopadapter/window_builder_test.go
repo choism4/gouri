@@ -8,9 +8,11 @@ import (
 
 	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -122,5 +124,46 @@ func TestWebviewWindowBuilder(t *testing.T) {
 	}
 	if prepared != 3 {
 		t.Errorf("factory prepared %d windows", prepared)
+	}
+}
+
+func TestWebviewWindowLookup(t *testing.T) {
+	guitest.Headless(t, "in-memory native window and webviews")
+	n, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	pair, err := tauri.NewWebviewWindowBuilder(n.Handle(), "editor", tauriutils.DefaultWebviewUrl()).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &App{native: n, phase: running, opts: Options{Hooks: NewHooks(Callbacks{})}}
+	a.adopt(pair.Window)
+	w, ok := a.WindowByLabel("editor")
+	if !ok {
+		t.Fatal("missing window")
+	}
+	if got := WebviewWindowFor(w); got == nil || got.Window != pair.Window || got.Webview != pair.Webview {
+		t.Fatal("wrong webview window")
+	}
+	child, err := pair.Window.AddChild(tauri.NewWebviewBuilder("side", tauriutils.DefaultWebviewUrl()), dpi.LogicalPosition{}, dpi.LogicalSize{Width: 50, Height: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if WebviewWindowFor(w) != nil {
+		t.Fatal("lookup presented a multi-view parent as a single webview window")
+	}
+	if err := child.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := WebviewWindowFor(w); got == nil || got.Window != pair.Window {
+		t.Fatal("missing window after closing child")
+	}
+	if err := pair.Webview.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if WebviewWindowFor(w) != nil || WebviewWindowFor(nil) != nil {
+		t.Fatal("lookup succeeded without a webview")
 	}
 }

@@ -253,3 +253,21 @@ func (b *WebviewWindowBuilder) BackgroundThrottling(policy tauriutils.Background
 func (b *WebviewWindowBuilder) ScrollBarStyle(style tauriruntime.ScrollBarStyle) *WebviewWindowBuilder {
 	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ScrollBarStyle(style) })
 }
+
+// WebviewWindowFor keeps the exact native window of this handle. A window
+// opened later under the same label must not take its place.
+func WebviewWindowFor(w core.Window) *tauri.WebviewWindow {
+	native, ok := w.(interface{ live() *tauri.Window })
+	if !ok {
+		return nil
+	}
+	win := native.live()
+	if win == nil {
+		return nil
+	}
+	pair := win.GetWebviewWindow(win.Label())
+	if pair == nil || pair.Window != win {
+		return nil
+	}
+	return pair
+}
