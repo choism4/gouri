@@ -236,11 +236,19 @@ func TestMigratedChildWebviews(t *testing.T) {
 	for _, version := range []string{"2.12.7", "2.13.1"} {
 		t.Run(version, func(t *testing.T) {
 			compareMigratedWebview(t, "childviews", version, "path/filepath", map[string]string{
-				"CallingView": `return ipc.NativeWindowLabelFromContext(ctx)+"/"+ipc.NativeWebviewLabelFromContext(ctx),nil`,
-				"NeedWhole":   `return ipc.NativeWindowLabelFromContext(ctx),nil`,
-				"NeedBefore":  `return fmt.Sprintf("%s:%d",ipc.NativeWindowLabelFromContext(ctx),args.Number),nil`,
-				"NeedAfter":   `return fmt.Sprintf("%s:%d",ipc.NativeWindowLabelFromContext(ctx),args.Number),nil`,
-				"ExeDir":      `exe,err:=os.Executable();return filepath.Dir(exe),err`,
+				"CallingView": `window,err:=gourirt.WindowFromContext(ctx)
+    if err!=nil{return "",err}
+    view,err:=gourirt.WebviewFromContext(ctx)
+    if err!=nil{return "",err}
+    if view.WindowLabel()!=window.Label(){return "",fmt.Errorf("wrong webview parent")}
+    if err:=view.Eval("window.__commandHits = (window.__commandHits || 0) + 1");err!=nil{return "",err}
+    return window.Label()+"/"+view.Label(),nil`,
+				"NeedWhole": `window,err:=gourirt.WebviewWindowFromContext(ctx)
+    if err!=nil{return "",err}
+    return window.Label(),nil`,
+				"NeedBefore": `return fmt.Sprintf("%s:%d",ipc.NativeWindowLabelFromContext(ctx),args.Number),nil`,
+				"NeedAfter":  `return fmt.Sprintf("%s:%d",ipc.NativeWindowLabelFromContext(ctx),args.Number),nil`,
+				"ExeDir":     `exe,err:=os.Executable();return filepath.Dir(exe),err`,
 			})
 		})
 	}
@@ -390,6 +398,9 @@ version = "`+version+`"
 		code = strings.Replace(code, "import (", "import (\n\"github.com/choism4/gouri/pkg/ipc\"\n", 1)
 	}
 	imports := "import (\n\"os\"\n"
+	if fixture == "childviews" {
+		imports += "gourirt \"github.com/choism4/gouri/pkg/runtime\"\n"
+	}
 	if extraImport != "" {
 		imports += "\"" + extraImport + "\"\n"
 	}

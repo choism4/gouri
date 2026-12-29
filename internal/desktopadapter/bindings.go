@@ -250,22 +250,32 @@ type channelDocument struct {
 // CheckWebviewWindow resolves the injected handle against the live registry.
 // Even a call from the primary view fails while a sibling shares its window.
 func (v channelDocument) CheckWebviewWindow() error {
-	message := port.NewInvokeMessage(v.Webview, v.doc.command, port.InvokeBody{}, nil)
-	_, err := tauri.WebviewWindowFromCommand(port.CommandItem{Message: &message})
+	_, err := v.CommandWebviewWindow()
 	return err
+}
+
+// CommandWebviewWindow uses the same pair and eligibility check for both
+// argument validation and access from a Go command body.
+func (v channelDocument) CommandWebviewWindow() (*tauri.WebviewWindow, error) {
+	if !v.doc.live() {
+		return nil, ErrWindowClosed
+	}
+	message := port.NewInvokeMessage(v.Webview, v.doc.command, port.InvokeBody{}, nil)
+	return tauri.WebviewWindowFromCommand(port.CommandItem{Message: &message})
 }
 
 // ResolveCommandImage uses the resource table of the invoking document.
 // A label could already belong to a replacement view.
 func (v channelDocument) ResolveCommandImage(input image.JsImage) (*image.Image, error) {
-	w, err := v.commandWebview()
+	w, err := v.CommandWebview()
 	if err != nil {
 		return nil, err
 	}
 	return w.ResolveImage(input)
 }
 
-func (v channelDocument) commandWebview() (*tauri.Webview, error) {
+// CommandWebview returns the invoking view only while its document is live.
+func (v channelDocument) CommandWebview() (*tauri.Webview, error) {
 	if !v.doc.live() {
 		return nil, ErrWindowClosed
 	}
@@ -276,7 +286,7 @@ func (v channelDocument) commandWebview() (*tauri.Webview, error) {
 // CommandWindow resolves the invoking webview's current parent. A
 // reparented child may no longer belong to its original window.
 func (v channelDocument) CommandWindow() (*tauri.Window, error) {
-	w, err := v.commandWebview()
+	w, err := v.CommandWebview()
 	if err != nil {
 		return nil, err
 	}

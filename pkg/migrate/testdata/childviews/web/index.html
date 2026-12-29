@@ -6,6 +6,7 @@ async function main() {
   const invoke = window.__TAURI_INTERNALS__.invoke
   const {app} = window.__TAURI__
   const caller = async () => {
+    const before = window.__commandHits || 0
     const results = []
     for (const [name,args] of [
       ["calling_view",{}], ["need_whole",{}],
@@ -15,6 +16,9 @@ async function main() {
     ]) {
       try { results.push({ok:await invoke(name,args)}) }
       catch(e) { results.push({err:String(e)}) }
+    }
+    if ((window.__commandHits || 0) !== before + 1) {
+      throw new Error("calling_view should evaluate once on the invoking webview")
     }
     return results
   }

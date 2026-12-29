@@ -11,9 +11,10 @@ Each layout reply contains the window's inner size, the main and child
 webview rectangles, then each document's viewport size. Both documents
 use the same origin. They share their measurements through localStorage.
 Eight records each exercise eight commands from one document. They check
-the injected window and webview labels, whether a WebviewWindow argument
-is available and which error wins when a number is missing or out of
-range. The test runs each app with private directories.
+the injected window and webview labels and increment a counter on the
+invoking page, including after reparenting. They check whether a
+WebviewWindow argument is available and which error wins when a number
+is missing or out of range. Each run uses private directories.
 
 To record the replies in an isolated Linux desktop at scale 1, copy
 `e2e/parity/app/src-tauri/icons/32x32.png` from the repository to

@@ -1011,11 +1011,8 @@ func generateBackendGoWithFallback(
 					case "AppHandle":
 						fmt.Fprintf(&buf, "\t// Use b.app for the injected AppHandle %s.\n", ip.RustName)
 						continue
-					case "Window", "WebviewWindow":
-						fmt.Fprintf(&buf, "\t// Read the label of %s with ipc.NativeWindowLabelFromContext(ctx).\n", ip.RustName)
-						continue
-					case "Webview":
-						fmt.Fprintf(&buf, "\t// Read the label of %s with ipc.NativeWebviewLabelFromContext(ctx).\n", ip.RustName)
+					case "Window", "WebviewWindow", "Webview":
+						fmt.Fprintf(&buf, "\t// For the desktop %s %s use gourirt.%sFromContext(ctx) from github.com/choism4/gouri/pkg/runtime.\n", ip.injectedKind, ip.RustName, ip.injectedKind)
 						continue
 					}
 				}
