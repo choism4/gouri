@@ -191,12 +191,47 @@ func dmgDetachTarget(output []byte, mount string) string {
 func detachDMG(run releaseCommandRunner, target string, wait func(time.Duration)) error {
 	for attempt := 0; ; attempt++ {
 		err := dmgCommand(run, "hdiutil", "detach", target)
-		var exit interface{ ExitCode() int }
-		if err == nil || attempt >= 2 || !errors.As(err, &exit) || exit.ExitCode() != 16 {
+		if err == nil || attempt >= 2 || !dmgBusy(err) {
 			return err
 		}
 		wait((2 << attempt) * time.Second)
 	}
+}
+
+func dmgBusy(err error) bool {
+	var exit interface{ ExitCode() int }
+	return errors.As(err, &exit) && exit.ExitCode() == 16
+}
+
+// If the ordinary retries still report EBUSY, ask Disk Arbitration to
+// coordinate a normal eject. The device name may have been recycled while
+// waiting. Check both the original mount and its device before proceeding.
+// Never force an eject or follow a replacement mount.
+func ejectBusyDMG(run releaseCommandRunner, mount, target string, original os.FileInfo, busy error) error {
+	if original == nil || !original.IsDir() || !dmgDevice.MatchString(target) {
+		return busy
+	}
+	info, err := os.Lstat(mount)
+	if err != nil || !os.SameFile(original, info) {
+		return busy
+	}
+	raw, err := run("diskutil", "info", "-plist", mount)
+	if err != nil {
+		return errors.Join(busy, formatReleaseCmdErr("verify busy image", err, raw))
+	}
+	metadata, err := parsePlistXML(raw)
+	if err != nil || metadata["MountPoint"] != mount {
+		return busy
+	}
+	node, _ := metadata["DeviceNode"].(string)
+	parts := dmgDevice.FindStringSubmatch(node)
+	if parts == nil || target != node && target != parts[1] {
+		return busy
+	}
+	if err := dmgCommand(run, "diskutil", "eject", mount); err != nil {
+		return errors.Join(busy, err)
+	}
+	return nil
 }
 
 // Keep the mount outside the staging tree. A failed detach must never expose
@@ -218,12 +253,17 @@ func (v dmgVolume) finish(volumes string, run releaseCommandRunner, wait func(ti
 		return formatReleaseCmdErr("hdiutil attach", err, attachment)
 	}
 	target := dmgDetachTarget(attachment, mount)
+	info, statErr := os.Lstat(mount)
 	defer func() {
-		if detach := detachDMG(run, target, wait); detach != nil {
+		detach := detachDMG(run, target, wait)
+		if dmgBusy(detach) {
+			detach = ejectBusyDMG(run, mount, target, info, detach)
+		}
+		if detach != nil {
 			err = errors.Join(err, fmt.Errorf("detach disk image %s: %w", target, detach))
 		}
 	}()
-	if info, statErr := os.Lstat(mount); target == mount || statErr != nil || !info.IsDir() {
+	if target == mount || statErr != nil || !info.IsDir() {
 		return fmt.Errorf("hdiutil did not confirm the disk image mount at %s", mount)
 	}
 	if v.icon {

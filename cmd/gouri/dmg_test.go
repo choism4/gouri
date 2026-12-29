@@ -327,3 +327,51 @@ func TestDMGUnconfirmedVolume(t *testing.T) {
 		t.Errorf("unexpected journal change: %v", err)
 	}
 }
+
+func TestBusyDMGEjectChecksMountAndDevice(t *testing.T) {
+	dir := t.TempDir()
+	original, err := os.Lstat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := exitCodeError{code: 16, err: errors.New("resource busy")}
+	for _, tc := range []struct {
+		device, point, target string
+		eject, ok             bool
+	}{
+		{"/dev/disk21s1", dir, "/dev/disk21", true, true},
+		{"/dev/disk21s1", dir, "/dev/disk21s1", true, true},
+		{"/dev/disk21s1", dir, "/dev/disk21", true, false},
+		{"/dev/disk210s1", dir, "/dev/disk21", false, false},
+		{"/dev/disk21s1", dir, "/dev/disk21s2", false, false},
+		{"/dev/disk21s1", "/Volumes/other", "/dev/disk21", false, false},
+		{"/dev/disk21s1", dir, dir, false, false},
+	} {
+		ejected := false
+		run := func(name string, args ...string) ([]byte, error) {
+			if name != "diskutil" {
+				t.Fatalf("unexpected %s", name)
+			}
+			if slices.Equal(args, []string{"info", "-plist", dir}) {
+				xml := `<plist><dict><key>MountPoint</key><string>` + html.EscapeString(tc.point) + `</string><key>DeviceNode</key><string>` + tc.device + `</string></dict></plist>`
+				return []byte(xml), nil
+			}
+			if !slices.Equal(args, []string{"eject", dir}) {
+				t.Fatalf("unexpected args %v", args)
+			}
+			ejected = true
+			if !tc.ok {
+				return nil, errors.New("still busy")
+			}
+			return nil, nil
+		}
+		err := ejectBusyDMG(run, dir, tc.target, original, busy)
+		if ejected != tc.eject || (err == nil) != tc.ok || err != nil && !errors.Is(err, busy) {
+			t.Errorf("%+v eject=%t err=%v", tc, ejected, err)
+		}
+	}
+	noCall := func(string, ...string) ([]byte, error) { t.Fatal("mount changed"); return nil, nil }
+	if err := ejectBusyDMG(noCall, t.TempDir(), "/dev/disk21", original, busy); !errors.Is(err, busy) {
+		t.Fatal(err)
+	}
+}
