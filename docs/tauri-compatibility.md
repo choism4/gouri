@@ -1329,8 +1329,15 @@ a `*gourirt.URIResponse` and can edit the response in place. On Linux,
 WebKitGTK can share the first app protocol handler across webviews using
 the same web context. In that case a resource callback on the first
 view also affects the other views. The custom protocol context still
-reports the requesting view's label. Migration reports callbacks whose
-bodies need to be ported to Go.
+reports the requesting view's label.
+
+Migration keeps supported inline callbacks on the original builder. They
+can set, append or remove literal headers, assign common HTTP statuses and
+replace the body with literal bytes. Conditions may compare the method or
+path, including prefix, suffix and substring tests. `request.Path()` returns
+the encoded path without the query. For example, `/files/a%20b?x=2` yields
+`/files/a%20b`. When a callback needs a helper, dynamic data or an unknown
+branch, the report points to `OnWebResourceRequest` for a manual port.
 
 ### Popup, download and permission handlers
 

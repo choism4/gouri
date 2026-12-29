@@ -20,6 +20,16 @@ type URIRequest struct {
 	Body    []byte
 }
 
+// Path returns the HTTP request path without the query, preserving
+// escapes as in Request::uri().path(). Invalid URIs yield an empty path.
+func (r URIRequest) Path() string {
+	uri, err := http.ParseURI(r.URI)
+	if err != nil {
+		return ""
+	}
+	return uri.Path()
+}
+
 // URIResponse is a response to the webview. Status zero means 200. Version
 // defaults to HTTP/1.1. Header values with the same name stay separate.
 type URIResponse struct {

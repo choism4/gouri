@@ -324,7 +324,7 @@ func (s childSetup) webviewBuilder(stmt string) string {
 			}
 			expr += "." + rustIdentToGoPascal(method) + "(" + handler + ")"
 		case "auto_resize", "disable_drag_drop_handler", "enable_clipboard_access", "disable_javascript", "background_color",
-			"background_throttling", "scroll_bar_style", "on_new_window", "on_download", "on_permission_request", "on_navigation", "initialization_script", "initialization_script_for_all_frames",
+			"background_throttling", "scroll_bar_style", "on_new_window", "on_download", "on_permission_request", "on_navigation", "on_web_resource_request", "initialization_script", "initialization_script_for_all_frames",
 			"user_agent", "additional_browser_args", "data_directory", "extensions_path", "proxy_url", "limit_navigations_to_app_bound_domains", "profile_identifier", "data_store_identifier", "focused", "transparent", "accept_first_mouse", "incognito",
 			"zoom_hotkeys_enabled", "browser_accelerator_keys", "browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview", "use_https_scheme":
 			edit := s.nativeEdit(method, arg)

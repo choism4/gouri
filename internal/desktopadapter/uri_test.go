@@ -23,7 +23,7 @@ func TestURIHandlersAndAssets(t *testing.T) {
 	response := http.NewResponse([]byte("before"))
 	data := []byte{1, 0, 255}
 	WebResourceRequest(func(r URIRequest, out *URIResponse) {
-		if r.Method != "POST" || r.URI != uri || r.Version != "HTTP/1.1" || !slices.Equal(r.Headers.Values("x-entry"), []string{"one", "two"}) || !bytes.Equal(r.Body, req.Body) {
+		if r.Method != "POST" || r.URI != uri || r.Path() != "/a%20b" || r.Version != "HTTP/1.1" || !slices.Equal(r.Headers.Values("x-entry"), []string{"one", "two"}) || !bytes.Equal(r.Body, req.Body) {
 			t.Errorf("request %#v", r)
 		}
 		r.Body[0] = 99

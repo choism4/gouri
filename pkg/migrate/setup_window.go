@@ -11,6 +11,7 @@ import (
 type desktopSetup struct {
 	uriProtocols     bool
 	resourceRequests bool
+	setupResources   int
 	runHandler       string
 	runReturn        bool
 	manualRun        bool
@@ -72,7 +73,8 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	builders := 0
 	managed := 0
 	var pages int
-	var needsRun, uriProtocols, resourceRequests bool
+	var needsRun, uriProtocols bool
+	var resourceRequests int
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
 		if m.path != "crate" {
@@ -92,7 +94,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			}
 			ops := fn.setupOperations(masked)
 			uriProtocols = uriProtocols || uriRegistration.MatchString(masked)
-			resourceRequests = resourceRequests || resourceRequest.MatchString(ops)
+			resourceRequests += len(resourceRequest.FindAllStringIndex(ops, -1))
 			fn.conditional = !allDesktops
 			builders++
 			hasSetupCall := strings.Contains(ops, "setup")
@@ -141,7 +143,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 		plan = desktopSetup{manualRun: needsRun}
 	}
 	plan.uriProtocols = uriProtocols
-	plan.resourceRequests = resourceRequests
+	plan.resourceRequests = resourceRequests > plan.setupResources
 	plan.pageCallbacks = pages > 0
 	plan.manualPage = plan.manualPage || pages > 0 && plan.pageLoad == "" && len(plan.viewEvents) == 0 && len(plan.steps) == 0
 	plan.manualState = managed > len(plan.managedValues())
@@ -246,6 +248,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			plan.setupMenu = appMenuCall.MatchString(body)
 			plan.steps = b.setupWindowCalls(fn.body[open+1:end-1], fn)
 			if len(plan.steps) > 0 {
+				plan.setupResources = len(resourceRequest.FindAllStringIndex(body, -1))
 				pendingPages -= len(pageCallback.FindAllStringIndex(body, -1))
 				remaining -= len(windowListener.FindAllStringIndex(body, -1))
 				registered := len(appMenuListener.FindAllStringIndex(body, -1))
@@ -607,6 +610,11 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		}
 	case "on_new_window", "on_download", "on_permission_request":
 		arg = b.webviewPolicy(method, arg)
+		if arg == "" {
+			return ""
+		}
+	case "on_web_resource_request":
+		arg = b.resourceHandler(arg)
 		if arg == "" {
 			return ""
 		}

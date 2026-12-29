@@ -326,7 +326,7 @@ func Run(opts Options) (Report, error) {
 		if pluginBlock.desktop.uriProtocols {
 			warnings = append(warnings, "port the custom URI callbacks in main.go with gourirt.WithURISchemeProtocol or gourirt.WithAsynchronousURISchemeProtocol, using the original scheme names, webview labels and response headers")
 		}
-		if pluginBlock.desktop.resourceRequests {
+		if pluginBlock.desktop.resourceRequests || len(mainWritten) == 0 && pluginBlock.desktop.setupResources > 0 {
 			warnings = append(warnings, "port on_web_resource_request with OnWebResourceRequest on the original webview builder before Build")
 		}
 		if pluginBlock.desktop.manualPage || pluginBlock.desktop.pageCallbacks && len(mainWritten) == 0 {
