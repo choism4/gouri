@@ -133,6 +133,10 @@ func (b *pluginBuilder) managedRecord(expr string) (string, string) {
 		}
 		if rec.managed {
 			f.GoType = typ
+		} else if strings.HasPrefix(typ, "*") {
+			if typ != f.GoType {
+				return "", ""
+			}
 		} else if strings.Contains(typ, "tauricmd.") || strings.HasPrefix(typ, "[]") || strings.HasPrefix(typ, "map[") {
 			// Serde fields can have a different representation for the
 			// same Rust element type. Keep state-only collections separate.
@@ -163,6 +167,13 @@ func (b *pluginBuilder) stateField(m *rustModule, rust, expr string) (string, st
 			return "", ""
 		}
 		return wrapState(wrapper, nested, v)
+	}
+	if generic && standardOption(m, base) {
+		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))
+		if !ok || inner == "" {
+			return "", ""
+		}
+		return b.managedOption(expr, m, inner)
 	}
 	if generic && standardHashMap(base) {
 		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))

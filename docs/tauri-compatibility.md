@@ -1851,6 +1851,17 @@ Use `RLock` and `RUnlock` for read-only access to a reader/writer lock.
 These types use Go mutexes. Port code that depends on the order in
 which tasks acquire a lock or on a custom reader limit manually.
 
+For managed `Option<T>` values, the command binding uses a pointer.
+A registered `None::<String>` passes a `tauricmd.State[*string]` to the
+command. Its inner pointer holds `nil`. This is distinct from a missing
+registration, `Some(String::new())` and a separate `State<String>`.
+With `Mutex<Option<String>>`, use `stateRecent.Inner().Value` under
+the lock to read or replace the pointer. Set it to `nil` to clear it.
+Migration can infer `Some` with supported literals. For `None` it needs
+a declared field type or an explicit type, such as `None::<u16>`,
+`Option::<String>::None` or `Mutex::<Option<String>>::new(None)`.
+Unsupported initializers require registration in the Go backend.
+
 A standard `HashMap<String, String>` is a Go `map[string]string`.
 The same lock and state rules apply to maps. For supported scalar
 types, migration keeps `HashMap::from` entries, typed empty maps and

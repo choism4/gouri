@@ -44,6 +44,9 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 	if !generic && (path == "tauri::Env" || path == "tauri::utils::Env" || path == "tauri_utils::Env") && idx.lookup(m, base) == nil && idx.enums.lookup(m, base) == nil {
 		return "tauri::Env"
 	}
+	if len(args) == 1 && standardOption(m, path) && idx.lookup(m, base) == nil && idx.enums.lookup(m, base) == nil {
+		return rustOption + "<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
+	}
 	if len(args) == 2 && standardHashMap(path) {
 		key := idx.resolveManagedType(m, args[0], false, seen)
 		value := idx.resolveManagedType(m, args[1], false, seen)
@@ -148,6 +151,9 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 		}
 		if concrete[rust] {
 			return rust
+		}
+		if inner, ok := unwrapGenericType(rust, rustOption); ok {
+			return "*" + resolve(inner)
 		}
 		if inner, ok := unwrapGenericType(rust, rustHashMap); ok {
 			parts := menuArgs(inner)
@@ -303,9 +309,18 @@ func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 		}
 		return "", ""
 	}
+	if typ, v := b.managedOption(expr, b.scope, ""); typ != "" {
+		return typ, v
+	}
 	if name, arg, ok := b.call(expr); ok {
-		if wrapper := stateConstructor(name); wrapper != "" {
-			inner, v := b.managedValue(arg)
+		path, annotation := stateTypeArgument(name)
+		if wrapper := stateConstructor(path); wrapper != "" {
+			var inner, v string
+			if annotation != "" {
+				inner, v = b.stateField(b.scope, annotation, arg)
+			} else {
+				inner, v = b.managedValue(arg)
+			}
 			if inner == "" {
 				return "", ""
 			}
