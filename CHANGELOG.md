@@ -4,6 +4,24 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.10.0] - 2026-12-30
+
+### Added
+
+- Open webview windows from a command's app, window or webview handle. Use a configuration entry by index or choose a URL variant explicitly. Query displays, adjust constraints, cursors, icons and progress indicators, and control the attached webview from Go.
+- Expose the current application, theme, menu, tray and asset resolver to ported code. Preserve stored asset bytes when iterating over the bundle.
+- Migrate supported synchronous and asynchronous custom URI handlers, including shared response helpers, binary bodies, repeated headers and encoded paths. Keep supported web resource hooks attached to their original builders.
+
+### Changed
+
+- `NewWebviewWindowBuilder`, `WebviewWindowBuilderFromConfig` and `GetWebviewWindow` now accept `any` as their first parameter. Direct calls with `core.App` continue to work. Update stored function types and mocks of the extended app, window and webview interfaces.
+
+### Fixed
+
+- Keep parent relationships, label errors, menu changes, theme changes and local event handlers in the original order when creating windows. Keep the application available to menu and tray callbacks.
+- Preserve child webview bounds, automatic resizing and reparenting restrictions. Route webview operations to the intended document even when multiple webviews share a native window.
+- Use AppKit's event pool when forwarding application and window events on macOS. Keep temporary responder objects alive until AppKit finishes dispatch.
+
 ## [v0.9.0] - 2026-12-29
 
 ### Added
