@@ -9,6 +9,7 @@ import (
 var (
 	logFormatter   = regexp.MustCompile(`^(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,?\s*\|\s*`)
 	logFinish      = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*finish\s*\(`)
+	logSourceField = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(file|line|module_path)\s*\(\s*\)\s*\.\s*`)
 	logRecordField = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(level|target|args)\s*\(\s*\)$`)
 	logNamedArg    = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*=\s*`)
 )
@@ -45,6 +46,7 @@ func (b *pluginBuilder) logFormat(expr string) string {
 		return ""
 	}
 	named := map[string]string{}
+	source := false
 	var positional []string
 	for _, arg := range parts[1:] {
 		arg = strings.TrimSpace(arg)
@@ -64,6 +66,8 @@ func (b *pluginBuilder) logFormat(expr string) string {
 			case "args":
 				field = "r.Message"
 			}
+		} else if field = b.logSourceArg(names[3], arg); field != "" {
+			source = true
 		} else {
 			return ""
 		}
@@ -86,7 +90,57 @@ func (b *pluginBuilder) logFormat(expr string) string {
 	if result == "" {
 		return ""
 	}
-	return "func(r tauriplugin.LogRecord)string{return " + result + "}"
+	if source {
+		return "FormatWithSource(func(r tauriplugin.LogRecord, source tauriplugin.LogSource)string{return " + result + "})"
+	}
+	return "Format(func(r tauriplugin.LogRecord)string{return " + result + "})"
+}
+
+// The file, line and module in a Record are Option values. A supplied
+// empty string or zero is different from None.
+func (b *pluginBuilder) logSourceArg(record, arg string) string {
+	m := logSourceField.FindStringSubmatch(arg)
+	if m == nil || m[1] != record || record == "_" {
+		return ""
+	}
+	method, value, ok := b.call(arg[len(m[0]):])
+	if !ok {
+		return ""
+	}
+	switch method {
+	case "unwrap_or_default":
+		if value != "" {
+			return ""
+		}
+		value = `""`
+		if m[2] == "line" {
+			value = "0"
+		}
+	case "unwrap_or":
+		if m[2] == "line" {
+			n, err := strconv.ParseUint(logNumber(value, "u32"), 10, 32)
+			if err != nil {
+				return ""
+			}
+			value = strconv.FormatUint(n, 10)
+		} else {
+			s, ok := decodeRustString(value)
+			if !ok {
+				return ""
+			}
+			value = strconv.Quote(s)
+		}
+	default:
+		return ""
+	}
+	switch m[2] {
+	case "line":
+		return "fmt.Sprint(source.LineOr(" + value + "))"
+	case "file":
+		return "source.FileOr(" + value + ")"
+	default:
+		return "source.ModulePathOr(" + value + ")"
+	}
 }
 
 // Rust's implicit index advances on {} only. Explicit indexes and named

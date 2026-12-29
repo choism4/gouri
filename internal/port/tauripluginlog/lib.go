@@ -320,6 +320,13 @@ func (p *plugin) log(c *plugincommand.Call) (any, error) {
 	}
 	r := fern.Record{Level: level.level(), Target: webviewTarget(version, location), Message: message}
 	if p.logger != nil {
+		// location contributes to target. The JS command does not set module_path.
+		if file != nil {
+			r.Source.File, r.Source.HasFile = string(*file), true
+		}
+		if line != nil {
+			r.Source.Line, r.Source.HasLine = *line, true
+		}
 		p.logger.Log(r)
 		return nil, nil
 	}

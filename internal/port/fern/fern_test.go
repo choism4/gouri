@@ -44,14 +44,14 @@ func TestLevels(t *testing.T) {
 	d.LevelFor("example.com/a", LevelOff)
 	d.LevelFor("hyper", slog.LevelError) // replaces the first one
 	for _, r := range []Record{
-		{slog.LevelInfo, "app", "1"},
-		{slog.LevelDebug, "app", "-"},
-		{slog.LevelWarn, "hyper", "-"},
-		{slog.LevelError, "hyper::server", "2"},
-		{LevelTrace, "hyper::http::h1", "3"},
-		{slog.LevelInfo, "hyperion", "4"},
-		{slog.LevelError, "example.com/a/b", "-"},
-		{slog.LevelError, "example.com/ab", "5"},
+		{Level: slog.LevelInfo, Target: "app", Message: "1"},
+		{Level: slog.LevelDebug, Target: "app", Message: "-"},
+		{Level: slog.LevelWarn, Target: "hyper", Message: "-"},
+		{Level: slog.LevelError, Target: "hyper::server", Message: "2"},
+		{Level: LevelTrace, Target: "hyper::http::h1", Message: "3"},
+		{Level: slog.LevelInfo, Target: "hyperion", Message: "4"},
+		{Level: slog.LevelError, Target: "example.com/a/b", Message: "-"},
+		{Level: slog.LevelError, Target: "example.com/ab", Message: "5"},
 	} {
 		d.Log(r)
 	}
@@ -73,9 +73,9 @@ func TestFormatsAndFilters(t *testing.T) {
 	d.Chain(child.Log)
 	d.Filter(func(_ slog.Level, target string) bool { return target != "no" })
 	d.Format(func(r Record) string { return "[" + LevelName(r.Level) + "] " + r.Message })
-	d.Log(Record{slog.LevelWarn, "a", "one"})
-	d.Log(Record{slog.LevelError, "a", "two"})
-	d.Log(Record{slog.LevelWarn, "no", "three"})
+	d.Log(Record{Level: slog.LevelWarn, Target: "a", Message: "one"})
+	d.Log(Record{Level: slog.LevelError, Target: "a", Message: "two"})
+	d.Log(Record{Level: slog.LevelWarn, Target: "no", Message: "three"})
 	if want := []string{"<[WARN] one>"}; !reflect.DeepEqual(*got, want) {
 		t.Errorf("%q, want %q", *got, want)
 	}

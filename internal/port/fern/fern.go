@@ -38,11 +38,20 @@ func LevelName(l slog.Level) string {
 	return "ERROR"
 }
 
+// Source preserves the optional fields of a log::Record, including explicit
+// zero line numbers and empty filenames.
+type Source struct {
+	File, ModulePath                string
+	Line                            uint32
+	HasFile, HasModulePath, HasLine bool
+}
+
 // Record is log::Record. The Message changes on the way when there is a format.
 type Record struct {
 	Level   slog.Level
 	Target  string // the package that has written it, or webview
 	Message string
+	Source  Source
 }
 
 type (

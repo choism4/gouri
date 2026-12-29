@@ -27,13 +27,48 @@ type LogRecord struct {
 // including TRACE below DEBUG.
 func (r LogRecord) LevelName() string { return fern.LevelName(r.Level) }
 
+// LogSource carries the optional source fields of a log record. A webview
+// can supply File and Line. A Go log call can also have a ModulePath.
+type LogSource fern.Source
+
+// FileOr returns the file name, including an explicitly supplied empty name.
+func (s LogSource) FileOr(fallback string) string {
+	if s.HasFile {
+		return s.File
+	}
+	return fallback
+}
+
+// LineOr returns the line number, including an explicitly supplied zero.
+func (s LogSource) LineOr(fallback uint32) uint32 {
+	if s.HasLine {
+		return s.Line
+	}
+	return fallback
+}
+
+// ModulePathOr returns the caller package when available.
+func (s LogSource) ModulePathOr(fallback string) string {
+	if s.HasModulePath {
+		return s.ModulePath
+	}
+	return fallback
+}
+
+func messageFormatter(fn func(LogRecord) string) func(LogRecord, LogSource) string {
+	if fn == nil {
+		return nil
+	}
+	return func(r LogRecord, _ LogSource) string { return fn(r) }
+}
+
 // LogTarget is a place for the log. LogStdout, LogStderr, LogDir, LogFolder, LogWebview and LogHandler make one.
 type LogTarget struct {
 	kind      logKind
 	path      string
 	file      string
 	handler   slog.Handler
-	formatter func(LogRecord) string
+	formatter func(LogRecord, LogSource) string
 	filters   []func(level slog.Level, target string) bool
 }
 
@@ -74,6 +109,11 @@ func (t LogTarget) Filter(fn func(level slog.Level, target string) bool) LogTarg
 
 // Format makes the lines of this place. The message already has the format of LogFormat.
 func (t LogTarget) Format(fn func(LogRecord) string) LogTarget {
+	return t.FormatWithSource(messageFormatter(fn))
+}
+
+// FormatWithSource also gives the target formatter the original source location.
+func (t LogTarget) FormatWithSource(fn func(LogRecord, LogSource) string) LogTarget {
 	t.formatter = fn
 	return t
 }
@@ -88,7 +128,7 @@ type logOptions struct {
 	level       *slog.Level
 	levels      []targetLevel
 	filters     []func(level slog.Level, target string) bool
-	formatter   func(LogRecord) string
+	formatter   func(LogRecord, LogSource) string
 	local       *bool
 	colors      *LogColors
 	keep        *int
@@ -134,6 +174,11 @@ func LogFilter(fn func(level slog.Level, target string) bool) LogOption {
 
 // LogFormat makes the lines. The default is [2026-01-31][12:00:00][target][LEVEL] message, with the time in UTC.
 func LogFormat(fn func(LogRecord) string) LogOption {
+	return LogFormatWithSource(messageFormatter(fn))
+}
+
+// LogFormatWithSource gives the formatter the log record and its source location.
+func LogFormatWithSource(fn func(LogRecord, LogSource) string) LogOption {
 	return func(o *logOptions) { o.formatter, o.colors = fn, nil }
 }
 

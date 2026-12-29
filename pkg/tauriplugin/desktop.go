@@ -103,11 +103,13 @@ func Localhost(port uint16, opts ...LocalhostOption) Plugin {
 // to stdout and to a file in the log folder of the application.
 func Log(opts ...LogOption) Plugin {
 	o := collect(opts)
-	format := func(fn func(LogRecord) string) fern.Format {
+	format := func(fn func(LogRecord, LogSource) string) fern.Format {
 		if fn == nil {
 			return nil
 		}
-		return func(r fern.Record) string { return fn(LogRecord(r)) }
+		return func(r fern.Record) string {
+			return fn(LogRecord{Level: r.Level, Target: r.Target, Message: r.Message}, LogSource(r.Source))
+		}
 	}
 	b := tauripluginlog.NewBuilder()
 	if o.targets != nil {

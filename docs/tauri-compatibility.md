@@ -403,6 +403,11 @@ Simple `format` callbacks can pass `format_args!` to `out.finish`. Use the
 message, `record.args()`, `record.level()` or `record.target()` in display
 fields. Numbered arguments, named arguments, message captures and escaped
 braces work. A target formatter receives the builder's formatted message.
+For `file()`, `line()` and `module_path()`, migration supports
+`unwrap_or_default()` and `unwrap_or` with a literal. These callbacks use
+`LogFormatWithSource` or `LogTarget.FormatWithSource`. The webview location
+forms part of the target and leaves the module path unset. An empty file name
+or a line number of zero still counts as supplied.
 Port other callbacks and paths computed at runtime in Go. A warning
 means the builder was left at its defaults, including its log destinations.
 Check these before running with production data.

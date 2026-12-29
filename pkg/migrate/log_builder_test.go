@@ -136,10 +136,30 @@ func TestMigrateLogFormats(t *testing.T) {
 	vetGenerated(t, report.OutputDir)
 }
 
+func TestMigrateLogSource(t *testing.T) {
+	report, main := migratedLog(t, `
+ use tauri_plugin_log::{Target, TargetKind};
+ fn run() {
+  b.plugin(tauri_plugin_log::Builder::new()
+   .targets([Target::new(TargetKind::Webview).format(|out,msg,r|out.finish(format_args!("{} {msg}",r.module_path().unwrap_or_default())))])
+   .format(|out,msg,r|out.finish(format_args!("{}:{} {msg}", r.file().unwrap_or("unknown"),r.line().unwrap_or(12_345u32))))
+   .build());
+ }`)
+	for _, part := range []string{`.FormatWithSource(func(`, `tauriplugin.LogFormatWithSource(`, `source.ModulePathOr("")`, `source.FileOr("unknown")`, `fmt.Sprint(source.LineOr(12345))`} {
+		if !strings.Contains(main, part) {
+			t.Fatalf("missing %q, warnings %q", part, report.Warnings)
+		}
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
 func TestLogFormatRejectsPartialCallbacks(t *testing.T) {
 	b := pluginBuilder{scope: newRustModule("crate")}
 	for _, s := range []string{
 		`|o,m,r|o.finish(format_args!("{}",other.target()))`,
+		`|o,m,r|o.finish(format_args!("{}",r.line().unwrap_or(4294967296)))`,
+		`|o,m,r|o.finish(format_args!("{}",r.file().unwrap_or(config.name)))`,
+		`|o,m,r|o.finish(format_args!("{}",r.file().unwrap()))`,
 		`|o,m,r|o.finish(format_args!("{m:?}"))`,
 		`|o,m,r|o.finish(format_args!("{1}",m))`,
 		`|o,m,r|o.finish(format_args!("}"))`,

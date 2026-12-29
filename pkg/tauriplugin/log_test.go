@@ -43,7 +43,7 @@ func TestLogFormatterOrder(t *testing.T) {
 	}
 	o := collect([]LogOption{LogLocalTime(), custom, colors, LogClearFormat()})
 	r := LogRecord{Target: "webview::app", Message: "  50% 화면 🦀\n"}
-	if o.local == nil || !*o.local || o.colors != nil || o.formatter == nil || o.formatter(r) != r.Message {
+	if o.local == nil || !*o.local || o.colors != nil || o.formatter == nil || o.formatter(r, LogSource{}) != r.Message {
 		t.Fatal("clear_format lost the original text or time zone")
 	}
 	colored := collect([]LogOption{custom, colors})
@@ -58,6 +58,27 @@ func TestLogOptionImplicitAndExplicitUTC(t *testing.T) {
 	local := collect([]LogOption{LogUTC(), LogLocalTime()})
 	if implicit.local != nil || utc.local == nil || *utc.local || local.local == nil || !*local.local {
 		t.Fatal("timezone strategy lost")
+	}
+}
+
+func TestLogFormatWithSource(t *testing.T) {
+	fn := func(r LogRecord, s LogSource) string {
+		if s.LineOr(123) != 0 || s.FileOr("missing") != "" || s.ModulePathOr("unknown") != "unknown" {
+			t.Errorf("unexpected location %+v", s)
+		}
+		return r.Message
+	}
+	src := LogSource{HasLine: true, HasFile: true}
+	r := LogRecord{Message: "raw"}
+	o := collect([]LogOption{LogUTC(), LogFormatWithSource(fn)})
+	if o.formatter(r, src) != "raw" || LogWebview().FormatWithSource(fn).formatter(r, src) != "raw" {
+		t.Error("lost original message")
+	}
+	if LogWebview().FormatWithSource(fn).Format(nil).formatter != nil {
+		t.Error("old formatter retained")
+	}
+	if collect([]LogOption{LogFormatWithSource(fn), LogUTC()}).formatter != nil {
+		t.Error("UTC left the old formatter installed")
 	}
 }
 

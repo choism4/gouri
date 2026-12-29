@@ -156,6 +156,49 @@ func TestColors(t *testing.T) {
 	}
 }
 
+func TestLogSourceThroughDispatch(t *testing.T) {
+	d := fern.Dispatch{}
+	var parent, child fern.Source
+	d.Format(func(r fern.Record) string { parent = r.Source; return "[" + r.Message + "]" })
+	next := fern.Dispatch{}
+	next.Format(func(r fern.Record) string { child = r.Source; return r.Message })
+	next.Chain(func(r fern.Record) {
+		if r.Message != "[page]" {
+			t.Errorf("wrong child record %q", r.Message)
+		}
+	})
+	d.Chain(next.Log)
+	p := plugin{&d}
+	for _, tc := range []struct {
+		args string
+		want fern.Source
+	}{
+		{`,"file":"페이지.ts","line":4294967295,"location":"app"`, fern.Source{File: "페이지.ts", Line: 4294967295, HasFile: true, HasLine: true}},
+		{`,"file":"","line":0`, fern.Source{HasFile: true, HasLine: true}},
+		{`,"file":null,"line":null`, fern.Source{}},
+	} {
+		if got := p.call(t, `{"level":3,"message":"page"`+tc.args+`}`); got != "null" {
+			t.Fatal(got)
+		}
+		if parent != tc.want || child != tc.want {
+			t.Fatalf("%s: parent %+v, child %+v", tc.args, parent, child)
+		}
+	}
+}
+
+func TestLogSourceFromSlog(t *testing.T) {
+	var got fern.Source
+	d := fern.Dispatch{}
+	d.Chain(func(r fern.Record) { got = r.Source })
+	slog.New(&handler{log: &d}).Info("caller")
+	if !got.HasFile || !strings.HasSuffix(got.File, "lib_test.go") || !got.HasLine || got.Line == 0 || !got.HasModulePath || !strings.HasSuffix(got.ModulePath, "/tauripluginlog") {
+		t.Errorf("caller %+v", got)
+	}
+	if sourceOf(0) != (fern.Source{}) {
+		t.Error("made up a caller for a missing PC")
+	}
+}
+
 func TestSlog(t *testing.T) {
 	var b bytes.Buffer
 	log := NewBuilder().Format(func(r fern.Record) string { return r.Target + "|" + fern.LevelName(r.Level) + "|" + r.Message }).Level(slog.LevelInfo).LevelFor("other", fern.LevelTrace)

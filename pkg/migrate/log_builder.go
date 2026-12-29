@@ -13,7 +13,7 @@ func (b *pluginBuilder) logOption(method, arg string) (string, bool) {
 	switch method {
 	case "format":
 		if f := b.logFormat(arg); f != "" {
-			option = "LogFormat(" + f + ")"
+			option = "Log" + f
 		}
 	case "clear_format":
 		if arg == "" {
@@ -174,7 +174,7 @@ func (b *pluginBuilder) logTarget(expr string) (string, string) {
 			if f == "" {
 				return "", ""
 			}
-			target += ".Format(" + f + ")"
+			target += "." + f
 		case "filter":
 			f := b.logFilter(raw)
 			if f == "" {

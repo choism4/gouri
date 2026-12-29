@@ -39,7 +39,8 @@ func (h *handler) add(f func(slog.Handler) slog.Handler) *handler {
 }
 
 func (h *handler) Handle(ctx context.Context, r slog.Record) error {
-	target := packageOf(r.PC)
+	source := sourceOf(r.PC)
+	target := source.ModulePath
 	if !h.log.Enabled(r.Level, target) {
 		return nil
 	}
@@ -63,16 +64,16 @@ func (h *handler) Handle(ctx context.Context, r slog.Record) error {
 	if v := strings.TrimSpace(values.String()); v != "" {
 		message += " " + v
 	}
-	h.log.Log(fern.Record{Level: r.Level, Target: target, Message: message})
+	h.log.Log(fern.Record{Level: r.Level, Target: target, Message: message, Source: source})
 	return nil
 }
 
 const marker = "\x00"
 
-// packageOf returns the path of the package, which is module_path! in Rust.
-func packageOf(pc uintptr) string {
+// The caller package plays the part of module_path! for Go log records.
+func sourceOf(pc uintptr) fern.Source {
 	if pc == 0 {
-		return ""
+		return fern.Source{}
 	}
 	f, _ := runtime.CallersFrames([]uintptr{pc}).Next()
 	name := f.Function
@@ -80,5 +81,5 @@ func packageOf(pc uintptr) string {
 	if i := strings.IndexByte(name[slash:], '.'); i >= 0 {
 		name = name[:slash+i]
 	}
-	return name
+	return fern.Source{File: f.File, HasFile: f.File != "", Line: uint32(f.Line), HasLine: f.Line > 0, ModulePath: name, HasModulePath: name != ""}
 }
