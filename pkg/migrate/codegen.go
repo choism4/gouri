@@ -895,11 +895,13 @@ func generateBackendGoWithFallback(
 	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
 
 	buf.WriteString("import (\n")
-	needsStrings := false
+	needsStrings, pluginJSON := false, false
 	for _, p := range plan.plugins {
 		callbacks := maskRustLiterals(strings.Join(p.callbacks, "\n"))
 		needsRuntime = needsRuntime || strings.Contains(callbacks, "runtime.GOOS") || strings.Contains(callbacks, "runtime.GOARCH")
 		needsStrings = needsStrings || strings.Contains(callbacks, "strings.")
+		pluginJSON = pluginJSON || strings.Contains(callbacks, "json.RawMessage")
+		needsArgs = needsArgs || strings.Contains(callbacks, "tauricmd.")
 	}
 	if needsStrings {
 		buf.WriteString("\t\"strings\"\n")
@@ -916,7 +918,7 @@ func generateBackendGoWithFallback(
 	if len(plan.commands) > 0 {
 		buf.WriteString("\t\"context\"\n")
 	}
-	if len(aliasedCommands) > 0 || serde.decode || (appCommands && len(plan.commands) > 0) {
+	if len(aliasedCommands) > 0 || serde.decode || (appCommands && (len(plan.commands) > 0 || pluginJSON)) {
 		buf.WriteString("\t\"encoding/json\"\n")
 	}
 	if appCommands {

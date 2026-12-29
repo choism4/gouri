@@ -27,7 +27,7 @@ fn flush(request:tauri::ipc::Request<'_>){}
 fn run() {
  let local=Extension::new(NOTES)
    .js_init_script_on_all_frames(r#"window.notes = { mode: "native" };"#)
-   .setup(|_app,_api|Ok(()))
+   .setup(|app,api|install_notes(app,api))
    .invoke_handler(tauri::generate_handler![#![plugin(notes)] notes::read,flush])
    .build();
  tauri::Builder::default()
@@ -540,6 +540,81 @@ func TestSourcePluginProtocols(t *testing.T) {
 		r, goCode := generate(strings.Replace(source, change[0], change[1], 1))
 		if strings.Contains(goCode, "URISchemeProtocol(") || !strings.Contains(strings.Join(r.Warnings, " "), "register_uri_scheme_protocol") {
 			t.Errorf("partial protocol group for %s, warnings %v", change[1], r.Warnings)
+		}
+	}
+}
+
+func TestSourcePluginSetupCallback(t *testing.T) {
+	const src = `use tauri::{Emitter,Listener,Manager,plugin::Builder as Extension};
+ fn late()->tauri::plugin::TauriPlugin<tauri::Wry>{
+  Extension::new("late")
+   .setup(|app,_|unresolved(app))
+   .setup(move |host,_api| {
+    if let Some(w)=host.get_webview_window("main"){ w.set_title("Ready")?; }
+    #[cfg(target_os="macos")] host.set_dock_visibility(true)?;
+    Ok(())
+   }).build()
+ }
+ fn main(){
+  tauri::Builder::default()
+   .plugin(Extension::new("early").setup(|app,_|{
+    app.manage("a static string");
+    app.manage(48u32);
+    let handle=app.clone();
+    app.listen("route",move |e|{
+     handle.emit_str_to(tauri::EventTarget::webview_window("main"),"route-result",e.payload().to_owned()).unwrap();
+    });
+    Ok(())
+   }).build())
+   .setup(|app|{app.handle().plugin(late())?; Ok(())})
+   .run(tauri::generate_context!()).unwrap()
+ }`
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+	b, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := string(b)
+	if strings.Contains(strings.Join(r.Warnings, " "), "callbacks (setup)") || strings.Contains(main, `"route-result"`) || strings.Contains(main, `"Ready"`) || !strings.Contains(main, "gourirt.RegisterPlugin(") || strings.Count(code, "target.Setup(") != 2 {
+		t.Fatalf("plugin and application setup crossed: %v\n%s", r.Warnings, code)
+	}
+	for _, want := range []string{`NewPluginBuilder("early")`, "target.Setup(func(app gourirt.AppHandle, _ json.RawMessage)", `gourirt.Manage(app, tauricmd.StaticStr("a static string"))`, "gourirt.Manage(app, uint32(48))", `events.Listen("route"`, `"route-result"`, `NewPluginBuilder("late")`, "target.Setup(", `gourirt.GetWebviewWindow(app, "main")`, `SetTitle("Ready")`, "handle.SetDockVisibility(true)"} {
+		_, rest, ok := strings.Cut(code, want)
+		if !ok {
+			t.Fatalf("missing %s in %s", want, code)
+		}
+		code = rest
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSourcePluginSetupFallback(t *testing.T) {
+	const shell = `use tauri::Manager;
+ fn main(){
+  tauri::Builder::default()
+   .plugin(tauri::plugin::Builder::new("test").setup(|app,_|{app.manage(7u32);Ok(())}).setup(BODY).build())
+   .run(tauri::generate_context!()).unwrap()
+ }`
+	for _, tt := range []struct {
+		body   string
+		manual bool
+	}{
+		{`|_,_|Ok(())`, false},
+		{`move |app,api| { Ok(()) }`, false},
+		{`|app,_|{app.manage(8u32);unresolved(app);Ok(())}`, true},
+		{`|app,_|{other.manage(5u32);Ok(())}`, true},
+		{`|app,api|{app.manage(api.config().clone());Ok(())}`, true},
+		{`|app,_|{tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[0])?.build()?;Ok(())}`, true},
+		{`|app,_|{app.manage(17u32);Err("stop".into())}`, true},
+	} {
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, strings.Replace(shell, "BODY", tt.body, 1))
+		b, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		warned := strings.Contains(strings.Join(r.Warnings, " "), `port plugin "test" callbacks (setup)`)
+		if warned != tt.manual || strings.Contains(string(b), "target.Setup(") || strings.Contains(main, "gourirt.WithSetup(") {
+			t.Errorf("callback %s: %v", tt.body, r.Warnings)
 		}
 	}
 }

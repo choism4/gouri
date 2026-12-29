@@ -41,7 +41,11 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, lookup func(strin
 		return s
 	}
 	capture := ""
-	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && strings.Join(strings.Fields(stmt[len(decl[0]):]), "") == p.app+".handle().clone()" {
+	clone := p.app + ".handle().clone()"
+	if p.handleSetup {
+		clone = p.app + ".clone()"
+	}
+	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && strings.Join(strings.Fields(stmt[len(decl[0]):]), "") == clone {
 		capture = decl[1]
 		if capture == "_" || capture == p.app || lookup(capture) != nil {
 			return "", 0

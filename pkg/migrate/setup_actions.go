@@ -319,7 +319,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				steps = append(steps, step)
 				continue
 			}
-			if p.pluginStatement(stmt, step) {
+			if !p.handleSetup && p.pluginStatement(stmt, step) {
 				steps = append(steps, step)
 				continue
 			}

@@ -17,7 +17,7 @@ type pluginProtocol struct {
 // application commands on the strength of a #[tauri::command] alone.
 type sourcePlugin struct {
 	pageExpr, navigationExpr, windowExpr, viewExpr string
-	eventExpr, dropExpr                            string
+	setupExpr, eventExpr, dropExpr                 string
 	protocols                                      []pluginProtocol
 	callbacks                                      []string
 	start, end, line, handler                      int
@@ -80,6 +80,8 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 			switch method[1] {
 			case "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
 				p.protocols = append(p.protocols, pluginProtocol{method[1], arg})
+			case "setup":
+				p.setupExpr = arg
 			case "on_event":
 				p.eventExpr = arg
 			case "on_drop":
@@ -188,6 +190,11 @@ func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
 		protocols = append(protocols, "Register"+call)
 	}
 	p.callbacks = append(p.callbacks, protocols...)
+	if p.setupExpr != "" {
+		if code, ok := b.pluginSetupHandler(p.setupExpr); !ok || code != "" {
+			add("setup", "Setup", code)
+		}
+	}
 	if p.eventExpr != "" {
 		// Every plugin runs its callback before the app's run handler.
 		// A final empty closure clears any previous callback.
