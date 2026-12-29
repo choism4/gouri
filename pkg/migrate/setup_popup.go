@@ -26,7 +26,14 @@ func (p *setupParser) popupCapture(stmt, rest, masked string, lookup func(string
 		expr = next[len(m[0]):]
 	}
 	if !setupConstructor.MatchString(expr) {
-		return nil, stmt, 0
+		// An inline WebviewBuilder is passed as the first argument to
+		// add_child on an existing, unpaired Window.
+		name, stop := readIdent(expr, 0)
+		frame := lookup(name)
+		method := setupMethod.FindStringSubmatch(expr[stop:])
+		if frame == nil || frame.native == "" || frame.nativeView || method == nil || method[1] != "add_child" {
+			return nil, stmt, 0
+		}
 	}
 	return &popupContext{owner: decl[1]}, next, end + 1
 }

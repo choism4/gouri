@@ -84,7 +84,7 @@ func (s childSetup) eventRegistration(stmt string, windows map[string]*setupStep
 	return fmt.Sprintf("%s.%s(%s)\n", target.use(), call, handler), true
 }
 
-func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menuParser) (handled, ok bool) {
+func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menuParser, popup *popupContext) (handled, ok bool) {
 	bound := binding != "" && binding != "_"
 	if bound && s.builders[binding] != "" {
 		return true, false
@@ -116,7 +116,7 @@ func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menu
 	} else if call := setupConstructor.FindStringSubmatch(stmt); call != nil {
 		switch s.scope.pluginPath(call[1]) {
 		case "tauri::webview::WebviewBuilder", "tauri::WebviewBuilder":
-			builder := s.webviewBuilder(stmt)
+			builder := s.webviewBuilder(stmt, popup)
 			if !bound || builder == "" {
 				return true, false
 			}
@@ -167,7 +167,7 @@ func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menu
 		if builder != "" {
 			delete(s.builders, parts[0])
 		} else {
-			builder = s.webviewBuilder(parts[0])
+			builder = s.webviewBuilder(parts[0], popup)
 		}
 		pos, size := s.setupGeometry(parts[1], "Position"), s.setupGeometry(parts[2], "Size")
 		if builder == "" || pos == "" || size == "" {
@@ -289,7 +289,7 @@ func (s childSetup) windowBuilder(stmt string, call []string, menus *menuParser)
 	}
 }
 
-func (s childSetup) webviewBuilder(stmt string) string {
+func (s childSetup) webviewBuilder(stmt string, popup *popupContext) string {
 	call := setupConstructor.FindStringSubmatch(stmt)
 	if call == nil {
 		return ""
@@ -334,7 +334,10 @@ func (s childSetup) webviewBuilder(stmt string) string {
 			"background_throttling", "scroll_bar_style", "on_new_window", "on_download", "on_permission_request", "on_navigation", "on_web_resource_request", "initialization_script", "initialization_script_for_all_frames",
 			"user_agent", "additional_browser_args", "data_directory", "extensions_path", "proxy_url", "limit_navigations_to_app_bound_domains", "profile_identifier", "data_store_identifier", "focused", "transparent", "accept_first_mouse", "incognito",
 			"zoom_hotkeys_enabled", "browser_accelerator_keys", "browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview", "use_https_scheme":
-			edit := s.nativeEdit(method, arg)
+			edit := popup.option(s.pluginBuilder, method, arg)
+			if edit == "" {
+				edit = s.nativeEdit(method, arg)
+			}
 			if edit == "" {
 				return ""
 			}

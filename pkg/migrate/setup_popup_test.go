@@ -122,3 +122,50 @@ func TestPopupOpenerHandles(t *testing.T) {
 		}
 	}
 }
+
+func TestChildWebviewManagedPopup(t *testing.T) {
+	const cargo = `[package]
+name="reader"
+version="1.0.0"
+[dependencies]
+tauri={version="2",features=["unstable"]}
+`
+	const prefix = `use tauri::{window::WindowBuilder, webview::{WebviewBuilder,NewWindowResponse}, WebviewWindowBuilder,WebviewUrl,LogicalPosition,LogicalSize};
+fn main(){tauri::Builder::default().setup(|app|{
+ let frame=WindowBuilder::new(app,"main").build()?;
+ let owner=app.handle().clone();
+`
+	const builder = `WebviewBuilder::new("editor",WebviewUrl::App("index.html".into()))
+   .on_new_window(move |url,features|{
+     let window=WebviewWindowBuilder::new(&owner,"preview",WebviewUrl::External("about:blank".parse().unwrap()))
+       .window_features(features).title(url.as_str()).build().unwrap();
+     NewWindowResponse::Create { window }
+   })`
+	const suffix = `,LogicalPosition::new(0.,0.),LogicalSize::new(560.,460.))?;
+ Ok(())
+}).run(tauri::generate_context!()).unwrap()}`
+	for _, body := range []string{
+		"let reader=" + builder + ";frame.add_child(reader",
+		"frame.add_child(" + builder,
+	} {
+		source := prefix + body + suffix
+		report, main := pluginApp(t, popupAppConfig, cargo, source)
+		for _, want := range []string{`NewWindowBuilder(app, "main")`, `NewWebviewBuilder("editor", "index.html").OnNewWindow(`, `.WindowFeatures(features).Title(u.AsStr())`, `return gourirt.NewWindowCreate{Window: popup}`, `.Build(window1, gourirt.LogicalPosition`} {
+			if !strings.Contains(main, want) {
+				t.Errorf("child missing %q: %v", want, report.Warnings)
+			}
+		}
+		vetGenerated(t, report.OutputDir)
+		for _, invalid := range []string{
+			strings.Replace(source, "frame.add_child", "other.add_child", 1),
+			strings.Replace(source, "&owner", "&another", 1),
+			strings.Replace(source, "let window=", "track();let window=", 1),
+			strings.Replace(source, builder, `WebviewBuilder::new("editor",WebviewUrl::default()).on_new_window(|_,_| NewWindowResponse::Deny)`, 1),
+		} {
+			report, main := pluginApp(t, popupAppConfig, cargo, invalid)
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+				t.Errorf("partial child creation: %v", report.Warnings)
+			}
+		}
+	}
+}

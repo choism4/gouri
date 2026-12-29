@@ -410,8 +410,8 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 					continue
 				}
 			}
-			if handled, ok := native.statement(step, binding, stmt, &menus); handled {
-				if !ok || len(menus.locals) != 0 {
+			if handled, ok := native.statement(step, binding, stmt, &menus, popup); handled {
+				if !ok || len(menus.locals) != 0 || popup != nil && !popup.used {
 					return nil, false
 				}
 				delete(bindings, binding)
