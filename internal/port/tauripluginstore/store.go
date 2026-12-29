@@ -16,12 +16,14 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/choism4/gouri/internal/port/rustio"
 	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 )
@@ -37,17 +39,37 @@ func (s *state) serializeJSON(cache map[string]any) ([]byte, error) {
 }
 
 func (s *state) deserializeJSON(data []byte) (map[string]any, error) {
-	tree, err := s.jsonFeatures.ParseValue(data)
+	// The plugin deserializes HashMap<String, Value> directly. The map
+	// visitor rejects an array at '[' and a scalar before trailing data.
+	tree, err := s.jsonFeatures.ParseSelected(data, &serdejson.Selection{
+		Member: func(string) *serdejson.Selection { return nil },
+		Visit: func(v any) error {
+			if _, ok := v.(*serdejson.Object); ok {
+				return nil
+			}
+			// With arbitrary_precision, peek_invalid_type still recognizes
+			// i64/u64 integers. Value has already normalized -0 to 0.
+			if n, ok := v.(serdejson.Number); ok && !bytes.HasPrefix(bytes.TrimLeft(data, " \t\r\n"), []byte("-0")) {
+				if i, err := strconv.ParseInt(n.String(), 10, 64); err == nil {
+					v = i
+				} else if u, err := strconv.ParseUint(n.String(), 10, 64); err == nil {
+					v = u
+				}
+			}
+			err := ipc.InvalidType(v, "a map")
+			if s.jsonFeatures.Ryu {
+				return ipc.RyuFloatDiagnostic(err)
+			}
+			return err
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
-	obj, ok := tree.(*serdejson.Object)
-	if !ok {
-		return nil, fmt.Errorf("invalid type, expected a map")
-	}
+	obj := tree.(*serdejson.Object)
 	all := make(map[string]any, len(obj.Pairs))
 	for _, p := range obj.Pairs {
-		all[p.Key] = p.Val
+		all[p.Key], _ = serdejson.NormalizeValue(p.Val, s.jsonFeatures.PreserveOrder)
 	}
 	return all, nil
 }
