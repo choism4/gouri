@@ -55,7 +55,7 @@ func TestApplicationContextUnknown(t *testing.T) {
 	} {
 		fn := pluginFunction{body: " main(){" + src + " tauri::Builder::default().run(ctx).unwrap();}"}
 		original := fn.body
-		fn.bindAppContext(&rustModule{path: "crate"})
+		fn.bindAppContext(&rustModule{path: "crate"}, nil)
 		if fn.body != original {
 			t.Errorf("rewrote unrelated or modified context %s", src)
 		}

@@ -1102,6 +1102,13 @@ opts = append(opts, gourirt.WithRunEvent(func(app gourirt.AppHandle, event gouri
 The generated context can be passed directly or through a local binding
 such as `let ctx = tauri::generate_context!();`. The migration uses that
 binding when resolving plugin registrations, setup and run handlers.
+For a mutable context, fixed assignments to `config_mut().app.windows[i]`
+are applied after loading the target platform's configuration, before
+creating windows. This includes titles, visibility, logical sizes,
+minimum and maximum sizes, and common window flags. A local borrow such
+as `let w = &mut ctx.config_mut().app.windows[0];` works too. Port a
+conditional edit, computed index or helper that borrows the context as
+a group. The migration report points to the configuration step.
 
 Migration recognizes a direct `.build(…).expect(…).run(…)` chain
 and a built app bound to a local variable before `run` or `run_return`.

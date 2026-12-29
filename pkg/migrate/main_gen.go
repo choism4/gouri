@@ -307,6 +307,7 @@ const smokeProbeScript = ` + "`" + `(function () {
 		os.Exit(1)
 	}
 
+` + pluginBlock.desktop.contextCode + `
 	distFS, err := fs.Sub(embeddedDist, "dist")
 	if err != nil {
 		logger.Error("sub_dist_failed", "error", err.Error())

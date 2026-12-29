@@ -20,13 +20,13 @@ func linkAppContexts(modules []*rustModule) {
 		for i := range m.pluginFunctions {
 			fn := &m.pluginFunctions[i]
 			if entryFunction.MatchString(fn.body) {
-				fn.bindAppContext(m)
+				fn.bindAppContext(m, modules)
 			}
 		}
 	}
 }
 
-func (fn *pluginFunction) bindAppContext(m *rustModule) {
+func (fn *pluginFunction) bindAppContext(m *rustModule, modules []*rustModule) {
 	masked := maskRustLiterals(fn.body)
 	start := setupEntry.FindStringIndex(masked)
 	if start == nil || appContext.MatchString(masked) {
@@ -54,7 +54,8 @@ func (fn *pluginFunction) bindAppContext(m *rustModule) {
 				if init := contextInitializer.FindStringSubmatch(expr); init != nil {
 					path := m.withImports(imports.at(eq)).pluginPath(init[1])
 					if path == "tauri::generate_context" || (path == "generate_context" && init[1] == path) {
-						fn.consumeAppContext(masked, stop+1, name, calls)
+						b := pluginBuilder{scope: m.withImports(imports.at(eq)), symbols: defaultSymbols(modules)}
+						fn.consumeAppContext(&b, masked, stop+1, name, calls)
 						return
 					}
 				}
@@ -64,14 +65,14 @@ func (fn *pluginFunction) bindAppContext(m *rustModule) {
 	}
 }
 
-func (fn *pluginFunction) consumeAppContext(masked string, after int, name string, calls [][]int) {
+func (fn *pluginFunction) consumeAppContext(b *pluginBuilder, masked string, after int, name string, calls [][]int) {
 	for _, call := range calls {
 		if call[0] < after || masked[call[2]:call[3]] != name {
 			continue
 		}
-		// A mutation, another use or a shadowing declaration could change
-		// what the builder received. Do not assume a default context then.
-		if regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`).MatchString(masked[after:call[0]]) {
+		code, n, ok := b.contextChanges(name, fn.body[after:call[0]], masked[after:call[0]])
+		if !ok {
+			fn.manualContext = true
 			return
 		}
 		// Keep every previously recorded source plugin offset valid.
@@ -80,7 +81,8 @@ func (fn *pluginFunction) consumeAppContext(masked string, after int, name strin
 				return
 			}
 		}
-		fn.body = fn.body[:call[2]] + "tauri::generate_context!()" + fn.body[call[3]:]
+		fn.contextCode = code
+		fn.body = fn.body[:after] + strings.Repeat(" ", n) + fn.body[after+n:call[2]] + "tauri::generate_context!()" + fn.body[call[3]:]
 		return
 	}
 }

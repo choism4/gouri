@@ -1,0 +1,116 @@
+package migrate
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var (
+	contextAlias  = regexp.MustCompile(`^let\s+(?:mut\s+)?([a-zA-Z_]\w*)\s*=\s*(?:&\s*mut\s+)?(.+)$`)
+	contextWindow = regexp.MustCompile(`^\.config_mut\(\)\.app\.windows\[([0-9][0-9_]*(?:usize)?)\](?:\.([a-z_]+))?$`)
+)
+
+// Only consume a contiguous sequence of assignments and simple borrows.
+// Later use of the context or a borrowed variable can change the result.
+// Return the original source untouched unless we can port the whole block.
+func (b *pluginBuilder) contextChanges(name, body, masked string) (string, int, bool) {
+	paths := map[string]string{name: ""}
+	var code strings.Builder
+	pos := 0
+	for pos < len(masked) {
+		end := setupTerminator(masked[pos:])
+		if end < 0 {
+			break
+		}
+		end += pos
+		left, right, assign := strings.Cut(body[pos:end], "=")
+		if !assign {
+			break
+		}
+		var alias string
+		if m := contextAlias.FindStringSubmatch(strings.Join(strings.Fields(body[pos:end]), " ")); m != nil {
+			alias, left = m[1], m[2]
+		}
+		left = strings.Join(strings.Fields(left), "")
+		id, off := readIdent(left, 0)
+		base, ok := paths[id]
+		if !ok {
+			break
+		}
+		path := base + left[off:]
+		field := contextWindow.FindStringSubmatch(path)
+		if alias != "" {
+			if _, exists := paths[alias]; exists || alias == "_" ||
+				path != ".config_mut()" && path != ".config_mut().app" && (field == nil || field[2] != "") {
+				return "", 0, false
+			}
+			paths[alias] = path
+		} else {
+			if field == nil || field[2] == "" {
+				return "", 0, false
+			}
+			index, err := strconv.ParseUint(strings.TrimSuffix(strings.ReplaceAll(field[1], "_", ""), "usize"), 10, 31)
+			if err != nil {
+				return "", 0, false
+			}
+			change := b.contextWindowField(field[2], strings.TrimSpace(right))
+			if change == "" {
+				return "", 0, false
+			}
+			fmt.Fprintf(&code, "{\nif len(cfg.App.Windows)<=%d{logger.Error(\"missing_context_window\",\"index\",%d);os.Exit(1)}\nwindow:=&cfg.App.Windows[%d]\n%s\n}\n", index, index, index, change)
+		}
+		pos = end + 1
+	}
+	for key := range paths {
+		if regexp.MustCompile(`\b` + regexp.QuoteMeta(key) + `\b`).MatchString(masked[pos:]) {
+			return "", 0, false
+		}
+	}
+	return code.String(), pos, true
+}
+
+func (b *pluginBuilder) contextWindowField(field, expr string) string {
+	target := "window." + rustIdentToGoPascal(field)
+	switch field {
+	case "title":
+		if value := b.label(expr); value != "" {
+			return target + "=" + value
+		}
+	case "width", "height", "min_width", "min_height", "max_width", "max_height", "x", "y":
+		optional := field != "width" && field != "height"
+		size := field == "width" || field == "height" || field == "min_width" || field == "min_height"
+		if size {
+			target = "dimensions." + rustIdentToGoPascal(field)
+		}
+		assign := target + "=nil"
+		if !optional || expr != "None" {
+			if optional {
+				name, value, ok := b.call(expr)
+				if !ok || name != "Some" && name != "Option::Some" && name != "std::option::Option::Some" {
+					return ""
+				}
+				expr = value
+			}
+			number := b.setupFloat(expr)
+			if number == "" {
+				return ""
+			}
+			assign = "v:=float64(" + number + ");" + target + "=&v"
+		}
+		if size {
+			return "dimensions:=window.LogicalSize();" + assign + ";window.SetLogicalSize(dimensions)"
+		}
+		return assign
+	case "center", "resizable", "fullscreen", "transparent", "maximized", "always_on_top", "always_on_bottom", "skip_taskbar", "hidden_title", "accept_first_mouse", "visible_on_all_workspaces", "content_protected", "incognito":
+		if value := b.setupLiteral(expr, "bool"); value != "" {
+			return target + "=" + value
+		}
+	case "visible", "create", "decorations", "shadow", "maximizable", "minimizable", "closable", "focus", "focusable", "drag_drop_enabled":
+		if value := b.setupLiteral(expr, "bool"); value != "" {
+			return "v:=" + value + ";" + target + "=&v"
+		}
+	}
+	return ""
+}

@@ -9,6 +9,8 @@ import (
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
 type desktopSetup struct {
+	manualContext        bool
+	contextCode          string
 	channelHandler       string
 	channelRegistrations int
 	manualChannel        bool
@@ -98,7 +100,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	builders := 0
 	managed := 0
 	var pages int
-	var needsRun bool
+	var needsRun, hasContext, manualContext bool
 	var uriProtocols, startupMethods, interceptors int
 	var resourceRequests int
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
@@ -109,6 +111,9 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 		for _, fn := range m.pluginFunctions {
 			if !entryFunction.MatchString(fn.body) {
 				continue
+			}
+			if anyDesktop, _ := fn.target.onDesktop(); anyDesktop {
+				manualContext = manualContext || fn.manualContext
 			}
 			masked := fn.applicationMask()
 			if !appContext.MatchString(masked) {
@@ -128,6 +133,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			resourceRequests += len(resourceRequest.FindAllStringIndex(ops, -1))
 			fn.conditional = !allDesktops
 			builders++
+			hasContext = hasContext || fn.contextCode != ""
 			hasSetupCall := strings.Contains(ops, "setup")
 			tray := hasSetupCall && mentionsSetupTray(m, masked)
 			if cb := fn.callback; cb != nil {
@@ -145,7 +151,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			pages += hooks
 			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
 			needsRun = needsRun || run
-			if channels == 0 && options == 0 && registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			if fn.contextCode == "" && channels == 0 && options == 0 && registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -163,6 +169,9 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			fn, masked = joinAppBuilder(m, fn, masked)
 			args, mode, builderStart := b.runCall(fn, masked)
 			plan = b.directDesktopSetup(fn, masked, builderStart)
+			if allDesktops {
+				plan.contextCode = fn.contextCode
+			}
 			if run {
 				plan.runMode = mode
 				valid := builderStart != 0
@@ -175,6 +184,10 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	}
 	if builders > 1 {
 		plan = desktopSetup{manualRun: needsRun}
+	}
+	plan.manualContext = manualContext || hasContext && plan.contextCode == ""
+	if plan.manualContext {
+		plan.contextCode = ""
 	}
 	if interceptors != plan.channelRegistrations {
 		plan.channelHandler = ""
