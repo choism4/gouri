@@ -68,6 +68,21 @@ func SetMenuItemIcon(item *IconMenuItem, icon *Image) error {
 	return item.SetIcon(nativeImage(icon))
 }
 
+// SetMenu installs a retained menu, including one returned by a previous
+// removal. Check ownership before detaching the currently installed menu.
+func (a appHandle) SetMenu(menu *Menu) (*Menu, error) {
+	if menu == nil || menu.AppHandle() != a.AppHandle {
+		return nil, errors.New("menu: expected a menu of the same application")
+	}
+	return menu.SetAsAppMenu()
+}
+
+func (a appHandle) OnMenuEvent(fn MenuEventHandler) {
+	if fn != nil {
+		a.AppHandle.OnMenuEvent(nativeMenuHandler(fn))
+	}
+}
+
 // GetAppMenu retains the installed app menu, including one installed by JS.
 func GetAppMenu(owner any) (*Menu, bool) {
 	if m := desktopManager(owner); m != nil {

@@ -1434,6 +1434,17 @@ Both return the previous menu. Passing nil to `SetWindowMenu` detaches the
 window menu. Use `PopupMenu(view, menu, position)` with a menu or submenu.
 A nil position uses the cursor.
 
+In a Go command, `app.Menu()` returns a retained handle or nil.
+`app.SetMenu(menu)` and `app.RemoveMenu()` return the previous menu.
+You can restore it with another `app.SetMenu(previous)` and close each
+returned handle after use. Check for a non-nil returned handle even
+on errors. `app.HideMenu()` and `app.ShowMenu()` keep the menu installed.
+
+Register listeners on a live handle with `app.OnMenuEvent(handler)`
+and `app.OnTrayIconEvent(handler)`. Inside either callback, use
+`gourirt.AppHandleFor(owner)` to recover the same app as the command
+or setup that registered it.
+
 An item created in JavaScript is also available by resource ID in a Go
 command. Use the table of the invoking webview, as for an image.
 
@@ -1526,6 +1537,12 @@ The [menu example](../pkg/migrate/testdata/appmenu) records the guest API
 results before and after replacing a native menu in both startup paths.
 
 ### Setup tray icons
+
+Use `app.TrayByID(id)` to get a tray icon in a Go command and
+`app.RemoveTrayByID(id)` to take the app's reference. Both return a
+handle and a boolean. Close each successful result. A retained handle
+remains usable after removal. In a command, `app.DefaultWindowIcon()`
+provides the configured icon when available.
 
 A direct Rust `TrayIconBuilder` chain in setup becomes
 `gourirt.AddTrayIcon(app, options)`. It runs at the original point in

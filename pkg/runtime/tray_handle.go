@@ -18,6 +18,15 @@ type TrayIcon struct{ icon *tauri.TrayIcon }
 // TrayRect retains the logical or physical units reported by the platform.
 type TrayRect = rt.Rect
 
+func (a appHandle) OnTrayIconEvent(fn TrayIconEventHandler) {
+	if fn != nil {
+		a.AppHandle.OnTrayIconEvent(nativeTrayHandler(fn))
+	}
+}
+
+func (a appHandle) TrayByID(id string) (*TrayIcon, bool)       { return TrayByID(a, id) }
+func (a appHandle) RemoveTrayByID(id string) (*TrayIcon, bool) { return RemoveTrayByID(a, id) }
+
 // TrayByID finds a tray created by the configuration, a webview or Go.
 func TrayByID(source any, id string) (*TrayIcon, bool) {
 	if m := desktopManager(source); m != nil {

@@ -28,6 +28,21 @@ type AppHandle interface {
 	Path() PathResolver
 	AssetResolver() AssetResolver
 	SupportsMultipleWindows() bool
+	DefaultWindowIcon() *Image
+	// Menu retains the installed menu, or returns nil. Close the handle
+	// when done. SetMenu and RemoveMenu transfer any previous menu to
+	// the caller, even if updating a native window returned an error.
+	Menu() *Menu
+	SetMenu(menu *Menu) (*Menu, error)
+	RemoveMenu() (*Menu, error)
+	HideMenu() error
+	ShowMenu() error
+	OnMenuEvent(MenuEventHandler)
+	OnTrayIconEvent(TrayIconEventHandler)
+	// Close the returned tray handle after use. Removal also drops the
+	// application's registration without invalidating other handles.
+	TrayByID(id string) (*TrayIcon, bool)
+	RemoveTrayByID(id string) (*TrayIcon, bool)
 	PackageInfo() PackageInfo
 	// Config returns an independent snapshot in the source Tauri schema.
 	Config() (tauricmd.Config, error)
