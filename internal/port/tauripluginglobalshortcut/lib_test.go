@@ -258,3 +258,54 @@ func TestHotkeyVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestShortcutRegistryShared(t *testing.T) {
+	c := newClient(t)
+	parsed, err := ParseShortcuts([]string{"Ctrl+Alt+K", "F4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.want("register", `{"shortcuts":["alt+control+KeyK"],"handler":"__CHANNEL__:7"}`, "null")
+	if !c.g.IsRegistered(parsed[0]) || c.g.IsRegistered(parsed[1]) {
+		t.Fatal("page registration not visible from Go")
+	}
+	if err := c.g.Register(parsed[1:], nil); err != nil {
+		t.Fatal(err)
+	}
+	c.want("is_registered", `{"shortcut":"F4"}`, "true")
+	if err := c.g.UnregisterOne(parsed[0]); err != nil {
+		t.Fatal(err)
+	}
+	c.want("is_registered", `{"shortcut":"Ctrl+Alt+K"}`, "false")
+	if !c.g.IsRegistered(parsed[1]) {
+		t.Fatal("unrelated key removed")
+	}
+	if err := c.g.UnregisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	c.want("is_registered", `{"shortcut":"F4"}`, "false")
+	if keys, err := ParseShortcuts([]string{"F7", "Ctrl+NotAKey"}); err == nil || keys != nil {
+		t.Fatalf("invalid group yielded %v, %v", keys, err)
+	}
+}
+
+func TestShortcutRegistryFailureOrder(t *testing.T) {
+	c := newClient(t)
+	group, err := ParseShortcuts([]string{"F1", "F2", "F1", "F3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.g.Register(group, nil); err == nil || !c.g.IsRegistered(group[0]) || !c.g.IsRegistered(group[1]) || c.g.IsRegistered(group[3]) {
+		t.Fatal("unexpected registration after OS error")
+	}
+	c.k.taken = nil
+	if err = c.g.UnregisterOne(group[0]); err == nil || !c.g.IsRegistered(group[0]) {
+		t.Fatal("failed single removal changed registry")
+	}
+	if err = c.g.Unregister(group[:2]); err == nil || !c.g.IsRegistered(group[1]) {
+		t.Fatal("failed batch removal changed registry")
+	}
+	if err = c.g.UnregisterAll(); err == nil || c.g.IsRegistered(group[0]) || c.g.IsRegistered(group[1]) {
+		t.Fatal("unregister_all must clear the registry before the OS call")
+	}
+}

@@ -629,7 +629,8 @@ func TestAppWithoutThePlugin(t *testing.T) {
 			return errors.Join(err, SaveWindowState(a, StateAll), RestoreWindowState(a, "main", StateAll))
 		},
 		"global-shortcut": func(a core.App) error {
-			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"))
+			_, registered := IsShortcutRegistered(a, "F5")
+			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"), registered, RegisterShortcuts(a, []string{"F5"}, nil), UnregisterShortcuts(a, []string{"F5"}), UnregisterAllShortcuts(a))
 		},
 		"updater": func(a core.App) error {
 			_, checked := CheckUpdate(t.Context(), a)

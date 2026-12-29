@@ -1284,6 +1284,16 @@ err = tauriplugin.RegisterShortcut(app, "CommandOrControl+Shift+K", func(pressed
 err = tauriplugin.MoveWindow(app, "main", tauriplugin.BottomRight)
 ```
 
+The global shortcut registry is shared by Go and the frontend. Use
+`RegisterShortcuts(app, names, handler)` for `on_shortcuts`. A nil handler
+selects `register_multiple`. The callback receives the normalized shortcut
+and the press or release flag. `UnregisterShortcuts` releases the named
+keys and `UnregisterAllShortcuts` also releases shortcuts registered by
+a page. `IsShortcutRegistered` treats an invalid name as absent, as the
+Rust method does. The JavaScript query rejects that name. Batch registration
+validates every name first. If the OS refuses a key, earlier successful
+registrations remain active.
+
 When Rust setup uses `app.store(path)?` or a `StoreBuilder`, migration
 can keep that store open for the frontend. A later `load` of the same
 path sees the original handle and startup values. `get_store` only looks
