@@ -48,7 +48,7 @@ func down(key uintptr) bool {
 	return int16(state) < 0
 }
 
-func pressed(w *tauri.Window, key uint16) (command uint32, ok bool) {
+func pressed(w *tauri.Window, key uint16, expected *nativeMenu) (command uint32, ok bool) {
 	if w == nil {
 		return 0, false
 	}
@@ -57,6 +57,9 @@ func pressed(w *tauri.Window, key uint16) (command uint32, ok bool) {
 		return 0, false
 	}
 	defer bar.Close()
+	if expected != nil && bar.ID() != expected.port.ID() {
+		return 0, false
+	}
 	return bar.KeyCommand(key, down(vkControl), down(vkShift), down(vkMenu))
 }
 
@@ -73,7 +76,7 @@ func (m *Menus) connectKeys(context *tauri.Context) {
 		}
 		asked, at = v.LParam, v.Time
 		root, _, _ := getAncestor.Call(v.HWnd, gaRoot)
-		command, ok := pressed(m.windowOf(root), uint16(v.WParam))
+		command, ok := pressed(m.windowOf(root), uint16(v.WParam), nil)
 		if ok {
 			_, _, _ = win32.ProcSendMessageW.Call(root, wmCommand, uintptr(command&0xFFFF)|fromAccelerator, 0)
 		}
@@ -94,16 +97,16 @@ func (m *Menus) windowOf(hwnd uintptr) *tauri.Window {
 }
 
 func (m *Menus) attachKeys(w *tauri.Webview) {
-	err := attachMenuKeys(w)
+	err := m.attachMenuKeys(w)
 	if err != nil {
 		m.app.opts.Logger.Error("menu_keys_attach_failed", "webview", w.Label(), "error", err)
 	}
 }
 
 // attachMenuKeys reports the items of the menu bar whose key is pressed in the page. It is the only
-// place that departs from Tauri here, see port/ARCHITECTURE.md. The page does not get a key that
+// place that departs from Tauri here, see port/ADOPTION.md. The page does not get a key that
 // belongs to an item.
-func attachMenuKeys(w *tauri.Webview) error {
+func (m *Menus) attachMenuKeys(w *tauri.Webview) error {
 	var failed error
 	err := w.WithWebview(func(v tauri.PlatformWebview) {
 		windows, _ := v.Inner.(tauriruntimewry.WebviewWindows)
@@ -125,11 +128,18 @@ func attachMenuKeys(w *tauri.Webview) error {
 				!win32.SucceededHRESULT(slot(args, slotVirtualKey, uintptr(unsafe.Pointer(&key)))) {
 				return win32.HRESULT_S_OK
 			}
-			command, ok := pressed(w.Window(), uint16(key))
+			// The view can move or a Tauri command can replace the bar.
+			// A page keeps its keys whenever the public menu is absent.
+			owner := w.Window()
+			bar := m.bars[owner]
+			if bar == nil {
+				return win32.HRESULT_S_OK
+			}
+			command, ok := pressed(owner, uint16(key), bar)
 			if !ok {
 				return win32.HRESULT_S_OK
 			}
-			hwnd, err := w.Window().HWND()
+			hwnd, err := owner.HWND()
 			if err != nil {
 				return win32.HRESULT_S_OK
 			}

@@ -84,8 +84,8 @@ type Options struct {
 	Menus *Menus
 	// Trays is the backend of the tray plugin. It needs Menus.
 	Trays *Trays
-	// MenuKeysFromPage reports a menu item whose key is pressed while the page has the focus, on
-	// Windows, and keeps the key from the page. Tauri leaves the key to the page. It needs Menus.
+	// MenuKeysFromPage reports a public Go menu shortcut pressed while the page has the focus on
+	// Windows. A Tauri menu leaves the key to the page. It needs Menus.
 	MenuKeysFromPage bool
 	// Built runs on the owner thread when the application is built, before its first window.
 	Built func()

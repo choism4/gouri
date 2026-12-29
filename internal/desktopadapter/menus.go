@@ -52,6 +52,7 @@ type Menus struct {
 	nodes     map[uint64][]*menuNode        // by RID
 	clicks    map[string]click
 	last      uint64
+	pageKeys  pageMenuKeys
 }
 
 var (
@@ -143,8 +144,9 @@ func (m *Menus) connect(b *tauri.Builder, context *tauri.Context, _ Application)
 		m.handle = h
 		return nil
 	}
-	if m.app.opts.MenuKeysFromPage {
-		plugin.WebviewCreated = m.attachKeys
+	if m.app.opts.MenuKeysFromPage && m.app.effectiveGOOS() == "windows" {
+		m.pageKeys.attach = m.attachKeys
+		plugin.WebviewCreated = m.pageKeys.created
 	}
 	return b.Plugin(plugin)
 }
@@ -697,6 +699,9 @@ func (m *Menus) setBar(w *tauri.Window, p *menu.Menu) error {
 	}
 	m.bars[w] = n
 	m.close(old)
+	if m.pageKeys.attach != nil {
+		m.pageKeys.installed(m.handle.Webviews)
+	}
 	return nil
 }
 

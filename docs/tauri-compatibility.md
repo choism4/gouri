@@ -742,6 +742,9 @@ were outside that run.
 - `gouri migrate` reads `tauri.conf.json` / `tauri.conf.json5` plus
   `Tauri.toml` and per-platform overlays and generates
   `gouri.conf.json`, Go bindings, and a bootable backend.
+- On Windows a focused WebView2 page keeps the keys of a Tauri menu.
+  A menu bar installed through Gouri's public Go menu API handles its
+  own shortcuts. A tray or popup menu alone leaves page keys alone.
 - Tauri 2.13 window creation uses the same option names and defaults for
   configured windows and calls from the frontend. On Windows,
   `browserAcceleratorKeys: false` disables WebView2 browser shortcuts.
