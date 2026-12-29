@@ -2279,6 +2279,34 @@ were outside that run.
   includes calls from the primary view. The [child view comparison](../pkg/migrate/testdata/childviews/README.md)
   checks this before and after reparenting and verifies argument errors
   in the order that Rust extracts the parameters.
+
+  An app can add a capability after launch. Use
+  `handle.AddCapability(gourirt.RawCapability(text))` with a trusted JSON
+  or TOML document. For example, this builder lets a local editor window
+  change its title on Linux.
+
+  ```go
+  err := handle.AddCapability(gourirt.NewCapabilityBuilder("editor").
+      Window("editor-*").
+      Platform(gourirt.PlatformLinux).
+      Permission("core:window:allow-set-title"))
+  ```
+
+  A successful addition applies to existing and future windows. It
+  does not enable an IPC-disabled window or compile missing commands.
+  The generated app passes the same policy to `router.SetPolicy` and
+  `gourirt.WithIPCPolicy`, then uses `gourirt.WithCapabilityRouter(router)`
+  to keep its dedicated command router in sync. Leave independent routers
+  separate if they have their own restrictions.
+
+  Migration recognizes `app.add_capability(...)` and
+  `app.handle().add_capability(...)` in supported setup callbacks. Use
+  fixed strings, `include_str!` for project JSON or TOML files, or an
+  inline `tauri::ipc::CapabilityBuilder` with fixed labels, platforms,
+  origin patterns, permissions and string scope lists. Port dynamic
+  expressions and structured scope values in Go. An unsupported step
+  defers the entire setup callback. Never use page input as a capability.
+
   Through Tauri 2.5, `create_webview` uses a separate `label` and requires
   `x`, `y`, `width` and `height` in `options`. It ignores unrelated fields.
   From 2.6 it reads `options.label` and uses `WindowConfig`, which checks
