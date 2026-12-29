@@ -19,7 +19,7 @@ type WebviewWindowBuilder struct {
 	edits      []windowEdit
 }
 
-type windowEdit func(*tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder
+type windowEdit func(*tauri.AppHandle, *tauri.WebviewWindowBuilder) (*tauri.WebviewWindowBuilder, error)
 
 // NewWebviewWindowBuilder starts with the native defaults of Tauri's
 // WebviewWindowBuilder::new. Use "index.html" for WebviewUrl::default().
@@ -81,13 +81,50 @@ func (b *WebviewWindowBuilder) start(app *tauri.AppHandle, cfg *tauriutils.Windo
 		native = tauri.NewWebviewWindowBuilder(app, cfg.Label, cfg.URL)
 	}
 	for _, edit := range b.edits {
-		native = edit(native)
+		next, err := edit(app, native)
+		if err != nil {
+			native.Close()
+			return nil, err
+		}
+		native = next
 	}
 	return native, nil
 }
 
-func (b *WebviewWindowBuilder) edit(fn windowEdit) *WebviewWindowBuilder {
-	b.edits = append(b.edits, fn)
+func (b *WebviewWindowBuilder) edit(fn func(*tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder) *WebviewWindowBuilder {
+	b.edits = append(b.edits, func(_ *tauri.AppHandle, w *tauri.WebviewWindowBuilder) (*tauri.WebviewWindowBuilder, error) {
+		return fn(w), nil
+	})
+	return b
+}
+
+// WindowParent is a managed window handle. A label alone cannot distinguish
+// a closed window from one opened later with the same label.
+type WindowParent interface {
+	parentWindow() *tauri.WebviewWindow
+}
+
+func (w *ManagedWebviewWindow) parentWindow() *tauri.WebviewWindow {
+	if w == nil {
+		return nil
+	}
+	return w.WebviewWindow
+}
+
+// Parent uses the window returned by GetWebviewWindow as the owner on
+// Windows, the parent on macOS and the transient parent on Linux. A
+// missing parent is a configuration error even when using BuildOptional.
+func (b *WebviewWindowBuilder) Parent(parent WindowParent) *WebviewWindowBuilder {
+	b.edits = append(b.edits, func(app *tauri.AppHandle, w *tauri.WebviewWindowBuilder) (*tauri.WebviewWindowBuilder, error) {
+		var pair *tauri.WebviewWindow
+		if parent != nil {
+			pair = parent.parentWindow()
+		}
+		if pair == nil || pair.Window == nil || app.GetWindow(pair.Window.Label()) != pair.Window {
+			return nil, &tauri.Error{Kind: tauri.ErrKindWindowNotFound}
+		}
+		return w.Parent(pair)
+	})
 	return b
 }
 

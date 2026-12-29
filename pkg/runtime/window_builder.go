@@ -64,10 +64,15 @@ type WindowPosition = dpi.Position
 type LogicalPosition = dpi.LogicalPosition
 type PhysicalPosition = dpi.PhysicalPosition
 
+// WindowParent is the native parent handle of a managed desktop window.
+// Pass the result of GetWebviewWindow to WebviewWindowBuilder.Parent.
+type WindowParent = desktopadapter.WindowParent
+
 // WebviewWindow is a managed desktop window paired with its single webview.
 // Its methods use the Tauri dispatcher, including errors from window operations.
 // GetWebviewWindow does not match a window that also hosts a child webview.
 type WebviewWindow interface {
+	WindowParent
 	Label() string
 	Title() (string, error)
 	Theme() (WindowTheme, error)

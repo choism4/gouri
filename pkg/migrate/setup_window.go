@@ -19,6 +19,7 @@ type setupWindow struct {
 	label, url string
 	edits      []string
 	discard    bool
+	hasParent  bool
 }
 
 var (
@@ -122,7 +123,7 @@ func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []*s
 	}
 }
 
-func (b *pluginBuilder) creation(app, body string, call []string) (*setupWindow, int) {
+func (b *pluginBuilder) creation(app, body string, call []string, bindings map[string]*setupStep) (*setupWindow, int) {
 	if b.scope.pluginPath(call[1]) != "tauri::WebviewWindowBuilder" {
 		return nil, 0
 	}
@@ -156,6 +157,20 @@ func (b *pluginBuilder) creation(app, body string, call []string) (*setupWindow,
 		pos = end
 		if method[1] == "build" && arg == "" {
 			break
+		}
+		if method[1] == "parent" {
+			name, borrowed := strings.CutPrefix(strings.TrimSpace(strings.TrimSuffix(arg, ",")), "&")
+			parent := bindings[strings.TrimSpace(name)]
+			if !borrowed || parent == nil {
+				return nil, 0
+			}
+			pos, ok = consumeBuilderResult(body, pos)
+			if !ok {
+				return nil, 0
+			}
+			window.edits = append(window.edits, ".Parent("+parent.use()+")")
+			window.hasParent = true
+			continue
 		}
 		option := b.windowEdit(method[1], arg)
 		if option == "" {

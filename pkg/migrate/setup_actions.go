@@ -20,6 +20,12 @@ type setupStep struct {
 	call              string
 }
 
+// Referencing a binding requires its lookup or creation to keep the handle.
+func (s *setupStep) use() string {
+	s.handle = "window" + strconv.Itoa(s.id)
+	return s.handle
+}
+
 var (
 	setupIfLet  = regexp.MustCompile(`^if\s+let\s+(Some|Ok)\s*\(\s*([a-zA-Z_]\w*)\s*\)\s*=\s*`)
 	setupElse   = regexp.MustCompile(`^\s*else\b`)
@@ -70,7 +76,7 @@ func (p *setupParser) lookup(expr string) (label string, end int) {
 
 // A lookup returns Option. A build returns Result, which can be converted
 // to Option by .ok(). Do not strip ? from a preceding from_config call.
-func (p *setupParser) condition(expr, kind string, step *setupStep) int {
+func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map[string]*setupStep) int {
 	if kind == "Some" {
 		if label, end := p.lookup(expr); label != "" {
 			step.label = label
@@ -81,7 +87,7 @@ func (p *setupParser) condition(expr, kind string, step *setupStep) int {
 	if call == nil {
 		return 0
 	}
-	w, end := p.creation(p.app, expr, call)
+	w, end := p.creation(p.app, expr, call, bindings)
 	if w == nil {
 		return 0
 	}
@@ -109,7 +115,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 		if guard := setupIfLet.FindStringSubmatch(body[pos:]); guard != nil {
 			kind, name := guard[1], guard[2]
 			pos += len(guard[0])
-			n := p.condition(body[pos:], kind, step)
+			n := p.condition(body[pos:], kind, step, bindings)
 			if name == p.app || n == 0 {
 				return nil, false
 			}
@@ -162,7 +168,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			receiver = step
 			tail = strings.TrimSpace(stmt[next:])
 		} else if call := setupConstructor.FindStringSubmatch(stmt); call != nil {
-			w, end := p.creation(p.app, stmt, call)
+			w, end := p.creation(p.app, stmt, call, bindings)
 			if w == nil {
 				return nil, false
 			}
@@ -189,8 +195,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			if (binding != "" && binding != "_") || method == "" {
 				return nil, false
 			}
-			receiver.handle = "window" + strconv.Itoa(receiver.id)
-			steps = append(steps, &setupStep{handle: receiver.handle, call: method, discard: discard})
+			steps = append(steps, &setupStep{handle: receiver.use(), call: method, discard: discard})
 		} else if binding != "" && binding != "_" {
 			bindings[binding] = step
 		}
@@ -315,7 +320,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			}
 			create := builder + ".Build()"
 			if w.discard {
-				if w.index >= 0 {
+				if w.index >= 0 || w.hasParent {
 					fmt.Fprintf(code, "if _,err:=%s.BuildOptional();err!=nil{return fmt.Errorf(\"configure window in setup: %%w\",err)}\n", builder)
 				} else {
 					fmt.Fprintf(code, "_, _ = %s\n", create)

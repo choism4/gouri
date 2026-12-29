@@ -74,6 +74,10 @@ func TestSetupWindowActionRequiresCompleteSource(t *testing.T) {
 		`let w = state.get_webview_window(chosen()).unwrap();`,
 		`let w = state.get_webview_window("panel").unwrap_or_else(replace);`,
 		`let w = other.get_webview_window("panel").unwrap();`,
+		`View::new(state,"t",tauri::WebviewUrl::default()).parent(&other)?.build()?;`,
+		`View::new(state,"t",tauri::WebviewUrl::default()).parent(&pick())?.build()?;`,
+		`View::new(state,"t",tauri::WebviewUrl::default()).parent(&w).or_else(fix)?.build()?;`,
+		`if let Some(x)=state.get_webview_window("other") {} View::new(state,"t",tauri::WebviewUrl::default()).parent(&x)?.build()?;`,
 		`let state = state.get_webview_window("panel").unwrap();`,
 		`other.show()?;`, `w.set_resizable(read_enabled())?;`,
 		`w.set_title("before".to_owned() + "after")?;`,
@@ -261,6 +265,36 @@ func TestSetupWindowMethodAfterBuild(t *testing.T) {
 		`_ = window2.Show()`,
 		`window3Created, err := gourirt.NewWebviewWindowBuilder(app, "temporary", "index.html").Build()`,
 		`_ = window3.Destroy()`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v\n%s", want, r.Warnings, main)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSetupWindowParent(t *testing.T) {
+	source := desktopSetupSource(`let primary = state.get_webview_window("main").unwrap();
+ let settings = View::from_config(state,&state.config().app.windows[1])?.parent(&primary)?.visible(false).build()?;
+ if let Ok(picker) = View::new(state,"picker",tauri::WebviewUrl::default()).parent(&settings).expect("owner").build() {
+  let _ = View::new(state,"help",tauri::WebviewUrl::default()).parent(&picker,).unwrap().build();
+ }
+ if let Some(window)=state.get_webview_window("main") {
+  View::new(state,"child",tauri::WebviewUrl::default()).parent(&window)?.build()?.show()?;
+ }`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	for _, want := range []string{
+		`window1, ok := gourirt.GetWebviewWindow(app, "main")`,
+		`.Parent(window1).Visible(false).Build()`,
+		`window2, ok := gourirt.GetWebviewWindow(app, window2Created.ID())`,
+		`.Parent(window2).BuildOptional()`,
+		`window3, ok := gourirt.GetWebviewWindow(app, created.ID())`,
+		`.Parent(window3).BuildOptional()`,
+		`if window5, ok := gourirt.GetWebviewWindow(app, "main"); ok {`,
+		`.Parent(window5).Build()`,
+		`if err := window6.Show(); err != nil {`,
 	} {
 		var ok bool
 		_, main, ok = strings.Cut(main, want)

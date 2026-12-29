@@ -475,6 +475,13 @@ branch, even if the previous window is still open. A `?` on
 `from_config(…)?` still propagates a configuration error before either
 branch runs.
 
+To attach a dialog to a window, pass a previous lookup or build result to
+`.parent(&main)?`. The Go equivalent is `.Parent(main)` on the builder.
+Windows uses the parent as the owner, Linux sets the transient parent,
+and macOS adds a child window. Parent handles belong to the original
+window. A replacement with the same label does not inherit the handle.
+Failure to obtain the parent stops configuration even for `BuildOptional`.
+
 The lookup returns a `runtime.WebviewWindow`. Its `SetSize` and
 `SetPosition` methods accept logical or physical coordinates. For example,
 `w.SetSize(gourirt.LogicalSize{Width: 402.5, Height: 267.25})` keeps the

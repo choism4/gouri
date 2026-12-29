@@ -4,6 +4,7 @@ package desktopadapter
 
 import (
 	"errors"
+	"runtime"
 	"testing"
 
 	"github.com/choism4/gouri/internal/desktopowner"
@@ -58,6 +59,15 @@ func TestWebviewWindowBuilder(t *testing.T) {
 		if first.ID() != "first" {
 			t.Errorf("wrong label %s", first.ID())
 		}
+		firstView := WebviewWindowFor(first)
+		if firstView == nil {
+			return errors.New("missing parent handle")
+		}
+		for _, missing := range []*ManagedWebviewWindow{nil, {}} {
+			if got, err := NewWebviewWindowBuilder(app, "orphan", "index.html").Parent(missing).BuildOptional(); err == nil || got != nil {
+				t.Errorf("optional missing parent = %v, %v", got, err)
+			}
+		}
 		if _, err := newWindow.Build(); err == nil {
 			t.Error("duplicate label accepted")
 		}
@@ -70,7 +80,19 @@ func TestWebviewWindowBuilder(t *testing.T) {
 		if got, err := WebviewWindowBuilderFromConfig(app, noParent).BuildOptional(); err == nil || got != nil {
 			t.Errorf("missing parent = %v, %v", got, err)
 		}
-		if _, err := WebviewWindowBuilderFromConfig(app, panel).Title("old").Title("changed").BuildOptional(); err != nil {
+		child := WebviewWindowBuilderFromConfig(app, panel).Title("old")
+		if runtime.GOOS == "linux" {
+			child.Parent(firstView)
+		} else {
+			// The fake supplies GTKWindow, but has no Win32 or AppKit handle.
+			// A failure to obtain one must not be treated as a failed build.
+			var native *tauri.Error
+			got, err := WebviewWindowBuilderFromConfig(app, panel).Parent(firstView).BuildOptional()
+			if !errors.As(err, &native) || native.Kind != tauri.ErrKindInvalidWindowHandle || got != nil {
+				t.Errorf("parent handle = %v, %v", got, err)
+			}
+		}
+		if _, err := child.Title("changed").BuildOptional(); err != nil {
 			return err
 		}
 		_, err = NewWebviewWindowBuilder(app, "other", "panel.html").Title("Other").InnerSize(320, 200).Visible(false).Resizable(false).Build()
@@ -174,5 +196,35 @@ func TestWebviewWindowLookup(t *testing.T) {
 	}
 	if WebviewWindowFor(w) != nil || WebviewWindowFor(nil) != nil {
 		t.Fatal("lookup succeeded without a webview")
+	}
+}
+
+func TestWebviewWindowParentKeepsIdentity(t *testing.T) {
+	guitest.Headless(t, "in-memory windows with matching labels")
+	var parent *ManagedWebviewWindow
+	for i := 0; i < 2; i++ {
+		app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer app.Close()
+		pair, err := tauri.NewWebviewWindowBuilder(app.Handle(), "owner", tauriutils.DefaultWebviewUrl()).Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			parent = &ManagedWebviewWindow{pair}
+			continue
+		}
+		builder := NewWebviewWindowBuilder(nil, "child", "index.html").Parent(parent)
+		cfg := &tauriutils.WindowConfig{Label: "child", URL: tauriutils.DefaultWebviewUrl()}
+		got, err := builder.start(app.Handle(), cfg)
+		var native *tauri.Error
+		if got != nil {
+			got.Close()
+		}
+		if !errors.As(err, &native) || native.Kind != tauri.ErrKindWindowNotFound || got != nil {
+			t.Errorf("accepted another window under the same label: %v, %v", got, err)
+		}
 	}
 }
