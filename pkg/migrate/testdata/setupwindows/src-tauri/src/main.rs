@@ -13,6 +13,10 @@ fn finish(text: String) {
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            let splash = WebviewWindowBuilder::new(app, "splash", WebviewUrl::default())
+                .disable_javascript()
+                .build()?;
+
             WebviewWindowBuilder::new(app, "preview", WebviewUrl::default())
                 .title("Preview")
                 .disable_javascript()
@@ -38,6 +42,7 @@ fn main() {
                     .initialization_script_for_all_frames("window.log.push('ready, (2)')")
                     .build()?;
             editor.set_title("\u{45}ditor")?;
+            splash.close()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![finish])

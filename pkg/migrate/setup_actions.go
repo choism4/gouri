@@ -234,7 +234,8 @@ func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
 	}
 	arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ","))
 	switch match[1] {
-	case "show", "hide", "center", "set_focus", "maximize", "unmaximize", "minimize", "unminimize":
+	case "show", "hide", "center", "set_focus", "maximize", "unmaximize", "minimize", "unminimize",
+		"close", "destroy", "reload":
 		if arg != "" {
 			return "", false
 		}
@@ -245,6 +246,8 @@ func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
 		if arg != "true" && arg != "false" {
 			return "", false
 		}
+	case "eval":
+		arg = b.script(arg, ".js", ".mjs", ".cjs")
 	case "set_title":
 		arg = b.label(arg)
 	case "set_theme":

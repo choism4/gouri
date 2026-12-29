@@ -493,7 +493,14 @@ configuration and returns a nil window for a failed build.
 
 Use the result of a lookup or `.build()?` for later calls. Migration keeps
 the order of operations such as `hide`, `set_title`, `center`, `show` and
-`set_focus`. An unsupported call or an unrecognized condition leaves the entire
+`set_focus`. For example, `splash.close()?;` requests a close after the
+editor opens, while `splash.destroy()?;` skips the close request. A hidden
+window still appears in `getAllWindows()`. The callback can also `reload`
+a webview or call `eval` with a static script. Those scripts run through
+the webview dispatcher at the point of the call. Document-start scripts
+still belong on the builder.
+
+An unsupported call or an unrecognized condition leaves the entire
 callback for a manual port. For example, a Go setup hook can reveal a
 window that started with `visible: false`.
 

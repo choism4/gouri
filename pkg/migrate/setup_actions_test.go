@@ -63,6 +63,8 @@ func TestSetupWindowActionRequiresCompleteSource(t *testing.T) {
 	const first = `let w=state.get_webview_window("main").unwrap(); w.hide()?;`
 	for _, extra := range []string{
 		`w.set_title(compute())?;`,
+		`w.eval(format!("alert({})", x))?;`, `w.reload(argument)?;`,
+		`w.close().unwrap_or_else(fallback);`, `w.destroy(condition)?;`,
 		`let saved = w.hide();`, `let _ = w.show().or_else(report);`,
 		`let other = View::new(state,"later",tauri::WebviewUrl::default()).build();`,
 		`let _ = w.set_title(dynamic()).ok();`, `w.hide().ok().map(done);`,
@@ -212,6 +214,32 @@ func TestSetupBuildBranches(t *testing.T) {
 		_, main, ok = strings.Cut(main, want)
 		if !ok {
 			t.Fatalf("missing %q, warnings %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSetupWindowCloseAndScripts(t *testing.T) {
+	source := desktopSetupSource(`let view = View::from_config(state, &state.config().app.windows[1])?.build()?;
+ if let Some(splash) = state.get_webview_window("main") {
+   splash.close()?;
+ }
+ let _ = view.eval(r#"window.status = 'ready; complete'"#);
+ view.reload().expect("reload");
+ state.get_webview_window("tools").unwrap().destroy().ok();`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	for _, want := range []string{
+		`window1Created, err := gourirt.WebviewWindowBuilderFromConfig(`,
+		`if window2, ok := gourirt.GetWebviewWindow(app, "main"); ok {`,
+		`if err := window2.Close(); err != nil {`,
+		`_ = window1.Eval("window.status = 'ready; complete'")`,
+		`if err := window1.Reload(); err != nil {`,
+		`_ = window6.Destroy()`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v\n%s", want, r.Warnings, main)
 		}
 	}
 	vetGenerated(t, r.OutputDir)
