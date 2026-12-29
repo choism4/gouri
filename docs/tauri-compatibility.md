@@ -795,9 +795,15 @@ can include the matching permission and window or webview context. For
 example, a denied `plugin:fs|read_file` can name `fs:allow-read-file`.
 The Gouri router has its own `ERR_PERMISSION_DENIED` error code.
 
-Go code uses the same plugins with functions of `pkg/tauriplugin`, once the
-application is built (after its first `CreateWindow`, or while it runs):
-`OpenStore` for `app.store(…)`, `RegisterShortcut` for
+Once the app is built, Go code can use the registered plugin from any
+`tauriplugin.Manager`. Pass a `core.App`, `runtime.AppHandle`, `Window`,
+`Webview` or `WebviewWindow`. They share live state. For instance, a store
+opened with `tauriplugin.OpenStore(window, path)` is available with
+`tauriplugin.GetStore(view, path)`. Calls that already pass a `core.App`
+still work. Code that stores a function in a variable with an explicit
+function type must use `tauriplugin.Manager` for the app parameter.
+
+Use `OpenStore` for `app.store(…)`, `RegisterShortcut` for
 `app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
 `window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and
 `SetAutostart` and `AutostartEnabled` for `app.autolaunch()`. `OpenedURLs`,

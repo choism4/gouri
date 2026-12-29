@@ -5,8 +5,6 @@ package tauriplugin
 import (
 	"context"
 	"errors"
-
-	"github.com/choism4/gouri/pkg/core"
 )
 
 var errSystem = errors.New("tauriplugin: this system does not have the plugin")
@@ -108,82 +106,82 @@ func WebSocket(...WebSocketOption) Plugin { return Plugin{Name: "websocket"} }
 func WindowState(...WindowStateOption) Plugin { return Plugin{Name: "window-state"} }
 
 // FSScope is an error on this system.
-func FSScope(core.App) (FileScope, error) { return nil, errSystem }
+func FSScope(Manager) (FileScope, error) { return nil, errSystem }
 
 // AssetProtocolScope is an error on this system.
-func AssetProtocolScope(core.App) (FileScope, error) { return nil, errSystem }
+func AssetProtocolScope(Manager) (FileScope, error) { return nil, errSystem }
 
 // CommandLine is an error on this system.
-func CommandLine(core.App) (Arguments, error) { return Arguments{}, errSystem }
+func CommandLine(Manager) (Arguments, error) { return Arguments{}, errSystem }
 
 // ParseCommandLine is an error on this system.
-func ParseCommandLine(core.App, []string) (Arguments, error) { return Arguments{}, errSystem }
+func ParseCommandLine(Manager, []string) (Arguments, error) { return Arguments{}, errSystem }
 
 // SetAutostart is an error on this system.
-func SetAutostart(core.App, bool) error { return errSystem }
+func SetAutostart(Manager, bool) error { return errSystem }
 
 // AutostartEnabled is an error on this system.
-func AutostartEnabled(core.App) (bool, error) { return false, errSystem }
+func AutostartEnabled(Manager) (bool, error) { return false, errSystem }
 
 // OpenedURLs is an error on this system.
-func OpenedURLs(core.App) ([]string, error) { return nil, errSystem }
+func OpenedURLs(Manager) ([]string, error) { return nil, errSystem }
 
 // OnOpenURLs is an error on this system.
-func OnOpenURLs(core.App, func([]string)) error { return errSystem }
+func OnOpenURLs(Manager, func([]string)) error { return errSystem }
 
 // RegisterScheme is an error on this system.
-func RegisterScheme(core.App, string) error { return errSystem }
+func RegisterScheme(Manager, string) error { return errSystem }
 
 // RegisterSchemes is an error on this system.
-func RegisterSchemes(core.App) error { return errSystem }
+func RegisterSchemes(Manager) error { return errSystem }
 
 // UnregisterScheme is an error on this system.
-func UnregisterScheme(core.App, string) error { return errSystem }
+func UnregisterScheme(Manager, string) error { return errSystem }
 
 // SchemeRegistered is an error on this system.
-func SchemeRegistered(core.App, string) (bool, error) { return false, errSystem }
+func SchemeRegistered(Manager, string) (bool, error) { return false, errSystem }
 
 // OpenSQL is an error on this system.
-func OpenSQL(core.App, string) (SQLDatabase, error) { return nil, errSystem }
+func OpenSQL(Manager, string) (SQLDatabase, error) { return nil, errSystem }
 
 // SQLErrorCode is 0 on this system.
 func SQLErrorCode(error) int { return 0 }
 
 // SaveWindowState is an error on this system.
-func SaveWindowState(core.App, StateFlags) error { return errSystem }
+func SaveWindowState(Manager, StateFlags) error { return errSystem }
 
 // RestoreWindowState is an error on this system.
-func RestoreWindowState(core.App, string, StateFlags) error { return errSystem }
+func RestoreWindowState(Manager, string, StateFlags) error { return errSystem }
 
 // WindowStateFilename is an error on this system.
-func WindowStateFilename(core.App) (string, error) { return "", errSystem }
+func WindowStateFilename(Manager) (string, error) { return "", errSystem }
 
 // GetStore is an error on this system.
-func GetStore(core.App, string) (StoreFile, error) { return nil, errSystem }
+func GetStore(Manager, string) (StoreFile, error) { return nil, errSystem }
 
 // OpenStore is an error on this system.
-func OpenStore(core.App, string, ...StoreOption) (StoreFile, error) { return nil, errSystem }
+func OpenStore(Manager, string, ...StoreOption) (StoreFile, error) { return nil, errSystem }
 
 // RegisterShortcut is an error on this system.
-func RegisterShortcut(core.App, string, func(pressed bool)) error { return errSystem }
+func RegisterShortcut(Manager, string, func(pressed bool)) error { return errSystem }
 
 // UnregisterShortcut is an error on this system.
-func UnregisterShortcut(core.App, string) error { return errSystem }
+func UnregisterShortcut(Manager, string) error { return errSystem }
 
 // TrayIconAt is an error on this system.
-func TrayIconAt(_ core.App, _, _, _, _ float64) error { return errSystem }
+func TrayIconAt(_ Manager, _, _, _, _ float64) error { return errSystem }
 
 // MoveWindow is an error on this system.
-func MoveWindow(core.App, string, Position) error { return errSystem }
+func MoveWindow(Manager, string, Position) error { return errSystem }
 
 // MoveWindowConstrained is an error on this system.
-func MoveWindowConstrained(core.App, string, Position) error { return errSystem }
+func MoveWindowConstrained(Manager, string, Position) error { return errSystem }
 
 // CheckUpdate is an error on this system.
-func CheckUpdate(context.Context, core.App, ...UpdaterOption) (*Update, error) { return nil, errSystem }
+func CheckUpdate(context.Context, Manager, ...UpdaterOption) (*Update, error) { return nil, errSystem }
 
 // RestoreUpdate is an error on this system.
-func RestoreUpdate(core.App, []byte, ...UpdaterOption) (*Update, error) { return nil, errSystem }
+func RestoreUpdate(Manager, []byte, ...UpdaterOption) (*Update, error) { return nil, errSystem }
 
 // UpdatePlatform is empty on this system.
 func UpdatePlatform() string { return "" }

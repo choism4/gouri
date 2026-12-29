@@ -9,6 +9,13 @@ import (
 // and WindowExt are for Rust code. They need an application that is built: call them after its first CreateWindow, or
 // while it runs.
 
+// Manager is the application or a native desktop handle for its plugins.
+// Pass the core.App from runtime.NewApp, a runtime.AppHandle, Window,
+// Webview or WebviewWindow. They all use the same plugin state.
+type Manager interface {
+	Emit(name string, payload any) error
+}
+
 // ErrNotBuilt means that the application has nothing native yet.
 var ErrNotBuilt = errors.New("tauriplugin: the application is not built yet; call this after its first CreateWindow or while it runs")
 
