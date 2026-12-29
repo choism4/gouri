@@ -519,6 +519,9 @@ without building a JSON array first.
 When the Rust result is `tauri::ipc::Response` or `InvokeResponseBody`,
 return `[]byte` for an ArrayBuffer or a string containing serialized JSON.
 Explicit `ipc.NewRawBinary(data, "")` and `json.RawMessage` also work.
+A JSON object containing only `__gouri_binary_b64__` stays an object on
+the Tauri command bridge. Use `ipc.NewRawBinary` for raw command results.
+The Gouri bridge continues to decode `ipc.BinaryResponse`.
 Use `tauricmd.Bytes` for a JSON array of numbers in a struct.
 
 For `Result<T, E>`, a Go error rejects the promise with its message. Use

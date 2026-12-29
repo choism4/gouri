@@ -22,6 +22,8 @@ func TestTauriCommandJSON(t *testing.T) {
 		value any
 		want  string
 	}{
+		{map[string]string{ipc.BinaryResponseKey: "AQID"}, `{"__gouri_binary_b64__":"AQID"}`},
+		{map[string]any{ipc.BinaryResponseKey: ""}, `{"__gouri_binary_b64__":""}`},
 		{math.NaN(), "null"},
 		{math.Inf(-1), "null"},
 		{&empty, "{}"},
@@ -38,6 +40,12 @@ func TestTauriCommandJSON(t *testing.T) {
 	raw, err := ipc.EncodeTauriResponseEntry(core.NewInvokeResponse("1", ipc.NewRawBinary([]byte{1, 2}, "")))
 	if err != nil || !raw.IsBinary || string(raw.Data) != "\x01\x02" {
 		t.Fatal(raw, err)
+	}
+	for _, v := range []any{ipc.BinaryResponse([]byte{1, 2, 3}), map[string]any{ipc.BinaryResponseKey: "AQID"}} {
+		entry, err := ipc.EncodeDirectResponseEntry(core.NewInvokeResponse("1", v))
+		if err != nil || !entry.OK || !entry.IsBinary || string(entry.Data) != "\x01\x02\x03" {
+			t.Fatal(entry, err)
+		}
 	}
 	// The ordinary Gouri bridge still uses encoding/json.
 	legacy, err := ipc.EncodeDirectResponseEntry(core.NewInvokeResponse("1", empty))

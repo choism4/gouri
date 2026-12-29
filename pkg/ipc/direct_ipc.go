@@ -346,16 +346,19 @@ func encodeDirectResponseEntry(resp core.InvokeResponse, tauri bool) (ResponseEn
 		}, nil
 	}
 
-	// Fast-path 3: Legacy BinaryResponse({"__gouri_binary_b64__": ...}) ->
-	// decode once in Go and deliver raw bytes directly as ArrayBuffer.
-	if b64, ok := unwrapBinaryResponseMap(resp.Data); ok {
-		if decoded, err := base64.StdEncoding.DecodeString(b64); err == nil {
-			return ResponseEntry{
-				Data:        decoded,
-				ContentType: "application/octet-stream",
-				OK:          true,
-				IsBinary:    true,
-			}, nil
+	// Only the Gouri bridge reserves BinaryResponseKey. The same key in
+	// a Tauri command's JSON result is ordinary app data, even when the
+	// string happens to be valid base64. RawBinary was handled above.
+	if !tauri {
+		if b64, ok := unwrapBinaryResponseMap(resp.Data); ok {
+			if decoded, err := base64.StdEncoding.DecodeString(b64); err == nil {
+				return ResponseEntry{
+					Data:        decoded,
+					ContentType: "application/octet-stream",
+					OK:          true,
+					IsBinary:    true,
+				}, nil
+			}
 		}
 	}
 
