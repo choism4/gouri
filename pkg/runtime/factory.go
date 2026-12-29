@@ -86,6 +86,7 @@ type AppOptions struct {
 	DevMode                      bool
 	MenuItems                    []core.MenuItem
 	MenuHandler                  func(id string)
+	WindowEvents                 []WindowEventHandler
 	OnWindowCloseRequested       func(label string) bool
 	OnExitRequested              func() bool
 	OnOpenURLs                   func(urls []string)

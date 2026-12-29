@@ -200,6 +200,16 @@ func WithTauriPlugins(plugins ...tauripluginref.Plugin) Option {
 	}
 }
 
+// WithOnWindowEvent adds a handler after the manager has emitted the
+// page event. Use the window supplied by the dispatcher, even for Destroyed.
+func WithOnWindowEvent(fn func(*tauri.Window, tauri.WindowEvent)) Option {
+	return func(a *App) {
+		if fn != nil {
+			a.hooks.Change(func(c *desktopadapter.Callbacks) { c.WindowEvents = append(c.WindowEvents, fn) })
+		}
+	}
+}
+
 // WithOnWindowCloseRequested sets the function that decides whether a window may close when the user asks for it.
 func WithOnWindowCloseRequested(fn func(label string) bool) Option {
 	return func(a *App) { a.SetOnWindowCloseRequested(fn) }

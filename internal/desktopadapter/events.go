@@ -85,6 +85,9 @@ func (a *App) windowEvent(window *tauri.Window, e tauri.WindowEvent) {
 	var name string
 	var f func(label string)
 	hooks := a.opts.Hooks.get()
+	for _, handler := range hooks.WindowEvents {
+		a.tell("on_window_event_panic", func() { handler(window, e) })
+	}
 	switch e := e.(type) {
 	case tauriruntime.WindowEventResized:
 		if g := hooks.OnResized; g != nil {

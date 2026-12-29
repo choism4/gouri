@@ -34,6 +34,12 @@ type WindowEventCloseRequested struct {
 	SignalTx Sender[bool]
 }
 
+// PreventClose signals the current request, as in Tauri's CloseRequestApi.
+// After dispatch it returns SendError and cannot affect another request.
+func (e WindowEventCloseRequested) PreventClose() error {
+	return e.SignalTx.Send(true)
+}
+
 // WindowEventDestroyed says that the window has been destroyed. It is the last event of a window, and
 // the window can already no longer be used: a getter fails in its handlers.
 type WindowEventDestroyed struct{}

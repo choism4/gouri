@@ -86,6 +86,9 @@ type WindowParent = desktopadapter.WindowParent
 // GetWebviewWindow does not match a window that also hosts a child webview.
 type WebviewWindow interface {
 	WindowParent
+	// OnWindowEvent listens on this window only. The native dispatcher
+	// owns the callback until the window is destroyed.
+	OnWindowEvent(func(WindowEvent)) uint32
 	Label() string
 	Title() (string, error)
 	Theme() (WindowTheme, error)

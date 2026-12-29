@@ -1,0 +1,7 @@
+//go:build (!darwin || ios) && !windows && (!linux || android)
+
+package runtime
+
+// WindowEvent lets AppOptions remain portable. Only desktop systems have
+// concrete window events and a dispatcher that creates them.
+type WindowEvent interface{ windowEvent() }

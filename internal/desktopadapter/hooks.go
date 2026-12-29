@@ -3,6 +3,7 @@ package desktopadapter
 import (
 	"sync"
 
+	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -11,6 +12,7 @@ import (
 // them, end the application or replace callbacks.
 type Callbacks struct {
 	core.WindowLifecycleHooks
+	WindowEvents                 []func(*tauri.Window, tauri.WindowEvent)
 	OnOpenURLs                   func(urls []string)
 	OnNavigation                 core.NavigationHandler
 	OnPageLoad                   core.PageLoadHandler

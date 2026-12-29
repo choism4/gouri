@@ -103,6 +103,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		DevMode:                      true,
 		MenuItems:                    []core.MenuItem{{ID: "m1", Label: "File"}},
 		MenuHandler:                  func(string) {},
+		WindowEvents:                 []WindowEventHandler{func(EventWindow, WindowEvent) {}},
 		OnWindowCloseRequested:       func(string) bool { return true },
 		OnExitRequested:              func() bool { return true },
 		OnOpenURLs:                   func([]string) {},

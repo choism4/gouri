@@ -5,6 +5,7 @@ package runtime
 import (
 	"github.com/choism4/gouri/internal/desktopadapter/publicassets"
 	"github.com/choism4/gouri/internal/desktopapp"
+	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -74,6 +75,11 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	}
 	if opts.MenuHandler != nil {
 		out = append(out, desktopapp.WithMenuHandler(opts.MenuHandler))
+	}
+	for _, fn := range opts.WindowEvents {
+		if fn != nil {
+			out = append(out, desktopapp.WithOnWindowEvent(func(w *tauri.Window, e tauri.WindowEvent) { fn(w, e) }))
+		}
 	}
 	if opts.OnWindowCloseRequested != nil {
 		out = append(out, desktopapp.WithOnWindowCloseRequested(opts.OnWindowCloseRequested))
