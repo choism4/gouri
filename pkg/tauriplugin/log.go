@@ -3,7 +3,11 @@
 
 package tauriplugin
 
-import "log/slog"
+import (
+	"log/slog"
+
+	"github.com/choism4/gouri/internal/port/fern"
+)
 
 // Tauri has these two levels, and log/slog has no names for them.
 const (
@@ -18,6 +22,10 @@ type LogRecord struct {
 	Target  string
 	Message string
 }
+
+// LevelName returns the label used by log::Level in Rust format strings,
+// including TRACE below DEBUG.
+func (r LogRecord) LevelName() string { return fern.LevelName(r.Level) }
 
 // LogTarget is a place for the log. LogStdout, LogStderr, LogDir, LogFolder, LogWebview and LogHandler make one.
 type LogTarget struct {

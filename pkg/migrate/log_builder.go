@@ -11,6 +11,10 @@ const logCrate = "tauri_plugin_log::"
 func (b *pluginBuilder) logOption(method, arg string) (string, bool) {
 	var option string
 	switch method {
+	case "format":
+		if f := b.logFormat(arg); f != "" {
+			option = "LogFormat(" + f + ")"
+		}
 	case "clear_format":
 		if arg == "" {
 			option = "LogClearFormat()"
@@ -165,6 +169,12 @@ func (b *pluginBuilder) logTarget(expr string) (string, string) {
 		}
 		raw := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ","))
 		switch m[1] {
+		case "format":
+			f := b.logFormat(raw)
+			if f == "" {
+				return "", ""
+			}
+			target += ".Format(" + f + ")"
 		case "filter":
 			f := b.logFilter(raw)
 			if f == "" {

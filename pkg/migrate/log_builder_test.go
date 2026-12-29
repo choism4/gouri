@@ -109,6 +109,52 @@ func TestMigrateLogUnresolved(t *testing.T) {
 	}
 }
 
+func TestMigrateLogFormats(t *testing.T) {
+	report, main := migratedLog(t, `
+ use tauri_plugin_log::{Target, TargetKind};
+ fn run(){
+  b.plugin(tauri_plugin_log::Builder::new()
+   .targets([Target::new(TargetKind::Webview)
+    .filter(|r| r.level() <= log::Level::Info)
+    .format(|out,line,rec|out.finish(format_args!("{} {line}",rec.target())))])
+   .format(|out,m,_|out.finish(format_args!("old {m}")))
+   .clear_format()
+   .format(move |out,msg,r| {
+    out.finish(format_args!(r#"{{{msg}}} 50% {1}/{0}/{} {severity}"#,r.target(),msg,severity=r.level(),));
+   })
+   .build());
+ }`)
+	for _, part := range []string{
+		`tauriplugin.LogWebview().Filter(`, `.Format(func(r tauriplugin.LogRecord) string`,
+		`r.Target + " " + r.Message`,
+		`"{" + r.Message + "} 50% " + r.Message + "/" + r.Target + "/" + r.Target + " " + r.LevelName()`,
+	} {
+		if !strings.Contains(main, part) {
+			t.Fatalf("missing %q in generated formatter, warnings %q", part, report.Warnings)
+		}
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
+func TestLogFormatRejectsPartialCallbacks(t *testing.T) {
+	b := pluginBuilder{scope: newRustModule("crate")}
+	for _, s := range []string{
+		`|o,m,r|o.finish(format_args!("{}",other.target()))`,
+		`|o,m,r|o.finish(format_args!("{m:?}"))`,
+		`|o,m,r|o.finish(format_args!("{1}",m))`,
+		`|o,m,r|o.finish(format_args!("}"))`,
+		`|o,m,r|o.finish(format_args!("{{}} {"))`,
+		`|o,m,r|o.finish(format_args!("{missing}"))`,
+		`|o,m,r|{audit();o.finish(format_args!("{m}"));}`,
+		`|o,m,r|other.finish(format_args!("{}",m))`,
+		`|o,m,r|o.finish(format_args!("{}",m.to_uppercase()))`,
+	} {
+		if got := b.logFormat(s); got != "" {
+			t.Errorf("translated %q as %q", s, got)
+		}
+	}
+}
+
 func TestMigrateLogFilters(t *testing.T) {
 	report, main := migratedLog(t, `
 	use tauri_plugin_log::{Target, TargetKind};

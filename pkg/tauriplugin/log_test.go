@@ -1,6 +1,9 @@
 package tauriplugin
 
-import "testing"
+import (
+	"log/slog"
+	"testing"
+)
 
 func TestLogOptionsPreserveTargetOrder(t *testing.T) {
 	check := func(want []logKind, opts ...LogOption) {
@@ -55,5 +58,13 @@ func TestLogOptionImplicitAndExplicitUTC(t *testing.T) {
 	local := collect([]LogOption{LogUTC(), LogLocalTime()})
 	if implicit.local != nil || utc.local == nil || *utc.local || local.local == nil || !*local.local {
 		t.Fatal("timezone strategy lost")
+	}
+}
+
+func TestLogRecordLevelName(t *testing.T) {
+	for level, want := range map[slog.Level]string{LogLevelTrace: "TRACE", slog.LevelDebug: "DEBUG", slog.LevelInfo: "INFO", slog.LevelWarn: "WARN", slog.LevelError: "ERROR"} {
+		if got := (LogRecord{Level: level}).LevelName(); got != want {
+			t.Errorf("%d = %q, want %q", level, got, want)
+		}
 	}
 }

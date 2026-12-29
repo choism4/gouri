@@ -399,7 +399,11 @@ In a webview location, `::` separates module names. A slash in a URL
 or file path does not select a parent module's log level. Builder and target
 filters can combine level comparisons and literal target checks with `&&`,
 `||` and `!`. This includes `starts_with`, `ends_with` and `contains`.
-Other filters, formatters and paths computed at runtime require Go code. A warning
+Simple `format` callbacks can pass `format_args!` to `out.finish`. Use the
+message, `record.args()`, `record.level()` or `record.target()` in display
+fields. Numbered arguments, named arguments, message captures and escaped
+braces work. A target formatter receives the builder's formatted message.
+Port other callbacks and paths computed at runtime in Go. A warning
 means the builder was left at its defaults, including its log destinations.
 Check these before running with production data.
 

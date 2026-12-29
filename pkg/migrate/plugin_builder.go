@@ -310,7 +310,7 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		default:
 			// Each of these logging calls updates the same dispatch in
 			// declaration order, including repeated formatter choices.
-			logUpdate := b.plugin.name == "log" && (method == "clear_format" || method == "timezone_strategy" || method == "level" || method == "filter")
+			logUpdate := b.plugin.name == "log" && (method == "clear_format" || method == "format" || method == "timezone_strategy" || method == "level" || method == "filter")
 			if seen[method] && b.plugin.name != "updater" && !logUpdate {
 				return false
 			}
