@@ -881,6 +881,10 @@ Migration recognizes a direct `on_window_event` with an `if let` or a
 `ThemeChanged`, `DragDrop` and `Destroyed`. It can check the window label,
 prevent a close, apply literal window changes or use `emit` and `emit_to`
 to forward labels and bound values such as the physical size.
+A listener on a native `Window` or a `WebviewWindow` can capture an
+earlier handle or its clone. It follows the original handle if the Rust
+name is reused later. For example, a `CloseRequested` handler can prevent
+the close, hide its window and report the change to the page.
 If any arm needs custom logic, port the complete handler in Go. Unresolved
 builder handlers of the same kind produce a warning and are left together
 so their registration order can be preserved.
@@ -1283,7 +1287,11 @@ with a single view. Migration preserves direct `on_webview_event` handlers
 for `DragDrop` with `Enter`, `Over`, `Drop` and `Leave` patterns. A handler
 can forward the paths, cursor position or current label to the page,
 or call a supported method on the webview or its parent. For custom
-handling use `WithOnWebviewEvent` on the builder.
+handling use `WithOnWebviewEvent` on the builder. For a single view, use
+`OnWebviewEvent` on that `Webview` or `WebviewWindow`. Migration keeps
+these registrations on the selected view, including a child created with
+`add_child`. Its `Window()` method resolves its current parent at the
+time of the event.
 
 `WebviewWindowBuilder.OnNavigation` takes a function of the parsed
 `gourirt.NavigationURL`. Return false to cancel. `OnDocumentTitleChanged`

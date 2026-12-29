@@ -2,20 +2,16 @@ package migrate
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 )
 
 // A Window does not imply a same-label WebviewWindow. Keep these bindings
 // separate so an operation on a Webview always reaches its own dispatcher.
-type nativeBinding struct {
-	step *setupStep
-	view bool
-}
-
 type childSetup struct {
 	*setupParser
-	handles  map[string]nativeBinding
+	handles  map[string]*setupStep
 	builders map[string]string
 }
 
@@ -43,6 +39,42 @@ func setupNextMethod(stmt string, pos int) (string, string, int) {
 		return "", "", 0
 	}
 	return m[1], arg, end
+}
+
+// An event listener belongs to the exact handle that registered it. The
+// callback may capture another window or child whose label is different.
+func (s childSetup) eventRegistration(stmt string, windows map[string]*setupStep) (string, bool) {
+	name, stop := readIdent(stmt, 0)
+	if name == "" || name == "_" {
+		return "", false
+	}
+	target := s.handles[name]
+	if target == nil {
+		target = windows[name]
+	}
+	if target == nil {
+		return "", false
+	}
+	method, arg, end := setupNextMethod(stmt, stop)
+	webview := method == "on_webview_event"
+	if !webview && method != "on_window_event" {
+		return "", false
+	}
+	if strings.TrimSpace(stmt[end:]) != "" || target.native != "" && webview != target.nativeView {
+		return "", true
+	}
+	captures := make(map[string]*setupStep, len(windows)+len(s.handles))
+	maps.Copy(captures, windows)
+	maps.Copy(captures, s.handles)
+	handler := s.desktopEventHandler(arg, captures, webview)
+	if handler == "" {
+		return "", true
+	}
+	call := "OnWindowEvent"
+	if webview {
+		call = "OnWebviewEvent"
+	}
+	return fmt.Sprintf("%s.%s(%s)\n", target.use(), call, handler), true
 }
 
 func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menuParser) (handled, ok bool) {
@@ -104,11 +136,11 @@ func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menu
 			if bound {
 				return true, false
 			}
-			step.call, step.discard = s.nativeWindowAction(target.view, method[1], tail, s.app)
-			step.handle = target.step.use()
+			step.call, step.discard = s.nativeWindowAction(target.nativeView, method[1], tail, s.app)
+			step.handle = target.use()
 			return true, step.call != ""
 		}
-		if target.view {
+		if target.nativeView {
 			return true, false
 		}
 		var args string
@@ -131,7 +163,7 @@ func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menu
 			return true, false
 		}
 		view = true
-		expr = builder + ".Build(" + target.step.use() + "," + pos + "," + size + ")"
+		expr = builder + ".Build(" + target.use() + "," + pos + "," + size + ")"
 	}
 	if expr == "" {
 		return true, false
@@ -155,7 +187,8 @@ func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menu
 	}
 	step.native = expr
 	if bound {
-		s.handles[binding] = nativeBinding{step, view}
+		step.nativeView = view
+		s.handles[binding] = step
 	}
 	return true, true
 }
@@ -227,10 +260,10 @@ func (s childSetup) windowBuilder(stmt string, call []string, menus *menuParser)
 			parent, found := s.handles[strings.TrimSpace(name)]
 			var ok bool
 			pos, ok = consumeBuilderResult(stmt, pos)
-			if !ok || !borrowed || !found || parent.view {
+			if !ok || !borrowed || !found || parent.nativeView {
 				return "", 0, false
 			}
-			expr += "." + rustIdentToGoPascal(method) + "(" + parent.step.use() + ")"
+			expr += "." + rustIdentToGoPascal(method) + "(" + parent.use() + ")"
 		case "center", "prevent_overflow", "prevent_overflow_with_margin", "focus", "theme", "title_bar_style", "title", "tabbing_identifier", "window_classname",
 			"position", "inner_size", "min_inner_size", "max_inner_size", "inner_size_constraints", "effects", "resizable", "visible", "focused", "focusable", "closable", "fullscreen", "maximized", "maximizable", "minimizable",
 			"decorations", "always_on_top", "always_on_bottom", "visible_on_all_workspaces", "skip_taskbar", "shadow", "transparent", "hidden_title", "content_protected", "drag_and_drop", "no_redirection_bitmap", "background_color":
@@ -327,8 +360,22 @@ func (s *pluginBuilder) nativeWindowAction(view bool, method, tail, app string) 
 		}
 	} else {
 		switch method {
-		case "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "set_theme", "on_window_event":
+		case "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "on_window_event":
 			return "", false
+		case "set_theme":
+			_, arg, end := setupNextMethod(tail, 0)
+			if end == 0 {
+				return "", false
+			}
+			rest, discard, ok := setupResult(tail, end)
+			theme := s.setupTheme(arg)
+			if !ok || rest != "" || theme == "" {
+				return "", false
+			}
+			if theme == "gourirt.ThemeSystem" {
+				return "SetTheme(nil)", discard
+			}
+			return "SetTheme(gourirt.Some(" + theme + "))", discard
 		}
 	}
 	return s.windowAction(tail, nil, app)

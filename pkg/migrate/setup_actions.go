@@ -14,6 +14,7 @@ type setupStep struct {
 	plugin            setupRegistration
 	native            string
 	nativeGet         bool
+	nativeView        bool
 	openedURLs        bool
 	managed           string
 	id                int
@@ -191,16 +192,16 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 	}
 	var steps []*setupStep
 	var pending *localBuilder
-	native := childSetup{p, map[string]nativeBinding{}, map[string]string{}}
+	native := childSetup{p, map[string]*setupStep{}, map[string]string{}}
 	menus := menuParser{pluginBuilder: p.pluginBuilder, app: p.app, locals: map[string]*menuNode{}}
 	// Both types of window own a menu. A standalone webview never
 	// provides one, even when it shares a label with a window.
 	menuWindow := func(name string) *setupStep {
 		if target, ok := native.handles[name]; ok {
-			if target.view {
+			if target.nativeView {
 				return nil
 			}
-			return target.step
+			return target
 		}
 		return bindings[name]
 	}
@@ -392,6 +393,16 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 		}
 
 		if pending == nil {
+			if (binding == "" || binding == "_") && len(menus.locals) == 0 {
+				if code, handled := native.eventRegistration(stmt, bindings); handled {
+					if code == "" {
+						return nil, false
+					}
+					step.eventHandler = code
+					steps = append(steps, step)
+					continue
+				}
+			}
 			if handled, ok := native.statement(step, binding, stmt, &menus); handled {
 				if !ok || len(menus.locals) != 0 {
 					return nil, false
