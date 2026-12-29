@@ -1474,9 +1474,14 @@ opts = append(opts, gourirt.WithAppMenu(gourirt.AppMenu{
 }))
 ```
 
-A direct `app.set_menu(menu)?` in Rust setup becomes
-`gourirt.SetAppMenu(app, menu)` inside `WithSetup`. It replaces the
-menu after startup windows exist, at the same point as the Rust call.
+Both `app.set_menu(menu)?` and `menu.set_as_app_menu()?` in Rust setup
+become `gourirt.SetAppMenu(app, menu)` inside `WithSetup`. The same
+applies to `menu.set_as_window_menu(&window)?` for a known window.
+Migration preserves the order of `hide_menu`, `show_menu` and `remove_menu`
+on the app or its handle, including interleaved window creation. A window
+with its own menu keeps it when the app menu changes. If the Rust setup
+reuses an installed or returned menu, keep that handle in a manual port.
+
 Static constructors, builder chains, `append` and `append_items` can
 form one tree. Build that tree in adjacent statements and use each
 item once. Keep other setup actions outside the construction sequence.

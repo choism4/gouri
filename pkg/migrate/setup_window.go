@@ -101,7 +101,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 				tray = tray || mentionsSetupTray(cb.scope, ops[len(masked)+1:])
 			}
 			trayEvents := trayEventCall.MatchString(ops)
-			setMenu := hasSetupCall && appSetMenu.MatchString(ops)
+			setMenu := hasSetupCall && menuChange.MatchString(ops)
 			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || deepLinkSetupCall.MatchString(ops))
 			native := hasSetupCall && mentionsSetupListener(ops)
 			listeners := windowListener.MatchString(ops)

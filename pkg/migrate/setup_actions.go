@@ -22,6 +22,7 @@ type setupStep struct {
 	present, absent   []*setupStep
 	tray              *setupTray
 	menu              *menuNode
+	menuAction        string
 	menuHandler       string
 	eventHandler      string
 	trayHandler       string
@@ -337,11 +338,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				clear(menus.locals)
 				continue
 			}
-			if root, window := menus.setMenu(stmt, menuWindow); root != nil {
-				step.menu = root
-				if window != nil {
-					step.handle = window.use()
-				}
+			if menus.changeMenu(stmt, menuWindow, step) {
 				steps = append(steps, step)
 				clear(menus.locals)
 				continue
@@ -742,13 +739,8 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			fmt.Fprintf(code, "if err:=gourirt.OnMenuEvent(app,%s);err!=nil{return fmt.Errorf(\"register menu event in setup: %%w\",err)}\n", step.menuHandler)
 			continue
 		}
-		if step.menu != nil {
-			menu := step.menu.expression()
-			install := "gourirt.SetAppMenu(app," + menu + ")"
-			if step.handle != "" {
-				install = step.handle + ".SetMenu(" + menu + ")"
-			}
-			fmt.Fprintf(code, "if err:=%s;err!=nil{return fmt.Errorf(\"set menu in setup: %%w\",err)}\n", install)
+		if step.menu != nil || step.menuAction != "" {
+			step.writeMenu(code)
 			continue
 		}
 		if step.native != "" {
