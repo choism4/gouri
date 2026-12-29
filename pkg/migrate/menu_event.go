@@ -276,6 +276,9 @@ func withoutMenuListeners(steps []*setupStep) []*setupStep {
 		if step.menuHandler != "" && step.handle == "" {
 			continue
 		}
+		if step.tray != nil {
+			step.tray.menuHandler = ""
+		}
 		step.present = withoutMenuListeners(step.present)
 		step.absent = withoutMenuListeners(step.absent)
 		kept = append(kept, step)

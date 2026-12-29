@@ -11,6 +11,7 @@ import (
 type desktopSetup struct {
 	steps            []*setupStep
 	manual           bool
+	tray             bool
 	events           []string
 	manualEvents     bool
 	menu             string
@@ -18,7 +19,7 @@ type desktopSetup struct {
 	manualMenu       bool
 	manualMenuEvents bool
 	setupMenuEvents  bool
-	windowMenu       bool
+	setupMenu        bool
 	menuEvents       []string
 }
 
@@ -47,7 +48,7 @@ var (
 func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 	var plan desktopSetup
 	builders := 0
-	var hasSetup, hasEvents, hasMenu, hasMenuEvents, hasSetMenu bool
+	var hasSetup, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray bool
 	for _, m := range modules {
 		if m.path != "crate" {
 			continue
@@ -62,13 +63,15 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 			}
 			builders++
 			hasSetupCall := strings.Contains(masked, "setup")
+			tray := hasSetupCall && mentionsSetupTray(m, masked)
 			setMenu := hasSetupCall && appSetMenu.MatchString(masked)
 			startup := hasSetupCall && mentionsSetupWindow(m, masked)
 			listeners := windowListener.MatchString(masked)
 			menu, menuEvents := appMenuCall.MatchString(masked), appMenuListener.MatchString(masked)
-			if !startup && !setMenu && !listeners && !menu && !menuEvents {
+			if !startup && !tray && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
+			hasTray = hasTray || tray
 			hasSetMenu = hasSetMenu || setMenu
 			hasMenu = hasMenu || menu
 			hasMenuEvents = hasMenuEvents || menuEvents
@@ -81,8 +84,9 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 	if builders > 1 {
 		plan = desktopSetup{}
 	}
-	plan.setMenu = hasSetMenu || plan.windowMenu
-	plan.manualMenu = plan.manualMenu || hasMenu && plan.menu == "" && !plan.windowMenu
+	plan.tray = hasTray
+	plan.setMenu = hasSetMenu || plan.setupMenu && !hasTray
+	plan.manualMenu = plan.manualMenu || hasMenu && plan.menu == "" && !plan.setupMenu
 	plan.manualMenuEvents = hasMenuEvents && len(plan.menuEvents) == 0 && !plan.setupMenuEvents
 	plan.manual = hasSetup && len(plan.steps) == 0
 	if hasEvents && len(plan.events) == 0 && len(plan.steps) == 0 {
@@ -135,14 +139,16 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 				return desktopSetup{}
 			}
 			setup = true
+			body := masked[open+1 : end-1]
+			// A menu supplied to a tray or window inside setup must not
+			// trigger advice to install that menu on the whole application.
+			plan.setupMenu = appMenuCall.MatchString(body)
 			plan.steps = b.setupWindowCalls(fn.body[open+1 : end-1])
 			if len(plan.steps) > 0 {
-				body := masked[open+1 : end-1]
 				remaining -= len(windowListener.FindAllStringIndex(body, -1))
 				registered := len(appMenuListener.FindAllStringIndex(body, -1))
 				remainingMenus -= registered
 				plan.setupMenuEvents = registered > 0
-				plan.windowMenu = appMenuCall.MatchString(body)
 			}
 		case "menu":
 			if menu {

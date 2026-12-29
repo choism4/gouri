@@ -314,6 +314,9 @@ func Run(opts Options) (Report, error) {
 		if pluginBlock.desktop.manualMenu || len(mainWritten) == 0 && pluginBlock.desktop.menu != "" {
 			warnings = append(warnings, "port the Rust application menu to gourirt.WithAppMenu in main.go, including conditional items and native IDs")
 		}
+		if pluginBlock.desktop.tray && (len(pluginBlock.desktop.steps) == 0 || len(mainWritten) == 0) {
+			warnings = append(warnings, "port Rust TrayIconBuilder calls with gourirt.AddTrayIcon inside gourirt.WithSetup, including native menu items, icons and handlers")
+		}
 		if pluginBlock.desktop.setMenu && (len(pluginBlock.desktop.steps) == 0 || len(mainWritten) == 0) {
 			warnings = append(warnings, "port the Rust setup menu changes in main.go with gourirt.SetAppMenu or WebviewWindow.SetMenu inside gourirt.WithSetup, preserving the original order")
 		}

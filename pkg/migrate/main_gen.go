@@ -123,8 +123,11 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	if strings.Contains(desktopOptions, "menuBool(") {
 		menuHelper = "func menuBool(value bool) *bool {return &value}\n\n"
 	}
+	if strings.Contains(desktopOptions, "trayString(") {
+		menuHelper += "func trayString(value string) *string {return &value}\n\n"
+	}
 	menuComment := ""
-	if pluginBlock.desktop.menu == "" && (!pluginBlock.desktop.setMenu || len(pluginBlock.desktop.steps) == 0) {
+	if pluginBlock.desktop.menu == "" && (!pluginBlock.desktop.setMenu && !pluginBlock.desktop.tray || len(pluginBlock.desktop.steps) == 0) {
 		menuComment = formatMenuGuidanceComments(menus)
 	}
 	windowControllerComment := ""

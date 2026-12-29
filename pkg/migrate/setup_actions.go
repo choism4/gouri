@@ -14,6 +14,7 @@ type setupStep struct {
 	id                int
 	optional, discard bool
 	present, absent   []*setupStep
+	tray              *setupTray
 	menu              *menuNode
 	menuHandler       string
 	build             *setupWindow
@@ -251,6 +252,12 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			continue
 		}
 		if pending == nil {
+			if tray := menus.tray(stmt, bindings); tray != nil {
+				step.tray = tray
+				steps = append(steps, step)
+				clear(menus.locals)
+				continue
+			}
 			if root, window := menus.setMenu(stmt, bindings); root != nil {
 				step.menu = root
 				if window != nil {
@@ -531,6 +538,10 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 		if step.guard != "" {
 			fmt.Fprintf(code, "if %s {\n", step.guard)
 			writeSetupBranches(code, step)
+			continue
+		}
+		if step.tray != nil {
+			step.tray.write(code)
 			continue
 		}
 		if step.menuHandler != "" {
