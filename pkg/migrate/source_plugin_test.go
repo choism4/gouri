@@ -484,3 +484,62 @@ fn main(){
 		}
 	}
 }
+
+func TestSourcePluginProtocols(t *testing.T) {
+	const source = `use tauri::{UriSchemeContext, http::{Request,Response}};
+ fn serve(view:UriSchemeContext<'_,tauri::Wry>, req:Request<Vec<u8>>)->Response<Vec<u8>>{
+  if req.uri().path().starts_with("/missing") {
+    return Response::builder().status(404).body(vec![]).unwrap()
+  }
+  Response::builder().header("X-View",view.webview_label()).body(req.into_body()).unwrap()
+ }
+ fn reader()->tauri::plugin::TauriPlugin<tauri::Wry>{
+  tauri::plugin::Builder::new("reader")
+   .register_uri_scheme_protocol("library",serve)
+   .register_asynchronous_uri_scheme_protocol("clips",|view,req,reply|{
+     let response=serve(view,req);
+     std::thread::spawn(move || reply.respond(response));
+   }).js_init_script("window.reader=true").build()
+ }
+ fn main(){
+  tauri::Builder::default().setup(|app|{
+    app.handle().plugin(reader())?;
+    tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[1])?.build()?;
+    Ok(())
+  }).run(tauri::generate_context!()).unwrap()
+ }`
+	generate := func(src string) (Report, string) {
+		t.Helper()
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+		if strings.Contains(main, "URISchemeProtocol(") || !strings.Contains(main, "gourirt.RegisterPlugin(app, migratedSetupPlugin1(backend))") {
+			t.Fatalf("incorrect registration: %v", r.Warnings)
+		}
+		data, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		source := string(data)
+		if !strings.Contains(source, `target.JSInitScript("window.reader=true")`) {
+			t.Fatal("unrelated initialization lost")
+		}
+		return r, source
+	}
+	report, sourceGo := generate(source)
+	for _, want := range []string{`target.RegisterURISchemeProtocol("library",`, `target.RegisterAsynchronousURISchemeProtocol("clips",`, `strings.HasPrefix(request.Path(), "/missing")`, `response.Headers.Add("x-view", owner.WebviewLabel())`, "go reply.Respond(response)"} {
+		if !strings.Contains(sourceGo, want) {
+			t.Errorf("missing %q, warnings %v", want, report.Warnings)
+		}
+	}
+	vetGenerated(t, report.OutputDir)
+	for _, change := range [][2]string{
+		{`"library",serve`, `dynamic(),serve`},
+		{"reply.respond(response)", "deliver(reply,response)"},
+		{"let response=serve", "before(); let response=serve"},
+		{`"library",serve`, `"library",foreign::serve`},
+	} {
+		r, goCode := generate(strings.Replace(source, change[0], change[1], 1))
+		if strings.Contains(goCode, "URISchemeProtocol(") || !strings.Contains(strings.Join(r.Warnings, " "), "register_uri_scheme_protocol") {
+			t.Errorf("partial protocol group for %s, warnings %v", change[1], r.Warnings)
+		}
+	}
+}

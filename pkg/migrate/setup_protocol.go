@@ -21,6 +21,16 @@ type protocolCallback struct {
 // Only translate a complete response built from known values. An unknown
 // response still allows unrelated setup and managed state to be ported.
 func (b *pluginBuilder) protocolOption(raw string, async bool) string {
+	call := b.protocolCall(raw, async)
+	if call == "" {
+		return ""
+	}
+	return "\nopts=append(opts,gourirt.With" + call + ")\n"
+}
+
+// App and plugin handlers get the same context, request and responder.
+// The caller chooses which builder owns the registration.
+func (b *pluginBuilder) protocolCall(raw string, async bool) string {
 	split := strings.IndexByte(maskRustLiterals(raw), ',')
 	if split < 0 {
 		return ""
@@ -48,11 +58,11 @@ func (b *pluginBuilder) protocolOption(raw string, async bool) string {
 	} else if async {
 		return ""
 	}
-	option := "WithURISchemeProtocol"
+	method := "URISchemeProtocol"
 	params := "(owner gourirt.URISchemeContext,request gourirt.URIRequest)gourirt.URIResponse"
 	var code string
 	if async {
-		option = "WithAsynchronousURISchemeProtocol"
+		method = "AsynchronousURISchemeProtocol"
 		params = "(owner gourirt.URISchemeContext,request gourirt.URIRequest,reply gourirt.URISchemeResponder)"
 		code = c.asyncResponse(body)
 	} else if c.owner == "" {
@@ -63,7 +73,7 @@ func (b *pluginBuilder) protocolOption(raw string, async bool) string {
 	if code == "" {
 		return ""
 	}
-	return "\nopts=append(opts,gourirt." + option + "(" + scheme + ",func" + params + "{\n" + code + "\n}))\n"
+	return method + "(" + scheme + ",func" + params + "{\n" + code + "\n})"
 }
 
 var protocolBorrow = regexp.MustCompile(`^let\s+Some\s*\(\s*([a-zA-Z_]\w*)\s*\)\s*=\s*`)

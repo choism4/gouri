@@ -8,12 +8,17 @@ import (
 	"strings"
 )
 
+type pluginProtocol struct {
+	method, args string
+}
+
 // A plugin's invoke_handler gets its own namespace. Record even builders
 // whose registration is not known, so their commands never become public
 // application commands on the strength of a #[tauri::command] alone.
 type sourcePlugin struct {
 	pageExpr, navigationExpr, windowExpr, viewExpr string
 	eventExpr, dropExpr                            string
+	protocols                                      []pluginProtocol
 	callbacks                                      []string
 	start, end, line, handler                      int
 	file                                           string
@@ -73,6 +78,8 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 				break
 			}
 			switch method[1] {
+			case "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
+				p.protocols = append(p.protocols, pluginProtocol{method[1], arg})
 			case "on_event":
 				p.eventExpr = arg
 			case "on_drop":
@@ -166,6 +173,21 @@ func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
 		}
 		p.callbacks = append(p.callbacks, goName+"("+call+")")
 	}
+	// Keep the entire set of URI schemes on the plugin. Promoting an
+	// individual handler to the app would change its installation time.
+	var protocols []string
+	for _, entry := range p.protocols {
+		call := b.protocolCall(entry.args, entry.method == "register_asynchronous_uri_scheme_protocol")
+		if call == "" {
+			for _, item := range p.protocols {
+				p.hooks = append(p.hooks, item.method)
+			}
+			protocols = nil
+			break
+		}
+		protocols = append(protocols, "Register"+call)
+	}
+	p.callbacks = append(p.callbacks, protocols...)
 	if p.eventExpr != "" {
 		// Every plugin runs its callback before the app's run handler.
 		// A final empty closure clears any previous callback.
@@ -215,6 +237,7 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 	symbols := defaultSymbols(raw.modules)
 	factories := newRustSymbols[sourcePlugin](raw.modules)
 	var builders []*sourcePlugin
+	var functions *rustSymbols[protocolFunction]
 	for _, m := range raw.modules {
 		for _, fn := range m.pluginFunctions {
 			for _, p := range fn.plugins {
@@ -222,6 +245,11 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 				b := pluginBuilder{scope: p.scope, symbols: symbols, project: project, file: p.file}
 				if m.dependency != nil {
 					b.project = m.dependency.dir
+				} else if len(p.protocols) > 0 {
+					if functions == nil {
+						functions = protocolFunctions(raw.modules)
+					}
+					b.protocols = functions
 				}
 				p.name, _ = strconv.Unquote(b.label(p.nameExpr))
 				p.resolveCallbacks(b)

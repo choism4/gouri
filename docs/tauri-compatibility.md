@@ -1500,7 +1500,10 @@ functions with a `UriSchemeContext`, a `Request<Vec<u8>>` and a
 `Response<Vec<u8>>`. It can transfer method and path tests, selected
 request headers, repeated response headers, status codes, byte literals
 and request bodies. A responder can send a completed response directly
-or from `std::thread::spawn`. If any registration needs a manual port,
+or from `std::thread::spawn`. A handler declared on a plugin stays on that
+plugin's `PluginBuilder`. Its schemes are installed when the plugin
+initializes, including when setup registers a plugin before opening a
+window. If any registration on a builder needs a manual port,
 the generator leaves the entire group to the developer to preserve
 registration order and access checks. For example, an application that
 reads local files must port its own path and permission checks.
