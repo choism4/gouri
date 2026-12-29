@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
@@ -320,7 +319,6 @@ func TestReparentIntoPairedWindow(t *testing.T) {
 }
 
 func TestWebviewCookieHandles(t *testing.T) {
-	guitest.Headless(t, "round-trip preferences on an in-memory webview")
 	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true})
 	if err != nil {
 		t.Fatal(err)
