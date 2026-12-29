@@ -18,6 +18,7 @@
 // [WithProtocolHandler], [WithAssetProvider], [WithIPCPolicy],
 // [WithInitScript], [WithMenu], [WithMenuHandler], [WithAppMenu], [SetAppMenu], [WithOnMenuEvent], [OnMenuEvent],
 // [WithOnNavigation],
+// [AddTrayIcon],
 // [WithOnPageLoad], [WithOnDownload], [WithOnWindowCloseRequested],
 // [WithOnExitRequested], [WithOnOpenURLs], [WithOnReopen], [WithDevMode], and
 // [WithSmokeTest].
