@@ -43,7 +43,9 @@ func (e ExitError) Error() string { return fmt.Sprintf("runtime: exit code %d", 
 
 // Options is what an application is made of.
 type Options struct {
-	EditMetadata func(*AppMetadata)
+	EditMetadata     func(*AppMetadata)
+	OverrideTrayIcon bool
+	TrayIconImage    *image.Image
 	// Setup is the application callback after the configured windows and assets
 	// are ready. It runs once, before the Ready event.
 	Setup        func() error
@@ -375,20 +377,27 @@ func (a *App) buildLocked(id uint64) error {
 		}
 		if converted.Config.App.TrayIcon != nil {
 			context.BuildTray = func(h *tauri.AppHandle, cfg *tauriutils.TrayIconConfig) error {
-				img, err := a.decodeIcon(converted.TrayIconData)
-				if err != nil {
-					return fmt.Errorf("app.trayIcon: %w", err)
-				}
-				if img == nil {
-					return errors.New("app.trayIcon: missing embedded icon data")
+				img := a.opts.TrayIconImage
+				if !a.opts.OverrideTrayIcon {
+					decoded, err := a.decodeIcon(converted.TrayIconData)
+					if err != nil {
+						return fmt.Errorf("app.trayIcon: %w", err)
+					}
+					if decoded == nil {
+						return errors.New("app.trayIcon: missing embedded icon data")
+					}
+					img = decoded
 				}
 				id := "main"
 				if cfg.ID != nil {
 					id = *cfg.ID
 				}
 				b := tauri.NewTrayIconBuilderWithID(id).
-					Icon(*img).IconAsTemplate(cfg.IconIsTemplate || cfg.IconAsTemplate).
+					IconAsTemplate(cfg.IconIsTemplate || cfg.IconAsTemplate).
 					ShowMenuOnLeftClick(cfg.ShowMenuOnLeftClick).ShowMenuOnRightClick(cfg.ShowMenuOnRightClick)
+				if img != nil {
+					b.Icon(*img)
+				}
 				if name := cfg.AutosaveName; name != nil {
 					b.AutosaveName(*name)
 				}

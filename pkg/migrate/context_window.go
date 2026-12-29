@@ -18,7 +18,7 @@ var (
 func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits, int, bool) {
 	paths := map[string]string{name: ""}
 	var code, metadata strings.Builder
-	var icon string
+	var icon, tray string
 	icons := map[string]string{}
 	pos := 0
 	for pos < len(masked) {
@@ -29,8 +29,13 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 		end += pos
 		stmt := strings.TrimSpace(body[pos:end])
 		if setter := contextIconSetter.FindStringSubmatch(stmt); setter != nil && setter[1] == name {
-			icon = b.contextIcon(stmt, len(setter[0])-1, icons)
-			if icon == "" {
+			v := b.contextIcon(stmt, len(setter[0])-1, icons)
+			if setter[2] == "set_tray_icon" {
+				tray = v
+			} else {
+				icon = v
+			}
+			if v == "" {
 				return contextEdits{}, 0, false
 			}
 			pos = end + 1
@@ -48,7 +53,7 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 		id, off := readIdent(left, 0)
 		base, ok := paths[id]
 		if !ok {
-			if alias != "" && alias != "_" && icons[alias] == "" && strings.Contains(masked[end:], "set_default_window_icon") {
+			if alias != "" && alias != "_" && icons[alias] == "" && (strings.Contains(masked[end:], "set_default_window_icon") || strings.Contains(masked[end:], "set_tray_icon")) {
 				if value := b.contextImage(strings.TrimSpace(right)); value != "" {
 					if _, defined := paths[alias]; defined {
 						return contextEdits{}, 0, false
@@ -98,7 +103,7 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 			return contextEdits{}, 0, false
 		}
 	}
-	return contextEdits{windows: code.String(), metadata: metadata.String(), icon: icon}, pos, true
+	return contextEdits{windows: code.String(), metadata: metadata.String(), icon: icon, tray: tray}, pos, true
 }
 
 func (b *pluginBuilder) contextWindowField(field, expr string) string {

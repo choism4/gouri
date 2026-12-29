@@ -217,13 +217,15 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	var converted desktopadapter.Application
 	scripts := a.set.initScripts
 	return desktopadapter.Options{
-		Settings:     s,
-		EditMetadata: a.set.editMetadata,
-		Setup:        a.set.setup,
-		RunEvent:     a.set.runEvent,
-		Logger:       a.set.logger,
-		SmokeTimeout: a.set.smoke.SmokeTimeout,
-		Hooks:        a.hooks,
+		Settings:         s,
+		EditMetadata:     a.set.editMetadata,
+		OverrideTrayIcon: a.set.startup.overrideTray,
+		TrayIconImage:    a.set.startup.trayIcon,
+		Setup:            a.set.setup,
+		RunEvent:         a.set.runEvent,
+		Logger:           a.set.logger,
+		SmokeTimeout:     a.set.smoke.SmokeTimeout,
+		Hooks:            a.hooks,
 		Restart: func(env tauriutils.Env) error {
 			return desktopadapter.Restart(env, converted.TauriCrateVersion)
 		},

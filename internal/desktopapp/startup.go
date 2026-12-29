@@ -13,6 +13,8 @@ import (
 // Startup contains application builder settings applied before the first
 // window exists. A nil field retains the builder's original default.
 type Startup struct {
+	trayIcon                   *image.Image
+	overrideTray               bool
 	defaultIcon                *image.Image
 	overrideIcon               bool
 	AnyThread                  bool
@@ -31,6 +33,16 @@ func (s *Startup) SetDefaultWindowIcon(icon *image.Image) {
 	if icon != nil {
 		owned := icon.ToOwned()
 		s.defaultIcon = &owned
+	}
+}
+
+// SetTrayIconImage changes the configured tray without adding a new one.
+func (s *Startup) SetTrayIconImage(icon *image.Image) {
+	s.overrideTray = true
+	s.trayIcon = nil
+	if icon != nil {
+		owned := icon.ToOwned()
+		s.trayIcon = &owned
 	}
 }
 

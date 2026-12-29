@@ -1015,6 +1015,9 @@ func (s desktopSetup) option() string {
 	if s.contextCode.icon != "" {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithDefaultWindowIcon(%s))\n", s.contextCode.icon)
 	}
+	if s.contextCode.tray != "" {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithTrayIconImage(%s))\n", s.contextCode.tray)
+	}
 	if s.contextCode.metadata != "" {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithAppMetadata(func(meta *gourirt.AppMetadata){\n%s}))\n", s.contextCode.metadata)
 	}

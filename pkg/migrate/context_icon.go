@@ -11,7 +11,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/image"
 )
 
-var contextIconSetter = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*set_default_window_icon\s*\(`)
+var contextIconSetter = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(set_default_window_icon|set_tray_icon)\s*\(`)
 
 // include_image! is relative to the Cargo manifest. include_bytes! uses
 // the Rust source directory. Embed only pixels from a project image.

@@ -1672,6 +1672,11 @@ resolves from the Cargo manifest. In `Image::from_bytes(include_bytes!(
 "../icons/icon.png")).unwrap()` the path starts at the Rust source file.
 The frontend still needs permission to read the default icon.
 
+Use `WithTrayIconImage(img)` for `Context::set_tray_icon` when
+`app.trayIcon` already declares a tray. Passing `nil` keeps the item
+and clears its image. This setting leaves the default window icon alone.
+An app without a configured tray gets no new tray from this option.
+
 ### Images shared with a webview
 
 Use `gourirt.ResourcesFor(view)` on the invoking webview. A page can pass

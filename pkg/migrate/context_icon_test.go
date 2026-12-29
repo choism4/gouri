@@ -83,3 +83,40 @@ func TestIncludedContextIcons(t *testing.T) {
 		}
 	}
 }
+
+func TestContextTrayImage(t *testing.T) {
+	const source = `use tauri::image::Image;
+ fn main() {
+    let mut ctx = tauri::generate_context!();
+    BODY
+    tauri::Builder::default().run(ctx).unwrap();
+ }`
+	const pixels = `let tiny=Image::new(&[4,3,2,1],1,1);ctx.set_tray_icon(Some(tiny));`
+	const clear = `ctx.set_tray_icon(None);`
+	const window = `ctx.set_default_window_icon(Some(Image::new(&[9,8,7,6],1,1)));`
+	for _, tc := range []struct {
+		name, stmt, tray string
+		win              bool
+	}{
+		{"remove", clear, "nil", false},
+		{"local", pixels, "gourirt.NewImage([]byte{4, 3, 2, 1}, 1, 1)", false},
+		{"both", window + pixels, "gourirt.NewImage([]byte{4, 3, 2, 1}, 1, 1)", true},
+		{"last", pixels + window + clear, "nil", true},
+		{"unknown", window + `ctx.set_tray_icon(Some(choose()));`, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, strings.Replace(source, "BODY", tc.stmt, 1))
+			warn := strings.Contains(strings.Join(r.Warnings, " "), "config_mut")
+			const call = "gourirt.WithTrayIconImage("
+			if warn != (tc.tray == "") || strings.Contains(main, call) == warn || strings.Contains(main, "gourirt.WithDefaultWindowIcon(") != tc.win {
+				t.Fatalf("unexpected partial context: %v", r.Warnings)
+			}
+			if tc.tray != "" && (!strings.Contains(main, call+tc.tray+")") || strings.Count(main, call) != 1) {
+				t.Fatal("lost tray image")
+			}
+			if tc.name == "both" {
+				vetGenerated(t, r.OutputDir)
+			}
+		})
+	}
+}

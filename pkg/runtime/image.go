@@ -32,6 +32,19 @@ func WithDefaultWindowIcon(icon *Image) AppOption {
 	}
 }
 
+// WithTrayIconImage replaces the image of the tray declared in app.trayIcon.
+// A nil image retains the tray item without its icon. This option does not
+// create a tray when none is configured.
+func WithTrayIconImage(icon *Image) AppOption {
+	return func(o *AppOptions) {
+		if icon == nil {
+			o.Startup.SetTrayIconImage(nil)
+			return
+		}
+		o.Startup.SetTrayIconImage(&icon.native)
+	}
+}
+
 // RGBA returns a copy. The native pixels can also be in use by another
 // command, the window or the webview that created the image.
 func (i *Image) RGBA() []byte         { return slices.Clone(i.native.RGBA()) }
