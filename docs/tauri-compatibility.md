@@ -297,6 +297,14 @@ For a Go implementation of a separate `tauri-plugin-reader` crate, use
 `tauricmd.GlobalScopeFromContext[Rule](ctx, "reader")`. Implement any
 custom Rust scope conversion in Go.
 
+To query a desktop webview outside an invocation, call
+`gourirt.ResolveCommandScope[Rule](view, "reader", "open")`. It uses the
+current URL, parent window and webview label, including after reparenting.
+Check the error first. A nil result means the command has no access. An
+allowed command returns a snapshot with separate `CommandScope` and
+`GlobalScope` values, even when their lists are empty. Use the invocation's
+own scopes when handling a command.
+
 Conditional or computed plugin
 registrations and external Rust implementations can require manual wiring.
 
