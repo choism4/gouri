@@ -232,3 +232,18 @@ func TestWebviewWindowParentKeepsIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestMenuItemsSnapshot(t *testing.T) {
+	on := true
+	src := []core.MenuItem{
+		{ID: "file", Submenu: []core.MenuItem{{ID: "active", Checked: &on, Enabled: &on}}},
+		{ID: "empty", Submenu: []core.MenuItem{}},
+	}
+	copy := CloneMenuItems(src)
+	src[0].Submenu[0].ID = "changed"
+	on = false
+	leaf := copy[0].Submenu[0]
+	if leaf.ID != "active" || !leaf.IsChecked() || !leaf.IsEnabled() || leaf.Submenu != nil || copy[1].Submenu == nil {
+		t.Fatal("menu snapshot lost an item, its state or the empty submenu")
+	}
+}

@@ -189,8 +189,8 @@ type menuTarget struct {
 	got AppMenu
 }
 
-func (a *menuTarget) SetNativeAppMenu(id string, items []core.MenuItem, useDefault bool) error {
-	a.got = AppMenu{ID: id, Items: items, Default: useDefault}
+func (a *menuTarget) SetNativeAppMenu(menu AppMenu) error {
+	a.got = menu
 	return io.ErrClosedPipe
 }
 

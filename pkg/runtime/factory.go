@@ -244,11 +244,7 @@ func WithDevMode(enabled bool) AppOption {
 // AppMenu describes a desktop Tauri menu. Default selects Menu::default
 // on the target platform. Otherwise an empty ID requests an automatically
 // assigned ID and a non-nil empty submenu remains a submenu.
-type AppMenu struct {
-	ID      string
-	Items   []core.MenuItem
-	Default bool
-}
+type AppMenu = core.AppMenu
 
 // SetAppMenu replaces the menu of an already running application. Call
 // it from WithSetup to mirror app.set_menu after the startup windows exist.
@@ -256,12 +252,12 @@ type AppMenu struct {
 // to provide the initial menu to the desktop builder.
 func SetAppMenu(app core.App, menu AppMenu) error {
 	a, ok := app.(interface {
-		SetNativeAppMenu(string, []core.MenuItem, bool) error
+		SetNativeAppMenu(AppMenu) error
 	})
 	if !ok {
 		return errors.New("app menu: expected a running desktop application")
 	}
-	return a.SetNativeAppMenu(menu.ID, menu.Items, menu.Default)
+	return a.SetNativeAppMenu(menu)
 }
 
 // WithAppMenu installs a native Tauri menu before opening any windows.

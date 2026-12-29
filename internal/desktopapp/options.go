@@ -128,7 +128,7 @@ func WithDevMode(enabled bool) Option {
 // WithMenu sets the menu bar, see App.SetMenu. Without it an application has the menu bar that Tauri gives it: a
 // standard one on macOS and none elsewhere.
 func WithMenu(items []core.MenuItem) Option {
-	return func(a *App) { a.menuItems = cloneMenu(items) }
+	return func(a *App) { a.menuItems = desktopadapter.CloneMenuItems(items) }
 }
 
 // WithMenuHandler sets the function that gets the ID of a clicked menu item. It does not run on the main thread.

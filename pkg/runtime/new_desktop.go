@@ -73,7 +73,7 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 		out = append(out, desktopapp.WithDevMode(true))
 	}
 	if m := opts.AppMenu; m != nil {
-		out = append(out, desktopapp.WithAppMenu(m.ID, m.Items, m.Default))
+		out = append(out, desktopapp.WithAppMenu(*m))
 	} else if len(opts.MenuItems) > 0 {
 		out = append(out, desktopapp.WithMenu(opts.MenuItems))
 	}
