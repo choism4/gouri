@@ -304,3 +304,60 @@ func TestSetupWindowParent(t *testing.T) {
 	}
 	vetGenerated(t, r.OutputDir)
 }
+
+func TestSetupWindowLocalBuilder(t *testing.T) {
+	source := desktopSetupSource(`let primary=state.get_webview_window("main").unwrap();
+ let mut b=View::from_config(state,&state.config().app.windows[1])?;
+ b=b.title("before; draft").visible(false);
+ let a=b.parent(&primary)?;
+ let a=a.visible(true).title("ready");
+ if let Ok(tool)=a.build() {
+  tool.set_title("Ready")?;
+ } else {
+  let view=View::new(state,"fallback",tauri::WebviewUrl::default());
+  view.title("fallback").build()?.hide()?;
+ }`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	for _, want := range []string{
+		`gourirt.GetWebviewWindow(app, "main")`,
+		`gourirt.WebviewWindowBuilderFromConfig(app, cfg.App.Windows[1]).Title("before; draft").Visible(false).Parent(window1).Visible(true).Title("ready").BuildOptional()`,
+		`gourirt.GetWebviewWindow(app, created.ID())`,
+		`.SetTitle("Ready")`,
+		`} else {`,
+		`gourirt.NewWebviewWindowBuilder(app, "fallback", "index.html").Title("fallback").Build()`,
+		`.Hide()`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v\n%s", want, r.Warnings, main)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSetupLocalBuilderRequiresContiguousChain(t *testing.T) {
+	const first = `let w = state.get_webview_window("main").unwrap();
+let mut b = View::new(state,"tools",tauri::WebviewUrl::default());`
+	for _, extra := range []string{
+		`b = b.title(dynamic()); b.build()?;`,
+		`w.set_title("earlier")?; b.parent(&w)?.build()?;`,
+		`if let Some(a)=state.get_webview_window("main"){ b.build()?; }`,
+		`b = other.title("other"); b.build()?;`,
+		`let _ = b;`,
+		`let b=b.title("draft");`,
+		`let y = b.build();`,
+		`b.build()?; b.build()?;`,
+		`let q = b.title("a"); b.build()?;`,
+		`let w = b.title("shadow"); w.parent(&w)?.build()?;`,
+		`if let Ok(b) = b { w.hide()?; }`,
+		`b = b.show()?;`,
+	} {
+		t.Run(extra, func(t *testing.T) {
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(first+extra))
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+				t.Fatalf("incomplete builder migrated or not reported: %v", r.Warnings)
+			}
+		})
+	}
+}

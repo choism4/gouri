@@ -123,22 +123,31 @@ func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []*s
 	}
 }
 
-func (b *pluginBuilder) creation(app, body string, call []string, bindings map[string]*setupStep) (*setupWindow, int) {
-	if b.scope.pluginPath(call[1]) != "tauri::WebviewWindowBuilder" {
-		return nil, 0
-	}
-	open := len(call[0]) - 1
-	end, _ := matchBalanced(body, open, '(', ')')
-	if end <= open+1 || body[end-1] != ')' {
-		return nil, 0
-	}
-	window, ok := b.setupWindow(app, call[2], body[open+1:end-1])
-	if !ok {
-		return nil, 0
-	}
-	pos := end
-	if window.index >= 0 {
-		pos, ok = consumeBuilderResult(body, pos)
+// Keep a named builder only across adjacent statements. Moving a deferred
+// from_config or parent lookup past another operation could change its result.
+type localBuilder struct {
+	name   string
+	window *setupWindow
+}
+
+// creation returns the end of build(), or -1 when the expression ends
+// with an unconsumed builder. Only a local binding may keep that builder.
+func (p *setupParser) creation(body string, bindings map[string]*setupStep, pending *localBuilder) (*setupWindow, int) {
+	var window *setupWindow
+	var pos int
+	if pending != nil {
+		name, end := readIdent(body, 0)
+		if name != pending.name {
+			return nil, 0
+		}
+		window, pos = pending.window, end
+	} else {
+		call := setupConstructor.FindStringSubmatch(body)
+		if call == nil {
+			return nil, 0
+		}
+		var ok bool
+		window, pos, ok = p.startWindow(body, call)
 		if !ok {
 			return nil, 0
 		}
@@ -146,10 +155,13 @@ func (b *pluginBuilder) creation(app, body string, call []string, bindings map[s
 	for {
 		method := setupMethod.FindStringSubmatch(body[pos:])
 		if method == nil {
+			if strings.TrimSpace(body[pos:]) == "" {
+				return window, -1
+			}
 			return nil, 0
 		}
-		open = pos + len(method[0]) - 1
-		end, _ = matchBalanced(body, open, '(', ')')
+		open := pos + len(method[0]) - 1
+		end, _ := matchBalanced(body, open, '(', ')')
 		if end <= open+1 || body[end-1] != ')' {
 			return nil, 0
 		}
@@ -164,6 +176,7 @@ func (b *pluginBuilder) creation(app, body string, call []string, bindings map[s
 			if !borrowed || parent == nil {
 				return nil, 0
 			}
+			var ok bool
 			pos, ok = consumeBuilderResult(body, pos)
 			if !ok {
 				return nil, 0
@@ -172,13 +185,36 @@ func (b *pluginBuilder) creation(app, body string, call []string, bindings map[s
 			window.hasParent = true
 			continue
 		}
-		option := b.windowEdit(method[1], arg)
+		option := p.windowEdit(method[1], arg)
 		if option == "" {
 			return nil, 0
 		}
 		window.edits = append(window.edits, option)
 	}
-	return &window, pos
+	return window, pos
+}
+
+func (p *setupParser) startWindow(body string, call []string) (*setupWindow, int, bool) {
+	if p.scope.pluginPath(call[1]) != "tauri::WebviewWindowBuilder" {
+		return nil, 0, false
+	}
+	open := len(call[0]) - 1
+	end, _ := matchBalanced(body, open, '(', ')')
+	if end <= open+1 || body[end-1] != ')' {
+		return nil, 0, false
+	}
+	window, ok := p.setupWindow(p.app, call[2], body[open+1:end-1])
+	if !ok {
+		return nil, 0, false
+	}
+	pos := end
+	if window.index >= 0 {
+		pos, ok = consumeBuilderResult(body, pos)
+		if !ok {
+			return nil, 0, false
+		}
+	}
+	return &window, pos, true
 }
 
 func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow, bool) {

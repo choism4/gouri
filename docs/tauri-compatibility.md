@@ -498,6 +498,12 @@ inside `let _ = ...;`. The Go builder's `BuildOptional` corresponds to
 `from_config(...)?.build().ok()`. It reports a missing parent during
 configuration and returns a nil window for a failed build.
 
+A local builder can span adjacent statements. For instance, a
+`let mut builder = WebviewWindowBuilder::from_config(…)?;` binding can be
+updated with `builder = builder.visible(false);` before `builder.build()?;`.
+A new `let` may also take ownership of the builder. Keep the callback
+manual if it runs other operations between construction and the build.
+
 Use the result of a lookup or `.build()?` for later calls, or call a
 method directly on the new window. For instance, in
 `let _ = builder.build()?.show();` the build must succeed even though

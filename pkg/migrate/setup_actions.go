@@ -30,7 +30,7 @@ var (
 	setupIfLet  = regexp.MustCompile(`^if\s+let\s+(Some|Ok)\s*\(\s*([a-zA-Z_]\w*)\s*\)\s*=\s*`)
 	setupElse   = regexp.MustCompile(`^\s*else\b`)
 	setupOK     = regexp.MustCompile(`^\s*\.\s*ok\s*\(\s*\)`)
-	setupLet    = regexp.MustCompile(`^let\s+([a-zA-Z_]\w*)\s*=\s*`)
+	setupLet    = regexp.MustCompile(`^let\s+(?:mut\s+)?([a-zA-Z_]\w*)\s*=\s*`)
 	setupLookup = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(?:handle\s*\(\s*\)\s*\.\s*)?get_webview_window\s*\(`)
 )
 
@@ -76,19 +76,15 @@ func (p *setupParser) lookup(expr string) (label string, end int) {
 
 // A lookup returns Option. A build returns Result, which can be converted
 // to Option by .ok(). Do not strip ? from a preceding from_config call.
-func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map[string]*setupStep) int {
-	if kind == "Some" {
+func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map[string]*setupStep, pending *localBuilder) int {
+	if kind == "Some" && pending == nil {
 		if label, end := p.lookup(expr); label != "" {
 			step.label = label
 			return end
 		}
 	}
-	call := setupConstructor.FindStringSubmatch(expr)
-	if call == nil {
-		return 0
-	}
-	w, end := p.creation(p.app, expr, call, bindings)
-	if w == nil {
+	w, end := p.creation(expr, bindings, pending)
+	if w == nil || end < 0 {
 		return 0
 	}
 	if kind == "Some" {
@@ -104,18 +100,20 @@ func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map
 
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	var steps []*setupStep
+	var pending *localBuilder
 	masked := maskRustLiterals(body)
 	for pos := 0; ; {
 		pos = skipSpacesAndNewlines(body, pos)
 		if pos == len(body) {
-			return steps, true
+			return steps, pending == nil
 		}
 		p.next++
 		step := &setupStep{id: p.next}
 		if guard := setupIfLet.FindStringSubmatch(body[pos:]); guard != nil {
 			kind, name := guard[1], guard[2]
 			pos += len(guard[0])
-			n := p.condition(body[pos:], kind, step, bindings)
+			n := p.condition(body[pos:], kind, step, bindings, pending)
+			pending = nil
 			if name == p.app || n == 0 {
 				return nil, false
 			}
@@ -148,17 +146,23 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			continue
 		}
 		binding := ""
+		reassigned := false
 		if decl := setupLet.FindStringSubmatch(stmt); decl != nil {
 			binding = decl[1]
 			if binding == p.app {
 				return nil, false
 			}
 			stmt = stmt[len(decl[0]):]
+		} else if pending != nil {
+			if name, expr, ok := strings.Cut(stmt, "="); ok && strings.TrimSpace(name) == pending.name {
+				binding, stmt = pending.name, strings.TrimSpace(expr)
+				reassigned = true
+			}
 		}
 
 		var receiver *setupStep
 		var tail string
-		if label, end := p.lookup(stmt); label != "" {
+		if label, end := p.lookup(stmt); pending == nil && label != "" {
 			next, ok := consumeBuilderResult(stmt, end)
 			if !ok || !strings.HasPrefix(strings.TrimSpace(stmt[end:]), ".") {
 				return nil, false
@@ -167,11 +171,23 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			steps = append(steps, step)
 			receiver = step
 			tail = strings.TrimSpace(stmt[next:])
-		} else if call := setupConstructor.FindStringSubmatch(stmt); call != nil {
-			w, end := p.creation(p.app, stmt, call, bindings)
+		} else if pending != nil || setupConstructor.MatchString(stmt) {
+			w, end := p.creation(stmt, bindings, pending)
 			if w == nil {
 				return nil, false
 			}
+			if end < 0 {
+				if binding == "" || binding == "_" {
+					return nil, false
+				}
+				delete(bindings, binding)
+				pending = &localBuilder{name: binding, window: w}
+				continue
+			}
+			if reassigned {
+				return nil, false
+			}
+			pending = nil
 			// build()?.show() has two independent results. The build must
 			// succeed even when the caller discards the action's result.
 			var ok bool
