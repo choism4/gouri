@@ -48,6 +48,15 @@ type RwLock[T any] struct {
 	Value T
 }
 
+// AsyncMutex is command state for Tokio's Mutex, also exported by
+// tauri::async_runtime. It has a separate registration from Mutex[T].
+// Lock the pointer from State.Inner and never copy a used lock.
+type AsyncMutex[T any] Mutex[T]
+
+// AsyncRwLock is the separate Tokio reader/writer lock state. Use RLock
+// for readers. Locking uses Go synchronization and goroutine scheduling.
+type AsyncRwLock[T any] RwLock[T]
+
 // State holds a reference to the application's managed value. It is never
 // decoded from a frontend payload.
 type State[T any] = tauri.State[T]

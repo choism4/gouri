@@ -40,7 +40,7 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 		}
 		return idx.resolveManagedType(m, args[0], false, seen)
 	}
-	path := m.importedPath(base)
+	path := m.pluginPath(base)
 	if !generic && (path == "tauri::Env" || path == "tauri::utils::Env" || path == "tauri_utils::Env") && idx.lookup(m, base) == nil && idx.enums.lookup(m, base) == nil {
 		return "tauri::Env"
 	}
@@ -52,19 +52,46 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 	if len(args) == 1 && standardVector(path) && idx.lookup(m, base) == nil {
 		return "std::vec::Vec<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
 	}
-	if len(args) == 1 && stateWrapper(path) {
+	if len(args) == 1 && stateWrapper(path) != "" {
 		return path + "<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
 	}
 	return idx.expression(m, expr, nil)
 }
 
-func stateWrapper(path string) bool {
-	return path == "std::sync::Mutex" || path == "std::sync::RwLock" || path == "std::sync::Arc" || path == "alloc::sync::Arc"
+// Tauri re-exports the Tokio locks. Match either spelling to the same
+// registration while keeping std locks with the same payload distinct.
+func stateWrapper(path string) string {
+	switch strings.TrimPrefix(path, "::") {
+	case "std::sync::Mutex":
+		return "Mutex"
+	case "std::sync::RwLock":
+		return "RwLock"
+	case "std::sync::Arc", "alloc::sync::Arc":
+		return "Arc"
+	case "tauri::async_runtime::Mutex", "tokio::sync::Mutex":
+		return "AsyncMutex"
+	case "tauri::async_runtime::RwLock", "tokio::sync::RwLock":
+		return "AsyncRwLock"
+	}
+	return ""
 }
 
-func wrapState(path, inner, value string) (string, string) {
-	typ := "tauricmd." + lastRustName(path) + "[" + inner + "]"
-	if lastRustName(path) == "Arc" {
+func stateConstructor(path string) string {
+	if base, ok := strings.CutSuffix(path, "::new"); ok {
+		return stateWrapper(base)
+	}
+	if base, ok := strings.CutSuffix(path, "::const_new"); ok {
+		switch wrapper := stateWrapper(base); wrapper {
+		case "AsyncMutex", "AsyncRwLock":
+			return wrapper
+		}
+	}
+	return ""
+}
+
+func wrapState(wrapper, inner, value string) (string, string) {
+	typ := "tauricmd." + wrapper + "[" + inner + "]"
+	if wrapper == "Arc" {
 		return typ, "tauricmd.NewArc(" + value + ")"
 	}
 	return typ, typ + "{Value:" + value + "}"
@@ -133,9 +160,12 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 		if inner, ok := unwrapGenericType(rust, "std::vec::Vec"); ok {
 			return managedSliceType(resolve(inner))
 		}
-		if inner, ok := unwrapGenericType(rust, "std::sync::Mutex", "std::sync::RwLock", "std::sync::Arc", "alloc::sync::Arc"); ok {
-			base, _, _ := strings.Cut(rust, "<")
-			return "tauricmd." + lastRustName(base) + "[" + resolve(inner) + "]"
+		if base, _, generic := strings.Cut(rust, "<"); generic {
+			if wrapper := stateWrapper(base); wrapper != "" {
+				if inner, ok := unwrapGenericType(rust, base); ok {
+					return "tauricmd." + wrapper + "[" + resolve(inner) + "]"
+				}
+			}
 		}
 		stem := sanitizeGoIdent("Managed"+rustIdentToGoPascal(rust), "ManagedState")
 		name := stem
@@ -274,13 +304,14 @@ func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 		return "", ""
 	}
 	if name, arg, ok := b.call(expr); ok {
-		switch name {
-		case "std::sync::Mutex::new", "std::sync::RwLock::new", "std::sync::Arc::new", "alloc::sync::Arc::new":
+		if wrapper := stateConstructor(name); wrapper != "" {
 			inner, v := b.managedValue(arg)
 			if inner == "" {
 				return "", ""
 			}
-			return wrapState(strings.TrimSuffix(name, "::new"), inner, v)
+			return wrapState(wrapper, inner, v)
+		}
+		switch name {
 		case "String::from", "std::string::String::from":
 			if literal := b.label(arg); literal != "" {
 				return "string", literal

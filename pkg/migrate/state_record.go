@@ -151,18 +151,18 @@ func (b *pluginBuilder) managedRecord(expr string) (string, string) {
 func (b *pluginBuilder) stateField(m *rustModule, rust, expr string) (string, string) {
 	rust = strings.TrimSpace(rust)
 	raw, _, generic := strings.Cut(rust, "<")
-	base := m.importedPath(strings.TrimSpace(raw))
-	if generic && stateWrapper(base) {
+	base := m.pluginPath(strings.TrimSpace(raw))
+	if wrapper := stateWrapper(base); generic && wrapper != "" {
 		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))
 		ctor, arg, valid := b.call(expr)
-		if !ok || !valid || ctor != base+"::new" {
+		if !ok || !valid || stateConstructor(ctor) != wrapper {
 			return "", ""
 		}
 		nested, v := b.stateField(m, inner, arg)
 		if v == "" {
 			return "", ""
 		}
-		return wrapState(base, nested, v)
+		return wrapState(wrapper, nested, v)
 	}
 	if generic && standardHashMap(base) {
 		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))

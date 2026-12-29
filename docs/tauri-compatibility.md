@@ -1834,6 +1834,23 @@ record, a vector field also supplies its element type to `Vec::new()`,
 `Vec::with_capacity(n)`, `Default::default()` and vector literals.
 This also applies inside a `Mutex` or `RwLock`.
 
+`tauri::async_runtime::Mutex<T>` and `tokio::sync::Mutex<T>` use
+`tauricmd.AsyncMutex[T]`. The two re-exports of `RwLock<T>` likewise
+share `tauricmd.AsyncRwLock[T]`. Both remain separate from standard
+library locks of the same payload type. For a command with a parameter
+named `queue`, acquire the lock through the managed pointer.
+
+```go
+q := stateQueue.Inner()
+q.Lock()
+defer q.Unlock()
+q.Value = append(q.Value, args.Value)
+```
+
+Use `RLock` and `RUnlock` for read-only access to a reader/writer lock.
+These types use Go mutexes. Port code that depends on the order in
+which tasks acquire a lock or on a custom reader limit manually.
+
 A standard `HashMap<String, String>` is a Go `map[string]string`.
 The same lock and state rules apply to maps. For supported scalar
 types, migration keeps `HashMap::from` entries, typed empty maps and
