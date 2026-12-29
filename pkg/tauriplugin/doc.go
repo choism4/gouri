@@ -33,6 +33,15 @@ import (
 // Plugin is a plugin for runtime.WithTauriPlugins.
 type Plugin = tauripluginref.Plugin
 
+// OperatingSystem corresponds to the desktop variants of tauri_plugin_os::OsType.
+type OperatingSystem string
+
+const (
+	OSLinux   OperatingSystem = "linux"
+	OSWindows OperatingSystem = "windows"
+	OSMacOS   OperatingSystem = "macos"
+)
+
 // GuestOnly includes the JS API supplied by a Cargo dependency when the
 // Rust app does not register the plugin on this target. Its setup, event
 // hooks and commands are not installed. This does not change p itself.

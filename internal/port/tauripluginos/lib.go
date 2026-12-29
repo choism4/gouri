@@ -35,30 +35,58 @@ const initJS = `Object.defineProperty(window, '__TAURI_OS_PLUGIN_INTERNALS__', {
 })
 `
 
-// platform is std::env::consts::OS.
-func platform() string {
+// Platform is std::env::consts::OS.
+func Platform() string {
 	if runtime.GOOS == "darwin" {
 		return "macos"
 	}
 	return runtime.GOOS
 }
 
-// arch is std::env::consts::ARCH.
-func arch() string {
+// Arch is std::env::consts::ARCH.
+func Arch() string {
 	if name, ok := map[string]string{"amd64": "x86_64", "arm64": "aarch64", "386": "x86", "ppc64le": "powerpc64", "loong64": "loongarch64"}[runtime.GOARCH]; ok {
 		return name
 	}
 	return runtime.GOARCH
 }
 
-func initScript() string {
-	eol, family, exe := "\n", "unix", ""
+// Type is the displayed OsType for a supported desktop system.
+func Type() string { return Platform() }
+
+// Family is std::env::consts::FAMILY.
+func Family() string {
 	if runtime.GOOS == "windows" {
-		eol, family, exe = "\r\n", "windows", "exe"
+		return "windows"
+	}
+	return "unix"
+}
+
+// ExeExtension is std::env::consts::EXE_EXTENSION without a leading dot.
+func ExeExtension() string {
+	if runtime.GOOS == "windows" {
+		return "exe"
+	}
+	return ""
+}
+
+// Version returns the display form of os_info::Version.
+func Version() string { return version() }
+
+// Locale returns the first preferred language, when known.
+func Locale() *string { return locale() }
+
+// Hostname returns the name of the current computer.
+func Hostname() string { return hostname() }
+
+func initScript() string {
+	eol := "\n"
+	if runtime.GOOS == "windows" {
+		eol = "\r\n"
 	}
 	var values []string
-	for _, v := range [][2]string{{"eol", eol}, {"os_type", platform()}, {"platform", platform()}, {"family", family},
-		{"version", version()}, {"arch", arch()}, {"exe_extension", exe}} {
+	for _, v := range [][2]string{{"eol", eol}, {"os_type", Type()}, {"platform", Platform()}, {"family", Family()},
+		{"version", Version()}, {"arch", Arch()}, {"exe_extension", ExeExtension()}} {
 		text, _ := serdejson.Marshal(v[1])
 		values = append(values, "__TEMPLATE_"+v[0]+"__", text)
 	}
@@ -72,8 +100,8 @@ func Init() *tauri.Plugin {
 		GlobalAPI:            globalAPI,
 		InitializationScript: &rt.InitializationScript{Script: initScript(), ForMainFrameOnly: true},
 		ExtendAPI: plugincommand.Handler(map[string]plugincommand.Command{
-			"locale":   func(*plugincommand.Call) (any, error) { return locale(), nil },
-			"hostname": func(*plugincommand.Call) (any, error) { return hostname(), nil },
+			"locale":   func(*plugincommand.Call) (any, error) { return Locale(), nil },
+			"hostname": func(*plugincommand.Call) (any, error) { return Hostname(), nil },
 		}),
 	}
 }

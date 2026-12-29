@@ -1557,6 +1557,30 @@ independent snapshot in the Tauri schema, as does `tauricmd.CurrentConfig(ctx)`
 during an invocation. Editing nested objects in a snapshot has no effect on
 the application's settings.
 
+### Launch arguments and desktop OS information
+
+Use `launch := app.Env()` on a desktop `runtime.AppHandle` to get
+`Manager::env()`. `launch.ArgsOS` starts with the program name. Each call
+returns its own copy, so removing arguments from that slice leaves the
+application's restart arguments unchanged. On Linux `AppImageSet` and
+`AppDirSet` indicate whether the corresponding `AppImage` and `AppDir`
+values were present, including a variable set to an empty string.
+
+`runtime.EnvFor(window)` and `runtime.EnvFor(webview)` return a copy and
+an error if the manager or its launch state is missing. Migrated commands
+with `State<'_, tauri::Env>` receive `tauricmd.State[tauricmd.Env]` from
+the application. Use `launch.Inner().Clone()` for a mutable snapshot of
+that state. Avoid exposing the argument list to frontend scripts.
+
+For Rust calls to `tauri_plugin_os`, use `tauriplugin.OSPlatform()`,
+`OSType()`, `OSFamily()`, `OSArch()`, `OSExeExtension()`, `OSVersion()`,
+`OSLocale()` and `OSHostname()` in Go. `OSVersion` returns the displayed
+version string. `OSLocale` returns nil if there is no preferred language.
+These functions work directly in the backend. Keep `tauriplugin.OS()`
+in the plugin list for the frontend API. The default OS permission
+includes locale. Reading the computer name from a page requires
+`os:allow-hostname`.
+
 ### Resources owned by Go commands
 
 Use `gourirt.ResourcesFor(owner)` with an app, a native window, a

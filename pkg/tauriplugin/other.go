@@ -58,6 +58,15 @@ func Opener(...OpenerOption) Plugin { return Plugin{Name: "opener"} }
 // OS does nothing on this system.
 func OS() Plugin { return Plugin{Name: "os"} }
 
+func OSPlatform() string      { return "" }
+func OSType() OperatingSystem { return "" }
+func OSFamily() string        { return "" }
+func OSArch() string          { return "" }
+func OSVersion() string       { return "" }
+func OSExeExtension() string  { return "" }
+func OSLocale() *string       { return nil }
+func OSHostname() string      { return "" }
+
 // PersistedScope does nothing on this system.
 func PersistedScope(...PersistedScopeOption) Plugin { return Plugin{Name: "persisted-scope"} }
 
