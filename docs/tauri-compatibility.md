@@ -76,6 +76,26 @@ listener registered with a string label (`AnyLabel`) receives broadcasts,
 but starts receiving targeted events only in 2.1. A listener registered
 for `Any` receives both throughout.
 
+For a Go desktop backend, `gourirt.EmitTo` accepts a running app,
+a menu or tray app handle and a menu callback's window. A string targets a
+label. Even `"*"` and `""` are literal labels. To reach every listener, use
+`gourirt.EventTarget{Kind: gourirt.TargetAny}`.
+
+```go
+// Deliver to matching labels across window and webview types.
+if err := gourirt.EmitTo(app, "editor", "changed", value); err != nil {
+    return err
+}
+
+// Select just the WebviewWindow target and its matching wildcard listeners.
+to := gourirt.EventTarget{Kind: gourirt.TargetWebviewWindow, Label: "editor"}
+return gourirt.EmitTo(app, to, "selection", selection)
+```
+
+Menu and tray migration recognizes `emit_to` with a static label or Tauri
+`EventTarget` constructor. It uses the same listener registry as the JS
+API. An unresolved target leaves the callback for a manual port.
+
 The [window commands](../internal/port/tauri/window_plugin.go) include
 `workArea` in monitor information starting with Tauri 2.6. Placement uses
 the `tauri-runtime-wry` release recorded in `Cargo.lock`. Before 2.6,

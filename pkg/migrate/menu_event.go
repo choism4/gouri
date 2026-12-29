@@ -190,13 +190,21 @@ func (h desktopListener) statements(body, window string) string {
 			}
 			if method, drop := h.eventWindowAction(expr); method != "" {
 				call, discard = "window."+method, drop
-			} else if h.window {
-				call, discard = h.receiverCall("window", expr)
+			} else {
+				// Window.emit and emit_to use the same manager as the app.
+				// Keep the window lookup as the precondition for both.
+				emitter := "window"
+				if !h.window {
+					m := setupMethod.FindStringSubmatch(expr)
+					if m == nil || (m[1] != "emit" && m[1] != "emit_to") {
+						return ""
+					}
+					emitter = "app"
+				}
+				call, discard = h.receiverCall(emitter, expr)
 				if call == "" {
 					return ""
 				}
-			} else {
-				return ""
 			}
 		} else {
 			if receiver != h.app {
@@ -241,7 +249,18 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 				return fmt.Sprintf("app.Exit(%d)", code), true
 			}
 		}
-	case "emit":
+	case "emit", "emit_to":
+		var target string
+		if m[1] == "emit_to" {
+			if len(a) != 3 {
+				return "", false
+			}
+			target = h.eventTarget(a[0])
+			if target == "" {
+				return "", false
+			}
+			a = a[1:]
+		}
 		tail, discard, ok := setupResult(expr, end)
 		if !ok || tail != "" || len(a) != 2 {
 			return "", false
@@ -266,6 +285,9 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 			payload = h.label(payload)
 		}
 		if payload != "" {
+			if target != "" {
+				return fmt.Sprintf("gourirt.EmitTo(%s,%s,%s,%s)", receiver, target, event, payload), discard
+			}
 			return fmt.Sprintf("%s.Emit(%s,%s)", receiver, event, payload), discard
 		}
 	}
