@@ -232,6 +232,12 @@ func (b *pluginBuilder) navigationCallback(expr string, plugin bool) string {
 // Do not keep part of an allow/deny expression. A dropped term could
 // grant navigation the source explicitly rejected.
 func (b *pluginBuilder) navigationCondition(name, expr string) string {
+	return predicateExpression(name, expr, b.navigationTerm)
+}
+
+// Preserve precedence, negation and complete terms in both navigation
+// and window-state filters. A single unknown leaf invalidates the expression.
+func predicateExpression(name, expr string, term func(string, string) string) string {
 	expr = strings.TrimSpace(expr)
 	if expr == "true" || expr == "false" {
 		return expr
@@ -240,7 +246,7 @@ func (b *pluginBuilder) navigationCondition(name, expr string) string {
 		return ""
 	}
 	if matchesOuterDelim(expr, '(', ')') {
-		return b.navigationCondition(name, expr[1:len(expr)-1])
+		return predicateExpression(name, expr[1:len(expr)-1], term)
 	}
 	masked := maskRustLiterals(expr)
 	for _, op := range []string{"||", "&&"} {
@@ -253,8 +259,8 @@ func (b *pluginBuilder) navigationCondition(name, expr string) string {
 				depth--
 			}
 			if depth == 0 && masked[i:i+2] == op {
-				left := b.navigationCondition(name, expr[:i])
-				right := b.navigationCondition(name, expr[i+2:])
+				left := predicateExpression(name, expr[:i], term)
+				right := predicateExpression(name, expr[i+2:], term)
 				if left == "" || right == "" {
 					return ""
 				}
@@ -263,11 +269,15 @@ func (b *pluginBuilder) navigationCondition(name, expr string) string {
 		}
 	}
 	if strings.HasPrefix(expr, "!") {
-		if inner := b.navigationCondition(name, expr[1:]); inner != "" {
+		if inner := predicateExpression(name, expr[1:], term); inner != "" {
 			return "!(" + inner + ")"
 		}
 		return ""
 	}
+	return term(name, expr)
+}
+
+func (b *pluginBuilder) navigationTerm(name, expr string) string {
 	m := navigationPart.FindStringSubmatch(expr)
 	if m == nil || m[1] != name {
 		return ""
@@ -298,7 +308,11 @@ func (b *pluginBuilder) navigationCondition(name, expr string) string {
 	if m[2] == "host_str" || !strings.HasPrefix(rest, ".") {
 		return ""
 	}
-	method, arg, ok := b.call(strings.TrimSpace(rest[1:]))
+	return b.stringPredicate(field, rest[1:])
+}
+
+func (b *pluginBuilder) stringPredicate(field, expr string) string {
+	method, arg, ok := b.call(strings.TrimSpace(expr))
 	if !ok || b.label(arg) == "" {
 		return ""
 	}

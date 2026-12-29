@@ -41,20 +41,24 @@ func (b *pluginBuilder) newWindowResult(expr string) string {
 }
 
 func (b *pluginBuilder) newWindowDecision(name, expr string) string {
+	return callbackDecision(name, expr, b.navigationCondition, b.newWindowResult)
+}
+
+func callbackDecision(name, expr string, test func(string, string) string, result func(string) string) string {
 	if !strings.HasPrefix(expr, "if ") && !strings.HasPrefix(expr, "if(") {
-		return b.newWindowResult(expr)
+		return result(expr)
 	}
 	brace := strings.IndexByte(maskRustLiterals(expr), '{')
 	if brace < 3 {
 		return ""
 	}
-	condition := b.navigationCondition(name, expr[2:brace])
+	condition := test(name, expr[2:brace])
 	yes, tail, ok := eventBlock(expr[brace:])
 	if !ok || condition == "" || !strings.HasPrefix(tail, "else") {
 		return ""
 	}
 	no, tail, ok := eventBlock(strings.TrimSpace(tail[len("else"):]))
-	onTrue, onFalse := b.newWindowResult(yes), b.newWindowResult(no)
+	onTrue, onFalse := result(yes), result(no)
 	if !ok || tail != "" || onTrue == "" || onFalse == "" {
 		return ""
 	}

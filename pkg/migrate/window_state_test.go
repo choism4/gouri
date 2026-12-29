@@ -122,3 +122,41 @@ func checkWindowWarnings(t *testing.T, report Report, want bool) {
 		t.Errorf("want window state warning %t, got %q", want, report.Warnings)
 	}
 }
+
+func TestWindowStateLabelCallbacks(t *testing.T) {
+	const src = `use tauri_plugin_window_state::{Builder as Layout,StateFlags as Flags};
+	const GROUP:&str="editor";
+	fn main(){
+		tauri::Builder::default().plugin(Layout::default()
+			.with_filename("layout.json")
+			.with_state_flags(Flags::POSITION|Flags::SIZE)
+			.map_label(|label| if label.starts_with("editor-"){ GROUP }else{ label })
+			.with_filter(move |key| { (key==GROUP || key.contains("a||b")) && !key.ends_with("-preview") })
+			.build()).run(tauri::generate_context!()).unwrap();
+	}`
+	r, main := pluginApp(t, conf2(""), windowCargo, src)
+	checkWindowWarnings(t, r, false)
+	for _, want := range []string{`tauriplugin.StateFilename("layout.json")`, `tauriplugin.SaveOnly(`, `tauriplugin.MapLabel(func(label string) string`, `strings.HasPrefix(label, "editor-")`, `return "editor"`, `return label`, `tauriplugin.FilterWindows(func(label string) bool`, `label == "editor"`, `strings.Contains(label, "a||b")`, `strings.HasSuffix(label, "-preview")`} {
+		if !strings.Contains(main, want) {
+			t.Fatalf("missing %q in %s", want, main)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestWindowStateLabelCallbackRejection(t *testing.T) {
+	for _, expr := range []string{
+		`with_filter(|key| key=="main"||allow(key))`,
+		`with_filter(|key| other.starts_with("doc-"))`,
+		`with_filter(|key| key.starts_with(prefix()))`,
+		`map_label(|label| if label=="main"{"a"}else{custom(label)})`,
+		`map_label(|label| if other=="main"{"a"}else{label})`,
+		`map_label(|label|{save(label);label})`,
+	} {
+		r, main := pluginApp(t, conf2(""), windowCargo, `fn main(){tauri::Builder::default().plugin(tauri_plugin_window_state::Builder::default().`+expr+`.build()).run(tauri::generate_context!()).unwrap();}`)
+		checkWindowWarnings(t, r, true)
+		if strings.Contains(main, "tauriplugin.FilterWindows(") || strings.Contains(main, "tauriplugin.MapLabel(") {
+			t.Fatal(expr, main)
+		}
+	}
+}
