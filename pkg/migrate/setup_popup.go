@@ -43,6 +43,11 @@ func (c *popupContext) option(b *pluginBuilder, method, arg string) string {
 	}
 	compact := strings.Join(strings.Fields(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(arg), ","))), "")
 	switch method {
+	case "with_related_view", "with_environment", "with_webview_configuration":
+		field := map[string]string{"with_related_view": "webview", "with_environment": "environment", "with_webview_configuration": "target_configuration"}[method]
+		if c.features != "_" && compact == c.features+".opener()."+field+".clone()" {
+			return ".WithOpener(features.Opener())"
+		}
 	case "window_features":
 		if c.features != "_" && compact == c.features {
 			return ".WindowFeatures(features)"

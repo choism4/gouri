@@ -29,3 +29,14 @@ func (b *WebviewBuilder) OnNewWindow(fn NewWindowHandler) *WebviewBuilder {
 		return w.OnNewWindow(desktopadapter.NewWindowPolicy(fn))
 	})
 }
+
+// NewWindowOpener is the native relationship borrowed from an
+// OnNewWindow callback. Pass features.Opener() to WithOpener.
+type NewWindowOpener = rt.NewWindowOpener
+
+// WithOpener associates the child with the requesting webview. Build the
+// child inside OnNewWindow. Its bounds still come from Build.
+func (b *WebviewBuilder) WithOpener(opener NewWindowOpener) *WebviewBuilder {
+	b.opener = &opener
+	return b
+}

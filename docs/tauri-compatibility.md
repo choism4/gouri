@@ -1511,15 +1511,25 @@ For a popup, return `gourirt.NewWindowDeny{}`, `gourirt.NewWindowAllow{}`
 or `gourirt.NewWindowCreate{Window: child}`. To retain the opener and
 requested geometry, create the child inside the callback with
 `NewWebviewWindowBuilder(app, label, "about:blank").WindowFeatures(features).BuildManaged()`.
-Handle the build error before returning the window. A browser can block
-a popup before the callback runs if the page has no user gesture.
+Handle the build error before returning the window.
+
+To share the opener while choosing your own size and position, pass
+`features.Opener()` to `WithOpener` on either webview builder. This
+uses WebKitGTK's related view, the WebView2 environment or the target
+WKWebView configuration. Call `Build` or `BuildManaged` before returning
+from `OnNewWindow`. Creating the view later or from another thread can
+lose access to the native object.
+
+A browser can block a popup before the callback runs if the page has
+no user gesture.
 
 A download callback receives a `*gourirt.ManagedWebview` and a
 `gourirt.WebviewDownloadEvent`. In the `gourirt.DownloadEventRequested`
 case you can call `event.SetFileName(name)` to update the suggested
 filename using Rust path rules, or set `*event.Destination` to an absolute
-path. Return true to accept the download or false to cancel it. For `gourirt.DownloadEventFinished`,
-check `Success` and the optional `Path`. On Linux the engine can send
+path. Return true to accept the download or false to cancel it. For
+`gourirt.DownloadEventFinished`, check `Success` and the optional
+`Path`. On Linux the engine can send
 a completion with `Success` false after cancellation.
 
 Use `gourirt.WithOnPermissionRequest` to set the application's browser
@@ -1536,7 +1546,9 @@ including a managed `NewWindowResponse::Create` with a fixed label.
 Capture `app.handle().clone()` immediately before constructing the
 requesting window. The handler can forward `window_features`, set its
 title from the requested URL and track document title changes. The
-new window is created only when the request arrives. If Go fails to
+new window is created only when the request arrives. A direct clone
+of the opener's `webview`, `environment` or `target_configuration`
+in the corresponding builder call becomes `WithOpener` in Go. If Go fails to
 build that window, it denies the request. Dynamic label generators and
 custom side effects still require a manual port.
 

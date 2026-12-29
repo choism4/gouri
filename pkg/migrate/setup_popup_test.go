@@ -98,3 +98,27 @@ func TestForeignPopupBuilder(t *testing.T) {
 		t.Errorf("foreign builder treated as a Tauri window: %v", report.Warnings)
 	}
 }
+
+func TestPopupOpenerHandles(t *testing.T) {
+	for _, form := range []struct{ method, field string }{
+		{"with_related_view", "webview"},
+		{"with_environment", "environment"},
+		{"with_webview_configuration", "target_configuration"},
+	} {
+		call := form.method + "(features.opener()." + form.field + ".clone())"
+		source := strings.Replace(managedPopup, "window_features(features)", call, 1)
+		report, main := pluginApp(t, popupAppConfig, "", source)
+		if !strings.Contains(main, ".WithOpener(features.Opener())") || strings.Contains(main, ".WindowFeatures(features)") || strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+			t.Errorf("missing %s: %v", call, report.Warnings)
+		}
+		if form.field == "webview" {
+			vetGenerated(t, report.OutputDir)
+		}
+		for _, other := range []string{"another.opener()." + form.field + ".clone()", "features.opener().unrelated.clone()", "choose(features)"} {
+			report, main := pluginApp(t, popupAppConfig, "", strings.Replace(source, call, form.method+"("+other+")", 1))
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+				t.Errorf("used %s: %v", other, report.Warnings)
+			}
+		}
+	}
+}

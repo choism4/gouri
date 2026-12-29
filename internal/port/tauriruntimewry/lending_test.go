@@ -56,6 +56,8 @@ func opened(t *testing.T, s *fakeSystem, r *Wry, handler func(opener cloner)) *c
 		called = true
 		if s.os == OSWindows {
 			handler(features.Opener().Environment.(cloner))
+		} else if s.os == OSLinux {
+			handler(features.Opener().WebView.(cloner))
 		} else {
 			handler(features.Opener().TargetConfiguration.(cloner))
 		}
@@ -67,6 +69,8 @@ func opened(t *testing.T, s *fakeSystem, r *Wry, handler func(opener cloner)) *c
 	opener := wry.NewWindowOpener{TargetConfiguration: object}
 	if s.os == OSWindows {
 		opener = wry.NewWindowOpener{Environment: object}
+	} else if s.os == OSLinux {
+		opener = wry.NewWindowOpener{WebView: object}
 	}
 	s.webviews[len(s.webviews)-1].attributes.NewWindowReqHandler("https://a.b/", wry.NewWindowFeatures{Opener: opener})
 	if !called {
@@ -76,7 +80,7 @@ func opened(t *testing.T, s *fakeSystem, r *Wry, handler func(opener cloner)) *c
 }
 
 func onOpeners(t *testing.T, f func(t *testing.T, s *fakeSystem, r *Wry)) {
-	for name, os := range map[string]OS{"macOS": OSMacOS, "Windows": OSWindows} {
+	for name, os := range map[string]OS{"macOS": OSMacOS, "Windows": OSWindows, "Linux": OSLinux} {
 		t.Run(name, func(t *testing.T) {
 			s := newFakeSystem(os)
 			r := newRuntime(t, s)
@@ -99,6 +103,8 @@ func TestOpenerForALaterWindow(t *testing.T) {
 		attributes := &w.Webview.WebviewAttributes
 		if s.os == OSWindows {
 			attributes.Environment = kept
+		} else if s.os == OSLinux {
+			attributes.RelatedView = kept
 		} else {
 			attributes.WebviewConfiguration = kept
 		}
@@ -109,11 +115,20 @@ func TestOpenerForALaterWindow(t *testing.T) {
 		given := platform.WebViewConfiguration
 		if s.os == OSWindows {
 			given = platform.Environment
+		} else if s.os == OSLinux {
+			given = platform.RelatedView
 		}
 		if given != any(object.refs[0]) {
 			t.Fatalf("wry got %v", given)
 		}
-		given.(*countedRef).Release() // what wry does with it
+		if s.os == OSLinux {
+			// WebKitGTK borrows the view until the create call returns.
+			if object.refs[0].released != 1 {
+				t.Errorf("related view released %d times after build", object.refs[0].released)
+			}
+		} else {
+			given.(*countedRef).Release() // the other backends take ownership
+		}
 		kept.Release()
 		unused.Release()
 		unused.Release()
