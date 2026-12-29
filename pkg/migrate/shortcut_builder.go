@@ -4,17 +4,19 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/globalhotkey"
 )
 
 func (b *pluginBuilder) shortcutOption(method, arg string) (string, bool) {
 	switch method {
 	case "with_shortcut":
-		if value := b.label(arg); value != "" {
+		if value := b.shortcutName(arg); value != "" {
 			return "tauriplugin.Shortcuts(" + value + ")", true
 		}
 	case "with_shortcuts":
-		if list := b.listOption("Shortcuts", arg); list != "" {
-			return list, true
+		if list, ok := listValues(arg, b.shortcutName); ok {
+			return "tauriplugin.Shortcuts(" + strings.Join(list, ", ") + ")", true
 		}
 	case "with_handler":
 		if callback := b.shortcutCallback(arg); callback != "" {
@@ -57,7 +59,7 @@ func (p *setupParser) shortcutStatement(stmt string) string {
 	var call string
 	switch method {
 	case "register", "unregister":
-		key := p.label(arg)
+		key := p.shortcutName(arg)
 		if key == "" {
 			return ""
 		}
@@ -67,7 +69,7 @@ func (p *setupParser) shortcutStatement(stmt string) string {
 			call = "UnregisterShortcut(app," + key + ")"
 		}
 	case "register_multiple", "unregister_multiple":
-		list, ok := p.listValues(arg)
+		list, ok := listValues(arg, p.shortcutName)
 		if !ok {
 			return ""
 		}
@@ -78,25 +80,23 @@ func (p *setupParser) shortcutStatement(stmt string) string {
 			call = "UnregisterShortcuts(app," + keys + ")"
 		}
 	case "on_shortcut", "on_shortcuts":
-		masked := maskRustLiterals(arg)
-		pipe := strings.IndexByte(masked, '|')
-		if pipe <= 0 {
+		// Only the first top-level comma separates the key from the
+		// closure. A bitwise OR of modifiers can precede the closure bars.
+		parts := splitTopLevel(arg, ',')
+		if len(parts) < 2 {
 			return ""
 		}
-		comma := strings.LastIndexByte(masked[:pipe], ',')
-		if comma < 0 {
-			return ""
-		}
-		name := strings.TrimSpace(arg[:comma])
+		comma := len(parts[0])
+		name := strings.TrimSpace(parts[0])
 		var names []string
 		if method == "on_shortcut" {
-			key := p.label(name)
+			key := p.shortcutName(name)
 			if key == "" {
 				return ""
 			}
 			names = []string{key}
 		} else {
-			list, ok := p.listValues(name)
+			list, ok := listValues(name, p.shortcutName)
 			if !ok {
 				return ""
 			}
@@ -128,7 +128,7 @@ func (p *setupParser) shortcutCondition(expr string, step *setupStep) bool {
 	if method != "is_registered" || end != len(expr) {
 		return false
 	}
-	key := p.label(arg)
+	key := p.shortcutName(arg)
 	if key == "" {
 		return false
 	}
@@ -166,7 +166,91 @@ func (b *pluginBuilder) shortcutCallback(expr string) string {
  ` + actions + "\n}"
 }
 
+const shortcutCrate = "tauri_plugin_global_shortcut::"
+
+// Shortcut::new and Shortcut::matches both receive a keyboard_types Code.
+// A text shortcut can use "K" for KeyK, but a Code must be the enum
+// variant itself. Reuse the runtime parser for ordering and spelling.
+func (b *pluginBuilder) typedShortcut(modifiers, code string) string {
+	code = strings.TrimPrefix(strings.TrimSpace(code), "&")
+	path := strings.TrimPrefix(b.scope.pluginPath(strings.TrimSpace(code)), "::")
+	key, ok := strings.CutPrefix(path, shortcutCrate+"Code::")
+	if !ok || key == "" {
+		return ""
+	}
+	var parts []string
+	modifiers = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(modifiers), "&"))
+	if modifiers != "" {
+		for _, piece := range strings.Split(modifiers, "|") {
+			part := strings.TrimPrefix(b.scope.pluginPath(strings.TrimSpace(piece)), "::")
+			name, ok := strings.CutPrefix(part, shortcutCrate+"Modifiers::")
+			if !ok {
+				return ""
+			}
+			switch name {
+			case "empty()":
+			case "CONTROL", "ALT", "SHIFT", "SUPER":
+				parts = append(parts, name)
+			default:
+				return ""
+			}
+		}
+	}
+	hotkey, err := globalhotkey.Parse(strings.Join(append(parts, key), "+"))
+	if err != nil || hotkey.Key.String() != key {
+		return ""
+	}
+	return strconv.Quote(hotkey.String())
+}
+
+func (b *pluginBuilder) shortcutName(expr string) string {
+	if name := b.label(expr); name != "" {
+		return name
+	}
+	constructor, arg, ok := b.call(strings.TrimSpace(expr))
+	if !ok || strings.TrimPrefix(constructor, "::") != shortcutCrate+"Shortcut::new" {
+		return ""
+	}
+	args := menuArgs(arg)
+	if len(args) != 2 {
+		return ""
+	}
+	mods := ""
+	if args[0] != "None" {
+		name, value, ok := b.call(args[0])
+		if !ok || name != "Some" || value == "" {
+			return ""
+		}
+		mods = value
+	}
+	return b.typedShortcut(mods, args[1])
+}
+
 func (h launchListener) shortcutTest(expr string) string {
+	var conditions []string
+	for _, part := range strings.Split(expr, "&&") {
+		test := h.shortcutPredicate(strings.TrimSpace(part))
+		if test == "" {
+			return ""
+		}
+		conditions = append(conditions, test)
+	}
+	return strings.Join(conditions, " && ")
+}
+
+func (h launchListener) shortcutPredicate(expr string) string {
+	if name, pos := readIdent(expr, 0); name != "" && name != "_" && name == h.shortcut.key {
+		method, arg, end := setupNextMethod(expr, pos)
+		args := menuArgs(arg)
+		if method != "matches" || end != len(expr) || len(args) != 2 {
+			return ""
+		}
+		if key := h.typedShortcut(args[0], args[1]); key != "" {
+			return "shortcut.Shortcut==" + key
+		}
+		return ""
+	}
+
 	if h.shortcut.event == "_" {
 		return ""
 	}

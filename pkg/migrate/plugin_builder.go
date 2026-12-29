@@ -510,14 +510,14 @@ func (b *pluginBuilder) option(method, arg string) (string, bool) {
 }
 
 func (b *pluginBuilder) listOption(name, arg string) string {
-	args, ok := b.listValues(arg)
+	args, ok := listValues(arg, b.label)
 	if !ok {
 		return ""
 	}
 	return "tauriplugin." + name + "(" + strings.Join(args, ", ") + ")"
 }
 
-func (b *pluginBuilder) listValues(arg string) ([]string, bool) {
+func listValues(arg string, resolve func(string) string) ([]string, bool) {
 	list := strings.TrimSpace(strings.TrimPrefix(arg, "&"))
 	list = strings.TrimSpace(strings.TrimPrefix(list, "vec!"))
 	if !strings.HasPrefix(list, "[") || !strings.HasSuffix(list, "]") {
@@ -529,7 +529,7 @@ func (b *pluginBuilder) listValues(arg string) ([]string, bool) {
 		if label == "" {
 			continue
 		}
-		value := b.label(label)
+		value := resolve(label)
 		if value == "" {
 			return nil, false
 		}

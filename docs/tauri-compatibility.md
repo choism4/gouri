@@ -425,7 +425,10 @@ This includes the desktop setup block and a plugin bound to a local
 variable before registration. Setup calls through `app.global_shortcut()` and
 `app.handle().global_shortcut()` keep the order of `register`, `register_multiple`,
 `unregister`, `unregister_multiple` and `unregister_all` with literal names
-or string constants. A branch can test `is_registered`, including a negated
+or string constants. A `Shortcut::new` constructor can combine an explicit
+`Code` with Control, Alt, Shift and Super. Handler branches can use
+`shortcut.matches` together with a press or release test. A branch can
+test `is_registered`, including a negated
 test and an `else` block. The generated callbacks for `with_handler`,
 `on_shortcut` and `on_shortcuts` can distinguish presses from releases,
 look up a window at delivery time, and emit the key name, event ID and

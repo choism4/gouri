@@ -170,3 +170,46 @@ func TestUnknownShortcutCallbacks(t *testing.T) {
 		}
 	}
 }
+
+func TestTypedShortcutSetup(t *testing.T) {
+	r, main := pluginApp(t, setupActionsConfig, `[package]
+name="typed"
+version="1.0.0"
+[dependencies]
+tauri-plugin-global-shortcut="=2.4.1"
+`, `use tauri_plugin_global_shortcut::{Code as K,Modifiers as M,Shortcut as Key,ShortcutState as S,GlobalShortcutExt};
+ use tauri::Emitter;
+ fn main(){tauri::Builder::default().plugin(tauri_plugin_global_shortcut::Builder::new()
+ .with_shortcuts([Key::new(Some(M::CONTROL|M::SHIFT),K::KeyK),Key::new(None,K::F7)]).unwrap()
+ .with_handler(|app,key,event|{
+ if event.state==S::Pressed&&key.matches(M::SHIFT | M::CONTROL,K::KeyK){let _=app.emit("keys","cmd");}
+ if key.matches(M::empty(),K::F7){let _=app.emit("keys",event.id);}
+ }).build()).setup(|app|{
+ app.global_shortcut().register(Key::new(Some(M::ALT),K::Digit1))?;
+ app.global_shortcut().on_shortcut(Key::new(Some(M::SHIFT|M::ALT),K::KeyZ),move |app,key,_|{let _=app.emit("trigger",key.to_string());})?;
+ app.global_shortcut().unregister_multiple([Key::new(None,K::F7)])?;
+ Ok(())}).run(tauri::generate_context!()).unwrap()}
+ `)
+	for _, want := range []string{`tauriplugin.Shortcuts("shift+control+KeyK", "F7")`, `if shortcut.Pressed && shortcut.Shortcut == "shift+control+KeyK"`, `if shortcut.Shortcut == "F7"`, `tauriplugin.RegisterShortcut(app, "alt+Digit1", nil)`, `tauriplugin.RegisterShortcutEvents(app, []string{"shift+alt+KeyZ"}`, `tauriplugin.UnregisterShortcuts(app, []string{"F7"})`} {
+		if !strings.Contains(main, want) {
+			t.Errorf("missing %s: %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestTypedShortcutDoesNotAssumeKeyNames(t *testing.T) {
+	for _, expr := range []string{
+		"key.matches(Modifiers::CONTROL,foreign::Code::KeyK)",
+		"key.matches(Modifiers::CONTROL|extra(),Code::KeyK)",
+		"key.matches(Modifiers::CONTROL,Code::K)",
+		"key.matches(Modifiers::ALT,Code::F7)||allow()",
+		"other.matches(Modifiers::ALT,Code::F7)",
+	} {
+		main, warnings := migrateShortcuts(t, `use tauri_plugin_global_shortcut::{Modifiers,Code};
+ fn main(){tauri::Builder::default().plugin(tauri_plugin_global_shortcut::Builder::new().with_shortcut("F7").unwrap().with_handler(|app,key,event|{if `+expr+`{app.emit("hit",key.to_string()).unwrap();}}).build()).run(tauri::generate_context!()).unwrap()}`)
+		if strings.Contains(main, "tauriplugin.OnShortcutEvent(") || !strings.Contains(warnings, "tauriplugin.OnShortcut") {
+			t.Errorf("unresolved guard: %s", expr)
+		}
+	}
+}
