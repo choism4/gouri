@@ -16,6 +16,7 @@ type IconMenuItemBuilder struct {
 	icon        *image.Image
 	nativeIcon  *NativeIcon
 	accelerator *string
+	handler     func(*IconMenuItem, MenuEvent)
 }
 
 // NewIconMenuItemBuilder creates a new menu item builder.
@@ -52,10 +53,24 @@ func (b IconMenuItemBuilder) NativeIcon(icon NativeIcon) IconMenuItemBuilder {
 	return b
 }
 
+// Handler sets this item's activation callback. The last registration
+// for an ID wins. Clone the borrowed item to keep it after the call.
+func (b IconMenuItemBuilder) Handler(fn func(*IconMenuItem, MenuEvent)) IconMenuItemBuilder {
+	b.handler = fn
+	return b
+}
+
 // Build builds the menu item.
 func (b IconMenuItemBuilder) Build(manager Manager) (*IconMenuItem, error) {
+	var item *IconMenuItem
+	var err error
 	if b.icon != nil {
-		return newIconMenuItem(manager, b.id, b.text, b.enabled, b.icon, b.accelerator)
+		item, err = newIconMenuItem(manager, b.id, b.text, b.enabled, b.icon, b.accelerator)
+	} else {
+		item, err = newNativeIconMenuItem(manager, b.id, b.text, b.enabled, b.nativeIcon, b.accelerator)
 	}
-	return newNativeIconMenuItem(manager, b.id, b.text, b.enabled, b.nativeIcon, b.accelerator)
+	if err == nil {
+		registerMenuItemHandler(item, b.handler)
+	}
+	return item, err
 }

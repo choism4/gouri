@@ -1691,6 +1691,31 @@ and `app.OnTrayIconEvent(handler)`. Inside either callback, use
 `gourirt.AppHandleFor(owner)` to recover the same app as the command
 or setup that registered it.
 
+For Tauri 2.13 item handlers, use `NewMenuItemBuilder`,
+`NewCheckMenuItemBuilder` or `NewIconMenuItemBuilder`. An item's handler
+runs before the app and window listeners. Registering another handler for
+the same ID replaces it. Use distinct IDs for independent actions.
+
+```go
+item, err := gourirt.NewCheckMenuItemBuilderWithID("grid", "Show Grid").
+    Checked(false).
+    Accelerator("CmdOrCtrl+Shift+G").
+    Handler(func(it *gourirt.CheckMenuItem, event gourirt.MenuEvent) {
+        if checked, err := it.IsChecked(); err == nil {
+            _ = app.Emit(event.ID, checked)
+        }
+    }).Build(app)
+if err != nil {
+    return err
+}
+defer item.Close()
+return submenu.Append(item)
+```
+
+The submenu retains the item. The handler receives a borrowed handle,
+which can be cloned for later use. The last owner's `Close` releases the
+registration.
+
 An item created in JavaScript is also available by resource ID in a Go
 command. Use the table of the invoking webview, as for an image.
 

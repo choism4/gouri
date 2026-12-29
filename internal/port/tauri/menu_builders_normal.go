@@ -12,6 +12,7 @@ type MenuItemBuilder struct {
 	text        string
 	enabled     bool
 	accelerator *string
+	handler     func(*MenuItem, MenuEvent)
 }
 
 // NewMenuItemBuilder creates a new menu item builder.
@@ -36,7 +37,18 @@ func (b MenuItemBuilder) Accelerator(accelerator string) MenuItemBuilder {
 	return b
 }
 
+// Handler sets this item's activation callback. The last registration
+// for an ID wins. Clone the borrowed item to keep it after the call.
+func (b MenuItemBuilder) Handler(fn func(*MenuItem, MenuEvent)) MenuItemBuilder {
+	b.handler = fn
+	return b
+}
+
 // Build builds the menu item.
 func (b MenuItemBuilder) Build(manager Manager) (*MenuItem, error) {
-	return newMenuItem(manager, b.id, b.text, b.enabled, b.accelerator)
+	item, err := newMenuItem(manager, b.id, b.text, b.enabled, b.accelerator)
+	if err == nil {
+		registerMenuItemHandler(item, b.handler)
+	}
+	return item, err
 }
