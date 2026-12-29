@@ -161,7 +161,8 @@
 //
 //   - Message (1006): the address of the document, from Source of the arguments, as the
 //     address of the request. No origin and no frame. A message whose address http does
-//     not accept is dropped. history.pushState does not change it. The messages of
+//     not accept is dropped. After history.pushState, Source can refer to either the
+//     document path or the new path. Forward what WebView2 supplies. The messages of
 //     frames, of the same origin or not, go to an event of their frame object, which
 //     upstream does not listen to: they never arrive.
 //   - Custom protocol (1085): address, method, headers and body of the request. An Origin

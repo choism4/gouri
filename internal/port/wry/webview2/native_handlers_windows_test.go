@@ -238,19 +238,45 @@ func TestNativeMessageSources(t *testing.T) {
 		strings.ReplaceAll(strings.ReplaceAll(frame, "NAME", "'srcdoc '"), "</script>", `<\/script>`)+"`"+`]]) {
 			const f = document.createElement('iframe'); f[k] = v; document.body.append(f);
 		}
-		history.pushState(null, '', '/pushed#x'); window.ipc.postMessage('pushed');
 	</script>`)
 	s.other = func(_ string, r *wry.RequestAsyncResponder) {
 		r.Respond(response(200, strings.ReplaceAll(frame, "NAME", "'same origin '"), "Content-Type", "text/html"))
 	}
 	w := s.mustOpen(true)
+	s.message(0)
+	// Wry 0.57.4 uses the event's Source, not the last navigation or
+	// location.href. Read the same event independently. Different WebView2
+	// builds have reported the document path or the pushed path here.
+	var source string
+	web := w.WebView()
+	err := web.Get().AddWebMessageReceived(func(args WebMessageReceivedEventArgs) error {
+		body, err := args.TryGetWebMessageAsString()
+		if err == nil && body == "pushed" {
+			source, err = args.Source()
+		}
+		return err
+	})
+	web.Release()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.eval(w, `history.pushState(null, '', '/pushed#x'); window.ipc.postMessage('pushed');`)
 	s.message(1)
 	s.pump(3 * time.Second)
 	var got []string
 	for _, m := range s.messages {
 		got = append(got, m.Body+" from "+m.URI.String())
 	}
-	equal(t, "messages", got, []string{"top from http://app.localhost/", "pushed from http://app.localhost/"})
+	path, _, _ := strings.Cut(source, "#")
+	if path != "http://app.localhost/" && path != "http://app.localhost/pushed" {
+		t.Errorf("unexpected native post-pushState Source %q", source)
+	}
+	t.Logf("native post-pushState Source %q", source)
+	equal(t, "messages", got, []string{"top from http://app.localhost/", "pushed from " + path})
+	sender, ok := porthttp.GetExtension[wry.RequestSender](s.messages[1].Extensions)
+	if !ok || !sender.ThisWebView || !sender.MainFrame || sender.URL != source {
+		t.Errorf("pushed sender %+v, want native source %q", sender, source)
+	}
 	if _, ok := s.requests["/frame"]; !ok {
 		t.Error("no frame")
 	}
