@@ -154,3 +154,71 @@ func (b *pluginBuilder) runDesktopEvent(kind string, pattern eventPattern, app s
 	code.WriteString("}\n")
 	return code.String()
 }
+
+// A match guard selects the outer run event. A check inside its body
+// runs after selection, so a failed check must still consume the event.
+func (b *pluginBuilder) runMenuEvent(kind string, pattern eventPattern, app string) string {
+	if pattern.form != '(' || app == "_" {
+		return ""
+	}
+	name := strings.TrimSpace(strings.TrimSuffix(pattern.fields, ","))
+	if name == app {
+		return ""
+	}
+	h := desktopListener{pluginBuilder: b, app: app, event: name, run: true, tray: kind == "TrayIconEvent"}
+	var guards []string
+	if !eventBinding.MatchString(name) {
+		if !h.tray {
+			return ""
+		}
+		nested, tail, ok := parseEventVariant(name)
+		if !ok || nested.form != '{' || tail != "" {
+			return ""
+		}
+		test := b.trayCondition(nested)
+		if test == "" {
+			return ""
+		}
+		guards = append(guards, test)
+		h.event = "_"
+	}
+	if pattern.guard != "" {
+		test := h.idGuard(pattern.guard)
+		if test == "" {
+			return ""
+		}
+		guards = append(guards, test)
+	}
+	body := strings.TrimSpace(strings.TrimSuffix(pattern.body, ";"))
+	var actions string
+	if h.tray {
+		actions = h.trayActions(body)
+	} else {
+		actions = h.menuActions(body)
+	}
+	if actions == "" && body != "" {
+		return ""
+	}
+	var code strings.Builder
+	cfg := ""
+	if pattern.cfg != "" {
+		cfg = " && " + pattern.cfg
+	}
+	fmt.Fprintf(&code, "if delivery,ok:=event.(gourirt.RunEvent%s);ok%s{\n", kind, cfg)
+	if h.tray {
+		code.WriteString("event:=delivery.Event\nid:=event.ID\n")
+	} else {
+		code.WriteString("id:=delivery.ID\n")
+	}
+	code.WriteString("_ = id\n")
+	if len(guards) > 0 {
+		fmt.Fprintf(&code, "if %s{\n", strings.Join(guards, " && "))
+	}
+	code.WriteString(actions)
+	code.WriteString("\nreturn\n")
+	if len(guards) > 0 {
+		code.WriteString("}\n")
+	}
+	code.WriteString("}\n")
+	return code.String()
+}

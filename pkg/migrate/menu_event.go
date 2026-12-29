@@ -14,6 +14,7 @@ type desktopListener struct {
 	app, event  string
 	window      bool
 	tray, icon  bool
+	run         bool
 	native      func(string) *setupStep
 	boundValue  func(string) string
 	boundLabel  string
@@ -32,17 +33,7 @@ func (b *pluginBuilder) menuHandler(expr string, window bool) string {
 		body = strings.TrimSpace(body[1 : len(body)-1])
 	}
 	body = strings.TrimSpace(strings.TrimSuffix(body, ";"))
-	var code string
-	switch {
-	case strings.HasPrefix(body, "match "):
-		code = h.switchID(body[len("match "):])
-	case window && visibilityTest.MatchString(body):
-		code = h.actions(body)
-	case strings.HasPrefix(body, "if ") && !setupIfLet.MatchString(body):
-		code = h.ifID(body[len("if "):])
-	default:
-		code = h.actions(body)
-	}
+	code := h.menuActions(body)
 	if code == "" {
 		return ""
 	}
@@ -50,6 +41,21 @@ func (b *pluginBuilder) menuHandler(expr string, window bool) string {
 		return "func(window gourirt.MenuWindow,id string){\n" + code + "\n}"
 	}
 	return "func(app gourirt.MenuApp,id string){\n" + code + "\n}"
+}
+
+func (h desktopListener) menuActions(body string) string {
+	var code string
+	switch {
+	case strings.HasPrefix(body, "match "):
+		code = h.switchID(body[len("match "):])
+	case h.window && visibilityTest.MatchString(body):
+		code = h.actions(body)
+	case strings.HasPrefix(body, "if ") && !setupIfLet.MatchString(body):
+		code = h.ifID(body[len("if "):])
+	default:
+		code = h.actions(body)
+	}
+	return code
 }
 
 func (h desktopListener) isID(s string) bool {
@@ -73,16 +79,26 @@ func (h desktopListener) ifID(expr string) string {
 	if !ok || rest != "" {
 		return ""
 	}
+	guard := h.idGuard(expr[:open])
+	if guard == "" {
+		return ""
+	}
+	actions := h.actions(condition)
+	if actions == "" {
+		return ""
+	}
+	return fmt.Sprintf("if %s{\n%s}\n", guard, actions)
+}
+
+func (h desktopListener) idGuard(expr string) string {
 	for _, op := range []string{"==", "!="} {
-		lhs, rhs, ok := strings.Cut(expr[:open], op)
+		lhs, rhs, ok := strings.Cut(expr, op)
 		if !ok || !h.isID(lhs) {
 			continue
 		}
-		key, actions := h.label(rhs), h.actions(condition)
-		if key == "" || actions == "" {
-			return ""
+		if key := h.label(rhs); key != "" {
+			return "id" + op + key
 		}
-		return fmt.Sprintf("if id%s%s{\n%s}\n", op, key, actions)
 	}
 	return ""
 }
@@ -163,6 +179,9 @@ func (h desktopListener) actions(body string) string {
 		code := h.windowActions(block, m[2])
 		if code == "" {
 			return ""
+		}
+		if h.run {
+			return fmt.Sprintf("if window,ok:=app.GetWebviewWindow(%s);ok{\n_ = window\n%s}\n", label, code)
 		}
 		return fmt.Sprintf("if window:=app.WebviewWindow(%s);window!=nil{\n%s}\n", label, code)
 	}

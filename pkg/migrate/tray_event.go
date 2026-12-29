@@ -25,13 +25,21 @@ func (b *pluginBuilder) trayHandler(expr string, icon bool) string {
 	}
 	body = strings.TrimSpace(strings.TrimSuffix(body, ";"))
 	h := desktopListener{pluginBuilder: b, app: args[1], event: args[2], tray: true, icon: icon}
+	code := h.trayActions(body)
+	if code == "" {
+		return ""
+	}
+	return "func(app gourirt.TrayApp,event gourirt.TrayIconEvent){\n" + code + "\n}"
+}
+
+func (h desktopListener) trayActions(body string) string {
 	body = h.bindTrayApp(body)
 	var condition string
 	if pat, ok := singleEventPattern(body, h.event); ok {
 		if h.event == "_" {
 			return ""
 		}
-		condition = b.trayCondition(pat)
+		condition = h.trayCondition(pat)
 		if condition == "" {
 			return ""
 		}
@@ -44,7 +52,7 @@ func (b *pluginBuilder) trayHandler(expr string, icon bool) string {
 	if condition != "" {
 		code = "if " + condition + "{\n" + code + "\n}\n"
 	}
-	return "func(app gourirt.TrayApp,event gourirt.TrayIconEvent){\n" + code + "\n}"
+	return code
 }
 
 // Recognize exactly one leading let app = tray.app_handle() binding.

@@ -78,6 +78,14 @@ fn main(){`
 		{"bad label", strings.Replace(direct, condition, `|a,e|match e{Event::WindowEvent{event:tauri::WindowEvent::Destroyed,label,..} if other=="one"=>{let _=a.emit("gone",label);},_=>{}}`, 1), nil, true},
 		{"bad receiver", strings.Replace(direct, condition, `|a,e|match e{Event::WindowEvent{event:tauri::WindowEvent::Destroyed,label,..}=>{let _=other.emit("gone",label);},_=>{}}`, 1), nil, true},
 		{"wrong event", strings.Replace(direct, condition, `|a,e|match e{Event::WebviewEvent{event:tauri::WindowEvent::Destroyed,label,..}=>{let _=a.emit("gone",label);},_=>{}}`, 1), nil, true},
+		{"tray release", strings.Replace(direct, condition, `|app,e| match e {
+		   Event::TrayIconEvent(icon)=>{if let tauri::tray::TrayIconEvent::Click{button:tauri::tray::MouseButton::Left,button_state:tauri::tray::MouseButtonState::Up,..}=icon{
+		    if let Some(w)=app.get_webview_window("main"){let _=w.show();let _=w.set_focus();}
+		   }}
+		   _=>()}`, 1), []string{`event.Type == gourirt.TrayIconEventClick`, `event.Button == gourirt.MouseButtonLeft`, `event.ButtonState == gourirt.MouseButtonStateUp`, `app.GetWebviewWindow("main")`, `window.Show()`, `window.SetFocus()`}, false},
+		{"wrong menu ID", strings.Replace(direct, condition, `|a,e|match e{Event::MenuEvent(item) if other.id().as_ref()=="quit"=>{a.exit(0)},_=>{}}`, 1), nil, true},
+		{"unknown tray state", strings.Replace(direct, condition, `|a,e|match e{Event::TrayIconEvent(tauri::tray::TrayIconEvent::Click{button_state:other::Up,..})=>{a.exit(0)},_=>{}}`, 1), nil, true},
+		{"unported menu action", strings.Replace(direct, condition, `|a,e|match e{Event::Ready=>{a.exit(0)},Event::MenuEvent(item)=>{save(item)},_=>{}}`, 1), nil, true},
 		{"unknown condition", strings.Replace(direct, "code.is_none()", "!allow_quit()", 1), nil, true},
 		{"other receiver", strings.Replace(direct, "handle.exit", "another.exit", 1), nil, true},
 		{"unknown action", strings.Replace(direct, "handle.exit(23)", "save()", 1), nil, true},
@@ -109,6 +117,18 @@ func TestGeneratedRunEvents(t *testing.T) {
 	const source = `use tauri::{Builder,Manager,RunEvent,Emitter};
 fn main(){
  Builder::default().build(tauri::generate_context!()).unwrap().run(move |app,ev| match ev{
+   RunEvent::MenuEvent(item) if item.id().as_ref()=="open"=>{
+     if let Some(w)=app.get_webview_window("main"){let _=w.show();}
+   }
+   RunEvent::MenuEvent(menu)=>{match menu.id().as_ref(){
+     "save"=>{let _=app.emit("file",menu.id().as_ref());}
+     _=>()
+   }}
+   RunEvent::TrayIconEvent(tauri::tray::TrayIconEvent::Click{
+      button:tauri::tray::MouseButton::Left,
+      button_state:tauri::tray::MouseButtonState::Up,..
+    })=>{if let Some(w)=app.get_webview_window("main"){let _=w.set_focus();}}
+   RunEvent::TrayIconEvent(icon)=>{let _=app.emit("other",icon.id().as_ref());}
    RunEvent::Reopen{has_visible_windows:visible,..} if !visible=>{
      if let Some(w)=app.get_webview_window("main"){w.show().unwrap();let _=w.set_focus();}
    }
@@ -189,8 +209,15 @@ func TestSession(t *testing.T){
  handler(app,gourirt.RunEventWindowEvent{Label:"main",Event:gourirt.WindowEventMoved{Position:point}})
  paths:=[]string{"notes.txt","todo.txt"}
  handler(app,gourirt.RunEventWebviewEvent{Label:"notes",Event:gourirt.WebviewEventDragDrop{Event:gourirt.DragDropEventDrop{Paths:paths}}})
+ for _,id:=range []string{"open","save","ignored"} {handler(app,gourirt.RunEventMenuEvent{ID:id})}
+ icon:=gourirt.TrayIconEvent{Type:gourirt.TrayIconEventClick,ID:"status",Button:gourirt.MouseButtonLeft,ButtonState:gourirt.MouseButtonStateDown}
+ handler(app,gourirt.RunEventTrayIconEvent{Event:icon})
+ icon.ButtonState=gourirt.MouseButtonStateUp
+ handler(app,gourirt.RunEventTrayIconEvent{Event:icon})
+ icon.Button=gourirt.MouseButtonRight
+ handler(app,gourirt.RunEventTrayIconEvent{Event:icon})
  handler(app,gourirt.RunEventExit{})
- want:=[]any{"show","focus","visible",true,"files",files,"resume",true,"last",nil,"quit",nil,"focus",false,"blur","main","size",size,"closed","main","main","move",point,"dropped",[]any{"notes",paths},"exit",nil}
+ want:=[]any{"show","focus","visible",true,"files",files,"resume",true,"last",nil,"quit",nil,"focus",false,"blur","main","size",size,"closed","main","main","move",point,"dropped",[]any{"notes",paths},"show","file","save","other","status","focus","other","status","exit",nil}
  if !reflect.DeepEqual(app.events,want){t.Fatalf("got %v, want %v",app.events,want)}
 }
 `

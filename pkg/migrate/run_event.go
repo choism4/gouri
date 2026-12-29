@@ -162,6 +162,14 @@ func (b *pluginBuilder) runHandler(args string) (string, bool) {
 		if !ok {
 			return "", false
 		}
+		if kind == "MenuEvent" || kind == "TrayIconEvent" {
+			actions := b.runMenuEvent(kind, pattern, app)
+			if actions == "" {
+				return "", false
+			}
+			code.WriteString(actions)
+			continue
+		}
 		if kind == "WindowEvent" || kind == "WebviewEvent" {
 			actions := b.runDesktopEvent(kind, pattern, app)
 			if actions == "" {

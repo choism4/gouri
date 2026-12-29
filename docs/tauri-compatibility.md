@@ -994,7 +994,7 @@ Migration recognizes a direct `.build(…).expect(…).run(…)` chain
 and a built app bound to a local variable before `run` or `run_return`.
 A run callback can match `Ready`, `Resumed`, `MainEventsCleared`,
 `Opened`, `Reopen`, `WindowEvent`, `WebviewEvent`, `ExitRequested`
-and `Exit`. Each arm can look up a
+`MenuEvent`, `TrayIconEvent` and `Exit`. Each arm can look up a
 window, change its title or visibility and emit an event. On macOS a
 `Reopen` branch can test `has_visible_windows` before showing and
 focusing a window. `Opened` can forward its URL list to the frontend.
@@ -1004,6 +1004,10 @@ A `WindowEvent` arm can match `CloseRequested`, check the label, call
 allow other windows to close. The event can appear in the arm's pattern
 or in a nested match. Supported window and webview payloads include
 physical sizes, focus state and paths from a drag-and-drop event.
+
+A `MenuEvent` arm can select items by ID. A `TrayIconEvent` arm can
+distinguish a left-button release from a press or a right click. These
+arms run at the original callback position after the plugin listeners.
 
 Migration preserves supported platform conditions, the first matching
 arm and the difference between a match guard and an `if` in its body.
