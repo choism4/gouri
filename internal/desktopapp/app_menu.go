@@ -3,6 +3,8 @@
 package desktopapp
 
 import (
+	"errors"
+
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -13,29 +15,51 @@ import (
 func WithAppMenu(id string, items []core.MenuItem, useDefault bool) Option {
 	return func(a *App) {
 		a.menuItems = nil
-		if useDefault {
-			a.set.menu = tauri.DefaultMenu
-			return
-		}
 		specs := cloneMenu(items)
 		a.set.menu = func(h *tauri.AppHandle) (*tauri.Menu, error) {
-			var m *tauri.Menu
-			var err error
-			if id == "" {
-				m, err = tauri.NewMenu(h)
-			} else {
-				m, err = tauri.NewMenuWithID(h, id)
-			}
-			if err != nil {
-				return nil, err
-			}
-			if err = appendNativeItems(h, m, specs); err != nil {
-				m.Close()
-				return nil, err
-			}
-			return m, nil
+			return buildAppMenu(h, id, specs, useDefault)
 		}
 	}
+}
+
+// SetNativeAppMenu installs a menu on the running app. The manager retains
+// its own references to the root and its children, just as for a JS menu.
+func (a *App) SetNativeAppMenu(id string, items []core.MenuItem, useDefault bool) error {
+	h, _ := a.TauriHandle().(*tauri.AppHandle)
+	if h == nil {
+		return errors.New("app menu: application is not running")
+	}
+	bar, err := buildAppMenu(h, id, items, useDefault)
+	if err != nil {
+		return err
+	}
+	defer bar.Close()
+	old, err := h.SetMenu(bar)
+	if old != nil {
+		old.Close()
+	}
+	return err
+}
+
+func buildAppMenu(h *tauri.AppHandle, id string, items []core.MenuItem, useDefault bool) (*tauri.Menu, error) {
+	if useDefault {
+		return tauri.DefaultMenu(h)
+	}
+	var m *tauri.Menu
+	var err error
+	if id == "" {
+		m, err = tauri.NewMenu(h)
+	} else {
+		m, err = tauri.NewMenuWithID(h, id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = appendNativeItems(h, m, items); err != nil {
+		m.Close()
+		return nil, err
+	}
+	return m, nil
 }
 
 func appendNativeItems(h *tauri.AppHandle, dst interface{ Append(tauri.IsMenuItem) error }, items []core.MenuItem) error {

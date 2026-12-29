@@ -183,3 +183,29 @@ func TestMenuEventHandlers(t *testing.T) {
 		t.Errorf("handlers ran in order %v", calls)
 	}
 }
+
+type menuTarget struct {
+	core.App
+	got AppMenu
+}
+
+func (a *menuTarget) SetNativeAppMenu(id string, items []core.MenuItem, useDefault bool) error {
+	a.got = AppMenu{ID: id, Items: items, Default: useDefault}
+	return io.ErrClosedPipe
+}
+
+func TestSetAppMenu(t *testing.T) {
+	if SetAppMenu(nil, AppMenu{}) == nil {
+		t.Fatal("no desktop app")
+	}
+	a := &menuTarget{}
+	for _, menu := range []AppMenu{
+		{ID: "bar", Items: []core.MenuItem{{ID: "file", Submenu: []core.MenuItem{}}}},
+		{Default: true},
+		{},
+	} {
+		if err := SetAppMenu(a, menu); err != io.ErrClosedPipe || !reflect.DeepEqual(a.got, menu) {
+			t.Fatalf("got %#v, %v; want %#v and the native error", a.got, err, menu)
+		}
+	}
+}

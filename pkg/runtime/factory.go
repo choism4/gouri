@@ -250,6 +250,20 @@ type AppMenu struct {
 	Default bool
 }
 
+// SetAppMenu replaces the menu of an already running application. Call
+// it from WithSetup to mirror app.set_menu after the startup windows exist.
+// Existing window-specific menus are preserved. Use WithAppMenu instead
+// to provide the initial menu to the desktop builder.
+func SetAppMenu(app core.App, menu AppMenu) error {
+	a, ok := app.(interface {
+		SetNativeAppMenu(string, []core.MenuItem, bool) error
+	})
+	if !ok {
+		return errors.New("app menu: expected a running desktop application")
+	}
+	return a.SetNativeAppMenu(menu.ID, menu.Items, menu.Default)
+}
+
 // WithAppMenu installs a native Tauri menu before opening any windows.
 // Use the original accelerator strings, item IDs and predefined role names
 // (such as Copy and CloseWindow). A nil Checked means an ordinary item.
