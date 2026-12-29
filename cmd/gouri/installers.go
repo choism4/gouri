@@ -353,7 +353,7 @@ func hasTarget(targets []string, name string) bool {
 
 // platformBuildOpts carries the gouri build options the Windows and Linux builds need.
 type platformBuildOpts struct {
-	snapshot   string
+	inputs     buildInputs
 	noSign     bool
 	jsonOut    bool
 	installers []string

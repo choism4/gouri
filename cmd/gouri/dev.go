@@ -57,7 +57,8 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	})
 	runner := runnerFlag(fs)
 	var configOverrides configFlag
-	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
+	fs.Var(&configOverrides, "config", configHelp)
+	fs.Var(&configOverrides, "c", "Alias for --config")
 
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--runner <command>] [--smoke-test] [--timeout 5s] [--dev-url <url>] [--no-dev-server-wait] [--no-dev-server] [--port <port>] [--no-watch] [--additional-watch-folders <path>] [--config <json|file>]")
@@ -71,6 +72,7 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 		"dev-url":                  true,
 		"port":                     true,
 		"additional-watch-folders": true,
+		"c":                        true,
 		"config":                   true,
 	})
 	if err := fs.Parse(reordered); err != nil {
@@ -142,6 +144,7 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 type devProject struct {
 	runnerOverride string
 	resolvedRunner *buildRunner
+	inputs         buildInputs
 	mediaDir       string
 	dir            string
 	overrides      [][]byte
@@ -167,6 +170,7 @@ func (p devProject) build(binPath string, stderr io.Writer) ([]string, error) {
 
 func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []string, err error) {
 	p.resolvedRunner = nil
+	p.inputs = buildInputs{}
 	p.mediaDir = ""
 	if p.tidying != nil {
 		p.tidying.Wait()
@@ -176,12 +180,13 @@ func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []str
 	project, err := loadBuildProject(p.dir, targetOS, p.overrides)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, runConfiguredGoBuild(p.dir, binPath, false, stderr, core.Config{}, "", p.tidying)
+			return nil, runConfiguredGoBuild(p.dir, binPath, false, stderr, core.Config{}, buildInputs{}, p.tidying)
 		}
 		return nil, err
 	}
 	defer project.close()
 	cfg, cliPatch := project.cfg, project.patch
+	p.inputs.tauriConfig = project.tauriConfig
 	overrideRunner(&cfg.Build, p.runnerOverride)
 	p.resolvedRunner, err = resolveBuildRunner(p.dir, cfg.Build)
 	if err != nil {
@@ -207,7 +212,7 @@ func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []str
 		if passing {
 			tidy = nil
 		}
-		return runConfiguredGoBuild(p.dir, binPath, false, stderr, cfg, project.snapshot, tidy)
+		return runConfiguredGoBuild(p.dir, binPath, false, stderr, cfg, project.buildInputs, tidy)
 	}
 	build := compile
 	if targetOS == "windows" {
@@ -318,11 +323,11 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 	}
 	if hook := cfg.Build.BeforeDevCommand; !hook.IsEmpty() {
 		if hook.Wait {
-			if err := runBlockingHook(ctx, "beforeDevCommand", absDir, hook, true, stdout, stderr); err != nil {
+			if err := project.runBlockingHook(ctx, "beforeDevCommand", absDir, hook, true, stdout, stderr); err != nil {
 				return nil, err
 			}
 		} else {
-			session.hook, err = startBackgroundHook(absDir, hook, stdout, stderr)
+			session.hook, err = project.startBackgroundHook(absDir, hook, stdout, stderr)
 			if err != nil {
 				return nil, err
 			}
@@ -384,6 +389,7 @@ func (s *devFrontendSession) serveDir(appDir, dist string, port *uint16) error {
 }
 
 func (p devProject) launchCommand(bin string, env []string, args ...string) (*exec.Cmd, func(), error) {
+	env = p.inputs.childEnv(env)
 	if p.mediaDir != "" {
 		env = mediaPluginEnv(env, p.mediaDir)
 	}

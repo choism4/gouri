@@ -1177,6 +1177,15 @@ Changes to the originals take effect without rewriting Go code or the copies
 under the backend. The development watcher tracks config and ACL file changes.
 Restart the development session after changing its server or startup hook.
 
+In a linked project `--config` and `-c` take Tauri settings. Pass an inline
+JSON object or a JSON, JSON5 or TOML file. The CLI combines repeated
+arguments first, keeping nulls, and applies that patch after the platform
+overlay and before translating the result. This keeps paths such as
+`build.frontendDist` relative to the Tauri directory. Hooks, custom runners
+and the development app receive the original combined patch through
+`TAURI_CONFIG`. The embedded copy uses the translated settings. Standalone
+projects continue to accept patches in Gouri's config format.
+
 If only the Go copy of a file changed, the CLI keeps that edit. If both
 versions of the same file changed and disagree, the build stops and names
 the conflict. Restore the original generated copy to follow Tauri for that

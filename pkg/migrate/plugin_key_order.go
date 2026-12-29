@@ -24,13 +24,20 @@ func (c translateContext) pluginKeyOrder(cargo cargoDefaults) (*tauriutils.Plugi
 	if err != nil {
 		return nil, err
 	}
-	if c.overlayConfig != nil {
-		patch, err := c.overlayConfig.pluginValues()
+	for _, layer := range []*tauriConfigFile{c.overlayConfig, c.cliConfig} {
+		if layer == nil {
+			continue
+		}
+		if v, present := layer.Value["plugins"]; present && v == nil {
+			base = nil
+			continue
+		}
+		patch, err := layer.pluginValues()
 		if err != nil {
 			return nil, err
 		}
 		if patch != nil {
-			base = mergePluginObject(base, patch)
+			base = mergeOrderedObject(base, patch, false)
 		}
 	}
 	if base == nil {
@@ -70,7 +77,7 @@ func (f *tauriConfigFile) pluginValues() (*serdejson.Object, error) {
 // The source trees are private to this operation. json_patch::merge
 // overwrites existing entries in place. serde_json::Map::remove swaps
 // the last entry into the removed slot when preserve_order is enabled.
-func mergePluginObject(base, patch *serdejson.Object) *serdejson.Object {
+func mergeOrderedObject(base, patch *serdejson.Object, keepNull bool) *serdejson.Object {
 	if base == nil {
 		base = &serdejson.Object{}
 	}
@@ -80,7 +87,7 @@ func mergePluginObject(base, patch *serdejson.Object) *serdejson.Object {
 	}
 	for _, p := range patch.Pairs {
 		i, ok := index[p.Key]
-		if p.Val == nil {
+		if p.Val == nil && !keepNull {
 			if ok {
 				last := len(base.Pairs) - 1
 				base.Pairs[i] = base.Pairs[last]
@@ -98,7 +105,7 @@ func mergePluginObject(base, patch *serdejson.Object) *serdejson.Object {
 		dst := &base.Pairs[i]
 		if sub, ok := p.Val.(*serdejson.Object); ok {
 			current, _ := dst.Val.(*serdejson.Object)
-			dst.Val = mergePluginObject(current, sub)
+			dst.Val = mergeOrderedObject(current, sub, keepNull)
 		} else {
 			dst.Val = p.Val
 		}

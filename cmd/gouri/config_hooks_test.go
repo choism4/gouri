@@ -381,7 +381,7 @@ func TestRunBlockingHookInterrupt(t *testing.T) {
 	}()
 	start := time.Now()
 	var out bytes.Buffer
-	err := runBlockingHook(ctx, "beforeBuildCommand", dir, &core.HookCommand{Script: script}, false, &out, &out)
+	err := (buildInputs{}).runBlockingHook(ctx, "beforeBuildCommand", dir, &core.HookCommand{Script: script}, false, &out, &out)
 	if err == nil || !strings.Contains(err.Error(), "interrupted") {
 		t.Fatalf("expected an interrupted error, got %v", err)
 	}
@@ -454,7 +454,7 @@ func TestRunBlockingHookHasTheInputOfGouri(t *testing.T) {
 	_, _ = write.WriteString("an answer\n")
 	_ = write.Close()
 	var out bytes.Buffer
-	if err := runBlockingHook(context.Background(), "beforeBuildCommand", t.TempDir(), &core.HookCommand{Script: "sort"}, false, &out, &out); err != nil {
+	if err := (buildInputs{}).runBlockingHook(context.Background(), "beforeBuildCommand", t.TempDir(), &core.HookCommand{Script: "sort"}, false, &out, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "an answer") {
@@ -465,7 +465,7 @@ func TestRunBlockingHookHasTheInputOfGouri(t *testing.T) {
 // A watcher ends with its input, so that of a background hook stays open.
 func TestBackgroundHookHasAnOpenInput(t *testing.T) {
 	var out bytes.Buffer
-	hook, err := startBackgroundHook(t.TempDir(), &core.HookCommand{Script: "sort"}, &out, &out)
+	hook, err := (buildInputs{}).startBackgroundHook(t.TempDir(), &core.HookCommand{Script: "sort"}, &out, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +486,7 @@ func TestBackgroundHookStopKillsSIGTERMResistantChild(t *testing.T) {
 	childPID := filepath.Join(t.TempDir(), "child.pid")
 	script := `trap '' TERM; sleep 60 & echo $! > ` + shellQuoteForTest(childPID) + `; wait`
 	var out, errb bytes.Buffer
-	hook, err := startBackgroundHook(t.TempDir(), &core.HookCommand{Script: script}, &out, &errb)
+	hook, err := (buildInputs{}).startBackgroundHook(t.TempDir(), &core.HookCommand{Script: script}, &out, &errb)
 	if err != nil {
 		t.Fatalf("startBackgroundHook: %v", err)
 	}

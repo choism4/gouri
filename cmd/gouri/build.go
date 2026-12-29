@@ -72,7 +72,8 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	noBundle := fs.Bool("no-bundle", false, "Build only the app bundle or folder, skipping installers and updater artifacts")
 	runner := runnerFlag(fs)
 	var configOverrides configFlag
-	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
+	fs.Var(&configOverrides, "config", configHelp)
+	fs.Var(&configOverrides, "c", "Alias for --config")
 
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--runner <command>] [--out <dir>] [--config <json|file>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--bundles <list>] [--no-bundle] [--no-sign] [--dmg] [--notarize] [--notary-profile <name>] [--updater-base-url <url>] [--updater-manifest <path>] [--updater-notes <text>] [--json]")
@@ -86,6 +87,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		"sign-identity":    true,
 		"entitlements":     true,
 		"notary-profile":   true,
+		"c":                true,
 		"config":           true,
 		"updater-base-url": true,
 		"updater-manifest": true,
@@ -162,7 +164,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	}
 	// beforeBuildCommand output goes to stderr so --json keeps stdout machine-readable.
 	hookCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err = runBlockingHook(hookCtx, "beforeBuildCommand", absDir, cfg.Build.BeforeBuildCommand, false, stderr, stderr)
+	err = project.runBlockingHook(hookCtx, "beforeBuildCommand", absDir, cfg.Build.BeforeBuildCommand, false, stderr, stderr)
 	stopSignals()
 	if err != nil {
 		return err
@@ -188,7 +190,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		popts := platformBuildOpts{snapshot: project.snapshot, jsonOut: *jsonOut, noSign: *noSign, installers: installers, updater: upd}
+		popts := platformBuildOpts{inputs: project.buildInputs, jsonOut: *jsonOut, noSign: *noSign, installers: installers, updater: upd}
 		switch goos {
 		case "windows", "linux":
 			if !*noSign && cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff && len(installers) == 0 {
@@ -205,7 +207,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 			*dmgOut = true
 		}
 		return runMacOSBuild(absDir, resolvedOut, cfg, macOSBuildFlags{
-			snapshot:        project.snapshot,
+			inputs:          project.buildInputs,
 			packaging:       len(installers) > 0 || *dmgOut,
 			jsonOut:         *jsonOut,
 			noSign:          *noSign,
@@ -222,17 +224,17 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 
 // Run once for the build, after the release executable exists and before
 // copying resources or signing any of the requested packages.
-func runBeforeBundle(appDir string, cfg core.Config, packaging bool, stderr io.Writer) error {
+func (in buildInputs) runBeforeBundle(appDir string, cfg core.Config, packaging bool, stderr io.Writer) error {
 	if !packaging || cfg.Build.BeforeBundleCommand.IsEmpty() {
 		return nil
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return runBlockingHook(ctx, "beforeBundleCommand", appDir, cfg.Build.BeforeBundleCommand, false, stderr, stderr)
+	return in.runBlockingHook(ctx, "beforeBundleCommand", appDir, cfg.Build.BeforeBundleCommand, false, stderr, stderr)
 }
 
 type macOSBuildFlags struct {
-	snapshot        string
+	inputs          buildInputs
 	packaging       bool
 	noSign          bool
 	jsonOut         bool
@@ -272,7 +274,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
 	if err := withMacOSSDK(absDir, resolveTargetArch(), cfg.App.TauriWindowDefaults, activeMacOSSDK, func() error {
-		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, flags.snapshot, nil)
+		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, flags.inputs, nil)
 	}); err != nil {
 		return err
 	}
@@ -280,7 +282,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		return fmt.Errorf("chmod binary: %w", err)
 	}
 
-	if err := runBeforeBundle(absDir, cfg, flags.packaging, stderr); err != nil {
+	if err := flags.inputs.runBeforeBundle(absDir, cfg, flags.packaging, stderr); err != nil {
 		return err
 	}
 	iconBundled, iconFile, err := bundleAppIcon(absDir, cfg, contentsPath)
@@ -512,7 +514,7 @@ func goBuildArgs(projectDir, outputBin string, release bool) []string {
 // runGoBuild compiles the application and warns on stderr when it contains an
 // old Gouri library.
 func runGoBuild(projectDir, outputBin string, release bool, stderr io.Writer) error {
-	return runConfiguredGoBuild(projectDir, outputBin, release, stderr, core.Config{}, "", nil)
+	return runConfiguredGoBuild(projectDir, outputBin, release, stderr, core.Config{}, buildInputs{}, nil)
 }
 
 // projectBuildTags adds the Wry feature selected by Tauri for this binary.
@@ -527,7 +529,7 @@ func projectBuildTags(build core.BuildConfig, goos, goarch string) []string {
 	return tags
 }
 
-func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.Writer, cfg core.Config, snapshot string, tidying *sync.WaitGroup) error {
+func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.Writer, cfg core.Config, in buildInputs, tidying *sync.WaitGroup) error {
 	env := goEnv()
 	ensureGoSumIfMissing(projectDir, env)
 
@@ -535,7 +537,7 @@ func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.
 	if tags := projectBuildTags(cfg.Build, resolveTargetOS(), resolveTargetArch()); len(tags) > 0 {
 		inputs = append(inputs, "-tags="+strings.Join(tags, ","))
 	}
-	overlay, clean, err := projectBuildOverlay(projectDir, cfg, snapshot)
+	overlay, clean, err := projectBuildOverlay(projectDir, cfg, in.snapshot)
 	if err != nil {
 		return err
 	}
@@ -555,7 +557,7 @@ func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.
 		}
 	}
 	if runner != nil {
-		invocation, err := runner.command(runnerTask{ProjectDir: projectDir, BuildArgs: args}, env, nil)
+		invocation, err := runner.command(runnerTask{ProjectDir: projectDir, BuildArgs: args}, in.childEnv(env), nil)
 		if err != nil {
 			return err
 		}

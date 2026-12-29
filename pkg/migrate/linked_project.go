@@ -93,6 +93,10 @@ func writeProjectLink(root, src, dir string, res ProjectConfigResult, caps []str
 // project.
 type LinkedProject struct {
 	Files map[string][]byte
+	// CLIOverride is the translated merge patch for the embedded config.
+	// TauriConfig is the composed, untranslated patch for TAURI_CONFIG.
+	CLIOverride []byte
+	TauriConfig []byte
 }
 
 func readProjectLink(dir string) (*projectLink, error) {
@@ -128,8 +132,9 @@ func readProjectLink(dir string) (*projectLink, error) {
 }
 
 // LoadLinkedProject translates a linked Tauri project without regenerating
-// the backend or writing to either project. A standalone build returns nil.
-func LoadLinkedProject(dir string) (*LinkedProject, error) {
+// the backend or writing to either project. The overrides are Tauri JSON
+// merge patches for goos. A standalone build returns nil.
+func LoadLinkedProject(dir, goos string, overrides [][]byte) (*LinkedProject, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -139,7 +144,12 @@ func LoadLinkedProject(dir string) (*LinkedProject, error) {
 		return nil, err
 	}
 	root, src := link.Root, link.Source
-	res, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: src, OutputDir: dir, ProjectRoot: root, FrontendDir: resolveFrontendDir(root, src)})
+	cli, err := newTargetOverride(goos, overrides)
+	if err != nil {
+		return nil, err
+	}
+	opts := ProjectConfigOptions{SrcTauriDir: src, OutputDir: dir, ProjectRoot: root, FrontendDir: resolveFrontendDir(root, src)}
+	res, err := translateProjectConfig(opts, loadCargoMember(root, src), cli)
 	if err != nil {
 		return nil, fmt.Errorf("%s: read linked project %s (remove the link file to build from the standalone copies): %w", ProjectLinkName, src, err)
 	}
@@ -147,11 +157,18 @@ func LoadLinkedProject(dir string) (*LinkedProject, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cli != nil {
+		configs[core.PlatformConfigFileName(goos)] = cli.effective
+	}
 	caps, _, err := sourceCapabilityFiles(src, needsJSON5Capabilities(src, configs))
 	if err != nil {
 		return nil, err
 	}
 	p := &LinkedProject{Files: map[string][]byte{core.ConfigFileName: res.ConfigJSON}}
+	if cli != nil {
+		p.CLIOverride = cli.delta
+		p.TauriConfig = cli.config.source
+	}
 	for name, data := range res.PlatformOverlays {
 		p.Files[name] = data
 	}

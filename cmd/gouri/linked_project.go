@@ -15,9 +15,23 @@ import (
 // hooks, command filtering, go:embed and packaging, even if the editor saves
 // again while the compiler is running.
 type buildProject struct {
-	cfg      core.Config
-	patch    []byte
-	snapshot string
+	cfg   core.Config
+	patch []byte
+	buildInputs
+}
+
+// Keep the original patch in the environment of the processes tauri-cli
+// starts. Do not put it in the executable or change the parent environment.
+type buildInputs struct {
+	snapshot    string
+	tauriConfig string
+}
+
+func (in buildInputs) childEnv(env []string) []string {
+	if in.tauriConfig != "" {
+		return upsertEnv(env, "TAURI_CONFIG", in.tauriConfig)
+	}
+	return env
 }
 
 func (p *buildProject) close() {
@@ -28,7 +42,7 @@ func (p *buildProject) close() {
 }
 
 func loadBuildProject(dir, goos string, overrides [][]byte) (*buildProject, error) {
-	linked, err := migrate.LoadLinkedProject(dir)
+	linked, err := migrate.LoadLinkedProject(dir, goos, overrides)
 	if err != nil {
 		// A missing linked input must not trigger dev's plain-Go fallback.
 		return nil, fmt.Errorf("load linked Tauri configuration: %v", err)
@@ -41,6 +55,11 @@ func loadBuildProject(dir, goos string, overrides [][]byte) (*buildProject, erro
 			return nil, err
 		}
 		inputs = p.snapshot
+		p.tauriConfig = string(linked.TauriConfig)
+		overrides = nil
+		if linked.CLIOverride != nil {
+			overrides = [][]byte{linked.CLIOverride}
+		}
 		linked.Files["capabilities/.gitkeep"] = nil
 		for name, data := range linked.Files {
 			if err := writeBuildInput(inputs, name, data); err != nil {

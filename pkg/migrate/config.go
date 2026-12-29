@@ -314,10 +314,10 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 	if root == "" {
 		root = filepath.Dir(opts.SrcTauriDir)
 	}
-	return translateProjectConfig(opts, loadCargoMember(root, opts.SrcTauriDir))
+	return translateProjectConfig(opts, loadCargoMember(root, opts.SrcTauriDir), nil)
 }
 
-func translateProjectConfig(opts ProjectConfigOptions, member cargoMember) (ProjectConfigResult, error) {
+func translateProjectConfig(opts ProjectConfigOptions, member cargoMember, cli *targetOverride) (ProjectConfigResult, error) {
 	var res ProjectConfigResult
 	confPath, err := findTauriConfigFile(opts.SrcTauriDir)
 	if err != nil {
@@ -370,9 +370,16 @@ func translateProjectConfig(opts ProjectConfigOptions, member cargoMember) (Proj
 		overlayPath := findTauriPlatformConfigFile(opts.SrcTauriDir, platform)
 		octx := tctx
 		octx.platform = platform
+		selected := cli != nil && cli.platform == platform
+		rawMerged := base.Value
 		mergedJSON, overlayValue := baseJSON, baseValue
 		if overlayPath == "" {
 			if !mayHaveTargetFeatures(tctx.cargo.manifest) {
+				if selected {
+					if err := cli.translate(octx, rawMerged, baseOut); err != nil {
+						return res, err
+					}
+				}
 				continue
 			}
 		} else {
@@ -383,7 +390,7 @@ func translateProjectConfig(opts ProjectConfigOptions, member cargoMember) (Proj
 			}
 			octx.overlayConfig = &overlay
 			// Tauri merges the raw values, then resolves aliases while deserializing.
-			rawMerged, _ := core.MergePatch(base.Value, overlay.Value).(map[string]any)
+			rawMerged, _ = core.MergePatch(base.Value, overlay.Value).(map[string]any)
 			merged, err := normalizeTauriConfigKeys(filepath.Base(overlayPath), rawMerged)
 			if err != nil {
 				return res, err
@@ -405,6 +412,11 @@ func translateProjectConfig(opts ProjectConfigOptions, member cargoMember) (Proj
 		platOut, err := decodeGenericObject(platBytes)
 		if err != nil {
 			return res, err
+		}
+		if selected {
+			if err := cli.translate(octx, rawMerged, platOut); err != nil {
+				return res, err
+			}
 		}
 		patch, changed := jsonMergeDiff(baseOut, platOut)
 		if !changed {
@@ -462,16 +474,16 @@ func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config
 }
 
 type translateContext struct {
-	baseConfig, overlayConfig *tauriConfigFile
-	cargo                     cargoMember
-	platform                  string
-	tauriCLI                  string
-	fallbackName              string
-	srcTauriDir               string
-	outDir                    string
-	frontendDir               string
-	projectRoot               string
-	fileName                  string
+	baseConfig, overlayConfig, cliConfig *tauriConfigFile
+	cargo                                cargoMember
+	platform                             string
+	tauriCLI                             string
+	fallbackName                         string
+	srcTauriDir                          string
+	outDir                               string
+	frontendDir                          string
+	projectRoot                          string
+	fileName                             string
 	// The app manifest is shared by the base and all platform overrides.
 	manifest core.SecurityConfig
 }

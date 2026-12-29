@@ -66,7 +66,7 @@ permissions=["allow-keep","allow-open-record"]
 			current.App.Security.DeclaredCommands = nil
 		}
 		bin := filepath.Join(t.TempDir(), "notes"+hostExeSuffix())
-		if err := runConfiguredGoBuild(root, bin, true, io.Discard, current, "", nil); err != nil {
+		if err := runConfiguredGoBuild(root, bin, true, io.Discard, current, buildInputs{}, nil); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(bin)
@@ -96,7 +96,7 @@ func TestProjectFeaturesAreBuildTags(t *testing.T) {
 	}
 	for _, release := range []bool{false, true} {
 		bin := filepath.Join(t.TempDir(), "notes"+hostExeSuffix())
-		if err := runConfiguredGoBuild(root, bin, release, io.Discard, cfg, "", nil); err != nil {
+		if err := runConfiguredGoBuild(root, bin, release, io.Discard, cfg, buildInputs{}, nil); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(bin)

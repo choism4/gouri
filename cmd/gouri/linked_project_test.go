@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,7 +95,7 @@ func RegisterMigratedCommands(target router){
 			}
 		}
 		if err := p.override(dir, p.patch, func() error {
-			return runConfiguredGoBuild(dir, bin, first, io.Discard, p.cfg, p.snapshot, nil)
+			return runConfiguredGoBuild(dir, bin, first, io.Discard, p.cfg, p.buildInputs, nil)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -207,5 +208,66 @@ func TestLinkedProjectWatch(t *testing.T) {
 	for _, name := range []string{"target/build/info.json", "gen/schemas/windows-schema.json", "capabilities/ignored.json", "dist/index.html"} {
 		writeTestFile(t, filepath.Join(src, name), "edited")
 		check(name, false)
+	}
+}
+
+// tauri-cli composes the raw -c arguments before applying them once over
+// the platform. Dropping "build" and then setting an object leaves the
+// platform's other build keys in place.
+func TestLinkedProjectTauriOverrides(t *testing.T) {
+	t.Setenv("GOURI_CONFIG", `{"build":null}`)
+	src, dir := linkedBackend(t)
+	file := filepath.Join(src, "tauri.linux.conf.json")
+	writeTestFile(t, file, `{"build":{"devUrl":"http://localhost:8082","beforeBuildCommand":"old"},"productName":"Linux"}`)
+	patches := t.TempDir()
+	json5, toml := filepath.Join(patches, "settings.json5"), filepath.Join(patches, "extra.toml")
+	writeTestFile(t, json5, `{build:{frontendDist:'web',beforeBuildCommand:null},app:{windows:[{title:'Config',width:710}]},}`)
+	writeTestFile(t, toml, "version = '2.7.4'\n[build]\nbeforeDevCommand = 'test script'\n[bundle]\nicon = ['icons/new.png']\n")
+	values, err := resolveConfigOverrides([]string{json5, toml})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := loadBuildProject(dir, "linux", values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.close()
+	check := func(cfg core.Config) {
+		t.Helper()
+		b := cfg.Build
+		if cfg.ProductName != "Linux" || cfg.Version != "2.7.4" || len(cfg.App.Windows) != 1 || cfg.App.Windows[0].Title != "Config" {
+			t.Fatalf("settings lost: %s %s %+v", cfg.ProductName, cfg.Version, cfg.App.Windows)
+		}
+		if b.DevURL != "http://localhost:8082" || !b.RemoveUnusedCommands || !b.BeforeBuildCommand.IsEmpty() {
+			t.Fatalf("incorrect merge: %q %t %+v", b.DevURL, b.RemoveUnusedCommands, b.BeforeBuildCommand)
+		}
+		if b.FrontendDist != "../src-tauri/web" || b.BeforeDevCommand == nil || b.BeforeDevCommand.Cwd != ".." || len(cfg.Bundle.Icon) != 1 || cfg.Bundle.Icon[0] != "../src-tauri/icons/new.png" {
+			t.Fatalf("paths resolved outside original project: %s %+v %v", b.FrontendDist, b.BeforeDevCommand, cfg.Bundle.Icon)
+		}
+	}
+	check(p.cfg)
+	t.Setenv("TAURI_CONFIG", "parent")
+	cmd, err := p.hookCommand(dir, p.cfg.Build.BeforeDevCommand, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := "TAURI_CONFIG=" + p.tauriConfig
+	if !strings.Contains(p.tauriConfig, `"frontendDist":"web"`) || !strings.Contains(p.tauriConfig, `"beforeBuildCommand":null`) || strings.Contains(p.tauriConfig, "../src-tauri") || !slices.Contains(cmd.Env, expected) || slices.Contains(cmd.Env, "TAURI_CONFIG=parent") || os.Getenv("TAURI_CONFIG") != "parent" {
+		t.Errorf("wrong hook override: %q", p.tauriConfig)
+	}
+	if err := p.override(dir, p.patch, func() error {
+		cfg, err := core.ParseConfigFS(os.DirFS(p.snapshot), "linux")
+		if err == nil {
+			check(cfg)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadBuildProject(dir, "linux", [][]byte{[]byte(`{"product-name":"Another"}`)}); err == nil || !strings.Contains(err.Error(), "productName") {
+		t.Fatalf("alias collision in original config was lost: %v", err)
+	}
+	if _, err := loadBuildProject(dir, "linux", [][]byte{[]byte(`{} {}`)}); err == nil {
+		t.Fatal("accepted trailing JSON")
 	}
 }

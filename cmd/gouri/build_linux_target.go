@@ -32,14 +32,14 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, opts platformBui
 	if err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
-	if err := runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, opts.snapshot, nil); err != nil {
+	if err := runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, opts.inputs, nil); err != nil {
 		return err
 	}
 	if err := os.Chmod(binaryPath, 0o755); err != nil {
 		return fmt.Errorf("chmod binary: %w", err)
 	}
 
-	if err := runBeforeBundle(absDir, cfg, len(opts.installers) > 0, stderr); err != nil {
+	if err := opts.inputs.runBeforeBundle(absDir, cfg, len(opts.installers) > 0, stderr); err != nil {
 		return err
 	}
 	iconBundled, iconFile, err := bundleLinuxIcon(absDir, cfg, bundlePath, binaryName)

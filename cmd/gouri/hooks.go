@@ -93,7 +93,7 @@ func hostPlatformVersion() string {
 // hookCommand builds the shell invocation Tauri uses for hooks: `sh -c <script>` on Unix
 // and `cmd /S /C <script>` on Windows, run in cwd (resolved against appDir, defaulting to
 // appDir).
-func hookCommand(appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, error) {
+func (in buildInputs) hookCommand(appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, error) {
 	cwd := appDir
 	if c := strings.TrimSpace(hook.Cwd); c != "" {
 		cwd = filepath.FromSlash(c)
@@ -106,7 +106,7 @@ func hookCommand(appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, 
 	}
 	cmd := shellCommand(hook.Script)
 	cmd.Dir = cwd
-	cmd.Env = hookEnv(debug)
+	cmd.Env = in.childEnv(hookEnv(debug))
 	return cmd, nil
 }
 
@@ -114,11 +114,11 @@ func hookCommand(appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, 
 // Cancelling ctx (Ctrl-C, SIGTERM) stops the hook's whole process tree. What a hook
 // leaves running when it ends by itself goes on. The hook has the input of gouri, so it can ask
 // the user something.
-func runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCommand, debug bool, stdout, stderr io.Writer) error {
+func (in buildInputs) runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCommand, debug bool, stdout, stderr io.Writer) error {
 	if hook.IsEmpty() {
 		return nil
 	}
-	cmd, err := hookCommand(appDir, hook, debug)
+	cmd, err := in.hookCommand(appDir, hook, debug)
 	if err != nil {
 		return fmt.Errorf("%s `%s`: %w", name, hook.Script, err)
 	}
@@ -162,8 +162,8 @@ type backgroundHook struct {
 }
 
 // startBackgroundHook starts a non-waiting beforeDevCommand.
-func startBackgroundHook(appDir string, hook *core.HookCommand, stdout, stderr io.Writer) (*backgroundHook, error) {
-	cmd, err := hookCommand(appDir, hook, true)
+func (in buildInputs) startBackgroundHook(appDir string, hook *core.HookCommand, stdout, stderr io.Writer) (*backgroundHook, error) {
+	cmd, err := in.hookCommand(appDir, hook, true)
 	if err != nil {
 		return nil, fmt.Errorf("beforeDevCommand `%s`: %w", hook.Script, err)
 	}

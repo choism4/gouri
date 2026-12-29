@@ -37,12 +37,12 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, opts platformB
 	var winResources string
 	if err := withWindowsResources(absDir, cfg, resolveTargetArch(), func(summary string) error {
 		winResources = summary
-		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, opts.snapshot, nil)
+		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, opts.inputs, nil)
 	}); err != nil {
 		return err
 	}
 
-	if err := runBeforeBundle(absDir, cfg, len(opts.installers) > 0, stderr); err != nil {
+	if err := opts.inputs.runBeforeBundle(absDir, cfg, len(opts.installers) > 0, stderr); err != nil {
 		return err
 	}
 	dllsBundled, err := bundleWindowsDLLs(absDir, cfg, resolvedOut)

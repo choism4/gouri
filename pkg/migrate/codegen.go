@@ -143,7 +143,7 @@ func Run(opts Options) (Report, error) {
 		OutputDir:   outDir,
 		FrontendDir: resolveFrontendDir(projectRoot, srcTauriDir),
 		ProjectRoot: projectRoot,
-	}, member)
+	}, member, nil)
 	if err != nil {
 		return Report{}, err
 	}
