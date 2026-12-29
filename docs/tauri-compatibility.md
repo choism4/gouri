@@ -1101,8 +1101,13 @@ opts = append(opts, gourirt.WithRunEvent(func(app gourirt.AppHandle, event gouri
 
 Migration recognizes a direct `.build(…).expect(…).run(…)` chain
 and a built app bound to a local variable before `run` or `run_return`.
+If the original app discards the status from `run_return`, the generated
+main also returns normally. To pass it to the calling process, use
+`std::process::exit(app.run_return(callback))` or bind the result and
+pass it unchanged to `std::process::exit` in the next statement. Port
+any additional shutdown work or status conversion in Go.
 A run callback can match `Ready`, `Resumed`, `MainEventsCleared`,
-`Opened`, `Reopen`, `WindowEvent`, `WebviewEvent`, `ExitRequested`
+`Opened`, `Reopen`, `WindowEvent`, `WebviewEvent`, `ExitRequested`,
 `MenuEvent`, `TrayIconEvent` and `Exit`. Each arm can look up a
 window, change its title or visibility and emit an event. On macOS a
 `Reopen` branch can test `has_visible_windows` before showing and

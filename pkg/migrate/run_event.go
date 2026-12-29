@@ -8,20 +8,107 @@ import (
 )
 
 var (
-	runAfterBuild   = regexp.MustCompile(`\.\s*run(?:_return)?\s*\(`)
-	runBuildContext = regexp.MustCompile(`\.\s*build\s*\(\s*(?:::)?\s*(?:tauri\s*::\s*)?generate_context\s*!`)
-	runField        = regexp.MustCompile(`^(api|code)(?:\s*:\s*([a-zA-Z_]\w*))?$`)
-	runIf           = regexp.MustCompile(`^if\s+`)
+	runStatusBinding = regexp.MustCompile(`^let\s+(?:mut\s+)?([a-zA-Z_]\w*)\s*(?::\s*i32\s*)?=\s*`)
+	runAfterBuild    = regexp.MustCompile(`\.\s*run(?:_return)?\s*\(`)
+	runBuildContext  = regexp.MustCompile(`\.\s*build\s*\(\s*(?:::)?\s*(?:tauri\s*::\s*)?generate_context\s*!`)
+	runField         = regexp.MustCompile(`^(api|code)(?:\s*:\s*([a-zA-Z_]\w*))?$`)
+	runIf            = regexp.MustCompile(`^if\s+`)
 )
+
+type appRunMode uint8
+
+const (
+	runApp appRunMode = iota
+	runReturn
+	runReturnExit
+)
+
+// The exit call may enclose the whole run or consume a status binding.
+// Only std::process::exit on the unchanged result is a direct exit.
+func exitPrefix(scope *rustModule, preceding, text string) int {
+	open := strings.IndexByte(text, '(')
+	if open < 1 {
+		return 0
+	}
+	name := strings.TrimSpace(text[:open])
+	if strings.TrimPrefix(scope.importedPath(name), "::") != "std::process::exit" {
+		return 0
+	}
+	if !strings.Contains(name, "::") && regexp.MustCompile(`\b(?:let\s+(?:mut\s+)?|fn\s+)`+regexp.QuoteMeta(name)+`\b`).MatchString(preceding) {
+		return 0
+	}
+	return skipSpacesAndNewlines(text, open+1)
+}
+
+func runPrefix(scope *rustModule, preceding, text string) (binding string, exit bool, offset int) {
+	if let := runStatusBinding.FindStringSubmatch(text); let != nil {
+		return let[1], false, len(let[0])
+	}
+	pos := exitPrefix(scope, preceding, text)
+	return "", pos != 0, pos
+}
+
+func runEnd(text string) bool {
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), ";")) == "}"
+}
+
+func runTail(scope *rustModule, preceding, tail, binding string, exit bool) (string, appRunMode, bool) {
+	if strings.HasPrefix(tail, ";") {
+		if exit || binding == "" || binding == "_" {
+			return "", 0, false
+		}
+		tail = strings.TrimSpace(tail[1:])
+		app := binding
+		var n int
+		binding, exit, n = runPrefix(scope, preceding, tail)
+		tail = tail[n:]
+		name, stop := readIdent(tail, 0)
+		if name != app {
+			return "", 0, false
+		}
+		tail = tail[stop:]
+	}
+	method, args, end := setupNextMethod(tail, 0)
+	rest := strings.TrimSpace(tail[end:])
+	if method == "run" && binding == "" && !exit && runEnd(rest) {
+		return args, runApp, true
+	}
+	if method != "run_return" {
+		return "", 0, false
+	}
+	if exit {
+		rest = strings.TrimSpace(strings.TrimPrefix(rest, ","))
+		if !strings.HasPrefix(rest, ")") || !runEnd(rest[1:]) {
+			return "", 0, false
+		}
+		return args, runReturnExit, true
+	}
+	if runEnd(rest) {
+		return args, runReturn, true
+	}
+	if binding == "" || binding == "_" || !strings.HasPrefix(rest, ";") {
+		return "", 0, false
+	}
+	last := strings.TrimSpace(rest[1:])
+	start := exitPrefix(scope, preceding, last)
+	if start == 0 {
+		return "", 0, false
+	}
+	status, stop := setupArguments(last, strings.IndexByte(last, '('))
+	if stop == 0 || status != binding || !runEnd(last[stop:]) {
+		return "", 0, false
+	}
+	return args, runReturnExit, true
+}
 
 // Locate the builder and its own run call. A callback may be attached
 // directly to a built app or to the binding in the next statement.
 // Earlier statements do not become part of setup.
-func (b *pluginBuilder) runCall(fn pluginFunction, masked string) (args string, returning bool, builderStart int) {
+func (b *pluginBuilder) runCall(fn pluginFunction, masked string) (args string, mode appRunMode, builderStart int) {
 	start := setupEntry.FindStringIndex(masked)
 	calls := runBuildContext.FindAllStringIndex(masked, -1)
 	if start == nil || fn.conditional || len(calls) != 1 {
-		return "", false, 0
+		return "", 0, 0
 	}
 	pos := start[1]
 	for pos < calls[0][0] {
@@ -32,25 +119,24 @@ func (b *pluginBuilder) runCall(fn pluginFunction, masked string) (args string, 
 		pos += stop + 1
 	}
 	pos = skipSpacesAndNewlines(masked, pos)
-	binding := ""
-	if let := setupLet.FindStringSubmatch(masked[pos:]); let != nil {
-		binding = let[1]
-		pos += len(let[0])
-	}
+	local := b.scope.withImports(scanBlockImports(masked).at(pos))
+	preceding := masked[:pos]
+	binding, exit, offset := runPrefix(local, preceding, masked[pos:])
+	pos += offset
 	builder := rustConstructor.FindStringSubmatch(masked[pos:])
-	if builder == nil || !strings.HasPrefix(masked[pos:], builder[0]) || b.scope.withImports(scanBlockImports(masked).at(pos)).pluginPath(builder[1]) != "tauri::Builder" {
-		return "", false, 0
+	if builder == nil || !strings.HasPrefix(masked[pos:], builder[0]) || local.pluginPath(builder[1]) != "tauri::Builder" {
+		return "", 0, 0
 	}
 	builderStart = pos
 	pos += len(builder[0])
 	for pos < len(masked) {
 		method, _, end := setupNextMethod(masked, pos)
 		if end == 0 {
-			return "", false, 0
+			return "", 0, 0
 		}
 		if end > calls[0][0] {
 			if pos > calls[0][0] || method != "build" || strings.TrimSpace(masked[pos:calls[0][0]]) != "" {
-				return "", false, 0
+				return "", 0, 0
 			}
 			pos = end
 			break
@@ -59,29 +145,13 @@ func (b *pluginBuilder) runCall(fn pluginFunction, masked string) (args string, 
 	}
 	pos, ok := consumeBuilderResult(fn.body, pos)
 	if !ok {
-		return "", false, 0
+		return "", 0, 0
 	}
-	tail := strings.TrimSpace(fn.body[pos:])
-	if binding != "" {
-		if !strings.HasPrefix(tail, ";") || binding == "_" {
-			return "", false, 0
-		}
-		tail = strings.TrimSpace(tail[1:])
-		name, n := readIdent(tail, 0)
-		if name != binding {
-			return "", false, 0
-		}
-		tail = tail[n:]
+	args, mode, ok = runTail(local, preceding, strings.TrimSpace(fn.body[pos:]), binding, exit)
+	if !ok {
+		return "", 0, 0
 	}
-	method, args, end := setupNextMethod(tail, 0)
-	if method != "run" && method != "run_return" {
-		return "", false, 0
-	}
-	rest := strings.TrimSpace(tail[end:])
-	if strings.TrimSpace(strings.TrimPrefix(rest, ";")) != "}" {
-		return "", false, 0
-	}
-	return args, method == "run_return", builderStart
+	return args, mode, builderStart
 }
 
 type runPattern struct {

@@ -128,9 +128,13 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	if pluginBlock.sourcePlugins || len(commandPlugins(commands)) != 0 {
 		desktopOptions = "\nopts=append(opts,gourirt.WithTauriPlugins(MigratedPlugins(backend)...))\n" + desktopOptions
 	}
-	run := "err := app.Run()"
-	if pluginBlock.desktop.runReturn {
-		run = "_,err := gourirt.RunReturn(app)"
+	run, exit := "if err := app.Run();err!=nil {", ""
+	switch pluginBlock.desktop.runMode {
+	case runReturn:
+		run = "if _,err:=gourirt.RunReturn(app);err!=nil {"
+	case runReturnExit:
+		run = "appStatus,err:=gourirt.RunReturn(app)\nif err!=nil {"
+		exit = "os.Exit(int(appStatus))\n"
 	}
 	slicesImport := ""
 	for _, v := range append(pluginBlock.desktop.managedValues(), desktopOptions) {
@@ -446,7 +450,7 @@ const smokeProbeScript = ` + "`" + `(function () {
 		})
 	}
 
-	if ` + run + `; err != nil {
+	` + run + `
 		logger.Error("app_run_failed", "error", err.Error())
 		os.Exit(1)
 	}
@@ -454,7 +458,7 @@ const smokeProbeScript = ` + "`" + `(function () {
 		logger.Error("smoke_not_verified")
 		os.Exit(1)
 	}
-}
+` + exit + `}
 
 func hasSmokeTestArg(args []string) bool {
 	for _, arg := range args {

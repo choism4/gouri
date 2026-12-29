@@ -20,7 +20,7 @@ type desktopSetup struct {
 	resourceRequests bool
 	setupResources   int
 	runHandler       string
-	runReturn        bool
+	runMode          appRunMode
 	manualRun        bool
 	pageLoad         string
 	processTerminate string
@@ -161,10 +161,10 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 				b.protocols = protocolFunctions(modules)
 			}
 			fn, masked = joinAppBuilder(m, fn, masked)
-			args, returning, builderStart := b.runCall(fn, masked)
+			args, mode, builderStart := b.runCall(fn, masked)
 			plan = b.directDesktopSetup(fn, masked, builderStart)
 			if run {
-				plan.runReturn = returning
+				plan.runMode = mode
 				valid := builderStart != 0
 				if valid {
 					plan.runHandler, valid = b.runHandler(args)
