@@ -76,6 +76,24 @@ func (b *WindowBuilder) OnMenuEvent(fn func(MenuWindow, string)) *WindowBuilder 
 	})
 }
 
+// Icon snapshots the icon for this window. A missing icon is a
+// configuration error, even when BuildOptional discards build failures.
+func (b *WindowBuilder) Icon(icon WindowIcon) *WindowBuilder {
+	snapshot, err := desktopadapter.SnapshotWindowIcon(icon)
+	return b.tryEdit(func(_ tauri.Manager, w *tauri.WindowBuilder) (*tauri.WindowBuilder, error) {
+		if err != nil {
+			return nil, err
+		}
+		return w.Icon(snapshot)
+	})
+}
+
+// Effects sets the native effects applied when the window is created.
+func (b *WindowBuilder) Effects(config WindowEffectsConfig) *WindowBuilder {
+	snapshot := config.Clone()
+	return b.edit(func(w *tauri.WindowBuilder) *tauri.WindowBuilder { return w.Effects(snapshot) })
+}
+
 // Parent sets a native owner from this application. The original window
 // must still be alive when Build runs.
 func (b *WindowBuilder) Parent(parent Window) *WindowBuilder {

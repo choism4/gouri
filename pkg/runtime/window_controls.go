@@ -5,6 +5,7 @@ package runtime
 import (
 	"errors"
 
+	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
@@ -63,6 +64,9 @@ type WindowControls interface {
 	Theme() (WindowTheme, error)
 	SetTitleBarStyle(TitleBarStyle) error
 	SetEffects(*WindowEffectsConfig) error
+	SetIcon(WindowIcon) error
+	// SetOverlayIcon(nil) removes the Windows taskbar overlay.
+	SetOverlayIcon(WindowIcon) error
 	SetSimpleFullscreen(bool) error
 	SetFullscreenOnMonitor(PhysicalPositionF64) error
 	// CursorPosition uses screen coordinates. SetCursorPosition takes
@@ -216,6 +220,9 @@ const (
 	WindowEffectStateActive                   = tauriutils.WindowEffectStateActive
 	WindowEffectStateInactive                 = tauriutils.WindowEffectStateInactive
 )
+
+// WindowIcon is an RGBA image such as an *Image returned by NewImage.
+type WindowIcon = desktopadapter.WindowIcon
 
 // SetWindowIcon updates the icon of the supplied window or a webview's
 // parent. The caller retains the image.

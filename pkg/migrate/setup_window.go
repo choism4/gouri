@@ -402,6 +402,17 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 			window.edits = append(window.edits, builderOption{value: ".Menu(" + root.expression() + ")"})
 			continue
 		}
+		if method[1] == "icon" {
+			icon := p.setupIcon(strings.TrimSpace(strings.TrimSuffix(arg, ",")), p.app)
+			stop, ok := consumeBuilderResult(body, pos)
+			if icon == "" || !ok {
+				return nil, 0
+			}
+			pos = stop
+			window.fallibleEdits = true
+			window.edits = append(window.edits, builderOption{value: ".Icon(" + icon + ")"})
+			continue
+		}
 		if method[1] == "parent" || method[1] == "owner" || method[1] == "transient_for" {
 			name, borrowed := strings.CutPrefix(strings.TrimSpace(strings.TrimSuffix(arg, ",")), "&")
 			parent := bindings[strings.TrimSpace(name)]
@@ -583,6 +594,11 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		}
 	case "title", "user_agent", "tabbing_identifier", "window_classname", "additional_browser_args":
 		arg = b.label(arg)
+		if arg == "" {
+			return ""
+		}
+	case "effects":
+		arg = b.setupEffects(arg)
 		if arg == "" {
 			return ""
 		}

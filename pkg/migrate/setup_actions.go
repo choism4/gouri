@@ -474,7 +474,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if tail != "" {
-			method, discard := p.setupAction(tail, bindings)
+			method, discard := p.windowAction(tail, bindings, p.app)
 			if (binding != "" && binding != "_") || method == "" {
 				return nil, false
 			}
@@ -513,7 +513,11 @@ func setupResult(expr string, end int) (tail string, discard, ok bool) {
 	return strings.TrimSpace(expr[stop:]), false, true
 }
 
-func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep) (call string, discard bool) {
+func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep) (string, bool) {
+	return b.windowAction(expr, bindings, "")
+}
+
+func (b *pluginBuilder) windowAction(expr string, bindings map[string]*setupStep, app string) (call string, discard bool) {
 	match := setupMethod.FindStringSubmatch(expr)
 	if match == nil {
 		return "", false
@@ -583,6 +587,30 @@ func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep)
 		arg = b.setupGeometry(arg, "Size")
 	case "set_position", "set_cursor_position":
 		arg = b.setupGeometry(arg, "Position")
+	case "set_effects":
+		switch b.scope.pluginPath(arg) {
+		case "None", "Option::None", "std::option::Option::None":
+			return "SetEffects(nil)", discard
+		}
+		if value, ok := b.someValue(arg); ok {
+			arg = value
+		}
+		arg = b.setupEffects(arg)
+		if arg != "" {
+			arg = "&" + arg
+		}
+	case "set_icon":
+		arg = b.setupIcon(arg, app)
+	case "set_overlay_icon":
+		switch b.scope.pluginPath(arg) {
+		case "None", "Option::None", "std::option::Option::None":
+			return "SetOverlayIcon(nil)", discard
+		}
+		value, ok := b.someValue(arg)
+		if !ok {
+			return "", false
+		}
+		arg = b.setupIcon(value, app)
 	case "set_cursor_icon":
 		arg = b.controlVariant(arg, "CursorIcon")
 	case "set_fullscreen_on_monitor":

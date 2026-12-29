@@ -171,7 +171,7 @@ func (p *menuParser) tray(stmt string, bindings map[string]*setupStep) *setupTra
 				fmt.Fprintf(&opts, "%s:menuBool(%s),", field, arg)
 			}
 		case "icon", "icon_templated":
-			if seen["icon_as_template"] || seen["icon"] && seen["icon_templated"] || !p.defaultTrayIcon(arg) {
+			if seen["icon_as_template"] || seen["icon"] && seen["icon_templated"] || !defaultWindowIcon(arg, p.app) {
 				return nil
 			}
 			opts.WriteString("DefaultWindowIcon:true,")
@@ -184,9 +184,9 @@ func (p *menuParser) tray(stmt string, bindings map[string]*setupStep) *setupTra
 	}
 }
 
-func (p *menuParser) defaultTrayIcon(expr string) bool {
+func defaultWindowIcon(expr, app string) bool {
 	s := strings.Join(strings.Fields(expr), "")
-	s, ok := strings.CutPrefix(s, p.app+".")
+	s, ok := strings.CutPrefix(s, app+".")
 	if !ok {
 		return false
 	}

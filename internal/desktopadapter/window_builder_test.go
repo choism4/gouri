@@ -11,6 +11,7 @@ import (
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -51,6 +52,11 @@ func TestWebviewWindowBuilder(t *testing.T) {
 		return b, nil
 	}}
 	setup := func() error {
+		for _, icon := range []WindowIcon{nil, (*image.Image)(nil)} {
+			if w, err := NewWebviewWindowBuilder(app, "optional-icon", "index.html").Icon(icon).BuildOptional(); err == nil || w != nil {
+				t.Errorf("ignored missing icon: %v %v", w, err)
+			}
+		}
 		newWindow := NewWebviewWindowBuilder(app, "first", "index.html")
 		first, err := newWindow.Build()
 		if err != nil {
@@ -236,6 +242,18 @@ func TestWebviewWindowParentKeepsIdentity(t *testing.T) {
 		if !errors.As(err, &native) || native.Kind != tauri.ErrKindWindowNotFound || got != nil {
 			t.Errorf("accepted another window under the same label: %v, %v", got, err)
 		}
+	}
+}
+
+func TestWindowIconSnapshot(t *testing.T) {
+	px := []byte{1, 2, 3, 4, 5, 6, 7, 8}
+	snapshot, err := SnapshotWindowIcon(image.New(px, 1, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	px[1] = 17
+	if snapshot.RGBA()[1] != 2 || snapshot.Width() != 1 || snapshot.Height() != 2 {
+		t.Fatalf("snapshot: %v", snapshot)
 	}
 }
 

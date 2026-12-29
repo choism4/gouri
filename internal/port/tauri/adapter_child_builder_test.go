@@ -35,7 +35,11 @@ func TestNativeChildBuilder(t *testing.T) {
 	if w, err := gourirt.WindowBuilderFromConfig(app, -1).Build(); w != nil || err == nil {
 		t.Fatal("invalid index")
 	}
-	frame, err := gourirt.WindowBuilderFromConfig(app, 0).Build()
+	var noIcon *gourirt.Image
+	if missing, err := gourirt.WindowBuilderFromConfig(app, 0).Icon(noIcon).BuildOptional(); missing != nil || err == nil {
+		t.Fatal("discarded a missing icon error")
+	}
+	frame, err := gourirt.WindowBuilderFromConfig(app, 0).Icon(gourirt.NewImage([]byte{12, 23, 34, 255}, 1, 1)).Build()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -104,7 +104,7 @@ func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menu
 			if bound {
 				return true, false
 			}
-			step.call, step.discard = s.nativeAction(target.view, method[1], tail)
+			step.call, step.discard = s.nativeWindowAction(target.view, method[1], tail, s.app)
 			step.handle = target.step.use()
 			return true, step.call != ""
 		}
@@ -198,6 +198,15 @@ func (s childSetup) windowBuilder(stmt string, call []string, menus *menuParser)
 				return "", 0, false
 			}
 			return expr, pos, fallible
+		case "icon":
+			icon := s.setupIcon(arg, s.app)
+			stop, ok := consumeBuilderResult(stmt, pos)
+			if icon == "" || !ok {
+				return "", 0, false
+			}
+			pos = stop
+			fallible = true
+			expr += ".Icon(" + icon + ")"
 		case "menu":
 			root := menus.value(arg)
 			if !menus.complete(root) {
@@ -223,7 +232,7 @@ func (s childSetup) windowBuilder(stmt string, call []string, menus *menuParser)
 			}
 			expr += "." + rustIdentToGoPascal(method) + "(" + parent.step.use() + ")"
 		case "center", "prevent_overflow", "prevent_overflow_with_margin", "focus", "theme", "title_bar_style", "title", "tabbing_identifier", "window_classname",
-			"position", "inner_size", "min_inner_size", "max_inner_size", "inner_size_constraints", "resizable", "visible", "focused", "focusable", "closable", "fullscreen", "maximized", "maximizable", "minimizable",
+			"position", "inner_size", "min_inner_size", "max_inner_size", "inner_size_constraints", "effects", "resizable", "visible", "focused", "focusable", "closable", "fullscreen", "maximized", "maximizable", "minimizable",
 			"decorations", "always_on_top", "always_on_bottom", "visible_on_all_workspaces", "skip_taskbar", "shadow", "transparent", "hidden_title", "content_protected", "drag_and_drop", "no_redirection_bitmap", "background_color":
 			edit := s.nativeEdit(method, arg)
 			if edit == "" {
@@ -306,6 +315,10 @@ func (s childSetup) nativeEdit(method, arg string) string {
 }
 
 func (s *pluginBuilder) nativeAction(view bool, method, tail string) (string, bool) {
+	return s.nativeWindowAction(view, method, tail, "")
+}
+
+func (s *pluginBuilder) nativeWindowAction(view bool, method, tail, app string) (string, bool) {
 	if view {
 		switch method {
 		case "show", "hide", "set_focus", "close", "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "set_size", "set_position", "set_background_color":
@@ -318,7 +331,7 @@ func (s *pluginBuilder) nativeAction(view bool, method, tail string) (string, bo
 			return "", false
 		}
 	}
-	return s.setupAction(tail, nil)
+	return s.windowAction(tail, nil, app)
 }
 
 func (step *setupStep) writeNative(code *strings.Builder) {

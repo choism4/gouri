@@ -993,10 +993,7 @@ func cloneWindowEffects(in *tauriutils.WindowEffectsConfig) *tauriutils.WindowEf
 	if in == nil {
 		return nil
 	}
-	cp := *in
-	if in.Effects != nil {
-		cp.Effects = append([]tauriutils.WindowEffect(nil), in.Effects...)
-	}
+	cp := in.Clone()
 	return &cp
 }
 

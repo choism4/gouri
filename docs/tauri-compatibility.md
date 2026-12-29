@@ -677,6 +677,15 @@ a Windows taskbar overlay. Badge counts, badge labels, attention requests,
 effects and progress bars follow the native platform restrictions. A
 successful call can have no visible effect on an unsupported desktop.
 
+`WindowBuilder` and `WebviewWindowBuilder` both accept `Icon` and
+`Effects`. These methods copy the pixels, effect list and optional fields
+when called. Use `SetIcon` and `SetEffects` on an existing window, or
+`SetEffects(nil)` to clear its effects. Migration recognizes literal
+`Image::new` and `Image::new_owned` byte arrays, the app's default icon
+and `EffectsBuilder::new()` chains. It preserves effect order and
+`clear_effects()`. A missing required icon still fails setup when the
+builder's final result is discarded.
+
 Migration also translates literal cursor, badge, attention, progress,
 fullscreen and size constraint calls on a setup window. It preserves
 `Some(0)` as a pointer to zero and `None` as nil. Use `gourirt.Some` when
