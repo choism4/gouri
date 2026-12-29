@@ -15,9 +15,9 @@ var (
 // Only consume a contiguous sequence of assignments and simple borrows.
 // Later use of the context or a borrowed variable can change the result.
 // Return the original source untouched unless we can port the whole block.
-func (b *pluginBuilder) contextChanges(name, body, masked string) (string, int, bool) {
+func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits, int, bool) {
 	paths := map[string]string{name: ""}
-	var code strings.Builder
+	var code, metadata strings.Builder
 	pos := 0
 	for pos < len(masked) {
 		end := setupTerminator(masked[pos:])
@@ -43,21 +43,27 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (string, int, 
 		field := contextWindow.FindStringSubmatch(path)
 		if alias != "" {
 			if _, exists := paths[alias]; exists || alias == "_" ||
-				path != ".config_mut()" && path != ".config_mut().app" && (field == nil || field[2] != "") {
-				return "", 0, false
+				path != ".package_info_mut()" && path != ".config_mut()" && path != ".config_mut().app" && (field == nil || field[2] != "") {
+				return contextEdits{}, 0, false
 			}
 			paths[alias] = path
+		} else if field == nil {
+			change := b.contextMetadataField(path, strings.TrimSpace(right))
+			if change == "" {
+				return contextEdits{}, 0, false
+			}
+			fmt.Fprintf(&metadata, "{%s}\n", change)
 		} else {
-			if field == nil || field[2] == "" {
-				return "", 0, false
+			if field[2] == "" {
+				return contextEdits{}, 0, false
 			}
 			index, err := strconv.ParseUint(strings.TrimSuffix(strings.ReplaceAll(field[1], "_", ""), "usize"), 10, 31)
 			if err != nil {
-				return "", 0, false
+				return contextEdits{}, 0, false
 			}
 			change := b.contextWindowField(field[2], strings.TrimSpace(right))
 			if change == "" {
-				return "", 0, false
+				return contextEdits{}, 0, false
 			}
 			fmt.Fprintf(&code, "{\nif len(cfg.App.Windows)<=%d{logger.Error(\"missing_context_window\",\"index\",%d);os.Exit(1)}\nwindow:=&cfg.App.Windows[%d]\n%s\n}\n", index, index, index, change)
 		}
@@ -65,10 +71,10 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (string, int, 
 	}
 	for key := range paths {
 		if regexp.MustCompile(`\b` + regexp.QuoteMeta(key) + `\b`).MatchString(masked[pos:]) {
-			return "", 0, false
+			return contextEdits{}, 0, false
 		}
 	}
-	return code.String(), pos, true
+	return contextEdits{windows: code.String(), metadata: metadata.String()}, pos, true
 }
 
 func (b *pluginBuilder) contextWindowField(field, expr string) string {

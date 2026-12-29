@@ -11,6 +11,9 @@ type ChannelInterceptor struct{}
 // DesktopStartup applies only to desktop webviews.
 type DesktopStartup struct{}
 
+// AppMetadata is available on the desktop.
+type AppMetadata struct{}
+
 // Webview and WebviewEvent keep callback signatures portable. Desktop
 // applications receive native handles from the desktop runtime.
 type Webview interface{ desktopWebview() }

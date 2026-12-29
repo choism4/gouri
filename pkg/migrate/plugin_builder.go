@@ -70,7 +70,7 @@ func (m *rustModule) pluginPath(s string) string {
 
 type pluginFunction struct {
 	manualContext       bool
-	contextCode         string
+	contextCode         contextEdits
 	threadGuards        []string
 	callback            *setupCallback
 	namedSetup, inSetup bool

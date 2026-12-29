@@ -43,6 +43,7 @@ func (e ExitError) Error() string { return fmt.Sprintf("runtime: exit code %d", 
 
 // Options is what an application is made of.
 type Options struct {
+	EditMetadata func(*AppMetadata)
 	// Setup is the application callback after the configured windows and assets
 	// are ready. It runs once, before the Ready event.
 	Setup        func() error
@@ -266,6 +267,9 @@ func (a *App) Configure(cfg core.Config) error {
 	}
 	converted, err := ConvertConfig(cfg, a.opts.Settings)
 	if err != nil {
+		return err
+	}
+	if err := converted.editMetadata(a.opts.EditMetadata); err != nil {
 		return err
 	}
 	if len(converted.DisableIPC) > 0 && a.opts.IPC == nil {

@@ -2,7 +2,21 @@
 
 package runtime
 
-import "github.com/choism4/gouri/internal/desktopapp"
+import (
+	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/desktopapp"
+)
+
+// AppMetadata holds the package and the source configuration used at startup.
+// ProductName and Version can be nil even when PackageInfo contains defaults.
+type AppMetadata = desktopadapter.AppMetadata
+
+// WithAppMetadata mirrors edits to Context::package_info_mut and the
+// corresponding configuration fields. Configure calls the last registered
+// edit on a private copy before creating windows or starting plugins.
+func WithAppMetadata(edit func(*AppMetadata)) AppOption {
+	return func(o *AppOptions) { o.EditMetadata = edit }
+}
 
 // DesktopStartup collects native Tauri builder options applied before setup.
 type DesktopStartup = desktopapp.Startup

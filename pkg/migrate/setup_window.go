@@ -10,7 +10,7 @@ import (
 // at runtime also picks up changes to the platform-specific configuration.
 type desktopSetup struct {
 	manualContext        bool
-	contextCode          string
+	contextCode          contextEdits
 	channelHandler       string
 	channelRegistrations int
 	manualChannel        bool
@@ -133,7 +133,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			resourceRequests += len(resourceRequest.FindAllStringIndex(ops, -1))
 			fn.conditional = !allDesktops
 			builders++
-			hasContext = hasContext || fn.contextCode != ""
+			hasContext = hasContext || !fn.contextCode.empty()
 			hasSetupCall := strings.Contains(ops, "setup")
 			tray := hasSetupCall && mentionsSetupTray(m, masked)
 			if cb := fn.callback; cb != nil {
@@ -151,7 +151,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			pages += hooks
 			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
 			needsRun = needsRun || run
-			if fn.contextCode == "" && channels == 0 && options == 0 && registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			if fn.contextCode.empty() && channels == 0 && options == 0 && registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -185,9 +185,9 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	if builders > 1 {
 		plan = desktopSetup{manualRun: needsRun}
 	}
-	plan.manualContext = manualContext || hasContext && plan.contextCode == ""
+	plan.manualContext = manualContext || hasContext && plan.contextCode.empty()
 	if plan.manualContext {
-		plan.contextCode = ""
+		plan.contextCode = contextEdits{}
 	}
 	if interceptors != plan.channelRegistrations {
 		plan.channelHandler = ""

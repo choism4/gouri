@@ -90,6 +90,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		OnPermissionRequest:          collectOptions(WithOnPermissionRequest(func(*ManagedWebview, PermissionKind) PermissionResponse { return PermissionResponseDeny })).OnPermissionRequest,
 		ChannelInterceptor:           collectOptions(WithChannelInterceptor(func(Webview, uint32, int, InvokeResponseBody) bool { return true })).ChannelInterceptor,
 		Startup:                      collectOptions(WithInvokeInitializationScript("one")).Startup,
+		EditMetadata:                 collectOptions(WithAppMetadata(func(m *AppMetadata) { m.PackageInfo.Name = "test" })).EditMetadata,
 		URISchemes:                   map[string]AsyncURIHandler{"custom-app": func(URISchemeContext, URIRequest, URISchemeResponder) {}},
 		RunEvent:                     func(AppHandle, RunEvent) {},
 		States:                       collectOptions(WithState("fixture")).States,

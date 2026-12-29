@@ -356,8 +356,8 @@ func Run(opts Options) (Report, error) {
 		if pluginBlock.desktop.manualMenuEvents || len(mainWritten) == 0 && (len(pluginBlock.desktop.menuEvents) > 0 || pluginBlock.desktop.setupMenuEvents) {
 			warnings = append(warnings, "port Rust on_menu_event handlers in registration order with gourirt.WithOnMenuEvent for the builder and gourirt.OnMenuEvent for setup, or OnMenuEvent on a specific window, preserving the original IDs and actions")
 		}
-		if pluginBlock.desktop.manualContext || len(mainWritten) == 0 && pluginBlock.desktop.contextCode != "" {
-			warnings = append(warnings, "port Rust Context::config_mut changes after core.ParseConfigFS and before app.Configure, including the complete window configuration")
+		if pluginBlock.desktop.manualContext || len(mainWritten) == 0 && !pluginBlock.desktop.contextCode.empty() {
+			warnings = append(warnings, "port Rust Context::config_mut and package_info_mut changes before app.Configure, including all window settings and gourirt.WithAppMetadata")
 		}
 		if pluginBlock.desktop.manualRun || len(mainWritten) == 0 && (pluginBlock.desktop.runHandler != "" || pluginBlock.desktop.runMode != runApp) {
 			warnings = append(warnings, "port the entire Rust App::run or App::run_return callback with gourirt.WithRunEvent, preserving exit conditions and the returned status with gourirt.RunReturn when needed")

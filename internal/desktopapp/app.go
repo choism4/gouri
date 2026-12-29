@@ -53,30 +53,31 @@ var _ core.App = (*App)(nil)
 type settings struct {
 	capabilityRouter *ipc.Router
 
-	startup     Startup
-	uriSchemes  map[string]tauri.AsyncProtocol
-	states      []func(*tauri.Builder) (*tauri.Builder, error)
-	setup       func() error
-	runEvent    tauri.RunCallback
-	menu        func(*tauri.AppHandle) (*tauri.Menu, error)
-	menuEvents  []func(*tauri.AppHandle, tauri.MenuEvent)
-	trayEvents  []func(*tauri.AppHandle, tauri.TrayIconEvent)
-	err         error // of an option
-	logger      *slog.Logger
-	initScripts []string
-	router      RouterFunc
-	direct      ipc.DirectIPCHandler
-	mainThread  map[string]bool // canonical names for native commands
-	exactMain   map[string]bool // original names for imported plugin commands
-	requests    []string        // commands taking a tauri::ipc::Request
-	plugins     []*tauri.Plugin // see WithTauriPlugins
-	guestOnly   []string
-	globalAPIs  []string
-	settings    desktopadapter.Settings
-	smoke       desktopadapter.Options // SmokeTimeout alone
-	origins     []string
-	icon        []byte
-	activation  *int
+	startup      Startup
+	editMetadata func(*desktopadapter.AppMetadata)
+	uriSchemes   map[string]tauri.AsyncProtocol
+	states       []func(*tauri.Builder) (*tauri.Builder, error)
+	setup        func() error
+	runEvent     tauri.RunCallback
+	menu         func(*tauri.AppHandle) (*tauri.Menu, error)
+	menuEvents   []func(*tauri.AppHandle, tauri.MenuEvent)
+	trayEvents   []func(*tauri.AppHandle, tauri.TrayIconEvent)
+	err          error // of an option
+	logger       *slog.Logger
+	initScripts  []string
+	router       RouterFunc
+	direct       ipc.DirectIPCHandler
+	mainThread   map[string]bool // canonical names for native commands
+	exactMain    map[string]bool // original names for imported plugin commands
+	requests     []string        // commands taking a tauri::ipc::Request
+	plugins      []*tauri.Plugin // see WithTauriPlugins
+	guestOnly    []string
+	globalAPIs   []string
+	settings     desktopadapter.Settings
+	smoke        desktopadapter.Options // SmokeTimeout alone
+	origins      []string
+	icon         []byte
+	activation   *int
 
 	dataDirectory   string // not on macOS
 	highRefreshRate bool   // macOS
@@ -190,6 +191,11 @@ func (a *App) run() error {
 	return err
 }
 
+// WithAppMetadata installs a hook for each application configuration.
+func WithAppMetadata(edit func(*desktopadapter.AppMetadata)) Option {
+	return func(a *App) { a.set.editMetadata = edit }
+}
+
 func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	sys := wryrt.NativeSystem()
 	a.bindings.SetHandlers(a.set.router, a.set.direct, a.set.requests...)
@@ -212,6 +218,7 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	scripts := a.set.initScripts
 	return desktopadapter.Options{
 		Settings:     s,
+		EditMetadata: a.set.editMetadata,
 		Setup:        a.set.setup,
 		RunEvent:     a.set.runEvent,
 		Logger:       a.set.logger,

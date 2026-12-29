@@ -1578,6 +1578,29 @@ independent snapshot in the Tauri schema, as does `tauricmd.CurrentConfig(ctx)`
 during an invocation. Editing nested objects in a snapshot has no effect on
 the application's settings.
 
+### Package and configuration changes before startup
+
+`Context::package_info_mut()` changes what `getName()` and `getVersion()`
+report. The product name and version in `Context::config_mut()` are
+separate optional values. Changing the identifier in that configuration
+also changes `getIdentifier()`. Use `WithAppMetadata` to keep these
+values separate when porting a startup hook.
+
+```go
+gourirt.WithAppMetadata(func(meta *gourirt.AppMetadata) {
+    meta.PackageInfo.Name = "Editor"
+    meta.PackageInfo.Version = "2.1.0"
+    meta.Identifier = "org.example.editor"
+    meta.Version = nil
+})
+```
+
+This hook runs during `Configure` before application setup. A changed
+package version must be a valid semantic version. Migration handles
+fixed strings, optional product names and versions, and parsed literal
+package versions. Port changes computed at runtime in the same hook.
+The source configuration and Cargo metadata stay on disk unchanged.
+
 ### Launch arguments and desktop OS information
 
 Use `launch := app.Env()` on a desktop `runtime.AppHandle` to get
