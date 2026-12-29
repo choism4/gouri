@@ -1,8 +1,8 @@
 class Gouri < Formula
   desc "Standalone Pure Go (Zero-Cgo) desktop runtime for native WebView apps"
   homepage "https://github.com/choism4/gouri"
-  url "https://github.com/choism4/gouri/archive/refs/tags/v0.7.0.tar.gz"
-  sha256 "bfd513ef3b60c80b9b7a70e3a180d6a84f5ccc370d8d234f5e5b44758aadc1e6"
+  url "https://github.com/choism4/gouri/archive/refs/tags/v0.8.1.tar.gz"
+  sha256 "5a97885859c54665813380d0befcbaf274e8e221de75752cfa84d4213019cb3d"
   license "MIT"
   head "https://github.com/choism4/gouri.git", branch: "main"
 
