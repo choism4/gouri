@@ -4,6 +4,10 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.8.1] - 2026-12-29
+
+Install the CLI and update existing projects with `go get github.com/choism4/gouri@v0.8.1` and `go mod tidy`. Rebuild the app to pick up the runtime changes.
+
 ### Fixed
 
 - Preserve camelCase command arguments and IPC channel tokens, and generate a helper to stream updates back to the calling window.
