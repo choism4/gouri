@@ -19,6 +19,79 @@ func checkText(t *testing.T, v any, want string) {
 	}
 }
 
+type storeDecimal struct{ calls *int }
+
+func (d *storeDecimal) MarshalJSON() ([]byte, error) {
+	*d.calls++
+	return []byte(`{"name":"custom","price":1.00}`), nil
+}
+
+func TestValueFromGo(t *testing.T) {
+	f := Features{}
+	raw := json.RawMessage(`{"z":2,"a":3}`)
+	input := []any{1.0, math.Copysign(0, -1), 0.9999999999999999, float32(1.9), math.Inf(1), math.NaN(), raw}
+	for _, tt := range []struct {
+		precision bool
+		want      string
+	}{
+		{false, `[1.0,-0.0,0.9999999999999999,1.899999976158142,null,null,{"a":3,"z":2}]`},
+		{true, `[1.0,-0.0,0.9999999999999999,1.9,null,null,{"z":2,"a":3}]`},
+	} {
+		f.ArbitraryPrecision, f.PreserveOrder = tt.precision, tt.precision
+		got, err := f.ValueFromGo(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkText(t, got, tt.want)
+	}
+	// Plain serialization still uses f32 and represents bytes as a sequence.
+	checkText(t, []any{float32(1.9), []byte{1, 2}}, `[1.9,[1,2]]`)
+}
+
+func TestValueFromGoCodecs(t *testing.T) {
+	var calls int
+	type settings struct {
+		Data      []byte         `json:"data"`
+		Missing   []int          `json:"missing"`
+		Overrides []storeDecimal `json:"overrides"`
+		Hidden    string         `json:"-"`
+	}
+	cfg := settings{Data: []byte{1, 2}, Overrides: []storeDecimal{{&calls}}, Hidden: "x"}
+	got, err := Features{}.ValueFromGo(cfg)
+	if err != nil || calls != 1 {
+		t.Fatal(err, calls)
+	}
+	checkText(t, got, `{"data":"AQI=","missing":null,"overrides":[{"name":"custom","price":1.0}]}`)
+	type embedded struct {
+		X int `json:"x"`
+	}
+	for _, value := range []any{
+		struct {
+			embedded
+			Y int `json:"y,string"`
+		}{embedded{3}, 4},
+		map[int]string{1: "a", 22: "b"},
+		[]byte(nil), json.RawMessage(nil), json.Number(""),
+	} {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Features{}.ValueFromGo(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkText(t, got, string(raw))
+	}
+	cycle := map[string]any{}
+	cycle["x"] = cycle
+	for _, value := range []any{cycle, make(chan int), json.RawMessage(`{`)} {
+		if _, err := (Features{}).ValueFromGo(value); err == nil {
+			t.Errorf("accepted %T", value)
+		}
+	}
+}
+
 func TestBufferedAndIgnored(t *testing.T) {
 	field := Field{Name: "a"}
 	deep := strings.Repeat("[", 127) + strings.Repeat("]", 127)

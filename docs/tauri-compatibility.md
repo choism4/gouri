@@ -1278,7 +1278,15 @@ migration report for dynamic expressions and custom serialization
 callbacks before opening existing files.
 
 Go writes, defaults and deserializers use the source app's `serde_json`
-settings. To retain nested key order or a decimal token, pass a
+settings. A native `float64` retains its value until a file reload.
+For example, without `float_roundtrip` or `arbitrary_precision`, setting
+`0.9999999999999999` stores that value in memory, while reloading it
+from disk yields `1.0`. A `float32` widens to `float64` unless
+`arbitrary_precision` retains its decimal representation. Nonfinite
+floats become null. Byte slices, custom JSON codecs and structures
+that need Go-specific field resolution use `encoding/json`.
+
+To retain nested key order or a decimal token, pass a
 `json.RawMessage` to `Set` and read into a `json.RawMessage` with `Get`.
 Go maps have no insertion order. Numbers converted to a JavaScript
 `Number` or a Go `float64` may already have lost precision. Resetting

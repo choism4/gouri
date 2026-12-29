@@ -64,7 +64,9 @@ type StoreFile interface {
 	// Get puts the value of the key into the variable that into points to, as json.Unmarshal does. It returns false if
 	// there is no such key.
 	Get(key string, into any) (bool, error)
-	// Set keeps what json.Marshal makes of value.
+	// Set keeps an owned JSON value. Native floats follow serde_json::Value,
+	// including null for nonfinite numbers. JSON codecs and byte slices
+	// retain their encoding/json representations.
 	Set(key string, value any) error
 	// Has reports whether the key is present, including when its value is null.
 	Has(key string) bool

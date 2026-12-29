@@ -105,17 +105,21 @@ func newStoreBuilder(s *state, path string) *StoreBuilder {
 	return &StoreBuilder{state: s, path: path, serialize: s.defaultSerialize, deserialize: s.defaultDeserialize, autoSave: &after}
 }
 
-// valuesFromGo copies a store map using the same serde_json
-// features as values read from disk. Only the top level is a HashMap.
+// valuesFromGo owns a snapshot of native defaults or decoded values.
+// Only a reload from a JSON file applies the file parser's rounding.
 func (s *state) valuesFromGo(values map[string]any) (map[string]any, error) {
 	if values == nil {
 		return map[string]any{}, nil
 	}
-	data, err := json.Marshal(values)
-	if err != nil {
-		return nil, err
+	cache := make(map[string]any, len(values))
+	for key, value := range values {
+		v, err := s.jsonFeatures.ValueFromGo(value)
+		if err != nil {
+			return nil, err
+		}
+		cache[key] = v
 	}
-	return s.deserializeJSON(data)
+	return cache, nil
 }
 
 // ValuesFromGo is used by defaults and per-file decoders.
@@ -288,10 +292,9 @@ func (s *Store) emitChange(key string, value any, exists bool) {
 	_ = s.state.app.Emit("store://change", changePayload{s.path, s.state.ridForKey(s.key), key, value, exists})
 }
 
-// SetJSON accepts a Go-encoded value using the source application's
-// decimal, integer and object-order rules.
-func (s *Store) SetJSON(key string, data []byte) error {
-	value, err := s.state.jsonFeatures.ParseValue(data)
+// SetGo takes an owned Value using the caller's native float widths.
+func (s *Store) SetGo(key string, input any) error {
+	value, err := s.state.jsonFeatures.ValueFromGo(input)
 	if err == nil {
 		s.Set(key, value)
 	}

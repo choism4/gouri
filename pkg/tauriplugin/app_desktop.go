@@ -519,11 +519,7 @@ func (s storeFile) Get(key string, into any) (bool, error) {
 }
 
 func (s storeFile) Set(key string, value any) error {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	return s.Store.SetJSON(key, data)
+	return s.Store.SetGo(key, value)
 }
 
 // RegisterShortcut takes a shortcut from the system, for example "CommandOrControl+Shift+K", with the plugin

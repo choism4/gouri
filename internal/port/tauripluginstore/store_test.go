@@ -640,7 +640,7 @@ func TestStoreGoValuesUseSourceFeatures(t *testing.T) {
 		}
 	}
 	want(initial)
-	if err := s.SetJSON("object", []byte(reordered)); err != nil {
+	if err := s.SetGo("object", json.RawMessage(reordered)); err != nil {
 		t.Fatal(err)
 	}
 	if events := app.got(); len(events) != 1 {
@@ -662,7 +662,7 @@ func TestStoreGoValuesUseSourceFeatures(t *testing.T) {
 	if events := app.got(); len(events) != 0 {
 		t.Fatalf("order alone changed the value: %v", events)
 	}
-	if err := s.SetJSON("object", []byte(`{"z":1844674407370955161500001,"a":[{"d":3,"a":1.0e-6}]}`)); err != nil {
+	if err := s.SetGo("object", json.RawMessage(`{"z":1844674407370955161500001,"a":[{"d":3,"a":1.0e-6}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	app.got()
@@ -670,7 +670,7 @@ func TestStoreGoValuesUseSourceFeatures(t *testing.T) {
 	if events := app.got(); len(events) != 1 {
 		t.Fatalf("large integer change lost: %v", events)
 	}
-	if err := s.SetJSON("object", []byte("{")); err == nil {
+	if err := s.SetGo("object", json.RawMessage("{")); err == nil {
 		t.Fatal("accepted an incomplete value")
 	}
 	want(initial)

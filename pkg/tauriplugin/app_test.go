@@ -77,6 +77,40 @@ func buildWithDirectory(t *testing.T, config tauriutils.PluginConfig, dir string
 	return builtApp{handle: app.Handle()}, nil
 }
 
+func TestStoreNativeNumbers(t *testing.T) {
+	app := build(t, Store())
+	path := filepath.Join(t.TempDir(), "values.json")
+	s, err := OpenStore(app, path, StoreManualSave(), StoreDefaults(map[string]any{"zoom": 0.9999999999999999}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	want := func(key, text string) {
+		t.Helper()
+		var got json.RawMessage
+		if ok, err := s.Get(key, &got); err != nil || !ok || string(got) != text {
+			t.Fatalf("%s = %s, %v %v, want %s", key, got, ok, err, text)
+		}
+	}
+	want("zoom", "0.9999999999999999")
+	numbers := []float64{1, 1e-25, 1e19}
+	if err := s.Set("scale", numbers); err != nil {
+		t.Fatal(err)
+	}
+	numbers[0] = 3
+	want("scale", `[1.0,1e-25,1e+19]`)
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	want("zoom", "1.0")
+	want("scale", `[1.0,9.999999999999999e-26,1e+19]`)
+	s.Reset()
+	want("zoom", "0.9999999999999999")
+}
+
 func TestOpenStore(t *testing.T) {
 	app := build(t, Store())
 	path := filepath.Join(t.TempDir(), "settings.json")

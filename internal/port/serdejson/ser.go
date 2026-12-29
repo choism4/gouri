@@ -165,6 +165,7 @@ type encoder struct {
 	strings.Builder
 	active   map[visit]bool
 	features Features
+	fromGo   bool
 }
 type visit struct {
 	typ     reflect.Type
@@ -179,6 +180,11 @@ func (e *encoder) write(v reflect.Value) error {
 	if !v.IsValid() || (v.Kind() == reflect.Pointer || v.Kind() == reflect.Map) && v.IsNil() {
 		e.WriteString("null")
 		return nil
+	}
+	if e.fromGo {
+		if handled, err := e.goRepresentation(v); handled {
+			return err
+		}
 	}
 	switch v.Kind() {
 	case reflect.Pointer, reflect.Map, reflect.Slice:
@@ -239,7 +245,13 @@ func (e *encoder) write(v reflect.Value) error {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		e.WriteString(strconv.FormatUint(v.Uint(), 10))
 	case reflect.Float32, reflect.Float64:
-		text := floatText(v.Float(), v.Type().Bits())
+		bits := v.Type().Bits()
+		// Number::from_f32 widens its input to f64 unless the crate
+		// retains a decimal token. Direct serialization still uses f32.
+		if e.fromGo && !e.features.ArbitraryPrecision {
+			bits = 64
+		}
+		text := floatText(v.Float(), bits)
 		if e.features.Ryu {
 			text = strings.Replace(text, "e+", "e", 1)
 		}
