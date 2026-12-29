@@ -61,6 +61,17 @@ func TestAppHandleMenuAndTray(t *testing.T) {
 	if prev, err := h.RemoveMenu(); prev != nil || err != nil {
 		t.Fatal(prev, err)
 	}
+	name, invalid := "Folder", "NotANativeIcon"
+	for _, opts := range []TrayIconOptions{
+		{NativeIcon: &name, Icon: NewImage([]byte{0, 0, 0, 255}, 1, 1)},
+		{NativeIcon: &name, DefaultWindowIcon: true},
+		{NativeIcon: &name, IconData: []byte{}},
+		{NativeIcon: &invalid},
+	} {
+		if icon, err := NewTrayIcon(h, opts); err == nil || icon != nil {
+			t.Fatal("accepted invalid native icon", opts)
+		}
+	}
 	if icon, ok := h.TrayByID("absent"); ok || icon != nil {
 		t.Fatal("unexpected tray")
 	}

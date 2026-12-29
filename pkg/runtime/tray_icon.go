@@ -15,13 +15,15 @@ import (
 // TrayIconOptions describes a Tauri tray created by the backend. A nil ID
 // asks the native builder for an ID. Nil click options use the native
 // defaults. The icon may be omitted, taken from the application, or
-// supplied as a decoded Image, PNG or ICO bytes.
+// supplied as a decoded Image, PNG or ICO bytes, or a Tauri NativeIcon
+// name. TempDirPath selects the AppIndicator icon directory on Linux.
 type TrayIconOptions struct {
 	ID                                        *string
 	Menu                                      *AppMenu
 	DefaultWindowIcon                         bool
 	IconData                                  []byte
 	Icon                                      *Image
+	NativeIcon, TempDirPath                   *string
 	IconAsTemplate                            bool
 	Title, Tooltip                            *string
 	AutosaveName                              *string
@@ -84,7 +86,16 @@ func buildTrayIcon(h *tauri.AppHandle, opts TrayIconOptions) (*TrayIcon, error) 
 		b = tauri.NewTrayIconBuilder()
 	}
 	defer b.Close()
-	if opts.Icon != nil {
+	if name := opts.NativeIcon; name != nil {
+		if opts.Icon != nil || opts.DefaultWindowIcon || opts.IconData != nil {
+			return nil, errors.New("tray icon: NativeIcon cannot be combined with an image")
+		}
+		icon, err := desktopadapter.ParseNativeIcon(*name)
+		if err != nil {
+			return nil, fmt.Errorf("tray icon: %w", err)
+		}
+		b.NativeIcon(icon)
+	} else if opts.Icon != nil {
 		if opts.DefaultWindowIcon || opts.IconData != nil {
 			return nil, errors.New("tray icon: Icon cannot be combined with DefaultWindowIcon or IconData")
 		}
@@ -106,6 +117,9 @@ func buildTrayIcon(h *tauri.AppHandle, opts TrayIconOptions) (*TrayIcon, error) 
 		b.Icon(icon)
 	}
 	b.IconAsTemplate(opts.IconAsTemplate)
+	if s := opts.TempDirPath; s != nil {
+		b.TempDirPath(*s)
+	}
 	if menu := opts.Menu; menu != nil {
 		bar, err := desktopadapter.BuildAppMenu(h, *menu)
 		if err != nil {

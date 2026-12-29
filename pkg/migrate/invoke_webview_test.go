@@ -308,7 +308,13 @@ if err := tray.SetTitle(&title); err != nil { return 0, err }
 id := "mirror"
 mirror, err := gourirt.NewTrayIcon(b.app, gourirt.TrayIconOptions{ID:&id, Icon:image})
 if err != nil { return 0, err }
-mirror.Close()
+defer mirror.Close()
+innerID, err := gourirt.WithInnerTrayIcon(mirror, func(native gourirt.InnerTrayIcon) string { return native.ID() })
+if err != nil || innerID != id { return 0, fmt.Errorf("inner tray ID = %q, %v", innerID, err) }
+var borrowed gourirt.InnerTrayIcon
+if err := mirror.WithInnerTrayIcon(func(n gourirt.InnerTrayIcon) { borrowed = n }); err != nil { return 0, err }
+if _, _, err := borrowed.AppIndicator(); err == nil { return 0, fmt.Errorf("tray borrow escaped callback") }
+if templated, err := mirror.IconIsTemplate(); err != nil || templated { return 0, fmt.Errorf("GTK template = %t, %v", templated, err) }
 return uint(table.Add(image)), nil`,
 			})
 		})

@@ -201,8 +201,10 @@ func (t *TrayIcon) remove() {
 	})
 }
 
-// SetIcon sets or removes the icon. As upstream, the new one is no template until the tray icon is shown
-// again, whatever SetIconAsTemplate said.
+// IconIsTemplate also reports changes made while the status item is hidden.
+func (t *TrayIcon) IconIsTemplate() bool { return t.attrs.IconIsTemplate }
+
+// SetIcon replaces the image without template rendering.
 func (t *TrayIcon) SetIcon(icon *trayicon.Icon) error { return t.setIcon(icon, nil, false) }
 
 // SetIconWithAsTemplate sets or removes the icon, and says whether it is a template.
@@ -228,6 +230,11 @@ func (t *TrayIcon) setIcon(icon *trayicon.Icon, native *muda.NativeIconValue, is
 	if err != nil {
 		return err
 	}
+	// 0.27 changes the flag before looking up a named image. A failed
+	// lookup keeps the old image but the new template setting.
+	if t.attrs.Version >= trayicon.Version027 {
+		t.attrs.IconIsTemplate = isTemplate
+	}
 	if t.visible() {
 		t.b.kit.pool(func() {
 			if err = t.b.setIconForNSStatusItemButton(t.nsStatusItem, icon, native, isTemplate, t.attrs.Version); err == nil {
@@ -242,9 +249,6 @@ func (t *TrayIcon) setIcon(icon *trayicon.Icon, native *muda.NativeIconValue, is
 	closeIcon(t.attrs.Icon)
 	t.attrs.Icon = icon
 	t.attrs.NativeIcon = native
-	if t.attrs.Version >= trayicon.Version027 {
-		t.attrs.IconIsTemplate = isTemplate
-	}
 	return nil
 }
 

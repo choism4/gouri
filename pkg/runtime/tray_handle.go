@@ -9,6 +9,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/trayicon"
 )
 
 // TrayIcon owns one native reference. Close it when done. This does not
@@ -90,6 +91,28 @@ func nativeImage(i *Image) *image.Image {
 }
 
 func (t *TrayIcon) SetIcon(i *Image) error { return t.icon.SetIcon(nativeImage(i)) }
+
+// SetNativeIcon sets a Tauri NativeIcon variant such as "Folder". Use nil
+// to remove the image.
+func (t *TrayIcon) SetNativeIcon(name *string) error {
+	if name == nil {
+		return t.icon.SetNativeIcon(nil)
+	}
+	icon, err := desktopadapter.ParseNativeIcon(*name)
+	if err != nil {
+		return err
+	}
+	return t.icon.SetNativeIcon(&icon)
+}
+
+// SetIconTemplated replaces the image and enables template rendering on macOS.
+func (t *TrayIcon) SetIconTemplated(i *Image) error {
+	return t.icon.SetIconTemplated(nativeImage(i))
+}
+
+// IconIsTemplate reports the template flag on macOS and false elsewhere.
+func (t *TrayIcon) IconIsTemplate() (bool, error) { return t.icon.IconIsTemplate() }
+
 func (t *TrayIcon) SetIconAsTemplate(isTemplate bool) error {
 	return t.icon.SetIconAsTemplate(isTemplate)
 }
@@ -108,6 +131,36 @@ func (t *TrayIcon) SetShowMenuOnRightClick(enable bool) error {
 }
 func (t *TrayIcon) ShowMenu() error          { return t.icon.ShowMenu() }
 func (t *TrayIcon) Rect() (*TrayRect, error) { return t.icon.Rect() }
+
+// InnerTrayIcon borrows a native tray icon on the UI thread. The handle
+// and its AppIndicator pointer may only be used inside WithInnerTrayIcon.
+type InnerTrayIcon struct{ native *trayicon.TrayIcon }
+
+func (i InnerTrayIcon) ID() string                           { return i.native.ID().String() }
+func (i InnerTrayIcon) IconIsTemplate() (bool, error)        { return i.native.IconIsTemplate() }
+func (i InnerTrayIcon) AppIndicator() (uintptr, bool, error) { return i.native.AppIndicator() }
+
+// WithInnerTrayIcon calls fn on the UI thread and returns its result.
+func WithInnerTrayIcon[T any](t *TrayIcon, fn func(InnerTrayIcon) T) (T, error) {
+	if t == nil || t.icon == nil || fn == nil {
+		var zero T
+		return zero, errors.New("tray icon: expected a handle and callback")
+	}
+	return tauri.WithInnerTrayIcon(t.icon, func(native *trayicon.TrayIcon) T {
+		hold := native.Clone()
+		defer hold.Close()
+		return fn(InnerTrayIcon{hold})
+	})
+}
+
+// WithInnerTrayIcon calls fn on the UI thread and waits for it to return.
+func (t *TrayIcon) WithInnerTrayIcon(fn func(InnerTrayIcon)) error {
+	if fn == nil {
+		return errors.New("tray icon: missing callback")
+	}
+	_, err := WithInnerTrayIcon(t, func(icon InnerTrayIcon) struct{} { fn(icon); return struct{}{} })
+	return err
+}
 
 // SetNativeMenu shares a menu, including its items and event handlers,
 // with the tray. The caller retains ownership of the supplied handle.

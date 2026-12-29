@@ -105,7 +105,6 @@ func (b *TrayIconBuilder) WithIcon(icon Icon) *TrayIconBuilder {
 	cp := icon
 	b.attrs.Icon = &cp
 	b.attrs.NativeIcon = nil
-	b.attrs.IconIsTemplate = false
 	return b
 }
 
@@ -116,7 +115,6 @@ func (b *TrayIconBuilder) WithIconTemplated(icon Icon) *TrayIconBuilder {
 func (b *TrayIconBuilder) WithNativeIcon(icon muda.NativeIconValue) *TrayIconBuilder {
 	b.attrs.NativeIcon = &icon
 	b.attrs.Icon = nil
-	b.attrs.IconIsTemplate = false
 	return b
 }
 
@@ -386,6 +384,16 @@ func (t *TrayIcon) ShowMenu() error {
 func (t *TrayIcon) Rect() (rect Rect, ok bool, err error) {
 	err = t.WithPlatform(func(p PlatformTrayIcon) { rect, ok = p.Rect() })
 	return rect, ok, err
+}
+
+// IconIsTemplate reads the stored template flag, including while hidden.
+func (t *TrayIcon) IconIsTemplate() (v bool, err error) {
+	err = t.WithPlatform(func(p PlatformTrayIcon) {
+		if m, ok := p.(interface{ IconIsTemplate() bool }); ok {
+			v = m.IconIsTemplate()
+		}
+	})
+	return
 }
 
 // AppIndicator mirrors TrayIcon::app_indicator (Linux/BSD AppIndicator backend

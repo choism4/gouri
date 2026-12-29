@@ -1917,6 +1917,14 @@ return gourirt.AddTrayIcon(app, gourirt.TrayIconOptions{
 
 For a command that needs to retain an icon, use `NewTrayIcon(owner, options)`.
 Its `Icon` field accepts an image from the same table as the JS image API.
+For Tauri 2.13, pass a variant name such as `"Folder"` in `NativeIcon`
+instead of an image. Call `SetNativeIcon(&name)` to replace it or
+`SetNativeIcon(nil)` to clear it. `SetIconTemplated(image)` enables
+template rendering on macOS. `IconIsTemplate()` reports the current flag
+there and returns false on Windows and Linux. `TempDirPath` selects the
+directory for the Linux AppIndicator backend.
+`WithInnerTrayIcon` borrows the native handle on the UI thread. Use its
+`AppIndicator` pointer only during that callback.
 Use `TrayByID(owner, id)` to look up an icon or `RemoveTrayByID(owner, id)`
 to take it out of the application registry. Both return a handle and a
 boolean. The owner can be an app, window or webview. Close each returned
