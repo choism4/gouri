@@ -50,12 +50,78 @@ func TestNativeListenerScopes(t *testing.T) {
 	}
 }
 
+func TestNativeListenerWindowActions(t *testing.T) {
+	src := desktopSetupSource(`
+ let main=state.get_webview_window("main").unwrap();
+ let view=state.get_webview("main").unwrap();
+ let win=state.get_window("main").unwrap();
+ let h=state.handle().clone();
+ view.listen("refresh",move |e|{
+    main.set_title(e.payload()).unwrap();
+    let _=win.set_resizable(false);
+    h.emit("quoted",e.payload()).unwrap();
+    let _=main.emit_str("raw",e.payload().to_owned());
+ });
+ let copy=main.clone();
+ win.once("open",move |_|{copy.show().unwrap()});
+ let again=state.handle().clone();
+ let id=win.listen_any("dismiss",move |e|{again.unlisten(e.id());});
+ view.unlisten(id);
+ let last=state.handle().clone();
+ state.listen("focus",move |e|{
+    if let Some(w)=last.get_webview_window("editor"){
+      w.set_title(e.payload()).unwrap();
+      let _=last.emit("seen",e.id());
+    }
+ });
+ let root=state.handle().clone();
+ state.once_any("select",move |ev|{
+   if let Some(v)=root.get_webview("editor"){
+      v.emit_str("ready",ev.payload().to_string()).unwrap();
+   }
+ });
+ let handle=state.handle().clone();
+ state.listen("edit",move |ev|{
+   if let Some(w)=handle.get_window("editor"){
+      w.set_title(ev.payload()).unwrap();
+   }
+ });`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+	for _, want := range []string{
+		`gourirt.EventsFor(window2)`, `events.Listen("refresh"`,
+		`window1.SetTitle(event.Payload())`, `window3.SetResizable(false)`,
+		`events.Emit("quoted", event.Payload())`, `events.EmitStr("raw", event.Payload())`,
+		`gourirt.EventsFor(window3)`, `events.Once("open"`, `window1.Show()`,
+		`gourirt.EventsFor(window3)`, `events.ListenAny("dismiss"`,
+		`events.Unlisten(event.ID())`, `events.Unlisten(subscription)`,
+		`events.Listen("focus"`, `if window0, ok := gourirt.GetWebviewWindow(app, "editor"); ok`,
+		`window0.SetTitle(event.Payload())`, `events.Emit("seen", event.ID())`,
+		`events.OnceAny("select"`, `if _, ok := gourirt.GetWebview(app, "editor"); ok`,
+		`events.EmitStr("ready", event.Payload())`,
+		`events.Listen("edit"`, `if window0, ok := gourirt.GetWindow(app, "editor"); ok`,
+		`window0.SetTitle(event.Payload())`,
+	} {
+		var ok bool
+		if _, main, ok = strings.Cut(main, want); !ok {
+			t.Fatalf("missing or reordered %s: %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
 func TestUnresolvedSetupListeners(t *testing.T) {
 	const start = `let copy=state.handle().clone();
  state.listen("first",move |e|{let _=copy.emit("echo",e.payload());});
  let h=state.handle().clone();`
 	for _, stmt := range []string{
 		`other.listen("second",move |e|{let _=h.emit("done",e.payload());});`,
+		`state.listen("second",move |e|{if let Some(w)=other.get_window("main"){w.show().unwrap();}});`,
+		`state.listen("second",move |e|{if let Some(w)=h.get_webview("main"){w.set_title(e.payload()).unwrap();}});`,
+		`state.listen("second",move |e|{if let Some(w)=h.get_webview_window(name()){w.show().unwrap();}});`,
+		`state.listen("second",move |e|{if let Some(w)=h.get_window("main"){w.set_title(other.payload()).unwrap();}});`,
+		`state.listen("second",move |e|{if let Some(w)=h.get_window("main"){w.show().unwrap();}else{record(e)}});`,
+		`state.listen("second",move |e|{if let Some(w)=h.get_window("main"){w.show().unwrap();}record(e)});`,
+		`state.listen("second",move |e|{if let Some(e)=h.get_window("main"){e.set_title(e.payload()).unwrap();}});`,
 		`state.listen(dynamic(),move |e|{let _=h.emit("done",e.payload());});`,
 		`state.listen("second",move |e|{let _=h.emit("done",other.payload());});`,
 		`state.listen("second",move |e|{let _=other.emit("done",e.payload());});`,

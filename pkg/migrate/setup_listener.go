@@ -29,7 +29,7 @@ var registerEvent = regexp.MustCompile(`^([a-zA-Z_]\w*(?:\s*\.\s*handle\s*\(\s*\
 // preceding AppHandle clone captured by the callback. Window clones are
 // already tracked by the enclosing block. Emitting and unlistening use
 // the shared manager, but the registration itself must keep its target.
-func (p *menuParser) nativeListener(stmt, rest, masked string, bindings map[string]*setupStep) (string, int) {
+func (p *menuParser) nativeListener(stmt, rest, masked string, lookup func(string) *setupStep) (string, int) {
 	consumed := 0
 	next := func() string {
 		n := setupTerminator(masked[consumed:])
@@ -43,7 +43,7 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, bindings map[stri
 	capture := ""
 	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && strings.Join(strings.Fields(stmt[len(decl[0]):]), "") == p.app+".handle().clone()" {
 		capture = decl[1]
-		if capture == "_" || capture == p.app || bindings[capture] != nil {
+		if capture == "_" || capture == p.app || lookup(capture) != nil {
 			return "", 0
 		}
 		stmt = next()
@@ -51,7 +51,7 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, bindings map[stri
 	id := ""
 	if decl := setupLet.FindStringSubmatch(stmt); decl != nil {
 		id = decl[1]
-		if id == p.app || bindings[id] != nil || id == capture {
+		if id == p.app || lookup(id) != nil || id == capture {
 			return "", 0
 		}
 		stmt = stmt[len(decl[0]):]
@@ -64,7 +64,7 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, bindings map[stri
 			start := consumed
 			unlisten := strings.Join(strings.Fields(next()), "")
 			via, ok := strings.CutSuffix(unlisten, ".unlisten("+id+")")
-			if ok && (p.appRef(via) || bindings[via] != nil) {
+			if ok && (p.appRef(via) || lookup(via) != nil) {
 				assign, cancel = "subscription,err:=", target+".Unlisten(subscription)\n"
 			} else {
 				consumed = start
@@ -113,7 +113,7 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, bindings map[stri
 	if m == nil {
 		return "", 0
 	}
-	win := bindings[m[1]]
+	win := lookup(m[1])
 	if win == nil && !p.appRef(m[1]) && m[1] != capture {
 		return "", 0
 	}
@@ -135,15 +135,8 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, bindings map[stri
 	if matchesOuterDelim(body, '{', '}') {
 		body = strings.TrimSpace(body[1 : len(body)-1])
 	}
-	if decl := setupLet.FindStringSubmatch(body); decl != nil && decl[1] == "_" {
-		body = body[len(decl[0]):]
-	}
-	receiver, _ := readIdent(body, 0)
-	if receiver == "" || receiver == closure[1] || (receiver != capture && bindings[receiver] == nil) {
-		return "", 0
-	}
-	h := desktopListener{pluginBuilder: p.pluginBuilder, app: receiver, event: closure[1], native: true}
-	actions := h.statements(body, "")
+	h := desktopListener{pluginBuilder: p.pluginBuilder, app: capture, event: closure[1], native: lookup}
+	actions := h.nativeActions(body)
 	if actions == "" {
 		return "", 0
 	}
@@ -162,11 +155,83 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, bindings map[stri
 `, src, assign, rustIdentToGoPascal(m[2]), name, actions, cancel), consumed
 }
 
+// Resolve an if-let inside the callback each time. Keeping a setup-time
+// handle would miss windows created or replaced after registration.
+func (h desktopListener) nativeActions(body string) string {
+	m := setupIfLet.FindStringSubmatch(body)
+	if m == nil {
+		return h.statements(body, "")
+	}
+	if m[1] != "Some" || m[2] == "_" || m[2] == h.event || h.app == "" || h.app == h.event {
+		return ""
+	}
+	expr := body[len(m[0]):]
+	p := setupParser{pluginBuilder: h.pluginBuilder, app: h.app}
+	method := "GetWebviewWindow"
+	label, end := p.lookup(expr)
+	if match := nativeLookup.FindStringSubmatch(expr); match != nil && match[1] == h.app {
+		arg, stop := setupArguments(expr, len(match[0])-1)
+		method, label, end = rustIdentToGoPascal(match[2]), h.label(arg), stop
+	}
+	if label == "" || end == 0 {
+		return ""
+	}
+	inside, tail, ok := eventBlock(strings.TrimSpace(expr[end:]))
+	if !ok || tail != "" && tail != ";" {
+		return ""
+	}
+	// Setup variables start at 1. Reserve window0 for this local binding.
+	local := &setupStep{nativeView: method == "GetWebview"}
+	outer := h.native
+	h.native = func(name string) *setupStep {
+		if name == m[2] {
+			return local
+		}
+		return outer(name)
+	}
+	actions := h.statements(inside, "")
+	if actions == "" {
+		return ""
+	}
+	handle := local.handle
+	if handle == "" {
+		handle = "_"
+	}
+	return fmt.Sprintf("if %s,ok:=gourirt.%s(app,%s);ok{\n%s}\n", handle, method, label, actions)
+}
+
+// The receiver of listen selects the event target. Emissions and unlisten
+// share a registry, but window actions must use the original captured handle.
+func (h desktopListener) nativeAction(receiver, expr string) (string, bool) {
+	if receiver == h.event || receiver == "_" {
+		return "", false
+	}
+	win := h.native(receiver)
+	if win == nil && receiver != h.app {
+		return "", false
+	}
+	if h.event != "_" && strings.Join(strings.Fields(expr), "") == ".unlisten("+h.event+".id())" {
+		return "events.Unlisten(event.ID())", true
+	}
+	if win != nil && !win.nativeView {
+		if method, arg, end := setupNextMethod(expr, 0); method == "set_title" && h.nativePayload(arg, true) == "event.Payload()" {
+			if tail, drop, ok := setupResult(expr, end); ok && tail == "" {
+				return win.use() + ".SetTitle(event.Payload())", drop
+			}
+			return "", false
+		}
+		if call, drop := h.eventWindowAction(expr); call != "" {
+			return win.use() + "." + call, drop
+		}
+	}
+	return h.receiverCall("events", expr)
+}
+
 // Native event payloads are serialized JSON. Passing one to emit sends a
 // string, whereas emit_str forwards the serialized value without quoting it.
 func (h desktopListener) nativePayload(expr string, raw bool) string {
-	if h.event != "_" {
-		switch strings.TrimPrefix(strings.Join(strings.Fields(expr), ""), h.event) {
+	if rest, ok := strings.CutPrefix(strings.Join(strings.Fields(expr), ""), h.event); ok && h.event != "_" {
+		switch rest {
 		case ".payload()", ".payload().to_owned()", ".payload().to_string()", ".payload().into()":
 			return "event.Payload()"
 		case ".id()":

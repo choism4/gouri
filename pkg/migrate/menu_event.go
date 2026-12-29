@@ -14,7 +14,7 @@ type desktopListener struct {
 	app, event string
 	window     bool
 	tray, icon bool
-	native     bool
+	native     func(string) *setupStep
 	boundValue func(string) string
 	boundLabel string
 }
@@ -187,7 +187,17 @@ func (h desktopListener) statements(body, window string) string {
 		expr := strings.TrimSpace(stmt[pos:])
 		var call string
 		var discard bool
-		if window != "" {
+		if h.native != nil {
+			call, discard = h.nativeAction(receiver, expr)
+			if call == "" {
+				return ""
+			}
+			if discard {
+				// A bare call also works for Unlisten, which returns no value.
+				fmt.Fprintln(&b, call)
+				continue
+			}
+		} else if window != "" {
 			if receiver != window {
 				return ""
 			}
@@ -220,15 +230,7 @@ func (h desktopListener) statements(body, window string) string {
 				}
 				expr = expr[m[1]:]
 			}
-			src := "app"
-			if h.native {
-				if h.event != "_" && strings.Join(strings.Fields(expr), "") == ".unlisten("+h.event+".id())" {
-					b.WriteString("events.Unlisten(event.ID())\n")
-					continue
-				}
-				src = "events"
-			}
-			call, discard = h.receiverCall(src, expr)
+			call, discard = h.receiverCall("app", expr)
 			if call == "" {
 				return ""
 			}
@@ -270,7 +272,7 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 		}
 	case "emit", "emit_to", "emit_str", "emit_str_to":
 		raw := strings.HasPrefix(m[1], "emit_str")
-		if raw && !h.native {
+		if raw && h.native == nil {
 			return "", false
 		}
 		var target string
@@ -305,7 +307,7 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 			payload = h.boundLabel
 		case value != "":
 			payload = value
-		case h.native:
+		case h.native != nil:
 			payload = h.nativePayload(payload, raw)
 		case h.tray && h.event != "_" && (payload == h.event || payload == "&"+h.event || payload == h.event+".clone()"):
 			payload = "event"

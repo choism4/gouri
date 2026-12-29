@@ -197,14 +197,13 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 	menus := menuParser{pluginBuilder: p.pluginBuilder, app: p.app, locals: map[string]*menuNode{}}
 	// Both types of window own a menu. A standalone webview never
 	// provides one, even when it shares a label with a window.
+	eventHandle := func(name string) *setupStep { return native.eventHandle(name, bindings) }
 	menuWindow := func(name string) *setupStep {
-		if target, ok := native.handles[name]; ok {
-			if target.nativeView {
-				return nil
-			}
-			return target
+		target := eventHandle(name)
+		if target != nil && target.nativeView {
+			return nil
 		}
-		return bindings[name]
+		return target
 	}
 	for pos := 0; ; {
 		pos = skipSpacesAndNewlines(body, pos)
@@ -329,7 +328,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				steps = append(steps, step)
 				continue
 			}
-			if code, n := menus.nativeListener(stmt, body[pos:], masked[pos:], bindings); code != "" {
+			if code, n := menus.nativeListener(stmt, body[pos:], masked[pos:], eventHandle); code != "" {
 				step.statement = code
 				steps = append(steps, step)
 				pos += n

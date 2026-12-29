@@ -92,6 +92,21 @@ to := gourirt.EventTarget{Kind: gourirt.TargetWebviewWindow, Label: "editor"}
 return gourirt.EmitTo(app, to, "selection", selection)
 ```
 
+Use `gourirt.EventsFor(handle)` for native subscriptions. In `setup`,
+migration keeps `listen`, `listen_any`, `once` and `once_any` on the
+app, window, webview or webview window that registered them. A callback
+can change a captured window's title, visibility or other supported flags
+and send a reply. An `if let Some(w) = handle.get_webview_window("editor")`
+inside the callback looks up the window on each delivery. This also works
+for `get_window` and `get_webview`. A closed window and a new one with the
+same label need not have the same listeners.
+
+`event.Payload()` is JSON text. For example, an incoming string arrives with
+its surrounding quotes. `events.Emit("out", event.Payload())` sends that
+text as a string. `events.EmitStr("out", event.Payload())` forwards the
+original JSON value. Keep an unsupported callback together when porting it
+manually, including its registration and any `Unlisten` calls.
+
 Menu and tray migration recognizes `emit_to` with a static label or Tauri
 `EventTarget` constructor. It uses the same listener registry as the JS
 API. An unresolved target leaves the callback for a manual port.
