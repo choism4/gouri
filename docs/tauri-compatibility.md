@@ -458,6 +458,13 @@ optional `else` block. For instance, an app can show a window if it exists
 and build it from configuration otherwise. The two branches can refer to
 earlier windows. A local binding ends with its block.
 
+Migration also handles `if let Ok(w) = builder.build()` and
+`if let Some(w) = builder.build().ok()`. A successful build binds the new
+window inside the block. A duplicate label takes the optional `else`
+branch, even if the previous window is still open. A `?` on
+`from_config(…)?` still propagates a configuration error before either
+branch runs.
+
 The lookup returns a `runtime.WebviewWindow`. Its `SetSize` and
 `SetPosition` methods accept logical or physical coordinates. For example,
 `w.SetSize(gourirt.LogicalSize{Width: 402.5, Height: 267.25})` keeps the

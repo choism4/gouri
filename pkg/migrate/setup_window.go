@@ -122,35 +122,35 @@ func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []*s
 	}
 }
 
-func (b *pluginBuilder) creation(app, body string, call []string) (*setupWindow, bool) {
+func (b *pluginBuilder) creation(app, body string, call []string) (*setupWindow, int) {
 	if b.scope.pluginPath(call[1]) != "tauri::WebviewWindowBuilder" {
-		return nil, false
+		return nil, 0
 	}
 	open := len(call[0]) - 1
 	end, _ := matchBalanced(body, open, '(', ')')
 	if end <= open+1 || body[end-1] != ')' {
-		return nil, false
+		return nil, 0
 	}
 	window, ok := b.setupWindow(app, call[2], body[open+1:end-1])
 	if !ok {
-		return nil, false
+		return nil, 0
 	}
 	pos := end
 	if window.index >= 0 {
 		pos, ok = consumeBuilderResult(body, pos)
 		if !ok {
-			return nil, false
+			return nil, 0
 		}
 	}
 	for {
 		method := setupMethod.FindStringSubmatch(body[pos:])
 		if method == nil {
-			return nil, false
+			return nil, 0
 		}
 		open = pos + len(method[0]) - 1
 		end, _ = matchBalanced(body, open, '(', ')')
 		if end <= open+1 || body[end-1] != ')' {
-			return nil, false
+			return nil, 0
 		}
 		arg := strings.TrimSpace(body[open+1 : end-1])
 		pos = end
@@ -159,12 +159,11 @@ func (b *pluginBuilder) creation(app, body string, call []string) (*setupWindow,
 		}
 		option := b.windowEdit(method[1], arg)
 		if option == "" {
-			return nil, false
+			return nil, 0
 		}
 		window.edits = append(window.edits, option)
 	}
-	window.discard, ok = setupResult(body, pos)
-	return &window, ok
+	return &window, pos
 }
 
 func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow, bool) {

@@ -126,6 +126,11 @@ func TestSetupIfLetSome(t *testing.T) {
 
 func TestSetupIfLetDefersUnknownConditions(t *testing.T) {
 	for _, expr := range []string{
+		`if let Ok(w)=state.get_webview_window("tools"){w.hide()?;}`,
+		`if let Some(w)=View::new(state,"tools",tauri::WebviewUrl::default()).build(){w.show()?;}`,
+		`if let Some(w)=View::new(state,"tools",tauri::WebviewUrl::default()).build().ok().filter(check){w.show()?;}`,
+		`if let Ok(w)=View::new(state,"tools",tauri::WebviewUrl::default()).build().map(check){w.show()?;}`,
+		`if let Ok(w)=View::new(state,"tools",tauri::WebviewUrl::default()).build(){w.hide()?;} else { app_hook()?; }`,
 		`if let Some(w)=other.get_webview_window("tools"){w.hide()?;}`,
 		`if let Some(w)=state.get_webview_window(current()){w.hide()?;}`,
 		`if let Some(w)=state.get_webview_window("tools"){w.hide()?;} w.show()?;`,
@@ -167,6 +172,41 @@ func TestSetupDiscardedWindowResults(t *testing.T) {
 		"_ = window1.SetSize(", ".SetTitle(\"Existing\")", "if _, err := gourirt.WebviewWindowBuilderFromConfig(", ".BuildOptional(); err != nil",
 		`_, _ = gourirt.NewWebviewWindowBuilder(app, "aux", "index.html").Build()`,
 		`if !ok {`, ".SetFocus(); err != nil", "if err := window1.Show(); err != nil", `if err := window1.SetTitle("Ready"); err != nil`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSetupBuildBranches(t *testing.T) {
+	source := desktopSetupSource(`
+ let host=state.get_webview_window("main").unwrap();
+ if let Ok(host) = View::new(state,"extra",tauri::WebviewUrl::default())
+   .title("ready {now}").build() {
+   host.set_title("Inside")?;
+   if let Some(w)=View::from_config(state,&state.config().app.windows[1])?.build().ok() {
+    w.hide().ok();
+    host.set_title("both")?;
+   }
+ } else { host.set_title("kept")?; }
+ if let Ok(_) = View::new(state,"last",tauri::WebviewUrl::default()).build() {
+  host.set_title("last")?;
+ }
+ host.show()?;
+ `)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	for _, want := range []string{
+		"gourirt.WithSetup(", "window1, ok := gourirt.GetWebviewWindow",
+		`.Title("ready {now}").BuildOptional(); err != nil`,
+		"else if created != nil", "window2, ok := gourirt.GetWebviewWindow(app, created.ID())",
+		`window2.SetTitle("Inside")`, "gourirt.WebviewWindowBuilderFromConfig(app, cfg.App.Windows[1]).BuildOptional()",
+		"window4, ok := gourirt.GetWebviewWindow(app, created.ID())", "_ = window4.Hide()",
+		`window2.SetTitle("both")`, "} else {", `window1.SetTitle("kept")`,
+		`"last", "index.html").BuildOptional()`, `window1.SetTitle("last")`, "window1.Show()",
 	} {
 		var ok bool
 		_, main, ok = strings.Cut(main, want)

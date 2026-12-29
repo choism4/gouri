@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// A step creates, looks up or changes one window. A conditional lookup has
-// separate steps for a matching window and a missing window.
+// A step creates, looks up or changes one window. A conditional lookup or
+// creation has separate steps for success and failure.
 type setupStep struct {
 	id                int
 	optional, discard bool
@@ -21,9 +21,9 @@ type setupStep struct {
 }
 
 var (
-	setupIfLet  = regexp.MustCompile(`^if\s+let\s+Some\s*\(\s*([a-zA-Z_]\w*)\s*\)\s*=\s*`)
+	setupIfLet  = regexp.MustCompile(`^if\s+let\s+(Some|Ok)\s*\(\s*([a-zA-Z_]\w*)\s*\)\s*=\s*`)
 	setupElse   = regexp.MustCompile(`^\s*else\b`)
-	setupOK     = regexp.MustCompile(`^\.\s*ok\s*\(\s*\)$`)
+	setupOK     = regexp.MustCompile(`^\s*\.\s*ok\s*\(\s*\)`)
 	setupLet    = regexp.MustCompile(`^let\s+([a-zA-Z_]\w*)\s*=\s*`)
 	setupLookup = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(?:handle\s*\(\s*\)\s*\.\s*)?get_webview_window\s*\(`)
 )
@@ -68,6 +68,34 @@ func (p *setupParser) lookup(expr string) (label string, end int) {
 	return p.label(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ",")), end
 }
 
+// A lookup returns Option. A build returns Result, which can be converted
+// to Option by .ok(). Do not strip ? from a preceding from_config call.
+func (p *setupParser) condition(expr, kind string, step *setupStep) int {
+	if kind == "Some" {
+		if label, end := p.lookup(expr); label != "" {
+			step.label = label
+			return end
+		}
+	}
+	call := setupConstructor.FindStringSubmatch(expr)
+	if call == nil {
+		return 0
+	}
+	w, end := p.creation(p.app, expr, call)
+	if w == nil {
+		return 0
+	}
+	if kind == "Some" {
+		suffix := setupOK.FindStringIndex(expr[end:])
+		if suffix == nil {
+			return 0
+		}
+		end += suffix[1]
+	}
+	step.build = w
+	return end
+}
+
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	var steps []*setupStep
 	masked := maskRustLiterals(body)
@@ -79,19 +107,16 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 		p.next++
 		step := &setupStep{id: p.next}
 		if guard := setupIfLet.FindStringSubmatch(body[pos:]); guard != nil {
-			if guard[1] == p.app {
-				return nil, false
-			}
+			kind, name := guard[1], guard[2]
 			pos += len(guard[0])
-			label, n := p.lookup(body[pos:])
-			if label == "" {
+			n := p.condition(body[pos:], kind, step)
+			if name == p.app || n == 0 {
 				return nil, false
 			}
-			step.label = label
 			step.optional = true
 			child := maps.Clone(bindings)
-			if guard[1] != "_" {
-				child[guard[1]] = step
+			if name != "_" {
+				child[name] = step
 			}
 			var ok bool
 			step.present, pos, ok = p.braced(body, pos+n, child)
@@ -137,7 +162,12 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			receiver = step
 			tail = strings.TrimSpace(stmt[next:])
 		} else if call := setupConstructor.FindStringSubmatch(stmt); call != nil {
-			w, ok := p.creation(p.app, stmt, call)
+			w, end := p.creation(p.app, stmt, call)
+			if w == nil {
+				return nil, false
+			}
+			var ok bool
+			w.discard, ok = setupResult(stmt, end)
 			if !ok || w.discard && binding != "" && binding != "_" {
 				return nil, false
 			}
@@ -181,7 +211,7 @@ func (p *setupParser) braced(body string, pos int, bindings map[string]*setupSte
 // A trailing ? or unwrap still runs before a wildcard binding.
 func setupResult(expr string, end int) (discard, ok bool) {
 	tail := strings.TrimSpace(expr[end:])
-	if tail == "" || setupOK.MatchString(tail) {
+	if m := setupOK.FindStringIndex(tail); tail == "" || m != nil && m[1] == len(tail) {
 		return true, true
 	}
 	stop, ok := consumeBuilderResult(expr, end)
@@ -236,6 +266,15 @@ func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
 	return rustIdentToGoPascal(match[1]) + "(" + arg + ")", discard
 }
 
+func writeSetupBranches(code *strings.Builder, step *setupStep) {
+	writeSetupSteps(code, step.present)
+	if len(step.absent) != 0 {
+		code.WriteString("}else{\n")
+		writeSetupSteps(code, step.absent)
+	}
+	code.WriteString("}\n")
+}
+
 func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 	for _, step := range steps {
 		if step.call != "" {
@@ -256,6 +295,14 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 				init = fmt.Sprintf("gourirt.NewWebviewWindowBuilder(app,%s,%s)", w.label, w.url)
 			}
 			builder := init + strings.Join(w.edits, "")
+			if step.optional {
+				fmt.Fprintf(code, "if created,err:=%s.BuildOptional();err!=nil{return fmt.Errorf(\"configure window in setup: %%w\",err)}else if created!=nil{\n", builder)
+				if step.handle != "" {
+					fmt.Fprintf(code, "%s,ok:=gourirt.GetWebviewWindow(app,created.ID())\nif !ok{return fmt.Errorf(\"window %%q missing in setup\",created.ID())}\n", step.handle)
+				}
+				writeSetupBranches(code, step)
+				continue
+			}
 			create := builder + ".Build()"
 			if w.discard {
 				if w.index >= 0 {
@@ -279,12 +326,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 				handle = "_"
 			}
 			fmt.Fprintf(code, "if %s,ok:=%s;ok{\n", handle, get)
-			writeSetupSteps(code, step.present)
-			if len(step.absent) != 0 {
-				code.WriteString("}else{\n")
-				writeSetupSteps(code, step.absent)
-			}
-			code.WriteString("}\n")
+			writeSetupBranches(code, step)
 		} else if step.handle == "" {
 			fmt.Fprintf(code, "if _,ok:=%s;!ok{return fmt.Errorf(\"window %%q missing in setup\",%s)}\n", get, label)
 		} else {
