@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// A step acts on a menu or window. A conditional window lookup or creation
+// A step acts on a window, menu or tray. A conditional window lookup or creation
 // has separate steps for success and failure.
 type setupStep struct {
 	id                int
@@ -17,6 +17,7 @@ type setupStep struct {
 	tray              *setupTray
 	menu              *menuNode
 	menuHandler       string
+	trayHandler       string
 	build             *setupWindow
 	label             string
 	handle            string
@@ -284,6 +285,11 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 					return nil, false
 				}
 			}
+			if handler := menus.setupTrayListener(stmt); handler != "" {
+				step.trayHandler = handler
+				steps = append(steps, step)
+				continue
+			}
 			if handler, window := menus.setupListener(stmt, bindings); handler != "" {
 				if window != nil {
 					step.handle = window.use()
@@ -544,6 +550,10 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			step.tray.write(code)
 			continue
 		}
+		if step.trayHandler != "" {
+			fmt.Fprintf(code, "if err:=gourirt.OnTrayIconEvent(app,%s);err!=nil{return fmt.Errorf(\"register tray event in setup: %%w\",err)}\n", step.trayHandler)
+			continue
+		}
 		if step.menuHandler != "" {
 			if step.handle != "" {
 				fmt.Fprintf(code, "%s.OnMenuEvent(%s)\n", step.handle, step.menuHandler)
@@ -622,6 +632,9 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 func (s desktopSetup) option() string {
 	var code strings.Builder
 	code.WriteString(s.menu)
+	for _, handler := range s.trayEvents {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnTrayIconEvent(%s))\n", handler)
+	}
 	for _, handler := range s.menuEvents {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnMenuEvent(%s))\n", handler)
 	}

@@ -7,11 +7,13 @@ import (
 )
 
 // Translate whole listeners only. ID selection must refer to the incoming
-// menu event, and commands must target this app or a window it looks up.
-type menuListener struct {
+// menu or tray event. Commands must target the callback receiver or a
+// window obtained from its app handle.
+type desktopListener struct {
 	*pluginBuilder
 	app, event string
 	window     bool
+	tray, icon bool
 }
 
 func (b *pluginBuilder) menuHandler(expr string, window bool) string {
@@ -20,7 +22,7 @@ func (b *pluginBuilder) menuHandler(expr string, window bool) string {
 	if m == nil || m[1] == "_" || m[2] == "" || m[1] == m[2] {
 		return ""
 	}
-	h := menuListener{pluginBuilder: b, app: m[1], event: m[2], window: window}
+	h := desktopListener{pluginBuilder: b, app: m[1], event: m[2], window: window}
 	body := strings.TrimSpace(expr[len(m[0]):])
 	if matchesOuterDelim(body, '{', '}') {
 		body = strings.TrimSpace(body[1 : len(body)-1])
@@ -44,7 +46,7 @@ func (b *pluginBuilder) menuHandler(expr string, window bool) string {
 	return "func(app gourirt.MenuApp,id string){\n" + code + "\n}"
 }
 
-func (h menuListener) isID(s string) bool {
+func (h desktopListener) isID(s string) bool {
 	if h.event == "_" {
 		return false
 	}
@@ -56,7 +58,7 @@ func (h menuListener) isID(s string) bool {
 	return false
 }
 
-func (h menuListener) ifID(expr string) string {
+func (h desktopListener) ifID(expr string) string {
 	open := strings.IndexByte(maskRustLiterals(expr), '{')
 	if open < 0 {
 		return ""
@@ -79,7 +81,7 @@ func (h menuListener) ifID(expr string) string {
 	return ""
 }
 
-func (h menuListener) switchID(expr string) string {
+func (h desktopListener) switchID(expr string) string {
 	pos := strings.IndexByte(maskRustLiterals(expr), '{')
 	if pos < 0 || !h.isID(expr[:pos]) {
 		return ""
@@ -129,7 +131,7 @@ func (h menuListener) switchID(expr string) string {
 	return ""
 }
 
-func (h menuListener) actions(body string) string {
+func (h desktopListener) actions(body string) string {
 	if h.window {
 		return h.statements(body, h.app)
 	}
@@ -138,6 +140,14 @@ func (h menuListener) actions(body string) string {
 			return ""
 		}
 		expr := body[len(m[0]):]
+		if h.icon {
+			receiver, pos := readIdent(expr, 0)
+			match := trayHandle.FindStringIndex(expr[pos:])
+			if receiver != h.app || match == nil {
+				return ""
+			}
+			expr = h.app + expr[pos+match[1]:]
+		}
 		p := setupParser{pluginBuilder: h.pluginBuilder, app: h.app}
 		label, end := p.lookup(expr)
 		block, tail, ok := eventBlock(strings.TrimSpace(expr[end:]))
@@ -152,7 +162,7 @@ func (h menuListener) actions(body string) string {
 	}
 	return h.statements(body, "")
 }
-func (h menuListener) statements(body, window string) string {
+func (h desktopListener) statements(body, window string) string {
 	var b strings.Builder
 	for _, stmt := range splitTopLevel(body, ';') {
 		stmt = strings.TrimSpace(stmt)
@@ -190,6 +200,13 @@ func (h menuListener) statements(body, window string) string {
 			if receiver != h.app {
 				return ""
 			}
+			if h.icon {
+				m := trayHandle.FindStringIndex(expr)
+				if m == nil {
+					return ""
+				}
+				expr = expr[m[1]:]
+			}
 			call, discard = h.receiverCall("app", expr)
 			if call == "" {
 				return ""
@@ -204,7 +221,7 @@ func (h menuListener) statements(body, window string) string {
 	return b.String()
 }
 
-func (h menuListener) receiverCall(receiver, expr string) (string, bool) {
+func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 	m := setupMethod.FindStringSubmatch(expr)
 	if m == nil {
 		return "", false
@@ -233,8 +250,13 @@ func (h menuListener) receiverCall(receiver, expr string) (string, bool) {
 		}
 		payload := a[1]
 		switch {
+		case h.tray && h.event != "_" && (payload == h.event || payload == "&"+h.event || payload == h.event+".clone()"):
+			payload = "event"
 		case h.isID(payload):
 			payload = "id"
+			if h.tray {
+				payload = "event.ID"
+			}
 		case payload == "()":
 			payload = "nil"
 		case menuBool(payload):

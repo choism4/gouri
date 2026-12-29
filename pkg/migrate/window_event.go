@@ -12,11 +12,11 @@ import (
 var (
 	windowListener = regexp.MustCompile(`\.\s*on_window_event\s*\(`)
 	eventClosure   = regexp.MustCompile(`^(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*(?:,\s*([a-zA-Z_]\w*)\s*)?\|\s*`)
-	closePattern   = regexp.MustCompile(`^([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*\{\s*([^{}]*)\}\s*`)
+	eventVariant   = regexp.MustCompile(`^([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*\{\s*([^{}]*)\}\s*`)
 	closeField     = regexp.MustCompile(`^api(?:\s*:\s*([a-zA-Z_]\w*))?(?:\s*,\s*\.\.)?\s*,?$`)
-	closeIf        = regexp.MustCompile(`^if\s+let\s+`)
-	closeSource    = regexp.MustCompile(`^=\s*([a-zA-Z_]\w*)\s*`)
-	closeMatch     = regexp.MustCompile(`^match\s+([a-zA-Z_]\w*)\s*`)
+	eventIfLet     = regexp.MustCompile(`^if\s+let\s+`)
+	eventSource    = regexp.MustCompile(`^=\s*([a-zA-Z_]\w*)\s*`)
+	eventMatch     = regexp.MustCompile(`^match\s+([a-zA-Z_]\w*)\s*`)
 	emptyMatchArm  = regexp.MustCompile(`^,?\s*_\s*=>\s*\{\s*\}\s*,?$`)
 	labelGuard     = regexp.MustCompile(`^if\s+([a-zA-Z_]\w*)\s*\.\s*label\s*\(\s*\)\s*(==|!=)\s*`)
 	preventClose   = regexp.MustCompile(`^\.\s*prevent_close\s*\(\s*\)$`)
@@ -56,29 +56,57 @@ func (b *pluginBuilder) labelCondition(body string, resolve func(string) string)
 	return " && " + window + ".Label()" + m[2] + label, inner, true
 }
 
-// closeBranch accepts one if-let or a match with an empty wildcard arm.
-// The sender must come from this callback's event.
-func (b *pluginBuilder) closeBranch(body, event string) (api, inner string, ok bool) {
-	match := closeMatch.FindStringSubmatch(body)
+// A single if-let or a match with an empty wildcard arm. Preserve the
+// event source so a nested pattern cannot bind to an unrelated variable.
+type eventPattern struct{ variant, fields, body string }
+
+func singleEventPattern(body, event string) (eventPattern, bool) {
+	match := eventMatch.FindStringSubmatch(body)
 	if match != nil {
 		if match[1] != event {
-			return "", "", false
+			return eventPattern{}, false
 		}
 		arms, tail, ok := eventBlock(body[len(match[0]):])
 		if !ok || tail != "" {
-			return "", "", false
+			return eventPattern{}, false
 		}
 		body = arms
-	} else if prefix := closeIf.FindStringIndex(body); prefix != nil {
+	} else if prefix := eventIfLet.FindStringIndex(body); prefix != nil {
 		body = body[prefix[1]:]
 	} else {
+		return eventPattern{}, false
+	}
+	pat := eventVariant.FindStringSubmatch(body)
+	if pat == nil {
+		return eventPattern{}, false
+	}
+	v := eventPattern{variant: pat[1], fields: strings.TrimSpace(pat[2])}
+	tail := body[len(pat[0]):]
+	if match != nil {
+		arm, found := strings.CutPrefix(tail, "=>")
+		if !found {
+			return eventPattern{}, false
+		}
+		inner, rest, ok := eventBlock(strings.TrimSpace(arm))
+		v.body = inner
+		return v, ok && emptyMatchArm.MatchString(rest)
+	}
+	source := eventSource.FindStringSubmatch(tail)
+	if source == nil || source[1] != event {
+		return eventPattern{}, false
+	}
+	inner, rest, ok := eventBlock(tail[len(source[0]):])
+	v.body = inner
+	return v, ok && rest == ""
+}
+
+// A close handler must use the sender supplied by this event.
+func (b *pluginBuilder) closeBranch(body, event string) (api, inner string, ok bool) {
+	pat, ok := singleEventPattern(body, event)
+	if !ok || b.scope.pluginPath(pat.variant) != "tauri::WindowEvent::CloseRequested" {
 		return "", "", false
 	}
-	pat := closePattern.FindStringSubmatch(body)
-	if pat == nil || b.scope.pluginPath(pat[1]) != "tauri::WindowEvent::CloseRequested" {
-		return "", "", false
-	}
-	field := strings.TrimSpace(pat[2])
+	field := pat.fields
 	if field != ".." {
 		f := closeField.FindStringSubmatch(field)
 		if f == nil {
@@ -89,21 +117,7 @@ func (b *pluginBuilder) closeBranch(body, event string) (api, inner string, ok b
 			api = "api"
 		}
 	}
-	tail := body[len(pat[0]):]
-	if match != nil {
-		arm, found := strings.CutPrefix(tail, "=>")
-		if !found {
-			return "", "", false
-		}
-		inner, rest, ok := eventBlock(strings.TrimSpace(arm))
-		return api, inner, ok && emptyMatchArm.MatchString(rest)
-	}
-	source := closeSource.FindStringSubmatch(tail)
-	if source == nil || source[1] != event {
-		return "", "", false
-	}
-	inner, rest, ok := eventBlock(tail[len(source[0]):])
-	return api, inner, ok && rest == ""
+	return api, pat.body, true
 }
 
 // A builder receives its own Window. A window-local listener gets only

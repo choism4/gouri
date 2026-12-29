@@ -12,6 +12,9 @@ type desktopSetup struct {
 	steps            []*setupStep
 	manual           bool
 	tray             bool
+	trayEvents       []string
+	setupTrayEvents  bool
+	manualTrayEvents bool
 	events           []string
 	manualEvents     bool
 	menu             string
@@ -48,7 +51,7 @@ var (
 func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 	var plan desktopSetup
 	builders := 0
-	var hasSetup, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray bool
+	var hasSetup, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
 		if m.path != "crate" {
 			continue
@@ -64,14 +67,16 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 			builders++
 			hasSetupCall := strings.Contains(masked, "setup")
 			tray := hasSetupCall && mentionsSetupTray(m, masked)
+			trayEvents := trayEventCall.MatchString(masked)
 			setMenu := hasSetupCall && appSetMenu.MatchString(masked)
 			startup := hasSetupCall && mentionsSetupWindow(m, masked)
 			listeners := windowListener.MatchString(masked)
 			menu, menuEvents := appMenuCall.MatchString(masked), appMenuListener.MatchString(masked)
-			if !startup && !tray && !setMenu && !listeners && !menu && !menuEvents {
+			if !startup && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
+			hasTrayEvents = hasTrayEvents || trayEvents
 			hasSetMenu = hasSetMenu || setMenu
 			hasMenu = hasMenu || menu
 			hasMenuEvents = hasMenuEvents || menuEvents
@@ -85,6 +90,7 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 		plan = desktopSetup{}
 	}
 	plan.tray = hasTray
+	plan.manualTrayEvents = hasTrayEvents && len(plan.trayEvents) == 0 && !plan.setupTrayEvents
 	plan.setMenu = hasSetMenu || plan.setupMenu && !hasTray
 	plan.manualMenu = plan.manualMenu || hasMenu && plan.menu == "" && !plan.setupMenu
 	plan.manualMenuEvents = hasMenuEvents && len(plan.menuEvents) == 0 && !plan.setupMenuEvents
@@ -121,6 +127,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 	pos += len(builder[0])
 	var plan desktopSetup
 	var setup, menu bool
+	remainingTrays := len(trayEventCall.FindAllStringIndex(masked, -1))
 	remaining := len(windowListener.FindAllStringIndex(masked, -1))
 	remainingMenus := len(appMenuListener.FindAllStringIndex(masked, -1))
 	for {
@@ -149,6 +156,9 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 				registered := len(appMenuListener.FindAllStringIndex(body, -1))
 				remainingMenus -= registered
 				plan.setupMenuEvents = registered > 0
+				trays := len(trayEventCall.FindAllStringIndex(body, -1))
+				remainingTrays -= trays
+				plan.setupTrayEvents = trays > 0
 			}
 		case "menu":
 			if menu {
@@ -157,6 +167,11 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			menu = true
 			plan.menu = b.applicationMenu(fn.body[open+1 : end-1])
 			plan.manualMenu = plan.menu == ""
+		case "on_tray_icon_event":
+			if handler := b.trayHandler(fn.body[open+1:end-1], false); handler != "" {
+				plan.trayEvents = append(plan.trayEvents, handler)
+				remainingTrays--
+			}
 		case "on_menu_event":
 			if handler := b.menuHandler(fn.body[open+1:end-1], false); handler != "" {
 				plan.menuEvents = append(plan.menuEvents, handler)
@@ -173,6 +188,13 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			}
 			// Builder handlers share one registration order. Leave the whole
 			// group to the caller if any registration cannot be resolved.
+			if remainingTrays != 0 {
+				plan.trayEvents = nil
+				if plan.setupTrayEvents {
+					plan.steps = withoutTrayListeners(plan.steps)
+					plan.setupTrayEvents = false
+				}
+			}
 			if remainingMenus != 0 {
 				plan.menuEvents = nil
 				if plan.setupMenuEvents {

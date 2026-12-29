@@ -8,9 +8,24 @@ import (
 // A tray created by setup enters the app's resources only when build
 // succeeds. It must not become a configuration tray or an app menu.
 type setupTray struct {
-	options     string
-	menuHandler string
-	discard     bool
+	options      string
+	menuHandler  string
+	eventHandler string
+	discard      bool
+}
+
+// A single tray glob can supply the builder and its event enums. Avoid
+// guessing when another glob or an explicit import can supply the name.
+func (m *rustModule) trayPath(name string) string {
+	path := m.pluginPath(name)
+	if len(m.globs) == 1 && m.globs[0] == m.path+"::tauri::tray" {
+		root, _, _ := strings.Cut(path, "::")
+		switch root {
+		case "TrayIconBuilder", "TrayIconEvent", "MouseButton", "MouseButtonState":
+			return "tauri::tray::" + path
+		}
+	}
+	return path
 }
 
 func mentionsSetupTray(m *rustModule, masked string) bool {
@@ -18,7 +33,7 @@ func mentionsSetupTray(m *rustModule, masked string) bool {
 		return true
 	}
 	for _, call := range rustPluginCall.FindAllStringSubmatch(masked, -1) {
-		switch m.pluginPath(call[1]) {
+		switch m.trayPath(call[1]) {
 		case "tauri::tray::TrayIconBuilder::new", "tauri::tray::TrayIconBuilder::with_id":
 			return true
 		}
@@ -42,9 +57,7 @@ func (p *menuParser) tray(stmt string, bindings map[string]*setupStep) *setupTra
 	if m == nil {
 		return nil
 	}
-	kind := p.scope.pluginPath(m[1])
-	glob := len(p.scope.globs) == 1 && p.scope.globs[0] == p.scope.path+"::tauri::tray"
-	if kind != "tauri::tray::TrayIconBuilder" && !(kind == "TrayIconBuilder" && glob) {
+	if p.scope.trayPath(m[1]) != "tauri::tray::TrayIconBuilder" {
 		return nil
 	}
 	open := len(m[0]) - 1
@@ -93,6 +106,13 @@ func (p *menuParser) tray(stmt string, bindings map[string]*setupStep) *setupTra
 			return nil
 		}
 		seen[key] = true
+		if key == "on_tray_icon_event" {
+			t.eventHandler = p.trayHandler(raw, true)
+			if t.eventHandler == "" {
+				return nil
+			}
+			continue
+		}
 		if key == "on_menu_event" {
 			// The closure itself has a comma between parameters.
 			t.menuHandler = p.menuHandler(raw, false)
@@ -180,6 +200,9 @@ func (p *menuParser) defaultTrayIcon(expr string) bool {
 
 func (t *setupTray) write(code *strings.Builder) {
 	options := t.options
+	if t.eventHandler != "" {
+		options += "OnTrayIconEvent:" + t.eventHandler + ","
+	}
 	if t.menuHandler != "" {
 		options += "OnMenuEvent:" + t.menuHandler + ","
 	}
