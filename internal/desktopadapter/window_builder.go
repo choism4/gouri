@@ -3,6 +3,7 @@
 package desktopadapter
 
 import (
+	"github.com/choism4/gouri/internal/desktopmonitor"
 	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -407,6 +408,19 @@ func NavigateWebview(v *tauri.Webview, raw string) error {
 		return err
 	}
 	return v.Navigate(u)
+}
+
+func (w *ManagedWebviewWindow) CurrentMonitor() (*desktopmonitor.Monitor, error) {
+	return desktopmonitor.Window{Window: w.Window}.CurrentMonitor()
+}
+func (w *ManagedWebviewWindow) PrimaryMonitor() (*desktopmonitor.Monitor, error) {
+	return desktopmonitor.Window{Window: w.Window}.PrimaryMonitor()
+}
+func (w *ManagedWebviewWindow) MonitorFromPoint(x, y float64) (*desktopmonitor.Monitor, error) {
+	return desktopmonitor.Window{Window: w.Window}.MonitorFromPoint(x, y)
+}
+func (w *ManagedWebviewWindow) AvailableMonitors() ([]desktopmonitor.Monitor, error) {
+	return desktopmonitor.Window{Window: w.Window}.AvailableMonitors()
 }
 
 func (w *ManagedWebviewWindow) URL() (string, error) {

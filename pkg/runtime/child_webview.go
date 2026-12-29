@@ -78,8 +78,8 @@ func (b *WindowBuilder) Build() (Window, error) {
 		native = edit(native)
 	}
 	if b.parentSet {
-		parent, ok := b.parent.(*tauri.Window)
-		if !ok || parent == nil || m.GetWindow(parent.Label()) != parent {
+		parent := desktopWindow(b.parent)
+		if parent == nil || m.GetWindow(parent.Label()) != parent {
 			native.Close()
 			return nil, &tauri.Error{Kind: tauri.ErrKindWindowNotFound}
 		}
@@ -93,7 +93,7 @@ func (b *WindowBuilder) Build() (Window, error) {
 	if err != nil {
 		return nil, err
 	}
-	return w, nil
+	return windowHandle(w), nil
 }
 
 func (b *WindowBuilder) Title(value string) *WindowBuilder {
@@ -270,8 +270,8 @@ func (b *WebviewBuilder) Build(parent Window, position WindowPosition, size Wind
 	if b.err != nil {
 		return nil, b.err
 	}
-	w, ok := parent.(*tauri.Window)
-	if !ok || w == nil || w.GetWindow(w.Label()) != w {
+	w := desktopWindow(parent)
+	if w == nil || w.GetWindow(w.Label()) != w {
 		return nil, &tauri.Error{Kind: tauri.ErrKindWindowNotFound}
 	}
 	if position == nil || size == nil {
@@ -303,8 +303,8 @@ func (b *WebviewBuilder) Build(parent Window, position WindowPosition, size Wind
 // WebviewsForWindow returns the views currently parented by this exact
 // window. The order, like Tauri's map traversal, is unspecified.
 func WebviewsForWindow(parent Window) []Webview {
-	w, ok := parent.(*tauri.Window)
-	if !ok || w == nil {
+	w := desktopWindow(parent)
+	if w == nil {
 		return nil
 	}
 	var out []Webview

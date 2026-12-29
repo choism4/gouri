@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -149,5 +150,66 @@ func TestWindowControls(t *testing.T) {
 		if got := fake.TakeLog(); !slices.Equal(got, want) {
 			t.Fatalf("%T controls: got %q, want %q", w, got, want)
 		}
+	}
+}
+
+func TestWindowDisplaySnapshots(t *testing.T) {
+	for _, version := range []string{"2.5.1", "2.6.0", "2.13.1"} {
+		t.Run(version, func(t *testing.T) {
+			app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true, TauriCrateVersion: version})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer app.Close()
+			handle := appHandle{app.Handle()}
+			first, err := NewWindowBuilder(handle, "parent").Build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = tauri.NewWebviewWindowBuilder(app.Handle(), "editor", tauriutils.DefaultWebviewUrl()).Build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			parent, ok := handle.GetWindow("editor")
+			if !ok {
+				t.Fatal("expected a parent")
+			}
+			view, ok := handle.GetWebview("editor")
+			if !ok {
+				t.Fatal("expected a webview")
+			}
+			if view.Window() != parent || parent != handle.Windows()["editor"] || parent == first {
+				t.Fatal("wrong parent identity")
+			}
+			pair, ok := handle.GetWebviewWindow("editor")
+			if !ok {
+				t.Fatal("expected a pair")
+			}
+			for _, w := range []WindowControls{first, parent, pair, view.Window()} {
+				m, err := w.CurrentMonitor()
+				if err != nil || m == nil || m.Name == nil || *m.Name != "fake" || (m.WorkArea == nil) != (version == "2.5.1") {
+					t.Fatal("current", m, err)
+				}
+				*m.Name = "ignored"
+				if m.WorkArea != nil {
+					m.WorkArea.Size.Width = 99
+				}
+				p, err := w.PrimaryMonitor()
+				if err != nil || p == nil || p.Name == nil || *p.Name != "fake" || p.WorkArea != nil && p.WorkArea.Size.Width != 1920 {
+					t.Fatal("primary", p, err)
+				}
+				ms, err := w.AvailableMonitors()
+				if err != nil || len(ms) != 1 || !reflect.DeepEqual(ms[0], *p) {
+					t.Fatal("available", ms, err)
+				}
+				q, err := w.MonitorFromPoint(10.25, 34.75)
+				if err != nil || !reflect.DeepEqual(p, q) {
+					t.Fatal("point", q, err)
+				}
+				if q, err := w.MonitorFromPoint(-20000, 0); err != nil || q != nil {
+					t.Fatal("no match", q, err)
+				}
+			}
+		})
 	}
 }

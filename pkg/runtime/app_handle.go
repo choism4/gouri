@@ -104,14 +104,14 @@ func GetWebview(source any, label string) (Webview, bool) {
 
 func (a appHandle) GetWindow(label string) (Window, bool) {
 	if w := a.AppHandle.GetWindow(label); w != nil {
-		return w, true
+		return windowHandle(w), true
 	}
 	return nil, false
 }
 
 func (a appHandle) GetFocusedWindow() (Window, bool) {
 	if w := a.AppHandle.GetFocusedWindow(); w != nil {
-		return w, true
+		return windowHandle(w), true
 	}
 	return nil, false
 }
@@ -134,7 +134,7 @@ func (a appHandle) Windows() map[string]Window {
 	windows := a.AppHandle.Windows()
 	out := make(map[string]Window, len(windows))
 	for label, window := range windows {
-		out[label] = window
+		out[label] = windowHandle(window)
 	}
 	return out
 }

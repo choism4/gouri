@@ -1097,6 +1097,10 @@ independent maps. The values still operate on the original native objects.
 `app.PrimaryMonitor()`, `app.MonitorFromPoint(x, y)` and
 `app.AvailableMonitors()` return the same `tauricmd.Monitor` values as
 the window command helpers. This also works without an open window.
+For a specific `Window` or `WebviewWindow`, the same methods ask that
+window's dispatcher. Use `w.CurrentMonitor()` to find the display that
+contains that window, including a different window from the caller.
+A successful lookup may return nil if there is no matching display.
 Positions use physical coordinates. `WorkArea` is a pointer and is
 omitted on the wire for projects locked to Tauri before 2.6.
 

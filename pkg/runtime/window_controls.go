@@ -23,6 +23,11 @@ type WindowControls interface {
 	RunOnMainThread(func()) error
 	// OnWindowEvent listens on this window until it is destroyed.
 	OnWindowEvent(func(WindowEvent)) uint32
+	// A monitor lookup can succeed with no matching display.
+	CurrentMonitor() (*Monitor, error)
+	PrimaryMonitor() (*Monitor, error)
+	MonitorFromPoint(x, y float64) (*Monitor, error)
+	AvailableMonitors() ([]Monitor, error)
 	ScaleFactor() (float64, error)
 	InnerPosition() (PhysicalPosition, error)
 	OuterPosition() (PhysicalPosition, error)

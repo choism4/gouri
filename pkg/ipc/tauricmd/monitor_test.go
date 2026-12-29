@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/choism4/gouri/internal/desktopmonitor"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -19,8 +20,8 @@ func TestMonitorAndRectResults(t *testing.T) {
 		value any
 		want  string
 	}{
-		{monitorResult(m, false), `{"name":null,"size":{"width":1920,"height":1080},"position":{"x":-1920,"y":0},"scaleFactor":1.25}`},
-		{monitorResult(m, true), `{"name":null,"size":{"width":1920,"height":1080},"position":{"x":-1920,"y":0},"workArea":{"position":{"x":-1920,"y":24},"size":{"width":1920,"height":1056}},"scaleFactor":1.25}`},
+		{desktopmonitor.Snapshot(m, false), `{"name":null,"size":{"width":1920,"height":1080},"position":{"x":-1920,"y":0},"scaleFactor":1.25}`},
+		{desktopmonitor.Snapshot(m, true), `{"name":null,"size":{"width":1920,"height":1080},"position":{"x":-1920,"y":0},"workArea":{"position":{"x":-1920,"y":24},"size":{"width":1920,"height":1056}},"scaleFactor":1.25}`},
 		{DefaultRect(), `{"position":{"Logical":{"x":0,"y":0}},"size":{"Logical":{"width":0,"height":0}}}`},
 		{Rect{Position: Position{Physical: &PhysicalPosition[int32]{X: -9}}, Size: Size{Logical: &LogicalSize[float64]{Height: .25}}}, `{"position":{"Physical":{"x":-9,"y":0}},"size":{"Logical":{"width":0,"height":0.25}}}`},
 		{LogicalRect[float64, float32]{Position: LogicalPosition[float64]{Y: 3.75}, Size: LogicalSize[float32]{Width: .1}}, `{"position":{"x":0,"y":3.75},"size":{"width":0.1,"height":0}}`},
@@ -31,7 +32,7 @@ func TestMonitorAndRectResults(t *testing.T) {
 	}
 	name := "Secondary"
 	m.Name = &name
-	out := monitorResult(m, true)
+	out := desktopmonitor.Snapshot(m, true)
 	*out.Name = "Changed"
 	if name != "Secondary" {
 		t.Fatal("result retained the native name pointer")

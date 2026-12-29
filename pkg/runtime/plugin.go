@@ -117,7 +117,7 @@ func (b *PluginBuilder) OnWindowReady(fn func(Window)) *PluginBuilder {
 	}
 	return b.set(b.inner.OnWindowReady(func(w *tauri.Window) {
 		defer desktopadapter.GuardViewCallback("plugin_window_ready")
-		fn(w)
+		fn(windowHandle(w))
 	}))
 }
 

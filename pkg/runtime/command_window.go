@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/desktopmonitor"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/ipc/tauricmd"
@@ -54,8 +55,17 @@ type Webview interface {
 	Close() error
 }
 
+func windowHandle(w *tauri.Window) Window {
+	if w == nil {
+		return nil
+	}
+	return desktopmonitor.Window{Window: w}
+}
+
 func desktopWindow(owner any) *tauri.Window {
 	switch w := desktopManager(owner).(type) {
+	case desktopmonitor.Window:
+		return w.Window
 	case *tauri.Window:
 		return w
 	case *tauri.WebviewWindow:
@@ -72,11 +82,11 @@ func desktopWindow(owner any) *tauri.Window {
 
 type commandWebview struct{ *tauri.Webview }
 
-func (v commandWebview) Window() Window { return v.Webview.Window() }
+func (v commandWebview) Window() Window { return windowHandle(v.Webview.Window()) }
 
 func (v commandWebview) Reparent(window Window) error {
-	target, ok := window.(*tauri.Window)
-	if !ok || target == nil || v.Webview.AppHandle() != target.AppHandle() || v.GetWindow(target.Label()) != target {
+	target := desktopWindow(window)
+	if target == nil || v.Webview.AppHandle() != target.AppHandle() || v.GetWindow(target.Label()) != target {
 		return errors.New("reparent: expected a live window of the same application")
 	}
 	if v.GetWebview(v.Label()) != v.Webview {
@@ -123,7 +133,7 @@ func WindowFromContext(ctx context.Context) (Window, error) {
 	if err != nil {
 		return nil, err
 	}
-	return win, nil
+	return windowHandle(win), nil
 }
 
 // WebviewFromContext resolves a tauri::Webview command parameter. Calling
