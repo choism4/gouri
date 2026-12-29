@@ -959,6 +959,42 @@ are separate. Implement `DropResource()` when the Go value also needs to
 release a handle at teardown. This hook runs for a registration still in
 the table at teardown. The caller owns a taken or replaced value.
 
+### Custom protocols and app resources
+
+Keep the frontend's original `convertFileSrc` and `fetch` calls. Pass
+`gourirt.WithURISchemeProtocol("notes", load)` to `NewApp` for a Rust
+`register_uri_scheme_protocol` handler. The request retains the encoded
+URI, method, HTTP version, repeated headers and binary body. For example,
+a response from an in-memory document service can look like this.
+
+```go
+func load(owner gourirt.URISchemeContext, request gourirt.URIRequest) gourirt.URIResponse {
+    return gourirt.URIResponse{
+        Headers: http.Header{
+            "Content-Type": {"text/plain"},
+            "X-View":       {owner.WebviewLabel()},
+        },
+        Body: []byte("ready"),
+    }
+}
+```
+
+Use `net/http` for headers. Preserve the original access checks, CORS
+headers and range handling. `owner.AppHandle()` is the running app.
+`WithAsynchronousURISchemeProtocol` adds a third argument of type
+`gourirt.URISchemeResponder`. Call `Respond` once, optionally from a
+goroutine. A second call returns an error. These options keep the existing
+application origin and leave Tauri's built-in IPC protocol in place.
+
+For `on_web_resource_request`, call `OnWebResourceRequest` on the window
+or child webview builder. The callback takes a `gourirt.URIRequest` and
+a `*gourirt.URIResponse` and can edit the response in place. On Linux,
+WebKitGTK can share the first app protocol handler across webviews using
+the same web context. In that case a resource callback on the first
+view also affects the other views. The custom protocol context still
+reports the requesting view's label. Migration reports callbacks whose
+bodies need to be ported to Go.
+
 ### Webview callbacks
 
 `gourirt.WithOnWebviewPageLoad` receives a `gourirt.Webview` and the

@@ -68,6 +68,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if opts.AssetProvider != nil {
 		out = append(out, desktopapp.WithAssetProvider(opts.Scheme, opts.AssetProvider))
 	}
+	for scheme, fn := range opts.URISchemes {
+		out = append(out, desktopapp.WithURISchemeProtocol(scheme, nativeURIScheme(fn)))
+	}
 	if opts.ProtocolHandler != nil {
 		out = append(out, desktopapp.WithSchemeHandler(opts.Scheme, schemeAdapter(opts.ProtocolHandler, opts.DevMode)))
 	}

@@ -70,6 +70,7 @@ type ProtocolHandlerFunc func(ctx context.Context, method, rawURL string, header
 type AppOptions struct {
 	// States contains the typed registrations added by WithState.
 	States           []StateRegistration
+	URISchemes       map[string]AsyncURIHandler
 	RunEvent         RunEventHandler
 	Setup            func(core.App) error
 	Logger           *slog.Logger

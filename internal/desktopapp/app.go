@@ -51,6 +51,7 @@ var _ core.App = (*App)(nil)
 
 // settings are the options that nothing changes after New.
 type settings struct {
+	uriSchemes  map[string]tauri.AsyncProtocol
 	states      []func(*tauri.Builder) (*tauri.Builder, error)
 	setup       func() error
 	runEvent    tauri.RunCallback

@@ -22,11 +22,12 @@ import (
 )
 
 type Options struct {
-	DevMode  bool
-	Scheme   string
-	Provider core.AssetProvider
-	Handler  desktopadapter.SchemeHandler
-	Extra    map[string]desktopadapter.SchemeHandler
+	URISchemes map[string]tauri.AsyncProtocol
+	DevMode    bool
+	Scheme     string
+	Provider   core.AssetProvider
+	Handler    desktopadapter.SchemeHandler
+	Extra      map[string]desktopadapter.SchemeHandler
 	// Providers are those of the other schemes.
 	Providers map[string]core.AssetProvider
 	// Async has handlers that answer later, by scheme, instead of Handler and Extra.
@@ -100,7 +101,7 @@ func adapt(f route) desktopadapter.SchemeHandler {
 }
 
 func (o Options) schemes(app desktopadapter.Application) (desktopadapter.Schemes, *protocol.Router, error) {
-	s := desktopadapter.Schemes{DevMode: o.DevMode, Handlers: map[string]desktopadapter.SchemeHandler{}, Parser: o.Parser, RequestContext: o.RequestContext}
+	s := desktopadapter.Schemes{URISchemes: o.URISchemes, DevMode: o.DevMode, Handlers: map[string]desktopadapter.SchemeHandler{}, Parser: o.Parser, RequestContext: o.RequestContext}
 	s.Asset = func(scope interface{ IsAllowed(string) bool }) desktopadapter.SchemeHandler {
 		return adapt(protocol.NewAssetHandler(scope).WithRangeConfig(o.Range).Handle)
 	}

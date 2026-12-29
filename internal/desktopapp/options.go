@@ -32,6 +32,17 @@ func WithState[T any](value T) Option {
 	}
 }
 
+// WithURISchemeProtocol keeps native handlers independent of the primary
+// content provider and the single-value SchemeHandler interface.
+func WithURISchemeProtocol(name string, fn tauri.AsyncProtocol) Option {
+	return func(a *App) {
+		if a.set.uriSchemes == nil {
+			a.set.uriSchemes = make(map[string]tauri.AsyncProtocol)
+		}
+		a.set.uriSchemes[name] = fn
+	}
+}
+
 // WithRunEvent sets the callback passed to the native event loop.
 func WithRunEvent(fn tauri.RunCallback) Option {
 	return func(a *App) { a.set.runEvent = fn }

@@ -310,6 +310,12 @@ func Run(opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
+		if pluginBlock.desktop.uriProtocols {
+			warnings = append(warnings, "port the custom URI callbacks in main.go with gourirt.WithURISchemeProtocol or gourirt.WithAsynchronousURISchemeProtocol, using the original scheme names, webview labels and response headers")
+		}
+		if pluginBlock.desktop.resourceRequests {
+			warnings = append(warnings, "port on_web_resource_request with OnWebResourceRequest on the original webview builder before Build")
+		}
 		if pluginBlock.desktop.manualPage || pluginBlock.desktop.pageCallbacks && len(mainWritten) == 0 {
 			warnings = append(warnings, "port the Rust webview callbacks in main.go, including the original page load order and navigation policy, before enabling the affected views")
 		}

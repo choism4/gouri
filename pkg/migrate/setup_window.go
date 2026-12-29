@@ -9,6 +9,8 @@ import (
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
 type desktopSetup struct {
+	uriProtocols     bool
+	resourceRequests bool
 	runHandler       string
 	runReturn        bool
 	manualRun        bool
@@ -45,6 +47,8 @@ type setupWindow struct {
 }
 
 var (
+	uriRegistration  = regexp.MustCompile(`\.\s*register_(?:asynchronous_)?uri_scheme_protocol\s*\(`)
+	resourceRequest  = regexp.MustCompile(`\.\s*on_web_resource_request\s*\(`)
 	setupEntry       = regexp.MustCompile(`^\s*(?:main|run)\s*\(\s*\)\s*\{\s*`)
 	setupMethod      = regexp.MustCompile(`^\s*\.\s*(\w+)\s*\(`)
 	setupClosure     = regexp.MustCompile(`^\s*(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*\|\s*\{`)
@@ -62,7 +66,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	builders := 0
 	managed := 0
 	var pages int
-	var needsRun bool
+	var needsRun, uriProtocols, resourceRequests bool
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
 		if m.path != "crate" {
@@ -80,6 +84,8 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			if !anyDesktop {
 				continue
 			}
+			uriProtocols = uriProtocols || uriRegistration.MatchString(masked)
+			resourceRequests = resourceRequests || resourceRequest.MatchString(masked)
 			fn.conditional = !allDesktops
 			builders++
 			hasSetupCall := strings.Contains(masked, "setup")
@@ -123,6 +129,8 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	if builders > 1 {
 		plan = desktopSetup{manualRun: needsRun}
 	}
+	plan.uriProtocols = uriProtocols
+	plan.resourceRequests = resourceRequests
 	plan.pageCallbacks = pages > 0
 	plan.manualPage = plan.manualPage || pages > 0 && plan.pageLoad == "" && len(plan.steps) == 0
 	plan.manualState = managed > len(plan.managedValues())
@@ -266,7 +274,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
 				plan.managed = append(plan.managed, v)
 			}
-		case "invoke_handler", "plugin":
+		case "invoke_handler", "plugin", "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
 			// These builder methods preserve the setup callback.
 		default:
 			return desktopSetup{}

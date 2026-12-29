@@ -10,6 +10,9 @@ type WebviewEvent interface{ webviewEvent() }
 // StateRegistration keeps AppOptions portable outside desktop builds.
 type StateRegistration struct{}
 
+// AsyncURIHandler is available on the desktop.
+type AsyncURIHandler struct{}
+
 // RunEventHandler is available on the desktop.
 type RunEventHandler struct{}
 

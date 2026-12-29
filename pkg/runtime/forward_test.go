@@ -87,6 +87,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		return 200, nil, nil
 	}
 	full := AppOptions{
+		URISchemes:                   map[string]AsyncURIHandler{"custom-app": func(URISchemeContext, URIRequest, URISchemeResponder) {}},
 		RunEvent:                     func(AppHandle, RunEvent) {},
 		States:                       collectOptions(WithState("fixture")).States,
 		Setup:                        func(core.App) error { return nil },

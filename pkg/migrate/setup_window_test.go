@@ -196,3 +196,30 @@ tauri = "2"
 		})
 	}
 }
+
+func TestMigrateCustomProtocols(t *testing.T) {
+	report, main := pluginApp(t, `{"identifier":"org.example.protocols"}`, "", `
+ fn main() {
+  tauri::Builder::default()
+   .register_uri_scheme_protocol("notes", load)
+   .register_asynchronous_uri_scheme_protocol("sound", play)
+   .manage(7u32)
+   .run(tauri::generate_context!()).unwrap();
+ }`)
+	if !strings.Contains(main, "gourirt.WithState(uint32(7))") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithAsynchronousURISchemeProtocol") {
+		t.Fatalf("missing protocol guidance or unrelated state registration: %v", report.Warnings)
+	}
+	report, main = pluginApp(t, `{"identifier":"org.example.responses"}`, "", `
+ fn main() {
+  tauri::Builder::default()
+   .setup(|app| {
+     tauri::WebviewWindowBuilder::new(app,"editor",tauri::WebviewUrl::default())
+       .on_web_resource_request(change_resource).build()?;
+     Ok(())
+   })
+   .run(tauri::generate_context!()).unwrap();
+ }`)
+	if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "OnWebResourceRequest") {
+		t.Errorf("partial setup or missing guidance: %v", report.Warnings)
+	}
+}

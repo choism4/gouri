@@ -36,9 +36,10 @@ func (h SchemeHandler) Later() AsyncSchemeHandler {
 // Schemes is one connection for Options.Connect. Public routing is supplied
 // by publicassets so desktopadapter does not import a native runtime.
 type Schemes struct {
-	DevMode  bool
-	Handlers map[string]SchemeHandler
-	Async    map[string]AsyncSchemeHandler
+	URISchemes map[string]tauri.AsyncProtocol
+	DevMode    bool
+	Handlers   map[string]SchemeHandler
+	Async      map[string]AsyncSchemeHandler
 	// Wrap changes the handlers of all schemes, before any window exists.
 	Wrap   func(handlers map[string]AsyncSchemeHandler) error
 	Static core.FSAssetProvider
@@ -76,8 +77,8 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 	}
 	for _, raw := range slices.Sorted(maps.Keys(all)) {
 		name := strings.ToLower(strings.TrimSpace(raw))
-		if !validScheme(name) || name == "tauri" || name == "ipc" || name == "http" || name == "https" || name == "file" || name == "data" || name == "about" || strings.EqualFold(name, c.Pattern.Schema) {
-			return nil, fmt.Errorf("invalid or reserved URI scheme %q", raw)
+		if err := validateScheme(name, c.Pattern.Schema); err != nil {
+			return nil, err
 		}
 		if handlers[name] != nil || all[raw] == nil {
 			return nil, fmt.Errorf("duplicate or missing URI handler for %q", name)
@@ -93,7 +94,7 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 		}
 		return standaloneSchemeContext(base, label, r, slot, app), nil
 	}
-	if next.AssetProtocol != nil && handlers["asset"] == nil {
+	if next.AssetProtocol != nil && handlers["asset"] == nil && s.URISchemes["asset"] == nil {
 		if app.UseTauriOrigin {
 			// Use translated tauri 2.12.7 src/protocol/asset.rs verbatim while
 			// preserving desktopadapter's assetFiles/fileScope security border
@@ -119,6 +120,19 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 			return nil, err
 		}
 	}
+	for _, name := range slices.Sorted(maps.Keys(s.URISchemes)) {
+		if err := validateScheme(name, c.Pattern.Schema); err != nil {
+			return nil, err
+		}
+		if handlers[name] != nil || s.URISchemes[name] == nil {
+			return nil, fmt.Errorf("duplicate or missing URI handler for %q", name)
+		}
+		var err error
+		b, err = b.RegisterAsynchronousURISchemeProtocol(name, s.URISchemes[name])
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(handlers)) {
 		var err error
 		handler := handlers[name]
@@ -139,6 +153,13 @@ func (s Schemes) Connect(b *tauri.Builder, c *tauri.Context, app Application) (*
 	}
 	*c = next
 	return b, nil
+}
+
+func validateScheme(name, pattern string) error {
+	if !validScheme(name) || name == "tauri" || name == "ipc" || name == "http" || name == "https" || name == "file" || name == "data" || name == "about" || strings.EqualFold(name, pattern) {
+		return fmt.Errorf("invalid or reserved URI scheme %q", name)
+	}
+	return nil
 }
 
 func validScheme(s string) bool {

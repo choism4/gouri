@@ -43,7 +43,8 @@ type scheme struct {
 
 // Content is what the application serves.
 type Content struct {
-	DevMode bool
+	URISchemes map[string]tauri.AsyncProtocol
+	DevMode    bool
 	// Providers and Handlers are those of the options, by scheme.
 	Providers map[string]core.AssetProvider
 	Handlers  map[string]desktopadapter.AsyncSchemeHandler
@@ -103,6 +104,7 @@ func (a *App) content() Content {
 	defer a.mu.Unlock()
 	a.served = true
 	c := Content{
+		URISchemes: a.set.uriSchemes,
 		DevMode:    a.set.settings.DevMode,
 		Providers:  map[string]core.AssetProvider{},
 		Handlers:   map[string]desktopadapter.AsyncSchemeHandler{},
