@@ -14,14 +14,15 @@ import (
 // contents in the value itself.
 type State[T any] = tauri.State[T]
 
-type stateOption = desktopapp.Option
+// StateRegistration is a single typed registration made by WithState.
+type StateRegistration struct{ option desktopapp.Option }
 
 // WithState registers one value by its Go type before setup, like
 // Builder::manage. Registering the same type twice fails startup. Use
 // distinct named types for different values of the same underlying type.
 func WithState[T any](value T) AppOption {
 	return func(o *AppOptions) {
-		o.states = append(o.states, desktopapp.WithState(value))
+		o.States = append(o.States, StateRegistration{desktopapp.WithState(value)})
 	}
 }
 

@@ -68,7 +68,8 @@ type ProtocolHandlerFunc func(ctx context.Context, method, rawURL string, header
 
 // AppOptions holds platform-neutral configuration passed to NewApp.
 type AppOptions struct {
-	states           []stateOption
+	// States contains the typed registrations added by WithState.
+	States           []StateRegistration
 	Setup            func(core.App) error
 	Logger           *slog.Logger
 	InitScripts      []string

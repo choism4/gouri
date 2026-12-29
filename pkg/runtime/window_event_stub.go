@@ -2,7 +2,8 @@
 
 package runtime
 
-type stateOption struct{}
+// StateRegistration keeps AppOptions portable outside desktop builds.
+type StateRegistration struct{}
 
 // WindowEvent lets AppOptions remain portable. Only desktop systems have
 // concrete window events and a dispatcher that creates them.
