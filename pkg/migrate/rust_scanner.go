@@ -1274,7 +1274,7 @@ func finishRustScan(raw rawRustScan, forBackend bool) RustScanResult {
 	// A declaration resolved in the command's own scope takes precedence.
 	for _, a := range raw.typeAliases {
 		switch a.kind {
-		case "Request", "AppHandle", "State", "Window", "Webview", "WebviewWindow", "CommandArg":
+		case "Request", "AppHandle", "State", "Window", "Webview", "WebviewWindow", "CommandArg", "CommandScope", "GlobalScope":
 			injected[a.RustName], injected[a.Name] = true, true
 		}
 	}
@@ -1536,6 +1536,12 @@ func injectedParamKind(rustType string, injectedTypes map[string]bool, allowBuil
 	switch shortBase {
 	case "State", "Window", "AppHandle", "WebviewWindow", "Webview":
 		return shortBase
+	}
+	if hadAngle && isScopeKind(shortBase) {
+		path := strings.TrimPrefix(base, "::")
+		if path == shortBase || path == "tauri::ipc::"+shortBase || path == "ipc::"+shortBase {
+			return shortBase
+		}
 	}
 	if isRequestParam(base, hadAngle) {
 		return "Request"

@@ -431,7 +431,7 @@ func (idx *moduleTypes) ipcSymbols(modules []*rustModule) rustSymbols[string] {
 				types.paths[key] = &name
 			}
 		}
-		for _, name := range []string{"Request", "Response", "InvokeResponseBody", "Channel", "JavaScriptChannelId"} {
+		for _, name := range []string{"Request", "Response", "InvokeResponseBody", "Channel", "JavaScriptChannelId", "CommandScope", "GlobalScope"} {
 			for _, path := range []string{"tauri::ipc::", "ipc::"} {
 				if key := m.absolute(path + name); idx.paths[key] == nil && idx.links[key] == "" {
 					types.paths[key] = &name
@@ -552,11 +552,15 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 					p.channel = true
 				case "":
 					p.declared = true
-				case "AppHandle", "State", "Window", "Webview", "WebviewWindow", "CommandArg", "Request":
+				case "AppHandle", "State", "Window", "Webview", "WebviewWindow", "CommandArg", "Request", "CommandScope", "GlobalScope":
 					p.injectedKind = *kind
 				}
 			}
-			if p.injectedKind == "State" || !p.declared && p.injectedKind == "" && injectedParamKind(p.rustType, nil, true) == "State" {
+			kind := p.injectedKind
+			if !p.declared && kind == "" {
+				kind = injectedParamKind(p.rustType, nil, true)
+			}
+			if kind == "State" || isScopeKind(kind) {
 				p.stateType = idx.commandStateType(rc.scope, p.rustType)
 			}
 		}

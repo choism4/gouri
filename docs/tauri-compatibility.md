@@ -244,8 +244,19 @@ Use `BindAsync` for asynchronous commands and `tauricmd.NewRequest` with
 the local command name for raw bytes. Plugin callbacks can observe new
 windows and webviews, navigation, page loads and run events. Plugins can
 register URI schemes. `gourirt.RegisterPlugin` and `gourirt.RemovePlugin`
-work on a running app. Registration does not grant permissions. Apply
-any resource restrictions in the handler. Conditional or computed plugin
+work on a running app. Registration does not grant permissions.
+
+A generated handler receives its Tauri `CommandScope<T>` and
+`GlobalScope<T>` arguments as separate `tauricmd.Scope[T]` values with
+`Allow` and `Deny` slices. Apply the resource policy in the handler.
+`Matches` checks deny entries first. If an allow entry is required, also
+check that `Allow` is nonempty. An inline plugin defined by the app uses
+the app's global scope, just like a command defined in the same Rust crate.
+For a Go implementation of a separate `tauri-plugin-reader` crate, use
+`tauricmd.GlobalScopeFromContext[Rule](ctx, "reader")`. Implement any
+custom Rust scope conversion in Go.
+
+Conditional or computed plugin
 registrations and external Rust implementations can require manual wiring.
 
 With `app.withGlobalTauri`, a migrated project installs the core script and
@@ -917,7 +928,7 @@ Keep the original host, request callback and window URL.
 | `plugin-haptics` | Desktop | As in Tauri, validates the duration and feedback variants and resolves without producing vibration. |
 | `plugin-biometric` | Desktop | With plugin 2.5.0, `checkStatus` and `authenticate` use LocalAuthentication on macOS and report unavailable on Linux and Windows. Earlier releases publish only their JS on desktop. `biometricCipher` has no desktop command. |
 | Other official plugins (e.g. `plugin-barcode-scanner`, `plugin-nfc`, `plugin-stronghold`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
-| Community plugins (Rust crates) | Not yet | Rust plugin code does not run in gouri; the JS API may be shimmed only if a Go equivalent is written. This is the biggest ecosystem gap vs Tauri today. |
+| Community plugins (Rust crates) | Partial | Keep existing frontend calls and register Go implementations with [NewPluginBuilder](../pkg/runtime/plugin.go). The original Rust code requires a port. |
 
 For macOS authentication, a fresh context is created for each request.
 Device credentials are allowed only when requested. A preflight failure
@@ -1516,8 +1527,9 @@ tests for the behavior of each ported command.
    be rewritten in Go or kept behind a separate native library you load
    yourself; the latter is a hybrid architecture, not Pure Go, and should
    be described as such.
-2. **Community Rust plugins don't run.** Only the built-in plugins above
-   have Go equivalents. Anything else needs a Go reimplementation.
+2. **Community Rust plugins require a Go backend.** Migration recognizes
+   some inline builders. Port custom command bodies, callbacks and any
+   unrecognized plugin registrations. Keep the original capability checks.
 3. **Mobile support is experimental.** Migration reads mobile overlays and
    build guards. The [mobile hosts](../mobile/README.md) exercise a separate
    lifecycle and ABI experiment. Desktop validation does not establish

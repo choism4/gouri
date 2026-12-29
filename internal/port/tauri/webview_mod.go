@@ -634,6 +634,9 @@ func (w *Webview) invokeResolved(req ipc.InvokeRequest, entries []acl.ResolvedCo
 	cmd := req.Command
 	raw, isPlugin := strings.CutPrefix(cmd, "plugin:")
 	host := w.manager().context.DesktopIPC
+	if host != nil && req.Context != nil {
+		req.Context = ipc.WithResolvedScopes(req.Context, entries)
+	}
 	var plugin string
 	if isPlugin {
 		var more bool

@@ -855,7 +855,7 @@ func generateBackendGoWithFallback(
 		if appCommands {
 			needsProfile = needsProfile || strings.Contains(cmd.platform, developmentGuard)
 			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS") || strings.Contains(cmd.floatRoundtrip, "runtime.GOOS") || strings.Contains(cmd.arbitraryPrecision, "runtime.GOOS")
-			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.hasState() || cmd.ReturnsIPCResponse
+			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.hasBackendArgs() || cmd.ReturnsIPCResponse
 			continue
 		}
 		if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
@@ -1030,8 +1030,8 @@ func generateBackendGoWithFallback(
 		}
 		if appCommands {
 			for _, ip := range cmd.InjectedParams {
-				if ip.injectedKind == "State" {
-					sigParams += ", " + ip.GoName + " tauricmd.State[" + ip.GoType + "]"
+				if typ := ip.backendType(); typ != "" {
+					sigParams += ", " + ip.GoName + " " + typ
 				}
 			}
 		}
@@ -1064,7 +1064,7 @@ func generateBackendGoWithFallback(
 			for _, ip := range cmd.InjectedParams {
 				if appCommands {
 					switch ip.injectedKind {
-					case "Request", "State":
+					case "Request", "State", "CommandScope", "GlobalScope":
 						continue
 					case "AppHandle":
 						fmt.Fprintf(&buf, "\t// Use b.app for the injected AppHandle %s.\n", ip.RustName)
@@ -1277,7 +1277,7 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 	if inputs.target {
 		buf.WriteString("\"runtime\"\n")
 	}
-	if appCommands && !needsJSON && slices.ContainsFunc(plan.commands, RustCommand.hasState) {
+	if appCommands && !needsJSON && slices.ContainsFunc(plan.commands, RustCommand.hasBackendArgs) {
 		buf.WriteString("\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
 	}
 	if needsJSON {
@@ -1344,8 +1344,8 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 		}
 		if appCommands {
 			for _, ip := range cmd.InjectedParams {
-				if ip.injectedKind == "State" {
-					params += ", tauricmd.State[" + ip.GoType + "]"
+				if typ := ip.backendType(); typ != "" {
+					params += ", " + typ
 				}
 			}
 		}

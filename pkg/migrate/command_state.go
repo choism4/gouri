@@ -25,7 +25,7 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 			}
 		}
 	}
-	if a := idx.aliases.lookup(m, base); a != nil && !seen[a] && len(args) == len(a.parameters) && ((outer && a.kind == "State") || (!outer && a.kind == "")) {
+	if a := idx.aliases.lookup(m, base); a != nil && !seen[a] && len(args) == len(a.parameters) && ((outer && (a.kind == "State" || isScopeKind(a.kind))) || (!outer && a.kind == "")) {
 		seen[a] = true
 		defer delete(seen, a)
 		values := map[string]string{}
@@ -115,6 +115,22 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 		used := map[string]int{}
 		for j := range cmds[i].InjectedParams {
 			p := &cmds[i].InjectedParams[j]
+			if isScopeKind(p.injectedKind) {
+				p.GoName = uniqueGoIdent("scope"+p.GoName, used)
+				name := p.bindingExpr
+				switch {
+				case concrete[name]:
+					p.GoType = name
+				case managedScalar(name) != "":
+					p.GoType = managedScalar(name)
+				default:
+					p.GoType = "any"
+					if name != "Value" && name != "serde_json::Value" {
+						warnings = append(warnings, fmt.Sprintf("command %s: port the custom scope object %s before using the permission entries", cmds[i].Name, p.RustType))
+					}
+				}
+				continue
+			}
 			if p.injectedKind != "State" {
 				continue
 			}
@@ -129,9 +145,21 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 	return generated, warnings
 }
 
-func (c RustCommand) hasState() bool {
+func isScopeKind(kind string) bool { return kind == "CommandScope" || kind == "GlobalScope" }
+
+func (p RustParam) backendType() string {
+	if p.injectedKind == "State" {
+		return "tauricmd.State[" + p.GoType + "]"
+	}
+	if isScopeKind(p.injectedKind) {
+		return "tauricmd.Scope[" + p.GoType + "]"
+	}
+	return ""
+}
+
+func (c RustCommand) hasBackendArgs() bool {
 	for _, p := range c.InjectedParams {
-		if p.injectedKind == "State" {
+		if p.backendType() != "" {
 			return true
 		}
 	}
@@ -155,6 +183,12 @@ func (c RustCommand) emitInjected(buf *bytes.Buffer, before int) {
 		switch p.injectedKind {
 		case "State":
 			fmt.Fprintf(buf, "%s,err:=tauricmd.StateFromContext[%s](ctx,%q,%q)\nif err!=nil{return nil,err}\n", p.GoName, p.GoType, p.JSONName, c.diagnosticName())
+		case "CommandScope":
+			fmt.Fprintf(buf, "%s,err:=tauricmd.CommandScopeFromContext[%s](ctx)\nif err!=nil{return nil,err}\n", p.GoName, p.GoType)
+		case "GlobalScope":
+			// The command macro uses the defining crate. An inline plugin
+			// belongs to the app even when called with a plugin prefix.
+			fmt.Fprintf(buf, "%s,err:=tauricmd.GlobalScopeFromContext[%s](ctx,\"\")\nif err!=nil{return nil,err}\n", p.GoName, p.GoType)
 		case "WebviewWindow":
 			buf.WriteString("if err:=tauricmd.RequireWebviewWindow(ctx);err!=nil{return nil,err}\n")
 		}

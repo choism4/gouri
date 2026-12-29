@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/choism4/gouri/internal/buildmode"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
 
 // tauriPermissionDef is one entry of the generated upstream permission table
@@ -458,8 +459,7 @@ func (r permissionResolver) resolvePermission(entry capabilityPermission, expand
 			return nil
 		}
 		if len(def.Allow) == 0 && len(def.Deny) == 0 {
-			plugin, _, _ := strings.Cut(pid, ":")
-			addGlobalScope(out.globalScopes, plugin, scope)
+			addGlobalScope(out.globalScopes, globalScopeOwner(pid), scope)
 			return nil
 		}
 		out.scopes = append(out.scopes, ScopedCommands{Commands: append([]string(nil), def.Allow...), Scope: *scope})
@@ -474,8 +474,7 @@ func (r permissionResolver) resolvePermission(entry capabilityPermission, expand
 		// commands enabled by that permission, or to the whole plugin when the
 		// referenced permission only carries scope (e.g. "fs:scope").
 		if len(out.allow) == 0 && len(out.deny) == 0 {
-			plugin, _, _ := strings.Cut(id, ":")
-			addGlobalScope(out.globalScopes, plugin, extra)
+			addGlobalScope(out.globalScopes, globalScopeOwner(id), extra)
 		} else {
 			out.scopes = append(out.scopes, ScopedCommands{Commands: append([]string(nil), out.allow...), Scope: *extra})
 		}
@@ -514,6 +513,13 @@ func resolveUnknownPermission(pid string, out *resolvedPermission) error {
 		return nil
 	}
 	return fmt.Errorf("unknown permission %q: only <plugin>:allow-<command> and <plugin>:deny-<command> can be resolved for plugins without a bundled manifest", pid)
+}
+
+func globalScopeOwner(id string) string {
+	if plugin, _, qualified := strings.Cut(id, ":"); qualified {
+		return plugin
+	}
+	return acl.AppACLKey
 }
 
 func addGlobalScope(m map[string]*CommandScope, plugin string, s *CommandScope) {

@@ -168,7 +168,7 @@ func emitCommandGroup(buf *bytes.Buffer, plan normalizedCodegenPlan, plugin *sou
 		}
 		cmd.emitInjected(buf, len(cmd.Params))
 		for _, p := range cmd.InjectedParams {
-			if p.injectedKind == "State" {
+			if p.backendType() != "" {
 				args += "," + p.GoName
 			}
 		}
