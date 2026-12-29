@@ -33,7 +33,7 @@ type RawRuntimeCapability string
 // Build parses the capability string using acl.ParseCapabilityFileFromStr.
 // Departure: returns an error instead of panicking on invalid input.
 func (r RawRuntimeCapability) Build() (acl.CapabilityFile, error) {
-	cf, err := acl.ParseCapabilityFileFromStr(string(r), nil)
+	cf, err := acl.ParseCapabilityFileFromStr(string(r), acl.DocumentTOMLParser{})
 	if err != nil {
 		return acl.CapabilityFile{}, fmt.Errorf("invalid capability: %w", err)
 	}

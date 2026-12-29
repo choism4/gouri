@@ -122,7 +122,8 @@ const (
 // The first CreateWindow or Run on the UI thread builds the application, and that thread stays
 // its owner. No lock is held while a callback runs.
 type App struct {
-	opts Options
+	opts        Options
+	policyWrite sync.Mutex // serializes additions and full IPC policy replacements
 
 	mu            sync.Mutex
 	phase         phase

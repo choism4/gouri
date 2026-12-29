@@ -137,3 +137,61 @@ func validateCapabilityPatterns(c tauriCapabilityJSON, local bool) error {
 	}
 	return nil
 }
+
+// WithRuntimeCapabilities resolves a trusted Tauri capability file for this
+// project. It returns a separate policy so a failed addition cannot change
+// the active rules. Commands removed at build time stay removed.
+func (p *IPCPolicy) WithRuntimeCapabilities(data []byte, cfg core.Config, goos, goarch string) (*IPCPolicy, error) {
+	if p != nil && (!p.ScopedACL || p.AllowAllCommands) {
+		return nil, fmt.Errorf("runtime capabilities require a Tauri capability policy")
+	}
+	var file acl.CapabilityFile
+	if err := json.Unmarshal(data, &file); err != nil {
+		return nil, err
+	}
+	files := make(sourceCapabilities)
+	for _, c := range file.All() {
+		files[c.Identifier] = c
+	}
+	security := cfg.App.Security
+	if p != nil && p.security != nil {
+		security = *p.security
+	}
+	r, err := newPermissionResolver(security, projectCoreMinor(cfg))
+	if err != nil {
+		return nil, err
+	}
+	r.target = tauriPlatform(goos)
+	r.plugins = projectPlugins(cfg.Build.TauriPluginVersions)
+	if cfg.App.TauriWindowDefaults && cfg.Build.TauriACL != nil {
+		r.setSourceManifests(cfg.Build.TauriACL, goarch)
+	}
+	rules, err := files.selectRules(nil, r)
+	if err != nil {
+		return nil, err
+	}
+	next := p.Clone()
+	if next == nil {
+		next = &IPCPolicy{DefaultDeny: true, ScopedACL: true, AllowLocalAppCommands: r.app == nil, dialogQuestions: r.plugins.dialogQuestions, denyAcrossOrigins: r.coreMinor < 12}
+	}
+	next.sources = maps.Clone(next.sources)
+	for _, entry := range rules {
+		rule := entry.rule
+		if len(rule.notes) > 0 {
+			return nil, fmt.Errorf("capability %q: %v", rule.ID, rule.notes[0])
+		}
+		if len(rule.references) > 0 {
+			if next.sources == nil {
+				next.sources = make(map[string][]permissionReference)
+			}
+			next.sources[rule.ID] = append(slices.Clone(next.sources[rule.ID]), rule.references...)
+			rule.references = nil
+		}
+		rule.buildCommands = nil
+		if entry.appACL {
+			next.AllowLocalAppCommands = false
+		}
+		next.Rules = append(next.Rules, rule)
+	}
+	return next, nil
+}

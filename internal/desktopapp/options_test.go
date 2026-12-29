@@ -59,6 +59,7 @@ func TestOptions(t *testing.T) {
 		"WithLocalOrigins, a pattern":      {WithLocalOrigins("http://*"), func(a *App) bool { return a.set.err != nil && a.set.origins == nil }},
 		"WithTauriPlugins":                 {WithTauriPlugins(tauriplugin.Dialog(), tauriplugin.Opener()), func(a *App) bool { return len(a.set.plugins) == 2 && a.set.err == nil }},
 		"WithTauriPlugins, another one":    {WithTauriPlugins(tauriplugin.Plugin{Name: "x"}), func(a *App) bool { return a.set.err != nil && a.set.plugins == nil }},
+		"WithCapabilityRouter":             {WithCapabilityRouter(ipc.NewRouter()), func(a *App) bool { return a.set.capabilityRouter != nil }},
 		"WithIPCPolicy":                    {WithIPCPolicy(&ipc.IPCPolicy{DefaultDeny: true}), func(a *App) bool { return a.policy != nil && a.policy.DefaultDeny }},
 		"WithOnWindowCloseRequested":       {WithOnWindowCloseRequested(func(string) bool { return true }), hook("OnCloseRequested")},
 		"WithOnExitRequested":              {WithOnExitRequested(func() bool { return true }), hook("OnExitRequested")},

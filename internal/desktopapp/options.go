@@ -193,6 +193,12 @@ func WithLocalOrigins(origins ...string) Option {
 	}
 }
 
+// WithCapabilityRouter publishes updated application policies to the router
+// created for this app by the migration tool.
+func WithCapabilityRouter(router *ipc.Router) Option {
+	return func(a *App) { a.set.capabilityRouter = router }
+}
+
 // WithIPCPolicy sets what the pages of each window and origin may do.
 func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
 	return func(a *App) { a.policy = policy.Clone() }

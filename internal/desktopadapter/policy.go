@@ -366,6 +366,13 @@ func (a *App) SetIPCPolicy(policy *ipc.IPCPolicy) {
 }
 
 func (a *App) replacePolicy(policy *ipc.IPCPolicy) error {
+	a.policyWrite.Lock()
+	defer a.policyWrite.Unlock()
+	return a.installPolicy(policy)
+}
+
+// installPolicy requires policyWrite and publishes only a fully resolved policy.
+func (a *App) installPolicy(policy *ipc.IPCPolicy) error {
 	if policy != nil && a.opts.IPC == nil {
 		return errNoIPCGate
 	}

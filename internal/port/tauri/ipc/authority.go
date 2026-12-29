@@ -115,7 +115,11 @@ func cloneValues(v []acl.Value) []acl.Value {
 	}
 	return out
 }
-func (a *RuntimeAuthority) HasAppManifest() bool { return a.rules.HasAppACL }
+func (a *RuntimeAuthority) HasAppManifest() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.rules.HasAppACL
+}
 func (a *RuntimeAuthority) AllowCommand(cmd string, context acl.ExecutionContext) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

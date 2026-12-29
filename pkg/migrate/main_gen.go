@@ -350,7 +350,8 @@ const smokeProbeScript = ` + "`" + `(function () {
 
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
-		gourirt.WithIPCPolicy(ipcPolicy),` + commandOptions + `
+		gourirt.WithIPCPolicy(ipcPolicy),
+		gourirt.WithCapabilityRouter(router),` + commandOptions + `
 		// Tauri 2.12.7 core commands dispatched on the event loop.
 		gourirt.WithMainThreadCommands(
 			"plugin:app|app_hide", "plugin:app|app_show", "plugin:app|bundle_type",

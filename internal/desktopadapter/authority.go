@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -23,7 +25,8 @@ import (
 // supplies the live registry for programmatic windows and document lifetimes.
 // Neither lookup may wait on the event loop.
 type IPCOptions struct {
-	Policy *ipc.IPCPolicy
+	CapabilityRouter *ipc.Router
+	Policy           *ipc.IPCPolicy
 	// Direct and Router are WithDirectIPCHandler and WithRouter. Without rules in Policy, the policy of the router
 	// behind them decides, see ipc.RuntimeGuard.
 	Direct          ipc.DirectIPCHandler
@@ -216,6 +219,9 @@ func (s *policySlot) replace(p *ipc.IPCPolicy) error {
 	next.Policy = p.Clone()
 	if s.bindings != nil {
 		s.bindings.commands.SetPolicy(next.Policy)
+	}
+	if next.CapabilityRouter != nil {
+		next.CapabilityRouter.SetPolicy(next.Policy)
 	}
 	s.current.Store(&next)
 	return nil
@@ -426,4 +432,35 @@ for (const name of Object.getOwnPropertyNames(own)) {
 		addUser(s)
 	}
 	return out
+}
+
+// AddCapability keeps the document guard, bound command router and native
+// authority in sync. Resolve against the most recent policy, including
+// earlier runtime additions. The builder has already run outside the lock.
+func (s *policySlot) AddCapability(file acl.CapabilityFile) error {
+	a := s.owner.Load()
+	if a == nil {
+		return errors.New("runtime capabilities require a running desktop application")
+	}
+	data, err := json.Marshal(file.All())
+	if err != nil {
+		return err
+	}
+	a.policyWrite.Lock()
+	defer a.policyWrite.Unlock()
+	a.mu.Lock()
+	policy, cfg := a.opts.Policy, a.config
+	active := a.ipc == s && a.authority != nil && a.phase < stopping
+	a.mu.Unlock()
+	if !active {
+		return errors.New("desktop IPC policy is no longer active")
+	}
+	if policy == nil && !cfg.App.TauriWindowDefaults {
+		return errors.New("runtime capabilities require a Tauri capability policy")
+	}
+	next, err := policy.WithRuntimeCapabilities(data, cfg, a.effectiveGOOS(), runtime.GOARCH)
+	if err != nil {
+		return err
+	}
+	return a.installPolicy(next)
 }

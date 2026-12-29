@@ -118,6 +118,7 @@ type AppOptions struct {
 	DirectComposition            bool
 	DataDirectory                string
 	IPCPolicy                    *ipc.IPCPolicy
+	CapabilityRouter             *ipc.Router
 	LocalOrigins                 []string
 	// TauriPlugins is what WithTauriPlugins adds.
 	TauriPlugins []tauripluginref.Plugin
@@ -481,6 +482,13 @@ func WithLocalOrigins(origins ...string) AppOption {
 // GOURI_DEV or GOURI_DEV_URL set by hand. It is false in every program made by
 // gouri build.
 func IsDevelopment() bool { return buildmode.Development() }
+
+// WithCapabilityRouter binds a dedicated command router to this application's
+// policy updates. Set the same initial policy on both. Use it only when the
+// router belongs to this app and has no independent restrictions.
+func WithCapabilityRouter(router *ipc.Router) AppOption {
+	return func(o *AppOptions) { o.CapabilityRouter = router }
+}
 
 // WithIPCPolicy configures per-window and per-origin IPC capabilities enforced by the runtime.
 func WithIPCPolicy(policy *ipc.IPCPolicy) AppOption {
