@@ -1262,6 +1262,15 @@ err = tauriplugin.RegisterShortcut(app, "CommandOrControl+Shift+K", func(pressed
 err = tauriplugin.MoveWindow(app, "main", tauriplugin.BottomRight)
 ```
 
+When Rust setup uses `app.store(path)?` or a `StoreBuilder`, migration
+can keep that store open for the frontend. A later `load` of the same
+path sees the original handle and startup values. `get_store` only looks
+up an existing store. Supported setup code includes `if let Some` and
+`if let Ok`, literal defaults, auto-save delays, `create_new`,
+`override_defaults`, writes of literal JSON, delete, clear, reset, save
+and reload. Check the migration report for dynamic values and custom
+serialization callbacks before opening existing files.
+
 Go writes, defaults and deserializers use the source app's `serde_json`
 settings. To retain nested key order or a decimal token, pass a
 `json.RawMessage` to `Set` and read into a `json.RawMessage` with `Get`.

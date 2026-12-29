@@ -96,6 +96,7 @@ type pluginSetups map[string]pluginSetup
 type pluginBuilder struct {
 	protocols       *rustSymbols[protocolFunction]
 	deepLinks       bool
+	hasStore        bool
 	inSetup         bool
 	stateRecords    *stateRecords
 	configRecords   *stateRecords

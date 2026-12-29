@@ -74,6 +74,11 @@ var (
 // transfer just one call from a callback with other work or conditions.
 func resolveDesktopSetup(modules []*rustModule, project string, records *stateRecords, plugins pluginSetups) desktopSetup {
 	var plan desktopSetup
+	store := plugins["store"]
+	var hasStore bool
+	if len(store.registrations) == 1 && !store.guestOnly && !store.unresolved {
+		_, hasStore = store.registrations[0].onDesktop()
+	}
 	links := plugins["deep-link"]
 	var deepLinks bool
 	if len(links.registrations) == 1 && !links.guestOnly {
@@ -119,7 +124,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			}
 			trayEvents := trayEventCall.MatchString(ops)
 			setMenu := hasSetupCall && menuChange.MatchString(ops)
-			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || deepLinkSetupCall.MatchString(ops) || removePluginCall.MatchString(ops))
+			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || deepLinkSetupCall.MatchString(ops) || removePluginCall.MatchString(ops) || len(store.registrations) > 0 && mentionsSetupStore(m, ops))
 			native := hasSetupCall && mentionsSetupListener(ops)
 			listeners := windowListener.MatchString(ops)
 			menu, menuEvents := appMenuCall.MatchString(ops), appMenuListener.MatchString(ops)
@@ -140,7 +145,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			hasSetup = hasSetup || startup
 			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
-			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks}
+			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks, hasStore: hasStore}
 			if registrations > 0 {
 				b.protocols = protocolFunctions(modules)
 			}
