@@ -220,8 +220,13 @@ func (b *WindowBuilder) BackgroundColor(value WindowColor) *WindowBuilder {
 	return b.edit(func(native *tauri.WindowBuilder) *tauri.WindowBuilder { return native.BackgroundColor(value) })
 }
 
-func (b *WindowBuilder) Theme(value *WindowTheme) *WindowBuilder {
-	return b.edit(func(native *tauri.WindowBuilder) *tauri.WindowBuilder { return native.Theme(value) })
+func (b *WindowBuilder) Theme(value WindowTheme) *WindowBuilder {
+	return b.edit(func(native *tauri.WindowBuilder) *tauri.WindowBuilder {
+		if value == ThemeSystem {
+			return native.Theme(nil)
+		}
+		return native.Theme(&value)
+	})
 }
 
 func (b *WindowBuilder) TitleBarStyle(value TitleBarStyle) *WindowBuilder {

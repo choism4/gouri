@@ -125,11 +125,12 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 }
 
 func mentionsSetupWindow(m *rustModule, masked string) bool {
-	if strings.Contains(masked, "WebviewWindowBuilder") || strings.Contains(masked, "from_config") || strings.Contains(masked, "get_webview_window") {
+	if strings.Contains(masked, "WindowBuilder") || strings.Contains(masked, "add_child") || strings.Contains(masked, "get_window") || strings.Contains(masked, "get_webview") || strings.Contains(masked, "from_config") {
 		return true
 	}
 	for _, call := range rustPluginCall.FindAllStringSubmatch(masked, -1) {
-		if m.pluginPath(call[1]) == "tauri::WebviewWindowBuilder::new" {
+		switch m.pluginPath(call[1]) {
+		case "tauri::WebviewWindowBuilder::new", "tauri::WindowBuilder::new", "tauri::window::WindowBuilder::new", "tauri::webview::WebviewBuilder::new", "tauri::WebviewBuilder::new":
 			return true
 		}
 	}
@@ -385,28 +386,33 @@ func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow,
 		return setupWindow{}, false
 	}
 	label := b.label(parts[1])
-	name, arg, ok := b.call(strings.TrimSpace(parts[2]))
-	if label == "" || !ok {
-		return setupWindow{}, false
+	url := b.setupWebviewURL(parts[2])
+	return setupWindow{index: -1, label: label, url: url}, label != "" && url != ""
+}
+
+func (b *pluginBuilder) setupWebviewURL(raw string) string {
+	name, arg, ok := b.call(strings.TrimSpace(raw))
+	if !ok {
+		return ""
 	}
-	w := setupWindow{index: -1, label: label}
+	var url string
 	switch name {
 	case "tauri::WebviewUrl::default":
 		if arg != "" {
-			return setupWindow{}, false
+			return ""
 		}
-		w.url = `"index.html"`
+		url = `"index.html"`
 	case "tauri::WebviewUrl::App":
-		w.url = b.label(arg)
+		url = b.label(arg)
 		// Do not reinterpret a forced App path as a custom scheme or an external URL.
-		path, err := strconv.Unquote(w.url)
+		path, err := strconv.Unquote(url)
 		if err != nil || strings.ContainsAny(path, ":\\\r\n\t") || strings.HasPrefix(path, "//") {
-			return setupWindow{}, false
+			return ""
 		}
 	default:
-		return setupWindow{}, false
+		return ""
 	}
-	return w, true
+	return url
 }
 
 // The method names and values copied to Go must all be known. Keep calls in

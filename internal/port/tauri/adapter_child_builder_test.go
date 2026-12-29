@@ -74,6 +74,15 @@ func TestNativeChildBuilder(t *testing.T) {
 	if _, ok := app.GetWebviewWindow("editor"); ok {
 		t.Fatal("child made a full window")
 	}
+	if w, ok := gourirt.GetWindow(panel, "editor"); !ok || w != frame {
+		t.Fatal("window lookup lost the parent")
+	}
+	if v, ok := gourirt.GetWebview(frame, "panel"); !ok || v != panel {
+		t.Fatal("webview lookup used the parent label")
+	}
+	if w, ok := gourirt.GetWindow(frame, "panel"); ok || w != nil {
+		t.Fatal("child resolved as native window")
+	}
 	if views := gourirt.WebviewsForWindow(frame); len(views) != 2 || !slices.Contains(views, editor) || !slices.Contains(views, panel) {
 		t.Fatal("wrong views")
 	}
@@ -98,6 +107,9 @@ func TestNativeChildBuilder(t *testing.T) {
 	}
 	if err := panel.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if v, ok := gourirt.GetWebview(app, "panel"); ok || v != nil {
+		t.Fatal("stale webview lookup")
 	}
 	if _, ok := app.GetWebview("panel"); ok {
 		t.Fatal("closed view")

@@ -73,6 +73,24 @@ func AppHandleFromContext(ctx context.Context) (AppHandle, error) {
 // Keep the adapter usable with state, tray and event helpers.
 func (a appHandle) TauriHandle() any { return a.AppHandle }
 
+// GetWindow includes native windows without a paired webview.
+func GetWindow(source any, label string) (Window, bool) {
+	a, err := AppHandleFor(source)
+	if err != nil {
+		return nil, false
+	}
+	return a.GetWindow(label)
+}
+
+// GetWebview includes child webviews whose labels differ from their parent.
+func GetWebview(source any, label string) (Webview, bool) {
+	a, err := AppHandleFor(source)
+	if err != nil {
+		return nil, false
+	}
+	return a.GetWebview(label)
+}
+
 func (a appHandle) GetWindow(label string) (Window, bool) {
 	if w := a.AppHandle.GetWindow(label); w != nil {
 		return w, true

@@ -7,6 +7,7 @@ import (
 )
 
 var (
+	pageParent     = regexp.MustCompile(`^\.\s*window\s*\(\s*\)\s*`)
 	pageCallback   = regexp.MustCompile(`\.\s*(?:on_page_load|on_document_title_changed|on_navigation|on_webview_event)\s*\(`)
 	pageIfLet      = regexp.MustCompile(`^if\s+let\s+([\w:]+)\s*=\s*(\w+)\s*\.\s*event\s*\(\s*\)\s*`)
 	pageIfEvent    = regexp.MustCompile(`^if\s+(\w+)\s*\.\s*event\s*\(\s*\)\s*==\s*([\w:]+)\s*`)
@@ -102,6 +103,13 @@ func (b *pluginBuilder) pageHandler(expr string, window, title bool) string {
 			return ""
 		}
 		call := strings.TrimSpace(stmt[n:])
+		parent := false
+		if !window {
+			if at := pageParent.FindStringIndex(call); at != nil {
+				parent = true
+				call = call[at[1]:]
+			}
+		}
 		m := setupMethod.FindStringSubmatch(call)
 		if m == nil {
 			return ""
@@ -119,8 +127,16 @@ func (b *pluginBuilder) pageHandler(expr string, window, title bool) string {
 		compact := func(x string) string { return strings.Join(strings.Fields(x), "") }
 		var action string
 		switch {
-		case title && m[1] == "set_title" && arg != "_" && len(params) == 1 && (compact(params[0]) == "&"+arg || compact(params[0]) == arg+".as_str()"):
+		case (window || parent) && title && m[1] == "set_title" && arg != "_" && len(params) == 1 && (compact(params[0]) == "&"+arg || compact(params[0]) == arg+".as_str()"):
 			action = "view.SetTitle(title)"
+			if parent {
+				action = "view.Window().SetTitle(title)"
+			}
+		case parent:
+			// Resolve the parent at callback time. A child can be reparented.
+			if method, drop := b.nativeAction(false, m[1], call); method != "" {
+				action, discard = "view.Window()."+method, drop
+			}
 		case m[1] == "emit" || m[1] == "emit_to":
 			if m[1] == "emit" && len(params) == 2 {
 				name := b.label(params[0])

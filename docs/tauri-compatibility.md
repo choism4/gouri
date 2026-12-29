@@ -627,6 +627,32 @@ Position and size use logical pixels, including fractional values.
 Both builders share the usual window labels, IPC policy and lifecycle.
 You can still pass an unmodified entry to `app.CreateWindow`.
 
+For a native window with independent child webviews, use
+`NewWindowBuilder` and `NewWebviewBuilder`. `Build` on the webview
+corresponds to `Window::add_child`. Positions and sizes can use logical
+or physical units. For example, inside a setup callback:
+
+```go
+frame, err := gourirt.NewWindowBuilder(app, "main").Title("Editor").InnerSize(800, 600).Build()
+if err != nil {
+    return err
+}
+_, err = gourirt.NewWebviewBuilder("document", "index.html").AutoResize().
+    Build(frame, gourirt.LogicalPosition{}, gourirt.LogicalSize{Width: 800, Height: 600})
+return err
+```
+
+Migration also accepts `WindowBuilder::from_config` and
+`WebviewBuilder::from_config` with literal `app.windows` indices.
+The Go equivalents are `WindowBuilderFromConfig(app, index)` and
+`WebviewBuilderFromConfig(index)`. Use `GetWindow(app, "main")` for
+the parent and `GetWebview(app, "document")` for the child. A child
+can change parents, so use `view.Window()` in a callback to find its
+current window. `WebviewsForWindow(frame)` returns its current children.
+Keep the version from Cargo.lock for the Linux webview layout. GTK
+uses a vertical box in the 2.12.7 comparison and honors individual
+bounds in the 2.13.1 comparison.
+
 The last setup option wins. Returning an error stops startup and wraps
 the error in the result of `app.Run()`.
 

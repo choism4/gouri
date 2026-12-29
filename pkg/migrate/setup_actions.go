@@ -11,6 +11,8 @@ import (
 // A step acts on a window, menu, tray or listener. Conditional window
 // lookups and creations have separate success and failure steps.
 type setupStep struct {
+	native            string
+	nativeGet         bool
 	managed           string
 	id                int
 	optional, discard bool
@@ -157,13 +159,14 @@ func setupTerminator(masked string) int {
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	var steps []*setupStep
 	var pending *localBuilder
+	native := childSetup{p, map[string]nativeBinding{}, map[string]string{}}
 	menus := menuParser{pluginBuilder: p.pluginBuilder, app: p.app, locals: map[string]*menuNode{}}
 	body = strings.TrimSpace(body)
 	masked := maskRustLiterals(body)
 	for pos := 0; ; {
 		pos = skipSpacesAndNewlines(body, pos)
 		if pos == len(body) {
-			return steps, pending == nil && len(menus.locals) == 0
+			return steps, pending == nil && len(menus.locals) == 0 && len(native.builders) == 0
 		}
 		p.next++
 		step := &setupStep{id: p.next}
@@ -329,6 +332,19 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 
+		if pending == nil && len(menus.locals) == 0 {
+			if handled, ok := native.statement(step, binding, stmt); handled {
+				if !ok {
+					return nil, false
+				}
+				delete(bindings, binding)
+				if step.native != "" || step.call != "" {
+					steps = append(steps, step)
+				}
+				continue
+			}
+		}
+		delete(native.handles, binding)
 		// Cloning a WebviewWindow retains the same dispatcher. A later
 		// shadowing binding must not redirect an already registered listener.
 		if pending == nil && binding != "" && binding != "_" {
@@ -592,6 +608,10 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 				install = step.handle + ".SetMenu(" + menu + ")"
 			}
 			fmt.Fprintf(code, "if err:=%s;err!=nil{return fmt.Errorf(\"set menu in setup: %%w\",err)}\n", install)
+			continue
+		}
+		if step.native != "" {
+			step.writeNative(code)
 			continue
 		}
 		if step.call != "" {
