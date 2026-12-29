@@ -19,6 +19,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/internal/port/wry"
@@ -101,6 +102,19 @@ type DownloadEventRequested struct {
 	// Destination is where the file will be downloaded to. The handler can change what it points to,
 	// until it returns.
 	Destination *string
+}
+
+// SetFileName applies PathBuf::set_file_name to the requested destination.
+// Only call it while handling the download request.
+func (e DownloadEventRequested) SetFileName(name string) {
+	if e.Destination == nil {
+		return
+	}
+	paths := rustpath.Unix
+	if goos == "windows" {
+		paths = rustpath.Windows
+	}
+	paths.SetFileName(e.Destination, name)
 }
 
 // DownloadEventFinished says that a download finished.

@@ -1516,8 +1516,9 @@ a popup before the callback runs if the page has no user gesture.
 
 A download callback receives a `*gourirt.ManagedWebview` and a
 `gourirt.WebviewDownloadEvent`. In the `gourirt.DownloadEventRequested`
-case you can set `*event.Destination` to an absolute path before returning
-true, or return false to cancel. For `gourirt.DownloadEventFinished`,
+case you can call `event.SetFileName(name)` to update the suggested
+filename using Rust path rules, or set `*event.Destination` to an absolute
+path. Return true to accept the download or false to cancel it. For `gourirt.DownloadEventFinished`,
 check `Success` and the optional `Path`. On Linux the engine can send
 a completion with `Success` false after cancellation.
 
@@ -1539,8 +1540,11 @@ new window is created only when the request arrives. If Go fails to
 build that window, it denies the request. Dynamic label generators and
 custom side effects still require a manual port.
 
-Migration also handles constant download decisions and complete
-permission matches with a fallback. Permission conditions can compare the requesting view's label
+For downloads, migration handles a constant decision or a match on
+`Requested` and `Finished` with a fallback arm. It can rename the file,
+apply a URL condition, and emit the URL, success flag or path to the
+page. Unknown operations keep the setup manual. Migration also handles
+complete permission matches with a fallback. Permission conditions can compare the requesting view's label
 and the permission kind. If the report flags a policy, port the entire
 decision in Go, including its original conditions and fallback.
 

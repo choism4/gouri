@@ -324,3 +324,22 @@ func TestNativeRefRace(t *testing.T) {
 		}
 	}
 }
+
+func TestDownloadEventSetFileName(t *testing.T) {
+	defer func(old string) { goos = old }(goos)
+	for _, tc := range []struct{ os, original, name, want string }{
+		{"linux", "/Downloads/a.txt", "부록 1.txt", "/Downloads/부록 1.txt"},
+		{"linux", "/Downloads/a.txt", "/archive/b.txt", "/archive/b.txt"},
+		{"darwin", "/a/../downloads/a.txt", "b.txt", "/a/../downloads/b.txt"},
+		{"windows", `C:\Downloads\a.txt`, "b.txt", `C:\Downloads\b.txt`},
+		{"windows", `C:\Downloads\a.txt`, `D:\Archive\b.txt`, `D:\Archive\b.txt`},
+	} {
+		goos = tc.os
+		path := tc.original
+		event := DownloadEventRequested{Destination: &path}
+		event.SetFileName(tc.name)
+		if path != tc.want {
+			t.Errorf("%s set_file_name(%q, %q) = %q, want %q", tc.os, tc.original, tc.name, path, tc.want)
+		}
+	}
+}
