@@ -525,6 +525,11 @@ bar styles leave Linux decorations alone. A window with `create: false`
 remains in the configuration for the backend to create later. A window
 with `visible: false` still starts unless creation is disabled.
 
+Migration follows the app builder through adjacent local bindings,
+reassignments and shadowing, including a local import of `tauri::Builder`.
+If a branch, helper or unrelated statement breaks that chain, review
+the setup and run callbacks.
+
 For a direct `Builder::setup` closure, migration can transfer a sequence
 of `WebviewWindowBuilder::from_config` and `WebviewWindowBuilder::new`
 calls to a new `main.go`. Configuration indices refer to the active

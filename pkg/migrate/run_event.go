@@ -38,7 +38,7 @@ func (b *pluginBuilder) runCall(fn pluginFunction, masked string) (args string, 
 		pos += len(let[0])
 	}
 	builder := rustConstructor.FindStringSubmatch(masked[pos:])
-	if builder == nil || !strings.HasPrefix(masked[pos:], builder[0]) || b.scope.pluginPath(builder[1]) != "tauri::Builder" {
+	if builder == nil || !strings.HasPrefix(masked[pos:], builder[0]) || b.scope.withImports(scanBlockImports(masked).at(pos)).pluginPath(builder[1]) != "tauri::Builder" {
 		return "", false, 0
 	}
 	builderStart = pos

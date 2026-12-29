@@ -41,6 +41,7 @@ fn main(){`
 		manual    bool
 	}{
 		{"adjacent binding", bound, []string{`window1.SetTitle("Background editor")`, `gourirt.WithRunEvent(`, `if !(gourirt.IsDevelopment())`, `if request.Code == nil`, `request.PreventExit()`, `handle.Exit(23)`, `app.Run()`}, false},
+		{"split builder", strings.NewReplacer("let ready=Desktop::default()", "let host=Desktop::default(); let host=host", ".build(tauri::", ";let ready=host.build(tauri::").Replace(bound), []string{`window1.SetTitle("Background editor")`, `gourirt.WithRunEvent(`, `request.PreventExit()`, `handle.Exit(23)`}, false},
 		{"chained", direct, []string{`window1.SetTitle("Background editor")`, `request.PreventExit()`, `handle.Exit(23)`}, false},
 		{"run return", strings.Replace(direct, ".run(", ".run_return(", 1), []string{`request.PreventExit()`, `if _, err := gourirt.RunReturn(app)`}, false},
 		{"rename", strings.Replace(direct, condition, `move |_, e| { if let Event::ExitRequested { api: request, code: None, .. } = e {request.prevent_exit()} }`, 1), []string{`ok && request.Code == nil`, `request.PreventExit()`}, false},

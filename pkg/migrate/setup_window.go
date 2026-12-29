@@ -114,6 +114,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
 			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records}
+			fn, masked = joinAppBuilder(m, fn, masked)
 			args, returning, builderStart := b.runCall(fn, masked)
 			plan = b.directDesktopSetup(fn, masked, builderStart)
 			if run {

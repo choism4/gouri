@@ -33,6 +33,21 @@ tauri="2"
       .invoke_handler(tauri::generate_handler![example])
       .run(tauri::generate_context!()).unwrap();
    }`, "2, 1", false},
+		{"reassignment", `fn main(){
+ use tauri::Builder as Desktop;
+ let mut host=Desktop::default();
+ host=host.setup(|app|{` + create + ` Ok(())});
+ let ready=host.invoke_handler(tauri::generate_handler![read]);
+ ready.run(tauri::generate_context!()).unwrap();
+}`, "1", false},
+		{"shadow", `fn main(){
+ let host=tauri::Builder::default();
+ #[cfg(desktop)] let host=host.setup(|app|{` + create + ` Ok(())});
+ host.run(tauri::generate_context!()).unwrap();
+}`, "1", false},
+		{"other receiver", `fn main(){let host=tauri::Builder::default().setup(|app|{` + create + ` Ok(())});other.run(tauri::generate_context!());}`, "", true},
+		{"interleaved", `fn main(){let host=tauri::Builder::default().setup(|app|{` + create + ` Ok(())});f();host.run(tauri::generate_context!());}`, "", true},
+		{"branch", `fn main(){let host=tauri::Builder::default();#[cfg(windows)] let host=host.setup(|app|{` + create + ` Ok(())});host.run(tauri::generate_context!());}`, "", true},
 		{"nested", `fn main(){` + strings.Replace(direct, create, "if enabled() {"+create+"}", 1) + `}`, "", true},
 		{"mixed", `fn main(){` + strings.Replace(direct, create, create+" custom()?;", 1) + `}`, "", true},
 		{"helper", `fn unused(){` + direct + `}`, "", false},
