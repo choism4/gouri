@@ -378,9 +378,9 @@ var tauriFreeFormKeys = map[string]bool{
 	"bundle.resources":                        true,
 	"bundle.macOS.files":                      true,
 	"bundle.linux.deb.files":                  true,
+	"bundle.linux.pacman.files":               true,
 	"bundle.linux.rpm.files":                  true,
 	"bundle.linux.appimage.files":             true,
-	"bundle.windows.wix.languages":            true,
 	"bundle.windows.nsis.customLanguageFiles": true,
 }
 
@@ -412,7 +412,9 @@ func normalizeTauriValue(v any, path string) (any, error) {
 		sort.Strings(names)
 		for _, k := range names {
 			canonical := k
-			if c, ok := tauriConfigKeyAliases[k]; ok {
+			// WiX language names are map keys, but each entry is a
+			// WixLanguageConfig with its own locale-path alias.
+			if c, ok := tauriConfigKeyAliases[k]; ok && path != "bundle.windows.wix.language" {
 				canonical = c
 			}
 			if prev, dup := origin[canonical]; dup {

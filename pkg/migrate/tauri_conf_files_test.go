@@ -540,3 +540,34 @@ func TestBundleActivationFromTauri(t *testing.T) {
 		}
 	}
 }
+
+func TestTauriBundleMapKeysAreData(t *testing.T) {
+	// These two different destinations are also spellings of one Tauri field.
+	// Only structured values inside a WiX language map accept field aliases.
+	for _, tc := range []struct{ name, bundle string }{
+		{"linux", `"linux":{"pacman":{"files":{"icon-path":"one","iconPath":"two"}}}`},
+		{"windows", `"windows":{"wix":{"language":{"icon-path":{"locale-path":"one.wxl"},"iconPath":{"localePath":"two.wxl"}}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"productName":"Demo","version":"1.2.3","identifier":"org.example.demo","app":{"windows":[{}]},"bundle":{` + tc.bundle + `}}`)
+			_, data, warnings, err := TranslateConfigBytesWithJSON(raw, "Demo")
+			if err != nil || len(warnings) > 0 {
+				t.Fatalf("translate: %v, %v", err, warnings)
+			}
+			var cfg core.Config
+			if err := json.Unmarshal(data, &cfg); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "linux" {
+				if got := cfg.Bundle.Linux.Pacman.Files; !reflect.DeepEqual(got, map[string]string{"icon-path": "one", "iconPath": "two"}) {
+					t.Fatalf("destinations: %v", got)
+				}
+			} else {
+				want := []core.WixLanguageEntry{{Language: "icon-path", LocalePath: "one.wxl"}, {Language: "iconPath", LocalePath: "two.wxl"}}
+				if got := cfg.Bundle.Windows.Wix.Language.Entries(); !slices.Equal(got, want) {
+					t.Fatalf("languages: %v", got)
+				}
+			}
+		})
+	}
+}
