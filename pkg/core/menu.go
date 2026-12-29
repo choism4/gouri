@@ -22,9 +22,16 @@ type ActivatedMenuItem interface {
 	SetAccelerator(*string) error
 }
 
-// MenuItemIcon selects an icon item, including an item with no image yet.
-// Native names a Tauri NativeIcon such as "Add" on macOS.
-type MenuItemIcon struct{ Native string }
+// MenuItemIcon selects an icon item or supplies an image for a submenu.
+// An empty value creates an icon item with no image yet.
+type MenuItemIcon struct {
+	// Native names a Tauri NativeIcon such as "Folder".
+	Native string
+	// DefaultWindowIcon uses the app image instead of a native icon.
+	DefaultWindowIcon bool
+	// AllowMissing permits a nil default_window_icon().cloned() result.
+	AllowMissing bool
+}
 
 // MenuItem defines a declarative, JSON-serializable application menu item or submenu.
 type MenuItem struct {

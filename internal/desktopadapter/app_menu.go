@@ -73,27 +73,17 @@ func appendNativeItems(h *tauri.AppHandle, dst interface{ Append(tauri.IsMenuIte
 
 // BuildMenuItem constructs one item or submenu. The caller owns the result.
 func BuildMenuItem(h *tauri.AppHandle, s core.MenuItem) (tauri.IsMenuItem, error) {
-	if (s.Submenu != nil || s.Role != "") && (s.Handler != nil || s.Icon != nil) {
-		return nil, errors.New("menu: expected a normal, check or icon item")
-	}
 	if s.Submenu != nil {
-		var sub *tauri.Submenu
-		var err error
-		if s.ID == "" {
-			sub, err = tauri.NewSubmenu(h, s.Label, s.IsEnabled())
-		} else {
-			sub, err = tauri.NewSubmenuWithID(h, s.ID, s.Label, s.IsEnabled())
-		}
+		sub, err := BuildSubmenu(h, s, nil)
 		if err != nil {
-			return nil, err
-		}
-		if err = appendNativeItems(h, sub, s.Submenu); err != nil {
-			sub.Close()
 			return nil, err
 		}
 		return sub, nil
 	}
 	if s.Role != "" {
+		if s.Handler != nil || s.Icon != nil {
+			return nil, errors.New("menu: expected a normal, check or icon item")
+		}
 		var label *string
 		if s.Label != "" {
 			label = &s.Label
@@ -117,20 +107,76 @@ func ParseNativeIcon(name string) (tauri.NativeIcon, error) {
 	return icon, err
 }
 
+func menuImages(h *tauri.AppHandle, spec *core.MenuItemIcon, icon *image.Image) (*image.Image, *tauri.NativeIcon, error) {
+	if icon != nil || spec == nil {
+		return icon, nil, nil
+	}
+	if spec.DefaultWindowIcon {
+		if spec.Native != "" {
+			return nil, nil, errors.New("menu: cannot use both default and native icons")
+		}
+		if img := h.DefaultWindowIcon(); img != nil {
+			i := image.New(img.RGBA, img.Width, img.Height)
+			return &i, nil, nil
+		}
+		if !spec.AllowMissing {
+			return nil, nil, errors.New("menu: missing default window icon")
+		}
+	}
+	if spec.Native != "" {
+		native, err := ParseNativeIcon(spec.Native)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, &native, nil
+	}
+	return nil, nil, nil
+}
+
+// BuildSubmenu retains the child items in the new submenu. An explicit
+// image can come from a webview's resources.
+func BuildSubmenu(h *tauri.AppHandle, s core.MenuItem, icon *image.Image) (*tauri.Submenu, error) {
+	if s.Handler != nil || s.Checked != nil || s.Role != "" {
+		return nil, errors.New("menu: expected a submenu without an action, check state or role")
+	}
+	custom, native, err := menuImages(h, s.Icon, icon)
+	if err != nil {
+		return nil, err
+	}
+	b := tauri.NewSubmenuBuilder(h, s.Label).Enabled(s.IsEnabled())
+	if s.ID != "" {
+		b.ID(s.ID)
+	}
+	if custom != nil {
+		b.SubmenuIcon(*custom)
+	} else if native != nil {
+		b.SubmenuNativeIcon(*native)
+	}
+	sub, err := b.Build()
+	if err != nil {
+		return nil, err
+	}
+	if err = appendNativeItems(h, sub, s.Submenu); err != nil {
+		sub.Close()
+		return nil, err
+	}
+	return sub, nil
+}
+
 // BuildIconMenuItem also supports an explicit image from a webview.
 func BuildIconMenuItem(h *tauri.AppHandle, s core.MenuItem, icon *image.Image) (*tauri.IconMenuItem, error) {
 	if s.Checked != nil || s.Role != "" || s.Submenu != nil {
 		return nil, errors.New("menu: icon item cannot be a check item, predefined item or submenu")
 	}
+	custom, native, err := menuImages(h, s.Icon, icon)
+	if err != nil {
+		return nil, err
+	}
 	b := tauri.NewIconMenuItemBuilder(s.Label)
-	if icon != nil {
-		b = b.Icon(*icon)
-	} else if s.Icon != nil && s.Icon.Native != "" {
-		native, err := ParseNativeIcon(s.Icon.Native)
-		if err != nil {
-			return nil, err
-		}
-		b = b.NativeIcon(native)
+	if custom != nil {
+		b = b.Icon(*custom)
+	} else if native != nil {
+		b = b.NativeIcon(*native)
 	}
 	return buildActionItem(h, s, b)
 }

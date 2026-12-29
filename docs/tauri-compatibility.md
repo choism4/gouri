@@ -1804,8 +1804,15 @@ borrow their item from the returned `MenuItemKind`.
 
 For a direct Rust `Builder::menu` closure, migration follows the returned
 tree. It carries over literal IDs, text, enablement, check state, accelerators,
-predefined roles and nested submenus. An `IconMenuItemBuilder` can use a
-named `NativeIcon`. Tauri 2.13 `.handler(|item, event| …)` closures can
+predefined roles and nested submenus. Submenus and icon items accept a
+named `NativeIcon` or the app's default window icon. Migration preserves
+the difference between an optional `default_window_icon().cloned()` and
+an image required by `unwrap()`. For a custom image in Go, pass it to
+`NewSubmenu` or `NewIconMenuItem`. Update the image with `SetSubmenuIcon`,
+`SetMenuItemIcon` or `SetMenuItemNativeIcon`. Pass nil to clear it.
+Native menu images are specific to macOS.
+
+Tauri 2.13 `.handler(|item, event| …)` closures can
 change the item, emit its ID, text, enabled or checked state through
 `item.app_handle()`, and act on a window found through that handle.
 The generated `core.MenuItem.Handler` runs on every activation. A handler

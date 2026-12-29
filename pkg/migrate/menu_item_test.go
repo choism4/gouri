@@ -5,6 +5,43 @@ import (
 	"testing"
 )
 
+func TestMenuItemIconSources(t *testing.T) {
+	src := menuAppSource(`
+ let top=SubmenuBuilder::with_id(app,"root","Root").submenu_native_icon(NativeIcon::Folder)
+   .native_icon("add","Add",NativeIcon::Add).icon("file","Open",app.default_window_icon().unwrap().clone()).build()?;
+ let sub=Submenu::new_with_icon(app,"Edit",false,app.default_window_icon().cloned())?;
+ let mark=IconMenuItem::with_id_and_native_icon(app,"copy","Copy",true,Some(NativeIcon::Folder),Some("Ctrl+C"))?;
+ let clear=IconMenuItem::new(app,"Clear",true,None,None::<&str>)?;
+ sub.append_items(&[&mark,&clear])?;
+ Menu::with_items(app,&[&top,&sub])`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+	for _, want := range []string{`gourirt.WithAppMenu(`, `ID: "root"`, `Native: "Folder"`, `Submenu: []core.MenuItem`, `ID: "add"`, `Native: "Add"`, `ID: "file"`, `DefaultWindowIcon: true, AllowMissing: false`, `Label: "Edit"`, `Enabled: menuBool(false)`, `DefaultWindowIcon: true, AllowMissing: true`, `ID: "copy"`, `Accelerator: "Ctrl+C"`, `Native: "Folder"`, `Label: "Clear"`, `Icon: &core.MenuItemIcon{Native: ""}`} {
+		_, after, ok := strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v", want, r.Warnings)
+		}
+		main = after
+	}
+}
+
+func TestMenuItemIconUnresolved(t *testing.T) {
+	for _, expr := range []string{
+		`SubmenuBuilder::new(app,"File").submenu_native_icon(other::NativeIcon::Add).build()?`,
+		`Submenu::new_with_native_icon(app,"File",true,Some(lookup()))?`,
+		`IconMenuItem::with_id(other,"open","Open",true,None,None::<&str>)?`,
+		`IconMenuItem::new(app,"Open",true,Some(icon()),None::<&str>)?`,
+		`IconMenuItemBuilder::new("Open").icon(other.default_window_icon().unwrap().clone()).build(app)?`,
+		`SubmenuBuilder::new(app,"Open").icon("id","text",load_icon()).build()?`,
+		`IconMenuItemBuilder::new("Open").icon(app.default_window_icon().unwrap().clone()).native_icon(NativeIcon::Add).build(app)?`,
+	} {
+		src := menuAppSource(`let x=` + expr + `; Menu::with_items(app,&[&x])`)
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+		if strings.Contains(main, "gourirt.WithAppMenu(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithAppMenu") {
+			t.Errorf("partially migrated %s: %v", expr, r.Warnings)
+		}
+	}
+}
+
 func TestMenuItemHandlers(t *testing.T) {
 	src := menuAppSource(`
  let save=MenuItemBuilder::with_id("save","저장")
