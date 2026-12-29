@@ -3,9 +3,13 @@
 package tauriplugin
 
 import (
+	"errors"
+	"os"
+	"runtime"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
 
@@ -30,8 +34,15 @@ func TestDesktopServiceHandles(t *testing.T) {
 	if fromApp, err := ShellFor(app); err != nil || shell != fromApp {
 		t.Fatal("shell not shared", err)
 	}
-	if cmd, err := shell.Sidecar("test"); err != nil || cmd == nil {
-		t.Fatal("sidecar", err)
+	// Sidecar must propagate the startup path check. macOS runners
+	// can invoke the test binary via /var rather than /private/var.
+	cmd, sideErr := shell.Sidecar("test")
+	if _, pathErr := tauriutils.CurrentExe(); runtime.GOOS == "darwin" && errors.Is(pathErr, os.ErrInvalid) {
+		if cmd != nil || !errors.Is(sideErr, os.ErrInvalid) || sideErr.Error() != pathErr.Error() {
+			t.Fatalf("sidecar: got %v, %v, want nil, %v", cmd, sideErr, pathErr)
+		}
+	} else if sideErr != nil || cmd == nil {
+		t.Fatal("sidecar", sideErr)
 	}
 	if p, err := ParseShellProgram("Chrome"); err != nil || p != "chrome" {
 		t.Fatal("program", p, err)

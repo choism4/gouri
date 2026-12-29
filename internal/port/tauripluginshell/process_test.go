@@ -419,10 +419,9 @@ func TestBackendOutputAndStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd, err := s.Sidecar(filepath.Base(exe))
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Invoke the test helper directly. The test binary can live under
+	// /var on macOS, where Tauri correctly refuses to resolve sidecars.
+	cmd := s.Command(exe)
 	// Keep coverage diagnostics out of the helper's stderr even after EnvClear.
 	dir := t.TempDir()
 	cmd.Arg("first").Args("another", "two words").CurrentDir(dir)
