@@ -358,7 +358,7 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 			}
 		}
 	}
-	Manage(a, tauriutils.Env{ArgsOS: slices.Clone(os.Args), AppImage: os.Getenv("APPIMAGE"), AppDir: os.Getenv("APPDIR")})
+	Manage(a, tauriutils.DefaultEnv())
 	Manage(a, Scopes{AllowDrop: ctx.AllowDrop})
 	if !Manage(a, m.channels) {
 		m.channels = *ManagedState[*ipc.ChannelDataIpcQueue](a).Get()

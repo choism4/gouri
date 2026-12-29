@@ -455,7 +455,12 @@ func TestAdapterRestartEnvironment(t *testing.T) {
 		os.Unsetenv("APPIMAGE")
 		_ = d.handle.RequestRestart()
 		d.run(nil)
-		d.want("new main", "destroyed main", `["demo" "open" "file"] /home/demo.AppImage`, "returned")
+		// Env uses the build target, independently of the simulated event loop.
+		image := ""
+		if runtime.GOOS == "linux" {
+			image = "/home/demo.AppImage"
+		}
+		d.want("new main", "destroyed main", `["demo" "open" "file"] `+image, "returned")
 	})
 }
 

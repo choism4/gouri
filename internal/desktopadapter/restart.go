@@ -20,7 +20,7 @@ func Restart(env tauriutils.Env, version string) error {
 
 func processEnv(env tauriutils.Env, version string) tauri.Env {
 	out := tauri.Env{ArgsOS: env.ArgsOS, TauriCrateVersion: version}
-	if env.AppImage != "" {
+	if env.AppImageSet || env.AppImage != "" {
 		out.AppImage = &env.AppImage
 	}
 	return out

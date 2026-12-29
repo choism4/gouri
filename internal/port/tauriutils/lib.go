@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -132,11 +134,30 @@ type PackageInfo struct {
 	CrateName   string
 }
 
-// Env holds environment variable information used by platform helpers.
+// Env holds a desktop application's launch environment, including argv[0].
+// The Set flags retain the distinction between Some("") and None on Linux.
 type Env struct {
-	AppImage string
-	AppDir   string
-	ArgsOS   []string
+	AppImage    string
+	AppDir      string
+	AppImageSet bool
+	AppDirSet   bool
+	ArgsOS      []string
+}
+
+// DefaultEnv captures the process environment once when building an app.
+func DefaultEnv() Env {
+	e := Env{ArgsOS: slices.Clone(os.Args)}
+	if runtime.GOOS == "linux" {
+		e.AppImage, e.AppImageSet = os.LookupEnv("APPIMAGE")
+		e.AppDir, e.AppDirSet = os.LookupEnv("APPDIR")
+	}
+	return e
+}
+
+// Clone keeps the managed arguments independent of the caller's slice.
+func (e Env) Clone() Env {
+	e.ArgsOS = slices.Clone(e.ArgsOS)
+	return e
 }
 
 // Errors translated from tauri_utils::Error (variants used by platform.rs).

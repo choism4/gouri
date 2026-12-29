@@ -336,7 +336,10 @@ func (r managerRef) GetFocusedWindow() *Window {
 	return nil
 }
 
-func (r managerRef) Env() *tauriutils.Env { return ManagedState[tauriutils.Env](r.app).Get() }
+func (r managerRef) Env() *tauriutils.Env {
+	snapshot := ManagedState[tauriutils.Env](r.app).Get().Clone()
+	return &snapshot
+}
 func (r managerRef) AddCapability(b interface {
 	Build() (acl.CapabilityFile, error)
 }) error {
