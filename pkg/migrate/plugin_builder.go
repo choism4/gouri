@@ -441,6 +441,9 @@ func (b *pluginBuilder) label(expr string) string {
 		}
 		return ""
 	}
+	if b.plugin.name == "log" && b.scope.pluginPath(expr) == logCrate+"WEBVIEW_TARGET" {
+		return `"webview"`
+	}
 	item := b.symbols.lookup(b.scope, expr)
 	var value string
 	if item == nil || !item.constant || json.Unmarshal([]byte(item.literal), &value) != nil {

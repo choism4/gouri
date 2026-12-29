@@ -157,18 +157,14 @@ func (b *pluginBuilder) logTarget(expr string) (string, string) {
 	if target == "" {
 		return "", ""
 	}
+	rest := strings.TrimSpace(expr[end:])
 	for {
-		m := setupMethod.FindStringSubmatch(expr[end:])
-		if m == nil {
-			return target, strings.TrimSpace(expr[end:])
+		method, raw, tail := takeLogMethod(rest)
+		if method == "" {
+			return target, rest
 		}
-		open = end + len(m[0]) - 1
-		end, _ = matchBalanced(expr, open, '(', ')')
-		if end <= open+1 || expr[end-1] != ')' {
-			return "", ""
-		}
-		raw := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ","))
-		switch m[1] {
+		rest = tail
+		switch method {
 		case "format":
 			f := b.logFormat(raw)
 			if f == "" {

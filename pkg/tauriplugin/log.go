@@ -31,6 +31,24 @@ func (r LogRecord) LevelName() string { return fern.LevelName(r.Level) }
 // can supply File and Line. A Go log call can also have a ModulePath.
 type LogSource fern.Source
 
+// KeyValue reads a string attribute supplied by the webview. A formatter
+// can distinguish an absent key from an empty value. As in fern, a target
+// formatter sees a new record after the application formatter finishes.
+func (s LogSource) KeyValue(key string) (string, bool) {
+	return fern.Source(s).KeyValue(key)
+}
+
+// KeyValueOr returns fallback only for an absent key.
+func (s LogSource) KeyValueOr(key, fallback string) string {
+	if value, ok := s.KeyValue(key); ok {
+		return value
+	}
+	return fallback
+}
+
+// KeyCount returns the number of attributes on this record.
+func (s LogSource) KeyCount() int { return fern.Source(s).KeyCount() }
+
 // FileOr returns the file name, including an explicitly supplied empty name.
 func (s LogSource) FileOr(fallback string) string {
 	if s.HasFile {

@@ -153,10 +153,33 @@ func TestMigrateLogSource(t *testing.T) {
 	vetGenerated(t, report.OutputDir)
 }
 
+func TestMigrateLogKeyValues(t *testing.T) {
+	report, main := migratedLog(t, `
+ use log::kv::Key;
+ use tauri_plugin_log::{Target,TargetKind};
+ fn run(){
+  b.plugin(tauri_plugin_log::Builder::new()
+   .targets([Target::new(TargetKind::Webview)
+    .format(|out,m,r|out.finish(format_args!("{} {m}", r.key_values().get(Key::from("tag")).map(|v| v.to_string()).unwrap_or_default())))])
+   .format(|out,msg,record|out.finish(format_args!("[{}, {}] {msg}",record.key_values().count(),
+    record.key_values().get(Key::from_str("kind, .x")).and_then(|item|item.to_borrowed_str()).unwrap_or("none"))))
+   .build());
+ }`)
+	for _, part := range []string{`source.KeyValueOr("tag", "")`, `source.KeyValueOr("kind, .x", "none")`, `fmt.Sprint(source.KeyCount())`} {
+		if !strings.Contains(main, part) {
+			t.Fatalf("missing %q, warnings %q", part, report.Warnings)
+		}
+	}
+	vetGenerated(t, report.OutputDir)
+}
+
 func TestLogFormatRejectsPartialCallbacks(t *testing.T) {
 	b := pluginBuilder{scope: newRustModule("crate")}
 	for _, s := range []string{
 		`|o,m,r|o.finish(format_args!("{}",other.target()))`,
+		`|o,m,r|o.finish(format_args!("{}",r.key_values().count()+1))`,
+		`|o,m,r|o.finish(format_args!("{}",r.key_values().get(log::kv::Key::from("x")).map(|v|other.to_string()).unwrap_or_default()))`,
+		`|o,m,r|o.finish(format_args!("{}",r.key_values().get(log::kv::Key::from("x")).map(|v|v.to_string()).unwrap_or_default().to_uppercase()))`,
 		`|o,m,r|o.finish(format_args!("{}",r.line().unwrap_or(4294967296)))`,
 		`|o,m,r|o.finish(format_args!("{}",r.file().unwrap_or(config.name)))`,
 		`|o,m,r|o.finish(format_args!("{}",r.file().unwrap()))`,
@@ -173,6 +196,24 @@ func TestLogFormatRejectsPartialCallbacks(t *testing.T) {
 			t.Errorf("translated %q as %q", s, got)
 		}
 	}
+}
+
+func TestMigrateLogWebviewTarget(t *testing.T) {
+	report, main := migratedLog(t, `
+ use tauri_plugin_log::{Target,TargetKind,WEBVIEW_TARGET as FRONT};
+ fn run(){
+  b.plugin(tauri_plugin_log::Builder::new()
+   .level_for(FRONT, log::LevelFilter::Info)
+   .targets([Target::new(TargetKind::Webview)
+    .filter(|m|m.target().starts_with(tauri_plugin_log::WEBVIEW_TARGET))])
+   .filter(|m|m.target()!=FRONT).build());
+ }`)
+	for _, want := range []string{`tauriplugin.LogLevelFor("webview", slog.LevelInfo)`, `strings.HasPrefix(target, "webview")`, `target != "webview"`} {
+		if !strings.Contains(main, want) {
+			t.Fatalf("missing %q in generated app, warnings %q", want, report.Warnings)
+		}
+	}
+	vetGenerated(t, report.OutputDir)
 }
 
 func TestMigrateLogFilters(t *testing.T) {

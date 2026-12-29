@@ -408,6 +408,13 @@ For `file()`, `line()` and `module_path()`, migration supports
 `LogFormatWithSource` or `LogTarget.FormatWithSource`. The webview location
 forms part of the target and leaves the module path unset. An empty file name
 or a line number of zero still counts as supplied.
+Filters and `level_for` accept the plugin's `WEBVIEW_TARGET` constant.
+The first formatter can read webview `keyValues` using `LogSource.KeyCount`,
+`KeyValue` and `KeyValueOr`. A target sees no keys after the builder has
+finished formatting, including after `clear_format()`. Migration recognises
+`key_values().count()` and literal key lookups followed by
+`and_then(|v| v.to_borrowed_str())` or `map(|v| v.to_string())` with an
+empty or literal fallback.
 Port other callbacks and paths computed at runtime in Go. A warning
 means the builder was left at its defaults, including its log destinations.
 Check these before running with production data.

@@ -186,6 +186,29 @@ func TestLogSourceThroughDispatch(t *testing.T) {
 	}
 }
 
+func TestLogKeyValues(t *testing.T) {
+	var before, after fern.Source
+	d := fern.Dispatch{}
+	d.Format(func(r fern.Record) string { before = r.Source; return r.Message })
+	d.Chain(func(r fern.Record) { after = r.Source })
+	p := plugin{&d}
+	if got := p.call(t, `{"level":3,"message":"page","line":0,"keyValues":{"empty":"","tag":"한글"}}`); got != "null" {
+		t.Fatal(got)
+	}
+	if value, ok := before.KeyValue("empty"); !ok || value != "" {
+		t.Fatal("missing explicit empty field")
+	}
+	if _, ok := before.KeyValue("missing"); ok {
+		t.Fatal("made up a key")
+	}
+	if value, ok := before.KeyValue("tag"); !ok || value != "한글" || before.KeyCount() != 2 {
+		t.Errorf("tag %q count %d", value, before.KeyCount())
+	}
+	if _, ok := after.KeyValue("tag"); ok || after.KeyCount() != 0 || !after.HasLine {
+		t.Error("finish must rebuild with line and without key values")
+	}
+}
+
 func TestLogSourceFromSlog(t *testing.T) {
 	var got fern.Source
 	d := fern.Dispatch{}

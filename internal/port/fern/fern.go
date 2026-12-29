@@ -44,6 +44,29 @@ type Source struct {
 	File, ModulePath                string
 	Line                            uint32
 	HasFile, HasModulePath, HasLine bool
+	values                          *map[string]string
+}
+
+// WithKeyValues supplies the original record's borrowed string attributes.
+// A formatter can read them but must not modify them.
+func (s Source) WithKeyValues(values *map[string]string) Source {
+	s.values = values
+	return s
+}
+
+func (s Source) KeyValue(key string) (string, bool) {
+	if s.values == nil {
+		return "", false
+	}
+	value, ok := (*s.values)[key]
+	return value, ok
+}
+
+func (s Source) KeyCount() int {
+	if s.values == nil {
+		return 0
+	}
+	return len(*s.values)
 }
 
 // Record is log::Record. The Message changes on the way when there is a format.
@@ -94,6 +117,9 @@ func (d *Dispatch) Log(r Record) {
 	}
 	if d.format != nil {
 		r.Message = d.format(r)
+		// fern builds a new record after finish. It copies the source
+		// location and metadata, but not the original key-value source.
+		r.Source.values = nil
 	}
 	for _, o := range d.outputs {
 		o(r)
