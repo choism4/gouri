@@ -68,12 +68,14 @@ func (m *rustModule) pluginPath(s string) string {
 }
 
 type pluginFunction struct {
-	setupPlugins map[string]setupRegistration
-	plugins      []*sourcePlugin
-	target       commandTarget
-	file         string
-	body         string
-	conditional  bool
+	callback            *setupCallback
+	namedSetup, inSetup bool
+	setupPlugins        map[string]setupRegistration
+	plugins             []*sourcePlugin
+	target              commandTarget
+	file                string
+	body                string
+	conditional         bool
 }
 
 var cfgAttribute = regexp.MustCompile(`\bcfg\s*\(`)
@@ -90,6 +92,7 @@ func conditionalPlugin(attrs []rustAttr) bool {
 type pluginSetups map[string]pluginSetup
 
 type pluginBuilder struct {
+	inSetup         bool
 	stateRecords    *stateRecords
 	project, file   string
 	plugin          translatedPlugin
@@ -156,14 +159,14 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 						result["autostart"] = pluginSetup{unresolved: true}
 						continue
 					}
-					b := pluginBuilder{scope: local, plugin: known["tauri_plugin_autostart::Builder"], symbols: items}
+					b := pluginBuilder{scope: local, inSetup: fn.inSetup, plugin: known["tauri_plugin_autostart::Builder"], symbols: items}
 					result["autostart"] = b.autostartInit(body, masked, m[0], m[1]-1)
 				case "tauri_plugin_localhost::Builder::new":
 					if _, seen := result["localhost"]; seen || fn.conditional {
 						result["localhost"] = pluginSetup{unresolved: true}
 						continue
 					}
-					b := pluginBuilder{scope: local, symbols: items}
+					b := pluginBuilder{scope: local, inSetup: fn.inSetup, symbols: items}
 					call := b.localhostCall(body, masked, m[0], m[1]-1)
 					result["localhost"] = pluginSetup{call: call, unresolved: call == ""}
 				}
@@ -174,7 +177,7 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 				if !ok {
 					continue
 				}
-				b := pluginBuilder{scope: local, plugin: plugin, symbols: items, project: project, file: fn.file}
+				b := pluginBuilder{scope: local, inSetup: fn.inSetup, plugin: plugin, symbols: items, project: project, file: fn.file}
 				conditionalSQL := plugin.name == "sql" && (fn.conditional || !directSQLPlugin(masked[:match[0]]))
 				conditionalBuilder := (plugin.name == "global-shortcut" || plugin.name == "single-instance" || plugin.name == "updater") && fn.conditional
 				if _, seen := result[plugin.name]; seen || conditionalSQL || conditionalBuilder || !b.chain(body, masked, match[0], match[1]) {
@@ -267,7 +270,7 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		if method == "build" {
 			startup := b.plugin.name == "global-shortcut" || b.plugin.name == "updater"
 			configured := len(b.opts) > 0 || b.shortcutHandler || len(b.installerArgs) > 0
-			if startup && configured && !startupRegistration(masked, start, stop) {
+			if startup && configured && !b.startupRegistration(masked, start, stop) {
 				return false
 			}
 			return arg == "" && condition == ""

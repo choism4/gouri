@@ -90,6 +90,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 	var builders pluginSetups
 	var startup desktopSetup
 	if ready {
+		linkSetupCallbacks(combined.modules)
 		resolveSourcePlugins(&combined, srcTauriDir)
 		selectRegisteredCommands(&combined)
 		aliases := member.pluginAliases()
@@ -460,7 +461,7 @@ func (target commandTarget) parseCrateSource(relFile, src, moduleName string, in
 				body := cleaned[wordEnd:endIdx]
 				handler := strings.Contains(body, "invoke_handler")
 				builder := strings.Contains(body, "build") && strings.Contains(body, "::")
-				if handler || builder || strings.Contains(body, "plugin") || strings.Contains(body, "generate_context") {
+				if handler || builder || setupSignature.MatchString(body) || strings.Contains(body, "plugin") || strings.Contains(body, "generate_context") {
 					fn := pluginFunction{body: body, file: relFile, target: scope.commandTarget.restrict(pendingAttrs), conditional: scope.conditional || conditionalPlugin(pendingAttrs)}
 					if handler || builder {
 						out.handlers = append(out.handlers, findInvokeHandlers(&fn, scope, line)...)

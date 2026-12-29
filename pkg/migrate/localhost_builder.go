@@ -45,7 +45,7 @@ func (b *pluginBuilder) localhostCall(body, masked string, start, open int) stri
 				return ""
 			}
 		case "build":
-			if arg != "" || !startupRegistration(masked, start, end) {
+			if arg != "" || !b.startupRegistration(masked, start, end) {
 				return ""
 			}
 			if host != "" {

@@ -15,9 +15,9 @@ var (
 // Only transfer startup options at a plugin registration. A helper or a
 // conditional branch may never run. A cfg(desktop) block in setup is
 // unconditional on the generated desktop app.
-func startupRegistration(masked string, start, end int) bool {
+func (b *pluginBuilder) startupRegistration(masked string, start, end int) bool {
 	prefix := masked[:start]
-	if !entryFunction.MatchString(prefix) {
+	if !b.inSetup && !entryFunction.MatchString(prefix) {
 		return false
 	}
 	tail := masked[end:]
@@ -50,11 +50,7 @@ func startupRegistration(masked string, start, end int) bool {
 	if !pluginEnd.MatchString(tail) || call == nil {
 		return false
 	}
-	return startupSite(prefix, call[0])
-}
-
-func startupSite(prefix string, call int) bool {
-	return startupPhase(prefix, call) != unknownPhase
+	return startupPhase(prefix, call[0], b.inSetup) != unknownPhase
 }
 
 type pluginPhase uint8
@@ -68,8 +64,8 @@ const (
 // Plugins installed inside setup run after the configured windows exist.
 // Registration on the outer builder always precedes window creation, even
 // if its .plugin call follows .setup in source order.
-func startupPhase(prefix string, call int) pluginPhase {
-	if !entryFunction.MatchString(prefix) || cfgAttribute.MatchString(desktopAttribute.ReplaceAllString(prefix, "")) {
+func startupPhase(prefix string, call int, inSetup bool) pluginPhase {
+	if (!inSetup && !entryFunction.MatchString(prefix)) || cfgAttribute.MatchString(desktopAttribute.ReplaceAllString(prefix, "")) {
 		return unknownPhase
 	}
 	var scopes []int
@@ -88,6 +84,9 @@ func startupPhase(prefix string, call int) pluginPhase {
 		return unknownPhase
 	}
 	phase := builderPhase
+	if inSetup {
+		phase = setupPhase
+	}
 	for _, at := range scopes[1:] {
 		if appSetup.MatchString(prefix[:at]) && phase == builderPhase {
 			phase = setupPhase

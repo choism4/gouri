@@ -139,7 +139,7 @@ func (m *rustModule) pluginRegistrations(out map[string][]commandTarget, fn *plu
 		t := fn.target.atRegistration(fn.body, masked[:match[0]])
 		out[plugin] = append(out[plugin], t)
 		remaining--
-		if startupPhase(masked[:match[0]], match[0]) == setupPhase && slices.ContainsFunc(translatedPlugins, func(p translatedPlugin) bool { return p.name == plugin }) {
+		if startupPhase(masked[:match[0]], match[0], fn.inSetup) == setupPhase && slices.ContainsFunc(translatedPlugins, func(p translatedPlugin) bool { return p.name == plugin }) {
 			stop, _ := matchBalanced(masked, match[1]-1, '(', ')')
 			if fn.setupPlugins == nil {
 				fn.setupPlugins = make(map[string]setupRegistration)

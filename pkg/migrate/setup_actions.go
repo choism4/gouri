@@ -54,17 +54,25 @@ type setupParser struct {
 	next int
 }
 
-func (b *pluginBuilder) setupWindowCalls(body string, plugins map[string]setupRegistration) []*setupStep {
-	prefix := setupClosure.FindStringSubmatch(body)
-	if prefix == nil {
-		return nil
+func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction) []*setupStep {
+	var app, rest string
+	plugins := fn.setupPlugins
+	if cb := fn.callback; cb != nil {
+		b.scope, b.file = cb.scope, cb.fn.file
+		plugins = cb.fn.setupPlugins
+		app, rest = cb.app, cb.fn.body[cb.open+1:]
+	} else {
+		prefix := setupClosure.FindStringSubmatch(body)
+		if prefix == nil {
+			return nil
+		}
+		app, rest = prefix[1], body[len(prefix[0]):]
 	}
-	rest := body[len(prefix[0]):]
 	end := setupReturn.FindStringIndex(rest)
 	if end == nil {
 		return nil
 	}
-	p := setupParser{pluginBuilder: b, app: prefix[1], plugins: plugins}
+	p := setupParser{pluginBuilder: &b, app: app, plugins: plugins}
 	steps, ok := p.block(rest[:end[0]], map[string]*setupStep{})
 	if !ok {
 		return nil
@@ -159,12 +167,21 @@ func setupTerminator(masked string) int {
 }
 
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
+	body = strings.TrimSpace(body)
+	masked := maskRustLiterals(body)
+	// A block import is visible before its declaration. Restore the parent
+	// imports when leaving an if-let or platform-specific block.
+	if strings.Contains(masked, "use") {
+		parent := p.pluginBuilder
+		local := *parent
+		local.scope = parent.scope.withImports(scanBlockImports("{" + masked + "}").at(1))
+		p.pluginBuilder = &local
+		defer func() { p.pluginBuilder = parent }()
+	}
 	var steps []*setupStep
 	var pending *localBuilder
 	native := childSetup{p, map[string]nativeBinding{}, map[string]string{}}
 	menus := menuParser{pluginBuilder: p.pluginBuilder, app: p.app, locals: map[string]*menuNode{}}
-	body = strings.TrimSpace(body)
-	masked := maskRustLiterals(body)
 	for pos := 0; ; {
 		pos = skipSpacesAndNewlines(body, pos)
 		if pos == len(body) {
@@ -242,6 +259,9 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 		}
 		stmt := strings.TrimSpace(body[pos : pos+n])
 		pos += n + 1
+		if id, _ := readIdent(stmt, 0); id == "use" && condition == "" {
+			continue
+		}
 		if stmt == "" {
 			continue
 		}

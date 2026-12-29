@@ -84,21 +84,25 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			if !anyDesktop {
 				continue
 			}
+			ops := fn.setupOperations(masked)
 			uriProtocols = uriProtocols || uriRegistration.MatchString(masked)
-			resourceRequests = resourceRequests || resourceRequest.MatchString(masked)
+			resourceRequests = resourceRequests || resourceRequest.MatchString(ops)
 			fn.conditional = !allDesktops
 			builders++
-			hasSetupCall := strings.Contains(masked, "setup")
+			hasSetupCall := strings.Contains(ops, "setup")
 			tray := hasSetupCall && mentionsSetupTray(m, masked)
-			trayEvents := trayEventCall.MatchString(masked)
-			setMenu := hasSetupCall && appSetMenu.MatchString(masked)
-			startup := hasSetupCall && mentionsSetupWindow(m, masked)
-			native := hasSetupCall && mentionsSetupListener(masked)
-			listeners := windowListener.MatchString(masked)
-			menu, menuEvents := appMenuCall.MatchString(masked), appMenuListener.MatchString(masked)
-			count := len(manageCall.FindAllStringIndex(masked, -1))
+			if cb := fn.callback; cb != nil {
+				tray = tray || mentionsSetupTray(cb.scope, ops[len(masked)+1:])
+			}
+			trayEvents := trayEventCall.MatchString(ops)
+			setMenu := hasSetupCall && appSetMenu.MatchString(ops)
+			startup := fn.namedSetup || hasSetupCall && mentionsSetupWindow(m, ops)
+			native := hasSetupCall && mentionsSetupListener(ops)
+			listeners := windowListener.MatchString(ops)
+			menu, menuEvents := appMenuCall.MatchString(ops), appMenuListener.MatchString(ops)
+			count := len(manageCall.FindAllStringIndex(ops, -1))
 			managed += count
-			hooks := len(pageCallback.FindAllStringIndex(masked, -1))
+			hooks := len(pageCallback.FindAllStringIndex(ops, -1))
 			pages += hooks
 			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
 			needsRun = needsRun || run
@@ -161,11 +165,11 @@ func mentionsSetupWindow(m *rustModule, masked string) bool {
 	return false
 }
 
-func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, builderStart int) desktopSetup {
+func (b *pluginBuilder) appChain(fn pluginFunction, masked string, builderStart int) (*pluginBuilder, int) {
 	m := b.scope
 	start := setupEntry.FindStringIndex(masked)
 	if start == nil || fn.conditional {
-		return desktopSetup{}
+		return nil, 0
 	}
 	pos := start[1]
 	if builderStart != 0 {
@@ -181,7 +185,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			}
 			stop := setupTerminator(masked[pos:])
 			if stop < 0 {
-				return desktopSetup{}
+				return nil, 0
 			}
 			pos = skipSpacesAndNewlines(masked, pos+stop+1)
 		}
@@ -192,15 +196,24 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 	b = &local
 	builder := rustConstructor.FindStringSubmatch(masked[pos:])
 	if builder == nil || !strings.HasPrefix(masked[pos:], builder[0]) || m.pluginPath(builder[1]) != "tauri::Builder" {
-		return desktopSetup{}
+		return nil, 0
 	}
 	pos += len(builder[0])
+	return b, pos
+}
+
+func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, builderStart int) desktopSetup {
+	b, pos := b.appChain(fn, masked, builderStart)
+	if b == nil {
+		return desktopSetup{}
+	}
+	ops := fn.setupOperations(masked)
 	var plan desktopSetup
 	var setup, menu bool
-	pendingPages := len(pageCallback.FindAllStringIndex(masked, -1))
-	remainingTrays := len(trayEventCall.FindAllStringIndex(masked, -1))
-	remaining := len(windowListener.FindAllStringIndex(masked, -1))
-	remainingMenus := len(appMenuListener.FindAllStringIndex(masked, -1))
+	pendingPages := len(pageCallback.FindAllStringIndex(ops, -1))
+	remainingTrays := len(trayEventCall.FindAllStringIndex(ops, -1))
+	remaining := len(windowListener.FindAllStringIndex(ops, -1))
+	remainingMenus := len(appMenuListener.FindAllStringIndex(ops, -1))
 	for {
 		method := setupMethod.FindStringSubmatch(masked[pos:])
 		if method == nil {
@@ -218,10 +231,13 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			}
 			setup = true
 			body := masked[open+1 : end-1]
+			if cb := fn.callback; cb != nil {
+				body = cb.fn.applicationMask()[cb.open:]
+			}
 			// A menu supplied to a tray or window inside setup must not
 			// trigger advice to install that menu on the whole application.
 			plan.setupMenu = appMenuCall.MatchString(body)
-			plan.steps = b.setupWindowCalls(fn.body[open+1:end-1], fn.setupPlugins)
+			plan.steps = b.setupWindowCalls(fn.body[open+1:end-1], fn)
 			if len(plan.steps) > 0 {
 				pendingPages -= len(pageCallback.FindAllStringIndex(body, -1))
 				remaining -= len(windowListener.FindAllStringIndex(body, -1))

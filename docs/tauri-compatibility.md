@@ -530,8 +530,13 @@ reassignments and shadowing, including a local import of `tauri::Builder`.
 If a branch, helper or unrelated statement breaks that chain, review
 the setup and run callbacks.
 
-For a direct `Builder::setup` closure, migration can transfer a sequence
-of `WebviewWindowBuilder::from_config` and `WebviewWindowBuilder::new`
+For `Builder::setup`, migration follows a direct closure, a named function
+taking `&mut tauri::App`, or a closure forwarding its argument and result
+to such a function. The named function can live in another project module.
+It must have one definition across all desktop targets. Resolve dynamic
+dispatch or additional application logic in Go.
+
+Migration can transfer a sequence of `WebviewWindowBuilder::from_config` and `WebviewWindowBuilder::new`
 calls to a new `main.go`. Configuration indices refer to the active
 platform's `app.windows` at startup. New windows take a literal label
 and an app path or `WebviewUrl::default()`. Common setters such as

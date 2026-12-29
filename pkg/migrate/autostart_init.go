@@ -5,7 +5,7 @@ import "strings"
 // init(launcher, args) is a convenience constructor for the same Builder.
 func (b *pluginBuilder) autostartInit(body, masked string, start, open int) pluginSetup {
 	end, _ := matchBalanced(body, open, '(', ')')
-	if end <= open+1 || body[end-1] != ')' || !startupRegistration(masked, start, end) || !b.launchOptions(body[open+1:end-1]) {
+	if end <= open+1 || body[end-1] != ')' || !b.startupRegistration(masked, start, end) || !b.launchOptions(body[open+1:end-1]) {
 		return pluginSetup{unresolved: true}
 	}
 	return b.source()

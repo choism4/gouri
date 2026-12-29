@@ -36,7 +36,7 @@ func joinAppBuilder(scope *rustModule, fn pluginFunction, masked string) (plugin
 }
 
 func joinBuilderStatements(fn pluginFunction, masked string, first, start, pos int, binding string) (pluginFunction, string) {
-	var parts [][2]int
+	var parts, imports [][2]int
 	for pos < len(masked) {
 		if method, _, end := setupNextMethod(masked, pos); end > 0 {
 			if method == "run" || method == "build" {
@@ -47,6 +47,9 @@ func joinBuilderStatements(fn pluginFunction, masked string, first, start, pos i
 				joined := func(s string) string {
 					var text strings.Builder
 					text.WriteString(s[:first])
+					for _, part := range imports {
+						text.WriteString(s[part[0]:part[1]])
+					}
 					if binding != "" {
 						text.WriteString("let " + binding + " = ")
 					}
@@ -68,6 +71,18 @@ func joinBuilderStatements(fn pluginFunction, masked string, first, start, pos i
 		}
 		parts = append(parts, [2]int{start, pos})
 		pos = skipSpacesAndNewlines(masked, pos+1)
+		// A use item is scoped to the entire block, regardless of position.
+		for {
+			if name, _ := readIdent(masked, pos); name != "use" {
+				break
+			}
+			stop := setupTerminator(masked[pos:])
+			if stop < 0 {
+				return fn, masked
+			}
+			imports = append(imports, [2]int{pos, pos + stop + 1})
+			pos = skipSpacesAndNewlines(masked, pos+stop+1)
+		}
 		// This branch runs on every supported desktop. A platform or
 		// feature predicate can select a different builder, so leave it.
 		if strings.HasPrefix(masked[pos:], "#") {

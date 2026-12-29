@@ -214,7 +214,7 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 	for _, m := range raw.modules {
 		for i := range m.pluginFunctions {
 			fn := &m.pluginFunctions[i]
-			if m.dependency != nil || !entryFunction.MatchString(fn.body) {
+			if m.dependency != nil || !fn.inSetup && !entryFunction.MatchString(fn.body) {
 				continue
 			}
 			if _, all := fn.target.onDesktop(); !all {
@@ -223,7 +223,7 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 			masked := maskRustLiterals(fn.body)
 			imports := scanBlockImports(masked)
 			for _, match := range pluginCall.FindAllStringSubmatchIndex(masked, -1) {
-				phase := startupPhase(masked[:match[0]], match[0])
+				phase := startupPhase(masked[:match[0]], match[0], fn.inSetup)
 				if phase == unknownPhase {
 					continue
 				}

@@ -360,7 +360,7 @@ func Run(opts Options) (Report, error) {
 			warnings = append(warnings, "port Rust event listeners in setup with gourirt.EventsFor inside gourirt.WithSetup, preserving the original targets, payloads and listener lifetimes")
 		}
 		if pluginBlock.desktop.manual || len(mainWritten) == 0 && len(pluginBlock.desktop.steps) > 0 {
-			warnings = append(warnings, "port the window operations in Rust setup to gourirt.WithSetup in main.go, preserving the original conditions and order")
+			warnings = append(warnings, "port the Rust setup callback to gourirt.WithSetup in main.go, preserving the original conditions and order of window operations and other startup code")
 		}
 		if len(mainWritten) == 0 {
 			filesKept = append(filesKept, mainGoPath)
