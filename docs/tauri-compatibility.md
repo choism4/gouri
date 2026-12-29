@@ -157,6 +157,16 @@ The HTTP plugin reads the percent-encoded `client-config` header starting
 in 2.9. Invalid options report a line number and byte column in the
 decoded JSON. Earlier versions receive a buffered `clientConfig` argument.
 
+The HTTP, WebSocket, upload and updater plugins use the `http` crate
+version from their own dependency chain in `Cargo.lock`. For text input,
+1.0 through 1.5 allow UTF-8 in a header value. Version 1.6 and later
+accept visible ASCII and tabs. The latter rule also applies when the
+version is unknown. For example, `tauri-plugin-http` 2.8.2 sends the
+`é` in `café` as two UTF-8 bytes with `http` 1.4.1 and rejects it with
+`http` 1.6.0. Since 2.8.3, the plugin sends it as one byte with either
+version because a browser `ByteString` represents raw bytes. Values
+outside that range still go through the text parser on direct calls.
+
 Direct HTTP/1 streams keep the server's chunk boundaries when the transport
 can observe them. Socket timing can split a chunk further. A direct HTTP/1.0
 response with `Transfer-Encoding` fails before following a redirect or

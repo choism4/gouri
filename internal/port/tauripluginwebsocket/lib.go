@@ -261,12 +261,16 @@ func (m *connections) connect(c *plugincommand.Call) (any, error) {
 		return nil, err
 	}
 	if config != nil && config.headers != nil {
+		var parser http.TextHeaderParser
+		if c.App != nil {
+			parser = http.TextHeadersForVersion(c.App.PluginDependencyVersion("websocket", "http"))
+		}
 		for _, h := range *config.headers {
 			name, err := http.ParseHeaderName(h[0])
 			if err != nil {
 				return nil, err
 			}
-			value, err := http.HeaderValueFromStr(h[1])
+			value, err := parser.Parse(h[1])
 			if err != nil {
 				return nil, err
 			}

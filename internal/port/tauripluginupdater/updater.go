@@ -217,7 +217,11 @@ func (b *UpdaterBuilder) Endpoints(endpoints ...string) error {
 
 // Header is UpdaterBuilder::header.
 func (b *UpdaterBuilder) Header(name, value string) error {
-	return insertHeader(b.headers, name, value)
+	key, content, err := b.context.api.parseHeader(name, value)
+	if err == nil {
+		b.headers.Set(key, content)
+	}
+	return err
 }
 
 // Timeout is UpdaterBuilder::timeout.
@@ -250,20 +254,12 @@ func (b *UpdaterBuilder) InstallerArgs(args ...string) {
 // RestartAfterInstall is UpdaterBuilder::restart_after_install.
 func (b *UpdaterBuilder) RestartAfterInstall(restart bool) { b.context.restartAfterInstall = restart }
 
-func insertHeader(headers http.Header, name, value string) error {
-	key, content, err := parseHeader(name, value)
-	if err == nil {
-		headers.Set(key, content)
-	}
-	return err
-}
-
-func parseHeader(name, value string) (string, string, error) {
+func (a updaterAPI) parseHeader(name, value string) (string, string, error) {
 	key, err := porthttp.ParseHeaderName(name)
 	if err != nil {
 		return "", "", err
 	}
-	content, err := porthttp.HeaderValueFromStr(value)
+	content, err := a.textHeaders.Parse(value)
 	if err != nil {
 		return "", "", err
 	}

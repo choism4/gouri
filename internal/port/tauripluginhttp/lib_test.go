@@ -22,6 +22,7 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/reqwest"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -745,17 +746,18 @@ func TestOrigin(t *testing.T) {
 }
 
 func TestByteStrings(t *testing.T) {
+	var p plugin
 	for text, want := range map[string]string{
 		"attachment; filename=\"\u00e4\u00b8\u00ad.pdf\"": "attachment; filename=\"\xe4\xb8\xad.pdf\"",
 		"x\u00ff": "x\xff",
 	} {
-		v, err := byteStringToHeaderValue(text)
+		v, err := p.byteStringToHeaderValue(text)
 		if err != nil || string(v.Bytes()) != want || headerValueToByteString(want) != text {
 			t.Errorf("%q: %q, %v", text, v.Bytes(), err)
 		}
 	}
 	// The test of the plugin wants UTF-8 here, which is what crate http did before 1.6.0.
-	if _, err := byteStringToHeaderValue("\u4e2d\u6587"); err == nil {
+	if _, err := p.byteStringToHeaderValue("\u4e2d\u6587"); err == nil {
 		t.Error("a text beyond Latin-1 is no header value")
 	}
 }
@@ -931,5 +933,26 @@ func TestClientConfigHeader(t *testing.T) {
 	var old jsonConfig
 	if err := old.UnmarshalJSON([]byte(`{"url":"bad","headers":false}`)); err == nil || err.Error() != "invalid type: boolean `false`, expected a sequence" {
 		t.Errorf("buffered argument: %v", err)
+	}
+}
+
+func TestPluginHeaderTextAndByteStrings(t *testing.T) {
+	for _, tc := range []struct {
+		plugin, version, label, want string
+		reject                       bool
+	}{
+		{"2.8.2", "1.4.1", "café", "caf\xc3\xa9", false},
+		{"2.8.2", "1.6.0", "café", "", true},
+		{"2.8.3", "1.4.1", "café", "caf\xe9", false},
+		{"2.8.3", "1.6.0", "café", "caf\xe9", false},
+		{"2.10.0", "1.4.1", "가", "가", false},
+		{"2.10.0", "1.6.0", "가", "", true},
+		{"2.10.0", "1.4.1", "가\r", "", true},
+	} {
+		p := plugin{api: apiForVersion(tc.plugin), textHeaders: http.TextHeadersForVersion(tc.version)}
+		h, err := p.headers([][2]string{{"X-Label", tc.label}})
+		if (err != nil) != tc.reject || h.Get("X-Label") != tc.want {
+			t.Errorf("%s with http %s on %q got %q err %v", tc.plugin, tc.version, tc.label, h.Get("X-Label"), err)
+		}
 	}
 }

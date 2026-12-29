@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/reqwest"
 	"github.com/choism4/gouri/internal/port/semver"
@@ -80,6 +81,7 @@ func apiForVersion(version string) httpAPI {
 }
 
 type plugin struct {
+	textHeaders    http.TextHeaderParser
 	api            httpAPI
 	legacyDecoders bool
 	Features
@@ -131,6 +133,7 @@ func Init(features Features) *tauri.Plugin {
 		ExtendAPI: plugincommand.Handler(commands, "fetch_cancel"),
 		Initialize: func(app *tauri.AppHandle, data json.RawMessage) (err error) {
 			p.api = apiForVersion(app.PluginVersion("http"))
+			p.textHeaders = http.TextHeadersForVersion(app.PluginDependencyVersion("http", "http"))
 			v, e := semver.ParseVersion(app.PluginDependencyVersion("http", "reqwest"))
 			p.legacyDecoders = e == nil && v.Major == 0 && v.Minor == 12 && v.Patch < 25
 			if p.api.body == channelDuringSend {

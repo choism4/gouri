@@ -51,6 +51,7 @@ func (e httpErrorCode) Error() string {
 }
 
 type uploadAPI struct {
+	textHeaders              porthttp.TextHeaderParser
 	noSpeed, noProgressTotal bool
 	getOnly, postOnly        bool
 	runningTotal             bool
@@ -74,7 +75,9 @@ func apiForCall(c *plugincommand.Call) uploadAPI {
 	if c.App == nil {
 		return uploadAPI{}
 	}
-	return apiForVersion(c.App.PluginVersion("upload"))
+	api := apiForVersion(c.App.PluginVersion("upload"))
+	api.textHeaders = porthttp.TextHeadersForVersion(c.App.PluginDependencyVersion("upload", "reqwest/http"))
+	return api
 }
 
 // progressPayload is ProgressPayload.
@@ -129,7 +132,7 @@ func Init() *tauri.Plugin {
 }
 
 // send is RequestBuilder::send. The headers are added to those of r.
-func send(r reqwest.Request, address string, headers map[string]string) (*reqwest.Response, error) {
+func (a uploadAPI) send(r reqwest.Request, address string, headers map[string]string) (*reqwest.Response, error) {
 	u, err := url.Parse(address)
 	if err != nil {
 		return nil, &reqwest.Error{Kind: reqwest.Builder, Cause: err}
@@ -140,7 +143,7 @@ func send(r reqwest.Request, address string, headers map[string]string) (*reqwes
 		if err != nil {
 			return nil, &reqwest.Error{Kind: reqwest.Builder, Cause: err}
 		}
-		content, err := porthttp.HeaderValueFromStr(value)
+		content, err := a.textHeaders.Parse(value)
 		if err != nil {
 			return nil, &reqwest.Error{Kind: reqwest.Builder, Cause: err}
 		}
@@ -188,7 +191,7 @@ func download(c *plugincommand.Call) (any, error) {
 	if body != nil {
 		r.Method, r.Body = http.MethodPost, []byte(*body)
 	}
-	response, err := send(r, address, headers)
+	response, err := api.send(r, address, headers)
 	if err != nil {
 		return nil, err
 	}
@@ -251,7 +254,7 @@ func upload(c *plugincommand.Call) (any, error) {
 	if method != nil {
 		r.Method = string(*method)
 	}
-	response, err := send(r, address, headers)
+	response, err := api.send(r, address, headers)
 	if err != nil {
 		return nil, err
 	}

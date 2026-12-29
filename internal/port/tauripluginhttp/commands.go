@@ -283,11 +283,11 @@ func readBody(body *ipc.InvokeBody) (data []byte, err error) {
 }
 
 // byteStringToHeaderValue is byte_string_to_header_value: a ByteString of the page has one byte in each character.
-func byteStringToHeaderValue(value string) (http.HeaderValue, error) {
+func (p *plugin) byteStringToHeaderValue(value string) (http.HeaderValue, error) {
 	raw := make([]byte, 0, len(value))
 	for _, c := range value {
 		if c > math.MaxUint8 {
-			return http.HeaderValueFromStr(value)
+			return p.textHeaders.Parse(value)
 		}
 		raw = append(raw, byte(c))
 	}
@@ -328,9 +328,9 @@ func (p *plugin) headers(raw [][2]string) (nethttp.Header, error) {
 			}
 			continue
 		}
-		parse := byteStringToHeaderValue
+		parse := p.byteStringToHeaderValue
 		if p.api.utf8Headers {
-			parse = http.HeaderValueFromStr
+			parse = p.textHeaders.Parse
 		}
 		value, err := parse(h[1])
 		if err != nil {

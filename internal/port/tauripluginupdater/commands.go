@@ -132,7 +132,7 @@ func (u *Update) request(headers *[]header, timeout *uint64) (*Update, error) {
 	if headers != nil {
 		update.headers = http.Header{}
 		for _, h := range *headers {
-			name, value, err := parseHeader(h[0], h[1])
+			name, value, err := u.context.api.parseHeader(h[0], h[1])
 			if err != nil {
 				return nil, err
 			}

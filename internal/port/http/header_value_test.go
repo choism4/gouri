@@ -192,3 +192,17 @@ func TestHeaderMapAll(t *testing.T) {
 		t.Fatal("nil map yielded a header")
 	}
 }
+
+func TestLockedHeaderText(t *testing.T) {
+	for _, v := range []string{"1.0.0", "1.4.1", "1.5.0", "1.6.0", "1.7.1", "", "other", "0.2.9"} {
+		parser := TextHeadersForVersion(v)
+		prior := v == "1.0.0" || v == "1.4.1" || v == "1.5.0"
+		for _, s := range []string{"x\ty", "café", "가", "a☃b", "\x7f", "\n", "a\rb", "a\x00b"} {
+			want := s == "x\ty" || prior && (s == "café" || s == "가" || s == "a☃b")
+			got, err := parser.Parse(s)
+			if (err == nil) != want || want && got.RawString() != s || !want && err != ErrInvalidHeaderValue {
+				t.Errorf("http %s %q got %q %v", v, s, got.RawString(), err)
+			}
+		}
+	}
+}

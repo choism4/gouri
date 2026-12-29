@@ -9,6 +9,8 @@ package http
 import (
 	"errors"
 	"fmt"
+
+	"github.com/choism4/gouri/internal/port/semver"
 )
 
 var (
@@ -39,13 +41,29 @@ type HeaderValue struct {
 }
 
 // ParseHeaderValue validates s using is_valid (visible ASCII, HTAB, or obs-text
-// bytes >= 128), matching http::HeaderValue::from_str.
+// bytes >= 128), matching http::HeaderValue::from_str through http 1.5.
 func ParseHeaderValue(s string) (HeaderValue, error) {
 	return parseHeaderValue(s)
 }
 
-// HeaderValueFromStr is HeaderValue::from_str of http 1.6.0, which takes no text beyond ASCII any more. The clients of the
-// plugins use it. ParseHeaderValue stays as it was in 1.5.0, for the responses and messages of applications that exist.
+// TextHeaderParser applies the linked http crate's validation to string
+// inputs. Its zero value follows 1.6.0. Byte-oriented inputs always use
+// ParseHeaderValueBytes.
+type TextHeaderParser struct{ allowNonASCII bool }
+
+func TextHeadersForVersion(version string) TextHeaderParser {
+	v, err := semver.ParseVersion(version)
+	return TextHeaderParser{allowNonASCII: err == nil && v.Major == 1 && v.Minor < 6}
+}
+
+func (p TextHeaderParser) Parse(s string) (HeaderValue, error) {
+	if p.allowNonASCII {
+		return ParseHeaderValue(s)
+	}
+	return HeaderValueFromStr(s)
+}
+
+// HeaderValueFromStr follows http 1.6.0 for clients without a lockfile.
 func HeaderValueFromStr(s string) (HeaderValue, error) {
 	for i := range len(s) {
 		if !isVisibleASCII(s[i]) {

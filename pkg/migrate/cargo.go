@@ -155,11 +155,11 @@ func (c translateContext) cargoDefaults(features []string) cargoDefaults {
 			}
 		}
 	}
-	for library, parent := range trackedLibraries {
-		if plugin, ok := strings.CutPrefix(parent, "tauri-plugin-"); ok && out.plugins[plugin] == "" {
+	for _, lib := range trackedLibraries {
+		if plugin, ok := strings.CutPrefix(lib.parent, "tauri-plugin-"); ok && out.plugins[plugin] == "" {
 			continue
 		}
-		key := parent + "/" + library
+		key := lib.parent + "/" + lib.path
 		if v := c.cargo.versions[key]; v != "" {
 			if out.dependencies == nil {
 				out.dependencies = make(map[string]string)

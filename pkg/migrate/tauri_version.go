@@ -11,14 +11,18 @@ import (
 
 // Track only the dependencies that affect translated behavior.
 // These names must not contribute permissions or enable plugins.
-var trackedLibraries = map[string]string{
-	"auto-launch":       "tauri-plugin-autostart",
-	"reqwest":           "tauri-plugin-http",
-	"zbus":              "tauri-plugin-single-instance",
-	"tauri-runtime-wry": "tauri",
-	"serde_json":        "tauri",
-	"tauri-utils":       "tauri",
-	"http-range":        "tauri",
+var trackedLibraries = []struct{ parent, path string }{
+	{"tauri-plugin-autostart", "auto-launch"},
+	{"tauri-plugin-http", "reqwest"},
+	{"tauri-plugin-http", "http"},
+	{"tauri-plugin-single-instance", "zbus"},
+	{"tauri-plugin-updater", "http"},
+	{"tauri-plugin-upload", "reqwest/http"},
+	{"tauri-plugin-websocket", "http"},
+	{"tauri", "tauri-runtime-wry"},
+	{"tauri", "serde_json"},
+	{"tauri", "tauri-utils"},
+	{"tauri", "http-range"},
 }
 
 func tauriDependency(name string) bool {
@@ -55,7 +59,7 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 		entry, _ := item.(map[string]any)
 		n, _ := entry["name"].(string)
 		v, _ := entry["version"].(string)
-		if tauriDependency(n) || trackedLibraries[n] != "" || n == "uuid" {
+		if n != "" {
 			versions[n] = append(versions[n], v)
 		}
 		if n == name && v == version && entry["source"] == nil {
@@ -76,22 +80,27 @@ func lockedVersions(project *os.Root, member cargoMember) map[string]string {
 
 	// Each crate can resolve a different version of the same library.
 	// Follow its own edge, never a workspace sibling's.
-	for library, name := range trackedLibraries {
-		if v := out[name]; v != "" {
-			deps := lockedPackageDeps(packages, name, v)
-			if child := lockedEdges(deps, versions)[library]; child != "" {
-				out[name+"/"+library] = child
+	resolve := func(parent, path string) string {
+		version := out[parent]
+		for _, dep := range strings.Split(path, "/") {
+			if version == "" {
+				return ""
 			}
+			deps := lockedPackageDeps(packages, parent, version)
+			version = lockedEdges(deps, versions)[dep]
+			parent = dep
+		}
+		return version
+	}
+	for _, lib := range trackedLibraries {
+		if v := resolve(lib.parent, lib.path); v != "" {
+			out[lib.parent+"/"+lib.path] = v
 		}
 	}
 	// WixConfig::upgrade_code uses the Uuid implementation selected by
-	// tauri-utils, independently of both the app and tauri. Only command
-	// binding generation needs this edge.
-	if v := out["tauri/tauri-utils"]; v != "" {
-		deps := lockedPackageDeps(packages, "tauri-utils", v)
-		if child := lockedEdges(deps, versions)["uuid"]; child != "" {
-			out["tauri/tauri-utils/uuid"] = child
-		}
+	// tauri-utils. Only command binding generation needs this edge.
+	if v := resolve("tauri", "tauri-utils/uuid"); v != "" {
+		out["tauri/tauri-utils/uuid"] = v
 	}
 	return out
 }

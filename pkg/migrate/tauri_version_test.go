@@ -389,3 +389,81 @@ dependencies=["reqwest 0.12.24"]
 		}
 	}
 }
+
+func TestPluginHeaderDependencies(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(dir, "tauri.conf.json"), `{"identifier":"org.example.viewer"}`)
+	writeFile(t, filepath.Join(dir, "Cargo.toml"), `[package]
+name="viewer"
+version="1.0.0"
+[dependencies]
+tauri="2"
+http="1.6"
+network={package="tauri-plugin-http",version="2"}
+tauri-plugin-upload="2"
+tauri-plugin-updater="2"
+tauri-plugin-websocket="2"`)
+	writeFile(t, filepath.Join(dir, "Cargo.lock"), `version=4
+[[package]]
+name="viewer"
+version="1.0.0"
+dependencies=["tauri","http 1.6.0","tauri-plugin-http","tauri-plugin-upload","tauri-plugin-updater","tauri-plugin-websocket"]
+[[package]]
+name="tauri"
+version="2.13.1"
+dependencies=["http 1.6.0"]
+[[package]]
+name="http"
+version="1.4.1"
+[[package]]
+name="http"
+version="1.6.0"
+[[package]]
+name="reqwest"
+version="0.12.28"
+dependencies=["http 1.4.1"]
+[[package]]
+name="reqwest"
+version="0.13.5"
+dependencies=["http 1.6.0"]
+[[package]]
+name="tauri-plugin-http"
+version="2.8.2"
+dependencies=["http 1.4.1","reqwest 0.12.28"]
+[[package]]
+name="tauri-plugin-upload"
+version="2.5.0"
+dependencies=["reqwest 0.13.5"]
+[[package]]
+name="tauri-plugin-updater"
+version="2.14.1"
+dependencies=["http 1.6.0"]
+[[package]]
+name="tauri-plugin-websocket"
+version="2.5.1"
+dependencies=["http"]
+`)
+	result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir, ProjectRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved core.Config
+	if err = json.Unmarshal(result.ConfigJSON, &saved); err != nil {
+		t.Fatal(err)
+	}
+	for _, cfg := range []core.BuildConfig{saved.Build, result.Config.Build} {
+		for key, want := range map[string]string{
+			"tauri-plugin-http/http":           "1.4.1",
+			"tauri-plugin-http/reqwest":        "0.12.28",
+			"tauri-plugin-upload/reqwest/http": "1.6.0",
+			"tauri-plugin-updater/http":        "1.6.0",
+			"tauri-plugin-websocket/http":      "", // ambiguous
+			"http":                             "",
+		} {
+			if got := cfg.TauriDependencies[key]; got != want {
+				t.Errorf("dependency %s = %q, want %q", key, got, want)
+			}
+		}
+	}
+}

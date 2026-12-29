@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"runtime"
 
+	porthttp "github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
@@ -26,6 +27,7 @@ var globalAPI string
 // updaterAPI records the guest contract of the locked updater. A missing
 // or unrecognized version uses the built-in plugin.
 type updaterAPI struct {
+	textHeaders  porthttp.TextHeaderParser
 	version      string
 	minor, patch uint64
 }
@@ -59,6 +61,7 @@ func Init(configure func(*UpdaterBuilder) error) *tauri.Plugin {
 		GlobalAPI: globalAPI,
 		Initialize: func(handle *tauri.AppHandle, raw json.RawMessage) error {
 			api = apiForVersion(handle.PluginVersion("updater"))
+			api.textHeaders = porthttp.TextHeadersForVersion(handle.PluginDependencyVersion("updater", "http"))
 			state := State{api: api, configure: configure}
 			if err := state.config.decode(raw, api); err != nil {
 				return fmt.Errorf("Error deserializing 'plugins.updater' within your Tauri configuration: %w", err)
