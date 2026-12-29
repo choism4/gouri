@@ -774,13 +774,7 @@ func webviewPluginForOS(goos string, devtools bool) (*Plugin, error) {
 						return nil, invokeErrPtr(err)
 					}
 					if win := target.GetWindow(windowLabel); win != nil {
-						// Tauri checks both owners in stable builds. Release the
-						// current window lock before enumerating its webviews.
-						c := target.manager().context
-						if (c == nil || !c.Unstable) && (target.Window().isWebviewWindow() || win.isWebviewWindow()) {
-							return nil, invokeErrPtr(&Error{Kind: ErrKindCannotReparentWebviewWindow})
-						}
-						if err := target.Reparent(win); err != nil {
+						if err := target.ReparentForApp(win); err != nil {
 							return nil, invokeErrPtr(err)
 						}
 					}

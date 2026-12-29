@@ -386,17 +386,7 @@ func (b *WebviewBuilder) Build(parent Window, position WindowPosition, size Wind
 // WebviewsForWindow returns the views currently parented by this exact
 // window. The order, like Tauri's map traversal, is unspecified.
 func WebviewsForWindow(parent Window) []Webview {
-	w := desktopWindow(parent)
-	if w == nil {
-		return nil
-	}
-	var out []Webview
-	for _, v := range w.Webviews() {
-		if v.Window() == w {
-			out = append(out, commandWebview{v})
-		}
-	}
-	return out
+	return WindowWebviews(parent)
 }
 
 func (b *WebviewBuilder) UserAgent(value string) *WebviewBuilder {

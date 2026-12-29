@@ -252,3 +252,67 @@ func TestCommandWindowBuilders(t *testing.T) {
 		}
 	}
 }
+
+func TestWebviewReparentFromCommand(t *testing.T) {
+	for _, unstable := range []bool{false, true} {
+		app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true, TauriConfigSource: []byte(`{"identifier":"org.example.layout"}`), Unstable: unstable})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer app.Close()
+		h := appHandle{app.Handle()}
+		for _, label := range []string{"source", "target"} {
+			if _, err := tauri.NewWebviewWindowBuilder(app.Handle(), label, tauriutils.DefaultWebviewUrl()).Build(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		src, _ := h.GetWindow("source")
+		dest, _ := h.GetWindow("target")
+		v, _ := h.GetWebview("source")
+		err = v.Reparent(dest)
+		if !unstable {
+			if err == nil || err.Error() != "cannot reparent when using a WebviewWindow" {
+				t.Errorf("stable reparent = %v", err)
+			}
+			if v.WindowLabel() != "source" || len(WindowWebviews(src)) != 1 || len(WebviewsForWindow(dest)) != 1 {
+				t.Error("denied move changed a parent")
+			}
+			continue
+		}
+		if err != nil || v.WindowLabel() != "target" {
+			t.Errorf("move = %s, %v", v.WindowLabel(), err)
+		}
+		for _, views := range [][]Webview{WebviewsForWindow(src), WindowWebviews(src)} {
+			if views == nil || len(views) != 0 {
+				t.Errorf("original window children = %#v", views)
+			}
+		}
+		if len(WebviewsForWindow(dest)) != 2 || len(WindowWebviews(dest)) != 2 {
+			t.Fatal("missing destination child")
+		}
+	}
+}
+
+func TestReparentIntoPairedWindow(t *testing.T) {
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true, TauriConfigSource: []byte(`{"identifier":"org.example.layout"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	h := appHandle{app.Handle()}
+	if _, err := tauri.NewWebviewWindowBuilder(app.Handle(), "main", tauriutils.DefaultWebviewUrl()).Build(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tauri.NewWindowBuilder(app.Handle(), "frame").Build(); err != nil {
+		t.Fatal(err)
+	}
+	w, _ := h.GetWindow("frame")
+	main, _ := h.GetWindow("main")
+	child, err := NewWebviewBuilder("side", "index.html").Build(w, LogicalPosition{}, LogicalSize{Width: 120, Height: 90})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Reparent(main); err == nil || err.Error() != "cannot reparent when using a WebviewWindow" || child.WindowLabel() != "frame" {
+		t.Errorf("moved a child to a paired window without unstable support: %s, %v", child.WindowLabel(), err)
+	}
+}

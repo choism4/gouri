@@ -91,6 +91,11 @@ func (v commandWebview) Reparent(window Window) error {
 	if v.GetWebview(v.Label()) != v.Webview {
 		return errors.New("reparent: webview is closed")
 	}
+	// Standalone Go hosts use the native child API and have no source
+	// Cargo features. Preserve it when there is no imported application.
+	if v.HasTauriConfig() {
+		return v.Webview.ReparentForApp(target)
+	}
 	return v.Webview.Reparent(target)
 }
 

@@ -853,6 +853,15 @@ Keep the version from Cargo.lock for the Linux webview layout. GTK
 uses a vertical box in the 2.12.7 comparison and honors individual
 bounds in the 2.13.1 comparison.
 
+In an imported app without `unstable`, both `Webview.Reparent` in Go and the
+frontend command reject a move involving a `WebviewWindow`. The original
+parent and URL remain unchanged. In a Linux comparison with Tauri 2.12.7
+and 2.13.1 this call from a Rust command failed to return within 40 seconds.
+Gouri releases the parent lock before checking the window hierarchy and
+returns `cannot reparent when using a WebviewWindow`. Treat this case as a
+known difference in completion behavior. Native Go backends with no imported
+Tauri configuration retain the child API's original behavior.
+
 The last setup option wins. Returning an error stops startup and wraps
 the error in the result of `app.Run()`.
 
