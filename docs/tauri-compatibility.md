@@ -257,9 +257,28 @@ command implementations under the same name and unknown hooks manually.
 A plugin's `setup(|app, api| …)` runs when that plugin initializes.
 Migration keeps supported state registration, event subscriptions,
 emissions and updates to existing windows in that callback. A later
-`setup` replaces the previous one. Use `PluginBuilder.Setup` in Go for
-callbacks that need typed configuration, nested plugin registration
-or window creation. It receives an app handle and the raw plugin config.
+`setup` replaces the previous one. Use `PluginBuilder.Setup` to receive raw JSON.
+For typed configuration, `gourirt.PluginSetup` decodes `plugins.<name>`
+before calling the hook. Use `gourirt.PluginUnit` for Rust's default `()`.
+An absent section decodes as `null`. Invalid settings fail registration.
+
+```go
+type Settings struct {
+    Title string `json:"title"`
+    Limit uint8  `json:"limit"`
+}
+reader := gourirt.NewPluginBuilder("reader")
+gourirt.PluginSetup(reader, func(app gourirt.AppHandle, api *gourirt.PluginAPI[Settings]) error {
+    settings := *api.Config()
+    gourirt.Manage(app, settings)
+    return nil
+})
+```
+
+`api.App()` returns the same application handle. For plugin-wide access
+rules use `gourirt.PluginScope[Rule](api)` with a named type per plugin.
+Apply the returned rules to resources in the handler. For command-specific
+rules use `tauricmd.CommandScopeFromContext` during invocation.
 
 Initialization scripts, including local `include_str!` files, keep their
 order even on plugins without commands. For `on_window_ready`,
