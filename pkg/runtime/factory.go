@@ -88,6 +88,7 @@ type AppOptions struct {
 	AppMenu                      *AppMenu
 	MenuHandler                  func(id string)
 	MenuEvents                   []MenuEventHandler
+	TrayIconEvents               []TrayIconEventHandler
 	WindowEvents                 []WindowEventHandler
 	OnWindowCloseRequested       func(label string) bool
 	OnExitRequested              func() bool

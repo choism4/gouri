@@ -5,3 +5,6 @@ package runtime
 // WindowEvent lets AppOptions remain portable. Only desktop systems have
 // concrete window events and a dispatcher that creates them.
 type WindowEvent interface{ windowEvent() }
+
+// TrayIconEvent keeps AppOptions portable across desktop and mobile builds.
+type TrayIconEvent interface{ trayIconEvent() }

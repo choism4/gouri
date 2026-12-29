@@ -85,6 +85,11 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 			out = append(out, desktopapp.WithOnMenuEvent(nativeMenuHandler(fn)))
 		}
 	}
+	for _, fn := range opts.TrayIconEvents {
+		if fn != nil {
+			out = append(out, desktopapp.WithOnTrayIconEvent(nativeTrayHandler(fn)))
+		}
+	}
 	for _, fn := range opts.WindowEvents {
 		if fn != nil {
 			out = append(out, desktopapp.WithOnWindowEvent(func(w *tauri.Window, e tauri.WindowEvent) { fn(w, e) }))

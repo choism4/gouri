@@ -30,7 +30,7 @@ type TrayIconOptions struct {
 	OnMenuEvent MenuEventHandler
 	// Only events for this icon are delivered here. Linux does not
 	// report tray clicks and pointer movements.
-	OnTrayIconEvent func(app MenuApp, event TrayIconEvent)
+	OnTrayIconEvent TrayIconEventHandler
 }
 
 // TrayIconEvent keeps Tauri's event variants and JSON representation.
@@ -54,13 +54,9 @@ const (
 // find it with TrayIcon.getById and remove it with TrayIcon.removeById.
 // Call it from WithSetup to run after configured icons and windows.
 func AddTrayIcon(app core.App, opts TrayIconOptions) error {
-	a, ok := app.(interface{ TauriHandle() any })
-	if !ok || a == nil {
-		return errors.New("tray icon: expected a desktop application")
-	}
-	h, _ := a.TauriHandle().(*tauri.AppHandle)
-	if h == nil {
-		return errors.New("tray icon: application is not running")
+	h, err := trayAppHandle(app)
+	if err != nil {
+		return err
 	}
 	return addTrayIcon(h, opts)
 }
@@ -124,5 +120,35 @@ func addTrayIcon(h *tauri.AppHandle, opts TrayIconOptions) error {
 		return fmt.Errorf("tray icon: %w", err)
 	}
 	t.Close()
+	return nil
+}
+
+func trayAppHandle(app core.App) (*tauri.AppHandle, error) {
+	a, ok := app.(interface{ TauriHandle() any })
+	if !ok || a == nil {
+		return nil, errors.New("tray icon: expected a desktop application")
+	}
+	h, _ := a.TauriHandle().(*tauri.AppHandle)
+	if h == nil {
+		return nil, errors.New("tray icon: application is not running")
+	}
+	return h, nil
+}
+
+func nativeTrayHandler(fn TrayIconEventHandler) func(*tauri.AppHandle, tauri.TrayIconEvent) {
+	return func(h *tauri.AppHandle, e tauri.TrayIconEvent) { fn(menuApp{h}, e) }
+}
+
+// OnTrayIconEvent registers a global tray listener at the point of the
+// call. Listeners added in setup follow the builder's listeners.
+func OnTrayIconEvent(app core.App, fn TrayIconEventHandler) error {
+	if fn == nil {
+		return errors.New("tray event: missing handler")
+	}
+	h, err := trayAppHandle(app)
+	if err != nil {
+		return err
+	}
+	h.OnTrayIconEvent(nativeTrayHandler(fn))
 	return nil
 }

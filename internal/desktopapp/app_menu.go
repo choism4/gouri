@@ -51,3 +51,12 @@ func WithOnMenuEvent(fn func(*tauri.AppHandle, tauri.MenuEvent)) Option {
 		}
 	}
 }
+
+// WithOnTrayIconEvent registers an app-wide tray listener on the native builder.
+func WithOnTrayIconEvent(fn func(*tauri.AppHandle, tauri.TrayIconEvent)) Option {
+	return func(a *App) {
+		if fn != nil {
+			a.set.trayEvents = append(a.set.trayEvents, fn)
+		}
+	}
+}

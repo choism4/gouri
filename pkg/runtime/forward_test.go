@@ -105,6 +105,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		MenuItems:                    []core.MenuItem{{ID: "m1", Label: "File"}},
 		MenuHandler:                  func(string) {},
 		MenuEvents:                   []MenuEventHandler{func(MenuApp, string) {}},
+		TrayIconEvents:               []TrayIconEventHandler{func(TrayApp, TrayIconEvent) {}},
 		WindowEvents:                 []WindowEventHandler{func(EventWindow, WindowEvent) {}},
 		OnWindowCloseRequested:       func(string) bool { return true },
 		OnExitRequested:              func() bool { return true },
@@ -213,5 +214,20 @@ func TestSetAppMenu(t *testing.T) {
 func TestOnMenuEventBeforeStartup(t *testing.T) {
 	if OnMenuEvent(nil, nil) == nil || OnMenuEvent(nil, func(MenuApp, string) {}) == nil {
 		t.Fatal("no handler or running desktop application")
+	}
+}
+
+func TestTrayEventHandlers(t *testing.T) {
+	var calls []string
+	f := func(_ TrayApp, e TrayIconEvent) { calls = append(calls, e.ID) }
+	opts := collectOptions(WithOnTrayIconEvent(f), WithOnTrayIconEvent(nil), WithOnTrayIconEvent(f))
+	for _, fn := range opts.TrayIconEvents {
+		fn(nil, TrayIconEvent{ID: "icon"})
+	}
+	if !reflect.DeepEqual(calls, []string{"icon", "icon"}) {
+		t.Errorf("tray calls %v", calls)
+	}
+	if OnTrayIconEvent(nil, nil) == nil || OnTrayIconEvent(nil, f) == nil {
+		t.Error("missing handler or application")
 	}
 }

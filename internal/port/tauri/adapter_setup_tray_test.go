@@ -42,12 +42,17 @@ func TestSetupTrayIcon(t *testing.T) {
 			IconAsTemplate: true, ShowMenuOnLeftClick: &no,
 			Menu:        &gourirt.AppMenu{ID: "tray-actions", Items: []core.MenuItem{{ID: "inspect", Label: "Details"}}},
 			OnMenuEvent: func(_ gourirt.MenuApp, id string) { d.note("menu %s", id) },
-			OnTrayIconEvent: func(_ gourirt.MenuApp, e gourirt.TrayIconEvent) {
+			OnTrayIconEvent: func(_ gourirt.TrayApp, e gourirt.TrayIconEvent) {
 				d.note("%s %s %s %s", e.ID, e.Type, e.Button, e.ButtonState)
 			},
 		}
 		if err := gourirt.AddTrayIcon(app, opt); err != nil {
 			d.t.Fatal(err)
+		}
+		for _, stage := range []string{"first", "second"} {
+			d.ok(gourirt.OnTrayIconEvent(app, func(_ gourirt.TrayApp, e gourirt.TrayIconEvent) {
+				d.note("%s %s", stage, e.ID)
+			}))
 		}
 		icon := d.handle.TrayByID("status")
 		if icon == nil {
@@ -63,8 +68,8 @@ func TestSetupTrayIcon(t *testing.T) {
 				native.Send(tauri.TrayIconEventClick, tauri.MouseButtonLeft, tauri.MouseButtonStateUp)
 				native.Menu().Click("Details")
 			})
-			d.events(2)
-			d.want("status Click Left Up", "menu inspect")
+			d.events(4)
+			d.want("first status", "second status", "status Click Left Up", "menu inspect")
 			if removed := d.handle.RemoveTrayByID(id); removed == nil {
 				d.t.Error("setup icon is missing")
 			} else {

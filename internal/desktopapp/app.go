@@ -54,6 +54,7 @@ type settings struct {
 	setup       func() error
 	menu        func(*tauri.AppHandle) (*tauri.Menu, error)
 	menuEvents  []func(*tauri.AppHandle, tauri.MenuEvent)
+	trayEvents  []func(*tauri.AppHandle, tauri.TrayIconEvent)
 	err         error // of an option
 	logger      *slog.Logger
 	initScripts []string
@@ -209,6 +210,13 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 				for _, fn := range a.set.menuEvents {
 					var err error
 					b, err = b.OnMenuEvent(fn)
+					if err != nil {
+						return nil, err
+					}
+				}
+				for _, fn := range a.set.trayEvents {
+					var err error
+					b, err = b.OnTrayIconEvent(fn)
 					if err != nil {
 						return nil, err
 					}
