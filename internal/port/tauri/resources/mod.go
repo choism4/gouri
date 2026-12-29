@@ -28,7 +28,7 @@ type ResourceId = uint32
 //   - A Resource stored in a ResourceTable is owned by the table until removed.
 //   - ResourceTable.Close(rid) removes the entry and invokes Close() once on
 //     that resource (outside the table lock so Close() may touch the table).
-//   - ResourceTable.CloseAll() removes every entry and invokes Close() on each.
+//   - ResourceTable.CloseAll() releases each entry with DropResource or Close.
 //   - ResourceTable.Take / TakeAny remove and return the resource WITHOUT
 //     calling Close(); the caller becomes responsible for calling Close().
 //   - ResourceTable.Clear() removes all entries WITHOUT calling Close()
@@ -251,9 +251,9 @@ func (t *ResourceTable) Close(rid ResourceId) error {
 	return nil
 }
 
-// CloseAll removes every resource from the table and calls Close() on each
-// outside the table lock. If a resource's Close() panics, remaining resources
-// are still closed before re-panicking the first panic.
+// CloseAll detaches every entry and releases it outside the table lock.
+// Resources that distinguish owner teardown from an explicit close can
+// implement DropResource(). Existing native resources use Close for both.
 func (t *ResourceTable) CloseAll() {
 	CloseResources(t.TakeAll())
 }
@@ -294,7 +294,11 @@ func CloseResources(items []Resource) {
 					firstPanic = r
 				}
 			}()
-			res.Close()
+			if drop, ok := res.(interface{ DropResource() }); ok {
+				drop.DropResource()
+			} else {
+				res.Close()
+			}
 		}()
 	}
 	if hasPanic {

@@ -37,7 +37,7 @@ events, permission errors and window state after a restart.
 |---|---|---|
 | `core.invoke` (commands) | Implemented | Go bindings generated from Rust `#[tauri::command]` signatures by `gouri migrate`; IPC router with per-window/per-origin capability policy (`DisableIPC`, `IPCPolicy`) |
 | `core.Channel` | Implemented | Generated bindings support direct channels and nested `JavaScriptChannelId` callbacks, including imported and re-exported types. |
-| `core.Resource` | Partial | The native [close command](../internal/port/tauri/resources/plugin.go) checks the invoking webview, its window and the app in order. Test resource lifetime for each plugin you use. |
+| `core.Resource` | Implemented | [Go resource tables](../pkg/runtime/resources.go) share the native [close command](../internal/port/tauri/resources/plugin.go). The command checks the invoking webview, its window and the app in order. Plugin-specific teardown still depends on the plugin. |
 | `event` (emit/listen, emitTo) | Implemented | Cross-window `event.emit()` / `emitTo()` broadcast |
 | `window` / `webviewWindow` | Partial | Declarative `WindowOptions` (vibrancy, decorations, theme, always-on-top, transparency, user agent, …), `onCloseRequested` preventDefault, drag-drop events; audit remaining window APIs per OS |
 | `webview` | Partial | `OnNavigation`, `OnPageLoad`, `OnDownload`, per-window user agent on all 3 OSes; audit zoom/find/print etc. |
@@ -913,6 +913,36 @@ Tauri only provides a `WebviewWindow` for a window with a single matching
 view. After `view.Reparent(other)` the same handle reports its new parent
 through `view.Window()`. Labels in the command payload do not affect
 resolution of the invoking document.
+
+### Resources owned by Go commands
+
+Use `gourirt.ResourcesFor(owner)` with an app, a native window, a
+webview or a webview window. A webview window uses its view's table.
+For a resource local to one document, use the invoking view. In this
+example `ticket` implements `Close()`.
+
+```go
+view, err := gourirt.WebviewFromContext(ctx)
+if err != nil {
+    return 0, err
+}
+table, err := gourirt.ResourcesFor(view)
+if err != nil {
+    return 0, err
+}
+return table.Add(ticket), nil
+```
+
+The existing JavaScript `Resource` can use the returned ID. Its `close()`
+removes the entry before calling the Go close hook. A second close
+rejects the promise. A sibling window cannot close a document's entry.
+
+`GetResource[T](table, id)` checks the type. `TakeResource[T](table, id)`
+also removes the entry without closing it. An incorrect type leaves the
+entry intact. `Replace` keeps the ID. Explicit close and owner teardown
+are separate. Implement `DropResource()` when the Go value also needs to
+release a handle at teardown. This hook runs for a registration still in
+the table at teardown. The caller owns a taken or replaced value.
 
 ### Webview callbacks
 
