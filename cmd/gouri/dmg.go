@@ -125,7 +125,8 @@ func createTauriDMG(appDir, bundle, output, icon string, cfg core.Config, run re
 	if err := dmgCommand(run, "hdiutil", "create", "-volname", cfg.ProductName, "-fs", "HFS+", "-srcfolder", src, "-format", "UDRW", raw); err != nil {
 		return err
 	}
-	if err := finishDMGVolume(work, raw, app, bg, icon != "", layout, run); err != nil {
+	volume := dmgVolume{work: work, raw: raw, app: app, background: bg, icon: icon != "", layout: layout}
+	if err := volume.finish("/Volumes", run, time.Sleep); err != nil {
 		return err
 	}
 
@@ -200,51 +201,76 @@ func detachDMG(run releaseCommandRunner, target string, wait func(time.Duration)
 
 // Keep the mount outside the staging tree. A failed detach must never expose
 // the mounted directory to cleanup of the temporary files.
-func finishDMGVolume(work, raw, app, bg string, icon bool, layout tauriutils.DmgConfig, run releaseCommandRunner) (err error) {
-	finder := dmgUseFinder()
-	if !icon && !finder {
-		return nil
-	}
-	name := filepath.Base(work)
-	mount := filepath.Join("/Volumes", name)
+type dmgVolume struct {
+	work, raw, app, background string
+	icon                       bool
+	layout                     tauriutils.DmgConfig
+}
+
+func (v dmgVolume) finish(volumes string, run releaseCommandRunner, wait func(time.Duration)) (err error) {
+	name := filepath.Base(v.work)
+	mount := filepath.Join(volumes, name)
 	if _, e := os.Lstat(mount); !errors.Is(e, os.ErrNotExist) {
 		return fmt.Errorf("disk image mount path unavailable: %s", mount)
 	}
-	attachment, err := run("hdiutil", "attach", "-plist", "-mountpoint", mount, "-readwrite", "-noverify", "-noautoopen", "-nobrowse", raw)
+	attachment, err := run("hdiutil", "attach", "-plist", "-mountpoint", mount, "-readwrite", "-noverify", "-noautoopen", "-nobrowse", v.raw)
 	if err != nil {
 		return formatReleaseCmdErr("hdiutil attach", err, attachment)
 	}
 	target := dmgDetachTarget(attachment, mount)
 	defer func() {
-		if detach := detachDMG(run, target, time.Sleep); detach != nil {
+		if detach := detachDMG(run, target, wait); detach != nil {
 			err = errors.Join(err, fmt.Errorf("detach disk image %s: %w", target, detach))
 		}
 	}()
-	if icon {
+	if info, statErr := os.Lstat(mount); target == mount || statErr != nil || !info.IsDir() {
+		return fmt.Errorf("hdiutil did not confirm the disk image mount at %s", mount)
+	}
+	if v.icon {
 		if err := dmgCommand(run, "SetFile", "-c", "icnC", filepath.Join(mount, ".VolumeIcon.icns")); err != nil {
 			return err
 		}
+	}
+	if dmgUseFinder() {
+		if err := v.writeLayout(mount, run, wait); err != nil {
+			return err
+		}
+	}
+
+	// create-dmg runs this step even when CI skips Finder. Never follow
+	// /Applications or links inside the app. Read-only metadata is OK.
+	_, _ = run("chmod", "-RfP", "go-w", mount)
+	if v.icon {
 		if err := dmgCommand(run, "SetFile", "-a", "C", mount); err != nil {
 			return err
 		}
 	}
-	if !finder {
-		return nil
+	// Only remove the transient journal from our newly attached writable
+	// image. Close the root before hdiutil attempts to eject the disk.
+	if root, err := os.OpenRoot(mount); err == nil {
+		_ = root.RemoveAll(".fseventsd")
+		_ = root.Close()
 	}
-	script := filepath.Join(work, "layout.applescript")
+	return nil
+}
+
+func (v dmgVolume) writeLayout(mount string, run releaseCommandRunner, wait func(time.Duration)) error {
+	script := filepath.Join(v.work, "layout.applescript")
 	if err := os.WriteFile(script, []byte(dmgLayout), 0600); err != nil {
 		return err
 	}
-	args := append([]string{script}, dmgLayoutArgs(name, app, bg, layout)...)
+	args := append([]string{script}, dmgLayoutArgs(filepath.Base(mount), v.app, v.background, v.layout)...)
+	// Match create-dmg's Finder discovery (-1728) and post-save delays.
+	wait(2 * time.Second)
 	if err := dmgCommand(run, "osascript", args...); err != nil {
 		return err
 	}
-	// Wait for Finder to persist the layout before detaching the volume.
 	for range 30 {
-		if _, err := os.Stat(filepath.Join(mount, ".DS_Store")); err == nil {
+		wait(time.Second)
+		if info, err := os.Stat(filepath.Join(mount, ".DS_Store")); err == nil && info.Mode().IsRegular() {
+			wait(4 * time.Second)
 			return nil
 		}
-		time.Sleep(time.Second)
 	}
 	return errors.New("Finder did not save the disk image layout")
 }

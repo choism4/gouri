@@ -361,6 +361,16 @@ darwin)
     cmp "$WORK/app/paper.png" "$MNT/.background/paper.png" || fail "dmg background"
     cmp "$WORK/app/volume.icns" "$MNT/.VolumeIcon.icns" || fail "dmg volume icon"
     [ "$(GetFileInfo -aC "$MNT")" = 1 ] || fail "dmg custom icon flag"
+    [ "$(GetFileInfo -c "$MNT/.VolumeIcon.icns")" = '"icnC"' ] || fail "dmg icon creator"
+    python3 - "$MNT" "$PRODUCT.app" <<'PYDMG'
+import os, sys
+root, app = sys.argv[1:]
+if os.readlink(os.path.join(root, "Applications")) != "/Applications":
+    raise SystemExit("wrong Applications target")
+for item in (".", app, ".background/paper.png", ".VolumeIcon.icns"):
+    if os.stat(os.path.join(root, item)).st_mode & 0o022:
+        raise SystemExit(f"group or world writable on disk image: {item}")
+PYDMG
   fi
   mkdir -p "$WORK/Applications"
   ditto "$MNT/$PRODUCT.app" "$WORK/Applications/$PRODUCT.app"
