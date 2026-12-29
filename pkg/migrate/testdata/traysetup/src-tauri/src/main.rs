@@ -1,7 +1,7 @@
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
-    Emitter,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    Emitter, Manager,
 };
 
 #[tauri::command]
@@ -12,6 +12,9 @@ fn finish(text: String) {
 
 fn main() {
     tauri::Builder::default()
+        .on_tray_icon_event(|app, event| {
+            let _ = app.emit("tray", &event);
+        })
         .setup(|app| {
             let inspect = MenuItem::with_id(app, "inspect", "Details", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&inspect])?;
@@ -22,6 +25,21 @@ fn main() {
                 .menu(&menu)
                 .on_menu_event(|handle, event| {
                     let _ = handle.emit("picked", event.id().as_ref());
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let handle = tray.app_handle();
+                        if let Some(window) = handle.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.unminimize();
+                            let _ = window.set_focus();
+                        }
+                    }
                 })
                 .build(app)?;
             TrayIconBuilder::with_id("other").build(app.handle())?;

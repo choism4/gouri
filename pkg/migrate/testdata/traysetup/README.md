@@ -3,7 +3,9 @@
 Rust setup creates two icons. The page looks up both of them, changes
 the first one's properties, replaces its menu and removes the icons
 individually. The final operation repeats the removal and records the
-error. No tray clicks or synthetic input are needed.
+error. The source registers a global tray event listener and an icon
+listener that shows and focuses the main window on left button release.
+The page tests resource management without synthetic input.
 
 To reproduce the reference, work on a copy of this directory. Copy
 `e2e/parity/app/src-tauri/icons/32x32.png` from this repository to

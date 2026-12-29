@@ -352,8 +352,13 @@ version = "`+version+`"
 	}
 	if fixture == "traysetup" {
 		main := string(read(filepath.Join(dir, "main.go")))
-		if strings.Count(main, "gourirt.AddTrayIcon(") != 2 || !strings.Contains(main, "OnMenuEvent:") || strings.Contains(main, "gourirt.WithAppMenu(") {
-			t.Fatal("expected two setup trays with a tray menu listener and no application menu")
+		if strings.Count(main, "gourirt.AddTrayIcon(") != 2 || strings.Contains(main, "gourirt.WithAppMenu(") {
+			t.Fatal("expected two setup trays and no application menu")
+		}
+		for _, call := range []string{"OnMenuEvent:", "gourirt.WithOnTrayIconEvent(", "OnTrayIconEvent:", "event.ButtonState == gourirt.MouseButtonStateUp", "window.SetFocus()"} {
+			if !strings.Contains(main, call) {
+				t.Fatalf("missing tray callback code %q", call)
+			}
 		}
 	}
 	if fixture == "appmenu" {

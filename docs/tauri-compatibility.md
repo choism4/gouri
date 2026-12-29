@@ -650,7 +650,8 @@ On Linux and macOS migration embeds a PNG from `bundle.icon` or the default
 an image resource ID or null. Windows uses the executable resource.
 The generated configuration also embeds the configured tray image. Re-run
 migration after changing the source image. Check migration warnings for
-unreadable images. See [setup tray icons](#setup-tray-icons) for icons\ncreated by the backend.
+unreadable images. See [setup tray icons](#setup-tray-icons) for icons
+created by the backend.
 Development builds use `app.security.devCsp` when present. Production
 builds continue to use `app.security.csp`.
 
@@ -907,10 +908,20 @@ Migration recognizes a static ID, the default window icon, literal
 title and tooltip, template and click flags, autosave name, a local
 menu tree and simple menu handlers. A tray menu handler receives
 items from all menus, including those on windows. Registering the same
-function twice gives two calls. Port runtime-dependent icons, shared
-menu handles, tray callbacks and later uses of the Rust tray handle
-explicitly. In Go, `IconData` accepts a PNG or ICO, and `OnTrayIconEvent`
-receives the native pointer events available on that platform.
+function twice gives two calls.
+
+`WithOnTrayIconEvent` and `OnTrayIconEvent` register listeners for all
+tray icons, on the builder and in setup respectively. On Windows and
+macOS, they run in registration order before the listener for the
+individual icon. Linux does not deliver tray pointer events. Use
+`TrayIconOptions.OnTrayIconEvent` for the icon's listener.
+
+Migration accepts a direct event emission, an `if let` pattern or one
+`match` arm with an empty fallback. It preserves the event kind, button
+and button state, for example showing and focusing the main window only
+when the left button is released. Port dynamic icons, shared menu
+handles, additional branches and later uses of the Rust tray handle in
+Go. `IconData` accepts PNG or ICO bytes.
 
 The [setup tray example](../pkg/migrate/testdata/traysetup) checks
 lookup, mutation, removal and an error from the original page.
