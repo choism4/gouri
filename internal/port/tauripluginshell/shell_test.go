@@ -155,7 +155,7 @@ func TestExecuteAndSpawnUnix(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("unix sh test")
 	}
-	stdout, stderr, code, sig, err := NewCommand("sh").Args("-c", "echo bye; echo oops >&2; exit 7").Output()
+	stdout, stderr, code, sig, err := NewCommand("sh").Args("-c", "echo bye; echo oops >&2; exit 7").execute()
 	if err != nil {
 		t.Fatalf("Output: %v", err)
 	}

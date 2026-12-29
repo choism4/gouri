@@ -411,3 +411,75 @@ func TestRawOutputIsAnArrayOfNumbers(t *testing.T) {
 		t.Fatalf("got %s, %v", data, err)
 	}
 }
+
+func TestBackendOutputAndStatus(t *testing.T) {
+	guitest.Headless(t, "only the test executable writes to private pipes")
+	s := &Shell{}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd, err := s.Sidecar(filepath.Base(exe))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep coverage diagnostics out of the helper's stderr even after EnvClear.
+	dir := t.TempDir()
+	cmd.Arg("first").Args("another", "two words").CurrentDir(dir)
+	out, err := cmd.Env(childEnv, "exit:0").EnvClear().Env("GOCOVERDIR", dir).Env(childEnv, "both").Output()
+	if err != nil || string(out.Stdout) != "out\n\n" || string(out.Stderr) != "err\n\n" || out.Status.Code() == nil || *out.Status.Code() != 7 || out.Status.Success() {
+		t.Fatal(out, err)
+	}
+	// The frontend uses std::process::Command::output instead.
+	stdout, stderr, code, signal, err := s.Command(exe).Env("GOCOVERDIR", dir).Env(childEnv, "both").execute()
+	if err != nil || string(stdout) != "out\n" || string(stderr) != "err\n" || code == nil || *code != 7 || signal != nil {
+		t.Fatal(stdout, stderr, code, signal, err)
+	}
+	for _, tc := range []struct {
+		mode string
+		raw  bool
+		want string
+	}{
+		{"write:a\\r\\nb\\nlast", false, "a\r\n\nb\n\nlast\n"},
+		{"write:\\x00\\xff", true, "\x00\xff\n"},
+		{"write:", false, ""},
+	} {
+		out, err := helper(t, tc.mode).Env("GOCOVERDIR", dir).SetRawOut(tc.raw).Output()
+		if err != nil || !out.Status.Success() || string(out.Stdout) != tc.want || len(out.Stderr) != 0 {
+			t.Fatal(tc, out, err)
+		}
+	}
+	status, err := helper(t, "lines:4096").Status()
+	if err != nil || !status.Success() || status.Code() == nil || *status.Code() != 0 {
+		t.Fatal(status, err)
+	}
+	check := status.Code()
+	*check = 1
+	if !status.Success() {
+		t.Fatal("Code exposed internal state")
+	}
+	if _, err := s.Command(filepath.Join(t.TempDir(), "absent")).Status(); err == nil {
+		t.Fatal("missing program")
+	}
+	if code := (ExitStatus{}).Code(); code != nil {
+		t.Fatal(code)
+	}
+}
+
+func TestConcurrentKillAndDrop(t *testing.T) {
+	guitest.Headless(t, "only the sleeping test helper may be terminated")
+	rx, child, err := helper(t, "sleep").KillOnDrop(true).Spawn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- child.Kill() }()
+	child.Drop()
+	if err := <-done; err != nil && !errors.Is(err, os.ErrClosed) {
+		t.Fatal(err)
+	}
+	drain(t, rx)
+	if err := child.Kill(); !errors.Is(err, os.ErrClosed) {
+		t.Fatal(err)
+	}
+}

@@ -835,6 +835,16 @@ In an async command the `Blocking` variants wait for the same results.
 `BlockingPickFiles` returns `*[]string` to preserve `null` on cancellation.
 Only frontend file commands add paths to the filesystem and asset scopes.
 
+Use `sh, err := tauriplugin.ShellFor(window)` for `window.shell()`.
+Call `sh.Sidecar("helper")` for a bundled executable or `sh.Command(path)`
+for an ordinary program. Choose the program in Go and validate arguments.
+These trusted backend calls are independent of shell permissions for the
+frontend. Call `Status` or `Output` from a worker. As in the Rust shell
+plugin, `Output` appends a newline after each event, including raw chunks.
+Their boundaries depend on the pipe reader. To handle bytes directly,
+use `events, child, err := cmd.Spawn()`, check the error, drain `events`
+and release the child with `Drop` or `Kill`.
+
 Use `OpenStore` for `app.store(…)`, `RegisterShortcut` for
 `app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
 `window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and
@@ -1566,8 +1576,9 @@ tests for the behavior of each ported command.
    yourself; the latter is a hybrid architecture, not Pure Go, and should
    be described as such.
 2. **Community Rust plugins require a Go backend.** Migration recognizes
-   some inline builders. Port custom command bodies, callbacks and any
-   unrecognized plugin registrations. Keep the original capability checks.
+   static builders, local initialization functions and certain direct
+   local Cargo dependencies. Port custom command bodies, callbacks and
+   unrecognized plugins. Keep the original capability checks.
 3. **Mobile support is experimental.** Migration reads mobile overlays and
    build guards. The [mobile hosts](../mobile/README.md) exercise a separate
    lifecycle and ABI experiment. Desktop validation does not establish

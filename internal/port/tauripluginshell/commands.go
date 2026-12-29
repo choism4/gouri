@@ -420,7 +420,7 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 		if err != nil {
 			return fail(err)
 		}
-		stdoutBytes, stderrBytes, code, signal, err := command.Output()
+		stdoutBytes, stderrBytes, code, signal, err := command.execute()
 		if err != nil {
 			return fail(err)
 		}

@@ -552,6 +552,7 @@ func TestAppWithoutThePlugin(t *testing.T) {
 	app := build(t)
 	calls := map[string]func(core.App) error{
 		"dialog":            func(a core.App) error { _, err := DialogFor(a); return err },
+		"shell":             func(a core.App) error { _, err := ShellFor(a); return err },
 		"opener":            func(a core.App) error { _, err := OpenerFor(a); return err },
 		"notification":      func(a core.App) error { _, err := NotificationFor(a); return err },
 		"clipboard-manager": func(a core.App) error { _, err := ClipboardFor(a); return err },

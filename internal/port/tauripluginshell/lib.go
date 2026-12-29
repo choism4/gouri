@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sync"
 
+	"github.com/choism4/gouri/internal/port/rustio"
 	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginshell/program"
@@ -104,6 +105,7 @@ func (s *Shell) plugin() *tauri.Plugin {
 			}
 			if app != nil {
 				s.setVersion(app.PluginVersion("shell"))
+				tauri.Manage(app, s)
 			}
 			s.openScope = openScopeFromConfig(cfg.Open)
 			return nil
@@ -121,4 +123,29 @@ func (s *Shell) plugin() *tauri.Plugin {
 			}
 		},
 	}
+}
+
+// Command describes a new process. Each argument is passed separately.
+// For Spawn, drain the events channel and call Drop or Kill on the child.
+// Status and Output wait for termination. Use them from a worker.
+func (s *Shell) Command(program string) *Command { return NewCommand(program) }
+
+// Sidecar resolves a bundled helper beside the application executable.
+func (s *Shell) Sidecar(program string) (*Command, error) {
+	c, err := NewSidecarCommand(program)
+	return c, rustio.Error(err)
+}
+
+// Open opens a path or URL with the default or selected program.
+//
+// Deprecated: use OpenerFor in new code.
+func (s *Shell) Open(path string, with *Program) error {
+	if with != nil {
+		prog, err := ParseProgram(string(*with))
+		if err != nil {
+			return err
+		}
+		with = &prog
+	}
+	return rustio.Error(Open(nil, path, with))
 }

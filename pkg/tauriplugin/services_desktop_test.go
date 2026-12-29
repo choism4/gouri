@@ -10,9 +10,25 @@ import (
 )
 
 func TestDesktopServiceHandles(t *testing.T) {
-	app := build(t, Opener(), Notification(), Dialog())
+	app := build(t, Opener(), Notification(), Dialog(), Shell())
 	h := app.(builtApp).handle.(*tauri.AppHandle)
 	v := h.GetWebview("main")
+	shell, err := ShellFor(v)
+	if err != nil || shell == nil || shell.Command("test") == nil {
+		t.Fatal("shell", err)
+	}
+	if fromApp, err := ShellFor(app); err != nil || shell != fromApp {
+		t.Fatal("shell not shared", err)
+	}
+	if cmd, err := shell.Sidecar("test"); err != nil || cmd == nil {
+		t.Fatal("sidecar", err)
+	}
+	if p, err := ParseShellProgram("Chrome"); err != nil || p != "chrome" {
+		t.Fatal("program", p, err)
+	}
+	if p := ShellProgram("unknown"); shell.Open("", &p) == nil {
+		t.Fatal("expected an invalid program error")
+	}
 	dialogs, err := DialogFor(v)
 	if err != nil || dialogs == nil {
 		t.Fatal("dialog", err)
