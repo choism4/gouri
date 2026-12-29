@@ -260,6 +260,14 @@ func TestMigratedAppMenu(t *testing.T) {
 	}
 }
 
+func TestMigratedNativeListeners(t *testing.T) {
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		t.Run(version, func(t *testing.T) {
+			compareMigratedWebview(t, "listeners", version, "", map[string]string{})
+		})
+	}
+}
+
 func TestMigratedTraySetup(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("Tauri GTK tray references")
@@ -326,7 +334,7 @@ func compareMigratedWebview(t *testing.T, fixture, version, extraImport string, 
 	if fixture == "childviews" {
 		replies = "replies-" + version + ".json"
 	}
-	if (fixture == "childviews" || fixture == "setupwindows" || fixture == "appmenu" || fixture == "traysetup") && version == "2.12.7" {
+	if (fixture == "childviews" || fixture == "setupwindows" || fixture == "appmenu" || fixture == "traysetup" || fixture == "listeners") && version == "2.12.7" {
 		cargo := string(read(filepath.Join(root, "src-tauri/Cargo.toml")))
 		write("src-tauri/Cargo.toml", []byte(strings.NewReplacer("=2.13.1", "=2.12.7", "=2.8.1", "=2.7.6").Replace(cargo)))
 	}

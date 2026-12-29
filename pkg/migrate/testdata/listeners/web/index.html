@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Application and webview listeners</title>
+<script>
+async function run() {
+  const { core, event } = window.__TAURI__
+  const rows = [], replies = []
+  const app = { kind: "App" }
+  const windowOnly = { kind: "Window", label: "main" }
+  const combined = { kind: "WebviewWindow", label: "main" }
+  const webview = { kind: "Webview", label: "main" }
+  const cases = [
+    ["to-app", null, "한글🐟 <>&"],
+    ["to-app", app, { z: false, a: [1, 1.25, null] }],
+    ["to-app", "main", 1],
+    ["to-app", combined, 2],
+    ["to-view", "main", { value: "label" }],
+    ["to-view", windowOnly, "window"],
+    ["to-view", webview, "webview"],
+    ["to-view", combined, "combined"],
+    ["to-view", app, "app"],
+    ["to-view", null, false],
+    ["global", "other", null],
+    ["global", webview, ["one", "two"]],
+    ["first", windowOnly, "wrong target"],
+    ["first", "main", { value: "first match" }],
+    ["first", null, "second"],
+    ["any", "other", 1],
+    ["any", app, 2],
+    ["stop", app, true],
+    ["stop", null, false],
+    ["removed", null, "canceled"]
+  ]
+  await event.listen("reply", e => replies.push(e.payload))
+  // Round-trip a separate marker after each emission so that even a
+  // non-delivery can be observed without sleeping for a fixed interval.
+  for (const [name, target, payload] of cases) {
+    if (target === null) await event.emit(name, payload)
+    else await event.emitTo(target, name, payload)
+    let resolve
+    const flushed = new Promise(done => { resolve = done })
+    await event.once("flushed", e => resolve(e.payload))
+    await event.emit("flush", rows.length)
+    if (await flushed !== rows.length) throw Error("out-of-order flush")
+    rows.push({ name, args: { target, payload }, ok: replies.splice(0) })
+  }
+  await core.invoke("finish", { text: JSON.stringify(rows) })
+}
+run().catch(e => window.__TAURI_INTERNALS__.invoke("finish", {
+  text: JSON.stringify([{ name: "boot", err: String(e) }])
+}))
+</script>
