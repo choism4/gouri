@@ -114,8 +114,9 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 }
 `
 	}
+	desktopOptions := pluginBlock.desktop.option()
 	pluginImport := ""
-	if pluginBlock.calls != "" {
+	if pluginBlock.calls != "" || strings.Contains(maskRustLiterals(desktopOptions), "tauriplugin.") {
 		pluginImport = "\n\t\"github.com/choism4/gouri/pkg/tauriplugin\""
 	}
 	for _, driver := range pluginBlock.drivers {
@@ -124,7 +125,6 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	if len(pluginBlock.desktop.setupCrates()) != 0 {
 		pluginBlock.calls = "\nsetupPlugins:=map[string]gourirt.TauriPlugin{}\n" + pluginBlock.calls
 	}
-	desktopOptions := pluginBlock.desktop.option()
 	if pluginBlock.sourcePlugins || len(commandPlugins(commands)) != 0 {
 		desktopOptions = "\nopts=append(opts,gourirt.WithTauriPlugins(MigratedPlugins(backend)...))\n" + desktopOptions
 	}

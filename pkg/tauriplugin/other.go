@@ -128,6 +128,9 @@ func SetAutostart(Manager, bool) error { return errSystem }
 // AutostartEnabled is an error on this system.
 func AutostartEnabled(Manager) (bool, error) { return false, errSystem }
 
+// ListenOpenURLs is an error on this system.
+func ListenOpenURLs(Manager, func(OpenURLEvent)) (uint32, error) { return 0, errSystem }
+
 // OpenedURLs is an error on this system.
 func OpenedURLs(Manager) ([]string, error) { return nil, errSystem }
 

@@ -205,6 +205,21 @@ func OnOpenURLs(app Manager, opened func(urls []string)) error {
 	return d.OnOpenURL(opened)
 }
 
+// ListenOpenURLs returns the ID of this subscription to running-app
+// launches. The initial URL, if any, is available from OpenedURLs.
+func ListenOpenURLs(app Manager, opened func(OpenURLEvent)) (uint32, error) {
+	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
+	if err != nil {
+		return 0, err
+	}
+	if opened == nil {
+		return 0, errors.New("tauriplugin: missing URL handler")
+	}
+	return d.ListenOpenURL(func(id uint32, urls []string) {
+		opened(OpenURLEvent{ID: id, URLs: urls})
+	})
+}
+
 // RegisterScheme makes the application the one that opens URLs of the scheme, which is a name without "://". It is an
 // error on macOS, where the schemes of the configuration are in the bundle.
 func RegisterScheme(app Manager, scheme string) error {

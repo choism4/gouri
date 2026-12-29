@@ -71,3 +71,49 @@ func TestUnresolvedSetupListeners(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupDeepLinkListener(t *testing.T) {
+	const cargo = setupActionsCargo + "tauri-plugin-deep-link=\"2\"\n"
+	const setup = `let h=state.handle().clone();
+ let subscription=state.deep_link().on_open_url(move |e|{
+   if let Some(w)=h.get_webview_window("main"){
+    let _=w.show();
+    let _=w.set_focus();
+    let _=w.emit_to("main","link",e.urls());
+   }
+ });
+ state.unlisten(subscription);`
+	register := func(body string) string {
+		return strings.Replace(desktopSetupSource(body), ".setup(", `.plugin(tauri_plugin_deep_link::init()).setup(`, 1)
+	}
+	for _, tc := range []struct {
+		body string
+		want []string
+	}{
+		{setup, []string{`subscription, err := tauriplugin.ListenOpenURLs(handle,`, `app.GetWebviewWindow("main")`, `window.Show()`, `window.SetFocus()`, `"link", link.URLs`, `handle.Unlisten(subscription)`}},
+		{`let h=state.handle().clone();state.handle().deep_link().on_open_url(move |e|{
+  h.unlisten(e.id());let _=h.emit("urls",(e.id(),e.urls()));});`,
+			[]string{`app.Unlisten(link.ID)`, `app.Emit("urls", []any{link.ID, link.URLs})`}},
+	} {
+		r, main := pluginApp(t, setupActionsConfig, cargo, register(tc.body))
+		for _, want := range tc.want {
+			if !strings.Contains(main, want) {
+				t.Errorf("missing %s: %v", want, r.Warnings)
+			}
+		}
+	}
+	for _, src := range []string{
+		desktopSetupSource(setup), strings.Replace(register(setup), "state.deep_link()", "other.deep_link()", 1),
+		strings.Replace(register(setup), "e.urls()", "other.urls()", 1),
+		strings.Replace(register(setup), "e.urls()", "filter(e.urls())", 1),
+		strings.Replace(register(setup), "|e|", "|h|", 1),
+		strings.Replace(register(setup), "e.urls()", "e.urls()[0]", 1),
+		strings.Replace(register(setup), "let _=w.show();", "other();", 1),
+		strings.Replace(register(setup), "unlisten(subscription)", "unlisten(another)", 1),
+	} {
+		r, main := pluginApp(t, setupActionsConfig, cargo, src)
+		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "gourirt.EventsFor") {
+			t.Errorf("partial deep link setup: %s %v", src, r.Warnings)
+		}
+	}
+}

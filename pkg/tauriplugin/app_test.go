@@ -424,10 +424,28 @@ func TestDeepLinks(t *testing.T) {
 	if err := OnOpenURLs(app, func(urls []string) { heard = append(heard, urls) }); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.(interface{ TauriHandle() any }).TauriHandle().(*tauri.AppHandle).Emit("deep-link://new-url", []string{"my-app://a"}); err != nil {
+	handle := app.(interface{ TauriHandle() any }).TauriHandle().(*tauri.AppHandle)
+	var once []OpenURLEvent
+	id, err := ListenOpenURLs(app, func(e OpenURLEvent) {
+		once = append(once, e)
+		handle.Unlisten(e.ID)
+		e.URLs[0] = "changed"
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(heard) != 1 || !slices.Equal(heard[0], []string{"my-app://a"}) {
+	for _, payload := range []any{nil, []string{"my-app://a"}, []string{"my-app://b"}} {
+		if err := handle.Emit("deep-link://new-url", payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(once) != 1 || once[0].ID != id {
+		t.Errorf("subscription %d: %+v", id, once)
+	}
+	if _, err := ListenOpenURLs(app, nil); err == nil {
+		t.Fatal("accepted nil handler")
+	}
+	if len(heard) != 2 || !slices.Equal(heard[1], []string{"my-app://b"}) || !slices.Equal(heard[0], []string{"my-app://a"}) {
 		t.Error(heard)
 	}
 	if urls, err := OpenedURLs(app); urls != nil || err != nil {

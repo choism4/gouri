@@ -18,9 +18,10 @@ func (b *pluginBuilder) instanceInit(body, masked string, start, open int) plugi
 	return b.source()
 }
 
-type instanceListener struct {
+type launchListener struct {
 	*pluginBuilder
 	app, args, cwd string
+	links          string // OpenUrlEvent, instead of single-instance arguments
 }
 
 // A second launch runs on the original process. In particular, the
@@ -31,7 +32,7 @@ func (b *pluginBuilder) instanceHandler(expr string) string {
 	if m == nil {
 		return ""
 	}
-	h := instanceListener{b, m[1], m[2], m[3]}
+	h := launchListener{pluginBuilder: b, app: m[1], args: m[2], cwd: m[3]}
 	body := strings.TrimSpace(expr[len(m[0]):])
 	if matchesOuterDelim(body, '{', '}') {
 		body = strings.TrimSpace(body[1 : len(body)-1])
@@ -52,11 +53,11 @@ func (b *pluginBuilder) instanceHandler(expr string) string {
 		` + code + "})"
 }
 
-func (h instanceListener) windowName(name string) bool {
-	return name != "" && name != "_" && name != h.app && name != h.args && name != h.cwd
+func (h launchListener) windowName(name string) bool {
+	return name != "" && name != "_" && name != h.app && name != h.args && name != h.cwd && name != h.links
 }
 
-func (h instanceListener) block(body, window string) string {
+func (h launchListener) block(body, window string) string {
 	p := setupParser{pluginBuilder: h.pluginBuilder, app: h.app}
 	var code strings.Builder
 	for body != "" {
@@ -96,7 +97,7 @@ func (h instanceListener) block(body, window string) string {
 					return ""
 				}
 				window = decl[1]
-				fmt.Fprintf(&code, "window,ok:=app.GetWebviewWindow(%s)\nif !ok{panic(%q)}\n_ = window\n", label, "missing single-instance window")
+				fmt.Fprintf(&code, "window,ok:=app.GetWebviewWindow(%s)\nif !ok{panic(%q)}\n_ = window\n", label, "missing launch window")
 				continue
 			}
 		}
@@ -104,6 +105,10 @@ func (h instanceListener) block(body, window string) string {
 		tail := strings.TrimSpace(stmt[end:])
 		if receiver == "" || receiver != h.app && receiver != window {
 			return ""
+		}
+		if h.links != "" && h.links != "_" && strings.Join(strings.Fields(tail), "") == ".unlisten("+h.links+".id())" {
+			code.WriteString("app.Unlisten(link.ID)\n")
+			continue
 		}
 		target := "app"
 		var call string
@@ -116,7 +121,7 @@ func (h instanceListener) block(body, window string) string {
 			if !ok || stmt[stop-1] == '?' {
 				return ""
 			}
-			fmt.Fprintf(&code, "{\nwindow,ok:=app.GetWebviewWindow(%s)\nif !ok{panic(%q)}\n", label, "missing single-instance window")
+			fmt.Fprintf(&code, "{\nwindow,ok:=app.GetWebviewWindow(%s)\nif !ok{panic(%q)}\n", label, "missing launch window")
 			direct = true
 			tail = strings.TrimSpace(stmt[stop:])
 		}
@@ -150,7 +155,7 @@ func (h instanceListener) block(body, window string) string {
 
 // An argument vector, a working directory, and a tuple of those values
 // have different wire shapes. Never concatenate the arguments as text.
-func (h instanceListener) payload(expr string) string {
+func (h launchListener) payload(expr string) string {
 	expr = strings.TrimSpace(strings.TrimPrefix(expr, "&"))
 	if matchesOuterDelim(expr, '(', ')') {
 		parts := menuArgs(strings.TrimSuffix(strings.TrimSpace(expr[1:len(expr)-1]), ","))
@@ -174,9 +179,20 @@ func (h instanceListener) payload(expr string) string {
 	return h.value(expr)
 }
 
-func (h instanceListener) value(expr string) string {
+func (h launchListener) value(expr string) string {
 	s := strings.TrimPrefix(strings.Join(strings.Fields(expr), ""), "&")
 	s = strings.TrimSuffix(s, ".clone()")
+	if h.links != "" {
+		if h.links != "_" {
+			switch s {
+			case h.links + ".urls()":
+				return "link.URLs"
+			case h.links + ".id()":
+				return "link.ID"
+			}
+		}
+		return ""
+	}
 	if s == h.args && h.args != "_" {
 		return "args"
 	}
@@ -189,7 +205,7 @@ func (h instanceListener) value(expr string) string {
 // Resolve the declaration before accepting a struct literal. Its wire
 // keys are the Serialize names, which can differ from the Rust fields
 // and from the keys accepted by Deserialize.
-func (h instanceListener) record(expr string) string {
+func (h launchListener) record(expr string) string {
 	i := strings.IndexByte(expr, '{')
 	if i <= 0 || h.stateRecords == nil {
 		return ""
@@ -226,7 +242,9 @@ func (h instanceListener) record(expr string) string {
 			return ""
 		}
 		typ := strings.Join(strings.Fields(f.RustType), "")
-		if v == "args" && typ != "Vec<String>" || v == "cwd" && typ != "String" {
+		if v == "args" && typ != "Vec<String>" || v == "cwd" && typ != "String" ||
+			v == "link.URLs" && typ != "Vec<Url>" && typ != "Vec<url::Url>" && typ != "Vec<tauri::Url>" ||
+			v == "link.ID" && typ != "u32" && typ != "EventId" && typ != "tauri::EventId" {
 			return ""
 		}
 		if !eventKey.MatchString(f.JSONName) || keys[f.JSONName] {
@@ -242,7 +260,7 @@ func (h instanceListener) record(expr string) string {
 var eventKey = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
 
 // json! with string keys and the unmodified launch values.
-func (h instanceListener) jsonPayload(expr string) string {
+func (h launchListener) jsonPayload(expr string) string {
 	name, raw, ok := strings.Cut(expr, "!")
 	if !ok || h.scope.pluginPath(strings.TrimSpace(name)) != "serde_json::json" {
 		return ""

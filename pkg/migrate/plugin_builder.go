@@ -93,6 +93,7 @@ func conditionalPlugin(attrs []rustAttr) bool {
 type pluginSetups map[string]pluginSetup
 
 type pluginBuilder struct {
+	deepLinks       bool
 	inSetup         bool
 	stateRecords    *stateRecords
 	project, file   string

@@ -155,9 +155,23 @@ func (d *DeepLink) RegisterAll() error {
 
 // OnOpenURL is on_open_url.
 func (d *DeepLink) OnOpenURL(f func(urls []string)) error {
-	_, err := d.app.Listen(newURL, func(e event.Event) {
+	if f == nil {
+		return errors.New("deep-link: missing URL handler")
+	}
+	_, err := d.ListenOpenURL(func(_ event.EventId, urls []string) { f(urls) })
+	return err
+}
+
+// ListenOpenURL preserves the ID returned by on_open_url. Like a regular
+// app listener it can be removed, including from inside its own callback.
+func (d *DeepLink) ListenOpenURL(f func(event.EventId, []string)) (event.EventId, error) {
+	if f == nil {
+		return 0, errors.New("deep-link: missing URL handler")
+	}
+	return d.app.Listen(newURL, func(e event.Event) {
 		var texts []string
-		if json.Unmarshal([]byte(e.Payload()), &texts) != nil {
+		// serde_json accepts [] for Vec<Url> but rejects null.
+		if json.Unmarshal([]byte(e.Payload()), &texts) != nil || texts == nil {
 			return
 		}
 		for i, text := range texts { // an event of a page may have anything
@@ -167,7 +181,6 @@ func (d *DeepLink) OnOpenURL(f func(urls []string)) error {
 			}
 			texts[i] = u.String()
 		}
-		f(texts)
+		f(e.ID(), texts)
 	})
-	return err
 }

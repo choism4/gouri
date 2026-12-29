@@ -8,7 +8,7 @@ import (
 
 var (
 	setupInvocation    = regexp.MustCompile(`\.\s*setup\s*\(`)
-	listenerInvocation = regexp.MustCompile(`\.\s*(?:listen|listen_any|once|once_any|unlisten)\s*\(`)
+	listenerInvocation = regexp.MustCompile(`\.\s*(?:listen|listen_any|once|once_any|unlisten|on_open_url)\s*\(`)
 )
 
 func mentionsSetupListener(masked string) bool {
@@ -20,6 +20,8 @@ func mentionsSetupListener(masked string) bool {
 	}
 	return false
 }
+
+var registerOpenURL = regexp.MustCompile(`^([a-zA-Z_]\w*(?:\s*\.\s*handle\s*\(\s*\))?)\s*\.\s*deep_link\s*\(\s*\)\s*\.\s*on_open_url\s*\(`)
 
 var registerEvent = regexp.MustCompile(`^([a-zA-Z_]\w*(?:\s*\.\s*handle\s*\(\s*\))?)\s*\.\s*(listen|listen_any|once|once_any)\s*\(`)
 
@@ -53,6 +55,59 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, bindings map[stri
 			return "", 0
 		}
 		stmt = stmt[len(decl[0]):]
+	}
+	subscription := func(target string) (string, string) {
+		// Keep a named ID if the following statement removes this registration.
+		// A later unsupported use causes the entire setup to stay manual.
+		assign, cancel := "_,err=", ""
+		if id != "" && id != "_" {
+			start := consumed
+			unlisten := strings.Join(strings.Fields(next()), "")
+			via, ok := strings.CutSuffix(unlisten, ".unlisten("+id+")")
+			if ok && (p.appRef(via) || bindings[via] != nil) {
+				assign, cancel = "subscription,err:=", target+".Unlisten(subscription)\n"
+			} else {
+				consumed = start
+			}
+		}
+		return assign, cancel
+	}
+	if m := registerOpenURL.FindStringSubmatch(stmt); m != nil {
+		if !p.deepLinks || capture == "" || !p.appRef(m[1]) && m[1] != capture {
+			return "", 0
+		}
+		open := len(m[0]) - 1
+		end, _ := matchBalanced(stmt, open, '(', ')')
+		if end != len(stmt) || stmt[end-1] != ')' {
+			return "", 0
+		}
+		args := menuArgs(stmt[open+1 : end-1])
+		if len(args) != 1 {
+			return "", 0
+		}
+		cb := eventClosure.FindStringSubmatch(args[0])
+		if cb == nil || cb[2] != "" || cb[1] == capture {
+			return "", 0
+		}
+		body := strings.TrimSpace(args[0][len(cb[0]):])
+		if matchesOuterDelim(body, '{', '}') {
+			body = strings.TrimSpace(body[1 : len(body)-1])
+		}
+		h := launchListener{pluginBuilder: p.pluginBuilder, app: capture, links: cb[1]}
+		actions := h.block(body, "")
+		if actions == "" {
+			return "", 0
+		}
+		assign, cancel := subscription("handle")
+		return fmt.Sprintf(`{
+ handle,err:=gourirt.AppHandleFor(app)
+ if err!=nil{return fmt.Errorf("get app handle for deep links: %%w",err)}
+ %stauriplugin.ListenOpenURLs(handle,func(link tauriplugin.OpenURLEvent){
+ app:=handle
+ %s})
+ if err!=nil{return fmt.Errorf("register deep link listener: %%w",err)}
+ %s}
+`, assign, actions, cancel), consumed
 	}
 	m := registerEvent.FindStringSubmatch(stmt)
 	if m == nil {
@@ -92,19 +147,7 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, bindings map[stri
 	if actions == "" {
 		return "", 0
 	}
-	// Keep a named ID if the following statement removes this registration.
-	// A later unsupported use causes the entire setup to stay manual.
-	assign, cancel := "_,err=", ""
-	if id != "" && id != "_" {
-		start := consumed
-		unlisten := strings.Join(strings.Fields(next()), "")
-		via, ok := strings.CutSuffix(unlisten, ".unlisten("+id+")")
-		if ok && (p.appRef(via) || bindings[via] != nil) {
-			assign, cancel = "subscription,err:=", "events.Unlisten(subscription)\n"
-		} else {
-			consumed = start
-		}
-	}
+	assign, cancel := subscription("events")
 	src := "app"
 	if win != nil {
 		src = win.use()

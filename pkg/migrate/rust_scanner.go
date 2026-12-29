@@ -99,7 +99,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 		}
 		records := indexStateRecords(&combined)
 		builders = resolvePluginSetups(combined.modules, srcTauriDir, records)
-		startup = resolveDesktopSetup(combined.modules, srcTauriDir, records)
+		startup = resolveDesktopSetup(combined.modules, srcTauriDir, records, builders)
 		records.include(&combined)
 	}
 	for _, s := range combined.records() {

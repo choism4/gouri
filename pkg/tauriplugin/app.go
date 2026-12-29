@@ -16,6 +16,13 @@ type Manager interface {
 	Emit(name string, payload any) error
 }
 
+// OpenURLEvent carries the listener ID and ordered URLs of one launch.
+// Pass ID to runtime.AppHandle.Unlisten to remove just this listener.
+type OpenURLEvent struct {
+	ID   uint32
+	URLs []string
+}
+
 // ErrNotBuilt means that the application has nothing native yet.
 var ErrNotBuilt = errors.New("tauriplugin: the application is not built yet; call this after its first CreateWindow or while it runs")
 
