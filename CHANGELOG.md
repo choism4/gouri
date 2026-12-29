@@ -4,6 +4,8 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.9.0] - 2026-12-29
+
 ### Added
 
 - `gouri migrate` reads Tauri configuration, Cargo features, registered commands, capabilities and plugin versions. Generated projects keep using the original frontend and can pick up source configuration changes at build time.
@@ -13,7 +15,7 @@ All notable changes to Gouri are documented in this file.
 
 ### Changed
 
-- Use the installed CLI module version in new projects. Conserve existing Go command bodies on repeat migrations and report code that needs a manual port.
+- Use the installed CLI module version in new projects. Preserve existing Go command bodies on repeat migrations and report code that needs a manual port.
 - Plugin helpers accept `tauriplugin.Manager` so commands can access the running app through a native handle. Direct calls passing `core.App` still work. Update explicitly stored Go function types to take `tauriplugin.Manager` where needed.
 
 ### Fixed
