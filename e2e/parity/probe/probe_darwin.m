@@ -247,8 +247,12 @@ static NSDictionary *snapshot(void) {
   if (!app) return @{ @"error": @"no NSApplication yet" };
   NSMutableDictionary *out = [NSMutableDictionary dictionary];
   NSWindow *key = app.keyWindow;
-  out[@"fileChooserReady"] = @(app.isActive && [key isKindOfClass:NSOpenPanel.class] &&
-                              key.isKeyWindow && key.isVisible && key.firstResponder != nil);
+  // Logical && produces an int in Objective-C. Serialize a JSON boolean.
+  BOOL ready = app.isActive && [key isKindOfClass:NSOpenPanel.class] &&
+               key.isKeyWindow && key.isVisible && key.firstResponder != nil;
+  out[@"fileChooserReady"] = ready ? @YES : @NO;
+  out[@"chooserKeyClass"] = systemName(key);
+  out[@"chooserKeyResponder"] = systemName(key.firstResponder);
   out[@"app"] = @{
     @"class": className(app), @"systemClass": systemName(app),
     @"active": @(app.isActive), @"hidden": @(app.isHidden), @"running": @(app.isRunning),
