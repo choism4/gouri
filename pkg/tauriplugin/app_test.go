@@ -556,9 +556,16 @@ func TestAppWithoutThePlugin(t *testing.T) {
 		"opener":            func(a core.App) error { _, err := OpenerFor(a); return err },
 		"notification":      func(a core.App) error { _, err := NotificationFor(a); return err },
 		"clipboard-manager": func(a core.App) error { _, err := ClipboardFor(a); return err },
-		"fs":                func(a core.App) error { _, err := FSScope(a); return err },
-		"cli":               func(a core.App) error { _, err := CommandLine(a); return err },
-		"autostart":         func(a core.App) error { _, err := AutostartEnabled(a); return errors.Join(err, SetAutostart(a, true)) },
+		"fs": func(a core.App) error {
+			_, scopeErr := FSScope(a)
+			_, fsErr := FSFor(a)
+			if fsErr == nil {
+				t.Error("FSFor returned an unregistered plugin")
+			}
+			return scopeErr
+		},
+		"cli":       func(a core.App) error { _, err := CommandLine(a); return err },
+		"autostart": func(a core.App) error { _, err := AutostartEnabled(a); return errors.Join(err, SetAutostart(a, true)) },
 		"deep-link": func(a core.App) error {
 			_, opened := OpenedURLs(a)
 			_, registered := SchemeRegistered(a, "x")

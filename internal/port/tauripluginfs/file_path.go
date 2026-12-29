@@ -2,63 +2,88 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 //
-// Translated from tauri-plugin-fs 2.7.1, src/file_path.rs.
+// Translated from tauri-plugin-fs 2.7.1, src/lib.rs and src/desktop.rs.
 
 package tauripluginfs
 
 import (
 	"errors"
-	"fmt"
-	"strconv"
+	"io"
+	"os"
+	"unicode/utf8"
 
-	"github.com/choism4/gouri/internal/port/serdejson"
-	"github.com/choism4/gouri/internal/port/tauri/ipc"
-	"github.com/choism4/gouri/internal/port/tauri/path"
-	"github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/internal/port/rustio"
+	fsfile "github.com/choism4/gouri/internal/port/tauripluginfs/filepath"
 )
 
-var errInvalidPathURL = errors.New("URL is not a valid path")
+// FileSystem is the desktop plugin registered on the application.
+type FileSystem = plugin
 
-// safeFilePath is SafeFilePath: a URL, or a path without "..".
-type safeFilePath struct {
-	url  *url.URL
-	path string
-}
+// OpenOptions configures a backend file handle. All options start false,
+// as with OpenOptions::new. The JS open command has its own defaults.
+type OpenOptions struct{ options openOptions }
 
-func parseSafeFilePath(s string) (safeFilePath, error) {
-	// Schemes of one letter are drives of Windows. A URL that cannot be a base (no / after the scheme) is a relative path
-	// such as notes:2024.txt.
-	if u, err := url.Parse(s); err == nil && len(u.Scheme()) != 1 && !u.CannotBeABase() {
-		return safeFilePath{url: u}, nil
+func NewOpenOptions() *OpenOptions                   { return &OpenOptions{} }
+func (o *OpenOptions) Read(b bool) *OpenOptions      { o.options.read = b; return o }
+func (o *OpenOptions) Write(b bool) *OpenOptions     { o.options.write = b; return o }
+func (o *OpenOptions) Append(b bool) *OpenOptions    { o.options.append = b; return o }
+func (o *OpenOptions) Truncate(b bool) *OpenOptions  { o.options.truncate = b; return o }
+func (o *OpenOptions) Create(b bool) *OpenOptions    { o.options.create = b; return o }
+func (o *OpenOptions) CreateNew(b bool) *OpenOptions { o.options.createNew = b; return o }
+
+// Mode sets the permissions used when creating a file on Unix.
+func (o *OpenOptions) Mode(mode uint32) *OpenOptions { o.options.mode = &mode; return o }
+
+// CustomFlags applies additional Unix flags chosen by the native backend.
+// Never derive these flags from a frontend request.
+func (o *OpenOptions) CustomFlags(flags int) *OpenOptions { o.options.customFlags = flags; return o }
+
+func pathOrErr(path fsfile.FilePath) (string, error) {
+	if scheme := path.Scheme(); scheme != "" && scheme != "file" {
+		return "", errors.New("cannot use a URL to load files on desktop and iOS")
 	}
-	p, err := path.NewSafePathBuf(s)
+	name, err := path.IntoPath()
 	if err != nil {
-		return safeFilePath{}, fmt.Errorf("Unsafe PathBuf: %w", err)
+		return "", errors.New("invalid file URL")
 	}
-	return safeFilePath{path: p.String()}, nil
+	return name, nil
 }
 
-func (p safeFilePath) intoPath() (string, error) {
-	if p.url == nil {
-		return p.path, nil
-	}
-	if file, ok := p.url.ToFilePath(); ok {
-		return file, nil
-	}
-	return "", errInvalidPathURL
-}
-
-func (p *safeFilePath) UnmarshalJSON(data []byte) (err error) {
-	v, err := serdejson.Parse(data)
+// Open uses native backend privileges. Close the returned file when done.
+func (p *plugin) Open(path fsfile.FilePath, options *OpenOptions) (*os.File, error) {
+	name, err := pathOrErr(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	s, ok := v.(string)
-	if !ok {
-		return ipc.InvalidType(v, "a string representing an file URL or a path")
+	if options == nil {
+		options = NewOpenOptions()
 	}
-	if *p, err = parseSafeFilePath(s); err != nil {
-		return fmt.Errorf("invalid value: string %s, expected %w", strconv.Quote(s), err)
+	file, err := openFile(name, options.options)
+	return file, rustio.Error(err)
+}
+
+// Read returns all bytes without any encoding conversion.
+func (p *plugin) Read(path fsfile.FilePath) ([]byte, error) {
+	file, err := p.Open(path, NewOpenOptions().Read(true))
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	defer file.Close()
+	b, err := io.ReadAll(file)
+	if err != nil {
+		return nil, rustio.Error(err)
+	}
+	return b, nil
+}
+
+// ReadToString requires valid UTF-8.
+func (p *plugin) ReadToString(path fsfile.FilePath) (string, error) {
+	b, err := p.Read(path)
+	if err != nil {
+		return "", err
+	}
+	if !utf8.Valid(b) {
+		return "", errors.New("stream did not contain valid UTF-8")
+	}
+	return string(b), nil
 }

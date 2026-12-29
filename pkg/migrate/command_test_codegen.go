@@ -137,6 +137,11 @@ func commandTestInputs(p *normalizedCodegenPlan) testInputs {
 			for i := 0; i < len(aliases) && aliases[fieldType] != ""; i++ {
 				fieldType = aliases[fieldType]
 			}
+			// SafeFilePath takes a string but serializes a tagged enum.
+			if fieldType == "tauricmd.SafeFilePath" {
+				value += ".String()"
+				directional = true
+			}
 			// UserAttentionType derives Deserialize with an internal tag.
 			if fieldType == "string" && p.scalarHint(f.RustType, f.GoType) == "UserAttentionType" {
 				value = `map[string]any{"type":` + value + "}"

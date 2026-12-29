@@ -15,6 +15,7 @@ import (
 	"github.com/choism4/gouri/internal/port/notifydebouncerfull"
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	fsfile "github.com/choism4/gouri/internal/port/tauripluginfs/filepath"
 )
 
 type watchOptions struct {
@@ -50,7 +51,7 @@ func (w *watcher) Close() {
 }
 
 func (p *plugin) watch(c *call) (_ any, err error) {
-	var names []safeFilePath
+	var names []fsfile.SafeFilePath
 	var o watchOptions
 	w := &watcher{debounce08: p.debounce08}
 	defer func() {

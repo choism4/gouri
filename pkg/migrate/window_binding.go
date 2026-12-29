@@ -45,6 +45,10 @@ func tauriWindowName(path string) string {
 		return "ProgressBarState"
 	case "tauri::WebviewUrl", "tauri::utils::config::WebviewUrl", "tauri_utils::config::WebviewUrl":
 		return "WebviewUrl"
+	case "tauri_plugin_fs::FilePath":
+		return "FilePath"
+	case "tauri_plugin_fs::SafeFilePath":
+		return "SafeFilePath"
 	case "tauri::path::SafePathBuf":
 		return "SafePathBuf"
 	case "tauri::path::BaseDirectory":
@@ -97,7 +101,7 @@ func windowBinding(rust string, resolve func(string) string) string {
 		return "uint"
 	case "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return "string"
-	case "Monitor", "Rect", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
+	case "FilePath", "SafeFilePath", "Monitor", "Rect", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
 		return "tauricmd." + name
 	}
 	if !generic || !strings.HasSuffix(arg, ">") {

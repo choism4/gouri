@@ -843,6 +843,16 @@ In an async command the `Blocking` variants wait for the same results.
 `BlockingPickFiles` returns `*[]string` to preserve `null` on cancellation.
 Only frontend file commands add paths to the filesystem and asset scopes.
 
+Use `fs, err := tauriplugin.FSFor(window)` for `window.fs()`. Call
+`fs.Read`, `fs.ReadToString` or `fs.Open` with a `tauricmd.FilePath`.
+`tauricmd.LocalFilePath(name)` wraps a native filename and
+`tauricmd.ParseFilePath(value)` accepts file URLs as well. Set the
+required access mode on `tauriplugin.NewFSOpenOptions()` explicitly.
+Generated commands distinguish `FilePath` from `SafeFilePath`. The latter
+accepts a string, rejects native parent components and returns a tagged
+value. File access from Go uses backend privileges. Validate the caller
+and paths before opening a file on behalf of the frontend.
+
 Use `sh, err := tauriplugin.ShellFor(window)` for `window.shell()`.
 Call `sh.Sidecar("helper")` for a bundled executable or `sh.Command(path)`
 for an ordinary program. Choose the program in Go and validate arguments.

@@ -302,3 +302,30 @@ tauri="2"`
 		}
 	}
 }
+
+func TestPluginFilePathArguments(t *testing.T) {
+	report, _ := pluginApp(t, conf2(""), `[package]
+name="viewer"
+version="1.0.0"
+[dependencies]
+tauri="2"
+tauri-plugin-fs="2"`, `
+ use tauri_plugin_fs::{FilePath as Location,SafeFilePath};
+ #[derive(serde::Deserialize)]
+ struct Item { file: SafeFilePath }
+ #[tauri::command]
+ fn read(location:Location,copy:SafeFilePath,item:Item)->Location { location }
+ fn main(){tauri::Builder::default().plugin(tauri_plugin_fs::init()).invoke_handler(tauri::generate_handler![read]).run(tauri::generate_context!()).unwrap();}`)
+	src, err := os.ReadFile(filepath.Join(report.OutputDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "tauricmd.FilePath") || strings.Count(string(src), "tauricmd.SafeFilePath") < 2 {
+		t.Fatal(string(src))
+	}
+	tests, err := os.ReadFile(filepath.Join(report.OutputDir, "backend_migrated_test.go"))
+	if err != nil || !strings.Contains(string(tests), "input.Copy.String()") || !strings.Contains(string(tests), "input.Item.File.String()") {
+		t.Fatal(string(tests), err)
+	}
+	vetGenerated(t, report.OutputDir)
+}

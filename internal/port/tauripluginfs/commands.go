@@ -28,6 +28,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 	"github.com/choism4/gouri/internal/port/tauri/scope"
+	fsfile "github.com/choism4/gouri/internal/port/tauripluginfs/filepath"
 	"github.com/choism4/gouri/internal/port/url"
 )
 
@@ -89,7 +90,8 @@ type (
 	openOptions struct {
 		read, write, append, truncate, create, createNew bool
 
-		mode *uint32
+		mode        *uint32
+		customFlags int // native OpenOptions only
 	}
 
 	// fileInfo is FileInfo. The name fileAttribues is that of the original.
@@ -191,7 +193,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			return c.Table.Add(&file{File: f}), nil
 		},
 		"open": func(c *call) (any, error) {
-			var name safeFilePath
+			var name fsfile.SafeFilePath
 			var o *openOptionsArg
 			if err := c.Args("path", &name, "options", &o); err != nil {
 				return nil, err
@@ -209,7 +211,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			return c.Table.Add(&file{File: f}), nil
 		},
 		"copy_file": func(c *call) (any, error) {
-			var from, to safeFilePath
+			var from, to fsfile.SafeFilePath
 			var o *copyFileOptions
 			if err := c.Args("fromPath", &from, "toPath", &to, "options", &o); err != nil {
 				return nil, err
@@ -227,7 +229,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			return nil, nil
 		},
 		"mkdir": func(c *call) (any, error) {
-			var name safeFilePath
+			var name fsfile.SafeFilePath
 			var o *mkdirOptions
 			if err := c.Args("path", &name, "options", &o); err != nil {
 				return nil, err
@@ -299,7 +301,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 		"read_text_file_lines":      p.readTextFileLines,
 		"read_text_file_lines_next": p.readTextFileLinesNext,
 		"remove": func(c *call) (any, error) {
-			var name safeFilePath
+			var name fsfile.SafeFilePath
 			var o *removeOptions
 			if err := c.Args("path", &name, "options", &o); err != nil {
 				return nil, err
@@ -332,7 +334,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			return nil, nil
 		},
 		"rename": func(c *call) (any, error) {
-			var from, to safeFilePath
+			var from, to fsfile.SafeFilePath
 			var o *renameOptions
 			if err := c.Args("oldPath", &from, "newPath", &to, "options", &o); err != nil {
 				return nil, err
@@ -362,7 +364,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			return info, nil
 		}),
 		"truncate": func(c *call) (any, error) {
-			var name safeFilePath
+			var name fsfile.SafeFilePath
 			var length *uint64
 			var o *baseOptions
 			if err := c.Args("path", &name, "len", &length, "options", &o); err != nil {
@@ -438,7 +440,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 }
 
 func securityScoped(c *call) (any, error) {
-	var name safeFilePath
+	var name fsfile.SafeFilePath
 	return nil, c.Args("path", &name)
 }
 
@@ -451,7 +453,7 @@ func (o *baseOptions) base() *baseDir {
 
 // path reads the arguments path and options.baseDir and returns the path when the scope allows it.
 func (p *plugin) path(c *call, permission string) (string, error) {
-	var name safeFilePath
+	var name fsfile.SafeFilePath
 	var o *baseOptions
 	if err := c.Args("path", &name, "options", &o); err != nil {
 		return "", err
@@ -459,7 +461,7 @@ func (p *plugin) path(c *call, permission string) (string, error) {
 	return p.resolve(c, permission, name, o.base())
 }
 
-func (p *plugin) resolveBoth(c *call, permission string, a safeFilePath, baseA *baseDir, b safeFilePath, baseB *baseDir) (from, to string, err error) {
+func (p *plugin) resolveBoth(c *call, permission string, a fsfile.SafeFilePath, baseA *baseDir, b fsfile.SafeFilePath, baseB *baseDir) (from, to string, err error) {
 	if from, err = p.resolve(c, permission, a, baseA); err == nil {
 		to, err = p.resolve(c, permission, b, baseB)
 	}
@@ -467,7 +469,7 @@ func (p *plugin) resolveBoth(c *call, permission string, a safeFilePath, baseA *
 }
 
 // open is resolve_file.
-func (p *plugin) open(c *call, permission string, name safeFilePath, base *baseDir, o openOptions) (*os.File, string, error) {
+func (p *plugin) open(c *call, permission string, name fsfile.SafeFilePath, base *baseDir, o openOptions) (*os.File, string, error) {
 	at, err := p.resolve(c, permission, name, base)
 	if err != nil {
 		return nil, "", err
@@ -480,7 +482,7 @@ func (p *plugin) open(c *call, permission string, name safeFilePath, base *baseD
 }
 
 func (p *plugin) readFile(c *call, permission string) (any, error) {
-	var name safeFilePath
+	var name fsfile.SafeFilePath
 	var o *baseOptions
 	if err := c.Args("path", &name, "options", &o); err != nil {
 		return nil, err
@@ -597,7 +599,7 @@ func (p *plugin) stat(c *call, permission string, follow bool) (any, error) {
 // command and newer text commands carry the path and options in headers.
 func (p *plugin) writeFile(c *call, permission string) error {
 	if p.api.jsonFileIO && permission == "write-text-file" {
-		var name safeFilePath
+		var name fsfile.SafeFilePath
 		var text string
 		var o *writeFileOptions
 		if err := c.Args("path", &name, "data", &text, "options", &o); err != nil {
@@ -626,7 +628,7 @@ func (p *plugin) writeFile(c *call, permission string) error {
 	if !utf8.Valid(text) {
 		return errors.New("path is not a valid UTF-8")
 	}
-	name, err := parseSafeFilePath(string(text))
+	name, err := fsfile.ParseSafe(string(text))
 	if err != nil {
 		return err
 	}
@@ -639,7 +641,7 @@ func (p *plugin) writeFile(c *call, permission string) error {
 	return p.writeFileInner(c, permission, name, o, data, body)
 }
 
-func (p *plugin) writeFileInner(c *call, permission string, name safeFilePath, o *writeFileOptions, data []byte, body *ipc.InvokeBody) error {
+func (p *plugin) writeFileInner(c *call, permission string, name fsfile.SafeFilePath, o *writeFileOptions, data []byte, body *ipc.InvokeBody) error {
 	if o == nil {
 		o = &writeFileOptions{}
 	}
@@ -751,8 +753,8 @@ func dirSize(at string) (size int64, err error) {
 }
 
 // resolve is resolve_path: the path that the file system gets, when the scope allows what is behind it.
-func (p *plugin) resolve(c *call, permission string, name safeFilePath, base *baseDir) (string, error) {
-	at, err := name.intoPath()
+func (p *plugin) resolve(c *call, permission string, name fsfile.SafeFilePath, base *baseDir) (string, error) {
+	at, err := name.IntoPath()
 	if err != nil {
 		return "", err
 	}
@@ -868,7 +870,7 @@ func (*lines) ResourceName() string { return "tauri_plugin_fs::commands::StdLine
 func (l *lines) Close()             { _ = l.file.Close() }
 
 func (p *plugin) readTextFileLines(c *call) (any, error) {
-	var name safeFilePath
+	var name fsfile.SafeFilePath
 	o := &linesOptions{}
 	if p.api.byteLines {
 		var base *baseOptions

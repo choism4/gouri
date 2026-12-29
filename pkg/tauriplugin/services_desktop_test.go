@@ -10,9 +10,19 @@ import (
 )
 
 func TestDesktopServiceHandles(t *testing.T) {
-	app := build(t, Opener(), Notification(), Dialog(), Shell())
+	app := build(t, Opener(), Notification(), Dialog(), Shell(), FS())
 	h := app.(builtApp).handle.(*tauri.AppHandle)
 	v := h.GetWebview("main")
+	files, err := FSFor(v)
+	if err != nil || files == nil {
+		t.Fatal("fs", err)
+	}
+	if other, err := FSFor(app); err != nil || files != other {
+		t.Fatal("different file service", err)
+	}
+	if NewFSOpenOptions().Read(true) == nil {
+		t.Fatal("missing options")
+	}
 	shell, err := ShellFor(v)
 	if err != nil || shell == nil || shell.Command("test") == nil {
 		t.Fatal("shell", err)
