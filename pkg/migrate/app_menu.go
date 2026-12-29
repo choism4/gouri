@@ -24,6 +24,7 @@ type menuParser struct {
 }
 type menuNode struct {
 	kind, id, label, key, role string
+	handler, nativeIcon        string
 	disabled, checked, used    bool
 	items                      []*menuNode
 }
@@ -303,7 +304,19 @@ func (p *menuParser) parse(s string, unwrap bool) *menuNode {
 		if end <= open+1 || s[end-1] != ')' {
 			return nil
 		}
-		a := menuArgs(s[open+1 : end-1])
+		raw := s[open+1 : end-1]
+		if call[1] == "handler" {
+			// The comma between the two closure parameters is not an argument separator.
+			if n.kind == "Menu" || n.kind == "Submenu" {
+				return nil
+			}
+			n.handler = p.menuItemHandler(n.kind, raw)
+			if n.handler == "" {
+				return nil
+			}
+			continue
+		}
+		a := menuArgs(raw)
 		if call[1] == "build" {
 			if n.kind == "Menu" || n.kind == "Submenu" {
 				if len(a) != 0 {
@@ -406,7 +419,7 @@ func (p *menuParser) init(n *menuNode, builder bool, method string, a []string) 
 		}
 		return len(a) == 0
 	}
-	if n.kind != "MenuItem" && n.kind != "CheckMenuItem" {
+	if n.kind != "MenuItem" && n.kind != "CheckMenuItem" && !(builder && n.kind == "IconMenuItem") {
 		return false
 	}
 	if builder {
@@ -439,9 +452,12 @@ func (p *menuParser) edit(n *menuNode, method string, a []string) bool {
 		case "checked":
 			n.checked = a[0] == "true"
 			return n.kind == "CheckMenuItem" && menuBool(a[0])
+		case "native_icon":
+			n.nativeIcon = p.nativeIconName(a[0])
+			return n.kind == "IconMenuItem" && n.nativeIcon != ""
 		case "accelerator":
 			n.key = p.label(a[0])
-			return (n.kind == "MenuItem" || n.kind == "CheckMenuItem") && n.key != "" && n.key != `""`
+			return (n.kind == "MenuItem" || n.kind == "CheckMenuItem" || n.kind == "IconMenuItem") && n.key != "" && n.key != `""`
 		}
 	}
 	if n.kind != "Menu" && n.kind != "Submenu" {
@@ -471,6 +487,18 @@ func (p *menuParser) edit(n *menuNode, method string, a []string) bool {
 	}
 	n.items = append(n.items, &item)
 	return true
+}
+
+func (p *menuParser) nativeIconName(expr string) string {
+	path := p.scope.pluginPath(expr)
+	name, ok := strings.CutPrefix(path, "tauri::menu::NativeIcon::")
+	if !ok && len(p.scope.globs) == 1 && p.scope.globs[0] == p.scope.path+"::tauri::menu" {
+		name, ok = strings.CutPrefix(path, "NativeIcon::")
+	}
+	if id, end := readIdent(name, 0); ok && id != "" && end == len(name) {
+		return id
+	}
+	return ""
 }
 
 func (p *menuParser) predefined(n *menuNode, method string, a []string, builder bool) bool {
@@ -540,6 +568,12 @@ func (n *menuNode) expression() string {
 		}
 		if n.kind == "CheckMenuItem" {
 			fmt.Fprintf(&code, "Checked:menuBool(%t),", n.checked)
+		}
+		if n.kind == "IconMenuItem" {
+			fmt.Fprintf(&code, "Icon:&core.MenuItemIcon{Native:%q},", n.nativeIcon)
+		}
+		if n.handler != "" {
+			fmt.Fprintf(&code, "Handler:%s,", n.handler)
 		}
 		if n.kind == "Menu" || n.kind == "Submenu" {
 			if n.kind == "Menu" {

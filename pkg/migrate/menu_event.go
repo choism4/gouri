@@ -14,6 +14,7 @@ type desktopListener struct {
 	app, event  string
 	window      bool
 	tray, icon  bool
+	itemKind    string
 	run         bool
 	native      func(string) *setupStep
 	boundValue  func(string) string
@@ -244,13 +245,14 @@ func (h desktopListener) statements(body, window string) string {
 				return ""
 			}
 			if h.icon {
-				m := trayHandle.FindStringIndex(expr)
-				if m == nil {
-					return ""
+				if m := trayHandle.FindStringIndex(expr); m != nil {
+					call, discard = h.receiverCall("app", expr[m[1]:])
+				} else if h.itemKind != "" {
+					call, discard = h.itemAction(expr)
 				}
-				expr = expr[m[1]:]
+			} else {
+				call, discard = h.receiverCall("app", expr)
 			}
-			call, discard = h.receiverCall("app", expr)
 			if call == "" {
 				return ""
 			}

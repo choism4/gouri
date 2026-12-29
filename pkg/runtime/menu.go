@@ -35,7 +35,7 @@ func NewMenu(owner any, spec AppMenu) (*Menu, error) {
 	return desktopadapter.BuildAppMenu(m.AppHandle(), spec)
 }
 
-// NewMenuItem creates a normal, check, predefined or submenu item according
+// NewMenuItem creates a normal, check, icon, predefined or submenu item according
 // to the same fields used in AppMenu. An empty non-nil Submenu is a submenu.
 func NewMenuItem(owner any, spec core.MenuItem) (IsMenuItem, error) {
 	m := desktopManager(owner)
@@ -51,17 +51,7 @@ func NewIconMenuItem(owner any, spec core.MenuItem, icon *Image) (*IconMenuItem,
 	if m == nil {
 		return nil, errMenuOwner
 	}
-	if spec.Checked != nil || spec.Role != "" || spec.Submenu != nil {
-		return nil, errors.New("menu: icon item cannot be a check item, predefined item or submenu")
-	}
-	var key *string
-	if spec.Accelerator != "" {
-		key = &spec.Accelerator
-	}
-	if spec.ID == "" {
-		return tauri.NewIconMenuItem(m, spec.Label, spec.IsEnabled(), nativeImage(icon), key)
-	}
-	return tauri.NewIconMenuItemWithID(m, spec.ID, spec.Label, spec.IsEnabled(), nativeImage(icon), key)
+	return desktopadapter.BuildIconMenuItem(m.AppHandle(), spec, nativeImage(icon))
 }
 
 func SetMenuItemIcon(item *IconMenuItem, icon *Image) error {

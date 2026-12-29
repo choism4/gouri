@@ -286,9 +286,15 @@ func TestMenuItemsSnapshot(t *testing.T) {
 	src := []core.MenuItem{
 		{ID: "file", Submenu: []core.MenuItem{{ID: "active", Checked: &on, Enabled: &on}}},
 		{ID: "empty", Submenu: []core.MenuItem{}},
+		{ID: "add", Icon: &core.MenuItemIcon{Native: "Add"}, Handler: func(core.ActivatedMenuItem, string) {}},
 	}
 	copy := CloneMenuItems(src)
 	src[0].Submenu[0].ID = "changed"
+	src[2].Icon.Native = "Remove"
+	src[2].Handler = nil
+	if copy[2].Icon.Native != "Add" || copy[2].Handler == nil {
+		t.Fatal("menu snapshot lost icon or handler")
+	}
 	on = false
 	leaf := copy[0].Submenu[0]
 	if leaf.ID != "active" || !leaf.IsChecked() || !leaf.IsEnabled() || leaf.Submenu != nil || copy[1].Submenu == nil {

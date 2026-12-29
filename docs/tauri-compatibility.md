@@ -1734,7 +1734,14 @@ borrow their item from the returned `MenuItemKind`.
 
 For a direct Rust `Builder::menu` closure, migration follows the returned
 tree. It carries over literal IDs, text, enablement, check state, accelerators,
-predefined roles and nested submenus. A page can retrieve the previous menu
+predefined roles and nested submenus. An `IconMenuItemBuilder` can use a
+named `NativeIcon`. Tauri 2.13 `.handler(|item, event| …)` closures can
+change the item, emit its ID, text, enabled or checked state through
+`item.app_handle()`, and act on a window found through that handle.
+The generated `core.MenuItem.Handler` runs on every activation. A handler
+with unsupported actions leaves the menu for a manual port.
+
+A page can retrieve the previous menu
 with `Menu.setAsAppMenu()` and update it through the guest API. The same
 option can be used from a Go backend.
 

@@ -3,9 +3,9 @@
 package runtime
 
 import (
-	"encoding/json"
 	"errors"
 
+	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/tauri"
 )
 
@@ -47,7 +47,6 @@ func (b MenuItemBuilder) Handler(fn func(*MenuItem, MenuEvent)) MenuItemBuilder 
 
 // Build creates an owned item. A menu keeps its own reference after Append.
 func (b MenuItemBuilder) Build(owner any) (*MenuItem, error) {
-
 	m := desktopManager(owner)
 	if m == nil {
 		return nil, errMenuOwner
@@ -93,7 +92,6 @@ func (b CheckMenuItemBuilder) Handler(fn func(*CheckMenuItem, MenuEvent)) CheckM
 
 // Build creates an owned item. A menu keeps its own reference after Append.
 func (b CheckMenuItemBuilder) Build(owner any) (*CheckMenuItem, error) {
-
 	m := desktopManager(owner)
 	if m == nil {
 		return nil, errMenuOwner
@@ -148,8 +146,7 @@ func (b IconMenuItemBuilder) Icon(icon *Image) IconMenuItemBuilder {
 // NativeIcon uses a Tauri NativeIcon name such as "Add" on macOS.
 func (b IconMenuItemBuilder) NativeIcon(name string) IconMenuItemBuilder {
 	var icon tauri.NativeIcon
-	data, _ := json.Marshal(name)
-	b.err = icon.UnmarshalJSON(data)
+	icon, b.err = desktopadapter.ParseNativeIcon(name)
 	if b.err == nil {
 		b.inner = b.inner.NativeIcon(icon)
 	}
