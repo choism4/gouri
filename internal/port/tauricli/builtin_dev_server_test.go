@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -243,15 +244,20 @@ func expectReload(t *testing.T, br *bufio.Reader) {
 }
 
 // FSEvents may deliver changes from immediately before subscription.
-// Wait for the fixture's creation on a separate watch so that a later
-// reload cannot be attributed to setup instead of serving the asset.
+// Opening the file can send Created before WriteFile writes the first
+// byte. On macOS wait for the content change on a separate watch so that
+// the dev server cannot mistake that write for a later reload.
 func writeInitialAsset(t *testing.T, path string) {
 	t.Helper()
-	created := make(chan struct{}, 1)
+	ready := make(chan struct{}, 1)
 	w, err := notify.New(func(e notify.Event, _ error) {
-		if e.Kind.Type == "create" && len(e.Paths) == 1 && filepath.Base(e.Paths[0]) == filepath.Base(path) {
+		written := e.Kind.Type == "create"
+		if runtime.GOOS == "darwin" {
+			written = e.Kind == notify.DataContent
+		}
+		if written && len(e.Paths) == 1 && filepath.Base(e.Paths[0]) == filepath.Base(path) {
 			select {
-			case created <- struct{}{}:
+			case ready <- struct{}{}:
 			default:
 			}
 		}
@@ -267,9 +273,9 @@ func writeInitialAsset(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 	select {
-	case <-created:
+	case <-ready:
 	case <-time.After(6 * time.Second):
-		t.Fatal("did not observe fixture creation")
+		t.Fatal("did not observe the initial asset write")
 	}
 }
 
