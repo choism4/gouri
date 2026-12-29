@@ -16,7 +16,7 @@ type sourcePlugin struct {
 	callbacks                                      []string
 	start, end, line, handler                      int
 	file                                           string
-	built, replaced, inSetup                       bool
+	built, replaced, inSetup, alsoAtStartup        bool
 	nameExpr, scriptExpr                           string
 	name, script                                   string
 	allFrames, registered                          bool
@@ -138,7 +138,9 @@ func (raw *rawRustScan) registerSourcePlugin(p *sourcePlugin) {
 		return
 	}
 	for i, prev := range raw.sourcePlugins {
-		if prev.name == p.name {
+		// Registrations in setup execute later. Existing webviews have
+		// already received the builder's original initialization scripts.
+		if !p.inSetup && prev.name == p.name {
 			prev.registered = false
 			prev.replaced = true
 			raw.sourcePlugins = slices.Delete(raw.sourcePlugins, i, i+1)
@@ -262,9 +264,18 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 		}
 	}
 	for _, p := range deferred {
-		// A replacement in setup can use a different handler, state and
-		// drop callback. Keep the original builder active in this case.
-		if slices.ContainsFunc(raw.sourcePlugins, func(old *sourcePlugin) bool { return old.name == p.name }) {
+		if p.registered {
+			// The same Rust factory may be called on the builder and again
+			// in setup. Each call creates a fresh plugin with the same hooks.
+			p.alsoAtStartup = p.alsoAtStartup || !p.inSetup
+			p.inSetup = true
+			continue
+		}
+		// Distinct command implementations for one plugin can collide
+		// in the generated backend. Also leave unresolved hooks manual.
+		if slices.ContainsFunc(raw.sourcePlugins, func(old *sourcePlugin) bool {
+			return old.name == p.name && (old.handler != 0 || p.handler != 0 || len(old.hooks) != 0 || len(p.hooks) != 0)
+		}) {
 			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: port the replacement of plugin %q during setup with gourirt.RegisterPlugin", p.file, p.line, p.name))
 			continue
 		}

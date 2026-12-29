@@ -85,7 +85,7 @@ func MigratedPlugins(backend *MigratedBackend) []gourirt.TauriPlugin {
     var plugins []gourirt.TauriPlugin
 `)
 	for _, p := range plugins {
-		if !p.inSetup {
+		if !p.inSetup || p.alsoAtStartup {
 			buf.WriteString("{\n")
 			emitSourcePlugin(buf, plan, p)
 			buf.WriteString("plugins=append(plugins,target.Build())\n}\n")

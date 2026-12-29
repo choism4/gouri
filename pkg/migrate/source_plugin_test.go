@@ -355,3 +355,62 @@ chooser={package="tauri-plugin-dialog",version="2"}`, `
 	}
 	vetGenerated(t, report.OutputDir)
 }
+
+func TestSetupPluginRemovalAndReplacement(t *testing.T) {
+	const conf = `{"identifier":"org.example.host","app":{"windows":[{"label":"before","create":false},{"label":"after","create":false}]}}`
+	const cargo = `[package]
+name="reader"
+version="1.0.0"
+[dependencies]
+tauri="2"`
+	const source = `fn reader()->tauri::plugin::TauriPlugin<tauri::Wry>{
+  tauri::plugin::Builder::new("reader").js_init_script("window.original=true").build()
+}
+const ID:&str="reader";
+fn main(){
+ tauri::Builder::default().plugin(reader()).setup(|app|{
+  tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[0])?.build()?;
+  let _=app.handle().remove_plugin(ID);
+  app.handle().plugin_boxed(Box::new(reader()))?;
+  tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[1])?.build()?;
+  app.handle().remove_plugin("reader");
+  Ok(())
+ }).run(tauri::generate_context!()).unwrap()
+}`
+	for _, tc := range []struct{ call, script string }{
+		{"reader()", "window.original=true"},
+		{`tauri::plugin::Builder::<tauri::Wry>::new("reader").js_init_script("window.replacement=true").build()`, "window.replacement=true"},
+	} {
+		report, rest := pluginApp(t, conf, cargo, strings.Replace(source, "Box::new(reader())", "Box::new("+tc.call+")", 1))
+		for _, part := range []string{"WithTauriPlugins(MigratedPlugins(backend)...", "WithSetup(", "cfg.App.Windows[0]", `gourirt.RemovePlugin(app, "reader")`, "gourirt.RegisterPlugin(app, migratedSetupPlugin", "cfg.App.Windows[1]", `gourirt.RemovePlugin(app, "reader")`} {
+			var ok bool
+			_, rest, ok = strings.Cut(rest, part)
+			if !ok {
+				t.Fatalf("missing %q for %q: %v", part, tc.call, report.Warnings)
+			}
+		}
+		data, err := os.ReadFile(filepath.Join(report.OutputDir, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		initial, reloaded, ok := strings.Cut(string(data), "func migratedSetupPlugin")
+		if !ok || !strings.Contains(initial, "window.original=true") || !strings.Contains(reloaded, tc.script) || strings.Contains(initial, "window.replacement=true") {
+			t.Errorf("registration lost or applied too early for %q", tc.call)
+		}
+		vetGenerated(t, report.OutputDir)
+	}
+	for _, tc := range [][2]string{
+		{"remove_plugin(ID)", "remove_plugin(dynamic())"},
+		{"remove_plugin(ID)", "remove_plugin(ID).then(launch)"},
+		{"app.handle().remove_plugin(ID)", "other.handle().remove_plugin(ID)"},
+		{"let _=app", "let did_remove=app"},
+		{"Box::new(reader())", `Box::new(tauri::plugin::Builder::new("reader").setup(|_,_|install()).build())`},
+		{"Box::new(reader())", `Box::new(tauri::plugin::Builder::new("reader").invoke_handler(tauri::generate_handler![open]).build())`},
+	} {
+		modified := strings.Replace(source, tc[0], tc[1], 1)
+		report, main := pluginApp(t, conf, cargo, modified)
+		if modified == source || strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+			t.Errorf("partly migrated %q: %v", tc, report.Warnings)
+		}
+	}
+}

@@ -245,8 +245,15 @@ retain their original initialization scripts. Subsequent windows receive
 the new script as well. For a single direct installation of an official
 plugin, the compiled guest API remains available on all windows. Setup
 registers the native plugin in order with window creation, using the
-options and drivers selected for the target. Port replacements during
-setup and conditional registrations manually.
+options and drivers selected for the target.
+
+For a statically named `app.handle().remove_plugin("reader")` with an
+ignored result, the Go setup removes the plugin before creating the next
+window. It can call the same Rust plugin factory again or replace a simple
+inline plugin with a different initialization script. Previously loaded
+documents keep their scripts. Port conditional registrations, distinct
+command implementations under the same name and unknown hooks manually.
+
 Initialization scripts, including local `include_str!` files, keep their
 order even on plugins without commands. For `on_window_ready`,
 `on_webview_ready`, `on_page_load` and `on_navigation`, the generator
