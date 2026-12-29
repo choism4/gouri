@@ -98,3 +98,46 @@ func TestPlatformBuilderScope(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrateAnyThread(t *testing.T) {
+	for _, tc := range []struct{ attr, want string }{
+		{"", "gourirt.WithAnyThread()"},
+		{"#[cfg(windows)]", `if runtime.GOOS == "windows"`},
+		{`#[cfg(target_os="linux")]`, `if runtime.GOOS == "linux"`},
+		{`#[cfg(any(windows,target_os="linux"))]`, `runtime.GOOS == "windows" || runtime.GOOS == "linux"`},
+		{`#[cfg(not(target_os="macos"))]`, `runtime.GOOS == "darwin"`},
+	} {
+		t.Run(tc.attr, func(t *testing.T) {
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, `use tauri::Manager;
+fn main(){
+ let app=tauri::Builder::default();
+ `+tc.attr+`
+ let app=app.any_thread();
+ #[cfg(target_os="macos")]
+ let app=app.enable_macos_default_menu(false);
+ app.setup(|app|{app.get_webview_window("main").unwrap().set_title("Worker")?;Ok(())})
+ .run(tauri::generate_context!()).unwrap();
+}`)
+			if strings.Count(main, "gourirt.WithAnyThread()") != 1 || !strings.Contains(main, tc.want) || !strings.Contains(main, `WithMacOSDefaultMenu(false)`) || !strings.Contains(main, `.SetTitle("Worker")`) || strings.Contains(strings.Join(r.Warnings, " "), "WithAnyThread") {
+				t.Fatalf("expected %q, warnings %v", tc.want, r.Warnings)
+			}
+			if strings.Contains(tc.attr, "any(") {
+				vetGenerated(t, r.OutputDir)
+			}
+		})
+	}
+}
+
+func TestAnyThreadConditionalScope(t *testing.T) {
+	for _, stmt := range []string{
+		`#[cfg(windows)] let app=app.any_thread().append_invoke_initialization_script("windows");`,
+		`#[cfg(all(feature="custom", windows))] let app=app.any_thread();`,
+		`#[cfg(windows)] let other=app.any_thread();`,
+		`#[cfg(windows)] let app=app.on_page_load(|_,_|{}).any_thread();`,
+	} {
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, `fn main(){let app=tauri::Builder::default();`+stmt+` app.run(tauri::generate_context!()).unwrap();}`)
+		if strings.Contains(main, "WithAnyThread(") || strings.Contains(main, "WithInvokeInitializationScript(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithAnyThread") {
+			t.Fatal(stmt, r.Warnings)
+		}
+	}
+}

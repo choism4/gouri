@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-var startupOption = regexp.MustCompile(`\.\s*(?:append_invoke_initialization_script|device_event_filter|enable_macos_default_menu|activate_ignoring_other_apps)\s*\(`)
+var startupOption = regexp.MustCompile(`\.\s*(?:any_thread|append_invoke_initialization_script|device_event_filter|enable_macos_default_menu|activate_ignoring_other_apps)\s*\(`)
 
 func (b *pluginBuilder) deviceFilter(arg string) string {
 	path := strings.TrimPrefix(b.scope.pluginPath(arg), "::")
@@ -81,38 +81,59 @@ func (b *pluginBuilder) initialScript(arg, prefix string) string {
 	return b.script(arg, ".js", ".mjs", ".cjs")
 }
 
-// A macOS guard can be carried through a local builder reassignment only
-// when every option in the statement is a no-op on the other desktops.
-var macBuilderGuard = regexp.MustCompile(`^#\s*\[\s*cfg\s*\(`)
+// A platform-only reassignment must preserve the same builder on the other
+// targets. Keep the original condition for any_thread. Mac-specific methods
+// are already inert on the remaining desktop platforms.
+var builderGuard = regexp.MustCompile(`^#\s*\[\s*cfg\s*\(`)
 
-// Accept Apple's vendor predicate as well as the explicit macOS and
-// macOS-or-iOS forms. A partial macOS condition cannot be discarded.
-func macBuilderAttribute(text string) []int {
-	at := macBuilderGuard.FindStringIndex(text)
+func platformBuilderAttribute(text string) (stop int, macOnly bool, threadGuard string) {
+	at := builderGuard.FindStringIndex(text)
 	if at == nil {
-		return nil
+		return 0, false, ""
 	}
 	end, _ := matchBalanced(text, at[1]-1, '(', ')')
 	if end < at[1] || text[end-1] != ')' {
-		return nil
+		return 0, false, ""
 	}
-	stop := skipSpacesAndNewlines(text, end)
+	stop = skipSpacesAndNewlines(text, end)
 	if stop >= len(text) || text[stop] != ']' {
-		return nil
+		return 0, false, ""
 	}
 	pred := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(text[at[1]:end-1]), ","))
-	if _, ok := (rustFeatures{}).cfgExpr(pred, false); !ok {
-		return nil
+	guard, ok := (rustFeatures{}).cfgExpr(pred, false)
+	if !ok {
+		return 0, false, ""
 	}
+	macOnly, threadOK, enabled := true, true, false
 	for _, platform := range []string{"macos", "linux", "windows"} {
 		for _, arch := range cargoArchs(platform) {
 			target := cargoTarget{platform: platform, arch: arch}
-			if target.matchCfg(pred, true) != (platform == "macos") {
-				return nil
+			match := target.matchCfg(pred, true)
+			if match != (platform == "macos") {
+				macOnly = false
 			}
+			if match && platform == "macos" {
+				threadOK = false
+			}
+			enabled = enabled || match
 		}
 	}
-	return []int{0, stop + 1}
+	if macOnly {
+		return stop + 1, true, ""
+	}
+	if threadOK && enabled {
+		return stop + 1, false, guard
+	}
+	return 0, false, ""
+}
+
+func anyThreadStatement(body string, at int) bool {
+	name, arg, end := setupNextMethod(body, at)
+	if name != "any_thread" || strings.TrimSpace(arg) != "" {
+		return false
+	}
+	at = skipSpacesAndNewlines(body, end)
+	return at < len(body) && body[at] == ';'
 }
 
 func macBuilderOptions(body string, at int) bool {

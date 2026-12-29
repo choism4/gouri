@@ -218,7 +218,8 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		Restart: func(env tauriutils.Env) error {
 			return desktopadapter.Restart(env, converted.TauriCrateVersion)
 		},
-		Runtime: wryrt.Type{System: sys, Devtools: s.DevMode || buildmode.Development()},
+		AnyThread: a.set.startup.AnyThread && (goruntime.GOOS == "linux" || goruntime.GOOS == "windows"),
+		Runtime:   wryrt.Type{System: sys, Devtools: s.DevMode || buildmode.Development()},
 		Thread: func() (uint64, bool) {
 			id := sys.CurrentThread()
 			return id, id == processThread // wherever New was called

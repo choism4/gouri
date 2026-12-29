@@ -91,3 +91,86 @@ func TestSetupAroundConfiguredWindows(t *testing.T) {
 		})
 	}
 }
+
+type threadChoiceRuntime struct {
+	*runtimetest.Fake
+	any bool
+}
+
+func (f *threadChoiceRuntime) NewAnyThread(args tauriruntime.RuntimeInitArgs) (tauriruntime.Runtime, error) {
+	f.any = true
+	return f.Fake.NewAnyThread(args)
+}
+
+func TestAnyThreadEventLoopOwner(t *testing.T) {
+	guitest.Headless(t, "simulate process and worker thread IDs on the in-memory runtime")
+	for _, tc := range []struct {
+		name        string
+		any, window bool
+	}{
+		{"default", false, false},
+		{"worker runs", true, false},
+		{"worker created a window", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			desktopowner.ReleaseForTest(t)
+			fake := &threadChoiceRuntime{Fake: &runtimetest.Fake{GOOS: "linux"}}
+			id := uint64(1)
+			if tc.window {
+				id = 2
+			}
+			app, err := New(func() (Options, error) {
+				return Options{Runtime: fake, Builder: func(tauriruntime.RuntimeType) *tauri.Builder { return tauri.AdapterBuilderForTest(fake) },
+					Thread: func() (uint64, bool) { return id, id == 1 }, AnyThread: tc.any, Windows: Factory{}.Build, Hooks: NewHooks(Callbacks{})}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := core.Config{ProductName: "Loop", Identifier: "org.example.loop", Version: "1.0.0"}
+			cfg.App.TauriWindowDefaults = true
+			if err := app.Configure(cfg); err != nil {
+				t.Fatal(err)
+			}
+			if !app.OnOwnerThread() {
+				t.Fatal("creator did not own pre-run operations")
+			}
+			if tc.window {
+				if _, err := app.CreateWindow(core.WindowOptions{Label: "pre", URL: "about:blank"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !tc.any || tc.window {
+				id = 3
+				if app.OnOwnerThread() {
+					t.Fatal("second thread took over")
+				}
+				if err := app.Run(); !errors.Is(err, ErrWrongThread) {
+					t.Fatalf("wrong thread: %v", err)
+				}
+			}
+			id = 1
+			if tc.any {
+				id = 2
+			}
+			var ready bool
+			app.SetRunEventObserver(func(e tauri.RunEvent) {
+				if _, ok := e.Runtime.(tauriruntime.RunEventReady); ok {
+					ready = app.OnOwnerThread()
+					current := id
+					id = 3
+					if app.OnOwnerThread() {
+						t.Error("not the event loop owner")
+					}
+					id = current
+					app.Quit()
+				}
+			})
+			if err := app.Run(); err != nil {
+				t.Fatal(err)
+			}
+			if !ready || fake.any != tc.any {
+				t.Errorf("ready %v, new_any_thread %v", ready, fake.any)
+			}
+		})
+	}
+}

@@ -10,6 +10,7 @@ import (
 // Startup contains application builder settings applied before the first
 // window exists. A nil field retains the builder's original default.
 type Startup struct {
+	AnyThread                  bool
 	InvokeInitializationScript string
 	DeviceEventFilter          *rt.DeviceEventFilter
 	MacOSDefaultMenu           *bool

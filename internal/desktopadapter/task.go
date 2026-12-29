@@ -73,7 +73,7 @@ func (a *App) OnOwnerThread() bool {
 
 // isOwner is for a caller with the lock.
 func (a *App) isOwner(id uint64, main bool) bool {
-	if a.phase == collecting {
+	if a.phase == collecting && !a.opts.AnyThread {
 		return main
 	}
 	return id == a.owner

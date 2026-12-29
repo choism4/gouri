@@ -583,6 +583,14 @@ Migration supports string literals, a single immutable local binding,
 string constants and project-local `include_str!` scripts. Use
 `WithInitScript` for ordinary document initialization.
 
+On Windows and Linux, `gourirt.WithAnyThread()` lets a worker call `Run` or
+`RunReturn`. The event loop stays on that OS thread. If you create windows
+before `Run`, call `runtime.LockOSThread()` before `NewApp` and keep the
+goroutine pinned through `Run`. macOS still requires the main thread.
+Migration preserves platform guards on a standalone reassignment such as
+`#[cfg(windows)] let app = app.any_thread();`. Port the code that starts
+the worker in Go.
+
 `WithDeviceEventFilter` sets the initial filter. `WithMacOSDefaultMenu`
 and `WithActivateIgnoringOtherApps` control the default menu and initial
 activation on Mac. Both default to enabled. A macOS-only reassignment

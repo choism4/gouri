@@ -25,7 +25,7 @@ func WithRunEvent(fn RunEventHandler) AppOption {
 	return func(o *AppOptions) { o.RunEvent = fn }
 }
 
-// RunReturn runs an app from NewApp on the main thread. It returns a
+// RunReturn runs an app from NewApp on its UI thread. It returns a
 // requested exit code to the caller instead of terminating the process
 // on a nonzero code. The app can only be run once.
 func RunReturn(app core.App) (int32, error) {

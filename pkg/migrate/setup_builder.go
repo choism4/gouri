@@ -37,8 +37,13 @@ func joinAppBuilder(scope *rustModule, fn pluginFunction, masked string) (plugin
 
 func joinBuilderStatements(fn pluginFunction, masked string, first, start, pos int, binding string) (pluginFunction, string) {
 	var parts, imports [][2]int
+	var threadGuard string
+	var threadGuards []string
 	for pos < len(masked) {
 		if method, _, end := setupNextMethod(masked, pos); end > 0 {
+			if method == "any_thread" {
+				threadGuards = append(threadGuards, threadGuard)
+			}
 			if method == "run" || method == "build" {
 				// runCall also needs the name that received the finished app.
 				if len(parts) == 0 || (method == "run" && binding != "") {
@@ -59,6 +64,7 @@ func joinBuilderStatements(fn pluginFunction, masked string, first, start, pos i
 					text.WriteString(s[start:])
 					return text.String()
 				}
+				fn.threadGuards = threadGuards
 				fn.body = joined(fn.body)
 				return fn, joined(masked)
 			}
@@ -85,16 +91,20 @@ func joinBuilderStatements(fn pluginFunction, masked string, first, start, pos i
 		}
 		// Other platform or feature predicates can select a different builder.
 		macOnly := false
+		threadGuard = ""
 		if strings.HasPrefix(masked[pos:], "#") {
 			match := desktopAttribute.FindStringIndex(masked[pos:])
 			if match == nil || match[0] != 0 {
-				match = macBuilderAttribute(fn.body[pos:])
-				macOnly = true
+				var stop int
+				stop, macOnly, threadGuard = platformBuilderAttribute(fn.body[pos:])
+				if stop == 0 {
+					break
+				}
+				pos += stop
+			} else {
+				pos += match[1]
 			}
-			if match == nil {
-				break
-			}
-			pos = skipSpacesAndNewlines(masked, pos+match[1])
+			pos = skipSpacesAndNewlines(masked, pos)
 		}
 		target := ""
 		if decl := setupLet.FindStringSubmatch(masked[pos:]); decl != nil {
@@ -111,7 +121,8 @@ func joinBuilderStatements(fn pluginFunction, masked string, first, start, pos i
 			}
 		}
 		name, end := readIdent(masked, pos)
-		if name != binding || macOnly && (target != binding || !macBuilderOptions(fn.body, end)) {
+		if name != binding || macOnly && (target != binding || !macBuilderOptions(fn.body, end)) ||
+			threadGuard != "" && (target != binding || !anyThreadStatement(fn.body, end)) {
 			break
 		}
 		binding = target

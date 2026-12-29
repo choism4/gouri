@@ -14,6 +14,14 @@ func WithInvokeInitializationScript(source string) AppOption {
 	return func(o *AppOptions) { o.Startup.InvokeInitializationScript += source }
 }
 
+// WithAnyThread lets Run or RunReturn start the event loop on a worker
+// thread on Windows and Linux. macOS still requires the process main thread.
+// If creating windows before Run, lock the goroutine to the same OS thread
+// for NewApp, window creation and Run.
+func WithAnyThread() AppOption {
+	return func(o *AppOptions) { o.Startup.AnyThread = true }
+}
+
 // WithDeviceEventFilter selects the initial device event filter. A setup
 // handler can override it later with AppHandle.SetDeviceEventFilter.
 func WithDeviceEventFilter(filter DeviceEventFilter) AppOption {

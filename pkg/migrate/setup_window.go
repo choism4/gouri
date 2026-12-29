@@ -248,6 +248,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 	entryPrefix := fn.body[:pos]
 	var plan desktopSetup
 	var setup, menu bool
+	threadGuards := fn.threadGuards
 	pendingPages := len(pageCallback.FindAllStringIndex(ops, -1))
 	remainingTrays := len(trayEventCall.FindAllStringIndex(ops, -1))
 	manualViews, manualTerminate, manualPermission := false, false, false
@@ -365,6 +366,17 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 		case "manage":
 			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
 				plan.managed = append(plan.managed, v)
+			}
+		case "any_thread":
+			if strings.TrimSpace(fn.body[open+1:end-1]) == "" {
+				opt := "\nopts=append(opts,gourirt.WithAnyThread())\n"
+				if len(threadGuards) != 0 {
+					if guard := threadGuards[0]; guard != "" {
+						opt = "\nif " + guard + "{" + opt + "}\n"
+					}
+					threadGuards = threadGuards[1:]
+				}
+				plan.startupOptions = append(plan.startupOptions, opt)
 			}
 		case "append_invoke_initialization_script", "device_event_filter", "enable_macos_default_menu", "activate_ignoring_other_apps":
 			if opt := b.startupOption(method[1], fn.body[open+1:end-1], entryPrefix); opt != "" {

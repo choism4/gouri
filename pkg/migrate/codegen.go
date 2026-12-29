@@ -327,7 +327,7 @@ func Run(opts Options) (Report, error) {
 			warnings = append(warnings, "port channel_interceptor in main.go with gourirt.WithChannelInterceptor. Preserve the original callback ID, message index and payload format. Return true only for messages the handler consumes")
 		}
 		if pluginBlock.desktop.manualStartup || len(mainWritten) == 0 && len(pluginBlock.desktop.startupOptions) > 0 {
-			warnings = append(warnings, "port the application builder options in main.go, including WithInvokeInitializationScript in source order, WithDeviceEventFilter, WithMacOSDefaultMenu and WithActivateIgnoringOtherApps as applicable")
+			warnings = append(warnings, "port the application builder options in main.go, including WithAnyThread, WithInvokeInitializationScript in source order, WithDeviceEventFilter, WithMacOSDefaultMenu and WithActivateIgnoringOtherApps as applicable")
 		}
 		if pluginBlock.desktop.uriProtocols || len(mainWritten) == 0 && len(pluginBlock.desktop.protocols) > 0 {
 			warnings = append(warnings, "port the custom URI callbacks in main.go with gourirt.WithURISchemeProtocol or gourirt.WithAsynchronousURISchemeProtocol, using the original scheme names, webview labels and response headers")
