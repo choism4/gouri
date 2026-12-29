@@ -812,6 +812,9 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 
 func (s desktopSetup) option() string {
 	var code strings.Builder
+	for _, registration := range s.protocols {
+		code.WriteString(registration)
+	}
 	for _, value := range s.managed {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithState(%s))\n", value)
 	}

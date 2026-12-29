@@ -158,6 +158,15 @@ func (c resourceClosure) term(name, expr string) string {
 		if literal := c.label(rest[2:]); literal != "" {
 			return field + rest[:2] + literal
 		}
+		if field == "request.Method" {
+			path := strings.TrimPrefix(c.scope.pluginPath(strings.TrimSpace(rest[2:])), "tauri::")
+			if method, ok := strings.CutPrefix(path, "http::Method::"); ok {
+				switch method {
+				case "GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH":
+					return field + rest[:2] + strconv.Quote(method)
+				}
+			}
+		}
 	} else if strings.HasPrefix(rest, ".") {
 		return c.stringPredicate(field, rest[1:])
 	}
@@ -259,7 +268,11 @@ func (c resourceClosure) headerName(raw string) string {
 		case "http::header::CONTENT_TYPE", "http::header::CONTENT_LANGUAGE", "http::header::CONTENT_LENGTH",
 			"http::header::CONTENT_DISPOSITION", "http::header::CONTENT_ENCODING", "http::header::CACHE_CONTROL",
 			"http::header::ETAG", "http::header::EXPIRES", "http::header::LAST_MODIFIED", "http::header::VARY",
-			"http::header::LOCATION", "http::header::ACCEPT_RANGES", "http::header::CONTENT_RANGE":
+			"http::header::LOCATION", "http::header::ACCEPT_RANGES", "http::header::CONTENT_RANGE",
+			"http::header::RANGE", "http::header::IF_RANGE", "http::header::IF_NONE_MATCH", "http::header::ORIGIN",
+			"http::header::ACCESS_CONTROL_ALLOW_HEADERS", "http::header::ACCESS_CONTROL_ALLOW_METHODS",
+			"http::header::ACCESS_CONTROL_ALLOW_ORIGIN", "http::header::ACCESS_CONTROL_ALLOW_CREDENTIALS",
+			"http::header::ACCESS_CONTROL_MAX_AGE", "http::header::ACCESS_CONTROL_EXPOSE_HEADERS":
 			name = strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(p, "http::header::")), "_", "-")
 		default:
 			return ""
@@ -333,8 +346,8 @@ func (c resourceClosure) body(raw string) string {
 	if m := resourceBodyBytes.FindStringIndex(raw); m != nil {
 		return c.label(raw[:m[0]])
 	}
-	if m := resourceBodyLiteral.FindStringIndex(raw); m != nil && strings.HasPrefix(raw, `b"`) {
-		if literal, ok := decodeRustString(strings.TrimSpace(raw[1:m[0]])); ok {
+	if m := resourceBodyLiteral.FindStringIndex(raw); m != nil && strings.HasPrefix(raw, "b") {
+		if literal, ok := decodeRustQuoted(strings.TrimSpace(raw[1:m[0]]), true); ok {
 			return strconv.Quote(literal)
 		}
 	}

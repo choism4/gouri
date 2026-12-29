@@ -10,6 +10,21 @@ import (
 // rules would give \012 an octal value, lose continued lines and reject
 // Rust's braced Unicode escapes.
 func decodeRustString(s string) (string, bool) {
+	return decodeRustQuoted(s, false)
+}
+
+// Rust byte strings permit all eight bits in a hex escape but cannot
+// contain a Unicode escape or non-ASCII source characters.
+func decodeRustQuoted(s string, bytes bool) (string, bool) {
+	hexBits := 7
+	if bytes {
+		hexBits = 8
+		for i := 0; i < len(s); i++ {
+			if s[i] >= utf8.RuneSelf {
+				return "", false
+			}
+		}
+	}
 	if len(s) < 2 || !utf8.ValidString(s) {
 		return "", false
 	}
@@ -65,14 +80,14 @@ func decodeRustString(s string) (string, bool) {
 			if len(s) < 2 {
 				return "", false
 			}
-			n, err := strconv.ParseUint(s[:2], 16, 7)
+			n, err := strconv.ParseUint(s[:2], 16, hexBits)
 			if err != nil {
 				return "", false
 			}
 			b.WriteByte(byte(n))
 			s = s[2:]
 		case 'u':
-			if !strings.HasPrefix(s, "{") {
+			if bytes || !strings.HasPrefix(s, "{") {
 				return "", false
 			}
 			digits, rest, ok := strings.Cut(s[1:], "}")

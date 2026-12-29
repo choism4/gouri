@@ -1323,6 +1323,16 @@ headers and range handling. `owner.AppHandle()` is the running app.
 goroutine. A second call returns an error. These options keep the existing
 application origin and leave Tauri's built-in IPC protocol in place.
 
+Migration recognizes inline protocol closures and shared Rust response
+functions with a `UriSchemeContext`, a `Request<Vec<u8>>` and a
+`Response<Vec<u8>>`. It can transfer method and path tests, selected
+request headers, repeated response headers, status codes, byte literals
+and request bodies. A responder can send a completed response directly
+or from `std::thread::spawn`. If any registration needs a manual port,
+the generator leaves the entire group to the developer to preserve
+registration order and access checks. For example, an application that
+reads local files must port its own path and permission checks.
+
 For `on_web_resource_request`, call `OnWebResourceRequest` on the window
 or child webview builder. The callback takes a `gourirt.URIRequest` and
 a `*gourirt.URIResponse` and can edit the response in place. On Linux,

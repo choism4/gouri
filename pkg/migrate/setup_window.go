@@ -10,6 +10,7 @@ import (
 // at runtime also picks up changes to the platform-specific configuration.
 type desktopSetup struct {
 	uriProtocols     bool
+	protocols        []string
 	resourceRequests bool
 	setupResources   int
 	runHandler       string
@@ -73,7 +74,8 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	builders := 0
 	managed := 0
 	var pages int
-	var needsRun, uriProtocols bool
+	var needsRun bool
+	var uriProtocols int
 	var resourceRequests int
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
@@ -93,7 +95,8 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 				continue
 			}
 			ops := fn.setupOperations(masked)
-			uriProtocols = uriProtocols || uriRegistration.MatchString(masked)
+			registrations := len(uriRegistration.FindAllStringIndex(masked, -1))
+			uriProtocols += registrations
 			resourceRequests += len(resourceRequest.FindAllStringIndex(ops, -1))
 			fn.conditional = !allDesktops
 			builders++
@@ -114,7 +117,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			pages += hooks
 			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
 			needsRun = needsRun || run
-			if len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			if registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -126,6 +129,9 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
 			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks}
+			if registrations > 0 {
+				b.protocols = protocolFunctions(modules)
+			}
 			fn, masked = joinAppBuilder(m, fn, masked)
 			args, returning, builderStart := b.runCall(fn, masked)
 			plan = b.directDesktopSetup(fn, masked, builderStart)
@@ -142,7 +148,10 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	if builders > 1 {
 		plan = desktopSetup{manualRun: needsRun}
 	}
-	plan.uriProtocols = uriProtocols
+	plan.uriProtocols = uriProtocols != len(plan.protocols)
+	if plan.uriProtocols {
+		plan.protocols = nil
+	}
 	plan.resourceRequests = resourceRequests > plan.setupResources
 	plan.pageCallbacks = pages > 0
 	plan.manualPage = plan.manualPage || pages > 0 && plan.pageLoad == "" && len(plan.viewEvents) == 0 && len(plan.steps) == 0
@@ -328,7 +337,12 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
 				plan.managed = append(plan.managed, v)
 			}
-		case "invoke_handler", "plugin", "plugin_boxed", "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
+		case "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
+			b.prefix = masked[:pos]
+			if opt := b.protocolOption(fn.body[open+1:end-1], method[1] == "register_asynchronous_uri_scheme_protocol"); opt != "" {
+				plan.protocols = append(plan.protocols, opt)
+			}
+		case "invoke_handler", "plugin", "plugin_boxed":
 			// These builder methods preserve the setup callback.
 		default:
 			return desktopSetup{}
