@@ -11,6 +11,8 @@ if [[ $(go env GOOS) == linux ]]; then
   grep -Fq -- '--- PASS: TestMigratedChildWebviews/2.13.1 ' migrated-invoke.log
   grep -Fq -- '--- PASS: TestMigratedAppMenu/2.12.7 ' migrated-invoke.log
   grep -Fq -- '--- PASS: TestMigratedAppMenu/2.13.1 ' migrated-invoke.log
+  grep -Fq -- '--- PASS: TestMigratedAppMenu/setup-2.12.7 ' migrated-invoke.log
+  grep -Fq -- '--- PASS: TestMigratedAppMenu/setup-2.13.1 ' migrated-invoke.log
   grep -Fq -- '--- PASS: TestMigratedWindowSetup/2.12.7 ' migrated-invoke.log
   grep -Fq -- '--- PASS: TestMigratedWindowSetup/2.13.1 ' migrated-invoke.log
 fi

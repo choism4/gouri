@@ -254,6 +254,9 @@ func TestMigratedAppMenu(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			compareMigratedWebview(t, "appmenu", version, "", map[string]string{})
 		})
+		t.Run("setup-"+version, func(t *testing.T) {
+			compareMigratedWebview(t, "appmenu-setup", version, "", map[string]string{})
+		})
 	}
 }
 
@@ -275,6 +278,10 @@ func compareMigratedWebview(t *testing.T, fixture, version, extraImport string, 
 	}
 	guitest.Require(t)
 	root := t.TempDir()
+	setupMenu := fixture == "appmenu-setup"
+	if setupMenu {
+		fixture = "appmenu"
+	}
 	if err := os.CopyFS(root, os.DirFS(filepath.Join("testdata", fixture))); err != nil {
 		t.Fatal(err)
 	}
@@ -291,6 +298,9 @@ func compareMigratedWebview(t *testing.T, fixture, version, extraImport string, 
 		if err := os.WriteFile(filepath.Join(root, name), data, 0600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if setupMenu {
+		write("src-tauri/src/main.rs", read(filepath.Join(root, "setup.rs")))
 	}
 	replies := "replies.json"
 	if fixture == "setupwindows" {
@@ -331,8 +341,14 @@ version = "`+version+`"
 	}
 	if fixture == "appmenu" {
 		main := string(read(filepath.Join(dir, "main.go")))
-		if !strings.Contains(main, "gourirt.WithAppMenu(") || !strings.Contains(main, "gourirt.WithOnMenuEvent(") {
-			t.Fatal("missing menu or event handler")
+		want := []string{"gourirt.WithAppMenu(", "gourirt.WithOnMenuEvent("}
+		if setupMenu {
+			want = []string{"gourirt.WithAppMenu(", "gourirt.SetAppMenu(", "gourirt.OnMenuEvent("}
+		}
+		for _, call := range want {
+			if !strings.Contains(main, call) {
+				t.Fatalf("missing menu call %s", call)
+			}
 		}
 	}
 	write("backend/dist/index.html", read(filepath.Join(root, "web/index.html")))

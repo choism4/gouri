@@ -839,7 +839,18 @@ opts = append(opts, gourirt.WithAppMenu(gourirt.AppMenu{
 }))
 ```
 
+A direct `app.set_menu(menu)?` in Rust setup becomes
+`gourirt.SetAppMenu(app, menu)` inside `WithSetup`. It replaces the
+menu after startup windows exist, at the same point as the Rust call.
+Static constructors, builder chains, `append` and `append_items` can
+form one tree. Build that tree in adjacent statements and use each
+item once. Keep other setup actions outside the construction sequence.
+
 The event loop runs `WithOnMenuEvent` handlers in registration order.
+Listeners registered in setup with `app.on_menu_event` or
+`app.handle().on_menu_event` become calls to `gourirt.OnMenuEvent`.
+They follow all builder listeners, including those written after
+`.setup(…)` in the builder chain.
 A migrated app receives its native item callbacks and explicit backend
 events. The Go menu API (`WithMenu` and `WithMenuHandler`) retains its
 own ID mapping and additional notifications.
@@ -853,7 +864,7 @@ of them needs a manual port. A menu found in a helper function or a tray
 definition is never installed as an app menu based on discovery alone.
 
 The [menu example](../pkg/migrate/testdata/appmenu) records the guest API
-results before and after replacing a native menu.
+results before and after replacing a native menu in both startup paths.
 
 ### File watching
 
