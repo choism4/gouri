@@ -661,7 +661,7 @@ func (w *Webview) invokeResolved(req ipc.InvokeRequest, entries []acl.ResolvedCo
 	for name, value := range req.Headers.All() {
 		headers.Add(name.String(), value.RawString())
 	}
-	call := ipc.Invoke{Context: req.Context, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
+	call := ipc.Invoke{Context: req.Context, DocumentCurrent: req.Sender.IsCurrent, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
 	var next func([]byte, ipc.InvokeResolver) bool
 	if isPlugin && w.manager().HasPlugin(plugin) {
 		next = func(args []byte, resolver ipc.InvokeResolver) bool {

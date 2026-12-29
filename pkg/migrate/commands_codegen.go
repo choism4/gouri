@@ -2,7 +2,9 @@ package migrate
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -71,18 +73,66 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
     if target == nil || backend == nil { return fmt.Errorf("target and backend must not be nil") }
     if app, ok := target.(core.App); ok { backend.app = app }
 `)
+	emitCommandGroup(buf, plan, nil)
+	buf.WriteString("return nil\n}\n\n")
+	plugins := commandPlugins(plan.commands)
+	if len(plugins) == 0 {
+		return
+	}
+	buf.WriteString(`// MigratedPlugins keeps plugin handlers separate from app commands.
+// Add native plugin hooks on the corresponding builder before Build.
+func MigratedPlugins(backend *MigratedBackend) []gourirt.TauriPlugin {
+    var plugins []gourirt.TauriPlugin
+`)
+	for _, p := range plugins {
+		fmt.Fprintf(buf, "{\ntarget:=gourirt.NewPluginBuilder(%q)\n", p.name)
+		if p.script != "" {
+			method := "JSInitScript"
+			if p.allFrames {
+				method = "JSInitScriptOnAllFrames"
+			}
+			fmt.Fprintf(buf, "target.%s(%s)\n", method, p.script)
+		}
+		if len(p.hooks) > 0 {
+			fmt.Fprintf(buf, "// TODO(gouri-migrate): port %s on this plugin builder.\n", strings.Join(p.hooks, ", "))
+		}
+		emitCommandGroup(buf, plan, p)
+		buf.WriteString("plugins=append(plugins,target.Build())\n}\n")
+	}
+	buf.WriteString("return plugins\n}\n\n")
+}
+
+func commandPlugins(commands []RustCommand) []*sourcePlugin {
+	var plugins []*sourcePlugin
+	for _, cmd := range commands {
+		if p := cmd.plugin; p != nil && !slices.Contains(plugins, p) {
+			plugins = append(plugins, p)
+		}
+	}
+	slices.SortStableFunc(plugins, func(a, b *sourcePlugin) int { return cmp.Compare(a.order, b.order) })
+	return plugins
+}
+
+func emitCommandGroup(buf *bytes.Buffer, plan normalizedCodegenPlan, plugin *sourcePlugin) {
 	for _, cmd := range plan.commands {
+		if cmd.plugin != plugin {
+			continue
+		}
 		if cmd.platform != "" {
 			fmt.Fprintf(buf, "if %s {\n", cmd.platform)
 		}
-		if cmd.RustFunction != "" && cmd.RustFunction != cmd.Name {
+		if cmd.RustFunction != "" && cmd.RustFunction != cmd.localName() {
 			fmt.Fprintf(buf, "// Tauri function: %q\n", cmd.RustFunction)
 		}
-		fmt.Fprintf(buf, "target.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any,error) {\n", cmd.Name)
+		bind := "Bind"
+		if plugin != nil && cmd.IsAsync {
+			bind = "BindAsync"
+		}
+		fmt.Fprintf(buf, "target.%s(%q, func(ctx context.Context, payload json.RawMessage) (any,error) {\n", bind, cmd.localName())
 		args := "ctx"
 		takesRequest := cmd.takesRequest()
 		if len(cmd.Params) > 0 || takesRequest {
-			fmt.Fprintf(buf, "request:=tauricmd.NewRequest(ctx,%q,payload)", cmd.Name)
+			fmt.Fprintf(buf, "request:=tauricmd.NewRequest(ctx,%q,payload)", cmd.localName())
 			if cmd.preserveOrder != "" {
 				fmt.Fprintf(buf, ".WithPreserveOrder(%s)", cmd.preserveOrder)
 			}
@@ -136,7 +186,6 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			buf.WriteString("}\n")
 		}
 	}
-	buf.WriteString("return nil\n}\n\n")
 }
 
 // Keep fixed lengths and Serde wire types in generated app bindings.

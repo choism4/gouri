@@ -319,11 +319,13 @@ func (r Response) Body() (InvokeResponseBody, error) {
 // Invoke mirrors crate::ipc::Invoke<R>.
 type Invoke struct {
 	// Context carries native request identity and scopes for a desktop adapter.
-	Context  context.Context
-	Message  InvokeMessage
-	Resolver InvokeResolver
-	ACL      []acl.ResolvedCommand
-	HasACL   bool
+	Context context.Context
+	// DocumentCurrent keeps Go plugin arguments and channels tied to the invoking page.
+	DocumentCurrent func() bool
+	Message         InvokeMessage
+	Resolver        InvokeResolver
+	ACL             []acl.ResolvedCommand
+	HasACL          bool
 }
 
 // InvokeError mirrors crate::ipc::InvokeError(pub serde_json::Value).

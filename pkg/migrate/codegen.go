@@ -870,7 +870,7 @@ func generateBackendGoWithFallback(
 	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
 
 	buf.WriteString("import (\n")
-	if needsProfile {
+	if needsProfile || (appCommands && len(commandPlugins(plan.commands)) != 0) {
 		buf.WriteString("\tgourirt \"github.com/choism4/gouri/pkg/runtime\"\n")
 	}
 	if needsRuntime {

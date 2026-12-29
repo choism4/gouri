@@ -216,6 +216,38 @@ in `gouri.conf.json`, both with Tauri's names. The plugins of
 over `@gouri-apps/*` or `window.__GOURI__`. A plugin registered through
 `WithTauriPlugins` handles only its compiled commands on the Tauri bridge.
 
+**Application-defined Tauri plugins**
+
+For an inlined plugin, keep the original `tauri_build::InlinedPlugin`
+permissions, capabilities, settings and JS calls. For a direct
+`tauri::plugin::Builder` in the app builder with a static name and
+`generate_handler!` list, `gouri migrate` writes the command bindings in
+`MigratedPlugins`. It also carries over a literal initialization script or
+a local JS file from `include_str!`. A plugin command can share a name
+with an application command. The plugin only sees its own name after
+the pipe. Port the handler bodies and any callback code marked for
+manual migration. For example, this provides `plugin:reader|title`:
+
+```go
+var config struct{ Title string }
+reader := gourirt.NewPluginBuilder("reader").
+    Setup(func(app gourirt.AppHandle, raw json.RawMessage) error {
+        return json.Unmarshal(raw, &config)
+    })
+reader.Bind("title", func(ctx context.Context, args json.RawMessage) (any, error) {
+    return config.Title, nil
+})
+opts = append(opts, gourirt.WithTauriPlugins(reader.Build()))
+```
+
+Use `BindAsync` for asynchronous commands and `tauricmd.NewRequest` with
+the local command name for raw bytes. Plugin callbacks can observe new
+windows and webviews, navigation, page loads and run events. Plugins can
+register URI schemes. `gourirt.RegisterPlugin` and `gourirt.RemovePlugin`
+work on a running app. Registration does not grant permissions. Apply
+any resource restrictions in the handler. Conditional or computed plugin
+registrations and external Rust implementations can require manual wiring.
+
 With `app.withGlobalTauri`, a migrated project installs the core script and
 each linked plugin's guest script in Cargo order. A page can check
 `"dialog" in window.__TAURI__` to tell whether the dialog script was linked.

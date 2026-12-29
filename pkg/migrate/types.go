@@ -203,6 +203,8 @@ type RustField struct {
 
 // RustCommand represents a #[tauri::command] function extracted from Rust source.
 type RustCommand struct {
+	plugin *sourcePlugin // frontend name includes the plugin namespace
+
 	preserveOrder      string      // targets where the app enables serde_json/preserve_order
 	arbitraryPrecision string      // targets compiled with serde_json/arbitrary_precision
 	serdeVersion       string      // locked serde_json version for numeric visitors

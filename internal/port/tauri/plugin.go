@@ -27,7 +27,7 @@ type PageLoadPayload struct {
 }
 
 type Plugin struct {
-	protocols            map[string]rt.UriSchemeProtocolHandler
+	protocols            map[string]func(*AppHandle) rt.UriSchemeProtocolHandler
 	Name                 string
 	Initialize           func(*AppHandle, json.RawMessage) error
 	InitializationScript *rt.InitializationScript
@@ -109,7 +109,7 @@ func (p *Plugin) initialize(h *AppHandle) error {
 	}
 	h.core.mu.Lock()
 	for scheme, handler := range p.protocols {
-		h.core.protocols[scheme] = handler
+		h.core.protocols[scheme] = handler(h)
 	}
 	h.core.mu.Unlock()
 	return nil
@@ -229,7 +229,7 @@ func NewPluginBuilder(name string) *PluginBuilder {
 		WindowCreated:  func(*Window) {},
 		WebviewCreated: func(*Webview) {},
 		OnEvent:        func(*AppHandle, RunEvent) {},
-		protocols:      map[string]rt.UriSchemeProtocolHandler{},
+		protocols:      map[string]func(*AppHandle) rt.UriSchemeProtocolHandler{},
 	})
 }
 func ownPlugin(p *Plugin) *PluginBuilder {
@@ -275,9 +275,19 @@ func (b *PluginBuilder) JSInitScriptOnAllFrames(script string) (*PluginBuilder, 
 }
 
 func (b *PluginBuilder) RegisterURISchemeProtocol(name string, f rt.UriSchemeProtocolHandler) (*PluginBuilder, error) {
+	return b.registerProtocol(name, func(*AppHandle) rt.UriSchemeProtocolHandler { return f })
+}
+
+// RegisterAsynchronousURISchemeProtocol binds the protocol to the app
+// that initializes this plugin, after its setup succeeds.
+func (b *PluginBuilder) RegisterAsynchronousURISchemeProtocol(name string, f AsyncProtocol) (*PluginBuilder, error) {
+	return b.registerProtocol(name, f.bind)
+}
+
+func (b *PluginBuilder) registerProtocol(name string, f func(*AppHandle) rt.UriSchemeProtocolHandler) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) {
 		if p.protocols == nil {
-			p.protocols = map[string]rt.UriSchemeProtocolHandler{}
+			p.protocols = map[string]func(*AppHandle) rt.UriSchemeProtocolHandler{}
 		}
 		p.protocols[name] = f
 	})

@@ -10,6 +10,7 @@ import (
 // Tauri exports commands through the handler, not through the attribute alone.
 // Keep source discovery separate from the command set used for code generation.
 type invokeHandler struct {
+	plugin   *sourcePlugin
 	target   commandTarget
 	scope    *rustModule
 	file     string
@@ -26,6 +27,7 @@ func findInvokeHandlers(body string, scope *rustModule, file string, line int, a
 	base := scope.commandTarget.restrict(attrs)
 	masked := maskRustLiterals(body)
 	imports := scanBlockImports(masked)
+	plugins := sourcePluginHandlers(body, masked, scope, imports)
 	for i := 0; i < len(body); i++ {
 		if masked[i] != '.' {
 			continue
@@ -42,7 +44,7 @@ func findInvokeHandlers(body string, scope *rustModule, file string, line int, a
 			continue
 		}
 		target := base.atRegistration(body, masked[:i])
-		call := invokeHandler{target: target, scope: scope, file: file, line: line + strings.Count(body[:i], "\n")}
+		call := invokeHandler{plugin: plugins[i], target: target, scope: scope, file: file, line: line + strings.Count(body[:i], "\n")}
 		if !target.unknown && stop > j+1 && stop <= len(body) && body[stop-1] == ')' {
 			arg, pos := handlerExpression(body, masked, j+1, stop-1)
 			call.argument, call.imports = arg, imports.at(pos)
@@ -200,7 +202,8 @@ func (h invokeHandler) commandPaths() ([]registeredPath, bool) {
 		return nil, false
 	}
 	var paths []registeredPath
-	for _, part := range splitTopLevel(body[1:len(body)-1], ',') {
+	contents := handlerPluginAttr.ReplaceAllString(body[1:len(body)-1], "")
+	for _, part := range splitTopLevel(contents, ',') {
 		part = strings.TrimSpace(part)
 		if part == "" {
 			continue
@@ -296,24 +299,56 @@ func selectRegisteredCommands(raw *rawRustScan) {
 	// targets already handled by a previous arm.
 	byName := make(map[string][]handlerArm)
 	listed := make(map[*rawRustCommand]bool)
+	pluginBindings := make(map[*rawRustCommand][]*rawRustCommand)
+	hasPlugins := slices.ContainsFunc(raw.handlers, func(h invokeHandler) bool { return h.plugin != nil })
+	// Falling back to every annotated function when a plugin is present
+	// could publish that plugin's commands under unqualified names.
+	ambiguous := func(reason string) {
+		warn(reason)
+		if hasPlugins {
+			raw.commands = nil
+		}
+	}
 	for i, h := range raw.handlers {
 		// A disabled module need not contain a resolvable handler.
 		if h.target.guard != "" && !h.target.overlaps(h.target) {
 			continue
 		}
+		if h.plugin != nil && !h.plugin.registered {
+			continue
+		}
 		for _, prev := range raw.handlers[:i] {
+			if (prev.plugin == nil) != (h.plugin == nil) || h.plugin != nil && (!prev.plugin.registered || prev.plugin.name != h.plugin.name) {
+				continue
+			}
 			if h.target.overlaps(prev.target) {
-				warn("multiple registrations on the same target")
+				ambiguous("multiple registrations on the same target")
 				return
 			}
 		}
 		resolved, err := h.resolve(symbols)
 		if err != nil {
-			warn(err.Error())
+			if h.plugin != nil {
+				warn(err.Error())
+				continue
+			}
+			ambiguous(err.Error())
 			return
 		}
+		copies := make(map[*rawRustCommand]*rawRustCommand)
 		for _, arm := range resolved {
 			c := arm.command
+			if h.plugin != nil {
+				if copies[c] == nil {
+					copy := *c
+					copy.cmd.plugin = h.plugin
+					copy.cmd.Name = "plugin:" + h.plugin.name + "|" + c.cmd.Name
+					copies[c] = &copy
+					pluginBindings[c] = append(pluginBindings[c], &copy)
+				}
+				c = copies[c]
+				arm.command = c
+			}
 			listed[c] = true
 			arms := byName[c.cmd.Name]
 			if n := len(arms); n > 0 && arms[n-1].command == c {
@@ -346,9 +381,17 @@ func selectRegisteredCommands(raw *rawRustScan) {
 	var selected []rawRustCommand
 	for i := range raw.commands {
 		c := &raw.commands[i]
+		for _, pc := range pluginBindings[c] {
+			if guard, ok := registered[pc]; ok {
+				pc.cmd.platform = guard
+				selected = append(selected, *pc)
+			}
+		}
 		if guard, ok := registered[c]; ok {
 			c.cmd.platform = guard
 			selected = append(selected, *c)
+		} else if len(pluginBindings[c]) != 0 {
+			continue
 		} else if listed[c] {
 			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: command %q shadowed by an earlier handler for the same name", c.cmd.SourceFile, c.cmd.Line, c.cmd.Name))
 		} else {

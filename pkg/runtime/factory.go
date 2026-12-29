@@ -485,7 +485,7 @@ func WithIPCPolicy(policy *ipc.IPCPolicy) AppOption {
 	}
 }
 
-// WithTauriPlugins adds official plugins of Tauri, which are in pkg/tauriplugin, in this order. A plugin replaces an
+// WithTauriPlugins adds plugins from pkg/tauriplugin or NewPluginBuilder in order. A plugin replaces an
 // earlier one of the same name. A page needs a permission in the policy of WithIPCPolicy for each of their commands.
 // They decide themselves which of their commands wait for something, so WithMainThreadCommands does not count for them.
 func WithTauriPlugins(plugins ...tauripluginref.Plugin) AppOption {

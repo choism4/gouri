@@ -142,7 +142,7 @@ func (c RustCommand) diagnosticName() string {
 	if c.RenameLiteral != "" {
 		return c.RenameLiteral
 	}
-	return c.Name
+	return c.localName()
 }
 
 // Keep the order of State, WebviewWindow and payload arguments. Each

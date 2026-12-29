@@ -43,6 +43,9 @@ func commandDispatchOptions(commands []RustCommand) (plain, conditional string) 
 	groups := make(map[string]*options)
 	var guards []string
 	for _, cmd := range commands {
+		if cmd.plugin != nil {
+			continue
+		}
 		group := groups[cmd.platform]
 		if group == nil {
 			group = &options{}
@@ -119,6 +122,9 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 		pluginImport += "\n\t\"github.com/choism4/gouri/pkg/tauriplugin/" + driver + "\""
 	}
 	desktopOptions := pluginBlock.desktop.option()
+	if len(commandPlugins(commands)) != 0 {
+		desktopOptions = "\nopts=append(opts,gourirt.WithTauriPlugins(MigratedPlugins(backend)...))\n" + desktopOptions
+	}
 	run := "err := app.Run()"
 	if pluginBlock.desktop.runReturn {
 		run = "_,err := gourirt.RunReturn(app)"

@@ -68,6 +68,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 	var builders pluginSetups
 	var startup desktopSetup
 	if forBackend && !includeTests && len(readWarnings) == 0 {
+		resolveSourcePlugins(&combined, srcTauriDir)
 		selectRegisteredCommands(&combined)
 		aliases := member.pluginAliases()
 		for _, m := range combined.modules {
