@@ -223,22 +223,9 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		}
 		return ".DisableJavaScript()"
 	case "theme":
-		switch b.scope.pluginPath(arg) {
-		case "None", "Option::None", "std::option::Option::None":
-			arg = "gourirt.ThemeSystem"
-		default:
-			name, value, ok := b.call(arg)
-			if !ok || (name != "Some" && name != "Option::Some" && name != "std::option::Option::Some") {
-				return ""
-			}
-			switch b.scope.pluginPath(value) {
-			case "tauri::Theme::Light", "tauri::utils::Theme::Light", "tauri_utils::Theme::Light":
-				arg = "gourirt.ThemeLight"
-			case "tauri::Theme::Dark", "tauri::utils::Theme::Dark", "tauri_utils::Theme::Dark":
-				arg = "gourirt.ThemeDark"
-			default:
-				return ""
-			}
+		arg = b.setupTheme(arg)
+		if arg == "" {
+			return ""
 		}
 	case "background_color":
 		name, components, ok := b.call(arg)
@@ -299,16 +286,10 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 			return ""
 		}
 		for i, part := range parts {
-			number := strings.TrimSpace(part)
-			if !setupNumber.MatchString(number) {
+			parts[i] = setupFloat(part)
+			if parts[i] == "" {
 				return ""
 			}
-			number = strings.ReplaceAll(strings.TrimSuffix(number, "f64"), "_", "")
-			value, err := strconv.ParseFloat(number, 64)
-			if err != nil {
-				return ""
-			}
-			parts[i] = strconv.FormatFloat(value, 'g', -1, 64)
 		}
 		arg = strings.Join(parts, ", ")
 	case "resizable", "visible", "focused", "focusable", "closable", "fullscreen",

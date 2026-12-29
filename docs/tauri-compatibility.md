@@ -450,6 +450,15 @@ optional `else` block. For instance, an app can show a window if it exists
 and build it from configuration otherwise. The two branches can refer to
 earlier windows. A local binding ends with its block.
 
+The lookup returns a `runtime.WebviewWindow`. Its `SetSize` and
+`SetPosition` methods accept logical or physical coordinates. For example,
+`w.SetSize(gourirt.LogicalSize{Width: 402.5, Height: 267.25})` keeps the
+fractional values until the platform applies its rounding and scale
+factor. `w.SetMinSize(nil)` removes the minimum. Migration handles literal
+`LogicalSize::new` and `PhysicalSize::new` calls, the corresponding
+positions, typed missing limits such as `None::<Size>`, `set_theme` and
+`set_zoom`. Use `gourirt.ThemeSystem` to clear the theme override.
+
 Use the result of a lookup or `.build()?` for later calls. Migration keeps
 the order of operations such as `hide`, `set_title`, `center`, `show` and
 `set_focus`. An unsupported call or an unrecognized condition leaves the entire

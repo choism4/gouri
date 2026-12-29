@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
@@ -51,12 +52,33 @@ const (
 	ScrollBarStyleFluentOverlay = tauriruntime.ScrollBarStyleFluentOverlay
 )
 
+// Pass a LogicalSize or PhysicalSize to SetSize. SetMinSize and SetMaxSize
+// also accept nil to clear the limit. A logical value is scaled at the
+// destination window by the platform.
+type WindowSize = dpi.Size
+type LogicalSize = dpi.LogicalSize
+type PhysicalSize = dpi.PhysicalSize
+
+// SetPosition accepts either logical coordinates or physical screen pixels.
+type WindowPosition = dpi.Position
+type LogicalPosition = dpi.LogicalPosition
+type PhysicalPosition = dpi.PhysicalPosition
+
 // WebviewWindow is a managed desktop window paired with its single webview.
 // Its methods use the Tauri dispatcher, including errors from window operations.
 // GetWebviewWindow does not match a window that also hosts a child webview.
 type WebviewWindow interface {
 	Label() string
 	Title() (string, error)
+	Theme() (WindowTheme, error)
+	ScaleFactor() (float64, error)
+	InnerSize() (PhysicalSize, error)
+	OuterSize() (PhysicalSize, error)
+	InnerPosition() (PhysicalPosition, error)
+	OuterPosition() (PhysicalPosition, error)
+	IsMaximizable() (bool, error)
+	IsMinimizable() (bool, error)
+	IsClosable() (bool, error)
 	IsVisible() (bool, error)
 	IsFocused() (bool, error)
 	IsEnabled() (bool, error)
@@ -67,6 +89,11 @@ type WebviewWindow interface {
 	IsFullscreen() (bool, error)
 	IsAlwaysOnTop() (bool, error)
 	SetTitle(string) error
+	SetTheme(WindowTheme) error
+	SetSize(WindowSize) error
+	SetMinSize(WindowSize) error
+	SetMaxSize(WindowSize) error
+	SetPosition(WindowPosition) error
 	Show() error
 	Hide() error
 	Center() error

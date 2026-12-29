@@ -196,6 +196,7 @@ func (b *pluginBuilder) setupAction(expr string) string {
 		if arg != "" {
 			return ""
 		}
+		return rustIdentToGoPascal(match[1]) + "()"
 	case "set_resizable", "set_enabled", "set_decorations", "set_maximizable", "set_minimizable",
 		"set_closable", "set_shadow", "set_always_on_top", "set_always_on_bottom", "set_visible_on_all_workspaces",
 		"set_fullscreen", "set_skip_taskbar", "set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
@@ -204,10 +205,20 @@ func (b *pluginBuilder) setupAction(expr string) string {
 		}
 	case "set_title":
 		arg = b.label(arg)
-		if arg == "" {
-			return ""
-		}
+	case "set_theme":
+		arg = b.setupTheme(arg)
+	case "set_zoom":
+		arg = setupFloat(arg)
+	case "set_size":
+		arg = b.setupGeometry(arg, "Size")
+	case "set_position":
+		arg = b.setupGeometry(arg, "Position")
+	case "set_min_size", "set_max_size":
+		arg = b.sizeLimit(arg)
 	default:
+		return ""
+	}
+	if arg == "" {
 		return ""
 	}
 	return rustIdentToGoPascal(match[1]) + "(" + arg + ")"

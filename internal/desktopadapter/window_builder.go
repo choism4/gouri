@@ -254,9 +254,20 @@ func (b *WebviewWindowBuilder) ScrollBarStyle(style tauriruntime.ScrollBarStyle)
 	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ScrollBarStyle(style) })
 }
 
+// ManagedWebviewWindow uses the same theme convention as WebviewWindowBuilder.
+// An empty theme means the OS controls the appearance.
+type ManagedWebviewWindow struct{ *tauri.WebviewWindow }
+
+func (w *ManagedWebviewWindow) SetTheme(theme tauriutils.Theme) error {
+	if theme == "" {
+		return w.WebviewWindow.SetTheme(nil)
+	}
+	return w.WebviewWindow.SetTheme(&theme)
+}
+
 // WebviewWindowFor keeps the exact native window of this handle. A window
 // opened later under the same label must not take its place.
-func WebviewWindowFor(w core.Window) *tauri.WebviewWindow {
+func WebviewWindowFor(w core.Window) *ManagedWebviewWindow {
 	native, ok := w.(interface{ live() *tauri.Window })
 	if !ok {
 		return nil
@@ -269,5 +280,5 @@ func WebviewWindowFor(w core.Window) *tauri.WebviewWindow {
 	if pair == nil || pair.Window != win {
 		return nil
 	}
-	return pair
+	return &ManagedWebviewWindow{pair}
 }
