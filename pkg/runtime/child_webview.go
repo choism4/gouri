@@ -15,13 +15,13 @@ import (
 // WindowBuilder creates a native window with no initial webview. Use
 // NewWebviewWindowBuilder for the usual one-window, one-webview pair.
 type WindowBuilder struct {
-	source    any
-	label     string
-	config    *int
-	edits     []func(*tauri.WindowBuilder) *tauri.WindowBuilder
-	parent    Window
-	parentSet bool
+	source any
+	label  string
+	config *int
+	edits  []windowBuilderEdit
 }
+
+type windowBuilderEdit func(tauri.Manager, *tauri.WindowBuilder) (*tauri.WindowBuilder, error)
 
 // NewWindowBuilder corresponds to tauri::window::WindowBuilder::new.
 // source can be the running app, its AppHandle or a native handle.
@@ -44,19 +44,98 @@ func builderConfig(m tauri.Manager, index int) (*tauriutils.WindowConfig, error)
 }
 
 func (b *WindowBuilder) edit(f func(*tauri.WindowBuilder) *tauri.WindowBuilder) *WindowBuilder {
+	return b.tryEdit(func(_ tauri.Manager, w *tauri.WindowBuilder) (*tauri.WindowBuilder, error) { return f(w), nil })
+}
+
+func (b *WindowBuilder) tryEdit(f windowBuilderEdit) *WindowBuilder {
 	b.edits = append(b.edits, f)
 	return b
+}
+
+// Menu snapshots this window's menu. The native handle belongs to the
+// application and is built on the same dispatcher as the window.
+func (b *WindowBuilder) Menu(menu AppMenu) *WindowBuilder {
+	menu.Items = desktopadapter.CloneMenuItems(menu.Items)
+	return b.tryEdit(func(m tauri.Manager, w *tauri.WindowBuilder) (*tauri.WindowBuilder, error) {
+		bar, err := desktopadapter.BuildAppMenu(m.AppHandle(), menu)
+		if err != nil {
+			return nil, err
+		}
+		defer bar.Close()
+		return w.Menu(bar), nil
+	})
+}
+
+// OnMenuEvent registers a listener for the window being built.
+func (b *WindowBuilder) OnMenuEvent(fn func(MenuWindow, string)) *WindowBuilder {
+	if fn == nil {
+		return b
+	}
+	return b.edit(func(w *tauri.WindowBuilder) *tauri.WindowBuilder {
+		return w.OnMenuEvent(desktopadapter.WindowMenuListener(fn))
+	})
+}
+
+// Icon snapshots the icon for this window. A missing icon is a
+// configuration error, even when BuildOptional discards build failures.
+func (b *WindowBuilder) Icon(icon WindowIcon) *WindowBuilder {
+	snapshot, err := desktopadapter.SnapshotWindowIcon(icon)
+	return b.tryEdit(func(_ tauri.Manager, w *tauri.WindowBuilder) (*tauri.WindowBuilder, error) {
+		if err != nil {
+			return nil, err
+		}
+		return w.Icon(snapshot)
+	})
+}
+
+// Effects sets the native effects applied when the window is created.
+func (b *WindowBuilder) Effects(config WindowEffectsConfig) *WindowBuilder {
+	snapshot := config.Clone()
+	return b.edit(func(w *tauri.WindowBuilder) *tauri.WindowBuilder { return w.Effects(snapshot) })
 }
 
 // Parent sets a native owner from this application. The original window
 // must still be alive when Build runs.
 func (b *WindowBuilder) Parent(parent Window) *WindowBuilder {
-	b.parent, b.parentSet = parent, true
-	return b
+	return b.linkParent(parent, (*tauri.WindowBuilder).Parent)
+}
+
+// Owner sets the owner of a window on Windows.
+func (b *WindowBuilder) Owner(owner Window) *WindowBuilder {
+	return b.linkParent(owner, (*tauri.WindowBuilder).Owner)
+}
+
+// TransientFor sets the transient parent on Linux.
+func (b *WindowBuilder) TransientFor(parent Window) *WindowBuilder {
+	return b.linkParent(parent, (*tauri.WindowBuilder).TransientFor)
+}
+
+func (b *WindowBuilder) linkParent(parent Window, link func(*tauri.WindowBuilder, *tauri.Window) (*tauri.WindowBuilder, error)) *WindowBuilder {
+	return b.tryEdit(func(m tauri.Manager, native *tauri.WindowBuilder) (*tauri.WindowBuilder, error) {
+		w := desktopWindow(parent)
+		if w == nil || m.GetWindow(w.Label()) != w {
+			return nil, &tauri.Error{Kind: tauri.ErrKindWindowNotFound}
+		}
+		return link(native, w)
+	})
+}
+
+func (b *WindowBuilder) InnerSizeConstraints(limits WindowSizeConstraints) *WindowBuilder {
+	return b.edit(func(w *tauri.WindowBuilder) *tauri.WindowBuilder { return w.InnerSizeConstraints(limits) })
 }
 
 // Build creates the window and registers it with the application manager.
 func (b *WindowBuilder) Build() (Window, error) {
+	return b.build(false)
+}
+
+// BuildOptional discards a failure of the final build, as in Rust's
+// build().ok(). Configuration, menu and parent errors still propagate.
+func (b *WindowBuilder) BuildOptional() (Window, error) {
+	return b.build(true)
+}
+
+func (b *WindowBuilder) build(optional bool) (Window, error) {
 	m := desktopManager(b.source)
 	if m == nil {
 		return nil, errors.New("window: missing desktop manager")
@@ -75,25 +154,21 @@ func (b *WindowBuilder) Build() (Window, error) {
 		}
 	}
 	for _, edit := range b.edits {
-		native = edit(native)
-	}
-	if b.parentSet {
-		parent, ok := b.parent.(*tauri.Window)
-		if !ok || parent == nil || m.GetWindow(parent.Label()) != parent {
-			native.Close()
-			return nil, &tauri.Error{Kind: tauri.ErrKindWindowNotFound}
-		}
-		var err error
-		native, err = native.Parent(parent)
+		next, err := edit(m, native)
 		if err != nil {
+			native.Close()
 			return nil, err
 		}
+		native = next
 	}
 	w, err := native.Build()
 	if err != nil {
+		if optional {
+			return nil, nil
+		}
 		return nil, err
 	}
-	return w, nil
+	return windowHandle(w), nil
 }
 
 func (b *WindowBuilder) Title(value string) *WindowBuilder {
@@ -241,16 +316,24 @@ func (b *WindowBuilder) PreventOverflowWithMargin(value WindowSize) *WindowBuild
 // webview label is independent of its parent's label and must be unique
 // among the application's live webviews.
 type WebviewBuilder struct {
-	label, raw string
-	config     *int
-	edits      []func(*tauri.WebviewBuilder) *tauri.WebviewBuilder
-	err        error
+	label  string
+	target WebviewURL
+	config *int
+	edits  []func(*tauri.WebviewBuilder) *tauri.WebviewBuilder
+	err    error
 }
 
 // NewWebviewBuilder follows Tauri's URL parsing for app assets, external
 // URLs and custom protocols. Pass "index.html" for WebviewUrl::default().
 func NewWebviewBuilder(label, raw string) *WebviewBuilder {
-	return &WebviewBuilder{label: label, raw: raw}
+	return &WebviewBuilder{label: label, target: tauriutils.ParseWebviewUrl(raw)}
+}
+
+// NewWebviewBuilderWithURL preserves the explicit URL variant of a child
+// webview. Build reports an invalid variant or absolute URL.
+func NewWebviewBuilderWithURL(label string, target WebviewURL) *WebviewBuilder {
+	parsed, err := desktopadapter.BuilderURL(target)
+	return &WebviewBuilder{label: label, target: parsed, err: err}
 }
 
 // WebviewBuilderFromConfig uses the webview settings at the given
@@ -270,8 +353,8 @@ func (b *WebviewBuilder) Build(parent Window, position WindowPosition, size Wind
 	if b.err != nil {
 		return nil, b.err
 	}
-	w, ok := parent.(*tauri.Window)
-	if !ok || w == nil || w.GetWindow(w.Label()) != w {
+	w := desktopWindow(parent)
+	if w == nil || w.GetWindow(w.Label()) != w {
 		return nil, &tauri.Error{Kind: tauri.ErrKindWindowNotFound}
 	}
 	if position == nil || size == nil {
@@ -279,7 +362,7 @@ func (b *WebviewBuilder) Build(parent Window, position WindowPosition, size Wind
 	}
 	var native *tauri.WebviewBuilder
 	if b.config == nil {
-		native = tauri.NewWebviewBuilder(b.label, tauriutils.ParseWebviewUrl(b.raw))
+		native = tauri.NewWebviewBuilder(b.label, b.target)
 	} else {
 		cfg, err := builderConfig(w, *b.config)
 		if err != nil {
@@ -303,17 +386,7 @@ func (b *WebviewBuilder) Build(parent Window, position WindowPosition, size Wind
 // WebviewsForWindow returns the views currently parented by this exact
 // window. The order, like Tauri's map traversal, is unspecified.
 func WebviewsForWindow(parent Window) []Webview {
-	w, ok := parent.(*tauri.Window)
-	if !ok || w == nil {
-		return nil
-	}
-	var out []Webview
-	for _, v := range w.Webviews() {
-		if v.Window() == w {
-			out = append(out, commandWebview{v})
-		}
-	}
-	return out
+	return WindowWebviews(parent)
 }
 
 func (b *WebviewBuilder) UserAgent(value string) *WebviewBuilder {

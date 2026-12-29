@@ -27,6 +27,8 @@ func (i *Image) Height() uint32       { return i.native.Height() }
 func (i *Image) ResourceName() string { return i.native.ResourceName() }
 func (i *Image) Close()               {}
 
+func (a appHandle) DefaultWindowIcon() *Image { return DefaultWindowIcon(a) }
+
 // DefaultWindowIcon returns the application's default icon, if configured.
 func DefaultWindowIcon(source any) *Image {
 	if m := desktopManager(source); m != nil {

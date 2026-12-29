@@ -320,10 +320,18 @@ func (a *App) createWindow(o core.WindowOptions, builder WindowBuilder) (*Native
 	label := config.Config.Label
 	a.mu.Lock()
 	if w := a.window(label); w != nil {
-		closed := w.closed
+		closed, native := w.closed, a.native
 		a.mu.Unlock()
 		if closed { // and being reported
 			return nil, LabelBusyError{Label: label}
+		}
+		if builder != nil {
+			// A WebviewWindowBuilder prepares the webview before the window.
+			// A native window alone can also occupy the requested label.
+			if native.Handle().GetWebview(label) != nil {
+				return nil, &tauri.Error{Kind: tauri.ErrKindWebviewLabelAlreadyExists, Arg0: label}
+			}
+			return nil, &tauri.Error{Kind: tauri.ErrKindWindowLabelAlreadyExists, Arg0: label}
 		}
 		return nil, fmt.Errorf("window %q already exists", label)
 	}

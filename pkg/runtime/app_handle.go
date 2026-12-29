@@ -9,6 +9,7 @@ import (
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
 
@@ -19,6 +20,25 @@ type Monitor = tauricmd.Monitor
 // PhysicalPositionF64 is a point in physical pixels, including fractional offsets.
 type PhysicalPositionF64 = dpi.PhysicalPositionF64
 
+// ActivationPolicy selects a macOS app's Dock and menu bar behavior.
+type ActivationPolicy = rt.ActivationPolicy
+
+const (
+	ActivationPolicyRegular    = rt.ActivationPolicyRegular
+	ActivationPolicyAccessory  = rt.ActivationPolicyAccessory
+	ActivationPolicyProhibited = rt.ActivationPolicyProhibited
+)
+
+// DeviceEventFilter controls the runtime's device event filter.
+// Unfocused is Tauri's default. Always filters out all device events.
+type DeviceEventFilter = rt.DeviceEventFilter
+
+const (
+	DeviceEventFilterAlways    = rt.DeviceEventFilterAlways
+	DeviceEventFilterUnfocused = rt.DeviceEventFilterUnfocused
+	DeviceEventFilterNever     = rt.DeviceEventFilterNever
+)
+
 // AppHandle is the live desktop application of a command, window or
 // webview. Its lifetime is independent of the invoking document. Each
 // collection is a snapshot keyed by label. Editing it does not change
@@ -26,6 +46,23 @@ type PhysicalPositionF64 = dpi.PhysicalPositionF64
 type AppHandle interface {
 	Events
 	Path() PathResolver
+	AssetResolver() AssetResolver
+	SupportsMultipleWindows() bool
+	DefaultWindowIcon() *Image
+	// Menu retains the installed menu, or returns nil. Close the handle
+	// when done. SetMenu and RemoveMenu transfer any previous menu to
+	// the caller, even if updating a native window returned an error.
+	Menu() *Menu
+	SetMenu(menu *Menu) (*Menu, error)
+	RemoveMenu() (*Menu, error)
+	HideMenu() error
+	ShowMenu() error
+	OnMenuEvent(MenuEventHandler)
+	OnTrayIconEvent(TrayIconEventHandler)
+	// Close the returned tray handle after use. Removal also drops the
+	// application's registration without invalidating other handles.
+	TrayByID(id string) (*TrayIcon, bool)
+	RemoveTrayByID(id string) (*TrayIcon, bool)
 	PackageInfo() PackageInfo
 	// Config returns an independent snapshot in the source Tauri schema.
 	Config() (tauricmd.Config, error)
@@ -42,6 +79,8 @@ type AppHandle interface {
 	AvailableMonitors() ([]Monitor, error)
 	CursorPosition() (PhysicalPositionF64, error)
 	SetTheme(*WindowTheme)
+	SetDeviceEventFilter(DeviceEventFilter)
+	SetActivationPolicy(ActivationPolicy) error
 	SetDockVisibility(bool) error
 	Show() error
 	Hide() error
@@ -104,14 +143,14 @@ func GetWebview(source any, label string) (Webview, bool) {
 
 func (a appHandle) GetWindow(label string) (Window, bool) {
 	if w := a.AppHandle.GetWindow(label); w != nil {
-		return w, true
+		return windowHandle(w), true
 	}
 	return nil, false
 }
 
 func (a appHandle) GetFocusedWindow() (Window, bool) {
 	if w := a.AppHandle.GetFocusedWindow(); w != nil {
-		return w, true
+		return windowHandle(w), true
 	}
 	return nil, false
 }
@@ -134,7 +173,7 @@ func (a appHandle) Windows() map[string]Window {
 	windows := a.AppHandle.Windows()
 	out := make(map[string]Window, len(windows))
 	for label, window := range windows {
-		out[label] = window
+		out[label] = windowHandle(window)
 	}
 	return out
 }

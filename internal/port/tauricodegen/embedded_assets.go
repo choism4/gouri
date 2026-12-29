@@ -12,12 +12,12 @@
 //   - OUT_DIR env var requirement: outDir must be passed explicitly (no
 //     fallback to process OUT_DIR).
 //
-// Compression decision (deferred; no dependency added to go.mod):
+// Compression settings:
 //   - Upstream uses brotli 9.0.0 with default BrotliEncoderParams
 //     (mode=BROTLI_MODE_GENERIC, lgwin=22, lgblock=0, large_window=false,
 //     use_dictionary=true) and overrides quality=2 (debug) or quality=9 (release).
-//   - Because go.mod has no pure-Go brotli encoder, compression is placed behind
-//     the BrotliCompressor interface. Passing Compress=true with a nil
+//   - Code generation accepts a BrotliCompressor independently of the
+//     optional runtime asset encoder. Passing Compress=true with a nil
 //     Compressor returns ErrMissingBrotliCompressor rather than substituting
 //     another format or writing uncompressed bytes silently.
 
@@ -47,7 +47,7 @@ const TargetPath = "tauri-codegen-assets"
 
 // ErrMissingBrotliCompressor is returned when Compress is true and no
 // BrotliCompressor was provided.
-var ErrMissingBrotliCompressor = errors.New("asset compression requires a BrotliCompressor (no pure-Go brotli encoder in go.mod)")
+var ErrMissingBrotliCompressor = errors.New("asset compression requires a BrotliCompressor")
 
 // EmbeddedAssetsErrorKind identifies errors from EmbeddedAssets operations.
 type EmbeddedAssetsErrorKind uint8
@@ -147,8 +147,7 @@ func CompressionSettingsForProfile(debug bool) CompressionSettings {
 }
 
 // BrotliCompressor compresses asset bytes using brotli.
-// Callers supply an implementation when compression is enabled; this package
-// intentionally adds no external brotli dependency to go.mod.
+// Callers supply an implementation when compression is enabled.
 type BrotliCompressor interface {
 	Compress(src []byte, settings CompressionSettings) ([]byte, error)
 }

@@ -9,6 +9,7 @@ package tauriutils
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -315,6 +316,25 @@ type WindowEffectsConfig struct {
 	Radius      *float64
 	Color       *Color
 	Interactive bool
+}
+
+// Clone owns all the values that a builder can keep until the window
+// is created or the event loop applies an effects change.
+func (c WindowEffectsConfig) Clone() WindowEffectsConfig {
+	c.Effects = slices.Clone(c.Effects)
+	if c.State != nil {
+		v := *c.State
+		c.State = &v
+	}
+	if c.Radius != nil {
+		v := *c.Radius
+		c.Radius = &v
+	}
+	if c.Color != nil {
+		v := *c.Color
+		c.Color = &v
+	}
+	return c
 }
 
 var windowEffectsKeys = map[string]string{

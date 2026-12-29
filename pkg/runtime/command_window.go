@@ -8,7 +8,6 @@ import (
 
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/tauri"
-	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
@@ -16,39 +15,9 @@ import (
 // Window is the native parent of one or more webviews. It has its own
 // event target even if a webview shares its label.
 type Window interface {
-	EventWindow
-	RunOnMainThread(func()) error
-	OnWindowEvent(func(WindowEvent)) uint32
-	Events
-	ScaleFactor() (float64, error)
-	InnerPosition() (PhysicalPosition, error)
-	OuterPosition() (PhysicalPosition, error)
-	InnerSize() (PhysicalSize, error)
-	OuterSize() (PhysicalSize, error)
-	IsFocused() (bool, error)
-	IsEnabled() (bool, error)
-	IsResizable() (bool, error)
-	IsMaximized() (bool, error)
-	IsMinimized() (bool, error)
-	IsDecorated() (bool, error)
-	IsMaximizable() (bool, error)
-	IsMinimizable() (bool, error)
-	IsClosable() (bool, error)
-	IsAlwaysOnTop() (bool, error)
-	IsFullscreen() (bool, error)
-	SetSize(WindowSize) error
-	SetMinSize(WindowSize) error
-	SetMaxSize(WindowSize) error
-	SetPosition(WindowPosition) error
-	SetBackgroundColor(*WindowColor) error
-	Theme() (WindowTheme, error)
+	WindowControls
 	SetTheme(*WindowTheme) error
-	SetTitleBarStyle(TitleBarStyle) error
-	SetSimpleFullscreen(bool) error
-	SetCursorGrab(bool) error
-	StartDragging() error
-	SetBadgeCount(*int64) error
-	SetBadgeLabel(*string) error
+	StartResizeDragging(ResizeDirection) error
 }
 
 // Webview targets one document host, including a child of a window with
@@ -85,8 +54,17 @@ type Webview interface {
 	Close() error
 }
 
+func windowHandle(w *tauri.Window) Window {
+	if w == nil {
+		return nil
+	}
+	return desktopadapter.WrapWindow(w)
+}
+
 func desktopWindow(owner any) *tauri.Window {
 	switch w := desktopManager(owner).(type) {
+	case desktopadapter.ManagedWindow:
+		return w.Window
 	case *tauri.Window:
 		return w
 	case *tauri.WebviewWindow:
@@ -103,33 +81,30 @@ func desktopWindow(owner any) *tauri.Window {
 
 type commandWebview struct{ *tauri.Webview }
 
-func (v commandWebview) Window() Window { return v.Webview.Window() }
+func (v commandWebview) Window() Window { return windowHandle(v.Webview.Window()) }
 
 func (v commandWebview) Reparent(window Window) error {
-	target, ok := window.(*tauri.Window)
-	if !ok || target == nil || v.Webview.AppHandle() != target.AppHandle() || v.GetWindow(target.Label()) != target {
+	target := desktopWindow(window)
+	if target == nil || v.Webview.AppHandle() != target.AppHandle() || v.GetWindow(target.Label()) != target {
 		return errors.New("reparent: expected a live window of the same application")
 	}
 	if v.GetWebview(v.Label()) != v.Webview {
 		return errors.New("reparent: webview is closed")
 	}
+	// Standalone Go hosts use the native child API and have no source
+	// Cargo features. Preserve it when there is no imported application.
+	if v.HasTauriConfig() {
+		return v.Webview.ReparentForApp(target)
+	}
 	return v.Webview.Reparent(target)
 }
 
 func (v commandWebview) URL() (string, error) {
-	u, err := v.Webview.URL()
-	if err != nil {
-		return "", err
-	}
-	return u.String(), nil
+	return desktopadapter.WebviewURL(v.Webview)
 }
 
 func (v commandWebview) Navigate(raw string) error {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return err
-	}
-	return v.Webview.Navigate(u)
+	return desktopadapter.NavigateWebview(v.Webview, raw)
 }
 
 // These handles must be resolved from the command's actual document.
@@ -162,7 +137,7 @@ func WindowFromContext(ctx context.Context) (Window, error) {
 	if err != nil {
 		return nil, err
 	}
-	return win, nil
+	return windowHandle(win), nil
 }
 
 // WebviewFromContext resolves a tauri::Webview command parameter. Calling

@@ -14,13 +14,15 @@ import (
 // order is unspecified. An empty window produces an empty slice.
 func WindowWebviews(owner any) []Webview {
 	w := desktopWindow(owner)
-	if w == nil {
+	if w == nil || w.GetWindow(w.Label()) != w {
 		return nil
 	}
-	views := w.WindowWebviews()
-	out := make([]Webview, 0, len(views))
-	for _, v := range views {
-		out = append(out, commandWebview{v})
+	// Compare the actual parent. A closed window's label can be reused.
+	out := make([]Webview, 0)
+	for _, v := range w.Webviews() {
+		if v.Window() == w {
+			out = append(out, commandWebview{v})
+		}
 	}
 	return out
 }

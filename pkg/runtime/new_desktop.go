@@ -208,6 +208,10 @@ func nativeMenuHandler(fn MenuEventHandler) func(*tauri.AppHandle, tauri.MenuEve
 
 type menuApp struct{ *tauri.AppHandle }
 
+// The embedded field hides Manager.AppHandle. Keep the owner available
+// to command, menu, state and tray helpers inside native callbacks.
+func (a menuApp) TauriHandle() any { return a.AppHandle }
+
 func (a menuApp) WebviewWindow(label string) EventWindow {
 	w := a.GetWebviewWindow(label)
 	if w == nil {

@@ -3,7 +3,7 @@ module github.com/choism4/gouri
 go 1.25.0
 
 require (
-	github.com/andybalholm/brotli v1.3.0 // gouri:optional=httpbrotli
+	github.com/andybalholm/brotli v1.3.0 // gouri:optional=httpbrotli,assetbrotli
 	github.com/ebitengine/purego v0.11.3
 	github.com/go-mysql-org/go-mysql v1.17.1 // gouri:optional=sqlmysql
 	github.com/jackc/pgx/v5 v5.13.0 // gouri:optional=sqlpostgres

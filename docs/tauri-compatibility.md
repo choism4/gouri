@@ -569,7 +569,11 @@ dispatch or additional application logic in Go.
 Migration can transfer a sequence of `WebviewWindowBuilder::from_config` and `WebviewWindowBuilder::new`
 calls to a new `main.go`. Configuration indices refer to the active
 platform's `app.windows` at startup. New windows take a literal label
-and an app path or `WebviewUrl::default()`. Common setters such as
+and a `WebviewUrl`. Windows and child webviews can use `default()`, an
+`App` path, or an explicit `External` or `CustomProtocol` URL. The last two
+accept a valid literal or string constant parsed with `Url::parse` or
+`.parse()`. Computed addresses keep the full setup in the migration report
+for manual porting. Common setters such as
 `title`, `position`, `inner_size`, `center` and `visible` keep their
 source order. Literal `initialization_script` and
 `initialization_script_for_all_frames` calls keep that order too. The
@@ -623,6 +627,16 @@ Windows uses the parent as the owner, Linux sets the transient parent,
 and macOS adds a child window. Parent handles belong to the original
 window. A replacement with the same label does not inherit the handle.
 Failure to obtain the parent stops configuration even for `BuildOptional`.
+For platform-specific relationships, `Owner` on Windows and `TransientFor`
+on Linux are available on both window builders. `InnerSizeConstraints`
+on each builder preserves logical and physical units independently.
+
+Migration transfers literal `data_directory`, `extensions_path` and
+`proxy_url` settings on both webview windows and child webviews. Paths
+use the same base as in the original process. Choose a matching working
+directory when using relative paths. The underlying webview engine
+determines support for these settings and for WebKit's
+`limit_navigations_to_app_bound_domains`.
 
 The lookup returns a `runtime.WebviewWindow`. Its `SetSize` and
 `SetPosition` methods accept logical or physical coordinates. For example,
@@ -635,6 +649,53 @@ positions, typed missing limits such as `None::<Size>`, `set_theme` and
 `set_background_color(Some(Color(r, g, b, a)))` applies the four channels
 to the window and the webview in that order. `None` clears the override.
 On macOS, `set_title_bar_style` also works after creation.
+
+In a desktop command, call `gourirt.WebviewWindowFromContext(ctx)` for
+a Rust `WebviewWindow` parameter. Use `w.URL()` to read the current
+address and `w.Navigate(absoluteURL)` to navigate through the webview's
+policy. `w.EvalWithCallback(script, func(result string) { … })` returns
+the native engine's serialized result in the callback. For instance, a
+JavaScript string includes the JSON quotes. For objects, decode the JSON
+before reading properties since the engine may vary the key order.
+`Print` and `ClearAllBrowsingData` also use the attached webview.
+
+Use `gourirt.WindowControls` for operations common to a `Window` and a
+`WebviewWindow`. For example, a backend can set a minimum width in logical
+units and an independent height limit in physical pixels.
+
+```go
+limits := gourirt.WindowSizeConstraints{
+    MinWidth:  gourirt.LogicalUnit(320),
+    MaxHeight: gourirt.PhysicalUnit(1080),
+}
+if err := w.SetSizeConstraints(limits); err != nil {
+    return err
+}
+return w.SetCursorIcon(gourirt.CursorIconCrosshair)
+```
+
+`CursorPosition` reports screen coordinates. `SetCursorPosition` accepts
+a position relative to the window. Use `gourirt.SetWindowIcon(w, image)`
+with a backend image. Pass nil to `gourirt.SetWindowOverlayIcon` to remove
+a Windows taskbar overlay. Badge counts, badge labels, attention requests,
+effects and progress bars follow the native platform restrictions. A
+successful call can have no visible effect on an unsupported desktop.
+
+`WindowBuilder` and `WebviewWindowBuilder` both accept `Icon` and
+`Effects`. These methods copy the pixels, effect list and optional fields
+when called. Use `SetIcon` and `SetEffects` on an existing window, or
+`SetEffects(nil)` to clear its effects. Migration recognizes literal
+`Image::new` and `Image::new_owned` byte arrays, the app's default icon
+and `EffectsBuilder::new()` chains. It preserves effect order and
+`clear_effects()`. A missing required icon still fails setup when the
+builder's final result is discarded.
+
+Migration also translates literal cursor, badge, attention, progress,
+fullscreen and size constraint calls on a setup window. It preserves
+`Some(0)` as a pointer to zero and `None` as nil. Use `gourirt.Some` when
+writing a pointer argument in Go. A literal `Url::parse("…")?` can supply
+`navigate`. Dynamic arguments or a struct update from a variable cause a
+setup warning so that the backend author can preserve the original order.
 
 A statement such as `let _ = view.hide();`, `view.hide();` or
 `view.hide().ok();` runs the call and discards its result. A trailing
@@ -736,6 +797,32 @@ Position and size use logical pixels, including fractional values.
 Both builders share the usual window labels, IPC policy and lifecycle.
 You can still pass an unmodified entry to `app.CreateWindow`.
 
+In a command, `AppHandleFromContext(ctx)`, `WindowFromContext(ctx)`,
+`WebviewFromContext(ctx)` and `WebviewWindowFromContext(ctx)` give you
+handles to the same application. Pass any of them to a webview window
+builder or `GetWebviewWindow`. Windows created from commands use the
+application's normal window factory and permission checks. To open a
+`create: false` window at index 1 of the active `app.windows` list:
+
+```go
+handle, err := gourirt.AppHandleFromContext(ctx)
+if err != nil {
+    return err
+}
+details, err := gourirt.WebviewWindowBuilderFromConfigIndex(handle, 1).BuildManaged()
+if err != nil {
+    return err
+}
+return details.Show()
+```
+
+For a URL whose variant was selected explicitly in Rust, use
+`NewWebviewWindowBuilderWithURL` or `NewWebviewBuilderWithURL`. For
+example, `gourirt.WebviewURL{Kind: gourirt.WebviewURLExternal, Value: "about:blank"}`
+retains `WebviewUrl::External` even though the configuration string
+`"about:blank"` would select `CustomProtocol`. The same navigation and
+feature checks apply, including `webview-data-url` for `data:` pages.
+
 For a native window with independent child webviews, use
 `NewWindowBuilder` and `NewWebviewBuilder`. `Build` on the webview
 corresponds to `Window::add_child`. Positions and sizes can use logical
@@ -758,9 +845,22 @@ The Go equivalents are `WindowBuilderFromConfig(app, index)` and
 the parent and `GetWebview(app, "document")` for the child. A child
 can change parents, so use `view.Window()` in a callback to find its
 current window. `WebviewsForWindow(frame)` returns its current children.
+During setup, a named child can move to another native window with
+`reparent(&destination)`. Migration keeps literal `set_auto_resize` and
+`set_bounds` calls in order. The `Rect` position and size can independently
+use logical or physical units, including fractional logical coordinates.
 Keep the version from Cargo.lock for the Linux webview layout. GTK
 uses a vertical box in the 2.12.7 comparison and honors individual
 bounds in the 2.13.1 comparison.
+
+In an imported app without `unstable`, both `Webview.Reparent` in Go and the
+frontend command reject a move involving a `WebviewWindow`. The original
+parent and URL remain unchanged. In a Linux comparison with Tauri 2.12.7
+and 2.13.1 this call from a Rust command failed to return within 40 seconds.
+Gouri releases the parent lock before checking the window hierarchy and
+returns `cannot reparent when using a WebviewWindow`. Treat this case as a
+known difference in completion behavior. Native Go backends with no imported
+Tauri configuration retain the child API's original behavior.
 
 The last setup option wins. Returning an error stops startup and wraps
 the error in the result of `app.Run()`.
@@ -824,6 +924,10 @@ Migration recognizes a direct `on_window_event` with an `if let` or a
 `ThemeChanged`, `DragDrop` and `Destroyed`. It can check the window label,
 prevent a close, apply literal window changes or use `emit` and `emit_to`
 to forward labels and bound values such as the physical size.
+A listener on a native `Window` or a `WebviewWindow` can capture an
+earlier handle or its clone. It follows the original handle if the Rust
+name is reused later. For example, a `CloseRequested` handler can prevent
+the close, hide its window and report the change to the page.
 If any arm needs custom logic, port the complete handler in Go. Unresolved
 builder handlers of the same kind produce a warning and are left together
 so their registration order can be preserved.
@@ -1056,9 +1160,25 @@ Use its `GetWindow`, `GetWebview` and `GetWebviewWindow` methods to look
 up another label. `Windows()`, `Webviews()` and `WebviewWindows()` return
 independent maps. The values still operate on the original native objects.
 
+In setup, a literal `app.set_theme(Some(Theme::Dark))` changes the
+application theme at that step. The same call on `app.handle()` is
+supported. In Go, use `app.SetTheme(gourirt.Some(gourirt.ThemeDark))`
+and `app.SetTheme(nil)` to restore the system preference. A window's
+theme and a webview's CSS media query can report different values on Linux.
+
+Application setup also accepts literal device event filters. On macOS,
+it preserves calls to `set_activation_policy`, `set_dock_visibility`,
+`show` and `hide`. The app and its handle have different error behavior
+for the first two methods. Migration checks the result when the original
+handle call propagates an error.
+
 `app.PrimaryMonitor()`, `app.MonitorFromPoint(x, y)` and
 `app.AvailableMonitors()` return the same `tauricmd.Monitor` values as
 the window command helpers. This also works without an open window.
+For a specific `Window` or `WebviewWindow`, the same methods ask that
+window's dispatcher. Use `w.CurrentMonitor()` to find the display that
+contains that window, including a different window from the caller.
+A successful lookup may return nil if there is no matching display.
 Positions use physical coordinates. `WorkArea` is a pointer and is
 omitted on the wire for projects locked to Tauri before 2.6.
 
@@ -1088,6 +1208,34 @@ The native layout may override a requested rectangle. Query `Bounds`
 after layout to read the result. `view.ConvertFileSrc(path, nil)`
 uses the asset protocol and encodes the path in the same way as Tauri.
 Pass a protocol name by pointer to select a custom scheme.
+
+### Reading the application's frontend assets
+
+`app.SupportsMultipleWindows()` reports the desktop runtime's window support.
+Use `app.AssetResolver()` from an app handle in a command or setup. For
+example, a command can reuse a file that the frontend already ships.
+
+```go
+asset := app.AssetResolver().Get("help/index.html")
+if asset == nil {
+    return nil, errors.New("help is unavailable")
+}
+return asset.Bytes, nil
+```
+
+`Get` and `GetForScheme(path, useHTTPS)` return independent bytes, a
+`MimeType` and an optional `CSPHeader`. Packaged apps apply Tauri's HTML
+and index fallbacks. With a dev server and a frontend directory, lookup
+reads the requested file from that directory.
+
+`Iter()` returns the stored keys and bytes in unspecified order. Migration
+looks for a Rust asset resolver and iterator call, then checks the selected
+Cargo features for each target. When compression is enabled it registers
+`gourirt.WithAssetEncoder(assetbrotli.Encode)` using
+`github.com/choism4/gouri/pkg/tauriplugin/assetbrotli`. If the iterator
+is hidden in an external dependency or added later in Go, register that
+option when you need compressed entries. Encoding uses Brotli quality 2
+in development and 9 in a production build. Use `Get` for decoded contents.
 
 ### Finding existing data from a Go command
 
@@ -1175,14 +1323,31 @@ headers and range handling. `owner.AppHandle()` is the running app.
 goroutine. A second call returns an error. These options keep the existing
 application origin and leave Tauri's built-in IPC protocol in place.
 
+Migration recognizes inline protocol closures and shared Rust response
+functions with a `UriSchemeContext`, a `Request<Vec<u8>>` and a
+`Response<Vec<u8>>`. It can transfer method and path tests, selected
+request headers, repeated response headers, status codes, byte literals
+and request bodies. A responder can send a completed response directly
+or from `std::thread::spawn`. If any registration needs a manual port,
+the generator leaves the entire group to the developer to preserve
+registration order and access checks. For example, an application that
+reads local files must port its own path and permission checks.
+
 For `on_web_resource_request`, call `OnWebResourceRequest` on the window
 or child webview builder. The callback takes a `gourirt.URIRequest` and
 a `*gourirt.URIResponse` and can edit the response in place. On Linux,
 WebKitGTK can share the first app protocol handler across webviews using
 the same web context. In that case a resource callback on the first
 view also affects the other views. The custom protocol context still
-reports the requesting view's label. Migration reports callbacks whose
-bodies need to be ported to Go.
+reports the requesting view's label.
+
+Migration keeps supported inline callbacks on the original builder. They
+can set, append or remove literal headers, assign common HTTP statuses and
+replace the body with literal bytes. Conditions may compare the method or
+path, including prefix, suffix and substring tests. `request.Path()` returns
+the encoded path without the query. For example, `/files/a%20b?x=2` yields
+`/files/a%20b`. When a callback needs a helper, dynamic data or an unknown
+branch, the report points to `OnWebResourceRequest` for a manual port.
 
 ### Popup, download and permission handlers
 
@@ -1222,7 +1387,11 @@ with a single view. Migration preserves direct `on_webview_event` handlers
 for `DragDrop` with `Enter`, `Over`, `Drop` and `Leave` patterns. A handler
 can forward the paths, cursor position or current label to the page,
 or call a supported method on the webview or its parent. For custom
-handling use `WithOnWebviewEvent` on the builder.
+handling use `WithOnWebviewEvent` on the builder. For a single view, use
+`OnWebviewEvent` on that `Webview` or `WebviewWindow`. Migration keeps
+these registrations on the selected view, including a child created with
+`add_child`. Its `Window()` method resolves its current parent at the
+time of the event.
 
 `WebviewWindowBuilder.OnNavigation` takes a function of the parsed
 `gourirt.NavigationURL`. Return false to cancel. `OnDocumentTitleChanged`
@@ -1294,6 +1463,17 @@ Both return the previous menu. Passing nil to `SetWindowMenu` detaches the
 window menu. Use `PopupMenu(view, menu, position)` with a menu or submenu.
 A nil position uses the cursor.
 
+In a Go command, `app.Menu()` returns a retained handle or nil.
+`app.SetMenu(menu)` and `app.RemoveMenu()` return the previous menu.
+You can restore it with another `app.SetMenu(previous)` and close each
+returned handle after use. Check for a non-nil returned handle even
+on errors. `app.HideMenu()` and `app.ShowMenu()` keep the menu installed.
+
+Register listeners on a live handle with `app.OnMenuEvent(handler)`
+and `app.OnTrayIconEvent(handler)`. Inside either callback, use
+`gourirt.AppHandleFor(owner)` to recover the same app as the command
+or setup that registered it.
+
 An item created in JavaScript is also available by resource ID in a Go
 command. Use the table of the invoking webview, as for an image.
 
@@ -1334,9 +1514,14 @@ opts = append(opts, gourirt.WithAppMenu(gourirt.AppMenu{
 }))
 ```
 
-A direct `app.set_menu(menu)?` in Rust setup becomes
-`gourirt.SetAppMenu(app, menu)` inside `WithSetup`. It replaces the
-menu after startup windows exist, at the same point as the Rust call.
+Both `app.set_menu(menu)?` and `menu.set_as_app_menu()?` in Rust setup
+become `gourirt.SetAppMenu(app, menu)` inside `WithSetup`. The same
+applies to `menu.set_as_window_menu(&window)?` for a known window.
+Migration preserves the order of `hide_menu`, `show_menu` and `remove_menu`
+on the app or its handle, including interleaved window creation. A window
+with its own menu keeps it when the app menu changes. If the Rust setup
+reuses an installed or returned menu, keep that handle in a manual port.
+
 Static constructors, builder chains, `append` and `append_items` can
 form one tree. Build that tree in adjacent statements and use each
 item once. Keep other setup actions outside the construction sequence.
@@ -1347,10 +1532,12 @@ Listeners registered in setup with `app.on_menu_event` or
 They follow all builder listeners, including those written after
 `.setup(…)` in the builder chain.
 
-For a window-specific menu, use `WebviewWindowBuilder.Menu` at creation
-or `SetMenu` on a window from `GetWebviewWindow`. The window keeps its
-own menu when the app menu changes. The same window can use `ShowMenu`,
-`HideMenu` and `RemoveMenu`. On macOS the application controls the visible
+For a window-specific menu, use `WindowBuilder.Menu` or
+`WebviewWindowBuilder.Menu` at creation, or `SetMenu` on a window
+from `GetWindow` or `GetWebviewWindow`. The window keeps its own menu
+when the app menu changes. Both window types have `IsMenuVisible`,
+`ShowMenu`, `HideMenu` and `RemoveMenu`. For a child webview, use the
+menu of its parent window. On macOS the application controls the visible
 menu bar. The Go setters release the previous handle. Port Rust code that
 uses the return value explicitly.
 
@@ -1379,6 +1566,12 @@ The [menu example](../pkg/migrate/testdata/appmenu) records the guest API
 results before and after replacing a native menu in both startup paths.
 
 ### Setup tray icons
+
+Use `app.TrayByID(id)` to get a tray icon in a Go command and
+`app.RemoveTrayByID(id)` to take the app's reference. Both return a
+handle and a boolean. Close each successful result. A retained handle
+remains usable after removal. In a command, `app.DefaultWindowIcon()`
+provides the configured icon when available.
 
 A direct Rust `TrayIconBuilder` chain in setup becomes
 `gourirt.AddTrayIcon(app, options)`. It runs at the original point in

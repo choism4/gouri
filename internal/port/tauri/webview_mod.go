@@ -428,6 +428,17 @@ func (w *Webview) Close() error {
 	return nil
 }
 
+// ReparentForApp applies the source application's feature check to both
+// command and plugin calls. Read the current parent without keeping its
+// mutex across enumeration, which also reads this webview's parent.
+func (w *Webview) ReparentForApp(win *Window) error {
+	c := w.manager().context
+	if (c == nil || !c.Unstable) && (w.Window().isWebviewWindow() || win.isWebviewWindow()) {
+		return &Error{Kind: ErrKindCannotReparentWebviewWindow}
+	}
+	return w.Reparent(win)
+}
+
 // Reparent follows the unstable API, including its owner update before dispatch.
 func (w *Webview) Reparent(win *Window) error {
 	w.mu.Lock()

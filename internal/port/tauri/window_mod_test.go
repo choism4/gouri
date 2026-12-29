@@ -607,9 +607,10 @@ func (h *fakeRuntimeHandle) SetDeviceEventFilter(f rt.DeviceEventFilter)        
 func (h *fakeRuntimeHandle) FindClass(env, activity any, name string) (any, error) {
 	return nil, nil
 }
-func (h *fakeRuntimeHandle) RunOnAndroidContext(f func(env, activity, webview any), dropped ...func()) {}
-func (h *fakeRuntimeHandle) FetchDataStoreIdentifiers(cb func([][16]byte)) error    { return nil }
-func (h *fakeRuntimeHandle) RemoveDataStore(id [16]byte, cb func(error)) error      { return nil }
+func (h *fakeRuntimeHandle) RunOnAndroidContext(f func(env, activity, webview any), dropped ...func()) {
+}
+func (h *fakeRuntimeHandle) FetchDataStoreIdentifiers(cb func([][16]byte)) error { return nil }
+func (h *fakeRuntimeHandle) RemoveDataStore(id [16]byte, cb func(error)) error   { return nil }
 
 type fakeWebviewAttrs struct {
 	closed atomic.Int32
@@ -1256,21 +1257,17 @@ func TestWindowParentGatingAndMenuRollbackAndHandles(t *testing.T) {
 		}
 	})
 
-	// SetEffects clones slice before running on main thread
+	// SetEffects copies caller-owned data before dispatch to the main thread.
 	t.Run("set_effects_deep_clone", func(t *testing.T) {
 		prevHook := windowEffectsHook
 		defer func() { windowEffectsHook = prevHook }()
-		var seen []tauriutils.WindowEffect
-		disp.mainHook = func(f func()) error {
-			// Defer invocation until after caller mutates input slice
-			windowEffectsHook = func(_ *Window, cfg *tauriutils.WindowEffectsConfig) error {
-				seen = append([]tauriutils.WindowEffect(nil), cfg.Effects...)
-				return nil
-			}
-			f()
-			return nil
+		var seen *tauriutils.WindowEffectsConfig
+		in := &tauriutils.WindowEffectsConfig{
+			Effects: []tauriutils.WindowEffect{tauriutils.WindowEffectBlur},
+			State:   ptr(tauriutils.WindowEffectStateActive),
+			Radius:  ptr(3.75),
+			Color:   &tauriutils.Color{G: 128, A: 255},
 		}
-		in := &tauriutils.WindowEffectsConfig{Effects: []tauriutils.WindowEffect{tauriutils.WindowEffectBlur}}
 		var deferred func()
 		disp.mainHook = func(f func()) error {
 			deferred = f
@@ -1280,13 +1277,18 @@ func TestWindowParentGatingAndMenuRollbackAndHandles(t *testing.T) {
 			t.Fatalf("SetEffects: %v", err)
 		}
 		in.Effects[0] = tauriutils.WindowEffectMica
+		*in.State = tauriutils.WindowEffectStateInactive
+		*in.Radius = 88
+		in.Color.G = 1
 		windowEffectsHook = func(_ *Window, cfg *tauriutils.WindowEffectsConfig) error {
-			seen = append([]tauriutils.WindowEffect(nil), cfg.Effects...)
+			seen = cfg
 			return nil
 		}
 		deferred()
-		if len(seen) != 1 || seen[0] != tauriutils.WindowEffectBlur {
-			t.Fatalf("SetEffects did not clone Effects slice: got %v, want [blur]", seen)
+		if seen == nil || len(seen.Effects) != 1 || seen.Effects[0] != tauriutils.WindowEffectBlur ||
+			seen.State == nil || *seen.State != tauriutils.WindowEffectStateActive || seen.Radius == nil || *seen.Radius != 3.75 ||
+			seen.Color == nil || seen.Color.G != 128 {
+			t.Fatalf("SetEffects retained caller-owned values: %+v", seen)
 		}
 	})
 }

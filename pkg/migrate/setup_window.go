@@ -10,7 +10,9 @@ import (
 // at runtime also picks up changes to the platform-specific configuration.
 type desktopSetup struct {
 	uriProtocols     bool
+	protocols        []string
 	resourceRequests bool
+	setupResources   int
 	runHandler       string
 	runReturn        bool
 	manualRun        bool
@@ -40,11 +42,11 @@ type desktopSetup struct {
 
 type setupWindow struct {
 	// A negative index selects ::new instead of ::from_config.
-	index      int
-	label, url string
-	edits      []builderOption
-	discard    bool
-	hasParent  bool
+	index         int
+	constructor   string
+	edits         []builderOption
+	discard       bool
+	fallibleEdits bool
 }
 
 var (
@@ -72,7 +74,9 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	builders := 0
 	managed := 0
 	var pages int
-	var needsRun, uriProtocols, resourceRequests bool
+	var needsRun bool
+	var uriProtocols int
+	var resourceRequests int
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
 		if m.path != "crate" {
@@ -91,8 +95,9 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 				continue
 			}
 			ops := fn.setupOperations(masked)
-			uriProtocols = uriProtocols || uriRegistration.MatchString(masked)
-			resourceRequests = resourceRequests || resourceRequest.MatchString(ops)
+			registrations := len(uriRegistration.FindAllStringIndex(masked, -1))
+			uriProtocols += registrations
+			resourceRequests += len(resourceRequest.FindAllStringIndex(ops, -1))
 			fn.conditional = !allDesktops
 			builders++
 			hasSetupCall := strings.Contains(ops, "setup")
@@ -101,7 +106,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 				tray = tray || mentionsSetupTray(cb.scope, ops[len(masked)+1:])
 			}
 			trayEvents := trayEventCall.MatchString(ops)
-			setMenu := hasSetupCall && appSetMenu.MatchString(ops)
+			setMenu := hasSetupCall && menuChange.MatchString(ops)
 			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || deepLinkSetupCall.MatchString(ops))
 			native := hasSetupCall && mentionsSetupListener(ops)
 			listeners := windowListener.MatchString(ops)
@@ -112,7 +117,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			pages += hooks
 			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
 			needsRun = needsRun || run
-			if len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			if registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -124,6 +129,9 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
 			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks}
+			if registrations > 0 {
+				b.protocols = protocolFunctions(modules)
+			}
 			fn, masked = joinAppBuilder(m, fn, masked)
 			args, returning, builderStart := b.runCall(fn, masked)
 			plan = b.directDesktopSetup(fn, masked, builderStart)
@@ -140,8 +148,11 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	if builders > 1 {
 		plan = desktopSetup{manualRun: needsRun}
 	}
-	plan.uriProtocols = uriProtocols
-	plan.resourceRequests = resourceRequests
+	plan.uriProtocols = uriProtocols != len(plan.protocols)
+	if plan.uriProtocols {
+		plan.protocols = nil
+	}
+	plan.resourceRequests = resourceRequests > plan.setupResources
 	plan.pageCallbacks = pages > 0
 	plan.manualPage = plan.manualPage || pages > 0 && plan.pageLoad == "" && len(plan.viewEvents) == 0 && len(plan.steps) == 0
 	plan.manualState = managed > len(plan.managedValues())
@@ -159,7 +170,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 }
 
 func mentionsSetupWindow(m *rustModule, masked string) bool {
-	if strings.Contains(masked, "WindowBuilder") || strings.Contains(masked, "add_child") || strings.Contains(masked, "get_window") || strings.Contains(masked, "get_webview") || strings.Contains(masked, "from_config") {
+	if appControlCall.MatchString(masked) || strings.Contains(masked, "WindowBuilder") || strings.Contains(masked, "add_child") || strings.Contains(masked, "get_window") || strings.Contains(masked, "get_webview") || strings.Contains(masked, "from_config") {
 		return true
 	}
 	for _, call := range rustPluginCall.FindAllStringSubmatch(masked, -1) {
@@ -246,6 +257,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			plan.setupMenu = appMenuCall.MatchString(body)
 			plan.steps = b.setupWindowCalls(fn.body[open+1:end-1], fn)
 			if len(plan.steps) > 0 {
+				plan.setupResources = len(resourceRequest.FindAllStringIndex(body, -1))
 				pendingPages -= len(pageCallback.FindAllStringIndex(body, -1))
 				remaining -= len(windowListener.FindAllStringIndex(body, -1))
 				registered := len(appMenuListener.FindAllStringIndex(body, -1))
@@ -325,7 +337,12 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
 				plan.managed = append(plan.managed, v)
 			}
-		case "invoke_handler", "plugin", "plugin_boxed", "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
+		case "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
+			b.prefix = masked[:pos]
+			if opt := b.protocolOption(fn.body[open+1:end-1], method[1] == "register_asynchronous_uri_scheme_protocol"); opt != "" {
+				plan.protocols = append(plan.protocols, opt)
+			}
+		case "invoke_handler", "plugin", "plugin_boxed":
 			// These builder methods preserve the setup callback.
 		default:
 			return desktopSetup{}
@@ -398,10 +415,22 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 				return nil, 0
 			}
 			clear(menus.locals)
+			window.fallibleEdits = true
 			window.edits = append(window.edits, builderOption{value: ".Menu(" + root.expression() + ")"})
 			continue
 		}
-		if method[1] == "parent" {
+		if method[1] == "icon" {
+			icon := p.setupIcon(strings.TrimSpace(strings.TrimSuffix(arg, ",")), p.app)
+			stop, ok := consumeBuilderResult(body, pos)
+			if icon == "" || !ok {
+				return nil, 0
+			}
+			pos = stop
+			window.fallibleEdits = true
+			window.edits = append(window.edits, builderOption{value: ".Icon(" + icon + ")"})
+			continue
+		}
+		if method[1] == "parent" || method[1] == "owner" || method[1] == "transient_for" {
 			name, borrowed := strings.CutPrefix(strings.TrimSpace(strings.TrimSuffix(arg, ",")), "&")
 			parent := bindings[strings.TrimSpace(name)]
 			if !borrowed || parent == nil {
@@ -412,8 +441,8 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 			if !ok {
 				return nil, 0
 			}
-			window.edits = append(window.edits, builderOption{value: ".Parent(" + parent.use() + ")"})
-			window.hasParent = true
+			window.edits = append(window.edits, builderOption{value: "." + rustIdentToGoPascal(method[1]) + "(" + parent.use() + ")"})
+			window.fallibleEdits = true
 			continue
 		}
 		option := p.windowEdit(method[1], arg)
@@ -465,34 +494,62 @@ func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow,
 	if owner != app && owner != app+".handle()" {
 		return setupWindow{}, false
 	}
-	label := b.label(parts[1])
-	url := b.setupWebviewURL(parts[2])
-	return setupWindow{index: -1, label: label, url: url}, label != "" && url != ""
+	init := b.setupWebviewBuilder(parts[1], parts[2], false)
+	return setupWindow{index: -1, constructor: init}, init != ""
 }
 
-func (b *pluginBuilder) setupWebviewURL(raw string) string {
+// WebviewUrl in Rust is an enum. In particular External need not be an
+// HTTP address, and CustomProtocol can contain an HTTP address.
+func (b *pluginBuilder) setupWebviewBuilder(label, raw string, child bool) string {
+	label = b.label(label)
 	name, arg, ok := b.call(strings.TrimSpace(raw))
-	if !ok {
+	if !ok || label == "" {
 		return ""
 	}
-	var url string
+	builder, args := "gourirt.NewWebviewWindowBuilder", "app,"+label
+	if child {
+		builder, args = "gourirt.NewWebviewBuilder", label
+	}
+	var value string
 	switch name {
 	case "tauri::WebviewUrl::default":
 		if arg != "" {
 			return ""
 		}
-		url = `"index.html"`
+		value = `"index.html"`
 	case "tauri::WebviewUrl::App":
-		url = b.label(arg)
-		// Do not reinterpret a forced App path as a custom scheme or an external URL.
-		path, err := strconv.Unquote(url)
+		value = b.setupPath(arg)
+		// Leave ambiguous app paths to the author instead of implicitly
+		// interpreting them as an external URL in configuration mode.
+		path, err := strconv.Unquote(value)
 		if err != nil || strings.ContainsAny(path, ":\\\r\n\t") || strings.HasPrefix(path, "//") {
 			return ""
 		}
+	case "tauri::WebviewUrl::External", "tauri::WebviewUrl::CustomProtocol":
+		literal := b.navigationLiteral(arg)
+		if literal == "" {
+			return ""
+		}
+		builder += "WithURL"
+		variant := strings.TrimPrefix(name, "tauri::WebviewUrl::")
+		value = "gourirt.WebviewURL{Kind:gourirt.WebviewURL" + variant + ",Value:" + literal + "}"
 	default:
 		return ""
 	}
-	return url
+	return builder + "(" + args + "," + value + ")"
+}
+
+func (b *pluginBuilder) setupPath(arg string) string {
+	for _, suffix := range []string{".into()", ".to_path_buf()", ".to_owned()"} {
+		if inner, ok := strings.CutSuffix(arg, suffix); ok {
+			arg = strings.TrimSpace(inner)
+			break
+		}
+	}
+	if name, path, ok := b.call(arg); ok && (name == "std::path::PathBuf::from" || name == "std::path::Path::new") {
+		arg = path
+	}
+	return b.label(arg)
 }
 
 // The method names and values copied to Go must all be known. Keep calls in
@@ -570,6 +627,11 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		if arg == "" {
 			return ""
 		}
+	case "on_web_resource_request":
+		arg = b.resourceHandler(arg)
+		if arg == "" {
+			return ""
+		}
 	case "on_navigation":
 		arg = b.navigationHandler(arg)
 		if arg == "" {
@@ -585,6 +647,27 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		if arg == "" {
 			return ""
 		}
+	case "effects":
+		arg = b.setupEffects(arg)
+		if arg == "" {
+			return ""
+		}
+	case "inner_size_constraints":
+		arg = b.controlRecord(arg, "WindowSizeConstraints")
+		if arg == "" {
+			return ""
+		}
+	case "data_directory", "extensions_path":
+		arg = b.setupPath(arg)
+		if arg == "" {
+			return ""
+		}
+	case "proxy_url":
+		arg = b.navigationLiteral(arg)
+		if arg == "" {
+			return ""
+		}
+		return ".ProxyURL(" + arg + ")"
 	case "position", "inner_size", "min_inner_size", "max_inner_size":
 		parts := splitTopLevel(arg, ',')
 		if len(parts) != 2 {
@@ -602,7 +685,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		"visible_on_all_workspaces", "skip_taskbar", "shadow", "transparent", "hidden_title",
 		"accept_first_mouse", "content_protected", "incognito", "zoom_hotkeys_enabled",
 		"browser_accelerator_keys", "browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview",
-		"drag_and_drop", "no_redirection_bitmap", "use_https_scheme":
+		"drag_and_drop", "no_redirection_bitmap", "use_https_scheme", "limit_navigations_to_app_bound_domains":
 		if arg != "true" && arg != "false" {
 			return ""
 		}

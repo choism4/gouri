@@ -8,7 +8,7 @@ import (
 
 var (
 	appMenuCall     = regexp.MustCompile(`\.\s*menu\s*\(`)
-	appSetMenu      = regexp.MustCompile(`\.\s*set_menu\s*\(`)
+	menuChange      = regexp.MustCompile(`\.\s*(set_menu|set_as_app_menu|set_as_window_menu|hide_menu|show_menu|remove_menu)\s*\(`)
 	appMenuListener = regexp.MustCompile(`\.\s*on_menu_event\s*\(`)
 	menuConstructor = regexp.MustCompile(`^([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(\w+)\s*\(`)
 	menuClosure     = regexp.MustCompile(`^\s*(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*\|\s*`)
@@ -112,39 +112,125 @@ func (p *menuParser) appRef(expr string) bool {
 	return expr == p.app || strings.Join(strings.Fields(expr), "") == p.app+".handle()"
 }
 
-// A setup call consumes the complete tree here. Do not move it earlier:
-// the builder menu may already be installed and windows can exist.
-func (p *menuParser) setMenu(stmt string, bindings map[string]*setupStep) (*menuNode, *setupStep) {
-	if m := setupLet.FindStringSubmatch(stmt); m != nil && m[1] == "_" {
+// Keep menu changes in setup order. App and window setters consume the
+// same tree as their Menu::set_as_*_menu counterparts. A named binding
+// to a returned menu requires preserving its native identity.
+func (p *menuParser) changeMenu(stmt string, lookup func(string) *setupStep, step *setupStep) bool {
+	if m := setupLet.FindStringSubmatch(stmt); m != nil {
+		if m[1] != "_" {
+			return false
+		}
 		stmt = strings.TrimSpace(stmt[len(m[0]):])
 	}
-	match := appSetMenu.FindStringIndex(stmt)
+	if !strings.Contains(stmt, "menu") {
+		return false
+	}
+	match := menuChange.FindStringSubmatchIndex(maskRustLiterals(stmt))
 	if match == nil {
-		return nil, nil
+		return false
 	}
 	target := strings.TrimSpace(stmt[:match[0]])
-	window := bindings[target]
-	if window == nil && !p.appRef(target) {
-		return nil, nil
-	}
+	kind := stmt[match[2]:match[3]]
 	open := match[1] - 1
 	end, _ := matchBalanced(stmt, open, '(', ')')
 	if end <= open+1 || stmt[end-1] != ')' {
-		return nil, nil
+		return false
 	}
-	stop, ok := consumeBuilderResult(stmt, end)
-	if !ok || strings.TrimSpace(stmt[stop:]) != "" {
-		return nil, nil
+	tail, discard, ok := setupResult(stmt, end)
+	if !ok || tail != "" {
+		return false
 	}
 	args := menuArgs(stmt[open+1 : end-1])
-	if len(args) != 1 {
-		return nil, nil
+	var value string
+	var window *setupStep
+	switch kind {
+	case "hide_menu", "show_menu", "remove_menu":
+		// Window operations are handled by the window parser. An app-wide
+		// change only affects windows that still have the shared menu.
+		if len(p.locals) != 0 || len(args) != 0 || !p.appRef(target) {
+			return false
+		}
+		step.menuAction, step.discard = kind, discard
+		return true
+	case "set_menu":
+		window = lookup(target)
+		if len(args) != 1 || window == nil && !p.appRef(target) {
+			return false
+		}
+		value = args[0]
+	case "set_as_app_menu":
+		if len(args) != 0 {
+			return false
+		}
+		value = target
+	case "set_as_window_menu":
+		if len(args) != 1 {
+			return false
+		}
+		name := strings.TrimSpace(strings.TrimPrefix(args[0], "&"))
+		window = lookup(name)
+		if window == nil {
+			return false
+		}
+		value = target
+	default:
+		return false
 	}
-	root := p.value(args[0])
+	root := p.value(value)
 	if !p.complete(root) {
-		return nil, nil
+		return false
 	}
-	return root, window
+	if window != nil {
+		step.handle = window.use()
+	}
+	step.menu, step.discard = root, discard
+	return true
+}
+
+func (s *setupStep) writeMenu(code *strings.Builder) {
+	var call string
+	switch s.menuAction {
+	case "show_menu":
+		call = "gourirt.ShowAppMenu(app)"
+	case "hide_menu":
+		call = "gourirt.HideAppMenu(app)"
+	case "remove_menu":
+		// Tauri drops the returned menu at the end of this statement.
+		code.WriteString("{\n")
+		if s.discard {
+			code.WriteString("removed,_:=gourirt.RemoveAppMenu(app)\n")
+		} else {
+			code.WriteString("removed,err:=gourirt.RemoveAppMenu(app)\n")
+		}
+		code.WriteString("if removed!=nil{removed.Close()}\n")
+		if !s.discard {
+			code.WriteString("if err!=nil{return fmt.Errorf(\"remove menu in setup: %w\",err)}\n")
+		}
+		code.WriteString("}\n")
+		return
+	default:
+		menu := s.menu.expression()
+		if s.discard {
+			// Constructors still use ? or unwrap even if the final set result
+			// is ignored. Keep errors from building the menu visible.
+			code.WriteString("{\nmenu,err:=gourirt.NewMenu(app," + menu + ")\nif err!=nil{return fmt.Errorf(\"build menu in setup: %w\",err)}\n")
+			install := "menu.SetAsAppMenu()"
+			if s.handle != "" {
+				install = "gourirt.SetWindowMenu(" + s.handle + ",menu)"
+			}
+			code.WriteString("removed,_:=" + install + "\nmenu.Close()\nif removed!=nil{removed.Close()}\n}\n")
+			return
+		}
+		call = "gourirt.SetAppMenu(app," + menu + ")"
+		if s.handle != "" {
+			call = s.handle + ".SetMenu(" + menu + ")"
+		}
+	}
+	if s.discard {
+		fmt.Fprintf(code, "_=%s\n", call)
+		return
+	}
+	fmt.Fprintf(code, "if err:=%s;err!=nil{return fmt.Errorf(\"set menu in setup: %%w\",err)}\n", call)
 }
 
 func menuArgs(expr string) []string {

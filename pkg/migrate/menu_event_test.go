@@ -161,6 +161,8 @@ func TestWindowMenuHandlerScope(t *testing.T) {
 		`other.on_menu_event(|w,e| {let _=w.emit("x",true);});`,
 		`main.on_menu_event(|w,e| {let _=other.set_title("x");});`,
 		`main.on_menu_event(|w,e| {let _=state.emit("x",true);});`,
+		`let x=state.get_webview("view").unwrap();x.on_menu_event(|w,e|{let _=w.emit("picked",e.id().as_ref());});`,
+		`tauri::window::WindowBuilder::new(state,"frame").on_menu_event(|w,e|dispatch(w,e)).build()?;`,
 		`main.on_menu_event(|w,e| w.exit(1));`,
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(setup+expr))

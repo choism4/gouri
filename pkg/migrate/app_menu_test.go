@@ -128,6 +128,8 @@ func TestSetupMenuNeedsCompleteTree(t *testing.T) {
 		`let bar=Menu::new(state)?;let previous=main.set_menu(bar)?;`,
 		`state.set_menu(Menu::with_id(state,read_id())?)?;`,
 		`let old=state.set_menu(Menu::new(state)?)?;`,
+		`let x=state.get_webview("view").unwrap();x.set_menu(Menu::new(state)?)?;`,
+		`let m=Menu::new(state)?;tauri::window::WindowBuilder::new(state,"frame").build()?;state.set_menu(m)?;`,
 		`state.set_menu(Menu::new(state)?)?;record_state();`,
 	} {
 		source := `use tauri::menu::*;
@@ -155,6 +157,27 @@ main.hide_menu()?;
 view.show_menu()?;
 main.remove_menu()?;
 `, []string{`window1.SetMenu(gourirt.AppMenu{ID: "bar"`, `ID: "pin"`, `gourirt.SetAppMenu(app, gourirt.AppMenu{ID: "new"`, "window1.HideMenu()", "window1.ShowMenu()", "window1.RemoveMenu()"}},
+		{"native", bar + `
+let win=tauri::window::WindowBuilder::new(state,"edit").menu(menu)
+  .on_menu_event(|w,e|{let _=w.emit("picked",e.id().as_ref());}).build()?;
+win.hide_menu()?;
+let other=win.clone();
+other.set_menu(Menu::with_id(state,"second")?)?;
+win.on_menu_event(|w,e|{let _=w.emit("another",e.id().as_ref());});
+other.show_menu()?;
+win.remove_menu()?;
+`, []string{`NewWindowBuilder(app, "edit").Menu(gourirt.AppMenu{ID: "bar"`, `ID: "pin"`, `.OnMenuEvent(func(window gourirt.MenuWindow, id string)`, `"picked"`, `.Build()`, `.HideMenu()`, `.SetMenu(gourirt.AppMenu{ID: "second"`, `.OnMenuEvent(`, `"another"`, `.ShowMenu()`, `.RemoveMenu()`}},
+		{"native lookup", `
+let win=state.get_window("panel").unwrap();
+win.set_menu(Menu::with_id(state,"loaded")?)?;
+win.show_menu()?;
+`, []string{`GetWindow(app, "panel")`, `.SetMenu(gourirt.AppMenu{ID: "loaded"`, `.ShowMenu()`}},
+		{"native optional", `
+let _=tauri::window::WindowBuilder::new(state,"frame").menu(Menu::new(state)?).build();
+`, []string{`.Menu(gourirt.AppMenu{`, `.BuildOptional(); err != nil`}},
+		{"optional", `
+let _=View::new(state,"bar",tauri::WebviewUrl::default()).menu(Menu::new(state)?).build();
+`, []string{`.Menu(gourirt.AppMenu{`, `.BuildOptional(); err != nil`}},
 		{"builder", bar + `
 let other=View::from_config(state,&state.config().app.windows[1])?.menu(menu);
 let view=other.title("panel").build()?;
@@ -193,5 +216,75 @@ func TestUnsupportedBuilderMenuAlongsideWindowMenu(t *testing.T) {
 	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
 	if !strings.Contains(strings.Join(r.Warnings, " "), "WithAppMenu") || !strings.Contains(main, ".Menu(gourirt.AppMenu{") {
 		t.Fatal("missing independent app menu warning", r.Warnings)
+	}
+}
+
+func TestSetupAppMenuChanges(t *testing.T) {
+	const header = "use tauri::menu::*;\n"
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"aliases", `
+ let bar = Menu::with_id(state, "메뉴")?;
+ bar.set_as_app_menu()?;
+ let editor = tauri::window::WindowBuilder::new(state,"editor").build()?;
+ Menu::with_id(state, "edit")?.set_as_window_menu(&editor)?;
+ state.handle().hide_menu()?;
+ state.show_menu().expect("show");
+ let _ = state.handle().remove_menu()?;`,
+			[]string{"gourirt.SetAppMenu(app,", `ID: "메뉴"`, "gourirt.NewWindowBuilder(", `.SetMenu(gourirt.AppMenu{ID: "edit"`, "gourirt.HideAppMenu(app)", "gourirt.ShowAppMenu(app)", "removed, err := gourirt.RemoveAppMenu(app)", "removed.Close()", `"remove menu in setup: %w"`}},
+		{"discard", `
+ let main=state.get_webview_window("main").unwrap();
+ let _=state.hide_menu();
+ let _=state.handle().show_menu().ok();
+ let _=state.remove_menu();
+ let bar=Menu::new(state)?;
+ let _=bar.set_as_window_menu(&main);
+ let _=state.set_menu(Menu::new(state)?);
+ main.hide_menu()?;
+ main.show_menu()?;
+ main.remove_menu()?;`, []string{
+			"_ = gourirt.HideAppMenu(app)", "_ = gourirt.ShowAppMenu(app)", "removed, _ := gourirt.RemoveAppMenu(app)", "removed.Close()",
+			"menu, err := gourirt.NewMenu(app,", `"build menu in setup: %w"`, "removed, _ := gourirt.SetWindowMenu(window", "menu.Close()", "removed.Close()",
+			"menu, err := gourirt.NewMenu(app,", "removed, _ := menu.SetAsAppMenu()", "menu.Close()", "removed.Close()", ".HideMenu()", ".ShowMenu()", ".RemoveMenu()"}},
+		{"only", `state.show_menu()?;state.hide_menu()?; state.remove_menu()?;`, []string{"gourirt.ShowAppMenu(app)", "gourirt.HideAppMenu(app)", "gourirt.RemoveAppMenu(app)"}},
+		{"guard", `#[cfg(target_os="macos")]state.remove_menu()?;
+  #[cfg(target_os="windows")] { let x=Menu::new(state)?; x.set_as_app_menu()?; }`, []string{`runtime.GOOS == "darwin"`, "gourirt.RemoveAppMenu(app)", `runtime.GOOS == "windows"`, "gourirt.SetAppMenu(app,"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, header+desktopSetupSource(tc.body))
+			for _, want := range tc.want {
+				_, rest, ok := strings.Cut(main, want)
+				if !ok {
+					t.Fatalf("missing %q, warnings %v\n%s", want, r.Warnings, main)
+				}
+				main = rest
+			}
+			if tc.name == "discard" {
+				vetGenerated(t, r.OutputDir)
+			}
+		})
+	}
+}
+
+func TestSetupAppMenuUnknown(t *testing.T) {
+	for _, body := range []string{
+		`let old = state.remove_menu()?;`,
+		`let previous = Menu::new(state)?.set_as_app_menu()?;`,
+		`let x = Menu::new(state)?; x.set_as_app_menu()?; x.set_as_window_menu(&main)?;`,
+		`Menu::new(state)?.set_as_window_menu(&other)?;`,
+		`let child=state.get_webview("main").unwrap(); Menu::new(state)?.set_as_window_menu(&child)?;`,
+		`foreign.show_menu()?;`,
+		`let unused=Menu::new(state)?;state.hide_menu()?;`,
+		`state.hide_menu().or_else(fallback)?;`,
+		`state.remove_menu()?.unwrap().set_as_app_menu()?;`,
+		`state.show_menu()?;other_action();`,
+	} {
+		src := "use tauri::menu::*;\n" + desktopSetupSource(`let main=state.get_webview_window("main").unwrap();main.set_title("before")?;`+body)
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "SetAppMenu") {
+			t.Errorf("unsafe partial menu setup for %s: %v", body, r.Warnings)
+		}
 	}
 }

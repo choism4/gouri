@@ -1043,3 +1043,31 @@ func TestMirroredScreens(t *testing.T) {
 		equal(t, "scale", MonitorHandle{id}.ScaleFactor(), 2)
 	}
 }
+
+// The top-level AppKit event loop drains temporary responder objects
+// when it finishes dispatch. A nested pool in sendEvent: drains them
+// before control has even returned to NSApplication.
+func TestWindowEventUsesAppKitPool(t *testing.T) {
+	f := newFake(t)
+	w := f.window()
+	defer w.Close()
+	var temporary ID
+	f.AutoreleasePool(func() {
+		e := f.newEvent(10) // NSEventTypeKeyDown
+		defer f.Release(e)
+		f.onCall = func(_ int, call string) {
+			if call == "WindowSuperSendEvent" {
+				temporary = f.object("responder result")
+				f.autorelease(temporary)
+			}
+		}
+		windowSendEvent(ID(w.id), e)
+		f.onCall = nil
+		if temporary == 0 || f.objects[temporary].refs != 1 {
+			t.Error("temporary responder result did not survive sendEvent:")
+		}
+	})
+	if temporary != 0 && f.objects[temporary].refs != 0 {
+		t.Error("temporary responder result outlived the AppKit event")
+	}
+}

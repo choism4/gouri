@@ -114,7 +114,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 }
 `
 	}
-	desktopOptions := pluginBlock.desktop.option()
+	desktopOptions := pluginBlock.assetOptions + pluginBlock.desktop.option()
 	pluginImport := ""
 	if pluginBlock.calls != "" || strings.Contains(maskRustLiterals(desktopOptions), "tauriplugin.") {
 		pluginImport = "\n\t\"github.com/choism4/gouri/pkg/tauriplugin\""
@@ -132,7 +132,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	if pluginBlock.desktop.runReturn {
 		run = "_,err := gourirt.RunReturn(app)"
 	}
-	for _, v := range pluginBlock.desktop.managedValues() {
+	for _, v := range append(pluginBlock.desktop.managedValues(), desktopOptions) {
 		if strings.Contains(maskRustLiterals(v), "tauricmd.") {
 			channelImport = "\n\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\""
 			break

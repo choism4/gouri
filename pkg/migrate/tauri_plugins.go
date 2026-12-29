@@ -216,6 +216,7 @@ func TranslatedPluginModules(names []string) []string {
 }
 
 type pluginCode struct {
+	assetOptions  string
 	sourcePlugins bool
 	desktop       desktopSetup
 	calls         string
@@ -269,10 +270,27 @@ func (p translatedPlugin) registration(c crate, setup pluginSetup, locked string
 	return source, imports
 }
 
+var (
+	resolverName = regexp.MustCompile(`\b(?:asset_resolver|AssetResolver)\b`)
+	iteratorCall = regexp.MustCompile(`(?:\.|::)\s*iter\s*\(`)
+)
+
+// Only backends that enumerate the stored assets need the optional
+// encoder. Get and get_for_scheme return decoded bytes.
+func usesAssetIterator(rust string) bool {
+	if !strings.Contains(rust, "asset_resolver") && !strings.Contains(rust, "AssetResolver") {
+		return false
+	}
+	code := maskRustLiterals(stripRustCommentsPreserveLines(rust))
+	return resolverName.MatchString(code) && iteratorCall.MatchString(code)
+}
+
 // Keep one registration per distinct call in main.go. Iterate in plugin
 // order so single-instance still runs before any other plugin on every OS.
 func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust string, builders pluginSetups, http map[cargoTarget][]string, local ...*sourcePlugin) (names, warnings []string, code pluginCode) {
 	variants := make(map[string][]pluginVariant)
+	assetIterator := usesAssetIterator(rust)
+	var compressed []cargoTarget
 	n := 0
 	for _, platform := range tauriPlatforms {
 		cfg, ok := configs[core.PlatformConfigFileName(platform)]
@@ -284,6 +302,9 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 			n++
 			target := cargoTarget{platform: platform, arch: arch}
 			crates := selection.dependenciesFor(member.manifest, false, target)
+			if dep, ok := crates["tauri"]; assetIterator && ok && (!dep.has("-compression") || crates["tauri-macros"].has("compression")) {
+				compressed = append(compressed, target)
+			}
 			for _, p := range member.pathPlugins {
 				delete(crates, "tauri-plugin-"+p.name)
 			}
@@ -402,6 +423,13 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 		}
 		if p.global != "" {
 			code.calls += fmt.Sprintf("\nopts=append(opts,gourirt.WithTauriPlugins(tauriplugin.GuestOnly(gourirt.NewPluginBuilder(%q).GlobalAPIScript(%q).Build())))", p.name, p.global)
+		}
+	}
+	if len(compressed) != 0 {
+		code.drivers = append(code.drivers, "assetbrotli")
+		code.assetOptions = "\nopts=append(opts,gourirt.WithAssetEncoder(assetbrotli.Encode))\n"
+		if len(compressed) != n {
+			code.assetOptions = "\nif " + conditionForTargets(compressed) + "{" + code.assetOptions + "}\n"
 		}
 	}
 	code.drivers = uniqueSorted(code.drivers)

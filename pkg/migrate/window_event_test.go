@@ -264,3 +264,79 @@ func TestMigrateEventPartialMatchStaysManual(t *testing.T) {
 		t.Fatal(r.Warnings, main)
 	}
 }
+
+func TestNativeWindowAndChildListeners(t *testing.T) {
+	src := `use tauri::{Emitter, WindowEvent as WE, WebviewEvent as VE, DragDropEvent as D, Theme};
+` + desktopSetupSource(`
+let owner=state.get_window("frame").unwrap();
+owner.set_theme(Some(Theme::Dark))?;
+let copy=owner.clone();
+owner.on_window_event(move |e| if let WE::CloseRequested {api,..}=e {
+    api.prevent_close();
+    let _=copy.hide();
+    let _=copy.emit("hidden",copy.label());
+});
+let field=state.get_webview("search").unwrap();
+let copy=field.clone();
+field.on_webview_event(move |e| match e {
+    VE::DragDrop(D::Drop{paths,..})=>{
+        let _=copy.emit_to(copy.label(),"drop",paths);
+        copy.window().set_title("Received").unwrap();
+    }
+    _=>{}
+});
+let main=state.get_webview_window("main").unwrap();
+let view=main.clone();
+main.on_webview_event(move |e| if let VE::DragDrop(D::Leave)=e {
+    let _=view.emit("left",());
+});
+owner.set_theme(None)?;
+`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+	for _, warning := range r.Warnings {
+		if strings.Contains(warning, "WithSetup") || strings.Contains(warning, "webview callbacks") || strings.Contains(warning, "on_window_event") {
+			t.Fatalf("unsupported callback: %v", r.Warnings)
+		}
+	}
+	for _, want := range []string{
+		`window1, ok := gourirt.GetWindow(app, "frame")`,
+		`window1.SetTheme(gourirt.Some(gourirt.ThemeDark))`,
+		`window1.OnWindowEvent(func(event gourirt.WindowEvent)`,
+		`request.PreventClose()`, `window1.Hide()`, `events.Emit("hidden", window1.Label())`,
+		`gourirt.GetWebview(app, "search")`,
+		`window5.OnWebviewEvent(func(event gourirt.WebviewEvent)`,
+		`gourirt.EmitTo(events, window5.Label(), "drop", drop.Paths)`,
+		`window5.Window().SetTitle("Received")`,
+		`GetWebviewWindow(app, "main")`,
+		`window8.OnWebviewEvent(func(event gourirt.WebviewEvent)`,
+		`events.Emit("left", nil)`, `window1.SetTheme(nil)`,
+	} {
+		_, tail, ok := strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v\n%.450s", want, r.Warnings, main)
+		}
+		main = tail
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestNativeListenerTargets(t *testing.T) {
+	for _, stmt := range []string{
+		`frame.on_webview_event(move |e| if let VE::DragDrop(D::Leave)=e {let _=view.hide();});`,
+		`view.on_window_event(|e|if let WE::CloseRequested{api,..}=e{api.prevent_close();});`,
+		`frame.on_window_event(move |e|if let WE::CloseRequested{api,..}=e{api.prevent_close();let _=unknown.hide();});`,
+		`frame.on_window_event(|w,e|if let WE::CloseRequested{api,..}=e{api.prevent_close();});`,
+		`frame.on_window_event(move |e|if let WE::CloseRequested{api,..}=e{let _=view.set_title("Wrong");});`,
+		`view.on_webview_event(move |e|if let VE::DragDrop(D::Leave)=e{let _=frame.window().hide();});`,
+		`frame.set_theme(Some(other::Theme::Dark))?;`,
+		`view.set_theme(None)?;`,
+	} {
+		src := `use tauri::{WindowEvent as WE, WebviewEvent as VE, DragDropEvent as D};
+` + desktopSetupSource(`let frame=state.get_window("main").unwrap();
+let view=state.get_webview("child").unwrap();frame.hide()?;`+stmt)
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithSetup") {
+			t.Fatalf("partial listener for %q: %v", stmt, r.Warnings)
+		}
+	}
+}

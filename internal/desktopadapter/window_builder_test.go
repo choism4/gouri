@@ -11,6 +11,7 @@ import (
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/image"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -20,6 +21,10 @@ import (
 type builderApp struct {
 	core.App
 	host *App
+}
+
+func (a *builderApp) configuredWindow(index int) (core.WindowOptions, error) {
+	return a.host.configuredWindow(index)
 }
 
 func (a *builderApp) BuildWindow(o core.WindowOptions, fn WindowBuilder) (core.Window, error) {
@@ -44,13 +49,21 @@ func TestWebviewWindowBuilder(t *testing.T) {
 	cfg := core.Config{ProductName: "Builder", Identifier: "org.example.builder", Version: "1.0.0"}
 	cfg.App.TauriWindowDefaults = true
 	cfg.App.UseTauriOrigin = true
-	cfg.App.Windows = []core.WindowOptions{panel}
+	fromIndex := panel
+	fromIndex.Label = "details"
+	fromIndex.Title = "By index"
+	cfg.App.Windows = []core.WindowOptions{panel, fromIndex}
 	prepared := 0
 	factory := Factory{Prepare: func(_ *tauri.AppHandle, b *tauri.WebviewWindowBuilder) (*tauri.WebviewWindowBuilder, error) {
 		prepared++
 		return b, nil
 	}}
 	setup := func() error {
+		for _, icon := range []WindowIcon{nil, (*image.Image)(nil)} {
+			if w, err := NewWebviewWindowBuilder(app, "optional-icon", "index.html").Icon(icon).BuildOptional(); err == nil || w != nil {
+				t.Errorf("ignored missing icon: %v %v", w, err)
+			}
+		}
 		newWindow := NewWebviewWindowBuilder(app, "first", "index.html")
 		first, err := newWindow.Build()
 		if err != nil {
@@ -68,8 +81,30 @@ func TestWebviewWindowBuilder(t *testing.T) {
 				t.Errorf("optional missing parent = %v, %v", got, err)
 			}
 		}
-		if _, err := newWindow.Build(); err == nil {
-			t.Error("duplicate label accepted")
+		if got, err := NewWebviewWindowBuilder(app, "invalid", "index.html").ProxyURL("relative").BuildOptional(); err == nil || got != nil {
+			t.Errorf("invalid proxy returned %v, %v", got, err)
+		}
+		if got, err := NewWebviewWindowBuilder(app, "orphan", "index.html").Owner(nil).Parent(firstView).BuildOptional(); err == nil || got != nil {
+			t.Errorf("an earlier parent error was lost: %v, %v", got, err)
+		}
+		var duplicate *tauri.Error
+		if _, err := newWindow.Build(); !errors.As(err, &duplicate) || duplicate.Kind != tauri.ErrKindWebviewLabelAlreadyExists || duplicate.Arg0 != "first" {
+			t.Errorf("duplicate label failed with %v", err)
+		}
+		if _, err := app.BuildWindow(core.WindowOptions{Label: "first"}, nil); err == nil || err.Error() != `window "first" already exists` {
+			t.Errorf("CreateWindow changed its error to %v", err)
+		}
+		for _, index := range []int{-1, 2} {
+			if got, err := WebviewWindowBuilderFromConfigIndex(app, index).BuildOptional(); err == nil || got != nil {
+				t.Errorf("bad app.windows[%d] = %v, %v", index, got, err)
+			}
+		}
+		details, err := WebviewWindowBuilderFromConfigIndex(app, 1).BuildManaged()
+		if err != nil {
+			return err
+		}
+		if details.Label() != "details" {
+			t.Errorf("wrong configured label %s", details.Label())
 		}
 		if got, err := newWindow.BuildOptional(); err != nil || got != nil {
 			t.Errorf("optional duplicate = %v, %v", got, err)
@@ -134,6 +169,7 @@ func TestWebviewWindowBuilder(t *testing.T) {
 			visible, resizable bool
 		}{
 			{"first", "default", 800, 600, true, true},
+			{"details", "By index", 407, 264, false, false},
 			{"panel", "changed", 407, 264, false, false},
 			{"other", "Other", 320, 200, false, false},
 		} {
@@ -157,7 +193,7 @@ func TestWebviewWindowBuilder(t *testing.T) {
 	if err := host.Run(); err != nil {
 		t.Fatal(err)
 	}
-	if prepared != 3 {
+	if prepared != 4 {
 		t.Errorf("factory prepared %d windows", prepared)
 	}
 }
@@ -233,6 +269,18 @@ func TestWebviewWindowParentKeepsIdentity(t *testing.T) {
 	}
 }
 
+func TestWindowIconSnapshot(t *testing.T) {
+	px := []byte{1, 2, 3, 4, 5, 6, 7, 8}
+	snapshot, err := SnapshotWindowIcon(image.New(px, 1, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	px[1] = 17
+	if snapshot.RGBA()[1] != 2 || snapshot.Width() != 1 || snapshot.Height() != 2 {
+		t.Fatalf("snapshot: %v", snapshot)
+	}
+}
+
 func TestMenuItemsSnapshot(t *testing.T) {
 	on := true
 	src := []core.MenuItem{
@@ -245,5 +293,48 @@ func TestMenuItemsSnapshot(t *testing.T) {
 	leaf := copy[0].Submenu[0]
 	if leaf.ID != "active" || !leaf.IsChecked() || !leaf.IsEnabled() || leaf.Submenu != nil || copy[1].Submenu == nil {
 		t.Fatal("menu snapshot lost an item, its state or the empty submenu")
+	}
+}
+
+func TestExplicitWebviewWindowURL(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake only")
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	cfg := &tauriutils.WindowConfig{Label: "preview", URL: tauriutils.DefaultWebviewUrl()}
+	for _, target := range []tauriutils.WebviewUrl{
+		{Kind: tauriutils.WebviewUrlExternal, Value: "about:blank#preview"},
+		{Kind: tauriutils.WebviewUrlCustomProtocol, Value: "https://example.test/doc"},
+	} {
+		got, err := BuilderURL(target)
+		if err != nil || got != target {
+			t.Fatalf("URL %#v became %#v, %v", target, got, err)
+		}
+	}
+	for _, target := range []tauriutils.WebviewUrl{
+		{Kind: tauriutils.WebviewUrlExternal, Value: "relative"},
+		{Kind: tauriutils.WebviewUrlCustomProtocol, Value: "relative"},
+		{Kind: -1, Value: "about:blank"},
+	} {
+		if _, err := NewWebviewWindowBuilderWithURL(nil, cfg.Label, target).start(app.Handle(), cfg); err == nil {
+			t.Errorf("accepted %#v", target)
+		}
+	}
+	target := tauriutils.WebviewUrl{Kind: tauriutils.WebviewUrlExternal, Value: "about:blank#미리보기"}
+	b, err := NewWebviewWindowBuilderWithURL(nil, cfg.Label, target).start(app.Handle(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := b.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := v.Webview.URL(); err != nil || got.AsStr() != "about:blank#%EB%AF%B8%EB%A6%AC%EB%B3%B4%EA%B8%B0" {
+		t.Fatal(got, err)
+	}
+	if cfg.URL != tauriutils.DefaultWebviewUrl() {
+		t.Fatal("builder changed the source configuration")
 	}
 }

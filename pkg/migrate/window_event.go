@@ -268,6 +268,9 @@ func (b *pluginBuilder) desktopEventHandler(expr string, bindings map[string]*se
 	if bindings != nil {
 		window, event = "", window
 		args = "event gourirt.WindowEvent"
+		if webview {
+			args = "event gourirt.WebviewEvent"
+		}
 	}
 	if event == "_" || window == event {
 		return ""
@@ -312,7 +315,12 @@ func (b *pluginBuilder) desktopEventHandler(expr string, bindings map[string]*se
 		if !ok {
 			return ""
 		}
-		actions := b.eventStatements(arm, statements, resolve, webview)
+		actions := b.eventStatements(arm, statements, resolve, func(name string) bool {
+			if bindings == nil {
+				return webview
+			}
+			return bindings[name] != nil && bindings[name].nativeView
+		})
 		if actions == "" {
 			return ""
 		}
@@ -345,7 +353,7 @@ func (b *pluginBuilder) desktopEventHandler(expr string, bindings map[string]*se
 	return code.String() + "}"
 }
 
-func (b *pluginBuilder) eventStatements(arm *desktopEventArm, statements string, resolve func(string) string, webview bool) string {
+func (b *pluginBuilder) eventStatements(arm *desktopEventArm, statements string, resolve func(string) string, isWebview func(string) bool) string {
 	var actions strings.Builder
 	for _, stmt := range splitTopLevel(statements, ';') {
 		stmt = strings.TrimSpace(stmt)
@@ -389,7 +397,7 @@ func (b *pluginBuilder) eventStatements(arm *desktopEventArm, statements string,
 			}
 			fmt.Fprintf(&actions, "{\nevents,err:=gourirt.EventsFor(%s)\nif err!=nil{panic(err)}\n", target)
 		} else {
-			if webview {
+			if isWebview(name) {
 				if at := pageParent.FindStringIndex(tail); at != nil {
 					call, discard = b.eventWindowAction(tail[at[1]:])
 					target += ".Window()"

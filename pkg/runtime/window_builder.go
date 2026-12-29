@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/desktopapp"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -21,16 +22,53 @@ type NavigationURL = desktopadapter.NavigationURL
 // load and document title callbacks. It implements WebviewWindow.
 type ManagedWebviewWindow = desktopadapter.ManagedWebviewWindow
 
+func webviewWindowApp(source any) core.App {
+	if missingDesktopSource(source) {
+		return nil
+	}
+	// The application can be used before its native manager exists.
+	if app, ok := source.(core.App); ok {
+		return app
+	}
+	return desktopapp.FromManager(desktopManager(source))
+}
+
 // NewWebviewWindowBuilder starts with the native defaults of Tauri's
 // WebviewWindowBuilder::new. Use "index.html" for WebviewUrl::default().
-func NewWebviewWindowBuilder(app core.App, label, url string) *WebviewWindowBuilder {
-	return desktopadapter.NewWebviewWindowBuilder(app, label, url)
+// The source may be the application, an AppHandle, a window or a webview.
+func NewWebviewWindowBuilder(source any, label, url string) *WebviewWindowBuilder {
+	return desktopadapter.NewWebviewWindowBuilder(webviewWindowApp(source), label, url)
+}
+
+// WebviewURL represents an explicit Tauri WebviewUrl. Value is a path
+// for App and an absolute URL for External and CustomProtocol.
+type WebviewURL = tauriutils.WebviewUrl
+
+// WebviewURLKind selects the variant passed to a native builder.
+type WebviewURLKind = tauriutils.WebviewUrlKind
+
+const (
+	WebviewURLApp            = tauriutils.WebviewUrlApp
+	WebviewURLExternal       = tauriutils.WebviewUrlExternal
+	WebviewURLCustomProtocol = tauriutils.WebviewUrlCustomProtocol
+)
+
+// NewWebviewWindowBuilderWithURL preserves the backend's URL variant
+// without inferring it from a configuration string.
+func NewWebviewWindowBuilderWithURL(source any, label string, target WebviewURL) *WebviewWindowBuilder {
+	return desktopadapter.NewWebviewWindowBuilderWithURL(webviewWindowApp(source), label, target)
 }
 
 // WebviewWindowBuilderFromConfig starts with one app.windows entry.
 // A window with create:false can be built explicitly here.
-func WebviewWindowBuilderFromConfig(app core.App, opts core.WindowOptions) *WebviewWindowBuilder {
-	return desktopadapter.WebviewWindowBuilderFromConfig(app, opts)
+func WebviewWindowBuilderFromConfig(source any, opts core.WindowOptions) *WebviewWindowBuilder {
+	return desktopadapter.WebviewWindowBuilderFromConfig(webviewWindowApp(source), opts)
+}
+
+// WebviewWindowBuilderFromConfigIndex uses the zero-based app.windows
+// entry of the active application. Build reports a missing entry.
+func WebviewWindowBuilderFromConfigIndex(source any, index int) *WebviewWindowBuilder {
+	return desktopadapter.WebviewWindowBuilderFromConfigIndex(webviewWindowApp(source), index)
 }
 
 // WindowTheme selects the theme of a window created with WebviewWindowBuilder.
@@ -93,89 +131,28 @@ type WindowParent = desktopadapter.WindowParent
 // GetWebviewWindow does not match a window that also hosts a child webview.
 type WebviewWindow interface {
 	WindowParent
-	Events
-	RunOnMainThread(func()) error
+	WindowControls
 	OnWebviewEvent(func(WebviewEvent))
-	// OnWindowEvent listens on this window only. The native dispatcher
-	// owns the callback until the window is destroyed.
-	OnWindowEvent(func(WindowEvent)) uint32
-	// OnMenuEvent replaces the menu listener for this label. It runs
-	// after the app listeners and can also receive app-wide menu events.
-	OnMenuEvent(func(MenuWindow, string))
-	// Window menus are native on Windows and Linux. On macOS the app
-	// owns the visible menu bar.
-	SetMenu(AppMenu) error
-	RemoveMenu() error
-	HideMenu() error
-	ShowMenu() error
-	IsMenuVisible() (bool, error)
-	Label() string
 	ConvertFileSrc(path string, protocol *string) (string, error)
-	CursorPosition() (PhysicalPositionF64, error)
-	Title() (string, error)
-	Theme() (WindowTheme, error)
-	ScaleFactor() (float64, error)
-	InnerSize() (PhysicalSize, error)
-	OuterSize() (PhysicalSize, error)
-	InnerPosition() (PhysicalPosition, error)
-	OuterPosition() (PhysicalPosition, error)
-	IsMaximizable() (bool, error)
-	IsMinimizable() (bool, error)
-	IsClosable() (bool, error)
-	IsVisible() (bool, error)
-	IsFocused() (bool, error)
-	IsEnabled() (bool, error)
-	IsResizable() (bool, error)
-	IsDecorated() (bool, error)
-	IsMaximized() (bool, error)
-	IsMinimized() (bool, error)
-	IsFullscreen() (bool, error)
-	IsAlwaysOnTop() (bool, error)
-	SetTitle(string) error
 	SetTheme(WindowTheme) error
-	SetTitleBarStyle(TitleBarStyle) error
-	SetBackgroundColor(*WindowColor) error
-	SetSize(WindowSize) error
-	SetMinSize(WindowSize) error
-	SetMaxSize(WindowSize) error
-	SetPosition(WindowPosition) error
-	Show() error
-	Hide() error
-	Center() error
-	SetFocus() error
-	Minimize() error
-	Unminimize() error
-	Maximize() error
-	Unmaximize() error
-	SetResizable(bool) error
-	SetEnabled(bool) error
-	SetDecorations(bool) error
-	SetMaximizable(bool) error
-	SetMinimizable(bool) error
-	SetClosable(bool) error
-	SetShadow(bool) error
-	SetAlwaysOnTop(bool) error
-	SetAlwaysOnBottom(bool) error
-	SetVisibleOnAllWorkspaces(bool) error
-	SetFullscreen(bool) error
-	SetSkipTaskbar(bool) error
-	SetContentProtected(bool) error
-	SetFocusable(bool) error
-	SetIgnoreCursorEvents(bool) error
-	SetCursorVisible(bool) error
 	SetZoom(float64) error
+	URL() (string, error)
+	// Navigate accepts an absolute URL, including custom app schemes.
+	Navigate(string) error
 	Reload() error
+	Print() error
 	Eval(string) error
-	Close() error
-	Destroy() error
+	// EvalWithCallback passes the native webview's serialized result to the callback.
+	EvalWithCallback(string, func(string)) error
+	ClearAllBrowsingData() error
 }
 
 // GetWebviewWindow corresponds to Manager::get_webview_window. Use WindowByLabel
 // instead to get the parent of a group of webviews, or a window with no webview.
-func GetWebviewWindow(app core.App, label string) (WebviewWindow, bool) {
-	w := desktopadapter.WebviewWindowFor(windowByLabel(app, label))
-	if w == nil {
+func GetWebviewWindow(source any, label string) (WebviewWindow, bool) {
+	a, err := AppHandleFor(source)
+	if err != nil {
 		return nil, false
 	}
-	return w, true
+	return a.GetWebviewWindow(label)
 }

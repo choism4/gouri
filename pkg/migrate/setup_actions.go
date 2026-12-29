@@ -14,6 +14,7 @@ type setupStep struct {
 	plugin            setupRegistration
 	native            string
 	nativeGet         bool
+	nativeView        bool
 	openedURLs        bool
 	managed           string
 	id                int
@@ -21,8 +22,9 @@ type setupStep struct {
 	present, absent   []*setupStep
 	tray              *setupTray
 	menu              *menuNode
+	menuAction        string
 	menuHandler       string
-	eventHandler      string
+	statement         string
 	trayHandler       string
 	build             *setupWindow
 	label             string
@@ -191,8 +193,19 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 	}
 	var steps []*setupStep
 	var pending *localBuilder
-	native := childSetup{p, map[string]nativeBinding{}, map[string]string{}}
+	native := childSetup{p, map[string]*setupStep{}, map[string]string{}}
 	menus := menuParser{pluginBuilder: p.pluginBuilder, app: p.app, locals: map[string]*menuNode{}}
+	// Both types of window own a menu. A standalone webview never
+	// provides one, even when it shares a label with a window.
+	menuWindow := func(name string) *setupStep {
+		if target, ok := native.handles[name]; ok {
+			if target.nativeView {
+				return nil
+			}
+			return target
+		}
+		return bindings[name]
+	}
 	for pos := 0; ; {
 		pos = skipSpacesAndNewlines(body, pos)
 		if pos == len(body) {
@@ -292,13 +305,18 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			continue
 		}
 		if pending == nil && len(menus.locals) == 0 {
+			if code := p.appControl(stmt); code != "" {
+				step.statement = code
+				steps = append(steps, step)
+				continue
+			}
 			if code := p.setupEmission(stmt, bindings); code != "" {
-				step.eventHandler = code
+				step.statement = code
 				steps = append(steps, step)
 				continue
 			}
 			if code := p.changeScheme(stmt); code != "" {
-				step.eventHandler = code
+				step.statement = code
 				steps = append(steps, step)
 				continue
 			}
@@ -312,7 +330,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				continue
 			}
 			if code, n := menus.nativeListener(stmt, body[pos:], masked[pos:], bindings); code != "" {
-				step.eventHandler = code
+				step.statement = code
 				steps = append(steps, step)
 				pos += n
 				continue
@@ -325,11 +343,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				clear(menus.locals)
 				continue
 			}
-			if root, window := menus.setMenu(stmt, bindings); root != nil {
-				step.menu = root
-				if window != nil {
-					step.handle = window.use()
-				}
+			if menus.changeMenu(stmt, menuWindow, step) {
 				steps = append(steps, step)
 				clear(menus.locals)
 				continue
@@ -356,7 +370,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				steps = append(steps, step)
 				continue
 			}
-			if handler, window := menus.setupListener(stmt, bindings); handler != "" {
+			if handler, window := menus.setupListener(stmt, menuWindow); handler != "" {
 				if window != nil {
 					step.handle = window.use()
 				}
@@ -380,9 +394,19 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 
-		if pending == nil && len(menus.locals) == 0 {
-			if handled, ok := native.statement(step, binding, stmt); handled {
-				if !ok {
+		if pending == nil {
+			if (binding == "" || binding == "_") && len(menus.locals) == 0 {
+				if code, handled := native.eventRegistration(stmt, bindings); handled {
+					if code == "" {
+						return nil, false
+					}
+					step.statement = code
+					steps = append(steps, step)
+					continue
+				}
+			}
+			if handled, ok := native.statement(step, binding, stmt, &menus); handled {
+				if !ok || len(menus.locals) != 0 {
 					return nil, false
 				}
 				delete(bindings, binding)
@@ -463,7 +487,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if tail != "" {
-			method, discard := p.setupAction(tail, bindings)
+			method, discard := p.windowAction(tail, bindings, p.app)
 			if (binding != "" && binding != "_") || method == "" {
 				return nil, false
 			}
@@ -502,7 +526,11 @@ func setupResult(expr string, end int) (tail string, discard, ok bool) {
 	return strings.TrimSpace(expr[stop:]), false, true
 }
 
-func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep) (call string, discard bool) {
+func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep) (string, bool) {
+	return b.windowAction(expr, bindings, "")
+}
+
+func (b *pluginBuilder) windowAction(expr string, bindings map[string]*setupStep, app string) (call string, discard bool) {
 	match := setupMethod.FindStringSubmatch(expr)
 	if match == nil {
 		return "", false
@@ -528,14 +556,14 @@ func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep)
 		}
 		return "OnWindowEvent(" + handler + ")", true
 	case "show", "hide", "center", "set_focus", "maximize", "unmaximize", "minimize", "unminimize",
-		"close", "destroy", "reload", "show_menu", "hide_menu", "remove_menu":
+		"close", "destroy", "reload", "print", "clear_all_browsing_data", "start_dragging", "show_menu", "hide_menu", "remove_menu":
 		if arg != "" {
 			return "", false
 		}
 		return rustIdentToGoPascal(match[1]) + "()", discard
 	case "set_resizable", "set_enabled", "set_decorations", "set_maximizable", "set_minimizable",
 		"set_closable", "set_shadow", "set_always_on_top", "set_always_on_bottom", "set_visible_on_all_workspaces",
-		"set_fullscreen", "set_skip_taskbar", "set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
+		"set_fullscreen", "set_simple_fullscreen", "set_cursor_grab", "set_skip_taskbar", "set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
 		if arg != "true" && arg != "false" {
 			return "", false
 		}
@@ -570,8 +598,48 @@ func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep)
 		arg = setupFloat(arg)
 	case "set_size":
 		arg = b.setupGeometry(arg, "Size")
-	case "set_position":
+	case "set_position", "set_cursor_position":
 		arg = b.setupGeometry(arg, "Position")
+	case "set_effects":
+		switch b.scope.pluginPath(arg) {
+		case "None", "Option::None", "std::option::Option::None":
+			return "SetEffects(nil)", discard
+		}
+		if value, ok := b.someValue(arg); ok {
+			arg = value
+		}
+		arg = b.setupEffects(arg)
+		if arg != "" {
+			arg = "&" + arg
+		}
+	case "set_icon":
+		arg = b.setupIcon(arg, app)
+	case "set_overlay_icon":
+		switch b.scope.pluginPath(arg) {
+		case "None", "Option::None", "std::option::Option::None":
+			return "SetOverlayIcon(nil)", discard
+		}
+		value, ok := b.someValue(arg)
+		if !ok {
+			return "", false
+		}
+		arg = b.setupIcon(value, app)
+	case "set_cursor_icon":
+		arg = b.controlVariant(arg, "CursorIcon")
+	case "set_fullscreen_on_monitor":
+		arg = b.fullscreenPoint(arg)
+	case "set_badge_count":
+		arg = b.controlOption(arg, "i64")
+	case "set_badge_label":
+		arg = b.controlOption(arg, "String")
+	case "request_user_attention":
+		arg = b.controlOption(arg, "UserAttentionType")
+	case "set_size_constraints":
+		arg = b.controlRecord(arg, "WindowSizeConstraints")
+	case "set_progress_bar":
+		arg = b.controlRecord(arg, "ProgressBarState")
+	case "navigate":
+		arg = b.navigationLiteral(arg)
 	case "set_min_size", "set_max_size":
 		arg = b.sizeLimit(arg)
 	default:
@@ -656,8 +724,8 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			fmt.Fprintf(code, "gourirt.Manage(app,%s)\n", step.managed)
 			continue
 		}
-		if step.eventHandler != "" {
-			code.WriteString(step.eventHandler)
+		if step.statement != "" {
+			code.WriteString(step.statement)
 			continue
 		}
 		if step.tray != nil {
@@ -676,13 +744,8 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			fmt.Fprintf(code, "if err:=gourirt.OnMenuEvent(app,%s);err!=nil{return fmt.Errorf(\"register menu event in setup: %%w\",err)}\n", step.menuHandler)
 			continue
 		}
-		if step.menu != nil {
-			menu := step.menu.expression()
-			install := "gourirt.SetAppMenu(app," + menu + ")"
-			if step.handle != "" {
-				install = step.handle + ".SetMenu(" + menu + ")"
-			}
-			fmt.Fprintf(code, "if err:=%s;err!=nil{return fmt.Errorf(\"set menu in setup: %%w\",err)}\n", install)
+		if step.menu != nil || step.menuAction != "" {
+			step.writeMenu(code)
 			continue
 		}
 		if step.native != "" {
@@ -704,7 +767,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 				fmt.Fprintf(code, "if %d>=len(cfg.App.Windows){return fmt.Errorf(\"missing app.windows[%d] in setup\")}\n", w.index, w.index)
 				init = fmt.Sprintf("gourirt.WebviewWindowBuilderFromConfig(app,cfg.App.Windows[%d])", w.index)
 			} else {
-				init = fmt.Sprintf("gourirt.NewWebviewWindowBuilder(app,%s,%s)", w.label, w.url)
+				init = w.constructor
 			}
 			builder := w.expression(code, init, step.id)
 			if step.optional {
@@ -717,7 +780,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			}
 			create := builder + ".Build()"
 			if w.discard {
-				if w.index >= 0 || w.hasParent {
+				if w.index >= 0 || w.fallibleEdits {
 					fmt.Fprintf(code, "if _,err:=%s.BuildOptional();err!=nil{return fmt.Errorf(\"configure window in setup: %%w\",err)}\n", builder)
 				} else {
 					fmt.Fprintf(code, "_, _ = %s\n", create)
@@ -749,6 +812,9 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 
 func (s desktopSetup) option() string {
 	var code strings.Builder
+	for _, registration := range s.protocols {
+		code.WriteString(registration)
+	}
 	for _, value := range s.managed {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithState(%s))\n", value)
 	}

@@ -96,6 +96,21 @@ var processThread uint64
 // Option configures an App in NewApp.
 type Option func(*App)
 
+// desktopOwner links a manager to the application whose window factory,
+// IPC policy and event loop it uses. The association belongs to this
+// manager's state and cannot be selected by an invoke argument.
+type desktopOwner struct{ app *App }
+
+// FromManager resolves a native handle from a command or event callback.
+func FromManager(m tauri.Manager) core.App {
+	if m != nil {
+		if owner, ok := tauri.TryState[desktopOwner](m); ok && owner.Get().app != nil {
+			return owner.Get().app
+		}
+	}
+	return nil
+}
+
 // New makes the application. Nothing native exists before the first CreateWindow or Run.
 func New(serve Serve, opts ...Option) (*App, error) {
 	a := &App{
@@ -103,6 +118,7 @@ func New(serve Serve, opts ...Option) (*App, error) {
 		menus:   &desktopadapter.Menus{},
 		schemes: map[string]scheme{},
 	}
+	WithState(desktopOwner{a})(a)
 	a.bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{
 		Async:        a.set.async,
 		OnMainThread: func() bool { return a.OnOwnerThread() },

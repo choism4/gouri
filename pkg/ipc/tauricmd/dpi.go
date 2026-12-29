@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 
+	"github.com/choism4/gouri/internal/desktopmonitor"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/path"
@@ -11,9 +12,7 @@ import (
 )
 
 // Pixel is the set of component types supported by the dpi crate.
-type Pixel interface {
-	int8 | int16 | int32 | uint8 | uint16 | uint32 | float32 | float64
-}
+type Pixel = desktopmonitor.Pixel
 
 // LogicalPosition and PhysicalPosition retain the explicit pixel width
 // in the Rust command, including when the argument is a positional pair.
@@ -22,20 +21,14 @@ type LogicalPosition[P Pixel] struct {
 	Y P `json:"y"`
 }
 
-type PhysicalPosition[P Pixel] struct {
-	X P `json:"x"`
-	Y P `json:"y"`
-}
+type PhysicalPosition[P Pixel] = desktopmonitor.PhysicalPosition[P]
 
 type LogicalSize[P Pixel] struct {
 	Width  P `json:"width"`
 	Height P `json:"height"`
 }
 
-type PhysicalSize[P Pixel] struct {
-	Width  P `json:"width"`
-	Height P `json:"height"`
-}
+type PhysicalSize[P Pixel] = desktopmonitor.PhysicalSize[P]
 
 // Size, Position and PixelUnit are externally tagged enums. Set exactly
 // one field in a response. A pointer to zero is a supplied value.
