@@ -158,6 +158,9 @@ func Init() *tauri.Plugin {
 				version = app.PluginVersion("clipboard-manager")
 			}
 			c.open(version)
+			if app != nil {
+				tauri.Manage(app, c)
+			}
 			return nil
 		},
 		ExtendAPI: c.invoke,

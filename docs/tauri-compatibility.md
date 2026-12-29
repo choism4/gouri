@@ -803,6 +803,13 @@ opened with `tauriplugin.OpenStore(window, path)` is available with
 still work. Code that stores a function in a variable with an explicit
 function type must use `tauriplugin.Manager` for the app parameter.
 
+`ClipboardFor`, `NotificationFor` and `OpenerFor` return the native
+services used by their desktop plugins. For example,
+`clip, err := tauriplugin.ClipboardFor(view)` retrieves the clipboard
+used by the original JS API. Read text or images in an async command so
+the app can process a request from the clipboard owner. Backend calls
+are trusted. Validate any path or URL supplied by a page before opening it.
+
 Use `OpenStore` for `app.store(…)`, `RegisterShortcut` for
 `app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
 `window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and

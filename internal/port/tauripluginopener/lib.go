@@ -90,13 +90,16 @@ func (b *Builder) Build() *tauri.Plugin {
 	p := &tauri.Plugin{
 		Name:      "opener",
 		GlobalAPI: globalAPI,
-		Initialize: func(_ *tauri.AppHandle, raw json.RawMessage) error {
+		Initialize: func(app *tauri.AppHandle, raw json.RawMessage) error {
 			if len(raw) > 0 && string(raw) != "null" {
 				var cfg Config
 				if err := json.Unmarshal(raw, &cfg); err != nil {
 					return err
 				}
 				o.requireLiteralLeadingDot = cfg.RequireLiteralLeadingDot
+			}
+			if app != nil {
+				tauri.Manage(app, o)
 			}
 			return nil
 		},

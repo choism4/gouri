@@ -551,9 +551,12 @@ func TestFileScope(t *testing.T) {
 func TestAppWithoutThePlugin(t *testing.T) {
 	app := build(t)
 	calls := map[string]func(core.App) error{
-		"fs":        func(a core.App) error { _, err := FSScope(a); return err },
-		"cli":       func(a core.App) error { _, err := CommandLine(a); return err },
-		"autostart": func(a core.App) error { _, err := AutostartEnabled(a); return errors.Join(err, SetAutostart(a, true)) },
+		"opener":            func(a core.App) error { _, err := OpenerFor(a); return err },
+		"notification":      func(a core.App) error { _, err := NotificationFor(a); return err },
+		"clipboard-manager": func(a core.App) error { _, err := ClipboardFor(a); return err },
+		"fs":                func(a core.App) error { _, err := FSScope(a); return err },
+		"cli":               func(a core.App) error { _, err := CommandLine(a); return err },
+		"autostart":         func(a core.App) error { _, err := AutostartEnabled(a); return errors.Join(err, SetAutostart(a, true)) },
 		"deep-link": func(a core.App) error {
 			_, opened := OpenedURLs(a)
 			_, registered := SchemeRegistered(a, "x")
