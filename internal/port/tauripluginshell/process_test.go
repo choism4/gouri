@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
 func TestSpawnLineEndings(t *testing.T) {
@@ -409,6 +411,41 @@ func TestRawOutputIsAnArrayOfNumbers(t *testing.T) {
 	data, err = Buffer{IsRaw: true}.MarshalJSON()
 	if err != nil || !bytes.Equal(data, []byte("[]")) {
 		t.Fatalf("got %s, %v", data, err)
+	}
+}
+
+func TestBackendSidecarPath(t *testing.T) {
+	guitest.Headless(t, "only resolves a path relative to the test executable")
+	s := &Shell{}
+	exe, pathErr := tauriutils.CurrentExe()
+	if runtime.GOOS == "darwin" && errors.Is(pathErr, os.ErrInvalid) {
+		// The runner may invoke a test via /var, a symlink to /private/var.
+		// Propagate that startup error without falling back to the working directory.
+		cmd, err := s.Sidecar("helper")
+		if cmd != nil || !errors.Is(err, os.ErrInvalid) || err.Error() != pathErr.Error() {
+			t.Fatalf("Sidecar returned %v, %v, want nil, %v", cmd, err, pathErr)
+		}
+		return
+	}
+	if pathErr != nil {
+		t.Fatal(pathErr)
+	}
+	dir := filepath.Dir(exe)
+	if filepath.Base(dir) == "deps" {
+		dir = filepath.Dir(dir)
+	}
+	want := filepath.Join(dir, "helper")
+	if runtime.GOOS == "windows" {
+		want += ".exe"
+	}
+	for _, name := range []string{"helper", "helper.exe"} {
+		cmd, err := s.Sidecar(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cmd == nil || cmd.program != want {
+			t.Fatalf("Sidecar(%q) returned %#v, want program %q", name, cmd, want)
+		}
 	}
 }
 
