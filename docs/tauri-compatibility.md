@@ -1099,6 +1099,10 @@ opts = append(opts, gourirt.WithRunEvent(func(app gourirt.AppHandle, event gouri
 }))
 ```
 
+The generated context can be passed directly or through a local binding
+such as `let ctx = tauri::generate_context!();`. The migration uses that
+binding when resolving plugin registrations, setup and run handlers.
+
 Migration recognizes a direct `.build(…).expect(…).run(…)` chain
 and a built app bound to a local variable before `run` or `run_return`.
 The callback can be an inline closure, a named function taking
