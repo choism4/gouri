@@ -61,3 +61,61 @@ func TestUnknownMenuHandlerKeepsOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupMenuHandlers(t *testing.T) {
+	const registered = `state.handle().on_menu_event(|a,e|{let _=a.emit("at-setup",e.id().as_ref());});`
+	const before = `.on_menu_event(|a,e| {let _=a.emit("before",e.id().as_ref());})`
+	const after = `.on_menu_event(|a,e| {let _=a.emit("after",e.id().as_ref());})`
+	s := before + `.setup(move |state| {
+        ` + registered + `
+        state.set_menu(tauri::menu::Menu::new(state)?)?;
+        if let Some(win)=state.get_webview_window("main"){
+           win.set_title("first")?;
+           state.on_menu_event(move |app,e|{if e.id()=="save"{let _=app.emit("saved",());}});
+        }
+        Ok(())
+    })` + after
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, menuHandlersSource(s))
+	if strings.Contains(strings.Join(r.Warnings, " "), "on_menu_event") {
+		t.Fatal(r.Warnings)
+	}
+	for _, want := range []string{
+		"WithOnMenuEvent(", `app.Emit("before", id)`,
+		"WithOnMenuEvent(", `app.Emit("after", id)`,
+		"WithSetup(", "gourirt.OnMenuEvent(app,", `app.Emit("at-setup", id)`,
+		"gourirt.SetAppMenu(app,", `gourirt.GetWebviewWindow(app, "main")`,
+		`.SetTitle("first")`, "gourirt.OnMenuEvent(app,", `app.Emit("saved", nil)`,
+	} {
+		_, tail, ok := strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q %v", want, r.Warnings)
+		}
+		main = tail
+	}
+	r, main = pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(registered))
+	if strings.Contains(strings.Join(r.Warnings, " "), "on_menu_event") || !strings.Contains(main, "gourirt.OnMenuEvent(app,") {
+		t.Fatalf("setup only %v", r.Warnings)
+	}
+}
+
+func TestIncompleteSetupMenuHandlers(t *testing.T) {
+	const good = `.on_menu_event(|a,e|{let _=a.emit("ready",e.id().as_ref());})`
+	const setup = `.setup(|app|{
+        app.set_menu(tauri::menu::Menu::new(app)?)?;
+        app.on_menu_event(|a,e|{let _=a.emit("second",e.id().as_ref());});
+        Ok(())
+    })`
+	for _, s := range []string{
+		good + strings.Replace(setup, "app.on_menu_event", "other.on_menu_event", 1),
+		good + strings.Replace(setup, "e.id().as_ref()", "lookup()", 1),
+		setup + `.on_menu_event(|a,e|dispatch(e))`,
+	} {
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, menuHandlersSource(s))
+		if strings.Contains(main, "gourirt.WithOnMenuEvent(") || strings.Contains(main, "gourirt.OnMenuEvent(") || !strings.Contains(strings.Join(r.Warnings, " "), "on_menu_event") {
+			t.Errorf("unresolved listener %s %v", s, r.Warnings)
+		}
+		if strings.HasPrefix(s, setup) && !strings.Contains(main, "gourirt.SetAppMenu(") {
+			t.Error("lost independent setup menu")
+		}
+	}
+}

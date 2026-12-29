@@ -16,7 +16,7 @@
 // Applications wire IPC, custom protocols, native menus, security policies,
 // and 3-OS WebView hooks through [AppOption] helpers such as [WithRouter],
 // [WithProtocolHandler], [WithAssetProvider], [WithIPCPolicy],
-// [WithInitScript], [WithMenu], [WithMenuHandler], [WithAppMenu], [SetAppMenu], [WithOnMenuEvent],
+// [WithInitScript], [WithMenu], [WithMenuHandler], [WithAppMenu], [SetAppMenu], [WithOnMenuEvent], [OnMenuEvent],
 // [WithOnNavigation],
 // [WithOnPageLoad], [WithOnDownload], [WithOnWindowCloseRequested],
 // [WithOnExitRequested], [WithOnOpenURLs], [WithOnReopen], [WithDevMode], and

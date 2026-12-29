@@ -1,5 +1,11 @@
 package runtime
 
+import (
+	"errors"
+
+	"github.com/choism4/gouri/pkg/core"
+)
+
 // MenuApp is the application that received a native menu event. Emit uses
 // Tauri's listener registry. WebviewWindow returns nil for an unknown label
 // or for a window that does not have its own single webview.
@@ -21,4 +27,14 @@ func WithOnMenuEvent(fn MenuEventHandler) AppOption {
 			o.MenuEvents = append(o.MenuEvents, fn)
 		}
 	}
+}
+
+// OnMenuEvent adds a listener to an already running desktop application.
+// When called from WithSetup it runs after every WithOnMenuEvent listener,
+// even when the builder registered those listeners after WithSetup.
+func OnMenuEvent(app core.App, fn MenuEventHandler) error {
+	if fn == nil {
+		return errors.New("menu event: missing handler")
+	}
+	return onMenuEvent(app, fn)
 }

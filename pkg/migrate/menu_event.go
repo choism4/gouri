@@ -235,3 +235,33 @@ func (h menuListener) appCall(expr string) (string, bool) {
 	}
 	return "", false
 }
+
+// Setup listeners run after the entire builder has been evaluated. Only a
+// call on the application or its handle has the app-wide listener lifetime.
+func (p *menuParser) setupListener(stmt string) string {
+	match := appMenuListener.FindStringIndex(stmt)
+	if match == nil || !p.appRef(strings.TrimSpace(stmt[:match[0]])) {
+		return ""
+	}
+	open := match[1] - 1
+	end, _ := matchBalanced(stmt, open, '(', ')')
+	if end <= open+1 || stmt[end-1] != ')' || strings.TrimSpace(stmt[end:]) != "" {
+		return ""
+	}
+	return p.menuHandler(stmt[open+1 : end-1])
+}
+
+// Drop just the listeners if a separate handler in the builder is
+// unresolved. The other startup work still has to run in its own order.
+func withoutMenuListeners(steps []*setupStep) []*setupStep {
+	kept := steps[:0]
+	for _, step := range steps {
+		if step.menuHandler != "" {
+			continue
+		}
+		step.present = withoutMenuListeners(step.present)
+		step.absent = withoutMenuListeners(step.absent)
+		kept = append(kept, step)
+	}
+	return kept
+}

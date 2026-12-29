@@ -317,8 +317,8 @@ func Run(opts Options) (Report, error) {
 		if pluginBlock.desktop.setMenu && (len(pluginBlock.desktop.steps) == 0 || len(mainWritten) == 0) {
 			warnings = append(warnings, "port the Rust setup menu changes in main.go with gourirt.SetAppMenu inside gourirt.WithSetup, preserving the original order")
 		}
-		if pluginBlock.desktop.manualMenuEvents || len(mainWritten) == 0 && len(pluginBlock.desktop.menuEvents) > 0 {
-			warnings = append(warnings, "port Rust on_menu_event handlers in registration order with gourirt.WithOnMenuEvent, preserving the original IDs and actions")
+		if pluginBlock.desktop.manualMenuEvents || len(mainWritten) == 0 && (len(pluginBlock.desktop.menuEvents) > 0 || pluginBlock.desktop.setupMenuEvents) {
+			warnings = append(warnings, "port Rust on_menu_event handlers in registration order with gourirt.WithOnMenuEvent for the builder and gourirt.OnMenuEvent for setup, preserving the original IDs and actions")
 		}
 		if pluginBlock.desktop.manualEvents || len(mainWritten) == 0 && len(pluginBlock.desktop.events) > 0 {
 			warnings = append(warnings, "port Rust on_window_event handlers in registration order with gourirt.WithOnWindowEvent or WebviewWindow.OnWindowEvent, including any calls to prevent_close")

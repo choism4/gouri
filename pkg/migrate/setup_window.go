@@ -17,6 +17,7 @@ type desktopSetup struct {
 	setMenu          bool
 	manualMenu       bool
 	manualMenuEvents bool
+	setupMenuEvents  bool
 	menuEvents       []string
 }
 
@@ -81,7 +82,7 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 	}
 	plan.setMenu = hasSetMenu
 	plan.manualMenu = hasMenu && plan.menu == ""
-	plan.manualMenuEvents = hasMenuEvents && len(plan.menuEvents) == 0
+	plan.manualMenuEvents = hasMenuEvents && len(plan.menuEvents) == 0 && !plan.setupMenuEvents
 	plan.manual = hasSetup && len(plan.steps) == 0
 	if hasEvents && len(plan.events) == 0 && len(plan.steps) == 0 {
 		plan.manualEvents = true
@@ -135,7 +136,11 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			setup = true
 			plan.steps = b.setupWindowCalls(fn.body[open+1 : end-1])
 			if len(plan.steps) > 0 {
-				remaining -= len(windowListener.FindAllStringIndex(masked[open+1:end-1], -1))
+				body := masked[open+1 : end-1]
+				remaining -= len(windowListener.FindAllStringIndex(body, -1))
+				registered := len(appMenuListener.FindAllStringIndex(body, -1))
+				remainingMenus -= registered
+				plan.setupMenuEvents = registered > 0
 			}
 		case "menu":
 			if menu {
@@ -161,6 +166,10 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			// group to the caller if any registration cannot be resolved.
 			if remainingMenus != 0 {
 				plan.menuEvents = nil
+				if plan.setupMenuEvents {
+					plan.steps = withoutMenuListeners(plan.steps)
+					plan.setupMenuEvents = false
+				}
 			}
 			if remaining != 0 {
 				plan.manualEvents = true

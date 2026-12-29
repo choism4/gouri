@@ -15,6 +15,7 @@ type setupStep struct {
 	optional, discard bool
 	present, absent   []*setupStep
 	menu              *menuNode
+	menuHandler       string
 	build             *setupWindow
 	label             string
 	handle            string
@@ -265,6 +266,11 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			if len(menus.locals) > 0 {
 				return nil, false
 			}
+			if handler := menus.setupListener(stmt); handler != "" {
+				step.menuHandler = handler
+				steps = append(steps, step)
+				continue
+			}
 		}
 		binding := ""
 		reassigned := false
@@ -511,6 +517,10 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 		if step.guard != "" {
 			fmt.Fprintf(code, "if %s {\n", step.guard)
 			writeSetupBranches(code, step)
+			continue
+		}
+		if step.menuHandler != "" {
+			fmt.Fprintf(code, "if err:=gourirt.OnMenuEvent(app,%s);err!=nil{return fmt.Errorf(\"register menu event in setup: %%w\",err)}\n", step.menuHandler)
 			continue
 		}
 		if step.menu != nil {

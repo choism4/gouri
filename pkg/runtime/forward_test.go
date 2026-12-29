@@ -209,3 +209,9 @@ func TestSetAppMenu(t *testing.T) {
 		}
 	}
 }
+
+func TestOnMenuEventBeforeStartup(t *testing.T) {
+	if OnMenuEvent(nil, nil) == nil || OnMenuEvent(nil, func(MenuApp, string) {}) == nil {
+		t.Fatal("no handler or running desktop application")
+	}
+}

@@ -3,6 +3,8 @@
 package runtime
 
 import (
+	"errors"
+
 	"github.com/choism4/gouri/internal/desktopadapter/publicassets"
 	"github.com/choism4/gouri/internal/desktopapp"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -80,7 +82,7 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	}
 	for _, fn := range opts.MenuEvents {
 		if fn != nil {
-			out = append(out, desktopapp.WithOnMenuEvent(func(h *tauri.AppHandle, e tauri.MenuEvent) { fn(menuApp{h}, e.ID) }))
+			out = append(out, desktopapp.WithOnMenuEvent(nativeMenuHandler(fn)))
 		}
 	}
 	for _, fn := range opts.WindowEvents {
@@ -164,6 +166,20 @@ func schemeAdapter(handlerFn ProtocolHandlerFunc, asyncMode bool) desktopapp.Sch
 		}
 		run()
 	}
+}
+
+func onMenuEvent(app core.App, fn MenuEventHandler) error {
+	if a, ok := app.(*desktopapp.App); ok && a != nil {
+		if h, _ := a.TauriHandle().(*tauri.AppHandle); h != nil {
+			h.OnMenuEvent(nativeMenuHandler(fn))
+			return nil
+		}
+	}
+	return errors.New("menu event: expected a running desktop application")
+}
+
+func nativeMenuHandler(fn MenuEventHandler) func(*tauri.AppHandle, tauri.MenuEvent) {
+	return func(h *tauri.AppHandle, e tauri.MenuEvent) { fn(menuApp{h}, e.ID) }
 }
 
 type menuApp struct{ *tauri.AppHandle }
