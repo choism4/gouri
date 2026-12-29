@@ -195,7 +195,7 @@ func mentionsSetupWindow(m *rustModule, masked string) bool {
 	}
 	for _, call := range rustPluginCall.FindAllStringSubmatch(masked, -1) {
 		switch m.pluginPath(call[1]) {
-		case "tauri::WebviewWindowBuilder::new", "tauri::WindowBuilder::new", "tauri::window::WindowBuilder::new", "tauri::webview::WebviewBuilder::new", "tauri::WebviewBuilder::new":
+		case "tauri::WebviewWindowBuilder::new", "tauri::webview::WebviewWindowBuilder::new", "tauri::WindowBuilder::new", "tauri::window::WindowBuilder::new", "tauri::webview::WebviewBuilder::new", "tauri::WebviewBuilder::new":
 			return true
 		}
 	}
@@ -408,7 +408,7 @@ type localBuilder struct {
 
 // creation returns the end of build(), or -1 when the expression ends
 // with an unconsumed builder. Only a local binding may keep that builder.
-func (p *setupParser) creation(body string, bindings map[string]*setupStep, pending *localBuilder, menus *menuParser) (*setupWindow, int) {
+func (p *setupParser) creation(body string, bindings map[string]*setupStep, pending *localBuilder, menus *menuParser, popup *popupContext) (*setupWindow, int) {
 	var window *setupWindow
 	var pos int
 	if pending != nil {
@@ -493,7 +493,10 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 			window.fallibleEdits = true
 			continue
 		}
-		option := p.windowEdit(method[1], arg)
+		option := popup.option(p.pluginBuilder, method[1], arg)
+		if option == "" {
+			option = p.windowEdit(method[1], arg)
+		}
 		if option == "" {
 			return nil, 0
 		}
@@ -503,7 +506,9 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 }
 
 func (p *setupParser) startWindow(body string, call []string) (*setupWindow, int, bool) {
-	if p.scope.pluginPath(call[1]) != "tauri::WebviewWindowBuilder" {
+	switch p.scope.pluginPath(call[1]) {
+	case "tauri::WebviewWindowBuilder", "tauri::webview::WebviewWindowBuilder":
+	default:
 		return nil, 0, false
 	}
 	open := len(call[0]) - 1
@@ -558,14 +563,18 @@ func (b *pluginBuilder) setupWebviewBuilder(label, raw string, child bool) strin
 	if child {
 		builder, args = "gourirt.NewWebviewBuilder", label
 	}
+	variant := lastRustName(name)
+	if tauriWindowName(strings.TrimSuffix(name, "::"+variant)) != "WebviewUrl" {
+		return ""
+	}
 	var value string
-	switch name {
-	case "tauri::WebviewUrl::default":
+	switch variant {
+	case "default":
 		if arg != "" {
 			return ""
 		}
 		value = `"index.html"`
-	case "tauri::WebviewUrl::App":
+	case "App":
 		value = b.setupPath(arg)
 		// Leave ambiguous app paths to the author instead of implicitly
 		// interpreting them as an external URL in configuration mode.
@@ -573,13 +582,12 @@ func (b *pluginBuilder) setupWebviewBuilder(label, raw string, child bool) strin
 		if err != nil || strings.ContainsAny(path, ":\\\r\n\t") || strings.HasPrefix(path, "//") {
 			return ""
 		}
-	case "tauri::WebviewUrl::External", "tauri::WebviewUrl::CustomProtocol":
+	case "External", "CustomProtocol":
 		literal := b.navigationLiteral(arg)
 		if literal == "" {
 			return ""
 		}
 		builder += "WithURL"
-		variant := strings.TrimPrefix(name, "tauri::WebviewUrl::")
 		value = "gourirt.WebviewURL{Kind:gourirt.WebviewURL" + variant + ",Value:" + literal + "}"
 	default:
 		return ""

@@ -116,7 +116,7 @@ func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map
 			return end
 		}
 	}
-	w, end := p.creation(expr, bindings, pending, nil)
+	w, end := p.creation(expr, bindings, pending, nil, nil)
 	if w == nil || end < 0 {
 		return 0
 	}
@@ -143,7 +143,7 @@ func (p *setupParser) builderBlock(body, condition string, bindings map[string]*
 		if !ok || strings.TrimSpace(lhs) != pending.name {
 			return false
 		}
-		if w, end := p.creation(strings.TrimSpace(expr), bindings, pending, nil); w == nil || end >= 0 {
+		if w, end := p.creation(strings.TrimSpace(expr), bindings, pending, nil, nil); w == nil || end >= 0 {
 			return false
 		}
 	}
@@ -378,6 +378,12 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				continue
 			}
 		}
+		var popup *popupContext
+		if pending == nil && len(menus.locals) == 0 {
+			var consumed int
+			popup, stmt, consumed = p.popupCapture(stmt, body[pos:], masked[pos:], eventHandle)
+			pos += consumed
+		}
 		binding := ""
 		reassigned := false
 		if decl := setupLet.FindStringSubmatch(stmt); decl != nil {
@@ -448,7 +454,10 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				}
 				first = len(pending.window.edits)
 			}
-			w, end := p.creation(stmt, bindings, pending, &menus)
+			w, end := p.creation(stmt, bindings, pending, &menus, popup)
+			if popup != nil && !popup.used {
+				return nil, false
+			}
 			if w == nil || len(menus.locals) != 0 || condition != "" && end >= 0 {
 				return nil, false
 			}

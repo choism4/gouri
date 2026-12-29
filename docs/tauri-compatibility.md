@@ -1530,9 +1530,17 @@ Default at the app level leaves the decision to the browser. A stored
 decision or a missing user gesture may keep a request from reaching either
 handler. The original capability files still govern IPC commands.
 
-Migration translates simple popup decisions based on the requested URL,
-constant download decisions and complete permission matches with a
-fallback. Permission conditions can compare the requesting view's label
+Migration translates popup decisions based on the requested URL,
+including a managed `NewWindowResponse::Create` with a fixed label.
+Capture `app.handle().clone()` immediately before constructing the
+requesting window. The handler can forward `window_features`, set its
+title from the requested URL and track document title changes. The
+new window is created only when the request arrives. If Go fails to
+build that window, it denies the request. Dynamic label generators and
+custom side effects still require a manual port.
+
+Migration also handles constant download decisions and complete
+permission matches with a fallback. Permission conditions can compare the requesting view's label
 and the permission kind. If the report flags a policy, port the entire
 decision in Go, including its original conditions and fallback.
 
