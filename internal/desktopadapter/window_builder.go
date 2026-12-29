@@ -36,13 +36,37 @@ func WebviewWindowBuilderFromConfig(app core.App, opts core.WindowOptions) *Webv
 // Build creates the window on the desktop event loop. Like CreateWindow, it
 // can be called in WithSetup or on the main goroutine before Run.
 func (b *WebviewWindowBuilder) Build() (core.Window, error) {
+	return b.build(false)
+}
+
+// BuildOptional implements from_config(...)?.build().ok(). An error
+// constructing the builder, for example a missing parent, still stops
+// setup. A failed build such as a duplicate label yields a nil window.
+func (b *WebviewWindowBuilder) BuildOptional() (core.Window, error) {
+	return b.build(true)
+}
+
+func (b *WebviewWindowBuilder) build(optional bool) (core.Window, error) {
 	app, ok := b.app.(interface {
 		BuildWindow(core.WindowOptions, WindowBuilder) (core.Window, error)
 	})
 	if !ok {
 		return nil, desktopowner.ErrUnavailable
 	}
-	return app.BuildWindow(b.opts, b.start)
+	if !optional {
+		return app.BuildWindow(b.opts, b.start)
+	}
+	// BuildWindow runs the constructor synchronously on the owner thread.
+	var constructorErr error
+	window, err := app.BuildWindow(b.opts, func(h *tauri.AppHandle, cfg *tauriutils.WindowConfig) (*tauri.WebviewWindowBuilder, error) {
+		native, err := b.start(h, cfg)
+		constructorErr = err
+		return native, err
+	})
+	if err != nil {
+		return nil, constructorErr
+	}
+	return window, nil
 }
 
 func (b *WebviewWindowBuilder) start(app *tauri.AppHandle, cfg *tauriutils.WindowConfig) (*tauri.WebviewWindowBuilder, error) {

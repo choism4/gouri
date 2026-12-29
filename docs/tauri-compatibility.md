@@ -467,6 +467,13 @@ factor. `w.SetMinSize(nil)` removes the minimum. Migration handles literal
 positions, typed missing limits such as `None::<Size>`, `set_theme` and
 `set_zoom`. Use `gourirt.ThemeSystem` to clear the theme override.
 
+A statement such as `let _ = view.hide();`, `view.hide();` or
+`view.hide().ok();` runs the call and discards its result. A trailing
+`?`, `.expect(...)` or `.unwrap()` still checks for an error, including
+inside `let _ = ...;`. The Go builder's `BuildOptional` corresponds to
+`from_config(...)?.build().ok()`. It reports a missing parent during
+configuration and returns a nil window for a failed build.
+
 Use the result of a lookup or `.build()?` for later calls. Migration keeps
 the order of operations such as `hide`, `set_title`, `center`, `show` and
 `set_focus`. An unsupported call or an unrecognized condition leaves the entire

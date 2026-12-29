@@ -18,6 +18,7 @@ type setupWindow struct {
 	index      int
 	label, url string
 	edits      []string
+	discard    bool
 }
 
 var (
@@ -162,8 +163,8 @@ func (b *pluginBuilder) creation(app, body string, call []string) (*setupWindow,
 		}
 		window.edits = append(window.edits, option)
 	}
-	tail, ok := consumeBuilderResult(body, pos)
-	return &window, ok && tail == len(body)
+	window.discard, ok = setupResult(body, pos)
+	return &window, ok
 }
 
 func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow, bool) {

@@ -61,7 +61,16 @@ func TestWebviewWindowBuilder(t *testing.T) {
 		if _, err := newWindow.Build(); err == nil {
 			t.Error("duplicate label accepted")
 		}
-		if _, err := WebviewWindowBuilderFromConfig(app, panel).Title("old").Title("changed").Build(); err != nil {
+		if got, err := newWindow.BuildOptional(); err != nil || got != nil {
+			t.Errorf("optional duplicate = %v, %v", got, err)
+		}
+		noParent := panel
+		missing := "missing"
+		noParent.Parent = &missing
+		if got, err := WebviewWindowBuilderFromConfig(app, noParent).BuildOptional(); err == nil || got != nil {
+			t.Errorf("missing parent = %v, %v", got, err)
+		}
+		if _, err := WebviewWindowBuilderFromConfig(app, panel).Title("old").Title("changed").BuildOptional(); err != nil {
 			return err
 		}
 		_, err = NewWebviewWindowBuilder(app, "other", "panel.html").Title("Other").InnerSize(320, 200).Visible(false).Resizable(false).Build()

@@ -11,18 +11,19 @@ import (
 // A step creates, looks up or changes one window. A conditional lookup has
 // separate steps for a matching window and a missing window.
 type setupStep struct {
-	id              int
-	optional        bool
-	present, absent []*setupStep
-	build           *setupWindow
-	label           string
-	handle          string
-	call            string
+	id                int
+	optional, discard bool
+	present, absent   []*setupStep
+	build             *setupWindow
+	label             string
+	handle            string
+	call              string
 }
 
 var (
 	setupIfLet  = regexp.MustCompile(`^if\s+let\s+Some\s*\(\s*([a-zA-Z_]\w*)\s*\)\s*=\s*`)
 	setupElse   = regexp.MustCompile(`^\s*else\b`)
+	setupOK     = regexp.MustCompile(`^\.\s*ok\s*\(\s*\)$`)
 	setupLet    = regexp.MustCompile(`^let\s+([a-zA-Z_]\w*)\s*=\s*`)
 	setupLookup = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(?:handle\s*\(\s*\)\s*\.\s*)?get_webview_window\s*\(`)
 )
@@ -137,7 +138,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			tail = strings.TrimSpace(stmt[next:])
 		} else if call := setupConstructor.FindStringSubmatch(stmt); call != nil {
 			w, ok := p.creation(p.app, stmt, call)
-			if !ok {
+			if !ok || w.discard && binding != "" && binding != "_" {
 				return nil, false
 			}
 			step.build = w
@@ -151,12 +152,12 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if tail != "" {
-			method := p.setupAction(tail)
-			if binding != "" || method == "" {
+			method, discard := p.setupAction(tail)
+			if (binding != "" && binding != "_") || method == "" {
 				return nil, false
 			}
 			receiver.handle = "window" + strconv.Itoa(receiver.id)
-			steps = append(steps, &setupStep{handle: receiver.handle, call: method})
+			steps = append(steps, &setupStep{handle: receiver.handle, call: method, discard: discard})
 		} else if binding != "" && binding != "_" {
 			bindings[binding] = step
 		}
@@ -176,32 +177,43 @@ func (p *setupParser) braced(body string, pos int, bindings map[string]*setupSte
 	return steps, end, ok
 }
 
-func (b *pluginBuilder) setupAction(expr string) string {
+// A bare Result statement and let _ = ... both discard the result.
+// A trailing ? or unwrap still runs before a wildcard binding.
+func setupResult(expr string, end int) (discard, ok bool) {
+	tail := strings.TrimSpace(expr[end:])
+	if tail == "" || setupOK.MatchString(tail) {
+		return true, true
+	}
+	stop, ok := consumeBuilderResult(expr, end)
+	return false, ok && stop == len(expr)
+}
+
+func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
 	match := setupMethod.FindStringSubmatch(expr)
 	if match == nil {
-		return ""
+		return "", false
 	}
 	open := len(match[0]) - 1
 	end, _ := matchBalanced(expr, open, '(', ')')
 	if end <= open+1 || expr[end-1] != ')' {
-		return ""
+		return "", false
 	}
-	tail, ok := consumeBuilderResult(expr, end)
-	if !ok || tail != len(expr) {
-		return ""
+	discard, ok := setupResult(expr, end)
+	if !ok {
+		return "", false
 	}
 	arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ","))
 	switch match[1] {
 	case "show", "hide", "center", "set_focus", "maximize", "unmaximize", "minimize", "unminimize":
 		if arg != "" {
-			return ""
+			return "", false
 		}
-		return rustIdentToGoPascal(match[1]) + "()"
+		return rustIdentToGoPascal(match[1]) + "()", discard
 	case "set_resizable", "set_enabled", "set_decorations", "set_maximizable", "set_minimizable",
 		"set_closable", "set_shadow", "set_always_on_top", "set_always_on_bottom", "set_visible_on_all_workspaces",
 		"set_fullscreen", "set_skip_taskbar", "set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
 		if arg != "true" && arg != "false" {
-			return ""
+			return "", false
 		}
 	case "set_title":
 		arg = b.label(arg)
@@ -216,17 +228,21 @@ func (b *pluginBuilder) setupAction(expr string) string {
 	case "set_min_size", "set_max_size":
 		arg = b.sizeLimit(arg)
 	default:
-		return ""
+		return "", false
 	}
 	if arg == "" {
-		return ""
+		return "", false
 	}
-	return rustIdentToGoPascal(match[1]) + "(" + arg + ")"
+	return rustIdentToGoPascal(match[1]) + "(" + arg + ")", discard
 }
 
 func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 	for _, step := range steps {
 		if step.call != "" {
+			if step.discard {
+				fmt.Fprintf(code, "_ = %s.%s\n", step.handle, step.call)
+				continue
+			}
 			fmt.Fprintf(code, "if err:=%s.%s;err!=nil{return fmt.Errorf(\"update window in setup: %%w\",err)}\n", step.handle, step.call)
 			continue
 		}
@@ -239,7 +255,16 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			} else {
 				init = fmt.Sprintf("gourirt.NewWebviewWindowBuilder(app,%s,%s)", w.label, w.url)
 			}
-			create := init + strings.Join(w.edits, "") + ".Build()"
+			builder := init + strings.Join(w.edits, "")
+			create := builder + ".Build()"
+			if w.discard {
+				if w.index >= 0 {
+					fmt.Fprintf(code, "if _,err:=%s.BuildOptional();err!=nil{return fmt.Errorf(\"configure window in setup: %%w\",err)}\n", builder)
+				} else {
+					fmt.Fprintf(code, "_, _ = %s\n", create)
+				}
+				continue
+			}
 			if step.handle == "" {
 				fmt.Fprintf(code, "if _,err:=%s;err!=nil{return fmt.Errorf(\"create window in setup: %%w\",err)}\n", create)
 				continue

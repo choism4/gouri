@@ -63,7 +63,9 @@ func TestSetupWindowActionRequiresCompleteSource(t *testing.T) {
 	const first = `let w=state.get_webview_window("main").unwrap(); w.hide()?;`
 	for _, extra := range []string{
 		`w.set_title(compute())?;`,
-		`w.hide();`, `let _ = w.show();`,
+		`let saved = w.hide();`, `let _ = w.show().or_else(report);`,
+		`let other = View::new(state,"later",tauri::WebviewUrl::default()).build();`,
+		`let _ = w.set_title(dynamic()).ok();`, `w.hide().ok().map(done);`,
 		`let w = state.get_webview_window(chosen()).unwrap();`,
 		`let w = state.get_webview_window("panel").unwrap_or_else(replace);`,
 		`let w = other.get_webview_window("panel").unwrap();`,
@@ -141,4 +143,36 @@ func TestSetupIfLetDefersUnknownConditions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSetupDiscardedWindowResults(t *testing.T) {
+	const code = `
+ let main=state.get_webview_window("main").unwrap();
+ let _=main.set_title("Opening");
+ main.hide();
+ let _=main.set_size(tauri::LogicalSize::new(405,221)).ok();
+ if let Some(view)=state.handle().get_webview_window("tools"){
+   view.set_title("Existing").ok();
+ } else {
+   let _=View::from_config(state,&state.config().app.windows[1])?.title("First").build();
+ }
+ View::new(state,"aux",tauri::WebviewUrl::default()).build().ok();
+ let _=state.get_webview_window("main").unwrap().set_focus()?;
+ let _=main.show().expect("main window");
+ let _=main.set_title("Ready").unwrap();
+ `
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(code))
+	for _, want := range []string{
+		"gourirt.WithSetup(", `_ = window1.SetTitle("Opening")`, "_ = window1.Hide()",
+		"_ = window1.SetSize(", ".SetTitle(\"Existing\")", "if _, err := gourirt.WebviewWindowBuilderFromConfig(", ".BuildOptional(); err != nil",
+		`_, _ = gourirt.NewWebviewWindowBuilder(app, "aux", "index.html").Build()`,
+		`if !ok {`, ".SetFocus(); err != nil", "if err := window1.Show(); err != nil", `if err := window1.SetTitle("Ready"); err != nil`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
 }
