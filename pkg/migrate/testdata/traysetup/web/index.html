@@ -34,6 +34,18 @@ async function main() {
   await check('remaining', () => lookup('other'))
   await check('removeOther', () => TrayIcon.removeById('other'))
   await check('removedOther', () => lookup('other'))
+  await check('page', async () => (await TrayIcon.new({ id: 'page' })).id)
+  await check('share', async () => {
+    const pixels = await image.Image.new([29, 35, 231, 255], 1, 1)
+    const copy = new image.Image(await core.invoke('share', { rid: pixels.rid }))
+    await pixels.close()
+    const rgba = Array.from(await copy.rgba())
+    await copy.close()
+    return rgba
+  })
+  await check('gone', () => lookup('page'))
+  await check('mirror', () => lookup('mirror'))
+  await check('clear', () => TrayIcon.removeById('mirror'))
   await check('removeAgain', () => TrayIcon.removeById('status'))
   await core.invoke('finish', { text: JSON.stringify(rows) })
 }

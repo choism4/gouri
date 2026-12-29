@@ -289,7 +289,28 @@ func TestMigratedTraySetup(t *testing.T) {
 	}
 	for _, version := range []string{"2.12.7", "2.13.1"} {
 		t.Run(version, func(t *testing.T) {
-			compareMigratedWebview(t, "traysetup", version, "", map[string]string{})
+			compareMigratedWebview(t, "traysetup", version, "", map[string]string{
+				"Share": `view, err := gourirt.WebviewFromContext(ctx)
+if err != nil { return 0, err }
+table, err := gourirt.ResourcesFor(view)
+if err != nil { return 0, err }
+image, err := gourirt.GetResource[*gourirt.Image](table, uint32(args.Rid))
+if err != nil { return 0, err }
+tray, ok := gourirt.TrayByID(view, "page")
+if !ok { return 0, fmt.Errorf("missing tray") }
+defer tray.Close()
+if err := tray.SetIcon(image); err != nil { return 0, err }
+removed, ok := gourirt.RemoveTrayByID(tray.AppHandle(), "page")
+if !ok { return 0, fmt.Errorf("already removed") }
+removed.Close()
+title := "Detached"
+if err := tray.SetTitle(&title); err != nil { return 0, err }
+id := "mirror"
+mirror, err := gourirt.NewTrayIcon(b.app, gourirt.TrayIconOptions{ID:&id, Icon:image})
+if err != nil { return 0, err }
+mirror.Close()
+return uint(table.Add(image)), nil`,
+			})
 		})
 	}
 }
@@ -405,7 +426,7 @@ version = "`+version+`"
 		code = strings.Replace(code, "import (", "import (\n\"github.com/choism4/gouri/pkg/ipc\"\n", 1)
 	}
 	imports := "import (\n\"os\"\n"
-	if fixture == "childviews" {
+	if fixture == "childviews" || fixture == "traysetup" {
 		imports += "gourirt \"github.com/choism4/gouri/pkg/runtime\"\n"
 	}
 	if extraImport != "" {

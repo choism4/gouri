@@ -1328,6 +1328,15 @@ return gourirt.AddTrayIcon(app, gourirt.TrayIconOptions{
 })
 ```
 
+For a command that needs to retain an icon, use `NewTrayIcon(owner, options)`.
+Its `Icon` field accepts an image from the same table as the JS image API.
+Use `TrayByID(owner, id)` to look up an icon or `RemoveTrayByID(owner, id)`
+to take it out of the application registry. Both return a handle and a
+boolean. The owner can be an app, window or webview. Close each returned
+handle. Removing the registration immediately invalidates the JS resource ID.
+The native icon lives until all remaining handles are closed. A menu can
+be replaced with `SetMenu`. Linux keeps an existing menu on `SetMenu(nil)`.
+
 Migration recognizes a static ID, the default window icon, literal
 title and tooltip, template and click flags, autosave name, a local
 menu tree and simple menu handlers. A tray menu handler receives

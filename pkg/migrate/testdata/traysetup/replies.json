@@ -60,6 +60,31 @@
     "ok": null
   },
   {
+    "name": "page",
+    "ok": "page"
+  },
+  {
+    "name": "share",
+    "ok": [
+      29,
+      35,
+      231,
+      255
+    ]
+  },
+  {
+    "name": "gone",
+    "ok": null
+  },
+  {
+    "name": "mirror",
+    "ok": "mirror"
+  },
+  {
+    "name": "clear",
+    "ok": null
+  },
+  {
     "name": "removeAgain",
     "err": "Can't find a tray associated with this id: status"
   }

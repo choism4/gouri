@@ -82,3 +82,79 @@ func TestSetupTrayIcon(t *testing.T) {
 		})
 	})
 }
+
+func TestRetainTrayAfterRemoval(t *testing.T) {
+	guitest.Headless(t, "in-memory application, tray icon, menu and event loop")
+	if _, err := gourirt.NewTrayIcon(nil, gourirt.TrayIconOptions{}); err == nil {
+		t.Fatal("icon without an app")
+	}
+	if _, ok := gourirt.TrayByID("main", "unused"); ok {
+		t.Fatal("lookup without an app")
+	}
+	if _, ok := gourirt.RemoveTrayByID(nil, "unused"); ok {
+		t.Fatal("take without an app")
+	}
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		app := traySetupApp{handle: d.handle}
+		icon := gourirt.NewImage([]byte{4, 8, 12, 255}, 1, 1)
+		id := "pending"
+		if _, err := gourirt.NewTrayIcon(app, gourirt.TrayIconOptions{ID: &id, Icon: icon, DefaultWindowIcon: true}); err == nil {
+			d.t.Fatal("accepted conflicting icon sources")
+		}
+		tr, err := gourirt.NewTrayIcon(app, gourirt.TrayIconOptions{ID: &id, Icon: icon})
+		d.ok(err)
+		if tr.ID() != id || len(d.native.Trays) != 1 {
+			d.t.Fatal("tray not registered")
+		}
+		native := d.native.Trays[0]
+		if fmt.Sprint(native.Icon) != "1x1 [4 8 12 255]" {
+			d.t.Fatal(native.Icon)
+		}
+		view, ok := tr.AppHandle().GetWebviewWindow("main")
+		if !ok {
+			d.t.Fatal("main window")
+		}
+		copy, ok := gourirt.TrayByID(view, id)
+		if !ok {
+			d.t.Fatal("missing icon")
+		}
+		defer copy.Close()
+		tr.Close()
+		tr.Close()
+		if tr.Clone() != nil {
+			d.t.Fatal("cloned a closed icon")
+		}
+		held := copy.Clone()
+		if held == nil {
+			d.t.Fatal("could not retain icon")
+		}
+		defer held.Close()
+		replacement := gourirt.NewImage([]byte{8, 4, 2, 255}, 1, 1)
+		d.ok(held.SetIcon(replacement))
+		d.ok(held.SetMenu(&gourirt.AppMenu{ID: "file", Items: []core.MenuItem{{ID: "open", Label: "Open"}}}))
+		d.ok(held.SetVisible(false))
+		if native.Visible || fmt.Sprint(native.Icon, native.Menu()) != "1x1 [8 4 2 255][Open]" {
+			d.t.Error(native.Visible, native.Icon, native.Menu())
+		}
+		d.ok(copy.SetVisible(true))
+		d.in(func() {
+			detached, ok := gourirt.RemoveTrayByID(held.AppHandle(), id)
+			if !ok {
+				d.t.Fatal("remove failed")
+			}
+			detached.Close()
+			if _, ok := gourirt.RemoveTrayByID(app, id); ok {
+				d.t.Error("removed twice")
+			}
+			if _, ok := gourirt.TrayByID(app, id); ok {
+				d.t.Error("detached icon remained registered")
+			}
+			title := "Done"
+			d.ok(held.SetTitle(&title))
+			if native.Title != title || !native.Visible {
+				d.t.Error("detached icon was closed early")
+			}
+		})
+	})
+}

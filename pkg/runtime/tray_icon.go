@@ -15,12 +15,13 @@ import (
 // TrayIconOptions describes a Tauri tray created by the backend. A nil ID
 // asks the native builder for an ID. Nil click options use the native
 // defaults. The icon may be omitted, taken from the application, or
-// supplied as PNG or ICO bytes.
+// supplied as a decoded Image, PNG or ICO bytes.
 type TrayIconOptions struct {
 	ID                                        *string
 	Menu                                      *AppMenu
 	DefaultWindowIcon                         bool
 	IconData                                  []byte
+	Icon                                      *Image
 	IconAsTemplate                            bool
 	Title, Tooltip                            *string
 	AutosaveName                              *string
@@ -58,10 +59,24 @@ func AddTrayIcon(app core.App, opts TrayIconOptions) error {
 	if err != nil {
 		return err
 	}
-	return addTrayIcon(h, opts)
+	t, err := buildTrayIcon(h, opts)
+	if err == nil {
+		t.Close()
+	}
+	return err
 }
 
-func addTrayIcon(h *tauri.AppHandle, opts TrayIconOptions) error {
+// NewTrayIcon corresponds to TrayIconBuilder::build. Besides registering
+// the icon it returns an independent handle, including its allocated ID.
+func NewTrayIcon(source any, opts TrayIconOptions) (*TrayIcon, error) {
+	m := desktopManager(source)
+	if m == nil {
+		return nil, errors.New("tray icon: expected a running desktop application")
+	}
+	return buildTrayIcon(m.AppHandle(), opts)
+}
+
+func buildTrayIcon(h *tauri.AppHandle, opts TrayIconOptions) (*TrayIcon, error) {
 	var b *tauri.TrayIconBuilder
 	if opts.ID != nil {
 		b = tauri.NewTrayIconBuilderWithID(*opts.ID)
@@ -69,19 +84,24 @@ func addTrayIcon(h *tauri.AppHandle, opts TrayIconOptions) error {
 		b = tauri.NewTrayIconBuilder()
 	}
 	defer b.Close()
-	if opts.DefaultWindowIcon {
+	if opts.Icon != nil {
+		if opts.DefaultWindowIcon || opts.IconData != nil {
+			return nil, errors.New("tray icon: Icon cannot be combined with DefaultWindowIcon or IconData")
+		}
+		b.Icon(opts.Icon.native)
+	} else if opts.DefaultWindowIcon {
 		if opts.IconData != nil {
-			return errors.New("tray icon: choose either DefaultWindowIcon or IconData")
+			return nil, errors.New("tray icon: choose either DefaultWindowIcon or IconData")
 		}
 		icon := h.DefaultWindowIcon()
 		if icon == nil {
-			return errors.New("tray icon: missing default window icon")
+			return nil, errors.New("tray icon: missing default window icon")
 		}
 		b.Icon(image.New(icon.RGBA, icon.Width, icon.Height))
 	} else if opts.IconData != nil {
 		icon, err := image.FromBytes(opts.IconData)
 		if err != nil {
-			return fmt.Errorf("tray icon: %w", err)
+			return nil, fmt.Errorf("tray icon: %w", err)
 		}
 		b.Icon(icon)
 	}
@@ -89,7 +109,7 @@ func addTrayIcon(h *tauri.AppHandle, opts TrayIconOptions) error {
 	if menu := opts.Menu; menu != nil {
 		bar, err := desktopadapter.BuildAppMenu(h, *menu)
 		if err != nil {
-			return fmt.Errorf("tray menu: %w", err)
+			return nil, fmt.Errorf("tray menu: %w", err)
 		}
 		b.Menu(bar)
 		bar.Close()
@@ -117,10 +137,9 @@ func addTrayIcon(h *tauri.AppHandle, opts TrayIconOptions) error {
 	}
 	t, err := b.Build(h)
 	if err != nil {
-		return fmt.Errorf("tray icon: %w", err)
+		return nil, fmt.Errorf("tray icon: %w", err)
 	}
-	t.Close()
-	return nil
+	return &TrayIcon{t}, nil
 }
 
 func trayAppHandle(app core.App) (*tauri.AppHandle, error) {
