@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 // ChannelPrefix is the Tauri v2 / Gouri wire prefix for IPC streaming channel tokens.
@@ -136,7 +138,7 @@ func formatChannelMessage(id uint64, index uint32, payload any, tauri bool) (str
 func encodeChannelJSON(payload any, tauri bool) (string, error) {
 	marshal := json.Marshal
 	if tauri {
-		marshal = MarshalTauriJSON
+		marshal = tauriChannelJSON
 	} else if payload != nil {
 		payload = NormalizeNilSlices(payload)
 	}
@@ -145,6 +147,27 @@ func encodeChannelJSON(payload any, tauri bool) (string, error) {
 		return "", fmt.Errorf("%s: marshal channel payload: %w", ErrCodeInternal, err)
 	}
 	return encoded, nil
+}
+
+// Match Channel::send before choosing inline or queued delivery. Interceptors
+// observe the serialized body, including its byte length. Escaping the body as
+// JavaScript here can move a message across Tauri's 8192-byte boundary.
+func tauriChannelJSON(payload any) ([]byte, error) {
+	if raw, ok := unwrapRawMessage(payload); ok {
+		data := bytes.TrimSpace(raw)
+		if len(data) == 0 {
+			return []byte("null"), nil
+		}
+		if !json.Valid(data) {
+			return nil, fmt.Errorf("invalid JSON")
+		}
+		return data, nil
+	}
+	if s, ok := payload.(string); ok {
+		return serdejson.QuoteBytes(s), nil
+	}
+	text, err := serdejson.Marshal(NormalizeTauriCollections(payload))
+	return []byte(text), err
 }
 
 // FormatChannelBinaryMessageJS is FormatChannelMessageJS for raw bytes, which
@@ -342,9 +365,11 @@ type Channel[T any] struct {
 }
 
 type channelState struct {
-	mu     sync.Mutex
-	next   uint32
-	closed bool
+	mu        sync.Mutex
+	active    int
+	endSender ChannelSender
+	next      uint32
+	closed    bool
 }
 
 // NewChannel constructs a typed Channel for callback ID id backed by sender.
@@ -396,6 +421,9 @@ func (c *Channel[T]) Bind(sender ChannelSender) {
 	if c == nil {
 		return
 	}
+	st := c.stateOrInit()
+	st.mu.Lock()
+	defer st.mu.Unlock()
 	c.sender = sender
 }
 
@@ -426,29 +454,24 @@ func (c *Channel[T]) Send(chunk T) error {
 	if !c.initialized() {
 		return fmt.Errorf("%s: channel is uninitialized", ErrCodeInvalidArgs)
 	}
-	if c.sender == nil {
-		return fmt.Errorf("%s: channel %d has no bound sender", ErrCodeInvalidTarget, c.id)
-	}
 	st := c.stateOrInit()
 	st.mu.Lock()
-	defer st.mu.Unlock()
+	if c.sender == nil {
+		st.mu.Unlock()
+		return fmt.Errorf("%s: channel %d has no bound sender", ErrCodeInvalidTarget, c.id)
+	}
 	if st.closed {
+		st.mu.Unlock()
 		return fmt.Errorf("%s: channel %d is closed", ErrCodeInvalidTarget, c.id)
 	}
 	if transport, ok := c.sender.(channelTransport); ok && c.tauri {
-		raw, binary := unwrapRawBinary(chunk)
-		data := raw.Data
-		if !binary {
-			jsonText, err := encodeChannelJSON(chunk, true)
-			if err != nil {
-				return err
-			}
-			data = []byte(jsonText)
-		}
-		index := st.next
-		st.next++
-		return transport.SendChannelMessage(uint32(c.id), index, data, binary)
+		// Like the hold in Channel::send, let an interceptor send again or
+		// close the channel without moving the end marker ahead of us.
+		st.active++
+		st.mu.Unlock()
+		return c.sendNative(st, transport, chunk)
 	}
+	defer st.mu.Unlock()
 	js, err := formatChannelMessage(c.id, st.next, chunk, c.tauri)
 	if err != nil {
 		return err
@@ -457,29 +480,75 @@ func (c *Channel[T]) Send(chunk T) error {
 	return c.sender.Eval(js)
 }
 
+func (c *Channel[T]) sendNative(st *channelState, transport channelTransport, chunk T) (err error) {
+	defer func() {
+		st.mu.Lock()
+		st.active--
+		var sender ChannelSender
+		if st.active == 0 {
+			sender, st.endSender = st.endSender, nil
+		}
+		count := st.next
+		st.mu.Unlock()
+		if sender != nil {
+			if endErr := c.sendEnd(sender, count); err == nil {
+				err = endErr
+			}
+		}
+	}()
+
+	raw, binary := unwrapRawBinary(chunk)
+	data := raw.Data
+	if !binary {
+		data, err = tauriChannelJSON(chunk)
+		if err != nil {
+			return fmt.Errorf("%s: marshal channel payload: %w", ErrCodeInternal, err)
+		}
+	}
+	st.mu.Lock()
+	index := st.next
+	st.next++
+	st.mu.Unlock()
+	return transport.SendChannelMessage(uint32(c.id), index, data, binary)
+}
+
 // Close sends Tauri's end-of-channel message so the frontend Channel
-// unregisters its callback once every earlier message was delivered. Further
+// unregisters its callback once every earlier message was delivered. With
+// native sends in progress, the last Send delivers the marker. Further
 // Sends fail. Closing twice is a no-op.
 func (c *Channel[T]) Close() error {
 	if !c.initialized() {
 		return fmt.Errorf("%s: channel is uninitialized", ErrCodeInvalidArgs)
 	}
-	if c.sender == nil {
-		return fmt.Errorf("%s: channel %d has no bound sender", ErrCodeInvalidTarget, c.id)
-	}
 	st := c.stateOrInit()
 	st.mu.Lock()
-	defer st.mu.Unlock()
+	sender := c.sender
+	if sender == nil {
+		st.mu.Unlock()
+		return fmt.Errorf("%s: channel %d has no bound sender", ErrCodeInvalidTarget, c.id)
+	}
 	if st.closed {
+		st.mu.Unlock()
 		return nil
 	}
 	st.closed = true
-	// Tauri before 2.5 has no end marker. A callback with id zero is
-	// valid in both protocols.
-	if transport, ok := c.sender.(interface{ OmitsChannelEnd() bool }); ok && c.tauri && transport.OmitsChannelEnd() {
+	if st.active > 0 {
+		st.endSender = sender
+		st.mu.Unlock()
 		return nil
 	}
-	return c.sender.Eval(formatChannelEnd(c.id, st.next))
+	count := st.next
+	st.mu.Unlock()
+	return c.sendEnd(sender, count)
+}
+
+func (c *Channel[T]) sendEnd(sender ChannelSender, count uint32) error {
+	// Tauri before 2.5 has no end marker. A callback with id zero is
+	// valid in both protocols.
+	if transport, ok := sender.(interface{ OmitsChannelEnd() bool }); ok && c.tauri && transport.OmitsChannelEnd() {
+		return nil
+	}
+	return sender.Eval(formatChannelEnd(c.id, count))
 }
 
 // UnmarshalJSON decodes a Tauri/Gouri "__CHANNEL__:<id>" string token or positive numeric ID.

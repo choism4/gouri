@@ -9,6 +9,10 @@ import (
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
 type desktopSetup struct {
+	channelHandler       string
+	channelRegistrations int
+	manualChannel        bool
+
 	uriProtocols     bool
 	protocols        []string
 	startupOptions   []string
@@ -78,7 +82,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	managed := 0
 	var pages int
 	var needsRun bool
-	var uriProtocols, startupMethods int
+	var uriProtocols, startupMethods, interceptors int
 	var resourceRequests int
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
@@ -100,6 +104,8 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			ops := fn.setupOperations(masked)
 			registrations := len(uriRegistration.FindAllStringIndex(masked, -1))
 			uriProtocols += registrations
+			channels := len(channelCall.FindAllStringIndex(masked, -1))
+			interceptors += channels
 			options := len(startupOption.FindAllStringIndex(masked, -1))
 			startupMethods += options
 			resourceRequests += len(resourceRequest.FindAllStringIndex(ops, -1))
@@ -122,7 +128,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			pages += hooks
 			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
 			needsRun = needsRun || run
-			if options == 0 && registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			if channels == 0 && options == 0 && registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -153,6 +159,10 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	if builders > 1 {
 		plan = desktopSetup{manualRun: needsRun}
 	}
+	if interceptors != plan.channelRegistrations {
+		plan.channelHandler = ""
+	}
+	plan.manualChannel = interceptors > 0 && plan.channelHandler == ""
 	plan.manualStartup = startupMethods != len(plan.startupOptions)
 	if plan.manualStartup {
 		plan.startupOptions = nil
@@ -360,6 +370,9 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			if opt := b.protocolOption(fn.body[open+1:end-1], method[1] == "register_asynchronous_uri_scheme_protocol"); opt != "" {
 				plan.protocols = append(plan.protocols, opt)
 			}
+		case "channel_interceptor":
+			plan.channelRegistrations++
+			plan.channelHandler = b.channelInterceptor(fn.body[open+1 : end-1])
 		case "invoke_handler", "plugin", "plugin_boxed":
 			// These builder methods preserve the setup callback.
 		default:

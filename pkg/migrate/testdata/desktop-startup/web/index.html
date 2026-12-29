@@ -32,6 +32,18 @@ async function run() {
       }
     }
   }
+  // Capture wire indices directly. The interceptor takes ownership of index 1.
+  const messages = []
+  let end = null
+  const id = window.__TAURI_INTERNALS__.transformCallback(({index, message, end: closed}) => {
+    if (closed) end = index
+    else messages.push([index, message.length, ...message.slice(0, 3)])
+  })
+  await core.invoke("stream", {output: "__CHANNEL__:" + id})
+  for (let i = 0; i < 100 && (end == null || messages.length < 2); i++) {
+    await new Promise(resolve => setTimeout(resolve, 30))
+  }
+  record("channel", [messages.sort((a, b) => a[0] - b[0]), end])
   await core.invoke("finish", {text: JSON.stringify(out)})
 }
 run()

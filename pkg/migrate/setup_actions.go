@@ -828,6 +828,9 @@ func (s desktopSetup) option() string {
 	for _, startup := range s.startupOptions {
 		code.WriteString(startup)
 	}
+	if s.channelHandler != "" {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithChannelInterceptor(%s))\n", s.channelHandler)
+	}
 	for _, registration := range s.protocols {
 		code.WriteString(registration)
 	}

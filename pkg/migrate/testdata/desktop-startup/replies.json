@@ -8,5 +8,6 @@
   {"name": "notes post", "args": {}, "ok": [201, ["main, POST", null, null], [0, 255, 128, 1]]},
   {"name": "media path", "args": {}, "ok": [200, ["main, GET", null, null], [47, 102, 111, 108, 100, 101, 114, 37, 50, 70, 37, 69, 68, 37, 57, 53, 37, 57, 67, 37, 50, 48, 37, 69, 65, 37, 66, 56, 37, 56, 48]]},
   {"name": "media range", "args": {}, "ok": [206, ["main, GET", "bytes=1-3", "bytes 1-3/5"], [255, 0, 128]]},
-  {"name": "media post", "args": {}, "ok": [201, ["main, POST", null, null], [0, 255, 128, 1]]}
+  {"name": "media post", "args": {}, "ok": [201, ["main, POST", null, null], [0, 255, 128, 1]]},
+  {"name": "channel", "args": {}, "ok": [[[0, 3, 0, 197, 255], [2, 4096, 42, 42, 42]], 3]}
 ]

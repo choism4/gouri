@@ -321,7 +321,14 @@ func TestMigratedDesktopStartup(t *testing.T) {
 	}
 	for _, version := range []string{"2.12.7", "2.13.1"} {
 		t.Run(version, func(t *testing.T) {
-			compareMigratedWebview(t, "desktop-startup", version, "", map[string]string{})
+			compareMigratedWebview(t, "desktop-startup", version, "bytes", map[string]string{
+				"Stream": `out, err := b.openChannel(ctx, args.Output)
+					if err != nil { return err }
+					defer out.Close()
+					if err := out.Send([]byte{0, 197, 255}); err != nil { return err }
+					if err := out.Send([]byte{1, 2, 3}); err != nil { return err }
+					return out.Send(bytes.Repeat([]byte{42}, 4096))`,
+			})
 		})
 	}
 }

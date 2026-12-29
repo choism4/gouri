@@ -29,6 +29,13 @@ fn asset(view: UriSchemeContext<'_, tauri::Wry>, req: Request<Vec<u8>>) -> Respo
 }
 
 #[tauri::command]
+fn stream(output: tauri::ipc::Channel<Vec<u8>>) {
+    output.send(vec![0, 197, 255]).unwrap();
+    output.send(vec![1, 2, 3]).unwrap();
+    output.send(vec![42; 4096]).unwrap();
+}
+
+#[tauri::command]
 fn finish(text: String) {
     println!("__WIRE__{}", text);
     std::process::exit(0)
@@ -52,6 +59,8 @@ fn main() {
             let result = asset(ctx, req);
             std::thread::spawn(move || reply.respond(result));
         })
+        .channel_interceptor(|_, _, _, _| true)
+        .channel_interceptor(|_, _, index, _| index == 1)
         .setup(|app| {
             tauri::WebviewWindowBuilder::new(
                 app,
@@ -63,7 +72,7 @@ fn main() {
             .build()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![finish])
+        .invoke_handler(tauri::generate_handler![finish, stream])
         .run(tauri::generate_context!())
         .unwrap();
 }

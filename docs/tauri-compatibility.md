@@ -549,6 +549,22 @@ For a `JavaScriptChannelId` embedded in a request struct, use
 the calling document. Decoding an ID alone leaves the callback registered.
 Close each stream you open.
 
+Use `gourirt.WithChannelInterceptor` for a Rust `Builder::channel_interceptor`.
+The last registered hook receives the sending webview, callback ID, message
+index and encoded body before inline delivery or queuing. Inspect `body.Kind`
+to select `body.JSON` (serialized text) or `body.Raw` (a byte copy). A
+`Vec<u8>` sent as JSON becomes a numeric array. Use `ipc.NewRawBinary` for
+an `InvokeResponseBody::Raw` buffer.
+
+Return `false` for normal delivery. Return `true` only when your handler
+takes responsibility for that index. The frontend `Channel` waits for
+missing indices, including before unregistering at the end. The end marker
+bypasses the interceptor. Hooks may run concurrently and may close a stream.
+The last active send delivers the end marker in that case.
+
+Migration recognizes simple predicates on the label, callback ID, index
+or body variant. Port custom delivery code as a whole in `main.go`.
+
 For Tauri v2, `gouri migrate` sets `app.tauriWindowDefaults`. An empty
 window list stays empty, explicit blank titles stay blank, and macOS title
 bar styles leave Linux decorations alone. A window with `create: false`
@@ -573,7 +589,7 @@ activation on Mac. Both default to enabled. A macOS-only reassignment
 of the same builder can include these two options. Review any other
 conditional builder code before porting it. The [desktop startup
 example](../pkg/migrate/testdata/desktop-startup) covers initialization
-in two windows and responses from two URI handlers.
+in two windows, two URI handlers and intercepted channel messages.
 
 For `Builder::setup`, migration follows a direct closure, a named function
 taking `&mut tauri::App`, or a closure forwarding its argument and result

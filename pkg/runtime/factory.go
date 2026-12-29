@@ -68,7 +68,8 @@ type ProtocolHandlerFunc func(ctx context.Context, method, rawURL string, header
 
 // AppOptions holds platform-neutral configuration passed to NewApp.
 type AppOptions struct {
-	Startup DesktopStartup
+	Startup            DesktopStartup
+	ChannelInterceptor ChannelInterceptor
 	// States contains the typed registrations added by WithState.
 	States           []StateRegistration
 	URISchemes       map[string]AsyncURIHandler

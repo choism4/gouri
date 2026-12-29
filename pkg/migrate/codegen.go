@@ -323,6 +323,9 @@ func Run(opts Options) (Report, error) {
 				warnings = append(warnings, fmt.Sprintf("port the registration of plugin %q in main.go with gourirt.RegisterPlugin(app, %s(backend)) at its original point in setup", p.name, p.setupFactory()))
 			}
 		}
+		if pluginBlock.desktop.manualChannel || len(mainWritten) == 0 && pluginBlock.desktop.channelHandler != "" {
+			warnings = append(warnings, "port channel_interceptor in main.go with gourirt.WithChannelInterceptor. Preserve the original callback ID, message index and payload format. Return true only for messages the handler consumes")
+		}
 		if pluginBlock.desktop.manualStartup || len(mainWritten) == 0 && len(pluginBlock.desktop.startupOptions) > 0 {
 			warnings = append(warnings, "port the application builder options in main.go, including WithInvokeInitializationScript in source order, WithDeviceEventFilter, WithMacOSDefaultMenu and WithActivateIgnoringOtherApps as applicable")
 		}

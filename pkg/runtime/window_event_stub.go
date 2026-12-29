@@ -2,6 +2,9 @@
 
 package runtime
 
+// ChannelInterceptor is available on the desktop.
+type ChannelInterceptor struct{}
+
 // DesktopStartup applies only to desktop webviews.
 type DesktopStartup struct{}
 
