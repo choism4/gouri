@@ -11,12 +11,13 @@ import (
 // a captured handle or a window obtained from the app handle.
 type desktopListener struct {
 	*pluginBuilder
-	app, event string
-	window     bool
-	tray, icon bool
-	native     func(string) *setupStep
-	boundValue func(string) string
-	boundLabel string
+	app, event  string
+	window      bool
+	tray, icon  bool
+	native      func(string) *setupStep
+	boundValue  func(string) string
+	boundLabel  string
+	sourceLabel string
 }
 
 func (b *pluginBuilder) menuHandler(expr string, window bool) string {
@@ -283,6 +284,9 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 			target = h.eventTarget(a[0])
 			if h.isBoundLabel(a[0]) {
 				target = h.boundLabel
+			}
+			if runLabel(a[0], h.sourceLabel) {
+				target = "delivery.Label"
 			}
 			if target == "" {
 				return "", false

@@ -156,11 +156,19 @@ func (b *pluginBuilder) runHandler(args string) (string, bool) {
 		return "", false
 	}
 	var code strings.Builder
-	code.WriteString("func(handle gourirt.AppHandle,event gourirt.RunEvent){\n")
+	code.WriteString("func(app gourirt.AppHandle,event gourirt.RunEvent){\n")
 	for _, pattern := range arms {
 		kind, ok := strings.CutPrefix(b.scope.pluginPath(pattern.variant), "tauri::RunEvent::")
 		if !ok {
 			return "", false
+		}
+		if kind == "WindowEvent" || kind == "WebviewEvent" {
+			actions := b.runDesktopEvent(kind, pattern, app)
+			if actions == "" {
+				return "", false
+			}
+			code.WriteString(actions)
+			continue
 		}
 		fields, ok := parseRunPattern(app, kind, pattern)
 		if !ok {
@@ -323,7 +331,7 @@ func (b *pluginBuilder) runActions(body string, p runPattern) string {
 			if err != nil {
 				return ""
 			}
-			fmt.Fprintf(&code, "if err:=handle.Exit(%d);err!=nil{panic(err)}\n", n)
+			fmt.Fprintf(&code, "if err:=app.Exit(%d);err!=nil{panic(err)}\n", n)
 		default:
 			if p.app == "_" || p.app == "" {
 				return ""
@@ -335,7 +343,7 @@ func (b *pluginBuilder) runActions(body string, p runPattern) string {
 			if actions == "" {
 				return ""
 			}
-			code.WriteString("app:=handle\n" + actions)
+			code.WriteString(actions)
 			return code.String()
 		}
 		body = strings.TrimSpace(body[end:])

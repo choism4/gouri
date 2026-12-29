@@ -993,10 +993,17 @@ opts = append(opts, gourirt.WithRunEvent(func(app gourirt.AppHandle, event gouri
 Migration recognizes a direct `.build(…).expect(…).run(…)` chain
 and a built app bound to a local variable before `run` or `run_return`.
 A run callback can match `Ready`, `Resumed`, `MainEventsCleared`,
-`Opened`, `Reopen`, `ExitRequested` and `Exit`. Each arm can look up a
+`Opened`, `Reopen`, `WindowEvent`, `WebviewEvent`, `ExitRequested`
+and `Exit`. Each arm can look up a
 window, change its title or visibility and emit an event. On macOS a
 `Reopen` branch can test `has_visible_windows` before showing and
 focusing a window. `Opened` can forward its URL list to the frontend.
+
+A `WindowEvent` arm can match `CloseRequested`, check the label, call
+`prevent_close` and hide that particular window. The same callback can
+allow other windows to close. The event can appear in the arm's pattern
+or in a nested match. Supported window and webview payloads include
+physical sizes, focus state and paths from a drag-and-drop event.
 
 Migration preserves supported platform conditions, the first matching
 arm and the difference between a match guard and an `if` in its body.

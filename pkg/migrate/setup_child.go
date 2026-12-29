@@ -51,17 +51,6 @@ func (s childSetup) eventHandle(name string, windows map[string]*setupStep) *set
 	return nil
 }
 
-// A callback can look up a window at delivery time. Keep a native window
-// distinct from a webview window even when their labels are identical.
-func (p *setupParser) windowLookup(expr string) (method, label string, end int) {
-	if m := nativeLookup.FindStringSubmatch(expr); m != nil && m[1] == p.app && m[2] == "get_window" {
-		arg, stop := setupArguments(expr, len(m[0])-1)
-		return "GetWindow", p.label(arg), stop
-	}
-	label, end = p.lookup(expr)
-	return "GetWebviewWindow", label, end
-}
-
 // An event listener belongs to the exact handle that registered it. The
 // callback may capture another window or child whose label is different.
 func (s childSetup) eventRegistration(stmt string, windows map[string]*setupStep) (string, bool) {

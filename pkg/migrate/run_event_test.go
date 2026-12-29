@@ -43,9 +43,9 @@ fn main(){`
 		want      []string
 		manual    bool
 	}{
-		{"adjacent binding", bound, []string{`window1.SetTitle("Background editor")`, `gourirt.WithRunEvent(`, `if !(gourirt.IsDevelopment())`, `if request.Code == nil`, `request.PreventExit()`, `handle.Exit(23)`, `app.Run()`}, false},
-		{"split builder", strings.NewReplacer("let ready=Desktop::default()", "let host=Desktop::default(); let host=host", ".build(tauri::", ";let ready=host.build(tauri::").Replace(bound), []string{`window1.SetTitle("Background editor")`, `gourirt.WithRunEvent(`, `request.PreventExit()`, `handle.Exit(23)`}, false},
-		{"chained", direct, []string{`window1.SetTitle("Background editor")`, `request.PreventExit()`, `handle.Exit(23)`}, false},
+		{"adjacent binding", bound, []string{`window1.SetTitle("Background editor")`, `gourirt.WithRunEvent(`, `if !(gourirt.IsDevelopment())`, `if request.Code == nil`, `request.PreventExit()`, `app.Exit(23)`, `app.Run()`}, false},
+		{"split builder", strings.NewReplacer("let ready=Desktop::default()", "let host=Desktop::default(); let host=host", ".build(tauri::", ";let ready=host.build(tauri::").Replace(bound), []string{`window1.SetTitle("Background editor")`, `gourirt.WithRunEvent(`, `request.PreventExit()`, `app.Exit(23)`}, false},
+		{"chained", direct, []string{`window1.SetTitle("Background editor")`, `request.PreventExit()`, `app.Exit(23)`}, false},
 		{"run return", strings.Replace(direct, ".run(", ".run_return(", 1), []string{`request.PreventExit()`, `if _, err := gourirt.RunReturn(app)`}, false},
 		{"rename", strings.Replace(direct, condition, `move |_, e| { if let Event::ExitRequested { api: request, code: None, .. } = e {request.prevent_exit()} }`, 1), []string{`ok && request.Code == nil`, `request.PreventExit()`}, false},
 		{"guarded quit", strings.Replace(direct, condition, `|a,e| if let Event::ExitRequested{api,code:status,..}=e {if status.is_some() {api.prevent_exit();}}`, 1), []string{`if request.Code != nil`, `request.PreventExit()`}, false},
@@ -67,6 +67,17 @@ fn main(){`
 		{"unknown target", strings.Replace(direct, condition, `|a,e|match e{#[cfg(mystery)] Event::Ready=>{a.exit(0)},_=>{}}`, 1), nil, true},
 		{"unsupported secondary action", strings.Replace(direct, condition, `|a,e|match e{Event::Ready=>{a.exit(0)},Event::Resumed=>{save();},_=>{}}`, 1), nil, true},
 		{"other arm", strings.Replace(direct, "_=>{}", "Event::Exit=>{save();}, _=>{}", 1), nil, true},
+		{"close by label", strings.Replace(direct, condition, `|a,e|match e{
+			Event::WindowEvent{event:tauri::WindowEvent::CloseRequested{api,..},label,..} if label=="main"=>{
+				api.prevent_close();
+				if let Some(w)=a.get_webview_window(&label){let _=w.hide();let _=w.emit_to(&label,"hidden",label);}
+			}
+			_=>()}`, 1), []string{`delivery.Label == "main"`, `delivery.Event.(gourirt.WindowEventCloseRequested)`, `request.PreventClose()`, `app.GetWebviewWindow(delivery.Label)`, `window.Hide()`, `gourirt.EmitTo(window, delivery.Label, "hidden", delivery.Label)`}, false},
+		{"nested close", strings.Replace(direct, condition, `|_,ev| if let Event::WindowEvent{event:msg,..}=ev{if let tauri::WindowEvent::CloseRequested{api,..}=msg{api.prevent_close()}}`, 1), []string{`request.PreventClose()`}, false},
+		{"unknown close", strings.Replace(direct, condition, `|a,e|match e{Event::WindowEvent{event:tauri::WindowEvent::CloseRequested{api,..},..}=>{other.prevent_close();},_=>{}}`, 1), nil, true},
+		{"bad label", strings.Replace(direct, condition, `|a,e|match e{Event::WindowEvent{event:tauri::WindowEvent::Destroyed,label,..} if other=="one"=>{let _=a.emit("gone",label);},_=>{}}`, 1), nil, true},
+		{"bad receiver", strings.Replace(direct, condition, `|a,e|match e{Event::WindowEvent{event:tauri::WindowEvent::Destroyed,label,..}=>{let _=other.emit("gone",label);},_=>{}}`, 1), nil, true},
+		{"wrong event", strings.Replace(direct, condition, `|a,e|match e{Event::WebviewEvent{event:tauri::WindowEvent::Destroyed,label,..}=>{let _=a.emit("gone",label);},_=>{}}`, 1), nil, true},
 		{"unknown condition", strings.Replace(direct, "code.is_none()", "!allow_quit()", 1), nil, true},
 		{"other receiver", strings.Replace(direct, "handle.exit", "another.exit", 1), nil, true},
 		{"unknown action", strings.Replace(direct, "handle.exit(23)", "save()", 1), nil, true},
@@ -107,7 +118,28 @@ fn main(){
    RunEvent::ExitRequested{..}=>{let _=app.emit("quit",());}
    RunEvent::Resumed=>{let _=app.emit("resume",true);}
    RunEvent::Exit=>{let _=app.emit("exit",());}
-   _=>{}
+   RunEvent::WindowEvent{event:tauri::WindowEvent::Focused(false),label,..} if label=="main"=>{
+     let _=app.emit("blur",label.clone());
+   }
+   RunEvent::WindowEvent{event:tauri::WindowEvent::Focused(value),..}=>{
+     let _=app.emit("focus",value);
+   }
+   RunEvent::WindowEvent{ref label,event:tauri::WindowEvent::Moved(point),..}=>{
+     let _=app.emit_to(label,"move",point);
+   }
+   RunEvent::WindowEvent{label:ref name,event:msg,..}=>{
+     if name=="main"{
+       match msg{
+         tauri::WindowEvent::Resized(size)=>{let _=app.emit("size",size);}
+         tauri::WindowEvent::Destroyed=>{let _=app.emit("closed",name);}
+         _=>()
+       }
+     }
+   }
+   RunEvent::WebviewEvent{label,event:tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop{paths,..}),..}=>{
+      let _=app.emit("dropped",(label,paths));
+   }
+   _=>()
  });
 }`
 	report, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
@@ -132,6 +164,7 @@ type editor struct{gourirt.WebviewWindow; app *session}
 func (s *session) GetWebviewWindow(label string)(gourirt.WebviewWindow,bool){return s.window,label=="main" && s.window!=nil}
 func (w *editor) Show()error{w.app.events=append(w.app.events,"show");return nil}
 func (w *editor) SetFocus()error{w.app.events=append(w.app.events,"focus");return nil}
+func (s *session) EmitTo(dst gourirt.EventTarget,name string,payload any)error{s.events=append(s.events,dst.Label,name,payload);return nil}
 func (s *session) Emit(name string,payload any) error{s.events=append(s.events,name,payload);return nil}
 func TestSession(t *testing.T){
  handler:=` + main[offset:end-1] + `
@@ -146,8 +179,18 @@ func TestSession(t *testing.T){
  handler(app,gourirt.RunEventExitRequested{})
  code:=int32(0)
  handler(app,gourirt.RunEventExitRequested{Code:&code})
+ size:=gourirt.PhysicalSize{Width:900,Height:610}
+ for _,label:=range []string{"preview","main"} {
+  for _,event:=range []gourirt.WindowEvent{gourirt.WindowEventFocused{},gourirt.WindowEventResized{Size:size},gourirt.WindowEventDestroyed{}}{
+   handler(app,gourirt.RunEventWindowEvent{Label:label,Event:event})
+  }
+ }
+ point:=gourirt.PhysicalPosition{X:70,Y:100}
+ handler(app,gourirt.RunEventWindowEvent{Label:"main",Event:gourirt.WindowEventMoved{Position:point}})
+ paths:=[]string{"notes.txt","todo.txt"}
+ handler(app,gourirt.RunEventWebviewEvent{Label:"notes",Event:gourirt.WebviewEventDragDrop{Event:gourirt.DragDropEventDrop{Paths:paths}}})
  handler(app,gourirt.RunEventExit{})
- want:=[]any{"show","focus","visible",true,"files",files,"resume",true,"last",nil,"quit",nil,"exit",nil}
+ want:=[]any{"show","focus","visible",true,"files",files,"resume",true,"last",nil,"quit",nil,"focus",false,"blur","main","size",size,"closed","main","main","move",point,"dropped",[]any{"notes",paths},"exit",nil}
  if !reflect.DeepEqual(app.events,want){t.Fatalf("got %v, want %v",app.events,want)}
 }
 `

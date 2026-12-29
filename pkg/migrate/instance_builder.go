@@ -23,6 +23,8 @@ type launchListener struct {
 	app, args, cwd string
 	links          string // OpenUrlEvent, instead of single-instance arguments
 	urls           string // URL list bound by RunEvent::Opened
+	sourceLabel    string // window or webview label from the run event
+	desktop        *desktopEventArm
 }
 
 // A second launch runs on the original process. In particular, the
@@ -55,11 +57,38 @@ func (b *pluginBuilder) instanceHandler(expr string) string {
 }
 
 func (h launchListener) windowName(name string) bool {
-	return name != "" && name != "_" && name != h.app && name != h.args && name != h.cwd && name != h.links && name != h.urls
+	if h.desktop != nil && (name == h.desktop.api || h.desktop.values[name] != "") {
+		return false
+	}
+	return name != "" && name != "_" && name != h.app && name != h.args && name != h.cwd && name != h.links && name != h.urls && name != h.sourceLabel
+}
+
+// Resolve either kind of window on delivery. An event label is a local
+// Rust binding and takes precedence over a module constant.
+func (h launchListener) windowLookup(expr string) (method, label string, end int) {
+	method = "GetWebviewWindow"
+	m := setupLookup.FindStringSubmatch(expr)
+	if m == nil {
+		m = nativeLookup.FindStringSubmatch(expr)
+		if m == nil || m[2] != "get_window" {
+			return "", "", 0
+		}
+		method = "GetWindow"
+	}
+	if m[1] != h.app || h.app == "_" {
+		return "", "", 0
+	}
+	arg, end := setupArguments(expr, len(m[0])-1)
+	if end == 0 {
+		return "", "", 0
+	}
+	if runLabel(arg, h.sourceLabel) {
+		return method, "delivery.Label", end
+	}
+	return method, h.label(arg), end
 }
 
 func (h launchListener) block(body, window string) string {
-	p := setupParser{pluginBuilder: h.pluginBuilder, app: h.app}
 	var code strings.Builder
 	for body != "" {
 		if guard := setupIfLet.FindStringSubmatch(body); guard != nil {
@@ -67,7 +96,7 @@ func (h launchListener) block(body, window string) string {
 				return ""
 			}
 			expr := body[len(guard[0]):]
-			lookup, label, end := p.windowLookup(expr)
+			lookup, label, end := h.windowLookup(expr)
 			block, tail, ok := eventBlock(strings.TrimSpace(expr[end:]))
 			if label == "" || !ok {
 				return ""
@@ -92,7 +121,7 @@ func (h launchListener) block(body, window string) string {
 				if window != "" || !h.windowName(decl[1]) {
 					return ""
 				}
-				lookup, label, end := p.windowLookup(stmt)
+				lookup, label, end := h.windowLookup(stmt)
 				stop, ok := consumeBuilderResult(stmt, end)
 				if label == "" || !ok || stop != len(stmt) || stmt[stop-1] == '?' {
 					return ""
@@ -104,7 +133,12 @@ func (h launchListener) block(body, window string) string {
 		}
 		receiver, end := readIdent(stmt, 0)
 		tail := strings.TrimSpace(stmt[end:])
-		if receiver == "" || receiver != h.app && receiver != window {
+		if h.desktop != nil && receiver != "" && receiver != "_" && receiver == h.desktop.api && preventClose.MatchString(tail) {
+			h.desktop.used = true
+			code.WriteString("if err:=request.PreventClose();err!=nil{panic(err)}\n")
+			continue
+		}
+		if receiver == "" || receiver == "_" || receiver != h.app && receiver != window {
 			return ""
 		}
 		if h.links != "" && h.links != "_" && strings.Join(strings.Fields(tail), "") == ".unlisten("+h.links+".id())" {
@@ -117,7 +151,7 @@ func (h launchListener) block(body, window string) string {
 		// A chained lookup must happen at this call, even when a
 		// previous statement also looked up a window of the same label.
 		direct := false
-		if lookup, label, pos := p.windowLookup(stmt); label != "" {
+		if lookup, label, pos := h.windowLookup(stmt); label != "" {
 			stop, ok := consumeBuilderResult(stmt, pos)
 			if !ok || stmt[stop-1] == '?' {
 				return ""
@@ -133,7 +167,7 @@ func (h launchListener) block(body, window string) string {
 			}
 		}
 		if call == "" {
-			listener := desktopListener{pluginBuilder: h.pluginBuilder, app: receiver, event: "_", boundValue: h.payload}
+			listener := desktopListener{pluginBuilder: h.pluginBuilder, app: receiver, event: "_", boundValue: h.payload, sourceLabel: h.sourceLabel}
 			if target == "window" && !direct {
 				listener.boundLabel = "window.Label()"
 			}
@@ -181,6 +215,14 @@ func (h launchListener) payload(expr string) string {
 }
 
 func (h launchListener) value(expr string) string {
+	if runLabel(expr, h.sourceLabel) {
+		return "delivery.Label"
+	}
+	if h.desktop != nil {
+		if v := h.desktop.payload(expr); v != "" {
+			return v
+		}
+	}
 	s := strings.TrimPrefix(strings.Join(strings.Fields(expr), ""), "&")
 	s = strings.TrimSuffix(s, ".clone()")
 	if h.urls != "" && h.urls != "_" && s == h.urls {

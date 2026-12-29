@@ -14,7 +14,7 @@ var (
 	eventIfLet     = regexp.MustCompile(`^if\s+let\s+`)
 	eventSource    = regexp.MustCompile(`^=\s*([a-zA-Z_]\w*)\s*`)
 	eventMatch     = regexp.MustCompile(`^match\s+([a-zA-Z_]\w*)\s*`)
-	emptyMatchArm  = regexp.MustCompile(`^_\s*=>\s*\{\s*\}\s*,?$`)
+	emptyMatchArm  = regexp.MustCompile(`^_\s*=>\s*(?:\{\s*\}|\(\s*\))\s*,?$`)
 	labelGuard     = regexp.MustCompile(`^if\s+([a-zA-Z_]\w*)\s*\.\s*label\s*\(\s*\)\s*(==|!=)\s*`)
 	preventClose   = regexp.MustCompile(`^\.\s*prevent_close\s*\(\s*\)$`)
 )
@@ -348,33 +348,39 @@ func (b *pluginBuilder) desktopEventHandler(expr string, bindings map[string]*se
 		if actions == "" {
 			return ""
 		}
-		request := "_"
-		if arm.used || arm.drag != "" {
-			request = "request"
-		}
-		fmt.Fprintf(&code, "if %s,ok:=event.(%s);ok%s%s{\n", request, arm.kind, outer, arm.guard)
-		if arm.drag != "" {
-			drop := "_"
-			if arm.used {
-				drop = "drop"
-			}
-			fmt.Fprintf(&code, "if %s,ok:=request.Event.(%s);ok{\n", drop, arm.drag)
-		}
-		if inner != "" {
-			actions = "if " + strings.TrimPrefix(inner, " && ") + "{\n" + actions + "}\n"
-		}
-		code.WriteString(actions)
-		// Once a pattern matches, a failed label check in its body
-		// must not fall through into another Rust match arm.
-		if len(arms) > 1 {
-			code.WriteString("return\n")
-		}
-		if arm.drag != "" {
-			code.WriteString("}\n")
-		}
-		code.WriteString("}\n")
+		arm.writeMatch(&code, "event", outer, inner, actions, len(arms) > 1)
 	}
 	return code.String() + "}"
+}
+
+// Builder callbacks and application run callbacks share the same event
+// variants and guard semantics, including nested drag-and-drop patterns.
+func (arm *desktopEventArm) writeMatch(code *strings.Builder, source, outer, inner, actions string, stop bool) {
+	request := "_"
+	if arm.used || arm.drag != "" {
+		request = "request"
+	}
+	fmt.Fprintf(code, "if %s,ok:=%s.(%s);ok%s%s{\n", request, source, arm.kind, outer, arm.guard)
+	if arm.drag != "" {
+		drop := "_"
+		if arm.used {
+			drop = "drop"
+		}
+		fmt.Fprintf(code, "if %s,ok:=request.Event.(%s);ok{\n", drop, arm.drag)
+	}
+	if inner != "" {
+		actions = "if " + strings.TrimPrefix(inner, " && ") + "{\n" + actions + "}\n"
+	}
+	code.WriteString(actions)
+	// Once a pattern matches, a failed label check in its body
+	// must not fall through into another Rust match arm.
+	if stop {
+		code.WriteString("return\n")
+	}
+	if arm.drag != "" {
+		code.WriteString("}\n")
+	}
+	code.WriteString("}\n")
 }
 
 func (b *pluginBuilder) eventStatements(arm *desktopEventArm, statements string, resolve func(string) string, isWebview func(string) bool) string {
