@@ -729,6 +729,15 @@ JavaScript string includes the JSON quotes. For objects, decode the JSON
 before reading properties since the engine may vary the key order.
 `Print` and `ClearAllBrowsingData` also use the attached webview.
 
+Both `gourirt.Webview` and `gourirt.WebviewWindow` expose `WebviewCookies`.
+Use `CookiesForURL(absoluteURL)` for the HTTP or HTTPS address you need,
+`Cookies()` for the complete webview store, and `SetCookie` or
+`DeleteCookie` with a `gourirt.Cookie`. The browser applies the domain,
+path and other attributes. A missing attribute is `nil`. Cookie results
+from an empty store are non-nil empty slices. On Windows read cookies
+in an async command or worker goroutine so WebView2 can finish the
+request on the UI thread. The HTTP client plugin has a separate store.
+
 Use `gourirt.WindowControls` for operations common to a `Window` and a
 `WebviewWindow`. For example, a backend can set a minimum width in logical
 units and an independent height limit in physical pixels.

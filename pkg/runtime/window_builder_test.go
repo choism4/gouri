@@ -6,7 +6,9 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
@@ -314,5 +316,83 @@ func TestReparentIntoPairedWindow(t *testing.T) {
 	}
 	if err := child.Reparent(main); err == nil || err.Error() != "cannot reparent when using a WebviewWindow" || child.WindowLabel() != "frame" {
 		t.Errorf("moved a child to a paired window without unstable support: %s, %v", child.WindowLabel(), err)
+	}
+}
+
+func TestWebviewCookieHandles(t *testing.T) {
+	guitest.Headless(t, "round-trip preferences on an in-memory webview")
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if _, err = tauri.NewWebviewWindowBuilder(app.Handle(), "prefs", tauriutils.DefaultWebviewUrl()).Build(); err != nil {
+		t.Fatal(err)
+	}
+	h := appHandle{app.Handle()}
+	view, ok := h.GetWebview("prefs")
+	if !ok {
+		t.Fatal("missing view")
+	}
+	win, ok := h.GetWebviewWindow("prefs")
+	if !ok {
+		t.Fatal("missing window")
+	}
+	for _, store := range []WebviewCookies{view, win} {
+		got, err := store.Cookies()
+		if err != nil || got == nil || len(got) != 0 {
+			t.Fatal(got, err)
+		}
+		if _, err := store.CookiesForURL("relative"); err == nil {
+			t.Error("accepted a relative URL")
+		}
+	}
+	pref := func() Cookie {
+		host, path := ".ui.example.invalid", "/docs"
+		expiry := time.Unix(1893456000, 0).UTC()
+		maxAge := CookieDuration{Seconds: 3600, Nanos: 23}
+		secure, only, part := true, false, false
+		site := SameSiteStrict
+		return Cookie{Name: "theme", Value: "blue", Domain: &host, Path: &path, Expires: &expiry, MaxAge: &maxAge, Secure: &secure, HTTPOnly: &only, Partitioned: &part, SameSite: &site}
+	}
+	change := func(c Cookie) {
+		*c.Domain = "changed.invalid"
+		*c.Path = "/"
+		*c.Secure = false
+		*c.HTTPOnly = true
+		*c.MaxAge = CookieDuration{}
+		*c.Expires = time.Time{}
+		*c.SameSite = SameSiteLax
+		*c.Partitioned = true
+	}
+	c := pref()
+	if err := view.SetCookie(c); err != nil {
+		t.Fatal(err)
+	}
+	change(c)
+	got, err := win.CookiesForURL("https://ui.example.invalid/docs/start")
+	if err != nil || !reflect.DeepEqual(got, []Cookie{pref()}) {
+		t.Fatal("cookie was not copied on write", err)
+	}
+	change(got[0])
+	got, err = view.Cookies()
+	if err != nil || !reflect.DeepEqual(got, []Cookie{pref()}) {
+		t.Fatal("cookie was not copied on read", err)
+	}
+	if err := win.DeleteCookie(got[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := view.CookiesForURL("https://ui.example.invalid/docs"); err != nil || got == nil || len(got) != 0 {
+		t.Fatal(got, err)
+	}
+	plain := Cookie{Name: "language", Value: "ko"}
+	if err := win.SetCookie(plain); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = win.Cookies(); err != nil || !reflect.DeepEqual(got, []Cookie{plain}) {
+		t.Fatal("omitted attributes changed", err)
+	}
+	if err := view.DeleteCookie(plain); err != nil {
+		t.Fatal(err)
 	}
 }

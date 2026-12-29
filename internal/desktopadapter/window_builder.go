@@ -559,6 +559,22 @@ func (w *ManagedWebviewWindow) URL() (string, error) {
 	return WebviewURL(w.Webview)
 }
 
+func WebviewCookiesForURL(v *tauri.Webview, raw string) ([]tauriruntime.Cookie, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	return v.CookiesForURL(u)
+}
+
+func (w *ManagedWebviewWindow) CookiesForURL(raw string) ([]tauriruntime.Cookie, error) {
+	return WebviewCookiesForURL(w.Webview, raw)
+}
+
+func (w *ManagedWebview) CookiesForURL(raw string) ([]tauriruntime.Cookie, error) {
+	return WebviewCookiesForURL(w.Webview, raw)
+}
+
 func (w *ManagedWebviewWindow) Navigate(raw string) error {
 	return NavigateWebview(w.Webview, raw)
 }

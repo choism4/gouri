@@ -130,6 +130,7 @@ type WindowParent = desktopadapter.WindowParent
 // Its methods use the Tauri dispatcher, including errors from window operations.
 // GetWebviewWindow does not match a window that also hosts a child webview.
 type WebviewWindow interface {
+	WebviewCookies
 	WindowParent
 	WebviewInspector
 	WindowControls
