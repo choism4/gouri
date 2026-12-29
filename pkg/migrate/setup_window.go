@@ -167,7 +167,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 				plan.runMode = mode
 				valid := builderStart != 0
 				if valid {
-					plan.runHandler, valid = b.runHandler(args)
+					plan.runHandler, valid = b.desktopRunHandler(modules, masked, builderStart, args)
 				}
 				plan.manualRun = !valid
 			}

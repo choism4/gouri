@@ -210,9 +210,19 @@ func (b *pluginBuilder) runHandler(args string) (string, bool) {
 	if closure == nil || closure[2] == "" {
 		return "", false
 	}
-	app, event := closure[1], closure[2]
-	body := strings.TrimSpace(args[len(closure[0]):])
+	return b.runCallbackBody(closure[1], closure[2], strings.TrimSpace(args[len(closure[0]):]))
+}
+
+func (b pluginBuilder) runCallbackBody(app, event, body string) (string, bool) {
 	if inner, rest, ok := eventBlock(body); ok && rest == "" {
+		for strings.HasPrefix(inner, "use") && len(inner) > 3 && isSpace(inner[3]) {
+			end, _ := skipRustSemicolonItem(inner, 3)
+			if end <= 3 || inner[end-1] != ';' {
+				return "", false
+			}
+			b.scope = b.scope.withImports([]string{inner[3:end]})
+			inner = strings.TrimSpace(inner[end:])
+		}
 		body = strings.TrimSpace(strings.TrimSuffix(inner, ";"))
 		if body == "" {
 			return "", true

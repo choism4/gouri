@@ -1101,6 +1101,11 @@ opts = append(opts, gourirt.WithRunEvent(func(app gourirt.AppHandle, event gouri
 
 Migration recognizes a direct `.build(…).expect(…).run(…)` chain
 and a built app bound to a local variable before `run` or `run_return`.
+The callback can be an inline closure, a named function taking
+`&tauri::AppHandle` and `tauri::RunEvent`, or a closure that forwards
+both arguments unchanged to that function. Aliases are resolved where
+the callback is defined. A wrapper with additional actions needs a
+manual port.
 If the original app discards the status from `run_return`, the generated
 main also returns normally. To pass it to the calling process, use
 `std::process::exit(app.run_return(callback))` or bind the result and
