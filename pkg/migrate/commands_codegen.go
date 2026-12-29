@@ -80,8 +80,6 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 		}
 		fmt.Fprintf(buf, "target.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any,error) {\n", cmd.Name)
 		args := "ctx"
-		checkAt := cmd.webviewWindowIndex()
-		const checkWindow = "if err:=tauricmd.RequireWebviewWindow(ctx);err!=nil{return nil,err}\n"
 		takesRequest := cmd.takesRequest()
 		if len(cmd.Params) > 0 || takesRequest {
 			fmt.Fprintf(buf, "request:=tauricmd.NewRequest(ctx,%q,payload)", cmd.Name)
@@ -103,18 +101,13 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			}
 		}
 		if len(cmd.Params) > 0 {
-			diagnostic := cmd.Name
-			if cmd.RenameLiteral != "" {
-				diagnostic = cmd.RenameLiteral
-			}
+			diagnostic := cmd.diagnosticName()
 			fmt.Fprintf(buf, "in:=request.Args(%q)\nvar args %s\n", diagnostic, plan.argsStructMap[cmd.GoMethodName])
 			if hasCommandChannels([]RustCommand{cmd}) {
 				buf.WriteString("if backend.trackChannels { var finishChannels func(); ctx,finishChannels=in.TrackChannels(ctx);defer finishChannels() }\n")
 			}
 			for i, p := range cmd.Params {
-				if i == checkAt {
-					buf.WriteString(checkWindow)
-				}
+				cmd.emitInjected(buf, i)
 				if p.isChannel() {
 					fmt.Fprintf(buf, "if err:=in.DecodeChannel(%q,&args.%s);err!=nil{return nil,err}\n", p.JSONName, p.GoName)
 					continue
@@ -123,8 +116,11 @@ func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBac
 			}
 			args += ",args"
 		}
-		if checkAt == len(cmd.Params) {
-			buf.WriteString(checkWindow)
+		cmd.emitInjected(buf, len(cmd.Params))
+		for _, p := range cmd.InjectedParams {
+			if p.injectedKind == "State" {
+				args += "," + p.GoName
+			}
 		}
 		call := "backend." + cmd.GoMethodName + "(" + args + ")"
 		switch {

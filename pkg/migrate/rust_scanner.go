@@ -116,6 +116,7 @@ type rawRustCommand struct {
 }
 
 type rawCommandParam struct {
+	stateType    string
 	declared     bool
 	injectedKind string
 	channel      bool
@@ -1414,13 +1415,18 @@ func finishRustScan(raw rawRustScan, forBackend bool) RustScanResult {
 				if kind == "Request" {
 					typ = "tauricmd.Request"
 				}
+				key := rp.rustName
+				if kind == "State" {
+					key = rp.jsonName
+				}
 				cmd.InjectedParams = append(cmd.InjectedParams, RustParam{
+					bindingExpr:  rp.stateType,
 					injectedKind: kind,
 					beforeArg:    len(cmd.Params),
 					GoType:       typ,
 					RustName:     rp.rustName,
 					GoName:       rp.goName,
-					JSONName:     rp.rustName,
+					JSONName:     key,
 					RustType:     rp.rustType,
 				})
 				continue

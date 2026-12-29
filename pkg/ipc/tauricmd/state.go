@@ -2,10 +2,24 @@ package tauricmd
 
 import (
 	"context"
+	"sync"
 
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/ipc"
 )
+
+// Mutex is a std::sync::Mutex<T> command state. Lock the pointer returned
+// by State.Inner before using Value. Never copy an initialized mutex.
+type Mutex[T any] struct {
+	sync.Mutex
+	Value T
+}
+
+// RwLock is a std::sync::RwLock<T> command state. Use RLock for readers.
+type RwLock[T any] struct {
+	sync.RWMutex
+	Value T
+}
 
 // State holds a reference to the application's managed value. It is never
 // decoded from a frontend payload.

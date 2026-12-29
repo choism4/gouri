@@ -830,6 +830,39 @@ reason before calling the native prompt because the platform raises an
 exception for it. The tests check option handling and simulate replies.
 Check an actual prompt, cancellation and success on a Mac with Touch ID.
 
+### Shared application state
+
+Use `gourirt.WithState(value)` for Tauri's `Builder::manage`. The value
+is available before setup. From a setup callback, `gourirt.Manage(app,
+value)` returns false if the type is already registered. Windows and
+webviews belonging to the same app see the same value. In Go, give
+different state types distinct names even if they have identical fields.
+
+For a Rust argument `counter: State<'_, Mutex<i32>>`, the generated Go
+method takes a separate `stateCounter tauricmd.State[tauricmd.Mutex[int32]]`.
+The frontend passes only the ordinary command arguments. For example, the
+Go body of a command that adds a delta and returns an i32 can use the
+following code.
+
+```go
+counter := stateCounter.Inner()
+counter.Lock()
+defer counter.Unlock()
+counter.Value += int32(args.Delta)
+return int(counter.Value), nil
+```
+
+Calls to `gourirt.TryState[T](app)` and `tauricmd.StateFromContext[T](ctx,
+key, command)` access the same registration. `gourirt.Unmanage[T](app)`
+removes it. References held by earlier Go calls remain valid. A missing
+state rejects the invocation at its position in the original argument list.
+
+Migration recognizes direct builder and setup registrations with integer,
+boolean and owned string literals, including `std::sync::Mutex` and
+`std::sync::RwLock` around those values. Port custom initializers such as
+database connections in Go and register the generated state types before
+the corresponding command runs. Go locks do not implement Rust poisoning.
+
 ### Desktop app menus
 
 The desktop builder creates Tauri's built-in menu on macOS, including the

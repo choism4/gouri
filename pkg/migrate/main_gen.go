@@ -119,6 +119,12 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 		pluginImport += "\n\t\"github.com/choism4/gouri/pkg/tauriplugin/" + driver + "\""
 	}
 	desktopOptions := pluginBlock.desktop.option()
+	for _, v := range pluginBlock.desktop.managedValues() {
+		if strings.HasPrefix(v, "tauricmd.") {
+			channelImport = "\n\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\""
+			break
+		}
+	}
 	menuHelper := ""
 	if strings.Contains(desktopOptions, "menuBool(") {
 		menuHelper = "func menuBool(value bool) *bool {return &value}\n\n"

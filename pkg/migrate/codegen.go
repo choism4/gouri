@@ -311,6 +311,9 @@ func Run(opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
+		if pluginBlock.desktop.manualState || len(mainWritten) == 0 && len(pluginBlock.desktop.managedValues()) > 0 {
+			warnings = append(warnings, "port Rust manage calls to gourirt.WithState in main.go, or gourirt.Manage during setup, using the types of the generated State arguments")
+		}
 		if pluginBlock.desktop.manualMenu || len(mainWritten) == 0 && pluginBlock.desktop.menu != "" {
 			warnings = append(warnings, "port the Rust application menu to gourirt.WithAppMenu in main.go, including conditional items and native IDs")
 		}
@@ -434,6 +437,7 @@ func GenerateBackendGoWithTypes(pkgName string, structs []RustStruct, enums []Ru
 }
 
 type normalizedCodegenPlan struct {
+	states        []managedType
 	structs       []RustStruct
 	enums         []RustEnum
 	typeAliases   []RustTypeAlias
@@ -519,6 +523,7 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		cmd.GoMethodName = methods.take(cmd.GoMethodName)
 
 		cp := cmd
+		cp.InjectedParams = slices.Clone(cmd.InjectedParams)
 		cp.Params = make([]RustParam, len(cmd.Params))
 		copy(cp.Params, cmd.Params)
 		for i := range cp.Params {
@@ -588,7 +593,14 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 	// bindings use encoding/json, which only accepts strings and integers.
 	sanitizeMapKeyTypes(cleanAliases, cleanStructs, cleanCmds, appCommands)
 
+	var states []managedType
+	if appCommands {
+		var notes []string
+		states, notes = bindCommandStates(cleanCmds, declared, cleanStructs, cleanEnums)
+		warnings = append(warnings, notes...)
+	}
 	return normalizedCodegenPlan{
+		states:        states,
 		structs:       cleanStructs,
 		enums:         cleanEnums,
 		typeAliases:   cleanAliases,
@@ -821,7 +833,7 @@ func generateBackendGoWithFallback(
 		if appCommands {
 			needsProfile = needsProfile || strings.Contains(cmd.platform, developmentGuard)
 			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS") || strings.Contains(cmd.floatRoundtrip, "runtime.GOOS") || strings.Contains(cmd.arbitraryPrecision, "runtime.GOOS")
-			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.ReturnsIPCResponse
+			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.hasState() || cmd.ReturnsIPCResponse
 			continue
 		}
 		if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
@@ -931,6 +943,9 @@ func generateBackendGoWithFallback(
 		serde.methods(&buf, s)
 	}
 
+	for _, t := range plan.states {
+		fmt.Fprintf(&buf, "// %s holds application state for Rust %s. Port its fields here.\ntype %s struct{}\n\n", t.name, collapseSpaces(t.rust), t.name)
+	}
 	buf.WriteString("// MigratedBackend hosts Go command stubs migrated from Tauri #[tauri::command] handlers.\n")
 	buf.WriteString("//\n")
 	buf.WriteString("// RegisterMigratedCommands binds these methods to a Gouri app or IPC router.\n")
@@ -984,6 +999,13 @@ func generateBackendGoWithFallback(
 		if len(cmd.Params) > 0 {
 			sigParams += fmt.Sprintf(", args %s", argsStruct)
 		}
+		if appCommands {
+			for _, ip := range cmd.InjectedParams {
+				if ip.injectedKind == "State" {
+					sigParams += ", " + ip.GoName + " tauricmd.State[" + ip.GoType + "]"
+				}
+			}
+		}
 		if cmd.GoReturn != "" {
 			fmt.Fprintf(&buf, "func (b *MigratedBackend) %s(%s) (%s, error) {\n", cmd.GoMethodName, sigParams, cmd.GoReturn)
 		} else {
@@ -1013,7 +1035,7 @@ func generateBackendGoWithFallback(
 			for _, ip := range cmd.InjectedParams {
 				if appCommands {
 					switch ip.injectedKind {
-					case "Request":
+					case "Request", "State":
 						continue
 					case "AppHandle":
 						fmt.Fprintf(&buf, "\t// Use b.app for the injected AppHandle %s.\n", ip.RustName)
@@ -1226,6 +1248,9 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 	if inputs.target {
 		buf.WriteString("\"runtime\"\n")
 	}
+	if appCommands && !needsJSON && slices.ContainsFunc(plan.commands, RustCommand.hasState) {
+		buf.WriteString("\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
+	}
 	if needsJSON {
 		if appCommands {
 			buf.WriteString("\"github.com/choism4/gouri/pkg/ipc\"\n\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
@@ -1291,6 +1316,13 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 				buf.WriteString("\t}\n")
 			}
 			callArgs = "context.Background(), decoded"
+		}
+		if appCommands {
+			for _, ip := range cmd.InjectedParams {
+				if ip.injectedKind == "State" {
+					callArgs += ",tauricmd.State[" + ip.GoType + "]{}"
+				}
+			}
 		}
 		assignOp := ":="
 		if len(cmd.Params) > 0 {

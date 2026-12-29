@@ -9,6 +9,8 @@ import (
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
 type desktopSetup struct {
+	managed          []string
+	manualState      bool
 	steps            []*setupStep
 	manual           bool
 	nativeListeners  bool
@@ -52,6 +54,7 @@ var (
 func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 	var plan desktopSetup
 	builders := 0
+	managed := 0
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
 		if m.path != "crate" {
@@ -74,7 +77,9 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 			native := hasSetupCall && mentionsSetupListener(masked)
 			listeners := windowListener.MatchString(masked)
 			menu, menuEvents := appMenuCall.MatchString(masked), appMenuListener.MatchString(masked)
-			if !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			count := len(manageCall.FindAllStringIndex(masked, -1))
+			managed += count
+			if count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -92,6 +97,7 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 	if builders > 1 {
 		plan = desktopSetup{}
 	}
+	plan.manualState = managed > len(plan.managedValues())
 	plan.tray = hasTray
 	plan.nativeListeners = hasNativeListeners
 	plan.manualTrayEvents = hasTrayEvents && len(plan.trayEvents) == 0 && !plan.setupTrayEvents
@@ -211,7 +217,11 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 				plan.events = nil
 			}
 			return plan
-		case "invoke_handler", "plugin", "manage", "on_page_load":
+		case "manage":
+			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
+				plan.managed = append(plan.managed, v)
+			}
+		case "invoke_handler", "plugin", "on_page_load":
 			// These builder methods preserve the setup callback.
 		default:
 			return desktopSetup{}

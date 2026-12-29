@@ -553,6 +553,9 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 					p.injectedKind = *kind
 				}
 			}
+			if p.injectedKind == "State" || !p.declared && p.injectedKind == "" && injectedParamKind(p.rustType, nil, true) == "State" {
+				p.stateType = idx.commandStateType(rc.scope, p.rustType)
+			}
 		}
 	}
 	for i := range raw.structs {

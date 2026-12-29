@@ -11,6 +11,7 @@ import (
 // A step acts on a window, menu, tray or listener. Conditional window
 // lookups and creations have separate success and failure steps.
 type setupStep struct {
+	managed           string
 	id                int
 	optional, discard bool
 	present, absent   []*setupStep
@@ -254,6 +255,11 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			continue
 		}
 		if pending == nil && len(menus.locals) == 0 {
+			if value := p.managedStatement(stmt); value != "" {
+				step.managed = value
+				steps = append(steps, step)
+				continue
+			}
 			if code, n := menus.nativeListener(stmt, body[pos:], masked[pos:], bindings); code != "" {
 				step.eventHandler = code
 				steps = append(steps, step)
@@ -555,6 +561,10 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			writeSetupBranches(code, step)
 			continue
 		}
+		if step.managed != "" {
+			fmt.Fprintf(code, "gourirt.Manage(app,%s)\n", step.managed)
+			continue
+		}
 		if step.eventHandler != "" {
 			code.WriteString(step.eventHandler)
 			continue
@@ -644,6 +654,9 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 
 func (s desktopSetup) option() string {
 	var code strings.Builder
+	for _, value := range s.managed {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithState(%s))\n", value)
+	}
 	code.WriteString(s.menu)
 	for _, handler := range s.trayEvents {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnTrayIconEvent(%s))\n", handler)
