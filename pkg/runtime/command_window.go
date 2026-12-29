@@ -33,6 +33,7 @@ type WebviewInspector interface {
 // Webview targets one document host, including a child of a window with
 // several webviews. Position and size are in physical pixels.
 type Webview interface {
+	NativeWebview
 	WebviewCookies
 	Events
 	WebviewInspector

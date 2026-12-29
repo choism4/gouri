@@ -775,6 +775,20 @@ a Windows taskbar overlay. Badge counts, badge labels, attention requests,
 effects and progress bars follow the native platform restrictions. A
 successful call can have no visible effect on an unsupported desktop.
 
+A Go command can use Tauri's native window and webview objects. On the
+UI thread, call `GTKWindow` and `DefaultVBox` on Linux, `NSWindow` and
+`NSView` on macOS, or `HWND` on Windows. These handles belong to the
+window and are valid only while it exists.
+
+Use `WithWebview` on either a `Webview` or a `WebviewWindow`. The
+callback runs on the UI thread and may run before the call returns.
+Linux supplies `Inner` (WebKitWebView). macOS supplies `Inner` (WKWebView),
+`Controller` (WKUserContentController) and `NSWindow`. Windows supplies
+the WebView2 `Controller` and `Environment`. Use those objects only
+inside the callback. Never release them or pass their addresses to
+JavaScript. To handle a view closing before dispatch, provide an optional
+drop callback. A dispatch error may also trigger that callback.
+
 `WindowBuilder` and `WebviewWindowBuilder` both accept `Icon` and
 `Effects`. These methods copy the pixels, effect list and optional fields
 when called. Use `SetIcon` and `SetEffects` on an existing window, or

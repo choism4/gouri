@@ -104,3 +104,23 @@ func setParent(child, parent uintptr) error {
 	_, _, _ = win32.ProcSetParent.Call(child, parent)
 	return nil
 }
+
+func platformWebview(view tauri.PlatformWebview) PlatformWebview {
+	if native, ok := view.Inner.(tauriruntimewry.WebviewWindows); ok {
+		return PlatformWebview{Controller: borrowCOM[webview2.Controller](native.Controller), Environment: borrowCOM[webview2.Environment](native.Environment)}
+	}
+	return PlatformWebview{Controller: address(view.Controller), Environment: address(view.Environment)}
+}
+
+// The dispatcher holds both COM references until the callback returns.
+func borrowCOM[T webview2.COMObject](value any) uintptr {
+	obj, ok := value.(webview2.Owned[T])
+	if !ok || obj.IsEmpty() {
+		return 0
+	}
+	p, ok := any(obj.Get()).(interface{ Pointer() unsafe.Pointer })
+	if !ok {
+		return 0
+	}
+	return uintptr(p.Pointer())
+}

@@ -128,3 +128,13 @@ func watchLiveResize(tell func(window uintptr, resizing bool)) error {
 func sharedApplication() pureobjc.ID {
 	return pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
 }
+
+func platformWebview(view tauri.PlatformWebview) PlatformWebview {
+	if p, ok := view.Inner.(interface {
+		MacOSWebviewHandles() (uintptr, uintptr, uintptr)
+	}); ok {
+		inner, controller, window := p.MacOSWebviewHandles()
+		return PlatformWebview{Inner: inner, Controller: controller, NSWindow: window}
+	}
+	return PlatformWebview{Inner: address(view.Inner), Controller: address(view.Controller), NSWindow: address(view.NSWindow)}
+}

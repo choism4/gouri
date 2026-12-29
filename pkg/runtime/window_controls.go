@@ -19,6 +19,7 @@ func Some[T any](value T) *T { return &value }
 // WindowControls are the operations shared by a native Window and a
 // WebviewWindow. A child webview can use its current parent via Window().
 type WindowControls interface {
+	NativeWindowHandles
 	EventWindow
 	Events
 	// OnMenuEvent replaces the menu listener for this label. It runs

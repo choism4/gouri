@@ -68,14 +68,20 @@ func (w *NativeWindow) toplevel(window *tauri.Window) (uintptr, error) {
 		return window.HWND()
 	}
 	v, err := window.GTKWindow()
+	return borrowGTK(v), err
+}
+
+// GTK getters transfer a temporary reference in addition to the window's
+// own reference. Return only a borrow and release the temporary owner.
+func borrowGTK(v any) uintptr {
 	if r, ok := v.(interface {
 		Get() uintptr
 		Release()
 	}); ok {
 		defer r.Release()
-		return r.Get(), err
+		return r.Get()
 	}
-	return address(v), err
+	return address(v)
 }
 
 // WebviewHandle is the WKWebView or WebKitWebView. On Windows it is the HWND of WebView2, or that of

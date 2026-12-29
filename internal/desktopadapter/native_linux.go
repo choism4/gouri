@@ -193,3 +193,27 @@ func SystemNative() Native {
 		},
 	}
 }
+
+func platformWebview(view tauri.PlatformWebview) PlatformWebview {
+	return PlatformWebview{Inner: address(view.Inner)}
+}
+
+func gtkAddress(value any, err error) (uintptr, error) {
+	p := borrowGTK(value)
+	if err != nil {
+		return 0, err
+	}
+	if p == 0 {
+		return 0, &tauri.Error{Kind: tauri.ErrKindInvalidWindowHandle}
+	}
+	return p, nil
+}
+
+func (w ManagedWindow) GTKWindow() (uintptr, error)   { return gtkAddress(w.Window.GTKWindow()) }
+func (w ManagedWindow) DefaultVBox() (uintptr, error) { return gtkAddress(w.Window.DefaultVBox()) }
+func (w *ManagedWebviewWindow) GTKWindow() (uintptr, error) {
+	return gtkAddress(w.WebviewWindow.GTKWindow())
+}
+func (w *ManagedWebviewWindow) DefaultVBox() (uintptr, error) {
+	return gtkAddress(w.WebviewWindow.DefaultVBox())
+}
