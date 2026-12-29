@@ -857,6 +857,33 @@ view. After `view.Reparent(other)` the same handle reports its new parent
 through `view.Window()`. Labels in the command payload do not affect
 resolution of the invoking document.
 
+### Webview callbacks
+
+`gourirt.WithOnWebviewPageLoad` receives a `gourirt.Webview` and the
+native started or finished event. A second registration replaces the
+first. It runs before plugin hooks and `WebviewWindowBuilder.OnPageLoad`.
+The separate portable `WithOnPageLoad` observer can also report failures.
+Use `WithOnWebviewEvent` for drag-and-drop events delivered to child
+webviews. Drag and drop on the content of a whole window goes to the
+window event handlers.
+
+`WebviewWindowBuilder.OnNavigation` takes a function of the parsed
+`gourirt.NavigationURL`. Return false to cancel. `OnDocumentTitleChanged`
+receives the window and the document title. For example, the following
+code copies the document title to the window.
+
+```go
+builder.OnDocumentTitleChanged(func(w *gourirt.ManagedWebviewWindow, title string) {
+    _ = w.SetTitle(title)
+})
+```
+
+Migration handles direct callbacks for literal script evaluation, title
+updates and event emission, including a phase or label check. Navigation
+conditions can compare a URL's scheme, host, path or full text to constants.
+A partial navigation condition cannot be carried over safely. When migration
+warns about a webview callback, port the complete policy and setup in Go.
+
 ### Shared application state
 
 Use `gourirt.WithState(value)` for Tauri's `Builder::manage`. The value

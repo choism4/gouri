@@ -9,6 +9,9 @@ import (
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
 type desktopSetup struct {
+	pageLoad         string
+	pageCallbacks    bool
+	manualPage       bool
 	managed          []string
 	manualState      bool
 	steps            []*setupStep
@@ -55,6 +58,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	var plan desktopSetup
 	builders := 0
 	managed := 0
+	var pages int
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
 		if m.path != "crate" {
@@ -84,7 +88,9 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			menu, menuEvents := appMenuCall.MatchString(masked), appMenuListener.MatchString(masked)
 			count := len(manageCall.FindAllStringIndex(masked, -1))
 			managed += count
-			if count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			hooks := len(pageCallback.FindAllStringIndex(masked, -1))
+			pages += hooks
+			if hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -102,6 +108,8 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	if builders > 1 {
 		plan = desktopSetup{}
 	}
+	plan.pageCallbacks = pages > 0
+	plan.manualPage = plan.manualPage || pages > 0 && plan.pageLoad == "" && len(plan.steps) == 0
 	plan.manualState = managed > len(plan.managedValues())
 	plan.tray = hasTray
 	plan.nativeListeners = hasNativeListeners
@@ -142,6 +150,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 	pos += len(builder[0])
 	var plan desktopSetup
 	var setup, menu bool
+	pendingPages := len(pageCallback.FindAllStringIndex(masked, -1))
 	remainingTrays := len(trayEventCall.FindAllStringIndex(masked, -1))
 	remaining := len(windowListener.FindAllStringIndex(masked, -1))
 	remainingMenus := len(appMenuListener.FindAllStringIndex(masked, -1))
@@ -167,6 +176,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			plan.setupMenu = appMenuCall.MatchString(body)
 			plan.steps = b.setupWindowCalls(fn.body[open+1 : end-1])
 			if len(plan.steps) > 0 {
+				pendingPages -= len(pageCallback.FindAllStringIndex(body, -1))
 				remaining -= len(windowListener.FindAllStringIndex(body, -1))
 				registered := len(appMenuListener.FindAllStringIndex(body, -1))
 				remainingMenus -= registered
@@ -192,6 +202,13 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 				plan.menuEvents = append(plan.menuEvents, handler)
 				remainingMenus--
 			}
+		case "on_page_load":
+			// Tauri keeps the last app-level page load handler.
+			plan.pageLoad = b.pageHandler(fn.body[open+1:end-1], false, false)
+			pendingPages--
+			plan.manualPage = plan.pageLoad == ""
+		case "on_webview_event":
+			// Preserve independent startup code. Custom handlers need Go.
 		case "on_window_event":
 			if handler := b.windowHandler(fn.body[open+1:end-1], nil); handler != "" {
 				plan.events = append(plan.events, handler)
@@ -203,6 +220,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			}
 			// Builder handlers share one registration order. Leave the whole
 			// group to the caller if any registration cannot be resolved.
+			plan.manualPage = plan.manualPage || pendingPages != 0
 			if remainingTrays != 0 {
 				plan.trayEvents = nil
 				if plan.setupTrayEvents {
@@ -226,7 +244,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
 				plan.managed = append(plan.managed, v)
 			}
-		case "invoke_handler", "plugin", "on_page_load":
+		case "invoke_handler", "plugin":
 			// These builder methods preserve the setup callback.
 		default:
 			return desktopSetup{}
@@ -454,6 +472,16 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		case "tauri::webview::ScrollBarStyle::FluentOverlay":
 			arg = "gourirt.ScrollBarStyleFluentOverlay"
 		default:
+			return ""
+		}
+	case "on_page_load", "on_document_title_changed":
+		arg = b.pageHandler(arg, true, method == "on_document_title_changed")
+		if arg == "" {
+			return ""
+		}
+	case "on_navigation":
+		arg = b.navigationHandler(arg)
+		if arg == "" {
 			return ""
 		}
 	case "initialization_script", "initialization_script_for_all_frames":
