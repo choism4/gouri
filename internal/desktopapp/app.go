@@ -51,6 +51,7 @@ var _ core.App = (*App)(nil)
 
 // settings are the options that nothing changes after New.
 type settings struct {
+	states      []func(*tauri.Builder) (*tauri.Builder, error)
 	setup       func() error
 	menu        func(*tauri.AppHandle) (*tauri.Menu, error)
 	menuEvents  []func(*tauri.AppHandle, tauri.MenuEvent)
@@ -200,6 +201,13 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		Connect: []func(*tauri.Builder, *tauri.Context, desktopadapter.Application) (*tauri.Builder, error){
 			func(b *tauri.Builder, c *tauri.Context, app desktopadapter.Application) (*tauri.Builder, error) {
 				converted = app
+				for _, register := range a.set.states {
+					var err error
+					b, err = register(b)
+					if err != nil {
+						return nil, fmt.Errorf("manage application state: %w", err)
+					}
+				}
 				if a.set.menu != nil {
 					var err error
 					b, err = b.Menu(a.set.menu)

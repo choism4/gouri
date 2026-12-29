@@ -23,6 +23,15 @@ import (
 // RouterFunc takes a raw IPC message of a page and returns the JavaScript that answers it.
 type RouterFunc func(ctx context.Context, raw []byte) (evalJS string, err error)
 
+// WithState adds a Builder.manage call before plugin setup and startup.
+func WithState[T any](value T) Option {
+	return func(a *App) {
+		a.set.states = append(a.set.states, func(b *tauri.Builder) (*tauri.Builder, error) {
+			return tauri.BuilderManage(b, value)
+		})
+	}
+}
+
 // WithSetup runs fn once on the owner thread after the configured windows
 // and assets are ready and before the Ready event.
 func WithSetup(fn func(core.App) error) Option {
