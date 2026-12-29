@@ -3,6 +3,8 @@
 package desktopadapter
 
 import (
+	"fmt"
+
 	"github.com/choism4/gouri/internal/desktopmonitor"
 	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -19,6 +21,7 @@ type WebviewWindowBuilder struct {
 	app        core.App
 	opts       core.WindowOptions
 	fromConfig bool
+	explicit   *tauriutils.WebviewUrl
 	edits      []windowEdit
 }
 
@@ -28,6 +31,31 @@ type windowEdit func(*tauri.AppHandle, *tauri.WebviewWindowBuilder) (*tauri.Webv
 // WebviewWindowBuilder::new. Use "index.html" for WebviewUrl::default().
 func NewWebviewWindowBuilder(app core.App, label, url string) *WebviewWindowBuilder {
 	return &WebviewWindowBuilder{app: app, opts: core.WindowOptions{Label: label, URL: url}}
+}
+
+// NewWebviewWindowBuilderWithURL keeps an explicit WebviewUrl variant
+// from the backend even when the same string in JSON selects another one.
+func NewWebviewWindowBuilderWithURL(app core.App, label string, target tauriutils.WebviewUrl) *WebviewWindowBuilder {
+	b := NewWebviewWindowBuilder(app, label, target.Value)
+	b.explicit = &target
+	return b
+}
+
+// BuilderURL validates a backend URL without inferring its variant from
+// the scheme. Tauri accepts a path for App and a parsed Url otherwise.
+func BuilderURL(target tauriutils.WebviewUrl) (tauriutils.WebviewUrl, error) {
+	switch target.Kind {
+	case tauriutils.WebviewUrlApp:
+	case tauriutils.WebviewUrlExternal, tauriutils.WebviewUrlCustomProtocol:
+		u, err := url.Parse(target.Value)
+		if err != nil {
+			return tauriutils.WebviewUrl{}, err
+		}
+		target.Value = u.AsStr()
+	default:
+		return tauriutils.WebviewUrl{}, fmt.Errorf("invalid webview URL kind %d", target.Kind)
+	}
+	return target, nil
 }
 
 // WebviewWindowBuilderFromConfig starts with the settings of one app.windows
@@ -81,7 +109,15 @@ func (b *WebviewWindowBuilder) start(app *tauri.AppHandle, cfg *tauriutils.Windo
 			return nil, err
 		}
 	} else {
-		native = tauri.NewWebviewWindowBuilder(app, cfg.Label, cfg.URL)
+		target := cfg.URL
+		if b.explicit != nil {
+			var err error
+			target, err = BuilderURL(*b.explicit)
+			if err != nil {
+				return nil, err
+			}
+		}
+		native = tauri.NewWebviewWindowBuilder(app, cfg.Label, target)
 	}
 	for _, edit := range b.edits {
 		next, err := edit(app, native)

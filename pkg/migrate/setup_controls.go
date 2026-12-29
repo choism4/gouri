@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -173,22 +174,38 @@ func (b *pluginBuilder) fullscreenPoint(expr string) string {
 	return ""
 }
 
+var parseURLMethod = regexp.MustCompile(`\.\s*parse\s*(?:::\s*<\s*([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*>)?\s*\(\s*\)`)
+
 // Navigating to an invalid literal may panic or propagate an error before
 // the navigation call. Only translate a successful parse of a known URL.
 func (b *pluginBuilder) navigationLiteral(expr string) string {
-	open := strings.IndexByte(expr, '(')
-	if open < 1 {
-		return ""
-	}
-	end, _ := matchBalanced(expr, open, '(', ')')
-	if end <= open+1 || expr[end-1] != ')' {
-		return ""
+	expr = strings.TrimSpace(expr)
+	var arg string
+	var end int
+	if m := parseURLMethod.FindStringSubmatchIndex(maskRustLiterals(expr)); m != nil {
+		if m[2] >= 0 {
+			path := b.scope.pluginPath(expr[m[2]:m[3]])
+			if path != "tauri::Url" && path != "url::Url" {
+				return ""
+			}
+		}
+		arg, end = expr[:m[0]], m[1]
+	} else {
+		open := strings.IndexByte(expr, '(')
+		if open < 1 {
+			return ""
+		}
+		end, _ = matchBalanced(expr, open, '(', ')')
+		if end <= open+1 || expr[end-1] != ')' {
+			return ""
+		}
+		name, value, ok := b.call(expr[:end])
+		if !ok || (name != "tauri::Url::parse" && name != "url::Url::parse") {
+			return ""
+		}
+		arg = value
 	}
 	if stop, ok := consumeBuilderResult(expr, end); !ok || stop != len(expr) {
-		return ""
-	}
-	name, arg, ok := b.call(expr[:end])
-	if !ok || (name != "tauri::Url::parse" && name != "url::Url::parse") {
 		return ""
 	}
 	literal := b.label(arg)

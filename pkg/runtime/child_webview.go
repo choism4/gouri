@@ -316,16 +316,24 @@ func (b *WindowBuilder) PreventOverflowWithMargin(value WindowSize) *WindowBuild
 // webview label is independent of its parent's label and must be unique
 // among the application's live webviews.
 type WebviewBuilder struct {
-	label, raw string
-	config     *int
-	edits      []func(*tauri.WebviewBuilder) *tauri.WebviewBuilder
-	err        error
+	label  string
+	target WebviewURL
+	config *int
+	edits  []func(*tauri.WebviewBuilder) *tauri.WebviewBuilder
+	err    error
 }
 
 // NewWebviewBuilder follows Tauri's URL parsing for app assets, external
 // URLs and custom protocols. Pass "index.html" for WebviewUrl::default().
 func NewWebviewBuilder(label, raw string) *WebviewBuilder {
-	return &WebviewBuilder{label: label, raw: raw}
+	return &WebviewBuilder{label: label, target: tauriutils.ParseWebviewUrl(raw)}
+}
+
+// NewWebviewBuilderWithURL preserves the explicit URL variant of a child
+// webview. Build reports an invalid variant or absolute URL.
+func NewWebviewBuilderWithURL(label string, target WebviewURL) *WebviewBuilder {
+	parsed, err := desktopadapter.BuilderURL(target)
+	return &WebviewBuilder{label: label, target: parsed, err: err}
 }
 
 // WebviewBuilderFromConfig uses the webview settings at the given
@@ -354,7 +362,7 @@ func (b *WebviewBuilder) Build(parent Window, position WindowPosition, size Wind
 	}
 	var native *tauri.WebviewBuilder
 	if b.config == nil {
-		native = tauri.NewWebviewBuilder(b.label, tauriutils.ParseWebviewUrl(b.raw))
+		native = tauri.NewWebviewBuilder(b.label, b.target)
 	} else {
 		cfg, err := builderConfig(w, *b.config)
 		if err != nil {

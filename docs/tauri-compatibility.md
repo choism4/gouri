@@ -569,7 +569,11 @@ dispatch or additional application logic in Go.
 Migration can transfer a sequence of `WebviewWindowBuilder::from_config` and `WebviewWindowBuilder::new`
 calls to a new `main.go`. Configuration indices refer to the active
 platform's `app.windows` at startup. New windows take a literal label
-and an app path or `WebviewUrl::default()`. Common setters such as
+and a `WebviewUrl`. Windows and child webviews can use `default()`, an
+`App` path, or an explicit `External` or `CustomProtocol` URL. The last two
+accept a valid literal or string constant parsed with `Url::parse` or
+`.parse()`. Computed addresses keep the full setup in the migration report
+for manual porting. Common setters such as
 `title`, `position`, `inner_size`, `center` and `visible` keep their
 source order. Literal `initialization_script` and
 `initialization_script_for_all_frames` calls keep that order too. The
@@ -792,6 +796,13 @@ opts = append(opts, gourirt.WithSetup(func(app core.App) error {
 Position and size use logical pixels, including fractional values.
 Both builders share the usual window labels, IPC policy and lifecycle.
 You can still pass an unmodified entry to `app.CreateWindow`.
+
+For a URL whose variant was selected explicitly in Rust, use
+`NewWebviewWindowBuilderWithURL` or `NewWebviewBuilderWithURL`. For
+example, `gourirt.WebviewURL{Kind: gourirt.WebviewURLExternal, Value: "about:blank"}`
+retains `WebviewUrl::External` even though the configuration string
+`"about:blank"` would select `CustomProtocol`. The same navigation and
+feature checks apply, including `webview-data-url` for `data:` pages.
 
 For a native window with independent child webviews, use
 `NewWindowBuilder` and `NewWebviewBuilder`. `Build` on the webview

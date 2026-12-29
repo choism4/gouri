@@ -304,11 +304,10 @@ func (s childSetup) webviewBuilder(stmt string) string {
 		if len(parts) != 2 {
 			return ""
 		}
-		label, url := s.label(parts[0]), s.setupWebviewURL(parts[1])
-		if label == "" || url == "" {
+		expr = s.setupWebviewBuilder(parts[0], parts[1], true)
+		if expr == "" {
 			return ""
 		}
-		expr = "gourirt.NewWebviewBuilder(" + label + "," + url + ")"
 	}
 	for strings.TrimSpace(stmt[pos:]) != "" {
 		method, arg, end := setupNextMethod(stmt, pos)

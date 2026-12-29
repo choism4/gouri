@@ -770,7 +770,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 				fmt.Fprintf(code, "if %d>=len(cfg.App.Windows){return fmt.Errorf(\"missing app.windows[%d] in setup\")}\n", w.index, w.index)
 				init = fmt.Sprintf("gourirt.WebviewWindowBuilderFromConfig(app,cfg.App.Windows[%d])", w.index)
 			} else {
-				init = fmt.Sprintf("gourirt.NewWebviewWindowBuilder(app,%s,%s)", w.label, w.url)
+				init = w.constructor
 			}
 			builder := w.expression(code, init, step.id)
 			if step.optional {

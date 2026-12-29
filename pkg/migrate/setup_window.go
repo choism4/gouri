@@ -41,7 +41,7 @@ type desktopSetup struct {
 type setupWindow struct {
 	// A negative index selects ::new instead of ::from_config.
 	index         int
-	label, url    string
+	constructor   string
 	edits         []builderOption
 	discard       bool
 	fallibleEdits bool
@@ -477,34 +477,62 @@ func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow,
 	if owner != app && owner != app+".handle()" {
 		return setupWindow{}, false
 	}
-	label := b.label(parts[1])
-	url := b.setupWebviewURL(parts[2])
-	return setupWindow{index: -1, label: label, url: url}, label != "" && url != ""
+	init := b.setupWebviewBuilder(parts[1], parts[2], false)
+	return setupWindow{index: -1, constructor: init}, init != ""
 }
 
-func (b *pluginBuilder) setupWebviewURL(raw string) string {
+// WebviewUrl in Rust is an enum. In particular External need not be an
+// HTTP address, and CustomProtocol can contain an HTTP address.
+func (b *pluginBuilder) setupWebviewBuilder(label, raw string, child bool) string {
+	label = b.label(label)
 	name, arg, ok := b.call(strings.TrimSpace(raw))
-	if !ok {
+	if !ok || label == "" {
 		return ""
 	}
-	var url string
+	builder, args := "gourirt.NewWebviewWindowBuilder", "app,"+label
+	if child {
+		builder, args = "gourirt.NewWebviewBuilder", label
+	}
+	var value string
 	switch name {
 	case "tauri::WebviewUrl::default":
 		if arg != "" {
 			return ""
 		}
-		url = `"index.html"`
+		value = `"index.html"`
 	case "tauri::WebviewUrl::App":
-		url = b.label(arg)
-		// Do not reinterpret a forced App path as a custom scheme or an external URL.
-		path, err := strconv.Unquote(url)
+		value = b.setupPath(arg)
+		// Leave ambiguous app paths to the author instead of implicitly
+		// interpreting them as an external URL in configuration mode.
+		path, err := strconv.Unquote(value)
 		if err != nil || strings.ContainsAny(path, ":\\\r\n\t") || strings.HasPrefix(path, "//") {
 			return ""
 		}
+	case "tauri::WebviewUrl::External", "tauri::WebviewUrl::CustomProtocol":
+		literal := b.navigationLiteral(arg)
+		if literal == "" {
+			return ""
+		}
+		builder += "WithURL"
+		variant := strings.TrimPrefix(name, "tauri::WebviewUrl::")
+		value = "gourirt.WebviewURL{Kind:gourirt.WebviewURL" + variant + ",Value:" + literal + "}"
 	default:
 		return ""
 	}
-	return url
+	return builder + "(" + args + "," + value + ")"
+}
+
+func (b *pluginBuilder) setupPath(arg string) string {
+	for _, suffix := range []string{".into()", ".to_path_buf()", ".to_owned()"} {
+		if inner, ok := strings.CutSuffix(arg, suffix); ok {
+			arg = strings.TrimSpace(inner)
+			break
+		}
+	}
+	if name, path, ok := b.call(arg); ok && (name == "std::path::PathBuf::from" || name == "std::path::Path::new") {
+		arg = path
+	}
+	return b.label(arg)
 }
 
 // The method names and values copied to Go must all be known. Keep calls in
@@ -608,10 +636,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 			return ""
 		}
 	case "data_directory", "extensions_path":
-		if name, path, ok := b.call(arg); ok && (name == "std::path::PathBuf::from" || name == "std::path::Path::new") {
-			arg = path
-		}
-		arg = b.label(arg)
+		arg = b.setupPath(arg)
 		if arg == "" {
 			return ""
 		}

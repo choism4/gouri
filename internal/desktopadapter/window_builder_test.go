@@ -271,3 +271,46 @@ func TestMenuItemsSnapshot(t *testing.T) {
 		t.Fatal("menu snapshot lost an item, its state or the empty submenu")
 	}
 }
+
+func TestExplicitWebviewWindowURL(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake only")
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	cfg := &tauriutils.WindowConfig{Label: "preview", URL: tauriutils.DefaultWebviewUrl()}
+	for _, target := range []tauriutils.WebviewUrl{
+		{Kind: tauriutils.WebviewUrlExternal, Value: "about:blank#preview"},
+		{Kind: tauriutils.WebviewUrlCustomProtocol, Value: "https://example.test/doc"},
+	} {
+		got, err := BuilderURL(target)
+		if err != nil || got != target {
+			t.Fatalf("URL %#v became %#v, %v", target, got, err)
+		}
+	}
+	for _, target := range []tauriutils.WebviewUrl{
+		{Kind: tauriutils.WebviewUrlExternal, Value: "relative"},
+		{Kind: tauriutils.WebviewUrlCustomProtocol, Value: "relative"},
+		{Kind: -1, Value: "about:blank"},
+	} {
+		if _, err := NewWebviewWindowBuilderWithURL(nil, cfg.Label, target).start(app.Handle(), cfg); err == nil {
+			t.Errorf("accepted %#v", target)
+		}
+	}
+	target := tauriutils.WebviewUrl{Kind: tauriutils.WebviewUrlExternal, Value: "about:blank#미리보기"}
+	b, err := NewWebviewWindowBuilderWithURL(nil, cfg.Label, target).start(app.Handle(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := b.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := v.Webview.URL(); err != nil || got.AsStr() != "about:blank#%EB%AF%B8%EB%A6%AC%EB%B3%B4%EA%B8%B0" {
+		t.Fatal(got, err)
+	}
+	if cfg.URL != tauriutils.DefaultWebviewUrl() {
+		t.Fatal("builder changed the source configuration")
+	}
+}

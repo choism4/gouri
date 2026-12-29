@@ -27,6 +27,25 @@ func NewWebviewWindowBuilder(app core.App, label, url string) *WebviewWindowBuil
 	return desktopadapter.NewWebviewWindowBuilder(app, label, url)
 }
 
+// WebviewURL represents an explicit Tauri WebviewUrl. Value is a path
+// for App and an absolute URL for External and CustomProtocol.
+type WebviewURL = tauriutils.WebviewUrl
+
+// WebviewURLKind selects the variant passed to a native builder.
+type WebviewURLKind = tauriutils.WebviewUrlKind
+
+const (
+	WebviewURLApp            = tauriutils.WebviewUrlApp
+	WebviewURLExternal       = tauriutils.WebviewUrlExternal
+	WebviewURLCustomProtocol = tauriutils.WebviewUrlCustomProtocol
+)
+
+// NewWebviewWindowBuilderWithURL preserves the backend's URL variant
+// without inferring it from a configuration string.
+func NewWebviewWindowBuilderWithURL(app core.App, label string, target WebviewURL) *WebviewWindowBuilder {
+	return desktopadapter.NewWebviewWindowBuilderWithURL(app, label, target)
+}
+
 // WebviewWindowBuilderFromConfig starts with one app.windows entry.
 // A window with create:false can be built explicitly here.
 func WebviewWindowBuilderFromConfig(app core.App, opts core.WindowOptions) *WebviewWindowBuilder {
