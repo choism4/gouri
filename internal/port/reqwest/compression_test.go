@@ -300,3 +300,27 @@ func TestLegacyDecoders(t *testing.T) {
 		}
 	}
 }
+
+// After split().freeze() tower-http and the old ReaderStream only offer
+// the remaining capacity. A short packet does not allocate a new buffer.
+func TestDecodedChunkRemainder(t *testing.T) {
+	for _, size := range []int{decodedChunk, 8192} {
+		data := bytes.Repeat([]byte{1}, size*2+11)
+		g := &gatedReader{data: data, limit: 137}
+		r := &Response{Response: &http.Response{Body: io.NopCloser(g), ProtoMajor: 1}, chunks: chunkReader{readSize: readSize{next: size}, decoded: true}}
+		var buf []byte
+		for i, expect := range []int{137, size - 137, size, 11} {
+			if i == 1 {
+				g.limit = len(g.data)
+			}
+			var err error
+			buf, err = r.ReadChunk(buf)
+			if err != nil || len(buf) != expect {
+				t.Fatalf("size %d chunk %d: got %d and %v, want %d", size, i, len(buf), err, expect)
+			}
+		}
+		if _, err := r.ReadChunk(buf); err != io.EOF {
+			t.Errorf("end: %v", err)
+		}
+	}
+}

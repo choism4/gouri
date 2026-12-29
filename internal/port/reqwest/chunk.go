@@ -105,7 +105,15 @@ func (r *Response) ReadChunk(reuse []byte) ([]byte, error) {
 		// Some readers deliver the last bytes and a failure together.
 		// Return the bytes before reporting that failure to the consumer.
 		c.pending = err
-		if r.ProtoMajor == 1 && !c.decoded {
+		if c.decoded {
+			// ReaderStream and tower-http's WrapBody split a BytesMut on
+			// each read. Only reserve the next block once no space is left.
+			c.offset += n
+			if c.offset == c.next {
+				c.offset = 0
+			}
+			c.capacity = c.next
+		} else if r.ProtoMajor == 1 {
 			read := n
 			if first && n < initialRead {
 				if c.head != 0 {
