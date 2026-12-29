@@ -33,7 +33,8 @@ fn main() {
         .add_migrations(DB,steps)
         .add_migrations("postgres://localhost/app", vec![
             Step{version:3,sql:"SELECT 1;
-SELECT 2;\n",description:"change",kind:Kind::Up},
+SELECT \
+        \x32;\n",description:"ch\u{61}nge",kind:Kind::Up},
         ]).build());
 }`)
 	for _, want := range []string{

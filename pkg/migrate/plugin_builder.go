@@ -375,17 +375,9 @@ func (b *pluginBuilder) label(expr string) string {
 		expr = strings.TrimSpace(strings.TrimSuffix(expr, suffix))
 	}
 	expr = strings.TrimSpace(strings.TrimPrefix(expr, "&"))
-	if strings.HasPrefix(expr, `"`) {
-		if value, err := strconv.Unquote(expr); err == nil {
+	if strings.HasPrefix(expr, `"`) || isRawStringStart(expr, 0) {
+		if value, ok := decodeRustString(expr); ok {
 			return strconv.Quote(value)
-		}
-		return ""
-	}
-	if isRawStringStart(expr, 0) {
-		if end, _ := skipRustString(expr, 0); end == len(expr) {
-			if value, ok := extractRustStringLiteral(expr); ok {
-				return strconv.Quote(value)
-			}
 		}
 		return ""
 	}

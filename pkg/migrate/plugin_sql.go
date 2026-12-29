@@ -31,7 +31,7 @@ func (b *pluginBuilder) sqlMigrations(arg string) string {
 	if len(args) != 2 {
 		return ""
 	}
-	db := b.sqlText(args[0])
+	db := b.label(args[0])
 	if db == "" {
 		return ""
 	}
@@ -78,25 +78,12 @@ func (b *pluginBuilder) migrationBinding(name string) string {
 	return strings.TrimSpace(b.prefix[indices[0][1] : indices[0][1]+i])
 }
 
-func (b *pluginBuilder) sqlText(expr string) string {
-	// rustc normalizes CRLF in source literals. SQLx records a checksum of
-	// the resulting bytes, including every space and trailing newline.
-	text := strings.TrimSpace(strings.ReplaceAll(expr, "\r\n", "\n"))
-	if strings.HasPrefix(text, `"`) {
-		if strings.Contains(text, "\\\n") {
-			return ""
-		}
-		text = strings.ReplaceAll(text, "\n", `\n`)
-	}
-	return b.label(text)
-}
-
 // include_str! uses paths relative to the Rust file and preserves the
 // original UTF-8 bytes, including CRLF and an optional byte order mark.
 func (b *pluginBuilder) sqlScript(expr string) string {
 	text, include := strings.CutPrefix(expr, "include_str!")
 	if !include {
-		return b.sqlText(expr)
+		return b.label(expr)
 	}
 	text = strings.TrimSpace(text)
 	if !strings.HasPrefix(text, "(") || !strings.HasSuffix(text, ")") {
@@ -145,7 +132,7 @@ func (b *pluginBuilder) sqlStep(expr string) string {
 		return ""
 	}
 	version, err := strconv.ParseInt(strings.ReplaceAll(value, "_", ""), 10, 64)
-	desc, sql := b.sqlText(values["description"]), b.sqlScript(values["sql"])
+	desc, sql := b.label(values["description"]), b.sqlScript(values["sql"])
 	if err != nil || desc == "" || sql == "" {
 		return ""
 	}

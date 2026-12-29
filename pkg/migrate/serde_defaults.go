@@ -114,18 +114,9 @@ func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool)
 				expr = strings.TrimSpace(strings.TrimSuffix(expr, suffix))
 			}
 		}
-		if isRawStringStart(expr, 0) {
-			if end, _ := skipRustString(expr, 0); end == len(expr) {
-				if value, ok := extractRustStringLiteral(expr); ok {
-					js, _ := json.Marshal(value)
-					d.literal = string(js)
-				}
-			}
-		} else if strings.HasPrefix(expr, `"`) {
-			if value, err := strconv.Unquote(expr); err == nil {
-				js, _ := json.Marshal(value)
-				d.literal = string(js)
-			}
+		if value, ok := decodeRustString(expr); ok {
+			js, _ := json.Marshal(value)
+			d.literal = string(js)
 		}
 	}
 	if d.literal == "" && expr != "" && rustTypePath.FindString(expr) == expr {
